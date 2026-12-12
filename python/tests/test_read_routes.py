@@ -1,0 +1,118 @@
+"""The report names how each engine read each input table (F53's N11, #3685):
+natively with its own reader, through Arrow and why, or refused. Each
+engine's `Runtime.read_route` is the one decision its run and the report
+share."""
+
+import json
+
+import ibis
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+import sverify as sv
+from sverify import profiles
+from sverify._scan import Scan
+from sverify.engine import connect
+
+T = ibis.table({"id": "int64", "x": "int64"}, name="t")
+U = ibis.table({"id": "int64"}, name="u")
+
+
+def _con(tmp_path, *, where: str | None = None):
+    """`t` as a `Scan` of a local Parquet file, `u` as an Arrow table."""
+    f = tmp_path / "t.parquet"
+    pq.write_table(pa.table({"id": [1, 2, 3], "x": [10, 20, 30]}), f)
+    con = connect()
+    con.put("t", Scan((str(f),), pq.read_schema(f), where=where))
+    con.put("u", pa.table({"id": [1, 3]}))
+    return con
+
+
+def _route(engine: str):
+    plugin = profiles.find(engine)
+    assert plugin is not None and plugin.runtime is not None
+    assert plugin.runtime.read_route is not None
+    return plugin.runtime.read_route
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_local_scan_is_native_and_an_arrow_table_is_arrow(engine, tmp_path):
+    read = _route(engine)
+    con = _con(tmp_path)
+    assert read(con, "t", None)[0] == "native"
+    assert read(con, "u", None) == ("arrow", "the connection holds it as Arrow")
+
+
+def test_polars_reads_a_scan_with_a_where_through_arrow(tmp_path):
+    route, why = _route("polars")(_con(tmp_path, where="x > 10"), "t", None)
+    assert route == "arrow" and "`where`" in why
+
+
+def test_duckdb_reads_a_scan_with_a_where_natively(tmp_path):
+    """A `where` is DuckDB SQL: DuckDB applies it over its own read."""
+    assert _route("duckdb")(_con(tmp_path, where="x > 10"), "t", None)[0] == "native"
+
+
+def test_a_scan_whose_files_are_gone_reads_through_arrow_on_polars(tmp_path):
+    con = _con(tmp_path)
+    (tmp_path / "t.parquet").unlink()
+    assert _route("polars")(con, "t", None) == ("arrow", "some of its files are gone")
+
+
+@pytest.mark.parametrize("shares", [True, False])
+def test_spark_reads_a_where_through_arrow_or_refuses_it(shares, tmp_path, monkeypatch):
+    """No JVM: Spark's choice for a scan its reader doesn't cover hangs on
+    whether the session shares the driver's filesystem."""
+    pytest.importorskip("pyspark")
+    import sverify_spark.scan
+
+    monkeypatch.setattr(sverify_spark.scan, "shares_filesystem", lambda session: shares)
+    read = _route("spark")
+    con = _con(tmp_path, where="x > 10")
+    session = object()  # the session `run` was given; never started here
+    assert read(con, "u", session) == ("arrow", "the connection holds it as Arrow")
+    route, why = read(con, "t", session)
+    assert route == ("arrow" if shares else "refused")
+    assert ("local session" in why) if shares else ("N12 of #173" in why)
+    assert read(_con(tmp_path), "t", session) == ("native", "local Parquet files")
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_the_report_names_each_tables_read_route(engine, tmp_path):
+    report = sv.verify("SELECT t.id, t.x FROM t JOIN u ON t.id = u.id", tables={"t": T, "u": U})
+    con = _con(tmp_path)
+    report.run(con, engine)
+    reads = report.routes[engine].reads
+    assert reads["t"][0] == "native"
+    # The run read it so: the connection still holds the files, not an Arrow copy.
+    assert isinstance(con.get("t"), Scan)
+    assert reads["u"] == ("arrow", "the connection holds it as Arrow")
+    # The JSON form carries them, and reads them back.
+    doc = json.loads(report.to_json())
+    assert doc["routes"][engine]["reads"]["u"] == {
+        "route": "arrow",
+        "why": "the connection holds it as Arrow",
+    }
+    assert sv.Report.from_json(report.to_json()).routes[engine].reads == reads
+    # The text report prints them under the route.
+    assert "  reads u: arrow (the connection holds it as Arrow)" in report.details()
+    assert "  reads t: native (" in report.details()
+
+
+@pytest.mark.backend("spark")
+def test_the_report_names_spark_read_routes(spark, tmp_path):
+    report = sv.verify("SELECT t.id, t.x FROM t JOIN u ON t.id = u.id", tables={"t": T, "u": U})
+    report.run(_con(tmp_path), spark)
+    reads = report.routes["spark"].reads
+    assert reads == {
+        "t": ("native", "local Parquet files"),
+        "u": ("arrow", "the connection holds it as Arrow"),
+    }
+    assert "  reads t: native (local Parquet files)" in report.details()
+
+
+def test_a_report_before_a_run_has_no_reads():
+    report = sv.verify("SELECT id FROM u", tables={"u": U})
+    assert all(not r.reads for r in report.routes.values())
+    assert all("reads" not in r for r in json.loads(report.to_json())["routes"].values())

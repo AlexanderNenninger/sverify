@@ -172,6 +172,20 @@ SETTINGS: tuple[Setting, ...] = (
 )
 
 
+def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
+    """How DuckDB reads table `name` of the connection (`Runtime.read_route`):
+    a `Scan`'s files and a table it holds where they are, an Arrow table as
+    a view of it."""
+    from sverify.engines import Native, Scan
+
+    table = con.get(name)
+    if isinstance(table, Scan):
+        return "native", "Parquet files, with read_parquet"
+    if isinstance(table, Native):
+        return "native", "a table DuckDB holds"
+    return "arrow", "the connection holds it as Arrow"
+
+
 def _run(
     con: Any,
     plan_json: str,
@@ -443,6 +457,7 @@ class DuckDBRuntime(DuckDBStore):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    read_route = staticmethod(_read_route)
     # The package writes DuckDB SQL without DuckDB; running plans needs it
     # (`pip install sverify[duckdb]`).
     local = find_spec("duckdb") is not None

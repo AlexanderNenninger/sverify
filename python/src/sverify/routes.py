@@ -76,6 +76,10 @@ if TYPE_CHECKING:
     from sverify.report import Report
 
 RouteKind = Literal["native", "translated", "transfer", "recheck"]
+#: How an engine reads an input table (`Route.reads`): `"native"` with its
+#: own reader where the table is (Parquet files, a table it holds),
+#: `"arrow"` as an Arrow table sverify hands it, `"refused"` not at all.
+ReadRoute = Literal["native", "arrow", "refused"]
 #: A route taken, or `"unverified"`: a plan that is not proved, run with
 #: `unverified=True`.
 Taken = Literal["native", "translated", "transfer", "recheck", "unverified"]
@@ -265,6 +269,11 @@ class Route:
     tables and proved, `"tested"` where one rests on a test or an unproved
     bound; None without `reproducible`. An option without a statement
     refuses the route (`rerun_unknown`)."""
+    reads: dict[str, tuple[ReadRoute, str]] = field(default_factory=dict)
+    """How the engine reads each input table, by name: its `ReadRoute` and
+    why, recorded by `Report.run` (F53, N11). A table read through Arrow
+    says why it leaves the engine's own reader; a refused one, what refuses
+    it."""
     fallbacks: tuple[str, ...] = ()
     """On Polars, the nodes of the plan's streaming plan that run on the
     in-memory engine (`sverify_polars.engine.fallback_nodes`), recorded by
@@ -332,6 +341,13 @@ class Route:
         if not self.deterministic:
             out += "; the result is not determined up to row order"
         return out
+
+    def read_lines(self) -> list[str]:
+        """Each input table's read route, one line each: "t: native (…)"."""
+        lines = []
+        for table, (route, why) in self.reads.items():
+            lines.append(f"{table}: {route} ({why})" if why else f"{table}: {route}")
+        return lines
 
 
 # -- engine versions (D14) ----------------------------------------------------
