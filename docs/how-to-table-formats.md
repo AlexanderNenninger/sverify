@@ -317,8 +317,10 @@ log.shutdown()
 
 A restarted job resumes from its sink and skips the recompute. To restart,
 build the same nodes again and refresh. A stored node takes the stored rows
-only if its plan and source versions match what the sink recorded.
-Otherwise the node is computed, and the report says why.
+only if its plan, its source versions and each source's `where` match what
+the sink recorded. Otherwise the node is computed, and the report says why.
+A node that reads the current time (`ibis.now()`) is computed on every
+refresh, and its sink takes the new rows.
 
 A source of your own resumes too if it implements `restore(cursor)`. The
 sink records the source's cursor next to its version. The restarted job

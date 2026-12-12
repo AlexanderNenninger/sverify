@@ -927,6 +927,9 @@ class _TableSource(Pipeable, ABC):
 
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
         self.name, self.where = name, where
+        self._given = where
+        """The caller's `where`, without a view's implied predicate
+        (`_restricted`): the part of the source's identity a sink records."""
         self._declared = schema
         """The schema the caller declared: `schema()` answers with it, without
         opening the table; every read checks the table still has it."""
@@ -999,13 +1002,20 @@ class _TableSource(Pipeable, ABC):
     def _table_id(self, version: int | None = None) -> str | None:
         """The id of the table read at `version` (default: the latest), for
         a sink to record with the version (`Contract.table_ids`); None if
-        there is no table at `version`."""
+        there is no table at `version`. With the caller's `where`, the id
+        names it: the rows of another `where` are another source's (#3752).
+        A view's implied predicate (#81) is left out: the plan, which the
+        sink records too, determines it."""
         if version is not None and version in self._ids:
-            return self._ids[version]
-        try:
-            return self._id_at(version)
-        except Exception:  # noqa: BLE001 - no such table or version
-            return None
+            table_id: str | None = self._ids[version]
+        else:
+            try:
+                table_id = self._id_at(version)
+            except Exception:  # noqa: BLE001 - no such table or version
+                return None
+        if table_id is None or self._given is None:
+            return table_id
+        return f"{table_id} where {self._given}"
 
     def _other_table(self, since: int, now: str) -> str | None:
         """The id of the table read at `since`, if it is not `now`: the
