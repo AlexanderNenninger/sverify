@@ -394,14 +394,13 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | aggregates | `agg.seq` | `string_agg` | `tie_order` |
 | aggregates | `agg.plain` | `count`, `bit_and`, `bit_or`, `bit_xor` | none (`count`'s `overflow` is out of reach by the size hypothesis) |
 | windows | `win.rank` | `row_number`, `rank`, `dense_rank`, `percent_rank`, `cume_dist` | `tie_order` |
-| windows | `win.ntile` | `ntile` | `ntile_spread`, `tie_order` |
+| windows | `win.ntile` | `ntile` | `tie_order` |
 | windows | `win.value` | `lag`, `lead`, `first_value`, `last_value`, `nth_value` | `tie_order` |
 | windows | `win.agg` | aggregates over a frame | the aggregate's group's, and `window_sum_algo` (how the frame's sum is kept) |
 | casts | `cast.num` | double or decimal to integer (`CAST`, `TRY_CAST`) | `float_to_int` |
 | casts | `cast.dec` | a decimal to a smaller scale, a double to a decimal | `decimal_rescale` |
 | relations | `rel.sort` | `orderBy`, a window's order, a measure's order (`string_agg`, `first`, … with `ORDER BY`) | `null_order`, `clustered` (ties in any order: one behaviour, read by none) |
 | relations | `rel.keys` | `aggregate`'s keys, `distinct`, joins, `UNION DISTINCT`, `INTERSECT`, `EXCEPT` | `nan_equality`, `zero_sign` |
-| relations | `rel.join` | joins | `null_join_keys`, and the keys' (`rel.keys`) |
 
 `tests/test_functions.py` checks this table against `Functions.groups`.
 
@@ -527,9 +526,6 @@ structure ProfileTable where
   name : String
   /-- Per option, or per group and option (the more specific row wins). -/
   choices : List (Option String × String × Choice)
-  /-- Where each behaviour comes from: the engine natively, a shim (with its
-  cost), or nowhere (refused). Engines only. -/
-  realize : List (String × Behaviour × Realization)
   facts : List (String × List String)   -- option ↦ fact ids
 
 def Profile.reference.table : ProfileTable := {
@@ -593,18 +589,18 @@ class Fn:
     # wave 3's columns: the writer's kinds, SQL, the lift's node type, …
 
 CHOICES: dict[str, dict[tuple[str | None, str], Choice]]  # profile ↦ (group, option) ↦ choice
-REALIZE: dict[str, dict[tuple[str, str], Realization]]    # engine ↦ (option, behaviour) ↦ native | shim | refused
+OBSERVATIONS: dict[str, list[ObsRow]]                      # engine ↦ its rows: native, a shim, or refused
 ```
 
 Python reads them for four things:
 
 - The SQL lift writes each option the source dialect fixes, from the
   dialect's profile. Today the lift writes them by hand per rule.
-- `_support.py` refuses a plan whose behaviour an engine `REALIZE`s as
-  `refused`, with the fact as the reason. It now refuses by function name.
-- The writers pick the shim `REALIZE` names.
+- `_support.py` refuses a plan whose behaviour an engine's observation
+  row marks `refused`, with the fact as the reason. It now refuses by function name.
+- The writers pick the shim an observation row names.
 - `sverify_dev` generates the realizability table of #444's second comment
-  from `CHOICES["reference"]` and `REALIZE`.
+  from `CHOICES["reference"]` and the observation rows.
 
 The Lean tables are the source. Python reads them from a committed snapshot
 of the checker's JSON exports (`python/src/sverify/_lean_tables/`), which
@@ -628,7 +624,7 @@ An error-side option needs no shim for a plan proved to never raise
 ([What strictness buys](#what-strictness-buys)). Its cell names the guard,
 which runs only where a precondition is checked on the data.
 
-The table is generated from `REALIZE` and the facts, published in `docs/`,
+The table is generated from the observation rows and the facts, published in `docs/`,
 and checked in CI. A change to the reference that makes an engine refuse,
 or need a shim of a higher cost class, fails a test until the table's
 expected output is updated. This check enforces principle 3 ("every engine
@@ -887,11 +883,9 @@ is a choice that accepts every value the plan states.
 | `float_overflow` | all others | `ERROR`, `INFINITY` | `ERROR` | raise |
 <!-- substrait-diff:end -->
 
-Three options are the same in the reference and in `Profile.substrait`, so
+Two options are the same in the reference and in `Profile.substrait`, so
 the table omits them:
 
-- `null_join_keys` is `NO_MATCH`: a `NULL` key matches nothing, as with
-  SQL's `=`.
 - `string_positions` is `ONE_BASED_CHARS`: characters count from 1, as in
   the YAML.
 - `empty_group_aggregates` is `NULL`: a `SUM` or `array_agg` of no values
@@ -1156,7 +1150,7 @@ keeps its direction there, as the reference has it.
 
 Every other relational option a plan reads takes the reference's behaviour
 in `Rel.AllowedP`. These options are a key's `zero_sign` and
-`nan_equality`, and a join's `null_join_keys`. So an engine's table must be
+`nan_equality`. So an engine's table must be
 within the reference for them. `ProfileTable.unmodelled` lists where an
 engine's table is not, and each engine's registry entry states that list
 (`--options`' `unmodelled`). The list is empty on DuckDB, Polars and Spark.

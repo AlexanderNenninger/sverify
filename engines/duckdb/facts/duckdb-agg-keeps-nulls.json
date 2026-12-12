@@ -1,0 +1,66 @@
+{
+  "id": "duckdb-agg-keeps-nulls",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "`first`, `last` and `list` keep a NULL value",
+  "verdict": "`agg_nulls` = `KEEP` at `first`, `last` and `list`, as at 2.0.0",
+  "area": "aggregates",
+  "options": [
+    "agg_nulls"
+  ],
+  "rows": [
+    {
+      "group": "agg.first",
+      "option": "agg_nulls",
+      "types": [
+        "any"
+      ]
+    },
+    {
+      "group": "agg.list",
+      "option": "agg_nulls",
+      "types": [
+        "any"
+      ]
+    }
+  ],
+  "constructs": [
+    "first",
+    "last",
+    "list",
+    "array_agg"
+  ],
+  "settings": {},
+  "description": "`first` and `last` return a NULL value where it is the first or last row, with and without `ORDER BY`, and `list` (`array_agg`) keeps each NULL in its place: over the values NULL, 5, NULL in that order, `first` and `last` are NULL and `list` is `[NULL, 5, NULL]`; grouped and ordered, `list(v ORDER BY o)` is `[NULL, 7]` and `first` NULL where the first value is NULL. Over NULLs only they are NULL and `[NULL, NULL]`, and over no rows all three are NULL. The behaviour of 2.0.0 that duckdb-list-functions-nulls records for these functions, whose `list_contains` part duckdb-list-contains-null supersedes.",
+  "reference": "`agg_nulls` = `SKIP` (D78): `Measure.inputs` drops NULLs, so `first`, `last` and `array_agg` see only the non-NULL values. DuckDB's `KEEP` differs where a NULL is among the values: the writer's `agg_nulls` and `collect_nulls_empty` shims filter them out (`Rel.AllowedI.aggShims`).",
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "L5 engine-table lane (#3601), duckdb 2.0.1, Python",
+      "evidence": [
+        {
+          "sql": "SELECT first(v), last(v), list(v), first(v ORDER BY o), last(v ORDER BY o) FROM (VALUES (1, NULL::INT), (2, 5), (3, NULL)) t(o, v)",
+          "observed": "NULL, NULL, [NULL, 5, NULL], NULL, NULL"
+        },
+        {
+          "sql": "SELECT first(v), last(v), list(v), array_agg(v) FROM (VALUES (NULL::INT), (NULL)) t(v)",
+          "observed": "NULL, NULL, [NULL, NULL], [NULL, NULL]"
+        },
+        {
+          "sql": "SELECT first(v), last(v), list(v) FROM (SELECT 1::INT v WHERE false)",
+          "observed": "NULL, NULL, NULL"
+        },
+        {
+          "sql": "SELECT g, list(v ORDER BY o), first(v ORDER BY o), last(v ORDER BY o) FROM (VALUES (1,1,NULL::INT),(1,2,7),(2,1,8),(2,2,NULL)) t(g,o,v) GROUP BY g ORDER BY g",
+          "observed": "(1, [NULL, 7], NULL, 7), (2, [8, NULL], 8, NULL)"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    3601
+  ]
+}

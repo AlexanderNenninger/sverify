@@ -1271,6 +1271,11 @@ Signed 2026-11-15 by the theory advisor ([#1446](https://github.com/AlexanderNen
 It states what `Profile.reference.table`
 (`core/Sverify/Core/Options.lean`) does and changes no behaviour.
 
+Amended 2026-12-12 by ruling 414: `ntile_spread` and `null_join_keys` left the
+core and this table. Each had one behaviour any engine is recorded to compute,
+so neither stated a choice. A `NULL` join key matches nothing, as D26 reads
+`=`, and `NTILE` spreads its remainder as the SQL standard does (#3571).
+
 An option enters the core with the reference's value for it recorded as a
 decision. These options had none: some were named nowhere in this record,
 others only in D34's scope table, which gives their scope and no value, or in
@@ -1301,10 +1306,8 @@ each is:
 | `list_null_order` | `NULL` in `<` of lists; `GREATEST` in `ORDER BY`, `MIN` and `MAX` (`agg.order`) | #207 |
 | `avg_int_result` | `DECLARED_TYPE`: the plan's output type, `fp64` or `i64` truncated | this decision |
 | `clustered` | `ADJACENT`: equal keys are adjacent, the groups in any order | the `CLUSTERED` direction of Substrait's `relations/basics.md` |
-| `ntile_spread` | `STANDARD`: the SQL standard's spread of the remainder | this decision |
 | `distribution` | `SAMPLE` unless the plan asks for `POPULATION` | #54 |
 | `empty_group_aggregates` | `NULL`: a `SUM` of no values or of `NULL`s only (the YAML's `sum`; `sum0` is `0`) | this decision |
-| `null_join_keys` | `NO_MATCH`: a `NULL` key matches nothing, SQL's `=` | this decision |
 | `string_positions` | `ONE_BASED_CHARS`: characters from 1, the YAML's | this decision |
 | `substring_range` | `ERROR`: an offset outside `[-2³², 2³²)` or a length of `2³²` or more raises | #336 (`core/Sverify/Core/Text.lean`) |
 

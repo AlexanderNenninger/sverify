@@ -167,7 +167,6 @@ def test_options_rows_for_python():
     pinned = {
         ("duckdb", "str.sub", "substring_range"),
         ("duckdb", "agg.var", "distribution"),
-        ("duckdb", "win.ntile", "ntile_spread"),
     }
     for engine in ("duckdb", "polars", "spark"):
         for r in tables["choices"][engine]:

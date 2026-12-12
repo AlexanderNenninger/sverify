@@ -79,7 +79,6 @@ def Profile.spark.table : ProfileTable where
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),
-    (none, "null_join_keys", .oneOf ["NO_MATCH"]),
     -- Decimals raise past their type under ANSI (spark-decimal-arith).
     (some "dec.arith", "overflow", .oneOf ["ERROR"]),
     -- `ROUND_HALF_UP` on `BigDecimal` (spark-decimal-arith).
@@ -237,7 +236,6 @@ def Profile.spark.obs : ObsTable := [
   (none, "negative_start", (ObsRow.native ["spark-substring"]).proved "Rel.spark_sound"),
   (none, "case_sensitivity", (ObsRow.native ["spark-match-functions"]).proved "Rel.spark_sound"),
   (none, "string_positions", (ObsRow.native ["spark-strpos", "spark-substring"]).proved "Rel.spark_sound"),
-  (none, "null_join_keys", (ObsRow.native ["spark-null-keys"]).tracking 2539),
   -- Each frame's values are added in some order, which no fact fixes between runs: within
   -- the plan's bound of each other (ruling 291).
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["spark-window-agg"] with

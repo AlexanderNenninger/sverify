@@ -106,7 +106,6 @@ def Profile.polars.table : ProfileTable where
     (some "str.sub", "string_positions", .oneOf ["ZERO_BASED_CHARS"]),
     -- `str.find` counts characters from 0 (polars-strpos-2), which the lowering never calls.
     (some "str.match", "string_positions", .oneOf ["ZERO_BASED_CHARS"]),
-    (none, "null_join_keys", .oneOf ["NO_MATCH"]),
     -- Decimals are `Decimal(38, max(s₁, s₂))`: they raise past 38 digits, and
     -- round a product, a quotient and a rescale half to even
     -- (polars-decimal-arith, polars-decimal-casts).
@@ -320,7 +319,6 @@ def Profile.polars.obs : ObsTable := [
   (some "str.match", "string_positions", (ObsRow.shimmed "strpos from the split"
       "string positions counted in characters"
     ["polars-strpos-2", "polars-split-first"]).proved "Polars.strpos_agree"),
-  (none, "null_join_keys", (ObsRow.native ["polars-null-keys"]).tracking 2539),
   -- Past 38 digits, where the reference raises past the result's precision,
   -- which the translation checks (`fit_decimal`).
   (some "dec.arith", "overflow", (ObsRow.native ["polars-decimal-arith"]).tracking 2544),

@@ -74,8 +74,9 @@ def Measure.reads (m : Measure) : List Read :=
 /-- Rows compared as keys (grouping, `DISTINCT`, a join's equality): NaN and the zeros. -/
 def keyReads : List Read := [("rel.keys", "nan_equality", []), ("rel.keys", "zero_sign", [])]
 
-/-- A join's: its keys, and whether NULL keys match. -/
-def joinReads : List Read := keyReads ++ [("rel.join", "null_join_keys", [])]
+/-- A join's: its keys'. A NULL key matches nothing, SQL's `=` (D26), which no
+engine is recorded to differ from (ruling 414). -/
+def joinReads : List Read := keyReads
 
 /-- A window function's options: its aggregate's, as a grouped aggregate meets them. -/
 def WinFn.reads : WinFn → List Read

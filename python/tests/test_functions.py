@@ -78,7 +78,7 @@ def test_checklist_options_are_lean() -> None:
 
 
 @needs_repo
-@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_engine_tables(engine: str) -> None:
     """An engine's table (#444 step 3a) chooses at every option, names the
     version its facts were probed at, cites facts that exist, and its shim
@@ -98,6 +98,26 @@ def test_engine_tables(engine: str) -> None:
     for t in tables["tools"]:
         shims = sum(1 for r in rows if r["option"] == t["option"] and r["row"]["shim"])
         assert t["shims"][engine] == shims, t["option"]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_chosen_behaviours_are_tagged(engine: str) -> None:
+    """Each behaviour a tier-1 table chooses (`oneOf`, `asked`) is the YAML's, an extra
+    tagged with its fact, or one the reference chooses at that option (D3, #3569). The
+    `loose` rows, uncharacterized, choose nothing."""
+    tables = lean_options()
+    tagged = {o["id"]: {*o["yaml"], *(b for b, _ in o["extra"])} for o in tables["options"]}
+    reference: dict[str, set[str]] = {}
+    for r in tables["choices"]["reference"]:
+        reference.setdefault(r["option"], set()).update(r["choice"].get("behaviours", []))
+    untagged = sorted(
+        (r["group"], r["option"], b)
+        for r in tables["choices"][engine]
+        if r["choice"]["kind"] in ("oneOf", "asked")
+        for b in r["choice"]["behaviours"]
+        if b not in tagged[r["option"]] | reference.get(r["option"], set())
+    )
+    assert not untagged
 
 
 @needs_repo

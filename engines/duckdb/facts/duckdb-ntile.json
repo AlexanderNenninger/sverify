@@ -9,9 +9,6 @@
     "ntile_spread",
     "raise_set"
   ],
-  "rows": [
-    {"group": "win.ntile", "option": "ntile_spread", "types": ["any"]}
-  ],
   "constructs": [
     "ntile"
   ],
