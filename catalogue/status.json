@@ -5517,8 +5517,8 @@
   "incremental": false,
   "native": "runs",
   "engines": {
-   "duckdb": "differs",
-   "polars": "differs",
+   "duckdb": "runs",
+   "polars": "runs",
    "snowflake": "refused: the snowflake writer does not write an as-of join (`sverify.asof_join`, `ASOF JOIN`) yet: run it with engine='duckdb' (Snowflake is out of tree (private profile))"
   },
   "sql": {
