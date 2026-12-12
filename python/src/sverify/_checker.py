@@ -421,8 +421,8 @@ def keeps_nulls(engine: str, fn: str) -> bool:
 def asof_sites(plan_json: str) -> list[dict]:
     """The as-of joins of a plan in its written form that a writer writes as
     its engine's own (`substrait-check --asof-sites`: `Rel.asofSites`,
-    `AsofSite.written`; #3824, ruling 424), each with the path to its node and
-    to its join in the plan's JSON. A writer asks for the plan it takes, so
+    `AsofSite.written`; #3824, ruling 424), each with the path to its node in
+    the plan's JSON. A writer asks for the plan it takes, so
     every run of a plan gets the engine's join. A plan without a join under a
     window function has none, and takes no checker call.
 

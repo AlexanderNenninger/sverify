@@ -3643,12 +3643,10 @@ class _Parser:
             case Un(arg=Bin(right=e)):
                 if d.guards:
                     raise d.to_duckdb(
-                        f"the {d.name} writer writes an as-of join with a tolerance only for "
-                        "a plan the checker found free of runtime errors, since it checks the "
-                        "tolerance on the matched pair",
+                        f"the {d.name} writer writes an as-of join with a tolerance only on "
+                        "a run that carries no runtime check, since it checks the tolerance "
+                        "on the matched pair",
                         ISSUE_3833,
-                        "state a `requires` that bounds the `on` column, so that "
-                        "`on - tolerance` cannot overflow",
                     )
                 on_kind = rk[shape.ron]
                 if expr_kind(e, lk) != on_kind or not (
@@ -4579,7 +4577,7 @@ def _read_sites(p: _Parser, plan: dict, top: dict) -> None:
 def asof_joins(plan: dict) -> list[dict]:
     """The as-of joins of a plan in its written form that are a builder's
     (`_Parser.asof_shape`): one site per join, as the checker lists it, with
-    `join_json_path` to the join. For an engine whose translation reads the
+    `json_path` to its node, above the join. For an engine whose translation reads the
     plan itself (Polars) and runs each of these joins as its own as-of join;
     the layers above the join then find one match per left row. A site with
     a tolerance (`site["tolerance"]`) is listed too, for the engine to refuse

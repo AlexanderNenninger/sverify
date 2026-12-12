@@ -81,7 +81,7 @@ from sverify import _case_tables, _decimals, _plan_read, _support
 from sverify._lean_tables import export, issue_name
 from sverify._plan_read import REPEAT_MAX, US_PER_DAY, unicode_classes
 from sverify._support import DUCKDB_ONLY
-from sverify._unsupported import DECIMAL_MOD_38, ISSUE_3833
+from sverify._unsupported import DECIMAL_MOD_38
 from sverify.engines import UnsupportedError as _Unsupported
 
 try:
@@ -2228,6 +2228,8 @@ Frame = tuple[pl.LazyFrame, list[DType]]
 
 #: What a user can do about an as-of join Polars does not run as its own
 #: `join_asof` (ruling 424 Q2).
+ISSUE_3833 = "see #3833, https://github.com/AlexanderNenninger/sverify/issues/3833"
+"""Where the checker's own tolerance form is tracked (ruling 424, amendment E)."""
 ASOF_EXITS = (
     "cast the column to an integer, a double, a decimal, a date, a timestamp or a string, "
     "or run the plan on another engine"
@@ -3125,20 +3127,29 @@ class Translator:
         self.functions = _plan_read.function_names(plan, Unsupported)
         self.tables = tables
         self.checks = checks_of(guards)
+        self.inspects = False
+        """The plan is translated to be looked at, not run (`plan_fallbacks`):
+        an as-of join with a tolerance is then written in its form whatever
+        checks the translation carries, since the run decides that itself."""
         self.asof: dict[int, dict] = {}
-        """The plan's as-of joins (`sverify.sql.core.asof_joins`), by `id` of
-        their join's node: `asof_join` runs each as `join_asof`."""
+        """The plan's as-of joins (`sverify.engines.plan.asof_joins`), by `id`
+        of their join's node: `asof_join` runs each as `join_asof`."""
 
     def read_asof(self, top: dict, sites: Sequence[dict]) -> None:
-        """Note the joins of the plan's as-of join sites, below its root's
-        input `top`.
+        """Note the joins of the plan's as-of joins, below its root's input
+        `top`: under a site's node, which the checker names by its path, the
+        first join down its inputs. A site has only one-input nodes above its
+        join (the ranking, the filter, projections).
 
         Raises:
             Unsupported: A site's join is not in the plan as read here.
         """
         for site in sites:
-            node = _plan_read.rel_at(top, site.get("join_json_path") or [])
-            if node is None or "join" not in node:
+            node = _plan_read.rel_at(top, site.get("json_path") or [])
+            while node is not None and "join" not in node:
+                body = next(iter(node.values()), None) if len(node) == 1 else None
+                node = body.get("input") if isinstance(body, dict) else None
+            if not isinstance(node, dict):
                 raise Unsupported(
                     "asof_join is not run on Polars: the translation does not find the as-of "
                     f"join in the plan; {ASOF_EXITS}"
@@ -3853,7 +3864,7 @@ class Translator:
 
     def asof_join(self, r: dict, site: dict) -> Frame:
         """The join of a builder's as-of join (`Rel.asofSite`,
-        `sverify.sql.core.asof_joins`) as Polars's own `join_asof` (#3824,
+        `sverify.engines.plan.asof_joins`) as Polars's own `join_asof` (#3824,
         ruling 424; polars-join-asof): each left row with the right row of its
         keys that has the greatest `on` at or before its own, where the plan's
         range join would pair it with every earlier row of its keys. Above the
@@ -3969,7 +3980,7 @@ class Translator:
             for c in conds:
                 if c.dtype not in (pl.Boolean, pl.Null):
                     raise Unsupported(f"join condition of type {c.dtype}")
-            if any(i.kind.issue in self.checks for i in issues(*conds)):
+            if not self.inspects and any(i.kind.issue in self.checks for i in issues(*conds)):
                 raise Unsupported(
                     "asof_join with a tolerance runs on Polars only for a plan the checker "
                     "found free of runtime errors, since the tolerance is checked on the "
@@ -4074,6 +4085,7 @@ def _translate(
     tables: Tables,
     guards: Guards = True,
     rows: Literal["sequence", "multiset"] = "sequence",
+    inspects: bool = False,
 ) -> tuple[pl.LazyFrame, list[str]]:
     """The plan's `LazyFrame`, with its columns still positional (`c0`, `c1`,
     …) and cast to their output types, and the root's column names. Every
@@ -4081,8 +4093,7 @@ def _translate(
     here, with the aggregate shims Polars's profile needs written into it by
     the checker (`sverify.engines.plan.engine_plan`, `Rel.aggShims`), so the
     translation renders the native aggregates and no path runs without them."""
-    from sverify.engines.plan import engine_plan
-    from sverify.sql.core import asof_joins
+    from sverify.engines.plan import asof_joins, engine_plan
 
     text = engine_plan(plan if isinstance(plan, str) else json.dumps(plan), "polars")
     p = json.loads(text)
@@ -4090,6 +4101,7 @@ def _translate(
     if len(roots) != 1:
         raise Unsupported("plan must have exactly one root relation")
     translator = Translator(p, tables, guards, rows)
+    translator.inspects = inspects
     # The as-of joins of the plan as it is translated, each run as `join_asof`.
     translator.read_asof(roots[0]["input"], asof_joins(p))
     lf, dtypes = translator.rel(roots[0]["input"])
@@ -4218,8 +4230,10 @@ UNINSPECTABLE = "unknown: Polars cannot describe the streaming plan (an expressi
 
 def plan_fallbacks(plan: str | dict, tables: Tables, *, guards: Guards = True) -> list[str]:
     """`fallback_nodes` of a plan in Lean's written form, as `run` would run
-    it over `tables`."""
-    lf, _ = _translate(plan, tables, guards)
+    it over `tables`. The plan is only looked at: an as-of join with a
+    tolerance is written in its form here, and the run that follows refuses it
+    where it carries a check of the tolerance (`Translator.asof_join`)."""
+    lf, _ = _translate(plan, tables, guards, inspects=True)
     return fallback_nodes(lf)
 
 

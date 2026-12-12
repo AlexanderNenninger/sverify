@@ -22,6 +22,8 @@ this form:
 * `engine_plan` is the plan with the engine's own shims written in, the form
   the engine's translation takes (each route to a SQL writer already passes
   through it).
+* `asof_joins` lists the as-of joins of such a plan, for a translation that
+  runs each as the engine's own as-of join (a SQL writer does so itself).
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from typing import Any, Literal
 from sverify._plan_read import objects
 from sverify.engine import engine_plan, read_tables, substrait_json, writer_plan, written_plan
 from sverify.incremental import delta_plans
+from sverify.sql.core import asof_joins
 from sverify.sql.core import to_sql as _to_sql
 
 
@@ -90,6 +93,7 @@ def rename_tables(plan: dict, names: dict[str, str]) -> None:
 
 
 __all__ = [
+    "asof_joins",
     "delta_plans",
     "engine_plan",
     "read_tables",

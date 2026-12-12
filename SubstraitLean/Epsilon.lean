@@ -1067,7 +1067,7 @@ def _root_.Substrait.Rel.jsonPath : Rel → List Nat → List Json
 (`AsofSite.written`, rulings 162 A2 and 424), for an engine's writer: per
 site, the path to its node (child indices from the root, 0 for an input or a
 join's left side, 1 for the right; `json_path` the same in the written JSON,
-`Rel.jsonPath`), `join_json_path` to its join, its shape (`AsofForm`), the
+`Rel.jsonPath`), its shape (`AsofForm`), the
 keys as (left column, right column) pairs, `lon` and `ron` (the left columns
 are the join's left input's, the right ones the right input's own), whether
 it is a LEFT join, whether it has a tolerance (`AsofSite.tolerance`) and
@@ -1078,8 +1078,6 @@ join and is not listed. -/
 def asofSitesJson (plan : Plan) (cat : Catalog) (sites : List (List Nat × AsofSite)) : Json :=
   Json.arr <| (sites.filter (·.2.written cat)).toArray.map fun (path, s) =>
     Json.mkObj [("path", toJson path), ("json_path", Json.arr (plan.root.jsonPath path).toArray),
-      ("join_json_path", Json.arr
-        (plan.root.jsonPath (path ++ List.replicate s.layers.length 0)).toArray),
       ("form", toJson s.form.name),
       ("keys", toJson (s.keys.map fun (l, r) => [l, r])), ("lon", toJson s.lon),
       ("ron", toJson s.ron), ("outer", toJson (s.type == .left)),
