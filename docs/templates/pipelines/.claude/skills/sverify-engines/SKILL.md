@@ -105,8 +105,8 @@ print(numbered(orders).to_sql("snowflake")[:6])  # ties are open: the report is 
 left row with the latest right row at or before it, at most `tolerance`
 earlier, built from a range join and `ROW_NUMBER` that Lean checks like any
 plan. Each engine runs the join as its own sorted as-of join: DuckDB and Spark as their
-`ASOF JOIN`, Polars as `join_asof`. Its cost is a sort of each side. On Polars and Spark a join with
-a `tolerance` needs the `on` column's range stated in `requires`. An engine refuses a join on
+`ASOF JOIN`, Polars as `join_asof`. Its cost is a sort of each side. A join with a `tolerance` runs
+on DuckDB and on Polars; Spark refuses it for now (#3833). An engine refuses a join on
 a column type its as-of join is not probed on, such as a time of day or a list. Cast the
 column, or run on another engine. Without a key on `(by, on)` on the right side, two right rows may tie
 for "latest": the guarantees hold for either pick, and the result is not
