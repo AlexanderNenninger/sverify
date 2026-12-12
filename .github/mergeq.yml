@@ -11,7 +11,7 @@ batch:
   gather_min: 6
   gather_wait: 600
   timeout: 10800
-  priority: false          # off until mergeq releases held runs (max hold or free runners); on, held runs starved behind stacked batches (homelab#226)
+  priority: true           # batch CI first: hold PR runs created before the batch's oldest waiting job (homelab#226); held runs rerun within 30 min (homelab#233)
   priority_setup_jobs: [changes, static]  # a PR run with only these started is still held; once a test job starts it runs on (homelab#232)
   speculative: 2           # test up to 2 batches stacked on the running one (homelab#229, D45); rollback: 0, let stacked batches finish
 admission:
