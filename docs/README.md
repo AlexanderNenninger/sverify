@@ -59,6 +59,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [how-to-nodes.md](how-to-nodes.md) | Nodes, composing contracts, refresh | Getting started |
 | [how-to-quarantine.md](how-to-quarantine.md) | What a refresh does with rows that break a precondition | Getting started |
 | [how-to-table-formats.md](how-to-table-formats.md) | A complete job in outline, and Delta Lake and Iceberg sources and sinks | Getting started |
+| [how-to-custom-io.md](how-to-custom-io.md) | Sources and sinks of your own: `read(since)`, `write(change)`, the helpers, audits, exactly-once writes, restarts and credentials | Getting started |
 | [how-to-dbt.md](how-to-dbt.md) | Checking a dbt project's tests and contracts with sverify-dbt, and skipping the proved tests | dbt |
 | [how-to-engine-from-outside.md](how-to-engine-from-outside.md) | Adding an engine from a package outside the repository: the entry point, the plugin, the profile and the checks | Design |
 | [how-to-sql-dialect-plugin.md](how-to-sql-dialect-plugin.md) | Adding a SQL dialect from a package outside the repository: the front-end, its lift, its contract and its tests | Design |
