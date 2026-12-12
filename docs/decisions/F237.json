@@ -24,8 +24,9 @@
     2180
   ],
   "amended_by": [
-    "F239"
+    "F239",
+    "U-2026-12-12-27-after-1-0"
   ],
   "source": "fable-ruling-237-m4-triage.md",
-  "note": "The maintainer confirmed #177, #323, #814 and #27 for 1.0; #1930 and #322 were explained to the maintainer, and #1808 is open. Ruling 239 withdraws the note's rounding option on the core's cast (D72)."
+  "note": "The maintainer confirmed #177, #323, #814 and #27 for 1.0; #1930 and #322 were explained to the maintainer, and #1808 is open. Ruling 239 withdraws the note's rounding option on the core's cast (D72). For #27 this no longer holds: the maintainer placed it After 1.0 on 2026-12-12 (U-2026-12-12-27-after-1-0)."
 }

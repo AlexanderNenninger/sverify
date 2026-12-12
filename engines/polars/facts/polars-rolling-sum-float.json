@@ -1,7 +1,7 @@
 {
   "id": "polars-rolling-sum-float",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`rolling_sum`, `rolling_mean` and their `_by` forms of doubles: a sliding sum with Kahan compensation, no sum of the window",
   "verdict": "adds the entering values and subtracts the leaving ones on one running state, each side Kahan-compensated; not a sum of the window's values in any order",
   "area": "windows",

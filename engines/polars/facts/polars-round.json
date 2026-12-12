@@ -1,7 +1,7 @@
 {
   "id": "polars-round",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`round()`: half to even by default",
   "verdict": "`rounding: TIE_TO_EVEN`; `TIE_AWAY_FROM_ZERO` with `mode='half_away_from_zero'`",
   "area": "doubles",
@@ -36,7 +36,7 @@
   },
   "description": "`round()` rounds half to even (`round_ties_even`): `0.5` is 0, `2.5` is 2, `-2.5` is -2. `round(mode='half_away_from_zero')` is Rust's `f64::round`, and `mode='to_zero'` truncates. `floor` and `ceil` agree with the reference on every edge case. A negative value that rounds to zero gives `-0.0` (`round(-0.4)`, `ceil(-0.4)`), as IEEE 754 does, in-memory and streaming. `round(d)` to `d` digits (2,500 rows, streaming, #2572): with `mode='half_away_from_zero'` Polars matches the reference's `round(x, d)` (`FloatCode.roundTo`): 1.005 and 2.675 to 2 digits are 1.0 and 2.68, 1234.5678 to 1 digit is 1234.6, and -2.675 to 3 digits is -2.675. By default it rounds the product `x · 10^d` half to even, as `round()` does. Written as `(x * 10^d).round(0, mode='half_away_from_zero') / 10^d` it takes the reciprocal kernel for the literal divisor (polars-scalar-divisor): 1234.6000000000001, 1.0050000000000001 and 2.6750000000000003, so no template from those calls is the reference's. Polars rounds to no negative digits (polars-round-digits). The call the lowering renders, `round(d, mode='half_away_from_zero')`, matches the reference's `round(x, d)` on every value probed at d = 0, 1, 2, 3, 10 and 22: ±0.5, ±1.5, ±2.5, -0.0 (its sign kept), ±0.49999999999999994, values around 2^52, 1e300, -1e-300, 5e-324, NaN and ±∞ (`engines/polars/probes/round_mode_ties.py`), but for the zero of a negative value that rounds to zero: Polars gives IEEE's `-0.0` (`round(-0.004, 2)`, `round(-0.49999999999999994, 0)`), where the reference gives `0.0` (ruling 292), so the lowering writes the zero template over it. Polars rounds to no negative digits.",
   "reference": "`round` with `rounding: TIE_AWAY_FROM_ZERO` (#335) needs `mode='half_away_from_zero'`, which matches on every row. `rounding: TIE_TO_EVEN` at zero digits (D55, `froundEven`) is `round()`, Polars's default: the same values, and the same `-0.0` for a negative value that rounds to zero, which the lowering's `round_zero_sign` template states (`Polars.froundEven_agree`).",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

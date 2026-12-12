@@ -29,7 +29,7 @@
     "Probed: `COVAR_SAMP(x, 2x)` is 60 and `COVAR_POP` 45 for {4, 7, 13, 16} shifted by up to 1e12, where the textbook formula cancels to 0."
   ],
   "reference": "D30 (#1022): `AggFn.cov` is the exact co-moment rounded once; DuckDB's online co-moment with Chan's merge is within the plan's bound of it (`stat_algo` `WELFORD_CHAN`). No pairs is NULL, and so is a sample of one pair.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

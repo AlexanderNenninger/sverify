@@ -1,7 +1,7 @@
 {
   "id": "polars-ulp-round",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`round(d)`: one rounding after the decimal pick",
   "verdict": "result ≤ 0.5 ulp from the decimal it picks; the pick follows x·10^d, off the exact decimal on near-ties",
   "area": "doubles",
@@ -32,7 +32,7 @@
     "The `round` docs' \"nearest rounded value\" is contradicted by the picks: PL-9. No upstream test pins this; it may change between versions."
   ],
   "reference": "The reference rounds with DuckDB's formula, `TIE_AWAY_FROM_ZERO` (#335); Polars's default mode is half to even (polars-round, polars-round-digits). Only the final division's 0.5 ulp is rounding error in the #85 sense.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {
