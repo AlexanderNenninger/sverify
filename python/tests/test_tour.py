@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 
 from sverify.testing import assert_contract, assert_engines_agree, cases
 
@@ -111,15 +111,22 @@ def test_alerts_are_input_readings(sv_source):
     nb = notebook("02_sensor_alerts")
     node = nb["alerts"](sv_source([], nb["READING"], name="readings"))
 
+    alerts = 0
+
+    # The first batch has three hot readings in a row: an alert to check.
     @settings(max_examples=20, deadline=None, database=None)
     @given(cases(node, max_rows=5))
+    @example({"readings": nb["first"]})
     def check(data):
+        nonlocal alerts
         out = assert_engines_agree(node, data)
         readings = {(r["device_id"], r["ts"]): r for r in data["readings"].to_pylist()}
         for row in out.to_pylist():
             assert readings[row["device_id"], row["ts"]] == row
+        alerts += out.num_rows
 
     check()
+    assert alerts > 0
 
 
 # -- 3. An orders mart -----------------------------------------------------------
