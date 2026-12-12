@@ -1,25 +1,17 @@
 {
   "id": "polars-sum-partial-overflow",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "A double `SUM` whose finite partial sum overflows beside an infinity: NaN",
   "verdict": "NaN where the finite values are added before the infinity and overflow to the other infinity; the reference gives the infinity",
   "area": "aggregates",
   "options": [
-    "float_overflow",
-    "nan_creation"
+    "float_overflow"
   ],
   "rows": [
     {
       "group": "agg.fsum",
       "option": "float_overflow",
-      "types": [
-        "fp64"
-      ]
-    },
-    {
-      "group": "agg.fsum",
-      "option": "nan_creation",
       "types": [
         "fp64"
       ]

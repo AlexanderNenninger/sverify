@@ -6,20 +6,12 @@
   "verdict": "NaN where the finite values are added before the infinity and overflow to the other infinity; the reference gives the infinity",
   "area": "aggregates",
   "options": [
-    "float_overflow",
-    "nan_creation"
+    "float_overflow"
   ],
   "rows": [
     {
       "group": "agg.fsum",
       "option": "float_overflow",
-      "types": [
-        "fp64"
-      ]
-    },
-    {
-      "group": "agg.fsum",
-      "option": "nan_creation",
       "types": [
         "fp64"
       ]
