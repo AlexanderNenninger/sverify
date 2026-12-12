@@ -56,7 +56,7 @@ elab "checker_sources%" : term => do
     let [pkg, mod] := olean.toString.splitOn "/.lake/build/lib/lean/" | continue
     if (pkg.splitOn "/.lake/packages/").length > 1 then continue
     let lean := s!"{pkg}/{toString (mod.dropRight ".olean".length)}.lean"
-    for src in [lean, s!"{pkg}/lakefile.lean"] do
+    for src in [lean, s!"{pkg}/lakefile.lean", s!"{pkg}/lakefile.toml"] do
       if let some f ← rel (System.FilePath.mk src) then
         if !files.contains f then files := files.push f
   let some out ← git (#["-C", root, "hash-object", "--"] ++ files) | return mkStrLit ""
