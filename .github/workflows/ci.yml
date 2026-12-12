@@ -38,7 +38,8 @@ permissions:
 # (`python/tests/test_golden.py`) run in `test (core)` on the shared checker.
 #
 # A pull request that changes only docs (the area `docs`), other than a page
-# whose examples python/tests/test_readme.py runs (its `READMES`), skips
+# a test reads (one it names as `ROOT / "docs" / "x.md"`, as
+# python/tests/test_readme.py names the pages whose examples it runs), skips
 # everything but `static`, and float-bounds runs only when its own package
 # changes.
 #
@@ -112,6 +113,7 @@ jobs:
       evidence: ${{ steps.diff.outputs.evidence }}
       batch: ${{ steps.diff.outputs.batch }}
       python: ${{ steps.diff.outputs.python }}
+      noduckdb: ${{ steps.diff.outputs.noduckdb }}
       action: ${{ steps.diff.outputs.action }}
       matrix: ${{ steps.diff.outputs.matrix }}
     steps:
@@ -609,8 +611,9 @@ jobs:
   # connection puts, verifies and runs (#1764).
   no-duckdb:
     needs: [changes, checker]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.python == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.noduckdb == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - *checkout
       - uses: ./.github/actions/checker
@@ -719,6 +722,7 @@ jobs:
     needs: [changes, checker]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - *checkout
       - uses: ./.github/actions/checker
@@ -751,20 +755,10 @@ jobs:
         run: |
           uv run --locked python -m sverify_dev.facts --strict
           uv run --locked python -m sverify_dev.bugs --stale  # warns on a thread unchecked for 90 days
-      # test_functions checks the facts Lean's tables cite; test_probe and
-      # test_probe_polars the probes' `probes.json`; test_polars_shims the
-      # facts its shims cite and `areas.json`; test_substrait_cases the
-      # ledger of Substrait's test cases and the ST entries it cites;
-      # test_unexplained that every engine disagreement names its explanation,
-      # and test_polars_tests the same of the Polars replay's ledgers and triage.
+      # The tests that read those files: the `ledger` mark (`LEDGER` in
+      # python/tests/_suite.py).
       - working-directory: python
-        run: >-
-          uv run --locked pytest -n auto --dist worksteal
-          tests/test_facts.py tests/test_bugs.py tests/test_functions.py
-          tests/test_probe.py ../engines/polars/tests/test_probe_polars.py
-          ../engines/polars/tests/test_polars_shims.py
-          tests/test_substrait_cases.py ../engines/duckdb/tests/test_unexplained.py
-          tests/test_polars_tests.py
+        run: uv run --locked pytest -n auto --dist worksteal -m ledger
 
   # The outside-evidence gates (#867): sverify's outputs checked by tools
   # others wrote, each with a ledger of agree, refused and disagree. A gate
@@ -1073,6 +1067,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.floats == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - *checkout
       - uses: ./.github/actions/setup-lean

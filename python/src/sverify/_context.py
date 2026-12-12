@@ -158,7 +158,7 @@ def _of_sql_steps(steps: Sequence[Any]) -> ibis.Schema | None:
         if not CONTEXT_WORDS.search(op.query):
             continue
         tables = {n: i.schema for n, i in zip(op.names, op.inputs, strict=True)}
-        lifted = _lift(op.query, tables, op.semantics or "portable", op.dialect or "duckdb")
+        lifted = _lift(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
         context = getattr(lifted, "context", None)
         if context is None:
             continue

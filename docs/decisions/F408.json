@@ -1,0 +1,13 @@
+{
+  "id": "F408",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "`ProfilePlugin` gains one optional field, `fired_check`: given an engine's exception, it returns what a fired run-time check says, without the value it fired on, or None. Each engine recognises only its own errors, by exception type or by a pattern anchored at the start of the text, beside the code that writes the check's text. The core's `_fired.fired_check` keeps its cause walk, asks each installed plugin, and names no engine.",
+  "issues": [
+    3614
+  ],
+  "source": "fable-ruling-408-3614-fired-check-field.md",
+  "note": "Four engines need it (DuckDB, Spark, Polars, Snowflake), so it meets the two-engine test of F403 amendment J and F407. Dialect does not cover Polars and Runtime does not cover Snowflake, so the record is the one place that covers every engine. Conditions: fail closed against the messages the core's guards write where the core can list them, since a misread crash would hold a node (ruling 258); no change to what is classified today, with one test per engine. No D-number."
+}

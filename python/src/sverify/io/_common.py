@@ -30,6 +30,7 @@ from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
 from sverify.plan_json import is_utc
+from sverify.profiles import SQL_DIALECT
 from sverify.report import Condition
 
 if TYPE_CHECKING:
@@ -376,7 +377,7 @@ def prune(
     gives the same result (`Rel.eval_pruned`)."""
     table = ibis.table(ibis.Schema.from_pyarrow(schema), name="file")
     try:
-        tree: sg.exp.Expr | None = sg.parse_one(where, read="duckdb")
+        tree: sg.exp.Expr | None = sg.parse_one(where, read=SQL_DIALECT)
     except sg.errors.ParseError:
         tree = None
     keep = set()
@@ -404,8 +405,8 @@ def condition_sql(cond: Condition, schema: ibis.Schema) -> str | None:
     if isinstance(cond, str):
         return cond
     t = ibis.table(schema, name="t")
-    sql = ibis.to_sql(t.select(c=resolve(cond, t)), dialect="duckdb")
-    select = sg.parse_one(sql, read="duckdb")
+    sql = ibis.to_sql(t.select(c=resolve(cond, t)), dialect=SQL_DIALECT)
+    select = sg.parse_one(sql, read=SQL_DIALECT)
     expr = select.expressions[0].this  # type: ignore[attr-defined]
     for col in expr.find_all(sg.exp.Column):
         col.set("table", None)

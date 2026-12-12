@@ -51,6 +51,7 @@ from sverify.engine import (
     written_plan,
 )
 from sverify.observation import Lenses
+from sverify.profiles import SQL_DIALECT
 from sverify.routes import RouteError
 
 if TYPE_CHECKING:
@@ -1489,7 +1490,7 @@ class Report:
         false where the checker wrote no such field. True for the other
         engines, whose guard-free runs this gate leaves as they were (Spark
         reads it after 1.0, ruling 282 Q2)."""
-        if engine != "polars":
+        if engine != "polars":  # ruling 282 Q2: Spark reads the gate after 1.0
             return True
         if self._run_plan is not None and plan == json.dumps(self._run_plan):
             exact = self._run_exact_lowering
@@ -3241,7 +3242,7 @@ def condition_query(table: Transform, cond: Condition, semantics: str = "portabl
             schema = sql_model_schema(query, {"t": inner.schema}, semantics)
         except Unsupported as e:
             raise Unsupported(f"condition {cond!r}: {e}") from e
-        return SQLModel(query, (inner,), ("t",), schema, "duckdb", semantics).to_expr()
+        return SQLModel(query, (inner,), ("t",), schema, SQL_DIALECT, semantics).to_expr()
     if isinstance(table, str):
         raise TypeError("Ibis conditions need an Ibis transformation; use a SQL string instead")
     if isinstance(table, ir.Join):
@@ -3455,7 +3456,7 @@ def _columns_read(conds: Sequence[str], columns: Sequence[str]) -> list[str]:
     found: set[str] = set()
     for cond in conds:
         try:
-            tree = sg.parse_one(cond, read="duckdb")
+            tree = sg.parse_one(cond, read=SQL_DIALECT)
             names = {c.name.lower() for c in tree.find_all(sg.exp.Column)}
         except sg.errors.ParseError:
             return []
@@ -3484,7 +3485,7 @@ def _run_conditions(
 
         schema = sql_model_schema(query, {"t": table.schema()}, "portable")
         inputs: Any = (table.op(),)  # a table's op is the relation the model reads
-        q = SQLModel(query, inputs, ("t",), schema, "duckdb", "portable").to_expr()
+        q = SQLModel(query, inputs, ("t",), schema, SQL_DIALECT, "portable").to_expr()
     else:
         q = table.select(**{f"c{i}": resolve(c, table) for i, c in enumerate(conds)})
     return run_plan(con, written_plan(plan_json(con, q)), engine)

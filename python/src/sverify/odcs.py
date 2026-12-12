@@ -50,6 +50,7 @@ from sverify._meta import VERSION
 from sverify._plan_read import simple_regex
 from sverify._unsupported import SverifyWarning
 from sverify.io._common import public_uri
+from sverify.profiles import SQL_DIALECT
 
 if TYPE_CHECKING:
     import ibis
@@ -72,7 +73,6 @@ ODCS_VERSION = "v3.2.0"
 
 _READS = ("v3.0.0", "v3.0.1", "v3.0.2", "v3.1.0", "v3.2.0")
 _VENDOR = "sverify"
-_DIALECT = "duckdb"
 _ZERO = ({"mustBe": 0}, {"mustBeLessThan": 1}, {"mustBeLessOrEqualTo": 0})
 
 
@@ -125,7 +125,7 @@ def _status(c: Any) -> str:
 
 
 def _quote(col: str) -> str:
-    return sg.exp.to_identifier(col, quoted=True).sql(_DIALECT)
+    return sg.exp.to_identifier(col, quoted=True).sql(SQL_DIALECT)
 
 
 def _value_set(sql: str) -> tuple[str, list[Any]] | None:
@@ -161,7 +161,7 @@ def _columns(sql: str) -> set[str]:
 def _sql_rule(sql: str) -> str:
     """The ODCS query counting the rows where `sql` is not TRUE: sverify's
     conditions hold where they are TRUE, so a NULL counts against them."""
-    duck = sg.parse_one(sql, read="postgres").sql(_DIALECT)
+    duck = sg.parse_one(sql, read="postgres").sql(SQL_DIALECT)
     return f"SELECT COUNT(*) FROM {{object}} WHERE NOT COALESCE({duck}, FALSE)"
 
 
@@ -610,8 +610,8 @@ def _or_null(col: str, e: sg.exp.Expr, required: bool) -> str:
     """`e`, or NULL in `col` too where the column may be NULL: ODCS's rules
     on values leave NULLs to `required`."""
     if required:
-        return e.sql(_DIALECT)
-    return sg.exp.or_(sg.exp.paren(e), _ident(col).is_(sg.exp.null())).sql(_DIALECT)
+        return e.sql(SQL_DIALECT)
+    return sg.exp.or_(sg.exp.paren(e), _ident(col).is_(sg.exp.null())).sql(SQL_DIALECT)
 
 
 def _is_zero(rule: Mapping[str, Any]) -> bool:
@@ -670,7 +670,7 @@ _COUNT_SHAPE = "sverify reads SELECT COUNT(*) FROM {object} WHERE <rows that bre
 def _parse(query: str) -> sg.exp.Expr | None:
     """A SQL rule's query, `{object}` as a table; None where it does not parse."""
     try:
-        return sg.parse_one(query.replace("{object}", "__object__"), read=_DIALECT)
+        return sg.parse_one(query.replace("{object}", "__object__"), read=SQL_DIALECT)
     except sg.errors.ParseError:
         return None
 
@@ -683,7 +683,7 @@ def _aggregate(e: sg.exp.Expr | None) -> str | None:
         return None
     x = e.expressions[0].unalias()
     if isinstance(x, sg.exp.AggFunc) and not isinstance(x, sg.exp.Count):
-        return x.sql(_DIALECT)
+        return x.sql(SQL_DIALECT)
     return None
 
 
@@ -834,7 +834,7 @@ class _Reader:
         where = _where(parsed)
         if where is None:
             try:
-                where = sg.parse_one(m["where"], read=_DIALECT)
+                where = sg.parse_one(m["where"], read=SQL_DIALECT)
             except sg.errors.ParseError as e:
                 self.skip(column, rule, f"SQL that does not parse: {e}")
                 return
@@ -843,12 +843,12 @@ class _Reader:
             self.skip(column, rule, f"reads columns the object lacks: {sorted(unknown)}")
             return
         if (x := _not_coalesce(where)) is not None:
-            self.out.append(x.sql(_DIALECT))
+            self.out.append(x.sql(SQL_DIALECT))
         else:
             self.out.append(
                 sg.exp.not_(
                     sg.exp.Coalesce(this=sg.exp.paren(where), expressions=[sg.exp.false()])
-                ).sql(_DIALECT)
+                ).sql(SQL_DIALECT)
             )
 
     def library(self, column: str | None, rule: Mapping[str, Any]) -> None:
@@ -880,7 +880,7 @@ class _Reader:
             self.skip(column, rule, f"metric {metric!r} on a whole object")
             return
         if metric == "nullValues":
-            self.out.append(_ident(column).is_(sg.exp.null()).not_().sql(_DIALECT))
+            self.out.append(_ident(column).is_(sg.exp.null()).not_().sql(SQL_DIALECT))
         elif metric == "missingValues":
             values = [v for v in args.get("missingValues") or [] if v is not None]
             e = sg.exp.not_(_ident(column).is_(sg.exp.null()))
@@ -891,7 +891,7 @@ class _Reader:
                         sg.exp.In(this=_ident(column), expressions=[_lit(v) for v in values])
                     ),
                 )
-            self.out.append(e.sql(_DIALECT))
+            self.out.append(e.sql(SQL_DIALECT))
         elif metric == "invalidValues" and "validValues" in args and "pattern" not in args:
             values = list(args["validValues"])
             e = sg.exp.In(this=_ident(column), expressions=[_lit(v) for v in values])
@@ -1055,7 +1055,7 @@ class _Reader:
         for r in p.get("quality") or []:
             self.rule(col, r)
         if p.get("required") and col not in self.valued:
-            self.out.insert(start, _ident(col).is_(sg.exp.null()).not_().sql(_DIALECT))
+            self.out.insert(start, _ident(col).is_(sg.exp.null()).not_().sql(SQL_DIALECT))
         self.nested(col, p)
 
     def nested(self, path: str, p: Mapping[str, Any]) -> None:

@@ -32,10 +32,10 @@ uri() { local p; p=$(abs "$1"); echo "file:///${p#/}"; }
 here=$(cd "$(dirname "$0")/../.." && pwd)
 #: The engine packages whose tests run here (`python/pyproject.toml`'s `testpaths`).
 engines=(polars spark duckdb)
-install=() python=() select=()
+install=() python=() select=() wheel=
 while [ $# -gt 0 ]; do
   case "$1" in
-    --wheel) install+=(--with "sverify[all] @ $(uri "$2")"); shift 2 ;;
+    --wheel) install+=(--with "sverify[all] @ $(uri "$2")"); wheel=$(uri "$2"); shift 2 ;;
     --engine-wheel) install+=(--with "$(abs "$2")"); shift 2 ;;
     --editable)
       install+=(--with-editable "$(cd "$2" && pwd)[all]")
@@ -47,6 +47,19 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#install[@]} -gt 0 ] || { echo "wheel_tests.sh: --wheel or --editable is required" >&2; exit 2; }
+
+# A built wheel's checker checked the generated proofs (`substrait-check
+# --build`, #3550): a build hook or lakefile that dropped
+# `-Kcheck_generated=true` would ship them as `sorry`. An editable install
+# builds them unchecked (python/hatch_build.py), so `--editable` skips this.
+if [ -n "$wheel" ]; then
+  # Without `SVERIFY_CHECKER`, so the wheel's own checker answers.
+  env -u SVERIFY_CHECKER uv run --isolated --no-project ${python[@]+"${python[@]}"} --with "sverify @ $wheel" python -c '
+import sys
+from sverify._checker import generated_proofs
+if not generated_proofs():
+    sys.exit("wheel_tests.sh: the wheel'"'"'s checker did not check the generated proofs (#3550)")'
+fi
 
 # Resolved (`/private/var` on macOS), so `--rootdir` matches the working directory.
 work=$(cd "$(mktemp -d)" && pwd -P)

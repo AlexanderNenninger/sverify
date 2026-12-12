@@ -44,23 +44,8 @@ what the functions then do where DuckDB and the reference (#185, #209) differ:
   reference's (R9, decided on #209) truncates, and the lift refines the
   dialect (D54). The written SQL is guarded where DuckDB differs.
 
-The subset (#239): SELECT, WHERE, arithmetic, comparisons, AND/OR/NOT,
-IS NULL, IS [NOT] DISTINCT FROM, BETWEEN, IN lists, CASE, CAST, COALESCE,
-NULLIF; numbers (`power`, `abs`, `round`, `floor`, `ceil`, `sign`, `isnan`,
-`greatest`, `least`, square roots, logarithms, `exp` and trigonometry); dates and timestamps
-(`date_trunc`, date parts: `EXTRACT`, `date_part`, `year()`, …, a date or
-timestamp plus or minus a constant interval, `DATE - DATE`, `datediff`);
-strings (`length`, `substring`, `trim`, `strpos`, `contains`, `starts_with`,
-LIKE and ILIKE, `||`, `concat`, `replace`, `repeat`, `left`, `upper`,
-`lower`); inner, left, right, full, semi, anti and cross joins; subqueries
-in FROM, uncorrelated scalar, IN and EXISTS subqueries, correlated [NOT] EXISTS
-and [NOT] IN as conjuncts of WHERE (a semi or anti join, #345), correlated scalar
-subqueries of an aggregate per key (a left join with it grouped, #3119), and non-recursive
-CTEs; GROUP BY with `count`, `sum`, `avg`, `min` and
-`max`, DISTINCT and FILTER (WHERE …) in them, HAVING; window functions
-(ranking, `lag`/`lead`, first/last/nth value, aggregates; ROWS and RANGE
-frames); DISTINCT, ORDER BY, LIMIT and OFFSET; and the black boxes of
-`sverify.black_box` (#325: `base64(encode(s))`, `entropy`), in `blackbox.py`. Anything else, unknown
+`docs/reference-semantics.md`, section "What the SQL lift reads", lists what
+the lift reads and the refusals that name an exit. Anything else, unknown
 functions (`Anonymous`) included, raises `Unsupported` saying what.
 """
 

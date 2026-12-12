@@ -375,7 +375,7 @@ def plan_and_differences(
     differently from DuckDB (`Report.dialect_differences`)."""
     with _stages.stage("lift"):
         if isinstance(query, str):
-            lifted = lift_sql_plan(schemas, query, semantics)
+            lifted = lift_sql_plan(query, schemas, semantics)
             return json.dumps(lifted.plan), lifted.differences
         # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them (D80).
         query, _ = _context.of_ibis(query, semantics)
@@ -407,29 +407,24 @@ def substrait_json(con: Connection, sql: str, semantics: str = "portable") -> st
     """
 
     schemas = {name: ibis.Schema.from_pyarrow(con.schema(name)) for name in con._arrow}
-    return lift_sql(schemas, sql, semantics)
-
-
-def lift_sql(schemas: Mapping[str, ibis.Schema], sql: str, semantics: str = "portable") -> str:
-    """`substrait_json` over the tables `schemas` names: those the SQL reads
-    are the lift's inputs."""
-    return json.dumps(lift_sql_plan(schemas, sql, semantics).plan)
+    return json.dumps(lift_sql_plan(sql, schemas, semantics).plan)
 
 
 def lift_sql_plan(
+    query: str,
     schemas: Mapping[str, ibis.Schema],
-    sql: str,
     semantics: str = "portable",
     dialect: str = SQL_DIALECT,
 ) -> Any:
-    """The lift of `sql` (`sverify.sql_lift.Lifted`) by the installed
+    """The lift of `query` (`sverify.sql_lift.Lifted`) by the installed
     front-end of `dialect`, DuckDB's by default, over the tables of `schemas`
-    whose name the query reads. A string of `verify` is DuckDB's; `sverify.sql`
+    whose name the query reads, in the argument order of every lift
+    (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
     reads other dialects through their front-ends (`ProfilePlugin.sql`)."""
     _, front = sql_front_end(dialect)
-    read = _names_read(sql, front.read)
+    read = _names_read(query, front.read)
     inputs = {n: s for n, s in schemas.items() if _name(n, front.read) in read}
-    return front.lift(sql, inputs, semantics)
+    return front.lift(query, inputs, semantics)
 
 
 def _names_read(sql: str, dialect: str) -> set[str]:

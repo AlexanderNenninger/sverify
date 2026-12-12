@@ -11,7 +11,10 @@ the ledgers and the areas it skips.
 
 prints one `name=value` line per output of the `changes` job. With
 `--cache-inputs` it prints the changed files that a push to main must build
-to keep main's Lean caches warm, and exits 1 when there are none.
+to keep main's Lean caches warm, and exits 1 when there are none. With
+`--lean-hash` it prints the hash of the Lean inputs (`LEAN`) that keys the
+Lean caches, so the routing and the caches share one definition of a Lean
+input.
 
 `python/tests/test_ci_changes.py` checks the routing. The script reads only
 the standard library, so CI runs it with the runner's own Python.
@@ -20,7 +23,11 @@ the standard library, so CI runs it with the runner's own Python.
 from __future__ import annotations
 
 import argparse
+import functools
+import hashlib
+import importlib.util
 import re
+import subprocess
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -41,6 +48,8 @@ LEAN = (
     r"(.*\.lean|(.*/)?(lakefile\.(lean|toml)|lake-manifest\.json|lean-toolchain))$"
 )
 
+_LEAN_SETUP = r"^(\.github/actions/setup-lean/|python/scripts/lean/packages\.py$)"
+
 #: Area name -> the paths in it.
 AREAS: dict[str, str] = {
     # `docs/`'s own pages: the folders under it (the notebooks, the templates,
@@ -57,7 +66,13 @@ AREAS: dict[str, str] = {
     "snowflake": rf"^({_SRC}/sql/snowflake\.py$|{_TESTS}/test_sql_snowflake\.py$)",
     # The engine packages (#1189): their Python, tests, facts and probes.
     "spark": rf"^(engines/spark/|{_TESTS}/spark_session\.py$)",
-    "polars": r"^(engines/polars/|python/tools/sverify_dev/probe_polars\.py$)",
+    # What the Spark shard skips of Polars: not what Polars runs from, its
+    # Python, Lean and packaging, since `test_sql_spark.py` compares Spark
+    # with Polars.
+    "polars": (
+        r"^(engines/polars/(?!(src|Sverify)/|pyproject\.toml$|lake|lean-toolchain$)"
+        r"|python/tools/sverify_dev/probe_polars\.py$)"
+    ),
     "io": rf"^({_SRC}/io/|{_TESTS}/test_io_)",
     "pytests": rf"^{_TESTS}/",
     "tools": r"^python/tools/",
@@ -72,14 +87,22 @@ AREAS: dict[str, str] = {
         r"^(python/scripts/lean/(lean_timings\.py|lean-budget\.json|checker_speed\.py)$"
         r"|tests/checker-speed/)"
     ),
+    # How `lean` sets Lean up: the action and the packages it reads.
+    "lean-setup": _LEAN_SETUP,
     # What names and keys the Lean caches: a change here starts them afresh.
-    "lean-cache": (
-        r"^(\.github/actions/(setup-lean|build-checker)/|python/scripts/lean/packages\.py$)"
+    "lean-cache": rf"{_LEAN_SETUP}|^\.github/actions/build-checker/",
+    # The axioms' table and its checker, which `lean` runs (#1088).
+    "trust": (
+        r"^(docs/(trusted-base|review-guide)\.md|python/tools/sverify_dev/trusted_base\.py)$"
     ),
     "float-bounds": r"^float-bounds/",
+    # float-bounds requires the core and the analysis packages.
     "float-bounds-build": (
-        r"^(core/(lakefile\.toml|lake-manifest\.json)$|lean-toolchain$|\.github/actions/setup-lean/)"
+        r"^((core|analysis)/(lakefile\.toml|lake-manifest\.json)$|lean-toolchain$"
+        r"|\.github/actions/setup-lean/)"
     ),
+    # The shared actions of the jobs that run sverify.
+    "ci-actions": r"^\.github/actions/(checker|setup-uv)/",
     "ci": r"^\.github/workflows/ci\.yml$",
     "lock": r"^(uv\.lock|pyproject\.toml)$",
     # What the wheel's tests read differently from the source's: the
@@ -103,6 +126,8 @@ AREAS: dict[str, str] = {
     # move them, its I/O, CLI, skills and schemas cannot.
     "sverify-code": r"^python/src/sverify/(?!(io|cli|skills|schemas)/)",
     "engine-code": r"^engines/[^/]+/src/",
+    # Every module of the package, which `no-duckdb` imports.
+    "sverify-src": rf"^{_SRC}/",
     "evidence-inputs": (
         r"^(python/tools/sverify_dev/(ibis_replay|substrait_validator|spark_replay)\.py$"
         r"|python/tests/(ibis_replay/|substrait_validator\.json$)|engines/spark/replay/)"
@@ -138,7 +163,7 @@ _UNREAD = ("notebooks", "dbt", "template")
 #: Job flag -> the areas it reads. `floats` also reads the core modules
 #: float-bounds imports (`float_deps`).
 JOBS: dict[str, Reads | Skips] = {
-    "proofs": Reads(("lean", "lean-checks")),
+    "proofs": Reads(("lean", "lean-checks", "lean-setup", "trust")),
     "floats": Reads(("float-bounds", "float-bounds-build", "ci")),
     # `duckdb-replay` runs the lift and DuckDB, no pytest.
     "replay": Skips(("spark", "snowflake", "io", "pytests", *_UNREAD)),
@@ -148,11 +173,16 @@ JOBS: dict[str, Reads | Skips] = {
     # runs the scans it builds.
     "polars": Skips(("spark", *_UNREAD)),
     "spark": Skips(("polars", "snowflake", *_UNREAD)),
-    "python": Reads(("packaging", "lock", "ci"), batch=True),
-    "action": Reads(("action", "ci"), batch=True),
-    "dbt": Reads(("dbt", "dbt-inputs", "lean", "lock", "ci")),
+    "python": Reads(("packaging", "lock", "ci", "ci-actions"), batch=True),
+    # The base install imports every module of sverify without DuckDB (#3396).
+    "noduckdb": Reads(
+        ("sverify-src", "engine-code", "packaging", "lock", "ci", "ci-actions"), batch=True
+    ),
+    "action": Reads(("action", "ci", "ci-actions"), batch=True),
+    "dbt": Reads(("dbt", "dbt-inputs", "lean", "lock", "ci", "ci-actions")),
     "evidence": Reads(
-        ("sverify-code", "engine-code", "evidence-inputs", "lock", "ci", "lean"), batch=True
+        ("sverify-code", "engine-code", "evidence-inputs", "lock", "ci", "lean", "ci-actions"),
+        batch=True,
     ),
     "dbtreplay": Reads(("sverify-code", "engine-code", "dbt", "lock", "ci", "lean"), batch=True),
 }
@@ -168,6 +198,7 @@ FLAGS = (
     "dbtreplay",
     "evidence",
     "python",
+    "noduckdb",
     "action",
 )
 
@@ -200,23 +231,54 @@ def float_deps(root: Path = ROOT) -> set[str]:
     return files
 
 
-def runs_examples(path: str, root: Path = ROOT) -> bool:
-    """A page `test_readme.py` runs: its `ROOT / "docs" / "x.md"` entry, or a
-    page of docs/theorems/, which it globs."""
-    if path.startswith("docs/theorems/") and path.endswith(".md"):
-        return True
+_NAMED = re.compile(r'\bROOT((?: / "[^"/]+")+)')
+
+
+@functools.cache
+def _named_paths(root: Path) -> frozenset[str]:
+    """Every `ROOT / "a" / "b"` path the tests name, as `a/b`."""
+    tests = [*(root / "python" / "tests").rglob("*.py"), *root.glob("engines/*/tests/**/*.py")]
+    return frozenset(
+        "/".join(re.findall(r'"([^"]+)"', m.group(1)))
+        for f in tests
+        for m in _NAMED.finditer(f.read_text(encoding="utf-8"))
+    )
+
+
+def tests_read(path: str, root: Path = ROOT) -> bool:
+    """A page a test reads: one it names, as `ROOT / "docs" / "x.md"`, or one
+    in a folder of docs/ it names, as `test_readme.py` globs docs/theorems/.
+    `ROOT / "docs"` itself doesn't count: the tests that walk every page
+    would make every page code."""
     if not path.endswith(".md"):
         return False
-    entry = "ROOT / " + " / ".join(f'"{part}"' for part in path.split("/"))
-    return entry in (root / "python" / "tests" / "test_readme.py").read_text()
+    named = _named_paths(root)
+    parts = path.split("/")
+    folders = ("/".join(parts[:i]) for i in range(2, len(parts)))
+    return path in named or (parts[0] == "docs" and any(f in named for f in folders))
 
 
-def matrix(backends: Iterable[str], spark: bool) -> str:
-    shards = [f'{{"backends":"core","shard":"{i}/3"}}' for i in (1, 2, 3)]
-    if spark:
-        shards += [f'{{"backends":"spark","shard":"{i}/2"}}' for i in (1, 2)]
-    names = ",".join(f'"{b}"' for b in backends)
-    return f'{{"backends":[{names}],"include":[{",".join(shards)}]}}'
+def ci_tests(root: Path = ROOT) -> tuple[tuple[str, int], ...]:
+    """CI's `test` jobs and their shards: `CI_TESTS` of python/tests/_backends.py."""
+    spec = importlib.util.spec_from_file_location("_backends", root / _TESTS / "_backends.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.CI_TESTS
+
+
+def matrix(skip: Iterable[str] = (), root: Path = ROOT) -> str:
+    """The `test` matrix: every job of `CI_TESTS` but those whose first
+    backend `skip` names, a sharded one as one entry per shard."""
+    jobs = [(job, n) for job, n in ci_tests(root) if job.split()[0] not in skip]
+    names = ",".join(f'"{job}"' for job, n in jobs if n == 1)
+    shards = ",".join(
+        f'{{"backends":"{job}","shard":"{i}/{n}"}}'
+        for job, n in jobs
+        if n > 1
+        for i in range(1, n + 1)
+    )
+    return f'{{"backends":[{names}],"include":[{shards}]}}'
 
 
 def runs(job: Reads | Skips, files: list[str], batch: bool) -> bool:
@@ -233,7 +295,7 @@ def pull_request(files: list[str], head_ref: str, root: Path = ROOT) -> dict[str
     out: dict[str, bool | str] = {"ledger": False, "upstack": False}
     code = any(
         not (area_of(f, "docs") or area_of(f, "ledger"))
-        or runs_examples(f, root)
+        or (not area_of(f, "ledger") and tests_read(f, root))
         or area_of(f, "replay-inputs")
         or (area_of(f, "docs") and area_of(f, "dbt-inputs"))
         for f in files
@@ -246,8 +308,8 @@ def pull_request(files: list[str], head_ref: str, root: Path = ROOT) -> dict[str
     flags = {name: runs(job, files, batch) for name, job in JOBS.items()}
     deps = float_deps(root)
     flags["floats"] = flags["floats"] or any(f in deps for f in files)
-    backends = ["duckdb"] + (["polars snowflake"] if flags.pop("polars") else [])
-    out["matrix"] = matrix(backends, flags.pop("spark"))
+    skip = [engine for engine in ("polars", "spark") if not flags.pop(engine)]
+    out["matrix"] = matrix(skip, root)
     out.update(flags)
     return {k: str(v).lower() if isinstance(v, bool) else v for k, v in out.items()}
 
@@ -261,11 +323,7 @@ def outputs(
     if event != "pull_request":
         if tested:
             return base | dict.fromkeys(FLAGS, "false") | {"matrix": '{"backends":["duckdb"]}'}
-        return (
-            base
-            | dict.fromkeys(FLAGS, "true")
-            | {"matrix": matrix(["duckdb", "polars snowflake"], True)}
-        )
+        return base | dict.fromkeys(FLAGS, "true") | {"matrix": matrix()}
     if base_ref != "main" and not base_ref.startswith("release/"):
         print(
             f"Base is {base_ref}: static only until the pull request targets main.", file=sys.stderr
@@ -280,6 +338,29 @@ def cache_inputs(files: Iterable[str]) -> list[str]:
     return [f for f in files if any(area_of(f, a) for a in ("lean", "float-bounds", "lean-cache"))]
 
 
+def lean_inputs(root: Path = ROOT) -> list[str]:
+    """The Lean inputs in the working tree: its files, untracked ones
+    included, that git doesn't ignore (so no `.lake`)."""
+    listed = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+        cwd=root,
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout
+    return sorted(f for f in set(listed.split("\0")) if f and area_of(f, "lean"))
+
+
+def lean_hash(extra: Iterable[str] = (), root: Path = ROOT) -> str:
+    """A hash of the Lean inputs and the files `extra` names, path and bytes:
+    the key of the Lean caches (`setup-lean`, `build-checker`)."""
+    h = hashlib.sha256()
+    for f in sorted({*lean_inputs(root), *extra}):
+        if (root / f).is_file():
+            h.update(f.encode() + b"\0" + hashlib.sha256((root / f).read_bytes()).digest())
+    return h.hexdigest()
+
+
 def main(argv: list[str] | None = None, stdin: Iterable[str] = sys.stdin) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--event", default="pull_request")
@@ -287,7 +368,13 @@ def main(argv: list[str] | None = None, stdin: Iterable[str] = sys.stdin) -> int
     parser.add_argument("--head-ref", default="")
     parser.add_argument("--tested", action="store_true", help="the tree was tested (push)")
     parser.add_argument("--cache-inputs", action="store_true", help=cache_inputs.__doc__)
+    parser.add_argument(
+        "--lean-hash", nargs="*", metavar="FILE", help="print the Lean inputs' hash, with FILEs"
+    )
     args = parser.parse_args(argv)
+    if args.lean_hash is not None:
+        print(lean_hash(args.lean_hash))
+        return 0
     files = [line.strip() for line in stdin if line.strip()]
     if args.cache_inputs:
         found = cache_inputs(files)

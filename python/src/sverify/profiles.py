@@ -654,9 +654,12 @@ def plugins() -> dict[str, ProfilePlugin]:
 
 
 def _registry() -> _Registry:
+    """`plugins()` with its front-ends and packages. A plain mapping in its
+    place (a test's stand-in) is read as a registry with no conflicts."""
     found = plugins()
-    assert isinstance(found, _Registry)
-    return found
+    if isinstance(found, _Registry):
+        return found
+    return _Registry(dict(found), {}, set(), {})
 
 
 def _engine_extras() -> dict[str, str]:

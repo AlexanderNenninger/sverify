@@ -67,6 +67,7 @@ from sverify._meta import VERSION
 from sverify._unsupported import SverifyWarning
 from sverify.io._common import public_uri
 from sverify.io._secrets import Secret
+from sverify.profiles import SQL_DIALECT
 
 if TYPE_CHECKING:
     import ibis
@@ -1151,7 +1152,7 @@ class Query:
                     construct="schema facet",
                 )
             schemas[up.name] = up.schema
-        if self.dialect == "duckdb":
+        if self.dialect == SQL_DIALECT:
             return self.select, schemas
         import ibis
 

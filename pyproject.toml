@@ -142,7 +142,7 @@ cmd = "pytest tests/test_golden.py"
 cwd = "python"
 
 [tool.poe.groups.python.tasks.test]
-help = "The fast Python tests (not `slow`, a tenth of the Hypothesis examples) on 2 workers; see python/tests/conftest.py"
+help = "The fast Python tests (not `slow`, a tenth of the Hypothesis examples) on 2 workers; see python/tests/_suite.py"
 cmd = "pytest -n auto --dist worksteal -m 'not slow'"
 env = { PYTEST_XDIST_AUTO_NUM_WORKERS.default = "2", SVERIFY_PROFILE.default = "dev" }
 cwd = "python"
@@ -173,7 +173,7 @@ env = { SVERIFY_PROFILE.default = "ci", SVERIFY_CHAOS_EXAMPLES.default = "2000" 
 cwd = "python"
 
 [tool.poe.groups.python.tasks.test-core]
-help = "Python tests of Lean, the producers, and DuckDB as the oracle (see python/tests/conftest.py)"
+help = "Python tests of Lean, the producers, and DuckDB as the oracle (see python/tests/_suite.py)"
 cmd = "pytest -n auto --dist worksteal -m core"
 cwd = "python"
 
