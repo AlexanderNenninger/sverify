@@ -1,18 +1,18 @@
 ---
 name: release-sverify
-description: Release a new version of sverify and sverify-dbt to PyPI, at one version, with the docs site and molab notebooks. Use when asked to release, publish or tag a version (e.g. "release 0.3.0", "cut a release", "publish to PyPI"), or to check on or repair a release that's in progress. Covers the readiness check, the version-bump PR, the v* tag that triggers the Wheels and Docs workflows, and the checks afterwards.
+description: Release a new version of sverify, sverify-dbt and the engine packages to PyPI, at one version, with the docs site and molab notebooks. Use when asked to release, publish or tag a version (e.g. "release 0.3.0", "cut a release", "publish to PyPI"), or to check on or repair a release that's in progress. Covers the readiness check, the version-bump PR, the v* tag that triggers the Wheels and Docs workflows, and the checks afterwards.
 argument-hint: "Optional: the version to release (e.g. 0.3.0)"
 ---
 
 # Release sverify
 
-A release is a `v<version>` tag on a release branch, `release/<major>.<minor>`, cut from `main`. It releases two packages at that one version: `sverify` (`python/`) and `sverify-dbt` (`dbt/`, #732), which pins `sverify==<version>`. The tag triggers two workflows:
+A release is a `v<version>` tag on a release branch, `release/<major>.<minor>`, cut from `main`. It releases five packages at that one version: `sverify` (`python/`), `sverify-dbt` (`dbt/`, #732) and the engine packages `sverify-duckdb`, `sverify-polars` and `sverify-spark` (`engines/<engine>/`, #1189). sverify pins `sverify-duckdb==<version>` and its extras pin the other two; each of the four pins `sverify==<version>`. `engines/fabric/` gets the version bump too, but no workflow builds or publishes it yet. The tag triggers two workflows:
 
 - **Wheels** (`.github/workflows/wheels.yml`):
-  1. `build` builds sverify's wheels for Linux and macOS and an sdist; `build-dbt` builds sverify-dbt's sdist and wheel (pure Python) and runs its CLI against the Linux sverify wheel.
-  2. `test-pythons` tests the installed wheel on Python 3.12–3.15.
-  3. `publish` uploads both packages to PyPI (`pypi` environment), after checking that the tag matches `python/pyproject.toml`'s version, and that `dbt/pyproject.toml` has the same version and pins `sverify==<version>`.
-  4. `publish-notebooks` rewrites the notebooks to pin that version from PyPI, runs them, and commits them to the `published` branch, where the README's molab links point.
+  1. `build` builds sverify's wheels for Linux and macOS, an sdist and the engine packages; `build-dbt` builds sverify-dbt's sdist and wheel (pure Python) and runs its CLI against the Linux sverify wheel.
+  2. The install checks: `test-pythons` tests the installed wheel on Python 3.12–3.15, `packages` installs each package combination and checks the pins, `extras` installs each extra alone, `dbt-demo` runs the launch demo and `notebooks-wheels` runs the tour against the run's wheels.
+  3. `publish-engines` uploads each engine package from its own environment (`pypi-<engine>`), after all the checks and after checking that the tag matches every package's version and pins (`set_version.py --check`) and that `vars.PUBLISH_ENGINES` is `true`. Then `publish` uploads sverify and sverify-dbt (`pypi` environment). Only a tag's push publishes: a manual run never does, also on a tag.
+  4. `publish-notebooks` waits until PyPI serves all five packages, rewrites the notebooks to pin that version from PyPI, runs them, and commits them to the `published` branch, where the README's molab links point.
 - **Docs** (`.github/workflows/docs.yml`): builds the Great Docs site (API reference, agent skills, `llms.txt`) and deploys it to GitHub Pages.
 
 **Publishing to PyPI can't be undone:** a version number can never be uploaded again. Never push a tag without the user's explicit go-ahead in this conversation.
@@ -33,12 +33,12 @@ gh api repos/AlexanderNenninger/sverify/environments/github-pages/deployment-bra
 ```
 
 - **Open PRs:** ask which belong in the release. Those must merge first.
-- **`main`'s CI** must be green on the commit that will be tagged.
+- **CI** (`ci.yml`) must be green on `main` where the release branch is cut, and later on the release branch's head, the commit that gets tagged (step 3). The Wheels dry run builds no theorems and runs no axioms audit; `ci.yml` does.
 - **No mismatch without an explanation** (#747): the latest Nightly fuzz run's `fuzz-report.md` (`gh run download <run> -n fuzz-ledger`) says `unexplained: 0` and `closed-issue rules: 0`, and the `evidence` job of main's latest CI run warned on no gate. Otherwise, file an issue for each unexplained signature or drifted test (repro and milestone) and add its rule or ledger entry, or ask the user whether the release waits.
 - **`docs/CHANGELOG.md`** gets the release's section from the fragments in `docs/changelog.d/` (one file per PR; see its README), plus anything already under `## Unreleased`. Check them against what's merged since the last tag (`git log v<last>..origin/main --merges --oneline`). If the release breaks the public API, the section lists the moves.
 - **Pages** must be turned on with "GitHub Actions" as the source. If `build_type` isn't `workflow`, ask the user to turn it on. Its `github-pages` environment must also allow `v*` tags to deploy: GitHub's default allows only `main`, and the deploy then fails with "Tag … is not allowed to deploy to github-pages due to environment protection rules". If the `tag v*` policy is missing, ask the user before adding it with `gh api -X POST …/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag`.
 - **PyPI for sverify-dbt:** its first release needs a trusted publisher for the project `sverify-dbt` on PyPI (this repository, workflow `wheels.yml`, environment `pypi`), as `sverify` has; a pending publisher works before the project exists. Ask the user to add it if `pip index versions sverify-dbt` finds nothing and they haven't.
-- **Engine packages** (`engines/<engine>/`, #1189): each goes out at sverify's version, and sverify's extras pin it (`sverify[polars]` pins `sverify-polars`), so a release whose engine packages are not on PyPI ships extras that cannot install. Refuse to tag until the repository variable `PUBLISH_ENGINES` is `true` (`gh variable get PUBLISH_ENGINES`): it says the user has added a trusted publisher on PyPI for each engine project, each with an environment of its own, since PyPI takes one pending publisher per repository, workflow and environment: `sverify-polars` → `pypi-polars`, `sverify-spark` → `pypi-spark`, `sverify-duckdb` → `pypi-duckdb` (owner `AlexanderNenninger`, repository `substrait-lean`, workflow `wheels.yml`; a pending publisher works before the project exists). `publish` uploads sverify from `pypi`, then `publish-engines` each engine package from its environment. If it is unset, tell the user which projects need a publisher, and set the variable only after they say it's done (`gh variable set PUBLISH_ENGINES --body true`). `publish` checks it too: without it, the tag publishes nothing.
+- **Engine packages** (`engines/<engine>/`, #1189): each goes out at sverify's version, and sverify's extras pin it (`sverify[polars]` pins `sverify-polars`), so a release whose engine packages are not on PyPI ships extras that cannot install. Refuse to tag until the repository variable `PUBLISH_ENGINES` is `true` (`gh variable get PUBLISH_ENGINES`): it says the user has added a trusted publisher on PyPI for each engine project, each with an environment of its own, since PyPI takes one pending publisher per repository, workflow and environment: `sverify-polars` → `pypi-polars`, `sverify-spark` → `pypi-spark`, `sverify-duckdb` → `pypi-duckdb` (owner `AlexanderNenninger`, repository `sverify`, workflow `wheels.yml`; a pending publisher works before the project exists). Before the first release under a new repository name, ask the user to check each of the five publishers names this repository and the right environment: a wrong one fails the upload's OIDC exchange. `publish-engines` uploads each engine package from its environment first, then `publish` uploads sverify and sverify-dbt from `pypi`. If the variable is unset, tell the user which projects need a publisher, and set the variable only after they say it's done (`gh variable set PUBLISH_ENGINES --body true`). `publish-engines` checks it too: without it, the tag publishes nothing.
 - **Stability** ([docs/stability.md](../../../docs/stability.md)): every entry under "Breaking changes" has a migration note, what to write instead with an example, and a unit test of the old form; every soundness fix that refuses a proof names an engine fact or an upstream record. Within 1.x a break of the formats or a tightening of the reference semantics waits for 2.0, so hold back a PR that does either and tell the user.
 - **Version:** if the user gave none, propose one by [semver](https://semver.org) for 0.x: minor for new features or breaking changes, patch for fixes only.
 
@@ -66,10 +66,14 @@ poe release-set-version <version>
 # docs/CHANGELOG.md: rename "## Unreleased" to "## <version> (<YYYY-MM-DD>)", append the
 #   docs/changelog.d/*.md fragments (file-name order) under it, then git rm the fragments
 #   (keep docs/changelog.d/README.md)
-uv lock && uv sync                   # the root lock: only the members' own versions change
+uv lock                              # the root lock: only the members' own versions change
+# Install the new versions without a lake build: the hook links the checker you
+# have (a sibling worktree's will do) instead of building one. A plain `uv sync`
+# or `uv run` rebuilds the package with a full `lake build`.
+SVERIFY_PREBUILT_CHECKER="$PWD/.lake/build/bin/substrait-check" uv sync
 cd python
-uv run python -m sverify_dev.formats tests/formats/<version>   # the formats this release writes
-uv run pytest tests/test_formats.py && cd ..                     # every earlier release's still read
+../.venv/bin/python -m sverify_dev.formats tests/formats/<version>   # the formats this release writes
+../.venv/bin/pytest tests/test_formats.py && cd ..                     # every earlier release's still read
 git add python/tests/formats/<version>
 git diff --stat                      # these files, the removed fragments and the fixtures
 git commit -am "Release <version>"
@@ -81,14 +85,15 @@ A pull request into `release/*`, or from a `release-*` branch, runs the Wheels w
 
 ## 3. Dry run, then tag
 
-Before tagging, run the Wheels workflow by hand on the release branch. A manual run builds and tests every platform and Python version as a tag does, but never publishes, because only `v*` tags publish:
+Before tagging, run the Wheels workflow by hand on the release branch. A manual run builds and tests every platform and Python version as a tag does, but never publishes, because only a `v*` tag's push publishes:
 
 ```bash
 gh workflow run wheels.yml --ref release/<major>.<minor>
 gh run list --workflow wheels.yml --branch release/<major>.<minor> --limit 1   # wait until green
+gh run list --workflow ci.yml --branch release/<major>.<minor> --limit 1       # green on the same head
 ```
 
-Only after the user says to release, and with the dry run green:
+Only after the user says to release, and with the dry run and `ci.yml` green on the release branch's head:
 
 ```bash
 git fetch origin
@@ -120,7 +125,7 @@ Merge it with a merge commit (it goes through a batch like any other). Editing `
 
 The macOS wheel jobs can wait a long time for runners, so the publish may take a while. Don't poll in a loop. Check when asked, or on the next wake-up.
 
-- **Wheels:** every job green, then `pip index versions sverify` and `pip index versions sverify-dbt` (or <https://pypi.org/project/sverify/>, <https://pypi.org/project/sverify-dbt/>) show the version.
+- **Wheels:** every job green, then `pip index versions <package>` (or `https://pypi.org/project/<package>/`) shows the version for each of the five: `sverify`, `sverify-dbt`, `sverify-duckdb`, `sverify-polars` and `sverify-spark`.
 - **Notebooks:** the `published` branch has a commit for the version, and its README says `sverify <version>`. A `published` branch behind PyPI sends molab readers to old notebooks, so treat a failed `publish-notebooks` like a failed `publish`: tell the user at once. Ask the user to open one notebook from it on molab and press Run, since CI can't check that molab installs and runs it.
 - **Docs:** <https://alexandernenninger.github.io/sverify/> shows the version, and its Skills page lists the skills.
 - Optionally create the GitHub release from the changelog section: `gh release create v<version> --notes-file <section>`. Ask first, since it notifies watchers.
@@ -135,9 +140,10 @@ and name what failed in the release notes. A failure does not block the release.
 
 ## When something fails
 
-- **`publish` says `dbt/` is at another version, or doesn't pin this sverify:** the bump missed `dbt/pyproject.toml`. Nothing was uploaded; handle it as a tag that doesn't match.
-- **`publish` says the tag doesn't match the version:** the bump didn't land in the tagged commit. Nothing was uploaded. Delete the tag (`git push origin :refs/tags/v<version>` and `git tag -d v<version>`), fix it, and tag again. Ask the user first, since deleting a pushed tag is visible.
-- **`build` or `test-pythons` fails:** nothing was uploaded. If the failure is a flaky test and the tagged code needs no change, re-run the failed jobs (`gh run rerun <run> --failed`); a passing re-run publishes. Otherwise fix it on the release branch through a PR, run the dry run again, and tag the next patch version there. Don't move a tag that others may have fetched without asking.
+- **`publish-engines` says a package is at another version, or doesn't pin this sverify:** the bump missed a `pyproject.toml`. Nothing was uploaded; handle it as a tag that doesn't match.
+- **`publish-engines` says the tag doesn't match the version:** the bump didn't land in the tagged commit. Nothing was uploaded. Delete the tag (`git push origin :refs/tags/v<version>` and `git tag -d v<version>`), fix it, and tag again. Ask the user first, since deleting a pushed tag is visible.
+- **`publish-engines` fails on an upload** (an OIDC or "invalid publisher" error names the project or environment): sverify and sverify-dbt were not uploaded, since `publish` waits for every engine; the engines whose jobs passed are on PyPI. Ask the user to fix that project's trusted publisher on PyPI (repository `sverify`, workflow `wheels.yml`, environment `pypi-<engine>`), then re-run the failed jobs (`gh run rerun <run> --failed`): the engines already up are not uploaded again, and `publish` follows.
+- **`build` or an install check (`test-pythons`, `packages`, `extras`, `dbt-demo`, `notebooks-wheels`) fails:** nothing was uploaded. If the failure is a flaky test and the tagged code needs no change, re-run the failed jobs (`gh run rerun <run> --failed`); a passing re-run publishes. Otherwise fix it on the release branch through a PR, run the dry run again, and tag the next patch version there. Don't move a tag that others may have fetched without asking.
 - **`publish` succeeded but `publish-notebooks` failed:** PyPI already has the version, so don't re-tag. Re-run only the notebook publish with **Actions → Wheels → Run workflow** and `notebooks: <version>` (`dry_run: true` first, to check without pushing).
 - **Docs failed:** re-run the Docs workflow on the tag (`workflow_dispatch`). The package itself is unaffected.
 - **A broken release is already on PyPI:** release a fixed patch version. Yanking (`pip`'s yank on PyPI) is for the user to decide.
