@@ -74,6 +74,25 @@ The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) render ever
 
 A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive` and `spark.sql.parser.escapedStringLiterals`. These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](../engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
 
+## Reading tables in object stores
+
+A Delta or Iceberg source reaches Spark as the Parquet files of its version, which the session reads with its own Parquet reader on a local session, a cluster and Spark Connect alike ([table formats](how-to-table-formats.md#reading-a-table-as-a-change-source)). The driver opens no data file: the read finds each column by field id or by the table's physical name, and Spark refuses a file column whose type doesn't widen to the table's when the plan runs ([#3684](https://github.com/AlexanderNenninger/sverify/issues/3684)).
+
+The session reads with its own settings and credentials, never the source's `Storage`. Spark has no filesystem for `s3://`, so give it Hadoop's S3A for that scheme, with the store's endpoint and credentials as for any of its reads:
+
+```python
+# skip: fetches hadoop-aws and the AWS SDK from Maven Central
+from pyspark.sql import SparkSession
+
+spark = (
+    SparkSession.builder.config("spark.jars.packages", "org.apache.hadoop:hadoop-aws:3.5.0")
+    .config("spark.hadoop.fs.s3.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
+    .getOrCreate()
+)
+```
+
+hadoop-aws matches the Hadoop of PySpark 4.3, 3.5.0. Iceberg tables, and Delta tables with column mapping by id, are read by Parquet field id, which Spark does only with `spark.sql.parquet.fieldId.read.enabled` on the session (sverify's own session sets it, in `SPARK_CONF`). It changes only reads whose schema names field ids. A local session without a filesystem for the files' scheme reads the table through Arrow instead. A source with a `where` reads through Arrow on a local session and is refused on a cluster or Connect session, since its condition is DuckDB SQL.
+
 ## Limits
 
 - Spark refuses `rows="sequence"`, since its tables have no row order.

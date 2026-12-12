@@ -5,11 +5,10 @@ A Connect server (`SparkSession.builder.remote("local[2]")` starts one from the
 pyspark package) is a session whose client holds no table: the paths of the
 descriptor resolve on the server, no `createDataFrame` of data runs, and only
 the answer is collected. The client runs in a process of its own, since a process
-holds either a classic session or a remote one. The server here shares the
-client's filesystem, which the route needs: the client opens each file's Parquet
-footer once (`sverify_spark.scan`, an interim until N12 of #173 maps field ids on
-the server), and a path the client cannot open is refused. Skipped without the
-Connect client's dependencies (`pip install 'pyspark[connect]'`)."""
+holds either a classic session or a remote one. The client opens no data file
+(N12, #3684): its Parquet reads raise, and the read is built from the
+descriptor alone. Skipped without the Connect client's dependencies
+(`pip install 'pyspark[connect]'`)."""
 
 import json
 import subprocess
@@ -24,6 +23,7 @@ pytestmark = pytest.mark.backend("spark")
 CLIENT = """
 import json, sys
 import pyarrow as pa
+import pyarrow.parquet as pq
 from pyspark.sql import SparkSession
 from sverify._scan import Scan
 from sverify_spark import engine as E
@@ -39,6 +39,8 @@ def no_client_data(*args, **kwargs):
     raise AssertionError("the table was sent from the client")
 
 spark.createDataFrame = no_client_data
+for name in ("read_schema", "read_table", "read_metadata", "ParquetFile"):
+    setattr(pq, name, no_client_data)
 deleted = pa.table({"file": [path], "pos": pa.array([1], pa.int64())})
 scan = Scan((path,), pa.schema([("id", pa.int64()), ("k", pa.string())]), deleted)
 E.put_tables({"t": scan}, spark)
