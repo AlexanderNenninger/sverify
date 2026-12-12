@@ -251,9 +251,10 @@ it was built for. What `PLUGIN_API` versions, `ProfilePlugin`, `Runtime` and
 their parts, gets one minor release of notice: a member that is to go or to
 change incompatibly is deprecated in one minor release, and the next one
 changes it and bumps `PLUGIN_API`. The release that deprecates it supports
-both forms. A new member needs neither notice nor a bump. The toolkits beside it
-(`sverify.engines.plan`, `sverify.engines.parts`, `Dialect`'s methods) stay
-outside the promise. Custom sources and sinks are the stable extension
+both forms. A new optional member needs neither notice nor a bump; a new
+member every plugin must provide is an incompatible change. The toolkits
+beside it (`sverify.engines.plan`, `sverify.engines.parts`, `Dialect`'s
+methods) stay outside the promise. Custom sources and sinks are the stable extension
 points.
 
 The checker, `substrait-check`, ships in the wheel as part of the package.
