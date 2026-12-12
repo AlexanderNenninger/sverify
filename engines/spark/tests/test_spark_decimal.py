@@ -18,11 +18,11 @@ import pyarrow as pa
 import pytest
 
 from spark_session import session
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, put_table, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import Unsupported, to_sql
 from sverify.sql.core import Dec
-from sverify.testing import inline_tables, lean_values
 from sverify_spark.dialect import SPARK
 from test_decimal import TABLES, G, T, lean
 

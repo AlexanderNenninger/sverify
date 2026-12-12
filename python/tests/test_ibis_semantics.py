@@ -16,9 +16,10 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_checker
 from sverify.ibis_substrait import Unsupported, to_substrait_json
-from sverify.testing import duckdb_sql, inline_tables, lean_values
+from sverify.testing import duckdb_sql
 
 T = pa.table(
     {

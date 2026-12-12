@@ -12,8 +12,8 @@ from typing import Any
 import ibis
 import pytest
 
+from sverify._lean_eval import inline_tables, lean_rows
 from sverify.engine import connect, run_plan, substrait_json, written_plan
-from sverify.testing import inline_tables, lean_rows
 
 #: Each width's bounds, by its Ibis and Substrait names.
 WIDTHS = {

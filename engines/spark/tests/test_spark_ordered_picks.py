@@ -18,8 +18,8 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_rows
 from sverify.engine import connect, plan_json, put_table, run_plan, written_plan
-from sverify.testing import inline_tables, lean_rows
 
 #: Each key type's edge values, no two equal in the reference's order.
 KEYS = {

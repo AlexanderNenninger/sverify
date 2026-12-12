@@ -12,8 +12,9 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_rows
 from sverify.engine import connect, substrait_json
-from sverify.testing import canonical, duckdb_rows, duckdb_sql, inline_tables, lean_rows
+from sverify.testing import canonical, duckdb_rows, duckdb_sql
 
 
 def pairs(left, right, by) -> int:

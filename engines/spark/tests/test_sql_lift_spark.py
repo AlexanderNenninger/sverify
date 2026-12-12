@@ -26,11 +26,11 @@ import sqlglot
 from packaging.version import Version
 
 from _repo import needs_repo
-from sverify._lean_eval import with_tables
+from sverify._lean_eval import lean_values, with_tables
 from sverify.plan_json import Unsupported
 from sverify.routes import _options_json
 from sverify.sql_lift import lift_table
-from sverify.testing import LeanRaised, canonical, lean_values
+from sverify.testing import LeanRaised, canonical
 from sverify_spark import ASSUMES, SETTINGS
 from sverify_spark import sql as spark_sql_module
 from sverify_spark.engine import put_tables

@@ -18,9 +18,9 @@ import ibis
 import pyarrow as pa
 import pytest
 
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_plan, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import inline_tables, lean_values
 
 
 def _both(sql: str, schema: dict[str, pa.DataType], rows: list[tuple]) -> tuple[list, list]:

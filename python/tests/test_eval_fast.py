@@ -15,8 +15,8 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, run_checker, substrait_json
-from sverify.testing import inline_tables, lean_values
 
 T = pa.schema([("i", pa.int64()), ("j", pa.int64()), ("s", pa.string())])
 U = pa.schema([("k", pa.int64()), ("v", pa.string())])

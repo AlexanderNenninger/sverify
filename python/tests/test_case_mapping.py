@@ -162,7 +162,7 @@ def test_lean_evaluates_the_generated_table(which):
     value on each scalar, and the scalar itself where none is listed."""
     import json
 
-    from sverify.testing import inline_tables, lean_values
+    from sverify._lean_eval import inline_tables, lean_values
     from test_text import R, connect, plan_of
 
     table = case_mapping.generate()[which]["map"]

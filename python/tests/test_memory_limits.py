@@ -18,7 +18,7 @@ def test_the_checkers_cap_is_a_memory_limit_error():
     assert isinstance(e, MemoryLimitError) and isinstance(e, MemoryError)
     assert (e.stage, e.limit, e.setting) == ("proof", "100 MB", "SVERIFY_CHECKER_MEMORY_MB")
     assert e.code == "memory_limit"
-    assert _classify(e) == (ExitCode.BUDGET, "memory")
+    assert _classify(e) == (ExitCode.BUDGET, "memory_limit")
 
 
 def test_duckdb_out_of_memory_becomes_a_memory_limit_error():
@@ -31,7 +31,7 @@ def test_duckdb_out_of_memory_becomes_a_memory_limit_error():
     assert (e.stage, e.setting) == ("refresh", "SVERIFY_MEMORY_LIMIT")
     assert "MiB" in e.limit or "MB" in e.limit
     assert "nothing was committed" in str(e)
-    assert _classify(e) == (ExitCode.BUDGET, "memory")
+    assert _classify(e) == (ExitCode.BUDGET, "memory_limit")
     # Any other error stays as it is.
     assert _duckdb.memory_limit_error(ValueError("x"), "run", db) is None
 
@@ -89,5 +89,5 @@ def test_the_cli_exits_4_on_the_checkers_memory_cap(tmp_path):
     done = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=60)
     assert done.returncode == ExitCode.BUDGET, done.stdout + done.stderr
     error = json.loads(done.stdout)["error"]
-    assert (error["code"], error["type"]) == ("memory", "CheckerMemoryError")
+    assert (error["code"], error["type"]) == ("memory_limit", "CheckerMemoryError")
     assert "SVERIFY_CHECKER_MEMORY_MB" in error["message"]

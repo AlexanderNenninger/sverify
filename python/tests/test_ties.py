@@ -18,11 +18,11 @@ from ibis import _
 
 import sverify as sv
 from sverify import routes
+from sverify._lean_eval import allows_rows, inline_tables, lean_choices
 from sverify.engine import connect, run_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.observation import PLAN_BOUND
 from sverify.routes import RouteError
-from sverify.testing import allows_rows, inline_tables, lean_choices
 
 T = ibis.table({"k": "int64", "x": "int64", "s": "string", "o": "int64"}, name="t")
 #: Two rows of group 1 tie at o = 2, the largest.

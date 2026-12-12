@@ -67,8 +67,9 @@ LIST_QUERIES = [
 
 @pytest.mark.parametrize("sql", LIST_QUERIES)
 def test_lists_lift_as_duckdb_reads_them(sql):
+    from sverify._lean_eval import inline_tables, lean_values
     from sverify.engine import connect, put_table, run_plan, written_plan
-    from sverify.testing import duckdb_sql, inline_tables, lean_values
+    from sverify.testing import duckdb_sql
 
     con = connect()
     put_table(
@@ -124,7 +125,7 @@ def test_decimals_in_lists_and_structs_keep_their_scale():
     the replay's rows and counterexamples (#628)."""
     from decimal import Decimal
 
-    from sverify.testing import inline_tables, lean_values
+    from sverify._lean_eval import inline_tables, lean_values
 
     schemas = {
         "t": ibis.schema({"l": "array<decimal(4, 1)>", "s": "struct<a: string, b: decimal(9, 3)>"})
@@ -143,8 +144,8 @@ CONTAINS_GRID = [
 
 
 def test_list_contains_of_a_null_needle_is_null_at_every_list():
+    from sverify._lean_eval import inline_tables, lean_values
     from sverify.engine import connect, put_table, run_plan, written_plan
-    from sverify.testing import inline_tables, lean_values
 
     schema = {"n": "int64", "l": "array<int64>", "x": "int64"}
     con = connect()

@@ -86,7 +86,7 @@ def test_the_reference_raises_where_the_condition_fails(sql, fact):
     import json
 
     from sverify._checker import run_checker
-    from sverify.testing import inline_tables
+    from sverify._lean_eval import inline_tables
     from test_text import R, connect, plan_of
 
     con = connect()

@@ -25,10 +25,10 @@ import ibis
 import pyarrow as pa
 import pytest
 
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_plan, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import arrow_rows
-from sverify.testing import inline_tables, lean_values
 
 #: Doubles `lean_values` reads back (it prints six decimals).
 DOUBLES = [None, math.nan, -math.nan, 0.0, -0.0, math.inf, -math.inf, 1.0, -1.0, 2.5]
