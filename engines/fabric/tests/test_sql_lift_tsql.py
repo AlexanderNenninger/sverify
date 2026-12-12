@@ -1,4 +1,4 @@
-"""T-SQL through sverify's lift (#3016 slices 1 and 2, `sverify_fabric.sql`), ruling
+"""T-SQL through sverify's lift (#3016 slices 1 to 3a, `sverify_fabric.sql`), ruling
 F370 and F371: each construct the lift reads rests on a Fabric fact that a
 Warehouse run confirmed (C1, C3), and the lift reads under the reference
 only (C4). Each translation is tested here by the reference's own values; the
@@ -94,6 +94,12 @@ QUERIES: dict[str, tuple[str, list[tuple]]] = {
         [(2, 3), (-14, -14), (14, None)],
     ),
     "Neg": ("SELECT -b AS r FROM t WHERE b > 0", [(-3,), (-2,), (-5,)]),
+    # fabric-int-divide: truncates toward zero; an int and a bigint divide as
+    # bigints, so `MIN / -1` fits there.
+    "Div": (
+        "SELECT a / b AS r, c / 2 AS q FROM t WHERE b <> 0",
+        [(0, 0), (-3, 0), (None, None), (2**31, 0)],
+    ),
     # fabric-int-modulus: the reference's truncating `modulus`.
     "Mod": ("SELECT a % 3 AS r, -7 % b AS s FROM t WHERE a > -100 AND b > 0", [(1, -1), (-1, -1)]),
     # fabric-joins, in the reference: a NULL key joins nothing, LEFT JOIN pads
@@ -142,6 +148,8 @@ RAISES = {
     "overflow": "SELECT a * 2 AS r FROM t",
     "negation of MIN": "SELECT -a AS r FROM t",
     "zero modulus": "SELECT a % 0 AS r FROM t",
+    "zero divisor": "SELECT a / 0 AS r FROM t",
+    "MIN / -1": "SELECT a / c AS r FROM t",
     # Where the reference's remainder is 0: the raise is the lift's (F371 M1).
     "MIN % -1": "SELECT a % c AS r FROM t",
     # The reference evaluates every argument of COALESCE (D19), so a later
@@ -446,8 +454,9 @@ def test_the_example_assumption_finds_the_rows_without_a_name_or_key() -> None:
         # A condition as a value: T-SQL has none.
         "SELECT a < b AS r FROM t",
         "SELECT a FROM t WHERE (a = b) = (b = c)",
-        # `/`, while fabric-int-divide is open.
-        "SELECT a / 2 AS r FROM t",
+        # `/` of anything but integers (fabric-int-divide).
+        "SELECT a / 2.0 AS r FROM t",
+        "SELECT s / 2 AS r FROM t",
         # `+` of strings, and a literal past int, which T-SQL types as a decimal.
         "SELECT s + u AS r FROM t",
         "SELECT 3000000000 AS r FROM t",
@@ -482,6 +491,15 @@ def test_the_example_assumption_finds_the_rows_without_a_name_or_key() -> None:
 def test_refused(query: str) -> None:
     with pytest.raises(Unsupported):
         lift_tsql(query, SCHEMAS)
+
+
+def test_division_of_a_smallint_is_refused() -> None:
+    """fabric-int-divide covers `int` and `bigint`; no probe pins `smallint` or
+    `tinyint`, as operand or result."""
+    schemas = {"q": ibis.schema({"h": "int16", "i": "int32"})}
+    for query in ("SELECT h / i AS r FROM q", "SELECT i / h AS r FROM q"):
+        with pytest.raises(Unsupported, match="int and bigint"):
+            lift_tsql(query, schemas)
 
 
 def test_a_construct_without_a_fact_names_the_epic() -> None:

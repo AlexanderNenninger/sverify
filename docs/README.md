@@ -59,13 +59,16 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [how-to-nodes.md](how-to-nodes.md) | Nodes, composing contracts, refresh | Getting started |
 | [how-to-quarantine.md](how-to-quarantine.md) | What a refresh does with rows that break a precondition | Getting started |
 | [how-to-table-formats.md](how-to-table-formats.md) | A complete job in outline, and Delta Lake and Iceberg sources and sinks | Getting started |
+| [how-to-custom-io.md](how-to-custom-io.md) | Sources and sinks of your own: `read(since)`, `write(change)`, the helpers, audits, exactly-once writes, restarts and credentials | Getting started |
 | [how-to-dbt.md](how-to-dbt.md) | Checking a dbt project's tests and contracts with sverify-dbt, and skipping the proved tests | dbt |
 | [how-to-engine-from-outside.md](how-to-engine-from-outside.md) | Adding an engine from a package outside the repository: the entry point, the plugin, the profile and the checks | Design |
+| [how-to-sql-dialect-plugin.md](how-to-sql-dialect-plugin.md) | Adding a SQL dialect from a package outside the repository: the front-end, its lift, its contract and its tests | Design |
 | [how-to-credentials.md](how-to-credentials.md) | Named secrets and what each node uses | Getting started |
 | [how-to-openlineage.md](how-to-openlineage.md) | Lineage events with the contract | Getting started |
 | [how-to-time-buckets.md](how-to-time-buckets.md) | Bounded state for late-arriving streams | Getting started |
 | [how-to-engines-and-sql.md](how-to-engines-and-sql.md) | Running a proved plan on an engine, its SQL, routes, classes and profiles | Getting started |
 | [how-to-export.md](how-to-export.md) | Exporting a contract to Substrait and ODCS | Getting started |
+| [how-to-rewrites.md](how-to-rewrites.md) | Proved rewrites: which rules applied, turning them on or off, the defaults on each route | Getting started |
 | [how-to-production.md](how-to-production.md) | Reproducible sinks, engine settings and versions, sharding, testing with pytest | Getting started |
 | [how-to-install.md](how-to-install.md) | The extras, the wheels and the nightly builds | Getting started |
 | [examples.md](examples.md) | Moved: a list of links to the steps of getting-started.md | |
