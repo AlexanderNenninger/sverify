@@ -100,6 +100,10 @@ Warnings:
   a `ProfilePlugin`, and is skipped.
 """
 
+import importlib as _importlib
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+from typing import Any as _Any
+
 from sverify._unsupported import (
     ConditionError,
     EngineMissingError,
@@ -109,29 +113,71 @@ from sverify._unsupported import (
     SverifyWarning,
     UnsupportedError,
 )
-from sverify.conditions import PreconditionError
-from sverify.contracts import CompositionError, UnprovedWarning
-from sverify.engine import CheckerVersionError, SQLError
-from sverify.incremental import AuditError, NotIncrementalError, SchemaError
-from sverify.io._common import ConcurrentWriteError
-from sverify.io._secrets import SecretError
-from sverify.partition import NotShardable
-from sverify.profiles import ProfilePluginWarning
-from sverify.report import (
-    InferredWarning,
-    PostconditionError,
-    UnverifiedRunError,
-    VerificationError,
-)
-from sverify.routes import (
-    EngineSettingsError,
-    EngineSettingsWarning,
-    EngineVersionError,
-    EngineVersionWarning,
-    RouteError,
-    UnverifiedRunWarning,
-)
-from sverify.substrait_export import ExportError
+
+if _TYPE_CHECKING:
+    from sverify._checker import CheckerVersionError
+    from sverify.conditions import AuditError, PreconditionError
+    from sverify.contracts import CompositionError, UnprovedWarning
+    from sverify.engine import NotIncrementalError, SQLError
+    from sverify.incremental import SchemaError
+    from sverify.io._common import ConcurrentWriteError
+    from sverify.io._secrets import SecretError
+    from sverify.partition import NotShardable
+    from sverify.profiles import ProfilePluginWarning
+    from sverify.report import (
+        InferredWarning,
+        PostconditionError,
+        UnverifiedRunError,
+        VerificationError,
+    )
+    from sverify.routes import (
+        EngineSettingsError,
+        EngineSettingsWarning,
+        EngineVersionError,
+        EngineVersionWarning,
+        RouteError,
+        UnverifiedRunWarning,
+    )
+    from sverify.substrait_export import ExportError
+
+# Where the other classes are defined. Each is imported on first use (PEP 562),
+# so `except sverify.errors.SverifyError` and the command's `--help` load
+# neither Ibis nor pyarrow (#3621).
+_HOME = {
+    "AuditError": "sverify.conditions",
+    "CheckerVersionError": "sverify._checker",
+    "CompositionError": "sverify.contracts",
+    "ConcurrentWriteError": "sverify.io._common",
+    "EngineSettingsError": "sverify.routes",
+    "EngineSettingsWarning": "sverify.routes",
+    "EngineVersionError": "sverify.routes",
+    "EngineVersionWarning": "sverify.routes",
+    "ExportError": "sverify.substrait_export",
+    "InferredWarning": "sverify.report",
+    "NotIncrementalError": "sverify.engine",
+    "NotShardable": "sverify.partition",
+    "PostconditionError": "sverify.report",
+    "PreconditionError": "sverify.conditions",
+    "ProfilePluginWarning": "sverify.profiles",
+    "RouteError": "sverify.routes",
+    "SchemaError": "sverify.incremental",
+    "SecretError": "sverify.io._secrets",
+    "SQLError": "sverify.engine",
+    "UnprovedWarning": "sverify.contracts",
+    "UnverifiedRunError": "sverify.report",
+    "UnverifiedRunWarning": "sverify.routes",
+    "VerificationError": "sverify.report",
+}
+
+
+def __getattr__(name: str) -> _Any:
+    """A class of `_HOME`, imported from where it is defined on first use."""
+    if name not in _HOME:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(_importlib.import_module(_HOME[name]), name)
+    globals()[name] = value
+    return value
+
 
 __all__ = [
     "AuditError",

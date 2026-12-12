@@ -46,6 +46,7 @@ from typing import TYPE_CHECKING, Any
 
 import sqlglot as sg
 
+from sverify._meta import VERSION
 from sverify._plan_read import simple_regex
 from sverify._unsupported import SverifyWarning
 from sverify.io._common import public_uri
@@ -210,7 +211,6 @@ def export(
     from sverify.incremental import plan_digest
     from sverify.io._common import condition_sql, not_null_column
     from sverify.report import proved_not_null
-    from sverify.report_json import _sverify_version
 
     report = node.report
     if report is None:
@@ -413,7 +413,7 @@ def export(
             "plan": plan_digest(node.internal_plan, semantics=report.semantics),
             "proved": report._proved,
             "semantics": report.semantics,
-            "sverify": _sverify_version(),
+            "sverify": VERSION,
         }
     )
     return doc

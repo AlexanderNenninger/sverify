@@ -605,9 +605,10 @@ def test_integer_avg_with_a_double_result_is_the_mean():
 # one is exact; arithmetic on it and casts to it round to 32 bits, which is
 # not modelled yet, so they are refused.
 F32_SINGLE = float(pa.scalar(2e38, pa.float32()).as_py())
-#: The cases that wait on FLOAT columns in the model and the producers (#208).
+#: The cases that wait on FLOAT columns in the lift (#319) and fp32 in the
+#: model (#417).
 FLOAT = pytest.mark.xfail(
-    raises=LiftRefused, strict=True, reason="#208: the lift refuses arithmetic on FLOAT"
+    raises=LiftRefused, strict=True, reason="#319, #417: the lift refuses arithmetic on FLOAT"
 )
 
 

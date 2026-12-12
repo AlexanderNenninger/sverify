@@ -1565,10 +1565,6 @@ def _version() -> str:
     return ".".join(map(str, SUBSTRAIT_VERSION))
 
 
-def _sverify_version() -> str:
-    return _meta.VERSION
-
-
 def _table_condition_json(c: Any) -> Json:
     fields: dict[str, Any] = {}
     for f in dataclasses.fields(c):
@@ -1694,7 +1690,7 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
         "majorNumber": major,
         "minorNumber": minor,
         "patchNumber": patch,
-        "producer": f"sverify {_sverify_version()}",
+        "producer": f"sverify {_meta.VERSION}",
     }
     contract_cls, condition_cls = _messages()
     c = contract_cls()
@@ -1742,7 +1738,7 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
     observation = report.lenses
     manifest: Json = {
         "format": FORMAT,
-        "sverify": _sverify_version(),
+        "sverify": _meta.VERSION,
         "substrait": _version(),
         "extension_urns": [u["urn"] for u in plan.get("extensionUrns", [])],
         "semantics": report.semantics,
