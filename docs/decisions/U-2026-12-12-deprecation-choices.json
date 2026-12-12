@@ -1,0 +1,13 @@
+{
+  "id": "U-2026-12-12-deprecation-choices",
+  "date": "2026-12-12",
+  "decided_by": "user",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "Three choices for the 1.x deprecation policy. A deprecated form keeps working for two minor releases and six months (\"2 minors and 6 months\"). The warning is a `DeprecationWarning`. The interface plugins plug into gets one minor release of notice: \"Do you mean the interface the plugins plug into or the plugin itself? If the former, one minor notice.\"",
+  "issues": [
+    3820
+  ],
+  "source": "The maintainer's answers of 2026-12-12 on a question card the coordinator wrote from the theory advisor's three questions, as the coordinator relayed them; the exact text is on #3820.",
+  "note": "`PLUGIN_API` versions the interface plugins plug into, so the third answer is read as one minor release of notice for it. F423 is the policy these choices complete."
+}

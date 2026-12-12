@@ -11,6 +11,6 @@
   "amends": [
     "F9"
   ],
-  "source": "fable-rulings-night-1117.md, entry 10",
+  "source": "fable-ruling-a2-determinism-flag.md",
   "note": "File ruling-a2-determinism-flag.md section 6. Corrects entry 9's condition 4: QUANTILE_CONT of doubles (and, unchecked, MODE ordered by a double) are real open flips. No D-number."
 }

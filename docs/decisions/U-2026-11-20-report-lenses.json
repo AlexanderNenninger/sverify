@@ -6,8 +6,7 @@
   "status": "in-force",
   "summary": "The user chose `Report.lenses` as the one name for a report's lens settings (over observation and equivalence).",
   "issues": [
-    1288,
-    1961
+    1288
   ],
   "prs": [
     1961

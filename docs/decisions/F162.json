@@ -7,13 +7,17 @@
   "summary": "ASOF join (#1447 item 6): no new core node (C rejected); the pair cap stays as interim; native DuckDB ASOF JOIN admitted under A1-A8 (one fact, Lean shape recognition, cap moved to the run); item stays open until A and the run-time count land.",
   "issues": [
     805,
-    1447,
+    1447
+  ],
+  "prs": [
     1463
   ],
   "amended_by": [
     "F164",
-    "F170"
+    "F170",
+    "U-2026-12-12-native-paths-two-fixes",
+    "F424"
   ],
   "source": "fable-ruling-162-1447-asof-join.md",
-  "note": "The Polars keyless join_where part (verdict 3, P1-P7) is split out as F162.P and was later dropped."
+  "note": "The Polars keyless join_where part (verdict 3, P1-P7) is split out as F162.P and was later dropped. The interim pair cap ends with 1.0: the maintainer chose the native sorted as-of join on every engine on 2026-12-12 (#3824). F424 amends A3, A4 and A7 and withdraws the sentence on Spark."
 }

@@ -6,12 +6,17 @@
   "status": "in-force",
   "summary": "The reference's member under rounding is IEEE's zero (a negative value that rounds to zero gives `-0.0`), so the zero templates and the round family's `+ 0.0` shims go on DuckDB and Polars, and Spark's `+0.0` is no spark-only difference; `round_zero_sign` stays `ANY`.",
   "issues": [
-    2685,
+    2685
+  ],
+  "prs": [
     2712
   ],
   "amends": [
     "F292"
   ],
+  "amended_by": [
+    "F300"
+  ],
   "source": "fable-ruling-298-zero-sign-under-rounding.md",
-  "note": "Filed as D75. Conditions Q1-Q7 and W1-W5, with two amendments: `AgreeUpTo` is after 1.0, and the first amendment moves #2685 to a separate PR for Spark's row. The second amendment follows ruling 299. Amends ruling 292's member; the rest of ruling 292 stands."
+  "note": "Filed as D75. Conditions Q1-Q7 and W1-W5, with two amendments: `AgreeUpTo` is after 1.0, and the first amendment moves #2685 to a separate PR for Spark's row. The second amendment follows ruling 299. Amends ruling 292's member; the rest of ruling 292 stands. F300 amends W1 to allow a relation for an engine whose member is not a function of the inputs."
 }

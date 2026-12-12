@@ -6,9 +6,11 @@
   "status": "in-force",
   "summary": "One functional-dependency analysis (P) approved: one FDOn, one Rel.fds, full fdClosure in analysis/FunctionalDeps.lean; equality dependencies stay in the keys walk; conditions P1-P9.",
   "issues": [
-    1795,
     1992,
-    1993,
+    1993
+  ],
+  "prs": [
+    1795,
     2017
   ],
   "supersedes": [

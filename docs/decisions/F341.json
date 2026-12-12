@@ -6,7 +6,9 @@
   "status": "in-force",
   "summary": "A1 over assumed issues is stated as a sibling theorem `contract_sound_profile_assumed`, taking `T.AssumedHold cat` (A2: `T` is the reference verdict's assumed set, one list, checked in the same run on the rows the plan reads) and `detPlan` (A5) as hypotheses; the verdict is PROVED_WITH_CHECKS, never PROVED; with #2938, Polars reaches 23/54, passing ruling 310's gate.",
   "issues": [
-    2545,
+    2545
+  ],
+  "prs": [
     2938
   ],
   "source": "fable-ruling-341-assumed-sibling.md",

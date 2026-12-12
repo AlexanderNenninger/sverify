@@ -5,7 +5,7 @@
   "scope": "engines",
   "status": "in-force",
   "summary": "An inferred precondition the report states announces the check (ruling 230's class), matched to the same operation; `list_sum`'s narrowing is written as sverify's tagged check, after which its replay cases join the class.",
-  "issues": [
+  "prs": [
     2175
   ],
   "source": "fable-ruling-236-2175-announced-checks.md",

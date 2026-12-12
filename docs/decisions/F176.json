@@ -13,8 +13,10 @@
     "F173"
   ],
   "amended_by": [
-    "U-2026-11-20-io-source-gate"
+    "U-2026-11-20-io-source-gate",
+    "F328",
+    "F333"
   ],
   "source": "fable-ruling-176-1329-arrow-sources.md",
-  "note": "Corrects ruling 173's sentence on the user's input for io.Source. Holds for the user whether #1329's 1.0 gate covers io.Source's held table (recommends no). Ruling 105 and D54 stand."
+  "note": "Corrects ruling 173's sentence on the user's input for io.Source. Holds for the user whether #1329's 1.0 gate covers io.Source's held table (recommends no). Ruling 105 and D54 stand. F328: the pipeline keeps no copy of a `StaticSource`. F333: every `io.Source` is read in place, and a store copy stays only for a `VersionedSource` that is not an `io.Source` and for Delta and Iceberg on Spark."
 }

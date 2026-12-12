@@ -6,7 +6,9 @@
   "status": "in-force",
   "summary": "The continuous-quantile correction (#2863) takes R2 for 1.0, covered by D77's named-renderings clause: trusted-base names the neighbour selection as trusted and the value as proved (Shim.quant_diff_guard); its row stops calling QUANTILE_CONT native; a differential test per engine covers the edge classes (Q1-Q4). F3, S5, S6 and P9 stay R1.",
   "issues": [
-    2824,
+    2824
+  ],
+  "prs": [
     2863
   ],
   "amends": [

@@ -7,8 +7,7 @@
   "summary": "In #1765 (D53 step 2) the Ibis frontend refuses mixes of zoned and naive timestamps in _common (added D53 sentence removed); UnFn.atUtc passes .other through as .other; K5 may stay in the PR with its own fragment.",
   "issues": [
     1484,
-    1725,
-    1765
+    1725
   ],
   "prs": [
     1765

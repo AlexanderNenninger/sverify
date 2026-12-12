@@ -1,0 +1,16 @@
+{
+  "id": "U-2026-12-12-native-polars-runs-1-0",
+  "date": "2026-12-12",
+  "decided_by": "user",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "Native Polars runs under `semantics=\"polars\"` are 1.0 work (#3811): a run on Polars may rest on the verdict under Polars's own profile.",
+  "issues": [
+    3811
+  ],
+  "amends": [
+    "F418"
+  ],
+  "source": "The maintainer's words \"Move it to 1.0\" of 2026-12-12, in answer to F418's question, as the coordinating session relayed them to the theory advisor.",
+  "note": "F418 had put the route's return After 1.0 and asked the maintainer to confirm that or pull it in. Follows U-2026-11-05-polars-evaluable-profile. F419 gives the plan and its conditions."
+}

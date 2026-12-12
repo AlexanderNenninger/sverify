@@ -1,0 +1,16 @@
+{
+  "id": "F415",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#3746: neither driver-side path is among the three limits the maintainer accepted for the incremental store's gate, so both are fixed, and listing either as a further limit is the maintainer's to grant. The engine's backend writes a replaced sink state as the sink's Parquet files and sverify commits them, through one sink protocol stated on states and schemas. The per-group state of linear aggregates, DISTINCT and semi-join counts lives on the engine, and the driver holds at most the touched keys of one batch.",
+  "issues": [
+    3746
+  ],
+  "amends": [
+    "F60"
+  ],
+  "source": "fable-ruling-415-3746-driver-side-paths.md",
+  "note": "Asked by the incremental-store session. S1-S7: updates stay Arrow; the driver reads no data page of what was written; additions to `sverify.engines.parts` are counted (F403's amendment J); each engine has a fact for its Parquet writer, and a written file reads back equal to the state (F27); an engine that cannot write what a table format needs is refused with the reason. G1-G4: the batch fetches only the keys it touches through the runtime operations that exist, a new operation comes back first, and the exact integer-limb state keeps its form (U-2026-11-19-exact-limb-state). B1-B3: the bench gains a `DeltaSink` run and a run whose distinct cardinality grows, on the three engines, and the docs do not claim the gate for these paths until both land. Rests on U-2026-11-23-n6c-engine-scaled-state and U-2026-12-06-incremental-store-gate-met. No D-number. The maintainer confirmed it on 2026-12-12: \"Fix both (Recommended)\", on a question card the coordinator wrote, as relayed, with no new limits on the gate."
+}

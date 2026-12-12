@@ -11,6 +11,12 @@
     3654,
     3396
   ],
+  "prs": [
+    3678
+  ],
+  "amends": [
+    "F132"
+  ],
   "source": "fable-ruling-409-review-a16-a40-a24.md",
-  "note": "From the architecture review of 2026-12-12 (A16, A40, A24), each claim read again on main. A16: `routes.floats_on` judged the float lens on the installed translations, so the same plan and checker answer flipped between proved and unproved; #3396 gains the acceptance item. A40: `_support._restricted` unioned every plugin's list, so one plugin could take a function from DuckDB; extras are now decided by the model's catalogue. A24: `EngineEntry` defaults and `opExtra`'s `ep.all` read a missing fact as an exact bound, which failed open. A16 changes a promise: a user with only DuckDB installed can see proved become unproved where Polars or Spark misses the lens. The user confirmed it on 2026-12-12 ('File all three'), as the coordinator relayed. No D-number."
+  "note": "From the architecture review of 2026-12-12 (A16, A40, A24), each claim read again on main. A16: `routes.floats_on` judged the float lens on the installed translations, so the same plan and checker answer flipped between proved and unproved; #3396 gains the acceptance item. A40: `_support._restricted` unioned every plugin's list, so one plugin could take a function from DuckDB; extras are now decided by the model's catalogue. A24: `EngineEntry` defaults and `opExtra`'s `ep.all` read a missing fact as an exact bound, which failed open. A16 changes a promise: a user with only DuckDB installed can see proved become unproved where Polars or Spark misses the lens. The user confirmed it on 2026-12-12 ('File all three'), as the coordinator relayed. No D-number. Readings of 2026-12-12 for #3653 (R1-1 to R1-5): the names that run on every engine by default are the standard names, `functions.json` with Substrait's extension names (`_substrait_extensions.json`), minus the black boxes, plus the checker's two guard connectives `sverify_and` and `sverify_or`. Within them `_support.EXTRAS` and `WINDOW_EXTRAS` run only where an engine lists them, and a name outside them runs only where an engine lists it. A plugin's lists grant names to its own engine only. A parity test and an isolation test pin that no verdict changes; they caught each of three too-narrow readings before a merge (PR #3678). After 1.0 one export of the names the checker's parser reads may replace the three sources."
 }

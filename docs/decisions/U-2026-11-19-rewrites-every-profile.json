@@ -8,5 +8,9 @@
   "issues": [
     1787
   ],
-  "source": "github:#1787 comment 7017411317"
+  "amended_by": [
+    "U-2026-11-20-user-sql-close"
+  ],
+  "source": "github:#1787 comment 7017411317",
+  "note": "Narrowed by U-2026-11-20-user-sql-close: a rewrite is eligible under every such profile and does not run by default on a native route. The maintainer confirmed on 2026-12-12 that the later entry narrows this one (\"Yes, it narrows it\", on a question card the coordinator wrote, as relayed)."
 }

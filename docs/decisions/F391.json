@@ -7,8 +7,10 @@
   "summary": "The analysis gains a row lower bound so the context's columns prove non-null (#3255): `Knowledge.minRows` (default 0) inside `Knowledge.Mem`, so `KnowledgeEnv.Sound` carries it, and `Rel.minRows` beside `Rel.maxRows`; a left join keeps its right side's nullability when its condition is the literal TRUE and the right side has at least one row, and an ungrouped measure over an input with at least one row reads as a non-empty group; verify sets exactly one row for the context only, with no public condition in 1.0; no table with a lower bound is sharded or read as a delta.",
   "issues": [
     3255,
-    3201,
     1098
+  ],
+  "prs": [
+    3201
   ],
   "amends": [
     "F390"

@@ -6,7 +6,9 @@
   "status": "in-force",
   "summary": "E3 (ruling 327's MIN/MAX skip-recompute lemma) is withdrawn as moot: after #2920 `_linear` recomputes only when a delete arrives, in-memory sources keep no copy, and every source that keeps a copy can delete, so the lemma has no reader; #2933 stays closed, its branch kept for a future insert-only source's reader.",
   "issues": [
-    1329,
+    1329
+  ],
+  "prs": [
     2933
   ],
   "amends": [

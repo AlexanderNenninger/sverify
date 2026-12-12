@@ -11,8 +11,9 @@
     "D48"
   ],
   "amended_by": [
-    "F306"
+    "F306",
+    "F335"
   ],
   "source": "fable-ruling-302-readers-raise-for-1-0.md",
-  "note": "Drafted as D76; relaxing to indeterminate zeros is after 1.0. Supersedes ruling 301's item 5 only; ruling 301's other items stand. Rewrites D47's reader sentence, and D48's wording follows. Ruling 306 withdraws the claim that nothing changes under `semantics=\"<engine>\"` for division."
+  "note": "Drafted as D76; relaxing to indeterminate zeros is after 1.0. Supersedes ruling 301's item 5 only; ruling 301's other items stand. Rewrites D47's reader sentence, and D48's wording follows. Ruling 306 withdraws the claim that nothing changes under `semantics=\"<engine>\"` for division. F335 withdraws this entry's claim that division raises as `domain`: IEEE division by a zero raises as `divByZero`."
 }

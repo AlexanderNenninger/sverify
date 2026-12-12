@@ -5,7 +5,7 @@
   "scope": "engines",
   "status": "in-force",
   "summary": "sverify targets Polars's streaming engine, with facts probed under streaming and a forced in-memory engine refused.",
-  "issues": [
+  "prs": [
     605
   ],
   "source": "memory:polars-streaming-engine.md",

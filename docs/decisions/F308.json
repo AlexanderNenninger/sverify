@@ -13,8 +13,10 @@
   ],
   "amended_by": [
     "F309",
-    "F310"
+    "F310",
+    "F419",
+    "F375"
   ],
   "source": "fable-ruling-308-2545-engine-report.md",
-  "note": "Gives the engine's own report that the maintainer's entry of 2026-11-19 waited for, so its pending marker is lifted where D1's report states a profile. Conditions M1, M2, V1; amended by rulings 309 and 310. No D-number."
+  "note": "Gives the engine's own report that the maintainer's entry of 2026-11-19 waited for, so its pending marker is lifted where D1's report states a profile. Conditions M1, M2, V1; amended by rulings 309 and 310. No D-number. V1 is lifted for Polars under F419's conditions, on the maintainer's decision of 2026-12-12 (#3811). F375 amends V1 for DuckDB: its run is native and cites the verdict under DuckDB's own profile, while Polars and Spark kept V1's report."
 }

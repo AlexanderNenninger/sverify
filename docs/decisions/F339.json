@@ -4,7 +4,7 @@
   "decided_by": "fable",
   "scope": "reference-semantics",
   "status": "in-force",
-  "summary": "D79 recomputes sinks once (the plan digest changes); every existing sink keeps its stored column type where `_run_schema.widens` applies (kept_schema); a sink kind that cannot keep its schema on overwrite is named in the changelog; new sinks get the narrower type.",
+  "summary": "D79 recomputes a sink once where its plan has an integer literal in decimal arithmetic (that plan's digest changes); every existing sink keeps its stored column type where `_run_schema.widens` applies (kept_schema); a sink kind that cannot keep its schema on overwrite is named in the changelog; new sinks get the narrower type.",
   "issues": [
     2643
   ],
@@ -13,5 +13,5 @@
     "D79"
   ],
   "source": "fable-ruling-339-d79-sink-recompute.md",
-  "note": "GENERAL form: not specific to Delta or Iceberg. The narrowing on overwrite is not accepted: a schema change caused by sverify's typing is not a user data change. Function sinks and user Sink subclasses that cannot keep their schema are exceptions, named in the changelog (#2936). A test asserts one recompute and the same rows in a sink created before the change."
+  "note": "GENERAL form: not specific to Delta or Iceberg. The narrowing on overwrite is not accepted: a schema change caused by sverify's typing is not a user data change. Function sinks and user Sink subclasses that cannot keep their schema are exceptions, named in the changelog (#2936). A test asserts one recompute and the same rows in a sink created before the change. Summary corrected on 2026-12-12 to the ruling's own scope: D79 has no `MEANING_CHANGES` entry, so only those plans' digests change."
 }

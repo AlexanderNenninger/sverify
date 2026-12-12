@@ -8,6 +8,9 @@
   "issues": [
     1787
   ],
+  "amends": [
+    "U-2026-11-19-rewrites-every-profile"
+  ],
   "source": "memory:optimize-reproduce-user-sql.md",
   "note": "Applied in ruling 217."
 }

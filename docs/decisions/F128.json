@@ -5,9 +5,6 @@
   "scope": "process",
   "status": "in-force",
   "summary": "#1774 accepted as meeting ruling 107 (F1-F4); non-blocking follow-up: tests over open choices check membership (row count, sort keys) and `TIES_OPEN` is derived from the plan.",
-  "issues": [
-    1774
-  ],
   "prs": [
     1774
   ],

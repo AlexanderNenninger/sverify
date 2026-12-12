@@ -7,7 +7,9 @@
   "summary": "D58: timestamp delta counts unit boundaries crossed (floor index difference); D59: strict string-to-timestamp parsing with a fixed directive set that raises a domain error on mismatch. Facts first; week, nanosecond, calendar units refused for now.",
   "issues": [
     60,
-    347,
+    347
+  ],
+  "prs": [
     1798
   ],
   "source": "fable-ruling-137-ts-delta-strptime.md",

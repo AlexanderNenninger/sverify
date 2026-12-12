@@ -6,7 +6,9 @@
   "status": "in-force",
   "summary": "run and refresh refuse unproved plans, route=\"auto\" is the default, and an explicit override runs them.",
   "issues": [
-    655,
+    655
+  ],
+  "prs": [
     662
   ],
   "source": "memory:api-decisions-0-5.md",

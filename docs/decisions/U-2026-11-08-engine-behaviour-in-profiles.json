@@ -5,12 +5,10 @@
   "scope": "architecture",
   "status": "in-force",
   "summary": "Engine-specific behaviour moves out of the core and the shared path into each engine's profile, dialect, writer or shims.",
-  "issues": [
-    1161
-  ],
   "prs": [
     1155,
-    1172
+    1172,
+    1161
   ],
   "source": "memory:engine-behaviour-in-profiles.md"
 }

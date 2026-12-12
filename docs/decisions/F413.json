@@ -1,0 +1,24 @@
+{
+  "id": "F413",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#3684 (N12): Spark reads every `Scan` with one `spark.read.schema(expected).parquet(*files)` per run, opening no footer in the driver, with field ids and physical names in the expected schema and `s3://` URIs passed unchanged to the session, which reads with its own identity. Iceberg's object-store descriptor is a separate issue (#3760). The field-id setting takes effect only on the session: sverify's own session sets it, and on a user's session without it a scan read by field id goes through Arrow on a local session and is refused on a cluster or Spark Connect.",
+  "issues": [
+    3684,
+    3760,
+    3685
+  ],
+  "prs": [
+    3767
+  ],
+  "amends": [
+    "F56"
+  ],
+  "amended_by": [
+    "F420"
+  ],
+  "source": "fable-ruling-413-3684-spark-object-storage.md",
+  "note": "W1: a Spark fact records what the reader does for each pair of file type and table type. W2: a pair read as another value without a raise comes back; F420 answers it. A session with no filesystem for the scheme gets sverify's own error naming `spark.hadoop.fs.s3.impl`, as for Spark's parse limit (F224). Amendment A, the same day: with the setting as a reader option, renamed columns read NULL, so the check of the session's setting carries soundness. Conditions A1-A7: the session's effective value is read in the run that reads, `ignoreMissing` is false, a fact records both, the Arrow fallback is named once, the probe suite is unchanged with the setting on (F287's evidence), the type matrix is probed on this path, and equality-delete files follow the same rule. #3760 was placed in 1.0 by the coordinator on the advisor's recommendation, under the maintainer's standing instruction as the coordinator relayed it; the maintainer can move it. No D-number."
+}

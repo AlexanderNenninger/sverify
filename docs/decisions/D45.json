@@ -5,12 +5,10 @@
   "scope": "reference-semantics",
   "status": "in-force",
   "summary": "QUANTILE_DISC picks a member of a class, as MIN and MAX do; window frames join.",
-  "issues": [
-    1512
-  ],
   "prs": [
     1550,
-    1575
+    1575,
+    1512
   ],
   "amended_by": [
     "F28",

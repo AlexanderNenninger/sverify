@@ -6,8 +6,14 @@
   "status": "in-force",
   "summary": "#2345's public naming list is approved with conditions F1–F6. Renames: `Observation` → `Lenses`; `CheckedCondition` → `Postcondition`; `Route.reason`, `Unread.reason` and `Upstream.why_unverified` → `why`; `Route.suggested` and `Issue.hint_needs` → `suggested_requires`; `Contract.profile` and `Stored.profile` → `semantics`, while `Route.profile` keeps the engine's profile; `SqlError` → `SQLError`; `RefreshReport` → `BatchRefresh`. The `--json` flag is removed. The rule is that `reason` is a code and `why` is words. The JSON keys follow the attributes, so three formats get a bump: the report JSON (Route's keys), the CLI JSON (`inserted`/`deleted`, and `--json` gone) and the sink record (`profile` → `semantics`, format 3).",
   "issues": [
-    2345,
+    2345
+  ],
+  "prs": [
     2351
+  ],
+  "amends": [
+    "F96",
+    "F214"
   ],
   "amended_by": [
     "F264",

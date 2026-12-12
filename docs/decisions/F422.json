@@ -1,0 +1,17 @@
+{
+  "id": "F422",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "#3821: one gate for the incremental store. Incremental maintenance is 1.0-ready when, on one commit of main and on DuckDB, Polars and Spark, the state's share of the rows read does not grow from 1M to 4M rows (S), the driver's growth at 4M is at most 1.25 times its growth at 1M (D), the peak a refresh adds for a 1,000-row change is flat in the input's rows (C), and three correctness tests pass on the measured paths (K); the maintainer confirms it from the posted table. Refresh time is reported with no bar.",
+  "issues": [
+    3821,
+    1329
+  ],
+  "amends": [
+    "F215"
+  ],
+  "source": "fable-ruling-422-3821-one-store-gate.md",
+  "note": "The statement U-2026-12-12-store-gate-remeasured asks for. Why the earlier gates did not meet: the acceptance of 2026-12-06 measured `bench_store_bar.py`, whose every change is a quarter of the input, so it shows the size bar and nothing about ruling 215's small change; it ran Spark at one size; and its driver peak included the sources' own tables. Two protocols: A, that bench at 1M and 4M with an in-memory and a Delta source, a `DeltaSink` and a growing distinct cardinality (F415's B1); B, a load of N rows and then one change of 1,000 rows, at 4M and 8M on DuckDB and Polars and at 1M and 4M on Spark. Spark gets a bar on C, which ruling 215's P5 withheld: the maintainer's ruling of 2026-11-23 came later and names Spark. The three limits accepted on 2026-12-06 stay outside the gate; #3746's two driver-side paths are measured by D. A row that fails becomes a 1.0 issue. The run waits for the open store fixes. No D-number."
+}

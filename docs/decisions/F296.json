@@ -10,6 +10,9 @@
   ],
   "source": "fable-ruling-296-dmul-bounds-source.md",
   "note": "Conditions V1-V5. Two amendments: step 2 goes ahead with the types unchanged after step 1 closed 0 of 14 contracts, and neither type fix is part of #2643. Whether the typing of an integer literal in `Parse.decType?` changes is the maintainer's question and is pending; nothing changes until they answer. Corrects ruling 282's W4 wording, which should have named `typeEnv`.",
+  "amends": [
+    "F282"
+  ],
   "amended_by": [
     "F320",
     "D79",

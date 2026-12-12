@@ -12,8 +12,9 @@
     1540
   ],
   "amended_by": [
-    "F53"
+    "F53",
+    "F56"
   ],
   "source": "fable-rulings-night-1117.md, entry 27",
-  "note": "Design note design-native-scans-173.md, eight rulings, PR order N0-N10. No D-number. Entry 53 (F-1620-arrow-fallback) withdraws the design's section 3.1 refusal sentence; entry 56 (F-1639-driver-footers) admits an interim against rulings 1 and 4."
+  "note": "Design note design-native-scans-173.md, eight rulings, PR order N0-N10. No D-number. Entry 53 (F-1620-arrow-fallback) withdraws the design's section 3.1 refusal sentence; entry 56 (F-1639-driver-footers) admits an interim against rulings 1 and 4. F56 is linked as the amendment this note describes."
 }

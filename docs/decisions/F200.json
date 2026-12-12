@@ -17,6 +17,9 @@
     "F195",
     "F198"
   ],
+  "amended_by": [
+    "F417"
+  ],
   "source": "fable-ruling-200-d70-audit-findings.md",
-  "note": "Log entry 200. R1-R2 lapse if R3's strict xfail passes today. A7's U1 is a clarification of D70's third paragraph by its author, appended to ruling 198. Answers the round-3 #1484 finding on unproved runs (U4). No D-number."
+  "note": "Log entry 200. R1-R2 lapse if R3's strict xfail passes today. A7's U1 is a clarification of D70's third paragraph by its author, appended to ruling 198. Answers the round-3 #1484 finding on unproved runs (U4). No D-number. F417 replaces `agg_finite`'s rule of A4(3): the engine's sum is returned only where the inputs explain it (#3802)."
 }
