@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from decimal import Decimal
@@ -25,6 +26,7 @@ from hypothesis import strategies as st
 
 from _repo import needs_repo
 from sverify._fired import fired_check
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, put_table, run_plan, substrait_json, written_plan
 from sverify.sql import Unsupported, to_sql
 from sverify.testing import canonical
@@ -418,13 +420,13 @@ def as_micros(ts: str) -> str:
     return f"timestampdiff(MICROSECOND, TIMESTAMP_NTZ '1970-01-01 00:00:00', {ts})"
 
 
-def polars_rows(sql: str, values: list[int | None]) -> list[tuple]:
-    """Polars runs the plan Lean writes, and agrees with Lean (`test_time`)."""
+def lean_rows(sql: str, values: list[int | None]) -> list[tuple]:
+    """Lean's rows of the plan (`Rel.eval`), timestamps as microseconds: the
+    oracle is the reference, no other engine (#1139, #3727)."""
     con = connect()
     put_table(con, "r", pa.table({"ts": pa.array(values, pa.timestamp("us"))}))
-    out = run_plan(con, written_plan(substrait_json(con, sql, semantics="duckdb")), "polars")
-    cols = [c.cast(pa.int64()) if pa.types.is_timestamp(c.type) else c for c in out.columns]
-    return [tuple(r.values()) for r in pa.table(cols, names=out.column_names).to_pylist()]
+    plan = json.loads(substrait_json(con, sql, semantics="duckdb"))
+    return lean_values(json.dumps(inline_tables(plan, {"r": [(v,) for v in values]})))
 
 
 def spark_rows(exprs: list[str], values: list[int | None]) -> list[tuple]:
@@ -439,7 +441,7 @@ def test_date_part_matches_lean(spark, values):
     values = [v for v in values if v is None or TS_MIN <= v <= TS_MAX] or [None]
     sql = "SELECT " + ", ".join(f"date_part('{p}', ts) AS {p}" for p in PARTS) + " FROM r"
     got = spark_rows([SPARK.date_part(p, "ts") for p in PARTS], values)
-    assert canonical(got) == canonical(polars_rows(sql, values))
+    assert canonical(got) == canonical(lean_rows(sql, values))
 
 
 def test_d32_probe_points(spark):
@@ -449,11 +451,11 @@ def test_d32_probe_points(spark):
     for unit in ("week", "month", "quarter", "year"):
         sql = f"SELECT date_trunc('{unit}', ts) AS x FROM r"
         got = spark_rows([as_micros(SPARK.date_trunc(unit, "ts"))], values)
-        assert canonical(got) == canonical(polars_rows(sql, values)), unit
+        assert canonical(got) == canonical(lean_rows(sql, values)), unit
     parts = ["year", "quarter", "month", "week", "day", "dow", "doy"]
     sql = "SELECT " + ", ".join(f"date_part('{p}', ts) AS {p}" for p in parts) + " FROM r"
     got = spark_rows([SPARK.date_part(p, "ts") for p in parts], values)
-    assert canonical(got) == canonical(polars_rows(sql, values))
+    assert canonical(got) == canonical(lean_rows(sql, values))
 
 
 @settings(max_examples=15, deadline=None, suppress_health_check=list(HealthCheck))
@@ -470,15 +472,13 @@ def test_date_trunc_matches_lean(spark, values):
         vs = [v for v in values if v is None or lo <= v <= hi] or [None]
         sql = "SELECT " + ", ".join(f"date_trunc('{u}', ts) AS t_{u}" for u in group) + " FROM r"
         got = spark_rows([as_micros(SPARK.date_trunc(u, "ts")) for u in group], vs)
-        assert canonical(got) == canonical(polars_rows(sql, vs)), group
+        assert canonical(got) == canonical(lean_rows(sql, vs)), group
 
 
 def test_nested_bound_operations_resolve_on_spark(spark):
     """`(x * x + x) / y` binds `x * x`, then `x * x + x`, one layer higher
     each (#1608): the layers are told apart by the dialect's own quoting
     (backticks here), or Spark cannot resolve a column defined beside its use."""
-    import json
-
     import ibis
 
     from sverify.ibis_substrait import to_substrait_json
