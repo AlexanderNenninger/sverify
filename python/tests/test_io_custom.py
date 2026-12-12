@@ -344,7 +344,7 @@ class AtomicParquetSink(ParquetSink):
     """A sink that opts in to resume (ruling 430): its `source()` reads the
     rows it wrote, and its write is taken to commit rows and record together."""
 
-    atomic_writes = True
+    writes_atomically = True
 
     def source(self):
         if not self.path.exists():
@@ -352,7 +352,7 @@ class AtomicParquetSink(ParquetSink):
         return StaticSource(pq.read_table(self.path), name=self.name)
 
 
-def test_a_sink_with_atomic_writes_resumes_a_restarted_job(tmp_path):
+def test_a_sink_with_writes_atomically_resumes_a_restarted_job(tmp_path):
     big(payments_source()).write(AtomicParquetSink(tmp_path / "big.parquet")).refresh()
     node = big(payments_source()).write(AtomicParquetSink(tmp_path / "big.parquet"))
     out = node.refresh()["big"]
@@ -363,7 +363,7 @@ def test_a_sink_with_atomic_writes_resumes_a_restarted_job(tmp_path):
     assert rows(node) == rows(fresh) == [(1, 1, 30)]
 
 
-def test_a_sink_without_atomic_writes_computes_a_restarted_job_again(tmp_path):
+def test_a_sink_without_writes_atomically_computes_a_restarted_job_again(tmp_path):
     big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()
     out = big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()["big"]
     assert out.started == "computed"

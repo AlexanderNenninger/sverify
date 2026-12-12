@@ -677,7 +677,7 @@ Sverify's words claim no more than these theorems give
   from the rows its sink holds, under the sink's record, instead of
   computing it again (`Stored`). `DeltaSink` and `IcebergSink` write rows
   and record in one commit, and their sources check that the last commit is
-  the sink's. A custom sink that sets `atomic_writes` is trusted for the two
+  the sink's. A custom sink that sets `writes_atomically` is trusted for the two
   properties it asserts: each write commits its rows and its record
   together, and nothing else writes its table (ruling 430). Sverify reads
   the record before and after the rows and resumes only if they agree.

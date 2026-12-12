@@ -272,7 +272,7 @@ class Sink:
     reproducible: Lenses = PLAN_BOUND
     _view: IncrementalView | None = None
     _written: int | None = None
-    atomic_writes: ClassVar[bool] = False
+    writes_atomically: ClassVar[bool] = False
     """Whether every write commits its rows and its contract together, so
     the table never holds one state's rows beside another's record. A
     sink that sets it also promises what every sink is trusted for: nothing
@@ -385,11 +385,11 @@ class Sink:
 
     def _stored(self) -> Stored | None:
         """The state a restarted job resumes from: for a sink that sets
-        `atomic_writes`, the rows `source()` reads under the record
+        `writes_atomically`, the rows `source()` reads under the record
         `contract()` reads, if the record is the same before and after the
         rows are read (and, where the sink keeps a history, at the rows'
         version); none otherwise."""
-        source = self.source() if self.atomic_writes else None
+        source = self.source() if self.writes_atomically else None
         record = None if source is None else self.contract()
         if source is None or record is None:
             return None
