@@ -51,7 +51,7 @@ Lean's integers are unbounded, so the SQL of every dialect checks each
 operation. `Snowflake` wraps `+`, `-`, `*` in an `IFF(… BETWEEN
 -2^63 AND 2^63-1, …, error)`. Every dialect writes integer division and
 remainder as `CASE WHEN b = 0 THEN error(…)`, and `date_trunc` gets a range
-check. The Polars engine adds a `map_batches` flag check per operator and
+check. The Polars engine adds a native flag check per operator and
 disables predicate pushdown. Most of these checks never fire on data that
 meets a contract.
 
