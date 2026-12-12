@@ -570,7 +570,7 @@ def _refuse_schema(plan: str, tables: Mapping[str, pa.Table], source: str | None
         )
 
 
-MEANING_CHANGES: tuple[str, ...] = ("D71", "D74", "#3072")
+MEANING_CHANGES: tuple[str, ...] = ("D71", "D74", "#3072", "#3920")
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
 changes a value of the reference or narrows what it allows (its section in
@@ -1104,12 +1104,15 @@ class IncrementalView:
         note = None
         if resume is not None and reason is None:
             reason, note = self._engine_change(resume)
+        first = None
         if resume is not None and reason is None:
             # The schema the engine gives the view, from a run on no rows.
             empty = {t: con.schema(t).empty_table() for t in self.tables}
             schema = self._result_on(empty).schema
             result = resume.table.select(schema.names).cast(schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
+        elif (first := self._exact_first()) is not None:
+            result = first[0]
         else:
             result = _run(
                 con,
@@ -1119,11 +1122,11 @@ class IncrementalView:
                 tie_free=self.tie_free,
                 rows=self.lens_rows,
             )
-            if resume is not None:
-                self.resumed = f"computed: {reason} (stored at {resume.location})"
+        if resume is not None and reason is not None:
+            self.resumed = f"computed: {reason} (stored at {resume.location})"
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)
-        self.groups: pa.Table | None = self._groups_on({})
+        self.groups: pa.Table | None = first[1] if first else self._groups_on({})
         """With a state per group (`linear`): one row per group, the keys
         `k0, …`, the number of input rows and each measure's count and sum."""
         """The view's rows, each once with its number of copies (a weighted
@@ -1362,17 +1365,20 @@ class IncrementalView:
             query = query.op().replace(new).to_expr()  # type: ignore[attr-defined]
         self.query = query
         self._plan(query, standalone=False)
-        result = _run(
-            self.con,
-            self.plan,
-            self.engine,
-            keep=self.store.keep,
-            tie_free=self.tie_free,
-            rows=self.lens_rows,
-        )
+        if (first := self._exact_first()) is not None:
+            result, self.groups = first
+        else:
+            result = _run(
+                self.con,
+                self.plan,
+                self.engine,
+                keep=self.store.keep,
+                tie_free=self.tie_free,
+                rows=self.lens_rows,
+            )
+            self.groups = self._groups_on({})
         self._set_schema(result.schema)
         self.state = self._merge(self.store.weighted(result), keep=self.store.keep)
-        self.groups = self._groups_on({})
         self._record(None)
         self._publish()
         self.table = self.con.table(self.name)
@@ -1543,6 +1549,28 @@ class IncrementalView:
             return arrow_of(change), arrow_of(new).num_rows, "frames"
         assert keys is not None
         return arrow_of(change), keys.num_rows, "groups"
+
+    def _exact_first(self) -> tuple[pa.Table, pa.Table] | None:
+        """With SUMs or AVGs of doubles kept exact (`Linear.exact`): the view's
+        rows finished from the state per group, and that state, as a change
+        finishes the groups it touches. The plan would sum in the engine's
+        order, which the maintained rows don't (#3920, ruling 435). None
+        otherwise."""
+        spec = self.linear
+        if spec is None or not spec.exact:
+            return None
+        groups = self._groups_on({})
+        assert groups is not None
+        # The schema the engine gives the view, from a run on no rows.
+        empty = {t: self.con.schema(t).empty_table() for t in self.tables}
+        schema = self._result_on(empty).schema
+        state = f"{self.name}$state"
+        put_table(self.con, state, groups)
+        try:
+            out = _run(self.con, spec.finish, self.engine, rows=self.lens_rows)
+        finally:
+            self.con.drop(state)
+        return out.rename_columns(schema.names).cast(schema), groups
 
     def _groups_on(self, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table | None:
         """The state per group (`groups`, or the count per key of `semi`)
