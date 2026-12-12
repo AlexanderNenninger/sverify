@@ -2491,7 +2491,7 @@ class Pipeline:
                     # A source that reads its table itself may have missed
                     # rows its batches assume away: read it again in full.
                     reread = src._reread(start)
-                    _audit_source(t, self._diff(t, reread), start, start)
+                    _audit_source(t, src, self._diff(t, reread), start, start)
                 report.append(SourceRefresh(t, start, start, "unchanged"))
                 continue
             schema = self.con.schema(t)
@@ -2566,7 +2566,7 @@ class Pipeline:
                 want = reread(batch.end) if reread else src.snapshot(batch.end).table
                 if evolved:
                     want = _conform(want, schema)
-                _audit_source(t, self._diff(t, want, applying=ch), start, batch.end)
+                _audit_source(t, src, self._diff(t, want, applying=ch), start, batch.end)
             if (
                 _in_place(src)
                 and t not in self.inputs
@@ -3131,19 +3131,30 @@ def _refuse_missing(store: profiles.Runtime, merged: State, what: str) -> None:
     raise ValueError(f"{what}: no such row {missing[0] if missing else ''}")
 
 
-def _audit_source(t: str, difference: pa.Table, start: int, end: int) -> None:
+def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: int) -> None:
     """Raise unless `difference` (the change from the state after the change to
-    the source's snapshot at `end`) is empty."""
-    if difference.num_rows:
-        if start == end:
-            raise AuditError(
-                f"{t}@v{start} differs from the table read again in full: its batches missed "
-                f"rows; nothing was applied. Check the source's batches, or {_REPORT}"
-            )
+    the source's snapshot at `end`) is empty. A `Source` subclass is named with
+    the assumption it states; a table format's feed points to sverify's tracker."""
+    if not difference.num_rows:
+        return
+    at = f"{t}@v{start}" if start == end else f"{t}@v{start}→v{end}"
+    if hasattr(src, "reread"):  # a `Source`: its batches are its author's
+        assumes = getattr(src, "assumes", None)
+        broke = f", so its assumption broke: {assumes}" if assumes else ""
         raise AuditError(
-            f"{t}: the change feed v{start}→v{end} does not turn the state into snapshot "
-            f"v{end}; nothing was applied. Check the source's change feed, or {_REPORT}"
+            f"{at}: the batches of source {t!r} do not match its table read again in "
+            f"full{broke}; nothing was applied. Fix the source's batches, or the "
+            f"assumption it states."
         )
+    if start == end:
+        raise AuditError(
+            f"{at} differs from the table read again in full: its batches missed "
+            f"rows; nothing was applied. Check the source's batches, or {_REPORT}"
+        )
+    raise AuditError(
+        f"{at}: the change feed does not turn the state into snapshot v{end}; "
+        f"nothing was applied. Check the source's change feed, or {_REPORT}"
+    )
 
 
 def _conform_batch(batch: SourceBatch, schema: pa.Schema) -> SourceBatch:
