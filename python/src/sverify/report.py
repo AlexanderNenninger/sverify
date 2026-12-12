@@ -886,10 +886,19 @@ class Report:
     over the options the proof depends on, the theorems and facts, the shims,
     the options realized only up to an observation, what refuses it, and the
     transfer check from each other profile. None from a checker without it."""
-    _generated_proofs: bool | None = field(default=None, repr=False, compare=False)
-    """Whether the checker that made this report had checked its generated
-    lift and lowering proofs (`substrait-check --build`); None where it does
-    not say. A checker without them proves with `sorry` in their place."""
+    _checker: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    """The checker that made this report (`sverify._checker.checker_record`,
+    #3705): `generated_proofs`, its binary's `sha256` and its `source`. Empty
+    in a report read back from one written before 1.0."""
+
+    @property
+    def _generated_proofs(self) -> bool | None:
+        """Whether the checker that made this report had checked its generated
+        lift and lowering proofs (`substrait-check --build`); None where it
+        does not say. A checker without them proves with `sorry` in their
+        place."""
+        return self._checker.get("generated_proofs")
+
     _sorted: bool | None = field(default=None, repr=False, compare=False)
     """Whether the plan's result comes out of a sort, as the checker reads it."""
     _sequence_determined: bool = field(default=False, repr=False, compare=False)
