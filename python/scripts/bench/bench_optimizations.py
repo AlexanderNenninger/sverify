@@ -7,17 +7,18 @@
   because the contract report is `guard_free`).
 * Sharded evaluation: a grouped aggregate on Polars over all the rows, and
   in two phases over 8 shards run in parallel threads.
-* GROUP BY simplification (`Rel.fdAgg`): a TPC-H Q3-style join then group by
-  `l_orderkey, o_date, o_prio`, as written and grouped by `l_orderkey` alone
-  (the contract's key on `o_orderkey` determines the rest).
-* Eager aggregation (`Rel.eagerAgg`): line items joined with orders on the
-  order key and grouped by it, as written and aggregated before the join.
-* Each other rule of `Rel.rule` (#1787, item 2's gate): one query it fires on,
-  as written and rewritten, on Polars and DuckDB, with the written SQL's size.
+* Each rule of `Rel.rule` (#1787, item 2's gate): one query it fires on, as
+  written and rewritten, on Polars, DuckDB and Spark, with the run-to-run
+  spread and the written SQL's size. GROUP BY simplification (`Rel.fdAgg`)
+  runs a TPC-H Q3-style join grouped by `l_orderkey, o_date, o_prio`, and
+  eager aggregation (`Rel.eagerAgg`) line items joined with orders on the
+  order key and grouped by it.
 
-`rules` alone runs the per-rule cases: `bench_optimizations.py [rows] rules`.
+`rules` alone runs the per-rule cases, `--runs N` sets their runs (default 7)
+and further arguments keep the cases of those labels:
+`bench_optimizations.py [rows] rules [--runs N] [label ...]`.
 
-Prints the median of 5 runs of each.
+Prints the median of 5 runs of guard elimination and sharding.
 """
 
 import json
@@ -88,75 +89,16 @@ def sharded(n: int, k: int = 8) -> None:
     )
 
 
-def group_by_fd(n: int) -> None:
-    line = ibis.table({"l_orderkey": "int64", "l_price": "int64"}, name="lineitem")
-    orders = ibis.table({"o_orderkey": "int64", "o_date": "int64", "o_prio": "string"}, name="ord")
-    expr = (
-        line.join(orders, line.l_orderkey == orders.o_orderkey)
-        .group_by([line.l_orderkey, orders.o_date, orders.o_prio])
-        .agg(rev=line.l_price.sum())
-    )
-    report = sv.verify(expr, requires={"ord": [sv.unique("o_orderkey")]})
-    assert report._optimized is not None and report._rewrite_names, str(report)
-    rng = np.random.default_rng(0)
-    m = n // 4
-    data = {
-        "lineitem": pa.table(
-            {"l_orderkey": rng.integers(0, m, n), "l_price": rng.integers(0, 1000, n)}
-        ),
-        "ord": pa.table(
-            {
-                "o_orderkey": np.arange(m),
-                "o_date": rng.integers(0, 3000, m),
-                "o_prio": pa.array([f"{i % 5}-PRIO" for i in range(m)]),
-            }
-        ),
-    }
-    p = json.loads(plan_json(connect(), expr))
-    for name, run in [("polars", polars_engine.run), ("duckdb", duckdb_engine.run)]:
-        as_written = median_ms(lambda run=run: run(p, data))
-        rewritten = median_ms(lambda run=run: run(report._optimized, data))
-        print(
-            f"group-fd {name:7} {n:>9} rows: {as_written:8.1f} ms as written, {rewritten:8.1f} ms"
-            f" by key ({as_written / rewritten:.1f}x)"
-        )
+#: The runs of each per-rule case, and the labels to keep (all where empty).
+RUNS = 7
+ONLY: list[str] = []
 
 
-def eager(n: int) -> None:
-    line = ibis.table({"l_orderkey": "int64", "l_price": "int64"}, name="lineitem")
-    orders = ibis.table({"o_orderkey": "int64", "o_date": "int64"}, name="ord")
-    expr = (
-        line.join(orders, line.l_orderkey == orders.o_orderkey)
-        .group_by(line.l_orderkey)
-        .agg(rev=line.l_price.sum(), n=line.l_price.count())
-    )
-    report = sv.verify(expr, requires={"ord": [sv.unique("o_orderkey")]})
-    assert report._optimized is not None and report._rewrite_names, str(report)
-    rng = np.random.default_rng(0)
-    m = n // 4
-    data = {
-        "lineitem": pa.table(
-            {"l_orderkey": rng.integers(0, m, n), "l_price": rng.integers(0, 1000, n)}
-        ),
-        "ord": pa.table(
-            {"o_orderkey": np.arange(0, m, 2), "o_date": rng.integers(0, 3000, m // 2)}
-        ),
-    }
-    p = json.loads(written_plan(plan_json(connect(), expr)))
-    for name, run in [("polars", polars_engine.run), ("duckdb", duckdb_engine.run)]:
-        as_written = median_ms(lambda run=run: run(p, data))
-        rewritten = median_ms(lambda run=run: run(report._optimized, data))
-        print(
-            f"eager    {name:7} {n:>9} rows: {as_written:8.1f} ms as written, {rewritten:8.1f} ms"
-            f" aggregated first ({as_written / rewritten:.1f}x)"
-        )
-
-
-def spread_ms(f: Callable[[], object], runs: int = 7) -> tuple[float, float]:
+def spread_ms(f: Callable[[], object], runs: int | None = None) -> tuple[float, float]:
     """The median of `runs` runs in ms, and their spread: (max - min) / median."""
     f()  # warm up
     times = []
-    for _run in range(runs):
+    for _run in range(runs or RUNS):
         t = time.perf_counter()
         f()
         times.append((time.perf_counter() - t) * 1000)
@@ -183,6 +125,8 @@ def rule_case(
     """One rule of `Rel.rule`: the plan as written and as rewritten, on Polars,
     DuckDB and Spark, with the run-to-run spread, and the written SQL's
     characters."""
+    if ONLY and label not in ONLY:
+        return
     report = sv.verify(expr, requires=requires)
     assert rule in report._rewrite_names, (label, report._rewrite_names)
     assert report.internal_plan is not None and report._optimized is not None
@@ -276,15 +220,49 @@ def rules(n: int) -> None:
         jdata,
         "left join on a key, no column used",
     )
+    line = ibis.table({"l_orderkey": "int64", "l_price": "int64"}, name="lineitem")
+    orders = ibis.table({"o_orderkey": "int64", "o_date": "int64", "o_prio": "string"}, name="ord")
+    joined = line.join(orders, line.l_orderkey == orders.o_orderkey)
+    ldata = {
+        "lineitem": pa.table(
+            {"l_orderkey": rng.integers(0, m, n), "l_price": rng.integers(0, 1000, n)}
+        ),
+        "ord": pa.table(
+            {
+                "o_orderkey": np.arange(m),
+                "o_date": rng.integers(0, 3000, m),
+                "o_prio": pa.array([f"{i % 5}-PRIO" for i in range(m)]),
+            }
+        ),
+    }
+    okey = {"ord": [sv.unique("o_orderkey")]}
+    rule_case(
+        "group-fd",
+        joined.group_by([line.l_orderkey, orders.o_date, orders.o_prio]).agg(
+            rev=line.l_price.sum()
+        ),
+        okey,
+        ldata,
+        "GROUP BY columns that others determine",
+    )
+    rule_case(
+        "eager",
+        joined.group_by(line.l_orderkey).agg(rev=line.l_price.sum(), n=line.l_price.count()),
+        okey,
+        ldata,
+        "aggregate below a join on a key",
+    )
 
 
 if __name__ == "__main__":
     rows = int(sys.argv[1]) if len(sys.argv) > 1 else 1_000_000
-    if sys.argv[2:] == ["rules"]:
+    if sys.argv[2:3] == ["rules"]:
+        args = sys.argv[3:]
+        if args[:1] == ["--runs"]:
+            RUNS, args = int(args[1]), args[2:]
+        ONLY[:] = args
         rules(rows)
         sys.exit()
     guards(rows)
     sharded(rows)
-    group_by_fd(rows)
-    eager(rows)
     rules(rows)
