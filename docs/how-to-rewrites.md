@@ -135,6 +135,7 @@ decides whether the rewrite can run at all:
 | `run` on the native or recheck route | as written |
 | `run(unverified=True)` | as written |
 | `to_sql` | as written; the rewrite with `optimize=True` |
+| a node's `refresh` and `to_sql`, and the command line | as written; they have no `optimize` option |
 
 A native route runs a plan verified under an engine's own semantics, and
 runs it as written, so its SQL stays close to yours. For such a report the
