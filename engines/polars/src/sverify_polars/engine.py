@@ -543,8 +543,9 @@ def arith_type(name: str, a: DType, b: DType) -> DType:
 # A `DECIMAL(p, s)` is its unscaled integer (`UnFn.decimal`), and a value has
 # the plan's type, `pl.Decimal(p, s)`. Polars computes every result of `+`,
 # `-`, `*` and `/` as a `Decimal(38, max(s₁, s₂))`, rounding half to even
-# (polars-decimal-arith); the reference's product has scale `s₁ + s₂`, exactly,
-# a rescale rounds half away from zero, and a result of more than `p` digits
+# (polars-decimal-arith, polars-decimal-int-literal-digits); the reference's
+# product has scale `s₁ + s₂`, exactly, a rescale rounds half away from zero,
+# and a result of more than `p` digits
 # is an overflow. So `+` and `-` (exact at the larger scale) run natively and
 # are checked against `p`; a product, a rescale and a division run on the
 # unscaled values (`to_physical`, an `Int128`), with the reference's rounding
@@ -1097,7 +1098,7 @@ def ts_only(v: Val, value: pl.Expr, dtype: DType, what: str) -> Val:
 
 
 def strftime(fmt: str, v: Val) -> Val:
-    """`Time.strftime`: chrono's formatting, which Polars uses."""
+    """`Time.strftime`: chrono's formatting, which Polars uses (polars-strftime)."""
     inside = (wide(v) >= TS_MIN) & (wide(v) <= TS_MAX)
     safe = pl.when(inside).then(v.expr)
     return ts_only(v, safe.dt.strftime(fmt), pl.String, "strftime")
@@ -1110,6 +1111,8 @@ def ftoi(v: Val) -> Val:
     double is the check on its truncation."""
     x = v.expr.cast(pl.Float64)
     bad = v.expr.is_nan() | v.expr.is_infinite() | (x < -(2.0**63)) | (x >= 2.0**63)
+    # The bad rows are NULL first; `strict=False` gives NULL rather than raising
+    # for the rest of an invalid cast (polars-exec-strict-false).
     value = pl.when(bad).then(None).otherwise(x).cast(pl.Int64, strict=False)
     return Val(value, pl.Int64, (*v.issues, issue(bad, BadCast, "CAST to BIGINT out of range")))
 
@@ -3176,6 +3179,8 @@ class Translator:
         t = dtypes[c] if c < len(dtypes) else None
         if not isinstance(t, pl.List):
             raise Unsupported(f"UNNEST of column {c} of type {t}")
+        # `explode` gives a NULL row for a NULL list and none for `[]`
+        # (polars-explode): the filter drops both, as UNNEST does.
         lf = lf.filter(pl.col(col(c)).list.len() > 0).explode(col(c))
         inner: Any = t.inner
         return lf, [*dtypes[:c], materialize(inner), *dtypes[c + 1 :]]
@@ -3768,7 +3773,8 @@ class Translator:
         if how != "inner" and not native:
             # `left` is read twice below, and `_LEFT` must name the same row in
             # both: without the cache each read numbers the rows in the order the
-            # joins under it give that time (`maintain_order="none"`, #3072).
+            # joins under it give that time (`maintain_order="none"`, #3072), and
+            # each read computes the subplan again (polars-exec-shared-subplan).
             left = left.cache()
         if keys_l:
             matches = left.join(
@@ -3958,7 +3964,8 @@ def collect_streaming(lf: pl.LazyFrame, **kwargs: Any) -> pl.DataFrame:
     """`lf.collect` on Polars's streaming engine, named explicitly: with
     `engine="streaming"`, Polars 2.2.0 ignores `pl.Config.set_engine_affinity`,
     `POLARS_ENGINE_AFFINITY`, `POLARS_FORCE_STREAMING` and
-    `POLARS_AUTO_STREAMING` (`LazyFrame::collect_with_engine`). Operators the
+    `POLARS_AUTO_STREAMING` (`LazyFrame::collect_with_engine`; `auto` would pick
+    by the query's laziness and those switches, polars-exec-engine). Operators the
     streaming engine lacks still run on the in-memory engine inside the
     streaming plan (`fallback_nodes`)."""
     return lf.collect(engine="streaming", **kwargs)
@@ -3974,7 +3981,7 @@ _NODE = re.compile(r'^\d+ \[label="(.*)",style=filled,fillcolor=(".*")\];$')
 #: evaluates there. Common-subexpression elimination hoists an expression two
 #: `when/then` branches share into a column computed on every row, so a
 #: guarded cast or division would run on the rows its `CASE` excludes and
-#: raise (PL-6, polars-exec-cse-hoist).
+#: raise (PL-6, polars-exec-cse-hoist, polars-exec-predicate-pushdown-3).
 _OPTIMIZATIONS = pl.QueryOptFlags(predicate_pushdown=False, comm_subexpr_elim=False)
 
 

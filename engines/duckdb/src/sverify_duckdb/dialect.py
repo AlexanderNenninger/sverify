@@ -160,6 +160,8 @@ class DuckDBDialect(Dialect):
         return "DOUBLE" if kind == "float" else super().type_name(kind)
 
     def cte_hint(self, materialized: bool) -> str:
+        # DuckDB materializes a CTE once by default, and evaluates a NOT MATERIALIZED
+        # one per reference (duckdb-exec-cte-shared): the writer says which.
         return "MATERIALIZED " if materialized else "NOT MATERIALIZED "
 
     def interval_lit(self, micros: int) -> str:

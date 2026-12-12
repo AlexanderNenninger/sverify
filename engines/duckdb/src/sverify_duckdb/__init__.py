@@ -5,8 +5,8 @@ and the table store (`DuckDBStore`),
 registered as the `ProfilePlugin` `PLUGIN` under the entry-point group
 `sverify.profiles`. DuckDB is sverify's default engine.
 
-DuckDB's settings: sverify runs each plan on a cursor of its own on the
-process's database (`sverify_duckdb.engine`), so a session's `SET` on another
+DuckDB's settings (duckdb-exec-settings): sverify runs each plan on a cursor
+of its own on the process's database (`sverify_duckdb.engine`), so a session's `SET` on another
 cursor leaves it alone; `SET GLOBAL` reaches it, and that is what the check
 sees. Not checked, since no choice depends on them: display settings, threads
 (the order of a double `SUM`, `sum_order`, which every route allows within
@@ -145,7 +145,8 @@ SETTINGS: tuple[Setting, ...] = (
         ("",),
         "refuse",
         affects="how strings compare; NOCASE changes `=`, sorting and grouping, and from "
-        "2.0.1 `LIKE`, `contains`, `starts_with` and `strpos` too (`replace` is unchanged)",
+        "2.0.1 `LIKE`, `contains`, `starts_with` and `strpos` too (`replace` is unchanged; "
+        "duckdb-default-collation-matching)",
     ),
     Setting(
         "scalar_subquery_error_on_multiple_rows",
