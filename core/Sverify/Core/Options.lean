@@ -54,7 +54,8 @@ def options : List OptionSpec := [
   { id := "shift_range", substrait := none, core := ["ERROR", "ZERO", "DROP_BITS"],
     extra := [("ERROR", "duckdb-R15-shift-left"), ("ZERO", "duckdb-R15-shift-right")] },
   { id := "decimal_rescale", substrait := none,
-    core := ["TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN", "TRUNCATE"] },
+    core := ["TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN", "TRUNCATE"],
+    extra := [("TIE_TO_EVEN", "polars-decimal-casts")] },
   -- Doubles
   { id := "rounding", substrait := some "rounding",
     core := roundings ++ ["AWAY_FROM_ZERO", "TIE_DOWN", "TIE_UP", "TIE_TOWARDS_ZERO", "TIE_TO_ODD",
@@ -111,7 +112,7 @@ def options : List OptionSpec := [
   { id := "time_interval_months", substrait := none, core := ["DROP_MONTHS", "ERROR"],
     extra := [("DROP_MONTHS", "duckdb-time-plus-interval")] },
   { id := "list_null_order", substrait := none, core := ["NULL", "GREATEST", "LEAST"],
-    extra := [("GREATEST", "duckdb-R11")] },
+    extra := [("GREATEST", "duckdb-R11"), ("LEAST", "polars-list-order-2")] },
   -- Aggregates, windows and relations
   -- `EXACT`: the correctly rounded exact sum, the reference's (D25, `floatSumCR`).
   -- `ANY`: a tree of additions in any order (`FloatSums`); `SEQUENTIAL` and
@@ -120,9 +121,9 @@ def options : List OptionSpec := [
   -- they are within #85's bound only.
   { id := "sum_order", substrait := none,
     core := ["ANY", "SEQUENTIAL", "PAIRWISE", "COMPENSATED", "SCALED_CONSTANT", "EXACT"],
-    extra := [("SEQUENTIAL", "polars-sum-float-streaming"),
+    extra := [("ANY", "duckdb-sum-double"), ("SEQUENTIAL", "polars-sum-float-streaming"),
       ("PAIRWISE", "polars-sum-float-streaming"),
-      ("COMPENSATED", "duckdb-kahan-sum"), ("SCALED_CONSTANT", "duckdb-sum-double")] },
+      ("COMPENSATED", "duckdb-fsum-infinity"), ("SCALED_CONSTANT", "duckdb-sum-double")] },
   -- `EXACT`: the correctly rounded formula over the exact moments, the reference's (D30).
   -- `SCHUBERT_GERTZ`: two-pass blocks with Schubert and Gertz's merge, Polars's (ruling 271).
   { id := "stat_algo", substrait := none,
@@ -136,7 +137,8 @@ def options : List OptionSpec := [
   -- first three are sums of the frame's values in some order; `SLIDING` is
   -- not, and has no bound relative to the frame's own values.
   { id := "window_sum_algo", substrait := none,
-    core := ["RECOMPUTE", "TREE", "RUNNING_ADD", "SLIDING"] },
+    core := ["RECOMPUTE", "TREE", "RUNNING_ADD", "SLIDING"],
+    extra := [("TREE", "duckdb-window-sum-order"), ("RUNNING_ADD", "duckdb-window-sum-order")] },
   -- Its scope (`AggFn.degenerate`, ruling 295): the reference's `NULL` names
   -- the statistic of too few values or a constant side; on the one extra, a
   -- population variance or deviation of one NaN or infinity, its value is
@@ -175,7 +177,7 @@ def options : List OptionSpec := [
   -- `first` and `last` keep it. Read at the measure, before the NULL drop
   -- (`MeasureExtra`).
   { id := "agg_nulls", substrait := none, core := ["SKIP", "KEEP"],
-    extra := [("KEEP", "duckdb-list-functions-nulls")] },
+    extra := [("KEEP", "duckdb-agg-keeps-nulls")] },
   -- A finite double operation whose result overflows to `±∞` (#575): the
   -- reference assumes it does not (a precondition, proved or checked on the
   -- data); IEEE gives `±∞`.
@@ -362,20 +364,10 @@ theorem Choice.le_sound {core : List Behaviour} {c d : Choice} (h : c.le core d 
       exact pick_congr h.1.1 h.1.2 h.2 hb
     | loose _ | any => simp [le, asAsked] at h
 
-/-- Where an engine's behaviour comes from (engine profiles only, step 3b). -/
-inductive Realization where
-  | native
-  /-- A shim the translation writes, by what it costs (an extra `CASE`, …). -/
-  | shim (cost : String)
-  | refused
-  deriving Repr, DecidableEq
-
 structure ProfileTable where
   name : String
   /-- Per option (`none`), or per group and option; the more specific row wins. -/
   choices : List (Option String × String × Choice)
-  /-- Where each behaviour comes from: option, behaviour, realization. -/
-  realize : List (String × Behaviour × Realization) := []
   /-- The facts each option's choice rests on. -/
   facts : List (String × List String) := []
   /-- The engine version (or range) the facts were probed at (D14); `""` for
@@ -521,7 +513,8 @@ def Profile.reference.table : ProfileTable where
     (none, "nan_creation", .oneOf ["ERROR"]),
     -- One zero and one NaN, equal to itself and above `+∞` (#89).
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
-    -- Either zero; `eval` gives `+0.0`.
+    -- Either zero; `eval` gives IEEE's `-0.0` for a negative value that rounds to
+    -- zero (D75).
     (none, "round_zero_sign", .oneOf ["ANY"]),
     -- C's `pow`: `1` (D40).
     (none, "pow_one_inf", .oneOf ["ONE"]),
