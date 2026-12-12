@@ -370,11 +370,14 @@ def test_a_record_without_conditions_is_computed_once_and_then_resumed(tmp_path)
     path = tmp_path / "big.parquet"
     big(payments_source()).write(AtomicParquetSink(path)).refresh()
     sink = AtomicParquetSink(path)
-    sink.record.write_text(replace(sink.contract(), conditions=None).to_json())
+    record = sink.contract()
+    assert record is not None and record.conditions is not None
+    sink.record.write_text(replace(record, conditions=None).to_json())
     out = big(payments_source()).write(AtomicParquetSink(path)).refresh()["big"]
     assert out.started is not None
     assert out.started.startswith("computed: the record predates the conditions")
-    assert sink.contract().conditions is not None
+    record = sink.contract()
+    assert record is not None and record.conditions is not None
     again = big(payments_source()).write(AtomicParquetSink(path)).refresh()["big"]
     assert again.started is not None and again.started.startswith("resumed from")
 
