@@ -1,0 +1,16 @@
+{
+  "id": "F427",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#3842, the SQL dialect plugin interface. `Lifted`, the type `SQLFrontEnd.lift` returns, is exported from `sverify.profiles` as part of the interface, with `plan` and `schema` required and three optional fields; no public plan builder is added, since a plan is Substrait as JSON. 1.0 has no public way to install a plugin in a test: a plugin is installed by installing its package. The core refuses a `semantics` other than the dialect's own engine or `\"portable\"` before it calls the lift.",
+  "issues": [
+    3842
+  ],
+  "amends": [
+    "F240"
+  ],
+  "source": "fable-ruling-427-3842-dialect-plugin-api.md",
+  "note": "Asked by the coordinator from the gaps the dialect plugin guide found. The frame is F423: the interface gets one minor release of notice from 1.0, so it is kept small. The lift's own machinery stays a toolkit outside the promise under F403's amendment J; the names that amendment listed for publication are not in `sverify.sql_lift.__all__` on main, and the implementing session checks where they went. The refusal fails closed, where before a front end that forgot the check would lift under a profile its text does not mean; it narrows F240's \"any other semantics is the front-end's to lift or refuse\" to the portable semantics. Sverify's twelve test patches of the loader become one private fixture. Conditions Q1-Q5; no bump of `PLUGIN_API` (F416). No D-number."
+}
