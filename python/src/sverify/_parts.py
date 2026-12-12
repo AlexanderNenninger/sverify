@@ -69,49 +69,77 @@ MAX_PARTS = 16
 
 _DIR: str | None = None
 
+#: The file each run directory's process holds locked for its whole life.
+_LOCK = ".lock"
 
-def _alive(pid: int) -> bool:
-    """Whether a process of this host has the id `pid` (one we may not
-    signal is alive)."""
+#: The open, locked `_LOCK` of this process's run directory.
+_HELD: Any = None
+
+
+def _locked(path: str) -> Any:
+    """`path`'s `_LOCK`, opened and locked without waiting; None where
+    another process holds it, it is missing, or the system has no `flock`
+    (Windows). The kernel frees the lock when its process ends, however it
+    ends, and in every process-id namespace on the host."""
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
+        import fcntl
+    except ImportError:
+        return None
+    try:
+        f = open(os.path.join(path, _LOCK), "rb")  # noqa: SIM115 - held while the lock is
     except OSError:
-        return True
-    return True
+        return None
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
 
 
 def _sweep(parent: str, prefix: str) -> None:
-    """Removes the run directories in `parent` named `<prefix><pid>-...`
-    whose process is gone: what a process that crashed left behind."""
+    """Removes the run directories in `parent` named `<prefix>...` whose
+    lock no process holds: what a process that crashed left behind."""
     with contextlib.suppress(OSError):
         for name in os.listdir(parent):
-            pid = name[len(prefix) :].split("-", 1)[0]
-            if name.startswith(prefix) and pid.isdigit() and not _alive(int(pid)):
-                shutil.rmtree(os.path.join(parent, name), ignore_errors=True)
+            path = os.path.join(parent, name)
+            if name.startswith(prefix) and (lock := _locked(path)) is not None:
+                shutil.rmtree(path, ignore_errors=True)
+                lock.close()
+
+
+def _run_dir(parent: str, prefix: str) -> str:
+    """A new run directory `<prefix>...` in `parent`, its lock held by this
+    process. It is locked under a name no sweep matches and only then
+    renamed, so no sweep sees it unlocked."""
+    global _HELD
+    hidden = tempfile.mkdtemp(prefix=f".{prefix}", dir=parent)
+    with open(os.path.join(hidden, _LOCK), "wb"):
+        pass
+    _HELD = _locked(hidden)
+    path = os.path.join(parent, os.path.basename(hidden)[1:])
+    os.rename(hidden, path)
+    return path
 
 
 def state_dir() -> str:
     """This process's run directory in the state location
     (`SVERIFY_STATE_LOCATION`, else the system's temporary directory),
-    removed at exit. Its name carries the host and the process id, so the
-    next process on the host removes what a crashed one left (#3748); a URI
-    is the engine's to create, and what a crash leaves there stays."""
+    removed at exit. The process holds a lock in it while it runs, so the
+    next process removes the run directories a crashed one left, where the
+    system has `flock` (#3748); a URI is the engine's to create, and what a
+    crash leaves there stays."""
     global _DIR
     if _DIR is None:
-        host, pid = socket.gethostname().replace("-", "_"), os.getpid()
+        host = socket.gethostname().replace("-", "_")
         given = os.environ.get("SVERIFY_STATE_LOCATION", "").strip().rstrip("/")
         if given and "://" in given:
-            _DIR = f"{given}/run-{host}-{pid}-{uuid.uuid4().hex}"
+            _DIR = f"{given}/run-{host}-{os.getpid()}-{uuid.uuid4().hex}"
             return _DIR
-        if given:
-            os.makedirs(given, exist_ok=True)
-            _sweep(given, f"run-{host}-")
-            _DIR = tempfile.mkdtemp(prefix=f"run-{host}-{pid}-", dir=given)
-        else:
-            _sweep(tempfile.gettempdir(), "sverify-state-")
-            _DIR = tempfile.mkdtemp(prefix=f"sverify-state-{pid}-")
+        parent, prefix = (given, "run-") if given else (tempfile.gettempdir(), "sverify-state-")
+        os.makedirs(parent, exist_ok=True)
+        _sweep(parent, prefix)
+        _DIR = _run_dir(parent, f"{prefix}{host}-{os.getpid()}-")
         atexit.register(shutil.rmtree, _DIR, ignore_errors=True)
     return _DIR
 

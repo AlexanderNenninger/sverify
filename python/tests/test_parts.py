@@ -4,6 +4,7 @@ and every answer equals the Arrow store's."""
 
 import gc
 import os
+import sys
 
 import pyarrow as pa
 import pytest
@@ -178,32 +179,49 @@ def test_footers_find_the_weight_after_a_nested_column(tmp_path):
     assert footers([f], True) == (1, 3, 3)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="no flock: nothing is swept")
 def test_a_crashed_process_run_directory_is_swept(monkeypatch, tmp_path):
-    """#3748: each process keeps its parts in a run directory named by host
-    and process, and the next process on the host removes a dead one's."""
-    import socket
+    """#3748: each process holds a lock in its run directory while it runs,
+    and the next process removes a run directory whose lock no process
+    holds: a crashed one's, never a live one's, whatever its process id."""
     import subprocess
-    import sys
 
     from sverify import _parts
 
-    dead = subprocess.run(
-        [sys.executable, "-c", "import os; print(os.getpid())"],
-        capture_output=True,
-        text=True,
-        check=True,
+    # A child that makes its run directory, prints it, then waits (live) or
+    # exits at once without its exit handlers (a crash).
+    child = (
+        "import os, sys; from sverify import _parts; print(_parts.state_dir(), flush=True); "
+        "sys.stdin.readline() if sys.argv[1] == 'live' else os._exit(0)"
     )
-    host = socket.gethostname().replace("-", "_")
-    left = tmp_path / f"run-{host}-{dead.stdout.strip()}-abc"
-    (left / "part-1").mkdir(parents=True)
-    alive = tmp_path / f"run-{host}-{os.getpid()}-def"
-    alive.mkdir()
-    other = tmp_path / "run-elsewhere-1-ghi"
-    other.mkdir()
-    monkeypatch.setenv("SVERIFY_STATE_LOCATION", str(tmp_path))
-    monkeypatch.setattr(_parts, "_DIR", None)
-    mine = _parts.state_dir()
-    assert not left.exists() and alive.exists() and other.exists()
-    assert os.path.dirname(mine) == str(tmp_path)
-    assert os.path.basename(mine).startswith(f"run-{host}-{os.getpid()}-")
-    assert os.path.dirname(_parts.new_part_path()) == mine
+    env = {**os.environ, "SVERIFY_STATE_LOCATION": str(tmp_path)}
+
+    def start(mode):
+        return subprocess.Popen(
+            [sys.executable, "-c", child, mode],
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+
+    live = start("live")
+    held = live.stdout.readline().strip()
+    crashed = start("crash")
+    left = crashed.stdout.readline().strip()
+    crashed.wait()
+    unlocked = tmp_path / "run-without-a-lock"
+    unlocked.mkdir()
+    try:
+        assert os.path.isdir(left) and os.path.isdir(held)
+        monkeypatch.setenv("SVERIFY_STATE_LOCATION", str(tmp_path))
+        monkeypatch.setattr(_parts, "_DIR", None)
+        monkeypatch.setattr(_parts, "_HELD", None)
+        mine = _parts.state_dir()
+        assert not os.path.exists(left)
+        assert os.path.isdir(held) and unlocked.is_dir()
+        assert os.path.dirname(mine) == str(tmp_path)
+        assert os.path.basename(mine).startswith("run-")
+        assert os.path.dirname(_parts.new_part_path()) == mine
+    finally:
+        live.communicate("\n")
