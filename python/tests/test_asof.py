@@ -479,17 +479,19 @@ def test_a_tolerance_needs_its_bound_declared_and_then_runs_as_join_asof():
 
 def test_a_tolerance_with_its_check_left_is_refused_on_polars_with_its_exits_named():
     """Where the run keeps the check of `on - tolerance` (an unverified run of
-    a plan with no range stated), Polars refuses a tolerance: it checks the
-    tolerance on the matched pair, and its range join would compare every
-    pair. The refusal names the precondition and DuckDB (#3833)."""
+    a plan with no range stated, so not proved), Polars refuses a tolerance:
+    it checks the tolerance on the matched pair, and its range join would
+    compare every pair. The refusal names the precondition and DuckDB
+    (#3833). `on_inferred="ignore"` is no such run: it checks the inferred
+    bound on the data, and the join runs."""
     import warnings
 
     from sverify.errors import UnsupportedError
 
     con, left, right = _bound(10, 10, 2)
-    report = sv.verify(
-        sv.asof_join(left, right, on="ts", by="device", tolerance=5), on_inferred="ignore"
-    )
+    joined = sv.asof_join(left, right, on="ts", by="device", tolerance=5)
+    assert sv.verify(joined, on_inferred="ignore").run(con, "polars").num_rows == 10
+    report = sv.verify(joined)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*engine='duckdb'.*#3833"):

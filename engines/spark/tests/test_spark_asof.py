@@ -6,6 +6,7 @@ condition on the matched pair for a plan without runtime errors, and is
 refused otherwise (#3833)."""
 
 import json
+import warnings
 
 import ibis
 import pytest
@@ -100,16 +101,22 @@ def test_spark_checks_a_tolerance_on_the_pair_its_join_matched(spark, how, toler
 
 
 def test_a_tolerance_in_a_plan_with_a_check_left_is_refused_with_its_exits_named(spark):
-    """Where the plan keeps a runtime check (the overflow of `on - tolerance`,
-    with the inferred bound ignored), Spark refuses a tolerance: a further
-    condition in `ASOF JOIN`'s `ON` makes it look back past the latest row
-    (spark-asof-join), and its range join would compare every pair. The
-    refusal leads with the `requires` line and names #3833."""
+    """Where the run keeps a runtime check (the overflow of `on - tolerance`:
+    an unverified run of a plan with no range stated, so not proved), Spark
+    refuses a tolerance: a further condition in `ASOF JOIN`'s `ON` makes it
+    look back past the latest row (spark-asof-join), and its range join would
+    compare every pair. The refusal leads with the `requires` line and names
+    #3833. `on_inferred="ignore"` is no such run: it checks the inferred
+    bound on the data, and the join runs."""
     con = connect()
-    _left, lt, rt = _bounded(con)
-    report = sv.verify(sv.asof_join(lt, rt, on="t", by="k", tolerance=2), on_inferred="ignore")
-    with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*engine='duckdb'.*#3833"):
-        report.run(con, "spark")
+    left, lt, rt = _bounded(con)
+    joined = sv.asof_join(lt, rt, on="t", by="k", tolerance=2)
+    assert sv.verify(joined, on_inferred="ignore").run(con, "spark").num_rows == len(left)
+    report = sv.verify(joined)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*engine='duckdb'.*#3833"):
+            report.run(con, "spark", unverified=True)
 
 
 def test_a_tolerance_beside_an_assumed_sum_is_refused(spark):
