@@ -1,9 +1,12 @@
 """The table of which engines run each function (`sverify._support`, #271)."""
 
 import re
+import subprocess
+from pathlib import Path
 
 import pytest
 
+from _repo import needs_repo
 from sverify import _lean_tables, _support, _unsupported, black_box
 from sverify.sql import Unsupported
 
@@ -246,3 +249,19 @@ def test_argmin_and_argmax_run_where_their_written_first_does(name: str) -> None
         _support.check(plan(name, "measure"), engine, Unsupported)
     with pytest.raises(Unsupported, match="runs on duckdb, polars and spark only"):
         _support.check(plan(name, "measure"), "snowflake", Unsupported)
+
+
+@needs_repo
+def test_every_name_the_model_writes_is_standard() -> None:
+    """Each `sverify_` function the Lean sources name, a guard included, is a
+    standard function or a black box, so no engine refuses it for being
+    unlisted (#3653: `sverify_and` and `sverify_or` were)."""
+    root = Path(__file__).resolve().parents[2]
+    out = subprocess.run(
+        ["git", "grep", "-ohE", '"sverify_[a-z_0-9]+"', "--", "*.lean"],
+        cwd=root, capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    names = {n.strip('"') for n in out.stdout.split()}
+    known = _support.standard_names() | black_box.NAMES
+    assert names, "the Lean sources name no sverify_ function"
+    assert names <= known, names - known
