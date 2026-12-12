@@ -1,8 +1,8 @@
 """An as-of join on Spark (#3824, ruling 424): Spark runs it as its own
 `ASOF JOIN` (spark-asof-join), with `spark.sql.join.asofJoin.enabled`, which
-sverify's session sets; a tolerance is that join and the tolerance's condition
-on each matched pair; and on a session without the setting the plan is
-refused with the setting named."""
+sverify's session sets; on a session without the setting the plan is refused
+with the setting named; and a join with a tolerance is refused until the
+checker writes it as a condition on the matched pair (#3833)."""
 
 import json
 
@@ -33,14 +33,13 @@ def _tables(con):
 
 @pytest.mark.parametrize("how", ["left", "inner"])
 @pytest.mark.parametrize("by", ["k", ()], ids=["by", "no by"])
-@pytest.mark.parametrize("tolerance", [None, 2, 0, -1])
-def test_spark_runs_an_as_of_join_as_its_own(spark, how, by, tolerance):
+def test_spark_runs_an_as_of_join_as_its_own(spark, how, by):
     """The rows are `Rel.eval`'s of the plan's range join, and the SQL is
-    Spark's `ASOF JOIN`, with a tolerance as a condition on the matched pair."""
+    Spark's `ASOF JOIN`."""
     con = connect()
     lt, rt = _tables(con)
-    expr = sv.asof_join(lt, rt, on="t", by=by, how=how, tolerance=tolerance)
-    report = sv.verify(expr, on_inferred="ignore")
+    expr = sv.asof_join(lt, rt, on="t", by=by, how=how)
+    report = sv.verify(expr)
     assert report.internal_plan is not None
     sql = to_sql(json.loads(written_plan(report.internal_plan)), "spark")
     assert ("LEFT ASOF JOIN" if how == "left" else " ASOF JOIN") in sql
@@ -70,26 +69,13 @@ def test_a_session_without_the_setting_refuses_the_plan(spark):
     assert run_plan(con, plan, spark).num_rows == len(LEFT)
 
 
-@pytest.mark.parametrize("how", ["left", "inner"])
-def test_a_tolerance_that_overflows_raises_on_a_matched_pair_only(spark, how):
-    """`on - tolerance` overflows at the smallest integer. Spark checks the
-    tolerance on the pair its as-of join matched: it raises there, and a left
-    row without a match is returned unmatched, with an empty right side too,
-    where the reference cannot raise (ruling 424 T3 and amendment D)."""
-    import pyarrow as pa
-
-    low = -(2**63)
-    schema = pa.schema([("k", pa.int64()), ("t", pa.int64())])
-
-    def run(right_rows):
-        con = connect()
-        con.put("l", pa.table({"k": [1], "t": [low + 1]}, schema=schema))
-        right = {"k": [r[0] for r in right_rows], "t": [r[1] for r in right_rows]}
-        con.put("r", pa.table(right, schema=schema))
-        j = sv.asof_join(con.table("l"), con.table("r"), on="t", by="k", tolerance=5, how=how)
-        return sv.verify(j, on_inferred="ignore").run(con, "spark", check_requires=False)
-
-    for unmatched in ([], [(2, low)], [(1, 7)]):
-        assert run(unmatched).num_rows == (1 if how == "left" else 0)
-    with pytest.raises(Exception, match="(?i)overflow|out of range|fit"):
-        run([(1, low)])
+def test_a_tolerance_is_refused_with_its_exit_named(spark):
+    """Spark's `ASOF JOIN` takes no tolerance: a further condition in its `ON`
+    makes it look back past the latest row (spark-asof-join). The plan is
+    refused until the checker writes the tolerance as a condition on the
+    matched pair (#3833)."""
+    con = connect()
+    lt, rt = _tables(con)
+    report = sv.verify(sv.asof_join(lt, rt, on="t", by="k", tolerance=2), on_inferred="ignore")
+    with pytest.raises(UnsupportedError, match=r"tolerance.*engine='duckdb'.*#3833"):
+        report.run(con, "spark")

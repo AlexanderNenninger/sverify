@@ -7,16 +7,16 @@
   [spark-asof-join](../engines/spark/facts/spark-asof-join.json),
   [polars-join-asof](../engines/polars/facts/polars-join-asof.json)). Before,
   Polars and Spark compared each left row with every right row of its `by`
-  group, and so did DuckDB for a join with a `tolerance` or on doubles
+  group, and so did DuckDB for a join on doubles
   ([#3824](https://github.com/AlexanderNenninger/sverify/issues/3824)).
 - Breaking: `sv.asof_join` has no `max_pairs`, and no run counts pairs or
   refuses a join for their number. Remove the argument
   ([Upgrading](upgrading.md#after-010)).
-- A `tolerance` runs as that join, then the tolerance's condition on each
-  matched pair: a left row's latest earlier row is within the tolerance or
-  none is. Where `on - tolerance` overflows, the run raises for a left row
-  with a match and returns a left row without one unmatched. Before, it could
-  raise for either.
+- Breaking: a join with a `tolerance` runs on DuckDB only, as the plan's
+  range join, which skips most pairs. Polars and Spark refuse it and name
+  DuckDB: their as-of joins take no tolerance. Before, they ran it pairwise.
+  The checker will write the tolerance as a condition on each matched pair
+  ([#3833](https://github.com/AlexanderNenninger/sverify/issues/3833)).
 - An engine refuses a join on a column type its as-of join is not probed on,
   such as a time of day: cast the column, or run on another engine. Before,
   such a join ran pairwise.

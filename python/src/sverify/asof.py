@@ -19,14 +19,16 @@ plan (`Rel.asofSite`), and each engine's writer runs it as the engine's own
 sorted as-of join (#3824): DuckDB's and Spark's `ASOF JOIN` and Polars's
 `join_asof` (`duckdb-asof-join`, `spark-asof-join`, `polars-join-asof`). The
 range join's pairs, each left row with every right row of its `by` group, are
-never formed. A `tolerance` runs as that join, then the tolerance's condition
-on each matched pair: a left row's latest earlier row is within the
-tolerance, or none is. At a tie on the right an engine picks one of the tied
-rows; the report already says `deterministic` is false there.
+never formed. At a tie on the right an engine picks one of the tied rows; the
+report already says `deterministic` is false there.
 
-An engine refuses a join it cannot run as its own, which is a join on a
-column type its as-of join is not probed on: cast the column, or run the plan
-on another engine.
+No engine's as-of join takes a `tolerance`. DuckDB runs a join with one as
+the plan's range join, which skips most pairs. Polars and Spark refuse it
+until the checker writes the tolerance as a condition on each matched pair
+(#3833).
+
+An engine also refuses a join on a column type its as-of join is not probed
+on: cast the column, or run the plan on another engine.
 
 The plan is proved as any plan is. What an
 ASOF join promises, stated in `ensures`, is proved for each plan by the
@@ -83,7 +85,8 @@ def asof_join(
             Ibis interval, or a number for numeric time columns). Default
             None: no limit. The join computes `on - tolerance`, which
             overflows at the type's smallest value; a contract infers the
-            lower bound on the left `on` column that rules it out.
+            lower bound on the left `on` column that rules it out. A join
+            with a tolerance runs on DuckDB.
         how: `"left"` (the default) keeps left rows without a match, with
             NULLs; `"inner"` drops them.
 

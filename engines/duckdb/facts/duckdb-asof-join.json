@@ -18,7 +18,7 @@
     "`ON` takes one inequality: a second one (`r.t >= l.t - 1`) is a binder error, `Multiple ASOF JOIN inequalities`. The join's latest row filtered by such a bound gives what the range join with the bound in its condition gives."
   ],
   "reference": [
-    "`sverify.asof_join` and the lift of DuckDB's `ASOF JOIN` (`sverify.sql_lift`, #805) write the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. The DuckDB writer emits `ASOF JOIN` for that shape (#1447 item 6, #3824); at a tie on `r.t` the pick may differ from the range join's, and the report says `deterministic` is false there. A tolerance, the further conjunct `r.t >= l.t - tolerance`, is written as the join and the conjunct on the matched pair (ruling 424)."
+    "`sverify.asof_join` and the lift of DuckDB's `ASOF JOIN` (`sverify.sql_lift`, #805) write the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. The DuckDB writer emits `ASOF JOIN` for that shape (#1447 item 6, #3824); at a tie on `r.t` the pick may differ from the range join's, and the report says `deterministic` is false there. A tolerance, the further conjunct `r.t >= l.t - tolerance`, keeps the range join, which DuckDB runs without comparing most pairs (ruling 424, amendment E)."
   ],
   "status": "no-finding",
   "evidence": "probe",

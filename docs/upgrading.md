@@ -32,6 +32,10 @@ pairs or refuses a join for their number.
 `sv.asof_join(left, right, on="ts", by="device")`. A run on your own Spark session
 needs `spark.conf.set("spark.sql.join.asofJoin.enabled", "true")`.
 
+A join with a `tolerance` runs on DuckDB: `report.run(con, "duckdb")`. Polars and Spark
+refuse it until [#3833](https://github.com/AlexanderNenninger/sverify/issues/3833),
+since their as-of joins take no tolerance.
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and

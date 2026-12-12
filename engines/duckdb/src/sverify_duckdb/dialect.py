@@ -153,6 +153,8 @@ class DuckDBDialect(Dialect):
         return f"epoch_us({iv})"
 
     native_asof: ClassVar[bool] = True
+    # A tolerance keeps the plan's range join, which skips most pairs (#1463).
+    asof_range: ClassVar[bool] = True
     # The checker's engine plan, its aggregate shims written (#2902).
     engine_plan: ClassVar[bool] = True
 

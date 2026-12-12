@@ -163,13 +163,15 @@ def _bound(rows_left: int, rows_right: int, groups: int):
     return con, con.table("l"), con.table("r")
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "polars"])
-@pytest.mark.parametrize("tolerance", [None, 5])
+@pytest.mark.parametrize(
+    ("engine", "tolerance"), [("duckdb", None), ("polars", None), ("duckdb", 5)]
+)
 def test_a_join_of_many_rows_in_one_group_runs_as_the_engines_own(tmp_path, engine, tolerance):
-    """20,000 rows a side in one `by` group are 4·10⁸ pairs for a range join,
-    which no engine runs (#3824): each runs its sorted as-of join, over Arrow
-    tables and over files, with and without a tolerance. Before, a run counted
-    the pairs and refused more than `max_pairs`."""
+    """20,000 rows a side in one `by` group are 4·10⁸ pairs for a range join
+    that compares them all, which no engine runs (#3824): each runs its
+    sorted as-of join, over Arrow tables and over files. With a tolerance
+    DuckDB runs the plan's range join, which skips most pairs. Before, a run
+    counted the pairs and refused more than `max_pairs`."""
     import pyarrow as pa
     import pyarrow.parquet as pq
 
@@ -404,7 +406,6 @@ def test_an_engines_as_of_join_gives_a_row_the_plan_allows(engine, kind, how, le
     _check_allowed(engine, kind, how, left, right)
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "polars"])
 @pytest.mark.parametrize("tolerance", [t for t in TOLERANCES if t != "none"])
 @pytest.mark.parametrize("how", ["left", "inner"])
 @settings(
@@ -412,43 +413,43 @@ def test_an_engines_as_of_join_gives_a_row_the_plan_allows(engine, kind, how, le
 )
 @given(left=ROWS, right=ROWS)
 @example(left=UNSORTED[0], right=UNSORTED[1])
-def test_a_tolerance_keeps_the_latest_match_or_none(engine, tolerance, how, left, right):
-    """A tolerance runs as the engine's as-of join, then the tolerance's
-    condition on each matched pair (ruling 424): the latest earlier row is
-    within the tolerance or none is, so the rows are `Rel.eval`'s. A NULL or a
-    negative tolerance matches nothing."""
-    _check_allowed(engine, "int", how, left, right, TOLERANCES[tolerance])
+def test_a_tolerance_runs_as_the_plans_range_join_on_duckdb(tolerance, how, left, right):
+    """No engine's as-of join takes a tolerance. DuckDB runs the plan as it is
+    stated, a range join that skips most pairs, so the rows are `Rel.eval`'s
+    (ruling 424, amendment E). A NULL or a negative tolerance matches nothing."""
+    _check_allowed("duckdb", "int", how, left, right, TOLERANCES[tolerance])
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_tolerance_is_refused_on_polars_with_its_exit_named():
+    """Polars's `join_asof` has a `tolerance=` that differs from the
+    reference's at a negative tolerance, and its range join compares every
+    pair, so the plan is refused until the checker writes the tolerance as a
+    condition on the matched pair (#3833)."""
+    from sverify.errors import UnsupportedError
+
+    con, left, right = _bound(10, 10, 2)
+    report = sv.verify(
+        sv.asof_join(left, right, on="ts", by="device", tolerance=5), on_inferred="ignore"
+    )
+    with pytest.raises(UnsupportedError, match=r"tolerance.*engine='duckdb'.*#3833"):
+        report.run(con, "polars")
+    assert report.run(con, "duckdb").num_rows == 10
+
+
 @pytest.mark.parametrize("how", ["left", "inner"])
-def test_a_tolerance_that_overflows_raises_on_a_matched_pair_only(engine, how):
-    """`on - tolerance` overflows at the smallest integer. The reference may
-    raise on any pair of the join; an engine checks the tolerance on the pair
-    its as-of join matched, so it raises there, and a left row without a match
-    is returned unmatched (ruling 424 T3, D16)."""
+def test_a_tolerance_that_overflows_raises_on_duckdb(how):
+    """`on - tolerance` overflows at the smallest integer: DuckDB's range join
+    checks the condition on the pair, and raises (D16)."""
     import pyarrow as pa
 
     low = -(2**63)
     schema = pa.schema([("k", pa.int64()), ("t", pa.int64())])
-
-    def run(right_rows):
-        con = connect()
-        con.put("l", pa.table({"k": [1], "t": [low + 1]}, schema=schema))
-        con.put(
-            "r",
-            pa.table(
-                {"k": [r[0] for r in right_rows], "t": [r[1] for r in right_rows]}, schema=schema
-            ),
-        )
-        j = sv.asof_join(con.table("l"), con.table("r"), on="t", by="k", tolerance=5, how=how)
-        return sv.verify(j, on_inferred="ignore").run(con, engine, check_requires=False)
-
-    # No right row of the key at or before it: no pair to check.
-    for unmatched in ([], [(2, low)], [(1, 7)]):
-        assert run(unmatched).num_rows == (1 if how == "left" else 0)
+    con = connect()
+    con.put("l", pa.table({"k": [1], "t": [low + 1]}, schema=schema))
+    con.put("r", pa.table({"k": [1], "t": [low]}, schema=schema))
+    j = sv.asof_join(con.table("l"), con.table("r"), on="t", by="k", tolerance=5, how=how)
     with pytest.raises(Exception, match="(?i)overflow|out of range|fit"):
-        run([(1, low)])
+        sv.verify(j, on_inferred="ignore").run(con, "duckdb", check_requires=False)
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
@@ -471,8 +472,8 @@ def test_a_join_on_a_column_kind_no_engine_is_probed_on_is_refused(engine):
 
 def test_the_sql_of_an_as_of_join_is_the_engines_own():
     """DuckDB's SQL of an as-of join is `ASOF [LEFT] JOIN`, whatever the kind
-    of its `on` column; a tolerance is that join and a condition on the pair
-    it matched. No path to the writer needs the report's sites."""
+    of its `on` column; with a tolerance it is the plan's range join. No path
+    to the writer needs the report's sites."""
     from sverify.engine import written_plan
     from sverify.sql import to_sql
 
@@ -486,9 +487,7 @@ def test_the_sql_of_an_as_of_join_is_the_engines_own():
     assert "ASOF LEFT JOIN" in sql(sv.asof_join(lt, rt, on="t", by="k"))
     plain = sql(sv.asof_join(lt, rt, on="t", by="k", how="inner"))
     assert "ASOF JOIN" in plain and "ASOF LEFT JOIN" not in plain
-    within = sql(sv.asof_join(lt, rt, on="t", by="k", tolerance=2))
-    assert "ASOF LEFT JOIN" in within and "_asof_within" in within
-    assert "WHERE" in sql(sv.asof_join(lt, rt, on="t", by="k", tolerance=2, how="inner"))
+    assert "ASOF" not in sql(sv.asof_join(lt, rt, on="t", by="k", tolerance=2))
     con.create("fl", ibis.schema({"k": "int64", "t": "float64"}), [(1, 5.0)])
     con.create("fr", ibis.schema({"k": "int64", "t": "float64"}), [(1, 4.0)])
     assert "ASOF" in sql(sv.asof_join(con.table("fl"), con.table("fr"), on="t", by="k"))
@@ -508,7 +507,7 @@ def test_polars_runs_the_join_as_join_asof():
     lt, rt, _ = _asof_tables(con, "int", [(1, 5, 1)], [(1, 4, 100)])
     tables = {n: con.get(n) for n in ("l", "r")}
     for by in ("k", ()):
-        report = sv.verify(sv.asof_join(lt, rt, on="t", by=by, tolerance=2), on_inferred="ignore")
+        report = sv.verify(sv.asof_join(lt, rt, on="t", by=by))
         assert report.internal_plan is not None
         lf = to_lazy(written_plan(report.internal_plan), tables)
         assert "ASOF JOIN" in lf.explain()

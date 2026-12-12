@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 from sverify import _case_tables, _decimals, _functions, _plan_read, _support, black_box
 from sverify._functions import FixedKind
 from sverify._support import OPEN_COVERAGE
-from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, unstated_sort
+from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, ISSUE_3833, unstated_sort
 from sverify._unsupported import Unsupported as _Unsupported
 from sverify.black_box import BlackBox
 
@@ -1286,6 +1286,12 @@ class Dialect:
     """The dialect writes an as-of join as its engine's own (`asof_join`), on
     a fact that probes it (ruling 424). A dialect without one refuses the
     plan: sverify runs no as-of join it built as a pairwise join."""
+
+    asof_range: ClassVar[bool] = False
+    """The engine runs an as-of join's range join without comparing most of
+    its pairs (DuckDB's, #1463), so an as-of join with a tolerance, which no
+    engine's own as-of join takes, runs as the plan states it. A dialect
+    without it refuses the plan (ruling 424, amendment E)."""
 
     def asof_join(
         self,
@@ -2645,11 +2651,6 @@ fact probed (`duckdb-asof-join`, `spark-asof-join`; rulings 162 A3 and 424
 Q4). A key may be a boolean too."""
 
 
-_ASOF_NUMBERS = _ASOF_KINDS - {"str"}
-"""The kinds of `on` column a tolerance is read on, beside decimals: numbers,
-whose order the tolerance's bound follows (ruling 424 G7)."""
-
-
 def _asof_kind(k: Kind | None, dialect: Dialect, key: bool) -> bool:
     """Does `dialect` compare an as-of join's column of kind `k` with its bare
     operator, on a kind its fact probed (ruling 424 T2)? A double does only
@@ -3551,8 +3552,8 @@ class _Parser:
         shape = None if site is None else self.asof_shape(out, site)
         if site is not None and shape is not None and id(shape.join) not in self.shaped:
             self.shaped[id(shape.join)] = site
-            if self.dialect is not None:
-                self.native[id(out)] = self.native_asof(shape, site)
+            if self.dialect is not None and (nat := self.native_asof(shape, site)) is not None:
+                self.native[id(out)] = nat
         return out
 
     def asof_shape(self, r: Rel, site: dict) -> _AsofShape | None:
@@ -3594,26 +3595,23 @@ class _Parser:
                 out.append((True, c))
             else:
                 out.append((False, k - nl))
+        # A tolerance is one more conjunct (`AsofSite.tolerance`); a plain site has none.
         rest = [c for c in _conjuncts(join.on) if _asof_other(c, nl)]
-        bound = None
-        if site.get("tolerance"):
-            # `NOT (right on < e)`, `e` over the left columns (`Expr.asofBound`).
-            match rest:
-                case [Un(op="not", arg=Bin(op="lt", left=Field(index=i), right=e))] if (
-                    i == nl + ron and all(j < nl and col(j) is not None for j in expr_refs(e))
-                ):
-                    e = _map_fields(e, lambda j: src[j][1])
-                    bound = Un("not", Bin("lt", Field(arity(left) + ron), e))
-                case _:
-                    return None
-        elif rest:
+        tolerance = bool(site.get("tolerance"))
+        if len(rest) != (1 if tolerance else 0):
             return None
-        return _AsofShape(join, left, keys, lon, ron, tuple(out), bound)  # type: ignore[arg-type]
+        return _AsofShape(join, left, keys, lon, ron, tuple(out), tolerance)  # type: ignore[arg-type]
 
-    def native_asof(self, shape: _AsofShape, site: dict) -> NativeAsof:
+    def native_asof(self, shape: _AsofShape, site: dict) -> NativeAsof | None:
         """A builder's as-of join as the dialect's own (#3824; rulings 162 and
         424): the dialect compares the keys and the `on` columns with its
         bare operators, on kinds its as-of fact probed (`_asof_kind`).
+
+        None for a join with a tolerance on a dialect whose engine runs the
+        plan's range join without comparing most pairs (`Dialect.asof_range`):
+        no engine's as-of join takes a tolerance, and the plan runs as it is
+        stated. The checker's run plan is what turns a tolerance into a plain
+        site with a condition above it, where it has proved the step (#3833).
 
         Raises:
             WriterUnsupported: The dialect does not write the join as its own
@@ -3624,6 +3622,10 @@ class _Parser:
         assert d is not None
         if not d.native_asof:
             raise d.not_written("an as-of join (`sverify.asof_join`, `ASOF JOIN`)")
+        if shape.tolerance:
+            if d.asof_range:
+                return None
+            raise d.not_written("an as-of join with a tolerance", ISSUE_3833)
         join, left = shape.join, shape.left
         lk, rk = kinds(left), kinds(join.right)
         for k, (a, b) in enumerate([*shape.keys, (shape.lon, shape.ron)]):
@@ -3638,17 +3640,6 @@ class _Parser:
                 raise _asof_refused(
                     d, f"{what} is {kind}, which {d.name}'s as-of join is not probed on"
                 )
-        match shape.bound:
-            # The bound and the `on` column are numbers of one kind (ruling 424
-            # G7): across kinds, or on strings, the order argument fails.
-            case Un(arg=Bin(right=e)) if expr_kind(e, lk) != rk[shape.ron] or not (
-                isinstance(rk[shape.ron], Dec) or rk[shape.ron] in _ASOF_NUMBERS
-            ):
-                raise _asof_refused(
-                    d,
-                    f"the tolerance's bound is of kind {expr_kind(e, lk)} and the `on` column "
-                    f"of kind {rk[shape.ron]}, and a tolerance is read on numbers of one kind",
-                )
         return NativeAsof(
             left,
             join.right,
@@ -3658,7 +3649,6 @@ class _Parser:
             join.type == "left",
             shape.out,
             json.dumps(site.get("json_path") or []),
-            shape.bound,
         )
 
     def _rel(self, j: dict) -> Rel:
@@ -4497,8 +4487,7 @@ class _AsofShape:
     join, the numbered left side without its numbers, the key columns (left,
     right) and the `on` columns in that side's and the right side's own
     numbering, the site's output columns, each from the left (`True`) or the
-    right side, and a tolerance's bound over the left columns, then the right
-    ones."""
+    right side, and whether its condition has a tolerance."""
 
     join: Join
     left: Rel
@@ -4506,7 +4495,7 @@ class _AsofShape:
     lon: int
     ron: int
     out: tuple[tuple[bool, int], ...]
-    bound: Expr | None
+    tolerance: bool
 
 
 @dataclass(frozen=True)
@@ -4514,8 +4503,8 @@ class NativeAsof:
     """An as-of join site (`Rel.asofSite`, #1447) the writer writes as the
     dialect's own as-of join: the numbered left side without its numbers,
     the right side, the key columns (left, right), the `on` columns, whether
-    the join is a LEFT one, the site's output columns, each from the left
-    or the right (`True`: left) side, and a tolerance's bound."""
+    the join is a LEFT one, and the site's output columns, each from the left
+    or the right (`True`: left) side."""
 
     left: Rel
     right: Rel
@@ -4526,11 +4515,6 @@ class NativeAsof:
     out: tuple[tuple[bool, int], ...]
     path: str
     """The site's `json_path`, as JSON text."""
-    bound: Expr | None = None
-    """A tolerance (`AsofSite.tolerance`, ruling 424): the conjunct
-    `NOT (right on < e)` over the left columns, then the right ones. The
-    engine's join gives each left row its latest match, and the writer keeps
-    the match where the conjunct is TRUE."""
 
 
 @dataclass
@@ -4558,7 +4542,9 @@ def asof_joins(plan: dict) -> list[dict]:
     (`_Parser.asof_shape`): one site per join, as the checker lists it, with
     `join_json_path` to the join. For an engine whose translation reads the
     plan itself (Polars) and runs each of these joins as its own as-of join;
-    the layers above the join then find one match per left row."""
+    the layers above the join then find one match per left row. A site with
+    a tolerance (`site["tolerance"]`) is listed too, for the engine to refuse
+    or run as it is stated."""
     root = next((_field(r, "root") for r in _arr(plan, "relations") if _field(r, "root")), None)
     if root is None:
         return []
@@ -5042,50 +5028,20 @@ class _Writer:
     def asof(self, site: NativeAsof, ordered: bool) -> str:
         """A site as the dialect's own as-of join over its sides: the left
         rows in their own order (the site's output has one row per left row,
-        in the order of the numbered left side, which keeps its input's).
-
-        A tolerance (`site.bound`) is checked on the pair the join matched
-        (ruling 424): an inner join keeps the rows where it is TRUE, and a
-        left join sets the right columns to NULL where it is not. Its guards
-        run on a matched pair only, the pairs the reference's join reads."""
+        in the order of the numbered left side, which keeps its input's)."""
         d = self.d
         la, ra = self.alias(), self.alias()
         lsub = d.subquery(self.rel(site.left, ordered), la)
         rsub = d.subquery(self.rel(site.right, False), ra)
-        side = lambda left: la if left else ra  # noqa: E731
         items = [
-            f"{self.ref(side(left), self.c(j))} AS {self.c(k)}"
+            f"{self.ref(la if left else ra, self.c(j))} AS {self.c(k)}"
             for k, (left, j) in enumerate(site.out)
         ]
         if ordered:
             items.append(f"{self.ordinal(la)} AS {d.quote(ORD)}")
         eqs = [(self.ref(la, self.c(a)), self.ref(ra, self.c(b))) for a, b in site.keys]
         on = (self.ref(la, self.c(site.lon)), self.ref(ra, self.c(site.ron)))
-        join = d.asof_join(lsub, rsub, eqs, on, site.outer)
-        if site.bound is None:
-            return self.select(items, join)
-        nl = arity(site.left)
-        within = self.expr(
-            site.bound,
-            lambda j: self.ref(side(j < nl), self.c(j if j < nl else j - nl)),
-            kinds(site.left) + kinds(site.right),
-            "bool",
-        )
-        if not site.outer:
-            return self.select(items, join, f"WHERE {d.where(within)}")
-        # An unmatched left row has a NULL right `on`, and no bound to check.
-        a, ok = self.alias(), d.quote("_asof_within")
-        matched = f"{self.ref(ra, self.c(site.ron))} IS NOT NULL"
-        items.append(f"CASE WHEN {matched} THEN {d.is_true(within)} END AS {ok}")
-        kept = [
-            f"{self.ref(a, self.c(k))} AS {self.c(k)}"
-            if left
-            else f"CASE WHEN {self.ref(a, ok)} THEN {self.ref(a, self.c(k))} END AS {self.c(k)}"
-            for k, (left, _) in enumerate(site.out)
-        ]
-        if ordered:
-            kept.append(f"{self.ordinal(a)} AS {d.quote(ORD)}")
-        return self.select(kept, d.subquery(self.select(items, join), a))
+        return self.select(items, d.asof_join(lsub, rsub, eqs, on, site.outer))
 
     def rel(self, r: Rel, ordered: bool) -> str:
         d = self.d
