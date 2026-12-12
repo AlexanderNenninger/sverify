@@ -2,11 +2,13 @@
 representative pipelines keeps, against the data it has read.
 
     python scripts/bench/bench_store_bar.py [ROWS ...] [--engines duckdb,polars,spark]
-        [--pipelines aggregate,join,windowed,distinct] [--source static|delta]
+        [--pipelines aggregate,join,windowed,distinct,distinct_n,aggregate_n]
+        [--source static|delta] [--sink] [--json FILE]
 
 Per pipeline, engine and size N: four inserts of N/4 rows through a node
 (`StaticSource.pipe`, or a Delta table with its Change Data Feed under
-`--source delta`), each followed by a refresh. Each case runs in a
+`--source delta`), each followed by a refresh. With `--sink` the node is
+written to a `DeltaSink` too, which each refresh updates. Each case runs in a
 process of its own, twice:
 
 * timed: the refresh of each insert, and the driver's peak memory
@@ -44,6 +46,10 @@ The pipelines (#1329, "The bar for 1.0"):
   time order; O(open window), flat in N;
 * `distinct`: the distinct values of a column with 50,000 of them;
   O(distinct output);
+* `distinct_n` and `aggregate_n`: `distinct` over `id` and a `SUM` and
+  `COUNT` per `id // 2`, whose number of keys grows with N (ruling 415,
+  B1): the driver's growth stays flat in N only where the state per group
+  stays on the engine (#3746);
 * `join_aggregate`: orders joined to their customer, then a double `SUM` and
   a `COUNT` per city (ruling 324, J3): the join's sides are what the pipeline
   stores, O(distinct (key, read) tuples), and the state O(cities).
@@ -52,12 +58,16 @@ The sized run also prints, per stored input, its rows against the distinct
 tuples of the columns it keeps (ruling 324, J3), and for a view with a state
 per group its groups and rows, the limb rows of exact double moments
 included (reduction 8, #1447).
+
+`--json FILE` appends one JSON object per case to `FILE`, the figures of
+both runs in bytes and seconds, for `store_gate.py` to read (#3821).
 """
 
 import contextlib
 import ctypes
 import gc
 import io
+import json
 import multiprocessing as mp
 import os
 import resource
@@ -148,11 +158,23 @@ def distinct(orders):
     return orders.select("v").distinct()
 
 
+@sv.transform()
+def distinct_n(orders):
+    return orders.select("id").distinct()
+
+
+@sv.transform(requires={"orders": BOUNDS})
+def aggregate_n(orders):
+    return orders.group_by(k=orders.id // 2).aggregate(s=orders.amount.sum(), n=orders.count())
+
+
 PIPELINES = {
     "aggregate": aggregate,
     "join": join,
     "windowed": windowed,
     "distinct": distinct,
+    "distinct_n": distinct_n,
+    "aggregate_n": aggregate_n,
     "join_aggregate": join_aggregate,
 }
 
@@ -163,7 +185,9 @@ def parquet_bytes(t: pa.Table) -> int:
     return buf.tell()
 
 
-def case(name: str, engine: str, n: int, sized: bool, source: str, out: mp.Queue) -> None:
+def case(
+    name: str, engine: str, n: int, sized: bool, source: str, sink: bool, out: mp.Queue
+) -> None:
     k = n // 4
     base = rss_trimmed()
     if source == "delta":
@@ -191,6 +215,10 @@ def case(name: str, engine: str, n: int, sized: bool, source: str, out: mp.Queue
         node = transform(src, sources[1])
     else:
         node = src.pipe(transform)
+    if sink:  # the stored node holds the stage
+        from sverify.io import DeltaSink
+
+        node = node.write(DeltaSink(tempfile.mkdtemp() + "/out"))
     # The sized run alone measures the data, so the timed run builds no
     # buffers of its own beyond the batches the source keeps.
     data = parquet_bytes(orders(k, 0)) if sized else 0
@@ -219,9 +247,10 @@ def per_group(node) -> tuple[int, int, int] | None:
     """A view's state per group (`IncrementalView.groups`): its groups (own
     rows), its rows, and how many are limb rows of exact double moments
     (`_exact_sum.CODE` not NULL). None for a view without one."""
-    groups = node._stage.view.groups
-    if groups is None:
+    held = node._stage.view.groups
+    if held is None:
         return None
+    groups = arrow_of(held)
     limbs = 0
     if _exact_sum.CODE in groups.schema.names:
         limbs = groups.num_rows - groups.column(_exact_sum.CODE).null_count
@@ -300,7 +329,7 @@ def memory(sources: list, base: int) -> dict[str, int | None]:
     duck = int(duck)
     growth = rss - base if rss and base else None
     return {
-        "source": source,
+        "tables": source,
         "arrow": arrow,
         "files": dir_bytes(_parts.state_dir()) if "://" not in _parts.state_dir() else None,
         "duckdb": duck,
@@ -314,10 +343,12 @@ def spark_heap() -> str:
     return os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip() or SPARK_HEAP
 
 
-def run(name: str, engine: str, n: int, sized: bool, source: str) -> tuple | str:
+def run(
+    name: str, engine: str, n: int, sized: bool, source: str, sink: bool = False
+) -> tuple | str:
     ctx = mp.get_context("spawn")
     q = ctx.Queue()
-    p = ctx.Process(target=case, args=(name, engine, n, sized, source, q))
+    p = ctx.Process(target=case, args=(name, engine, n, sized, source, sink, q))
     # The spawned process copies the environment as it starts: the heap for a Spark
     # case only, and the caller's value back before any other case starts.
     saved = os.environ.get("SVERIFY_MEMORY_LIMIT")
@@ -340,63 +371,98 @@ def run(name: str, engine: str, n: int, sized: bool, source: str) -> tuple | str
     return q.get()
 
 
+def measure(name: str, engine: str, n: int, source: str, sink: bool = False) -> dict:
+    """One case, timed and sized, each in a process of its own: its figures
+    in bytes and seconds, or `failed` saying why."""
+    rec: dict = {
+        "protocol": "A",
+        "pipeline": name,
+        "engine": engine,
+        "rows": n,
+        "source": source,
+        "sink": sink,
+    }
+    timed = run(name, engine, n, False, source, sink)
+    sized = run(name, engine, n, True, source, sink)
+    if isinstance(timed, str) or isinstance(sized, str):
+        rec["failed"] = timed if isinstance(timed, str) else sized
+        return rec
+    times, peak, _, mem, _, _ = timed
+    rec |= {
+        "seconds": times,
+        "peak": peak * (1 if sys.platform == "darwin" else 1024),  # bytes, or KB
+        **mem,
+        "state_rows": sized[2][-1][0],
+        "ratios": [b / d for _, b, d in sized[2]],
+        "inputs": sized[4],
+        "per_group": sized[5],
+    }
+    return rec
+
+
+def mb(v: int | None) -> str:
+    return "n/a" if v is None else f"{v / 2**20:.0f}"
+
+
+def row(rec: dict) -> str:
+    """`rec` as rows of the table `main` prints."""
+    head = f"| {rec['pipeline']} | {rec['engine']} | {rec['rows']:,} |"
+    if "failed" in rec:
+        return f"{head} {rec['failed']} |"
+    ratios = rec["ratios"]
+    lines = [
+        f"{head} {rec['state_rows']:,} | {max(ratios):.4f}, {ratios[-1]:.4f} "
+        f"| {', '.join(f'{t:.2f}' for t in rec['seconds'])} | {mb(rec['peak'])} "
+        f"| {mb(rec['tables'])} | {mb(rec['arrow'])} | {mb(rec['files'])} "
+        f"| {mb(rec['duckdb'])} | {mb(rec['growth'])} | {mb(rec['residual'])} |"
+    ]
+    for t, (stored, distinct) in rec["inputs"].items():
+        lines.append(f"|   input {t}: {stored:,} rows stored, {distinct:,} distinct read tuples |")
+    if rec["per_group"] is not None:
+        g, total, limbs = rec["per_group"]
+        lines.append(
+            f"|   state per group: {g:,} groups, {total:,} rows "
+            f"({limbs:,} limb rows), {total / max(g, 1):.1f} per group |"
+        )
+    return "\n".join(lines)
+
+
+HEADER = (
+    "| pipeline | engine | N | state rows (last) | state / data: worst, last "
+    "| refresh s (each of 4) | driver peak MB | source MB | Arrow pool MB "
+    "| state files MB | DuckDB MB | RSS growth MB | residual MB |\n"
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+)
+
+
+def option(argv: list[str], name: str) -> tuple[list[str], str | None]:
+    """`argv` without `name VALUE`, and VALUE (None where absent)."""
+    if name not in argv:
+        return argv, None
+    i = argv.index(name)
+    return argv[:i] + argv[i + 2 :], argv[i + 1]
+
+
 def main(argv: list[str]) -> None:
-    engines = ["duckdb", "polars", "spark"]
-    if "--engines" in argv:
-        i = argv.index("--engines")
-        engines = argv[i + 1].split(",")
-        argv = argv[:i] + argv[i + 2 :]
-    pipelines = list(PIPELINES)
-    if "--pipelines" in argv:
-        i = argv.index("--pipelines")
-        pipelines = argv[i + 1].split(",")
-        argv = argv[:i] + argv[i + 2 :]
-    source = "static"
-    if "--source" in argv:
-        i = argv.index("--source")
-        source = argv[i + 1]
-        argv = argv[:i] + argv[i + 2 :]
+    argv, engines = option(argv, "--engines")
+    argv, pipelines = option(argv, "--pipelines")
+    argv, source = option(argv, "--source")
+    argv, out = option(argv, "--json")
+    sink = "--sink" in argv
+    argv = [a for a in argv if a != "--sink"]
     sizes = [int(float(a)) for a in argv] or [10**6, 4 * 10**6]
-    if "spark" in engines:
+    engine_list = (engines or "duckdb,polars,spark").split(",")
+    if "spark" in engine_list:
         print(f"Spark's driver heap: {spark_heap()} (the Spark cases only)")
-    print(
-        "| pipeline | engine | N | state rows (last) | state / data: worst, last "
-        "| refresh s (each of 4) | driver peak MB | source MB | Arrow pool MB "
-        "| state files MB | DuckDB MB | RSS growth MB | residual MB |"
-    )
-    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print(HEADER)
     for n in sizes:
-        for name in pipelines:
-            for engine in engines:
-                timed = run(name, engine, n, False, source)
-                sized = run(name, engine, n, True, source)
-                if isinstance(timed, str) or isinstance(sized, str):
-                    why = timed if isinstance(timed, str) else sized
-                    print(f"| {name} | {engine} | {n:,} | {why} |")
-                    continue
-                times, rss, _, mem, _, _ = timed
-                m = {k: ("n/a" if v is None else f"{v / 2**20:.0f}") for k, v in mem.items()}
-                mb = rss / (1024**2 if sys.platform == "darwin" else 1024)  # bytes, or KB
-                ratios = [b / d for _, b, d in sized[2]]
-                rows = sized[2][-1][0]
-                print(
-                    f"| {name} | {engine} | {n:,} | {rows:,} | {max(ratios):.4f}, {ratios[-1]:.4f} "
-                    f"| {', '.join(f'{t:.2f}' for t in times)} | {mb:.0f} | {m['source']} "
-                    f"| {m['arrow']} | {m['files']} | {m['duckdb']} | {m['growth']} "
-                    f"| {m['residual']} |",
-                    flush=True,
-                )
-                for t, (stored, distinct) in sized[4].items():
-                    print(
-                        f"|   input {t}: {stored:,} rows stored, "
-                        f"{distinct:,} distinct read tuples |"
-                    )
-                if sized[5] is not None:
-                    g, total, limbs = sized[5]
-                    print(
-                        f"|   state per group: {g:,} groups, {total:,} rows "
-                        f"({limbs:,} limb rows), {total / max(g, 1):.1f} per group |"
-                    )
+        for name in (pipelines or ",".join(PIPELINES)).split(","):
+            for engine in engine_list:
+                rec = measure(name, engine, n, source or "static", sink)
+                print(row(rec), flush=True)
+                if out:
+                    with open(out, "a", encoding="utf-8") as f:
+                        f.write(json.dumps(rec) + "\n")
 
 
 if __name__ == "__main__":

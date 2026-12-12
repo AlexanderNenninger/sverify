@@ -502,10 +502,12 @@ def test_no_drift_where_a_running_sum_drifts():
     assert [r[:2] for r in rows(node)] == [(1, 3.0)]
 
 
-def test_a_job_resumed_from_a_delta_sink_stays_exact(tmp_path):
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_job_resumed_from_a_delta_sink_stays_exact(tmp_path, engine):
     """The exact state is not stored: a restarted job rebuilds it from the
     inputs (`_groups_on`), and the sink holds the finished doubles, which
-    round-trip. A delete that a running double sum would lose stays exact."""
+    round-trip. A delete that a running double sum would lose stays exact,
+    and the resumed job agrees with a fresh one (ruling 415, G3)."""
     from deltalake import DeltaTable, write_deltalake
 
     from sverify.io import DeltaSink, DeltaSource
@@ -519,21 +521,24 @@ def test_a_job_resumed_from_a_delta_sink_stays_exact(tmp_path):
         return sums(DeltaSource(path)).write(DeltaSink(out))
 
     node = job()
-    node.refresh()
+    node.refresh(engine=engine)
     for batch in ([(1, 1e16), (2, 5e-324), (2, -0.0)], [(1, -1e16), (3, 0.1)]):
         write_deltalake(path, table(batch), mode="append")
         live += batch
-        node.refresh()
+        node.refresh(engine=engine)
         _check(node, live)
     again = job()
-    started = again.refresh()["sums"].started
+    started = again.refresh(engine=engine)["sums"].started
     assert started is not None and started.startswith("resumed")
     write_deltalake(path, table([(1, 2.0), (3, 0.2)]), mode="append")
     live += [(1, 2.0), (3, 0.2)]
-    again.refresh()
+    again.refresh(engine=engine)
     _check(again, live)
     stored = pa.table(DeltaTable(out).to_pyarrow_table()).to_pylist()
     assert sorted(tuple(r.values()) for r in stored) == sorted(rows(again))
+    fresh = sums(DeltaSource(path))
+    fresh.refresh(engine=engine)
+    assert sorted(rows(fresh)) == sorted(rows(again))
 
 
 STATS = pa.schema([("g", pa.int64()), ("x", pa.float64()), ("y", pa.float64())])
