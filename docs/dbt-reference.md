@@ -69,6 +69,7 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 ## Limits
 
 - Generic data tests only. Singular tests and unit tests (`given`/`expect`) are listed as not checked.
+- A generic test is read as the macro dbt runs for it: dbt's own, or dbt_utils', dbt_expectations' or dbt_constraints'. A test macro of the project or another package, or the project's `default__test_<name>` or `<adapter>__test_<name>`, leaves the test to dbt. A `dispatch:` setting in `dbt_project.yml` that puts another package first is not read ([#3700](https://github.com/AlexanderNenninger/sverify/issues/3700)).
 - A model is refused, with the reason named, where:
   - sverify cannot read its SQL, such as `WITH RECURSIVE`;
   - it reads a table that is no `ref` or `source`;

@@ -11,6 +11,7 @@ import json
 import re
 import warnings
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -100,6 +101,13 @@ class Test:
     dialect: str = "duckdb"
     """The SQL its arguments are written in (`expression`, `where`): the
     adapter's."""
+    macro: str | None = None
+    """The macro dbt runs for a generic test, from its `depends_on.macros`:
+    `macro.dbt.test_not_null`, or a project's or package's own
+    `test_not_null` that overrides it, or the root project's
+    `default__test_not_null` it dispatches to; `""` where the manifest names
+    none.
+    None for a test built by hand, taken to run the macro its `kind` names."""
 
     @property
     def blocks(self) -> bool:
@@ -155,6 +163,13 @@ class Test:
         return f"{what}({', '.join(cols)})" if cols else what
 
 
+def _dispatched(macro: str, overrides: dict[str, str]) -> str:
+    """The macro dbt runs for a test macro `macro`: the root project's
+    `<adapter>__test_<name>` or `default__test_<name>`, where it has one, else
+    `macro` itself."""
+    return overrides.get(macro.rpartition(".")[2], macro)
+
+
 def _norm(s: str) -> str:
     return re.sub(r"\s+", "", s or "").lower()
 
@@ -190,8 +205,17 @@ class Project:
             visit(uid)
         return out
 
-    def tests_on(self, uid: str) -> list[Test]:
-        return [t for t in self.tests.values() if t.on == uid]
+    def tests_on(self, uid: str | None) -> list[Test]:
+        """The tests on the relation `uid`; None gives the tests on no
+        single relation."""
+        return self._tests_by_relation.get(uid, [])
+
+    @cached_property
+    def _tests_by_relation(self) -> dict[str | None, list[Test]]:
+        out: dict[str | None, list[Test]] = {}
+        for t in self.tests.values():
+            out.setdefault(t.on, []).append(t)
+        return out
 
 
 class ProjectError(Exception):
@@ -266,6 +290,15 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             contract=bool(contract),
             constraints=list(n.get("constraints") or []),
         )
+    # A generic test's macro dispatches to `<adapter>__test_<name>` or
+    # `default__test_<name>`, which dbt looks for in the root project first.
+    project = meta.get("project_name")
+    overrides = {
+        name.split("__", 1)[1]: uid
+        for uid in manifest.get("macros") or {}
+        for pkg, _, name in [uid.removeprefix("macro.").partition(".")]
+        if pkg == project and re.fullmatch(rf"(?:default|{adapter})__test_\w+", name)
+    }
     tests = {}
     for uid, n in manifest["nodes"].items():
         if n["resource_type"] != "test":
@@ -278,6 +311,8 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             ns = meta_.get("namespace")
             kind = f"{ns}.{meta_['name']}" if ns else meta_["name"]
         depends = list((n.get("depends_on") or {}).get("nodes") or [])
+        macros = (n.get("depends_on") or {}).get("macros") or []
+        suffix = f".test_{meta_.get('name')}"
         tests[uid] = Test(
             unique_id=uid,
             name=n["name"],
@@ -292,6 +327,9 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             warn_if=config.get("warn_if") or "!= 0",
             fail_calc=config.get("fail_calc") or "count(*)",
             dialect=adapter,
+            macro=_dispatched(next((m for m in macros if m.endswith(suffix)), ""), overrides)
+            if meta_
+            else None,
         )
     return Project(
         root=root,
