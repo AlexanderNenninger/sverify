@@ -8,6 +8,12 @@ changelog.
 - **Content:** the entry exactly as it should appear under the release's
   heading, starting with a `### Title` line, in the CHANGELOG's style (what
   changed for the user, with issue links).
+- **Sections:** from 1.0 on, a fragment that deprecates a name or form
+  starts with `### Deprecated: <title>`, and one that removes a deprecated
+  form with `### Removed: <title>`, naming the release that deprecated it.
+  A deprecation also adds its migration note to `docs/upgrading.md`
+  ([Deprecations](../stability.md#deprecations)). The release puts these
+  first in its section.
 - **Links:** relative to `docs/`, where `CHANGELOG.md` is: `decisions.md#d76-…`
   for a page beside it, `../engines/duckdb/facts/….json` for a file outside
   `docs/`.

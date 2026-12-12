@@ -164,7 +164,7 @@ def test_an_unsupported_construct_exits_3(tmp_path, capsys):
     code, doc = run_json(capsys, "check", str(write(tmp_path, body)))
     assert code == 3
     assert (doc["status"], doc["error"]["code"]) == ("unsupported", "unsupported")
-    assert "RandomScalar" in doc["error"]["message"]
+    assert "ibis.random()" in doc["error"]["message"]
 
 
 def test_needed_preconditions_have_a_code(tmp_path, capsys):

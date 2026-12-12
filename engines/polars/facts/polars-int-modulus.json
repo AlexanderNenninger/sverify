@@ -1,7 +1,7 @@
 {
   "id": "polars-int-modulus",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer `%`: the floor remainder, NULL for a zero divisor",
   "verdict": "`division_type: FLOOR`; `x % 0` is NULL; `MIN % -1` is 0",
   "area": "integers",
@@ -30,7 +30,7 @@
     "The docs are silent on the remainder's sign, a zero divisor and `MIN % -1`: a docs gap."
   ],
   "reference": "`modulus` with `division_type: TRUNCATE` (the remainder has the dividend's sign); `FLOOR` is refused by the model. `on_division_by_zero: ERROR` when omitted. So the reference matches Polars only where the operands have the same sign or the remainder is 0.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {
