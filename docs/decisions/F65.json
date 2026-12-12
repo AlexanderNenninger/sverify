@@ -5,11 +5,9 @@
   "scope": "api",
   "status": "in-force",
   "summary": "#1658 (D46 step A2): a transform on bound tables needs no run check; a view's first load calls refuse_schema. #1658 meets the A2 gate for #1643 once green. Follow-up A3 adds non-null checks on Scan/Resident.",
-  "issues": [
-    1643
-  ],
   "prs": [
-    1658
+    1658,
+    1643
   ],
   "amends": [
     "F57"
