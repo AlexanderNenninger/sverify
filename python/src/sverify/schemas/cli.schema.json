@@ -163,7 +163,7 @@
       "type": "object",
       "required": ["code", "type", "message"],
       "properties": {
-        "code": {"description": "A code `sverify explain` takes: usage, unsupported, refused, not_proved, timeout, memory or error. 1.x may add values.", "type": "string"},
+        "code": {"description": "A code `sverify explain` takes: usage, timeout, refused, error, or the `code` of an exception in `sverify.errors` (unsupported, not_proved, precondition_failed, memory_limit, route_refused, …). 1.x may add values.", "type": "string"},
         "type": {"description": "The exception's class.", "type": "string"},
         "message": {"type": "string"},
         "issue": {"description": "A refusal's open issue, whose work would lift it, as its number; absent where none does.", "type": "integer"}

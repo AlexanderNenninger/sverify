@@ -20,10 +20,10 @@ from ibis import _
 
 import sverify as sv
 from sverify import _duckdb
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engines import ENGINES
 from sverify.ibis_substrait import to_substrait_json
 from sverify.io import DeltaSink, DeltaSource, from_query
-from sverify.testing import inline_tables, lean_values
 
 U = lambda *a: dt.datetime(*a, tzinfo=dt.UTC)  # noqa: E731
 NTZ = pa.timestamp("us")

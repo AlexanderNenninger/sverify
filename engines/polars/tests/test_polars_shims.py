@@ -20,6 +20,7 @@ import pytest
 import sverify as sv
 from _repo import ROOT, needs_repo
 from _zero import one_zero
+from sverify._lean_eval import inline_tables, lean_rows, lean_values
 from sverify.engine import (
     connect,
     engine_plan,
@@ -29,7 +30,6 @@ from sverify.engine import (
     written_plan,
 )
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import inline_tables, lean_rows, lean_values
 from sverify_polars import engine as polars_engine
 from sverify_polars import lowering, shims
 
@@ -745,6 +745,21 @@ def test_fallback_nodes_are_found():
     assert polars_engine.disallowed_fallbacks(lf.agg(pl.col("x").implode())) == []
     q = lf.agg(pl.col("x").median())
     assert polars_engine.disallowed_fallbacks(q) == polars_engine.fallback_nodes(q) != []
+
+
+def test_the_streaming_check_fails_where_it_cannot_inspect_the_plan(monkeypatch):
+    """#3735: `_suite._polars_plans_stream` wraps `collect`. Where inspecting
+    the plan breaks (here `show_graph`), a plan that runs fails the test, and
+    a plan that fails keeps its own error."""
+    monkeypatch.setattr(pl.LazyFrame, "show_graph", _raise_runtime_error)
+    with pytest.raises(AssertionError, match="not checked"):
+        polars_engine.collect(pl.LazyFrame({"x": [42]}))
+    with pytest.raises(pl.exceptions.ColumnNotFoundError):
+        polars_engine.collect(pl.LazyFrame({"x": [42]}).select("y"))
+
+
+def _raise_runtime_error(*args, **kwargs):
+    raise RuntimeError("show_graph broke")
 
 
 # --- CASE: Polars computes every branch -----------------------------------------

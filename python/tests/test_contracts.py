@@ -255,7 +255,8 @@ CONTRACTS = [
         [_.z == 0, _.e == 7, _.e != 8, _.e == 8, _.z != 0],
     ),
 ]
-amounts = st.one_of(st.none(), st.integers(-100, 100))
+#: The contracts' edges besides any amount, so each filter keeps rows (#3729).
+amounts = st.one_of(st.none(), st.integers(-100, 100), st.sampled_from([-5, 0, 7, 10, 11, 50]))
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
@@ -266,11 +267,14 @@ def test_proved_postconditions_hold_on_data(index, engine, data):
     requires, make, ensures = CONTRACTS[index]
     report = sv.verify(make(orders), requires=requires, ensures=ensures)
     assert any(c.proved for c in report.ensures)
-    rows = data.draw(st.lists(st.tuples(st.integers(0, 5) | st.none(), st.just("ada"), amounts)))
+    rows = data.draw(
+        st.lists(st.tuples(st.integers(0, 5) | st.none(), st.just("ada"), amounts), min_size=1)
+    )
+    # The rows that meet the preconditions (row conditions all): the others
+    # are dropped, not the whole draw (#3729).
     table = bound_orders(rows)
-    rows_ok = all(violations(table, c, engine) == 0 for c in requires["orders"])
-    if not rows_ok:
-        return
+    for c in requires["orders"]:
+        table = table.filter(c)
     result = make(table)
     for cond, checked in zip(ensures, report.ensures, strict=True):
         if checked.proved:
