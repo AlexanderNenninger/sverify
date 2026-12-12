@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from sverify._checker import generated_proofs
+from sverify._checker import checker_record
 
 if TYPE_CHECKING:
     from sverify.report import Issue, Report
@@ -87,7 +87,7 @@ def verdict(
         _engines=out.get("engines"),
         _sorted=out.get("sorted"),
         _sequence_determined=out.get("sequence_determined", False),
-        _generated_proofs=generated_proofs(),
+        _checker=checker_record(),
         _contract=dict(request),
         _transfer=(out.get("transfer") or {}).get("failures") if semantics == "substrait" else None,
         meaning=Meaning._from_json(out.get("meaning")),

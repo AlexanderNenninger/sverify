@@ -743,8 +743,9 @@ def runtime(engine: Any) -> dict[str, str | None]:
     return out
 
 
-def checker() -> Path | None:
-    """The checker the installed profiles name, None where none names one.
+def checker() -> tuple[Path, str] | None:
+    """The checker the installed profiles name, with the first engine (by
+    name) whose profile names it; None where none names one.
 
     Raises:
         ValueError: Two profiles name different checkers: neither is a
@@ -762,7 +763,10 @@ def checker() -> Path | None:
             + ", ".join(sorted(named))
             + " each name a checker of their own; set SVERIFY_CHECKER to one built over all of them"
         )
-    return next(iter(paths), None)
+    if not named:
+        return None
+    first = min(named)
+    return named[first], first
 
 
 def check_declared_types(expr: Any) -> None:
