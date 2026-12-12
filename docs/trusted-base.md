@@ -381,6 +381,16 @@ Sverify's words claim no more than these theorems give
   proof of a wrong entry. The fact's evidence and the replays tie an entry
   to the engine. A check that every entry has a probe for each branch of its
   template is [#2527](https://github.com/AlexanderNenninger/sverify/issues/2527).
+- A function without a row of its own in an engine's profile (`duckBin`,
+  Polars's `Profile.polars`, `sparkBin` and `sparkUn`) takes the reference's
+  value there, and `Profile.duckdb_un_same` and its siblings prove its identity
+  lowering for every such function
+  ([#2529](https://github.com/AlexanderNenninger/sverify/issues/2529)). No row
+  ties each of these functions to a fact or a differential test: the facts,
+  the replays and the engines' tests sample them, and some rest on a writer's
+  compensation instead (`trim`'s character set, `repeat`'s clamp). The census
+  that names the evidence behind each is
+  [#3570](https://github.com/AlexanderNenninger/sverify/issues/3570).
 - The frontends are trusted to give the plan the user meant. They are the
   Ibis producer, `sql_lift/` and the request builder. Nothing validates their
   plan at verify time. [#2528](https://github.com/AlexanderNenninger/sverify/issues/2528)
