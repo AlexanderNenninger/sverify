@@ -37,16 +37,17 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[3]
 STAGES = ("lift", "checker", "counterexamples", "plan", "other")
 
-#: Budgets in seconds (#745, #825): the median catalogue transform cold, the
-#: slowest cold, every transform warm, and `sverify check` warm end to end.
-#: They are for CI's `ubuntu-latest` runner, about twice as slow as a recent
-#: laptop. On the runner, with #825, the first three were 0.09 s, a few
-#: seconds and 0.15 s, and `sverify check` warm 1.05 s, most of it Python's
-#: imports.
+#: Budgets in seconds (#745, #825, #3591): the median catalogue transform
+#: cold, the slowest cold, every transform warm, and `sverify check` warm end
+#: to end. They are for CI's `ubuntu-latest` runner, about twice as slow as a
+#: recent laptop, and about three times the slowest of five runs there
+#: (2026-12-12, merge batches 48965089209 to 48974607855): 0.11 s, 0.60 s,
+#: 0.15 s and 1.19 s, the last mostly Python's imports. CI's `bench` job fails
+#: past a budget (docs/build-performance.md).
 BUDGETS = {
-    "typical_cold": 2.0,
-    "slowest_cold": 30.0,
-    "slowest_warm": 1.0,
+    "typical_cold": 0.3,
+    "slowest_cold": 1.8,
+    "slowest_warm": 0.45,
     "cli_warm": 3.0,
 }
 #: Runs of `sverify check` per measurement; the fastest counts, so that a

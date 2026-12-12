@@ -105,8 +105,9 @@ same run would take the runner out
 The build budget covers the proofs; a second check covers the checker they
 compile to.
 [`tests/checker-speed/requests.jsonl.gz`](../tests/checker-speed/requests.jsonl.gz)
-holds the catalogue's checker requests that take at least 5 ms (66, mostly
-`--contract`). On a pull request that changes a Lean input, CI's `checker`
+holds the catalogue's checker requests that take at least 5 ms: 442 of
+1600, 412 of them `--contract`, recorded on 2026-12-12 with the fields
+`verify` sends today. On a pull request that changes a Lean input, CI's `checker`
 job replays them against main's `substrait-check` and the one it just built,
 through `--serve`, interleaved request by request, five rounds, each request
 at its fastest round
@@ -125,7 +126,8 @@ uv run python -m sverify_dev.checker_requests --checker .lake/build/bin/substrai
 ```
 
 The second command records the requests again from a probe of the
-catalogue, when the catalogue or the request format changes.
+catalogue, when the catalogue, the request format or the contract request's
+fields change.
 
 The thresholds come from the noise on GitHub's runners, measured with the
 same binary under two names: within one job a request's ratio stays within
@@ -136,6 +138,43 @@ The regression this was made for,
 split of the contract check
 ([#1330](https://github.com/AlexanderNenninger/sverify/pull/1330)),
 made the set 2.0 times as slow and tpcds-q27 5.6 times.
+
+## Verify time
+
+The build budget and the checker's speed cover the proofs and the binary.
+CI's `bench` job covers what a user waits for when sverify verifies a plan
+([#745](https://github.com/AlexanderNenninger/sverify/issues/745),
+[#825](https://github.com/AlexanderNenninger/sverify/issues/825)). It runs on
+every pull request that changes code.
+
+`python -m sverify_dev.bench` times every catalogue transform and the
+tour's notebooks, cold and warm, by stage (lift, checker, counterexamples,
+plan). It writes the times to the job's summary and to the `bench` artifact
+(`bench.json`). With `--budgets` it fails past one of four budgets,
+`BUDGETS` in [`bench.py`](../python/tools/sverify_dev/bench.py):
+
+| measure | budget | slowest of five runs, 2026-12-12 |
+|---|---:|---:|
+| `typical_cold`: the median transform, cold | 0.3 s | 0.11 s |
+| `slowest_cold`: the slowest transform, cold | 1.8 s | 0.60 s |
+| `slowest_warm`: the slowest transform, warm | 0.45 s | 0.15 s |
+| `cli_warm`: `sverify check`, warm, end to end | 3.0 s | 1.19 s |
+
+The runs are CI's merge batches 48965089209 to 48974607855 on
+`ubuntu-latest`. Each budget is about three times the slowest run, so the
+runner's noise stays under it and a regression of a few times shows
+([#3591](https://github.com/AlexanderNenninger/sverify/issues/3591)).
+`sverify check` counts its fastest of three runs. Most of its time is
+Python's imports.
+
+A PR that fails the job makes the slow stage cheaper, or says in its body
+why the time goes up and raises the budget.
+
+```bash
+# skip: builds or tests the repository, which needs elan and takes minutes
+cd python
+uv run python -m sverify_dev.bench --notebooks --budgets --json ../bench.json
+```
 
 ## CI's shards
 
@@ -244,56 +283,57 @@ the failed jobs.
 
 ## The numbers
 
-Measured on 2026-11-09 from main at `deec99a4`, the method above, on
-homelab (Ryzen 5 3600X, 12 threads, `nice -n 10`); the CI column is a cold
-checked build on a GitHub runner (`ubuntu-latest`, 4 vCPU) from `0e11885d`,
-the commit before. A module built alone takes about the same CPU time on
-both (`On.Doubles` 594 s on homelab, 587 s on the runner); in homelab's
-parallel build two threads share each core, and CPU times run up to a
-quarter higher. The ceilings take the highest of these.
+Measured on 2026-12-12 from main at `351d2983` by the
+[Lean budget workflow](../.github/workflows/lean-budget.yml) (run
+48976506065): three cold checked builds, each package then the root with
+`-Kcheck_generated=true`, on GitHub's `ubuntu-latest` (4 vCPU). One of the
+three runners was about 1.5 times as slow as the other two; the tables give
+the range. `lean-budget.json` takes each module's slowest run.
 
 ### Whole builds
 
-| build | homelab | CI runner |
+| build | fast runners | slow runner |
 |---|---:|---:|
-| cold `lake build`, generated proofs off | 223 s, critical path 219 s, CPU 1031 s | |
-| then `lake -R -Kcheck_generated=true build` (29 modules) | 249 s | |
-| cold checked build | critical path 422 s, CPU 2311 s | 656 s, CPU 1850 s |
-| `engines/` alone | 58 s | |
-| no-op `lake build` | 1 s | |
-| peak memory of the build (cgroup) | 3.1 GB unchecked, 2.8 GB rebuilding the checked modules | |
+| modules | 278 | 278 |
+| CPU | 3132 s, 3216 s | 4939 s |
+| critical path (wall) | 498 s | 815 s |
+| span, first module to last | 1256 s, 1286 s | 2002 s |
+| peak RSS of one module | 4.4 GB | 4.4 GB |
 
-The cold build's time is its critical path, about one import chain long:
-the core's floats, expressions and order, then `Contracts.Lattice` →
-`Transfer` → `TransferSound` → `Refine` → `Facts` → `Safety` →
-`Partition` → `Guards` → `Lowering` → `LoweringSearch` → the generated
-modules → `Obligations` → `Engine`. More cores don't shorten it; a module
-that starts earlier, or a cheaper one on the chain, does.
+The critical path is one import chain: the core's floats, expressions and
+order, then `Core.EvalDbl` → `Engines.Lowering` → `DuckDB.LoweringLemmas` →
+`DuckDB.LoweringOn.Arith` → `LoweringOn.Guards` → `Obligations` →
+`Engine` → `Main`. On homelab's 12 threads the build's time is that path,
+and a cheaper module on it shortens the build. On CI's 4 vCPU the build is
+bound by throughput too: its CPU time over four cores, about 800 s, is
+above the critical path, so a cheaper module anywhere shortens it. The span
+is longer again, since the packages build one after the other.
 
 ### The slowest modules
 
-Cold, generated proofs on, homelab; the CI column is the same module's CPU
-time on the runner.
+CPU time on the three runners, the fastest wall time, and the highest peak RSS.
 
-| module | CPU s | wall s | RSS MB | CI CPU s |
+| module | CPU s, fastest | CPU s, slowest | wall s | RSS MB |
 |---|---:|---:|---:|---:|
-| `Sverify.DuckDB.LoweringOn.Doubles` | 733 | 179 | 2550 | 587 |
-| `Sverify.DuckDB.LoweringOn.Integers` | 145 | 83 | 1946 | 105 |
-| `Sverify.DuckDB.SQL` | 133 | 33 | 930 | 100 |
-| `Sverify.DuckDB.Lift.Duckdb.Arith` | 88 | 109 | 1981 | 69 |
-| `Sverify.DuckDB.LoweringOn.Math` | 75 | 42 | 1926 | 53 |
-| `Sverify.DuckDB.LoweringOn.Guards` | 64 | 28 | 2406 | 51 |
-| `Sverify.DuckDB.LoweringOn.Native` | 51 | 11 | 1881 | 36 |
-| `Sverify.DuckDB.Lift.Duckdb.Compare` | 49 | 70 | 1874 | 37 |
-| `Sverify.Analysis.Safety` | 44 | 18 | 1219 | 46 |
-| `Sverify.DuckDB.Lift.Duckdb.Math` | 43 | 61 | 1858 | 32 |
-| `Sverify.Analysis.Contracts.TransferSound` | 41 | 16 | 1140 | 36 |
-| `Sverify.Core.Kinds` | 40 | 26 | 1074 | 32 |
+| `Sverify.DuckDB.LoweringOn.Arith` | 298 | 491 | 218 | 4444 |
+| `Sverify.DuckDB.Lift.Duckdb.Arith` | 247 | 400 | 288 | 2569 |
+| `Sverify.Spark.LoweringOn.Arith` | 229 | 372 | 151 | 3918 |
+| `Sverify.DuckDB.LoweringOn.Guards` | 219 | 359 | 79 | 4098 |
+| `Sverify.DuckDB.Lift.Duckdb.Compare` | 186 | 305 | 227 | 2180 |
+| `Sverify.DuckDB.Lift.Duckdb.Math` | 99 | 162 | 77 | 2055 |
+| `Sverify.DuckDB.LoweringOn.Integers` | 91 | 151 | 74 | 2035 |
+| `Sverify.DuckDB.LoweringOn.Math` | 66 | 101 | 41 | 2077 |
+| `Sverify.Core.Scopes` | 63 | 103 | 34 | 768 |
+| `Sverify.Spark.LoweringOn.Math` | 58 | 93 | 58 | 2008 |
+| `Sverify.Analysis.Safety` | 57 | 88 | 31 | 1481 |
+| `Sverify.DuckDB.LoweringLemmas` | 54 | 85 | 26 | 998 |
 
 CPU time above wall time is `lean` elaborating a module's theorems in
-parallel. `On.Doubles` comes down to 181 s CPU with
-[#1299](https://github.com/AlexanderNenninger/sverify/pull/1299). Peak RSS falls
-into two tiers: about 0.5 to 1.3 GB for a module whose imports stop short of
-`import Lean`, and 1.6 to 2.6 GB for the generated modules and everything
-that imports them, which load Lean's elaborator through `LoweringSearch` and
-`LiftSearch` ([#1292](https://github.com/AlexanderNenninger/sverify/issues/1292)).
+parallel. Peak RSS falls into two tiers. A module whose imports stop short
+of `import Lean` takes at most 1.5 GB. The generated modules, and everything
+that imports them, load Lean's elaborator through `LoweringSearch` and
+`LiftSearch` and take 1.6 to 2.9 GB
+([#1292](https://github.com/AlexanderNenninger/sverify/issues/1292)); 90
+modules are over 1.5 GB. Three generated modules take more:
+`DuckDB.LoweringOn.Arith` 4.4 GB, `DuckDB.LoweringOn.Guards` 4.1 GB and
+`Spark.LoweringOn.Arith` 3.9 GB, above the 3.5 GB of a laptop slot.
