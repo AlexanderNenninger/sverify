@@ -673,6 +673,14 @@ Sverify's words claim no more than these theorems give
   | Function | Inputs | The engine's value | Fact | Relation | Option |
   |---|---|---|---|---|---|
   | Polars's `+`, `-` and `power` of doubles | a zero result | either zero: for `+` and `-` with a literal operand the morsel's length picks it; `x ** 0.5` is `sqrt(x)`, `-0.0` at `-0.0` on every run | polars-zero-add, polars-zero-sign-streaming | `Polars.arithOwn` | `zero_sign` |
+- A stored node's resumed state. A restarted job resumes a stored node
+  from the rows its sink holds, under the sink's record, instead of
+  computing it again (`Stored`). `DeltaSink` and `IcebergSink` write rows
+  and record in one commit, and their sources check that the last commit is
+  the sink's. A custom sink that sets `atomic_writes` is trusted for the two
+  properties it asserts: each write commits its rows and its record
+  together, and nothing else writes its table (ruling 430). Sverify reads
+  the record before and after the rows and resumes only if they agree.
 - The table formats' change feeds (`ChangeFeed`, `TableFormat.lean`). A
   change feed is a hypothesis of `Rel.cdf_sound` wherever sverify reads a
   Delta change data feed. The hypothesis is proved when the change is

@@ -272,6 +272,16 @@ class Sink:
     reproducible: Lenses = PLAN_BOUND
     _view: IncrementalView | None = None
     _written: int | None = None
+    atomic_writes: ClassVar[bool] = False
+    """Whether every write commits its rows and its contract together, so
+    the table never holds one state's rows beside another's record. A
+    sink that sets it also promises what every sink is trusted for: nothing
+    else writes its table. Then a restarted job resumes the stored node from
+    the rows `source()` reads, under the record `contract()` reads, instead
+    of computing it again. If either promise is false, the node's state is
+    wrong and no error says so. Default False: a restarted job computes the
+    node again, and the sink's record only decides whether a write is
+    skipped."""
     keeps_retired: ClassVar[bool] = False
     """Whether the sink keeps the rows a view drops from its state
     (`sverify.arrives_within`): it writes each change, and the whole table
@@ -374,8 +384,37 @@ class Sink:
         return False
 
     def _stored(self) -> Stored | None:
-        """The state a restarted job resumes from: none by default."""
-        return None
+        """The state a restarted job resumes from: for a sink that sets
+        `atomic_writes`, the rows `source()` reads under the record
+        `contract()` reads, if the record is the same before and after the
+        rows are read (and, where the sink keeps a history, at the rows'
+        version); none otherwise."""
+        source = self.source() if self.atomic_writes else None
+        record = None if source is None else self.contract()
+        if source is None or record is None:
+            return None
+        version = source.latest()
+        rows = source.snapshot(version).table
+        try:
+            at = self.contract(version)
+        except ValueError:  # a sink that keeps no history
+            at = record
+        if at != record or self.contract() != record:
+            return None  # written between the reads
+        return Stored(
+            location=f"{self.location}@v{version}",
+            location_key=self.location,
+            plan=record.plan,
+            sources=record.sources,
+            digests=record.digests,
+            table=rows,
+            table_ids=record.table_ids,
+            engine=record.engine,
+            engine_version=record.engine_version,
+            sverify=record.sverify,
+            semantics=record.semantics,
+            package=record.package,
+        )
 
     def _source(self) -> VersionedSource:
         source = self.source()

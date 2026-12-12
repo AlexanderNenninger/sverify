@@ -181,6 +181,12 @@ print(big(orders).write(JsonLines("big.jsonl")).refresh().writes[0])  # a restar
   Store `change.contract.checks` as constraints where the target has them.
 * Nodes reading a stored node read what this process wrote, with its exact
   changes; override `source()` to have them read the sink instead.
+* A restarted job computes a custom sink's node again, and `contract()` only
+  decides whether the write is skipped. To resume from the sink instead,
+  implement `contract()` and `source()` and set `atomic_writes = True` on
+  the class. That promises two things: each write commits its rows and its
+  contract together, and nothing else writes the table. If either is false,
+  the node's state is wrong and no error says so.
 * `write` may return a `sverify.io.SinkWrite` to report its own mode and
   version; None reports `"overwrite"` or `"update"`.
 
