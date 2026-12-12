@@ -4,7 +4,7 @@ name: Generated files
 # catalogue/INDEX.md and catalogue/FINDINGS.md's stats tables,
 # docs/realizability.md, the shim tables of docs/engine-*.md, docs/upstream/REPORT.md,
 # docs/ledger.md, and the DuckDB and Polars replays' summaries in engines/duckdb/facts/README.md and
-# engines/polars/facts/README.md. Feature branches leave
+# engines/polars/facts/README.md, and engines/tracking-issues.json. Feature branches leave
 # them alone, so two PRs never conflict over them; after every push to main
 # this job regenerates them and pushes the result straight to main.
 #
@@ -24,6 +24,8 @@ concurrency:
 
 permissions:
   contents: read
+  # `sverify_dev.facts --tracking` reads the tracking issues' states.
+  issues: read
 
 jobs:
   regenerate:
@@ -40,6 +42,13 @@ jobs:
       - uses: ./.github/actions/setup-uv
       # The tables `poe regen-tables` writes (the root pyproject.toml).
       - run: uv run --locked --project python poe regen-tables
+      # The tracking issues' states (engines/tracking-issues.json, #3607): the one
+      # step that asks GitHub, so the tests that read the record stay offline. An outage
+      # leaves the record as it was and the other tables still go out.
+      - continue-on-error: true
+        run: uv run --locked --project python python -m sverify_dev.facts --tracking
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Push to main if anything changed
         run: |
           # A new generated file is untracked until it is added.

@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -306,6 +307,44 @@ def validate(docs: dict[Path, Fact], root: Path = ROOT, functions: Path = FUNCTI
     return problems
 
 
+#: Each issue a row of an engine's profile names as tracking its proof, with its state on
+#: GitHub. The `Generated files` workflow rewrites it on main after every merge
+#: (`--tracking`, the one step that calls GitHub); the tests read it offline.
+TRACKING = ROOT / "tracking-issues.json"
+
+
+def cited_issues() -> set[int]:
+    """The issues the profiles' rows name as tracking the proof of their evidence
+    (`issue`) or of their reruns (`rerun_issue`), from the snapshot of Lean's tables."""
+    from sverify import _lean_tables
+
+    def walk(x: Any) -> set[int]:
+        if isinstance(x, dict):
+            own = {v for k, v in x.items() if k in ("issue", "rerun_issue") and isinstance(v, int)}
+            return own.union(*map(walk, x.values()))
+        if isinstance(x, list):
+            return set().union(*map(walk, x))
+        return set()
+
+    return walk(_lean_tables.export("options"))
+
+
+def tracking(issues: set[int]) -> dict[str, dict[str, str]]:
+    """Each issue's state (`open`, `closed`) and title, from GitHub through `gh`."""
+    out = {}
+    for n in sorted(issues):
+        view = subprocess.run(
+            ["gh", "issue", "view", str(n), "--json", "state,title"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        )
+        d = json.loads(view.stdout)
+        out[str(n)] = {"state": d["state"].lower(), "title": d["title"]}
+    return out
+
+
 Coverage = dict[str, dict[str, list[str]]]
 
 
@@ -416,7 +455,15 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="exit non-zero when an engine has a missing row or an uncovered item",
     )
+    parser.add_argument(
+        "--tracking", action="store_true", help=f"rewrite {TRACKING.name} from GitHub"
+    )
     args = parser.parse_args(argv)
+    if args.tracking:
+        text = json.dumps(tracking(cited_issues()), indent=1, sort_keys=True, ensure_ascii=False)
+        TRACKING.write_text(text + "\n", encoding="utf-8")
+        print(f"wrote {TRACKING}")
+        return
     docs = load()
     problems = validate(docs)
     if problems:

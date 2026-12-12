@@ -558,7 +558,7 @@
      "duckdb-R1-min",
      "duckdb-R15-int-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -592,7 +592,7 @@
      "duckdb-R4",
      "duckdb-R15-double-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -620,7 +620,7 @@
      "duckdb-R5",
      "duckdb-R15-double-arith"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -652,7 +652,7 @@
      "duckdb-R15-math-domain",
      "duckdb-R15-atan2"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -681,7 +681,7 @@
      "duckdb-R15-math-domain",
      "duckdb-R15-atan2"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -739,7 +739,7 @@
      "duckdb-R3",
      "duckdb-R15-double-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -774,7 +774,7 @@
      "duckdb-R3",
      "duckdb-R15-double-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -809,7 +809,7 @@
      "duckdb-R3",
      "duckdb-R15-double-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -835,7 +835,7 @@
     "rerun_facts": [
      "duckdb-R15-int-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "MIN % -1 written out",
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -900,7 +900,7 @@
      "duckdb-R15-round",
      "duckdb-round-digits-3"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -953,7 +953,7 @@
     "rerun_facts": [
      "duckdb-R9"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "trunc before the cast",
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -983,7 +983,7 @@
      "duckdb-R15-double-modulus",
      "duckdb-nonfinite-aggregates"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.duckdb_shim_sound",
     "version": "2.0.0"
@@ -1067,7 +1067,7 @@
      "duckdb-R15-round",
      "duckdb-round-digits-2"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -1095,7 +1095,7 @@
      "duckdb-R15-round",
      "duckdb-round-digits-2"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -1121,7 +1121,7 @@
     "rerun_facts": [
      "duckdb-pow-one-inf"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -1194,7 +1194,7 @@
     "rerun_facts": [
      "duckdb-nan-equality"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -1275,7 +1275,7 @@
      "duckdb-avg-int",
      "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "int_avg",
     "theorem": "Shim.avg_trunc",
     "version": "2.0.0"
@@ -1333,7 +1333,7 @@
     "rerun_facts": [
      "duckdb-F2"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "null_order",
     "theorem": "Shim.null_order",
     "version": "2.0.0"
@@ -1449,7 +1449,7 @@
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "agg_nulls",
     "theorem": "Rel.AllowedI.aggShims",
     "version": "2.0.0"
@@ -1477,7 +1477,7 @@
      "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "collect_nulls_empty",
     "theorem": "Rel.AllowedI.aggShims",
     "version": "2.0.0"
@@ -1506,7 +1506,7 @@
     "rerun_facts": [
      "duckdb-R13"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -1535,7 +1535,7 @@
     "rerun_facts": [
      "duckdb-string-match-case"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -1563,7 +1563,7 @@
      "duckdb-string-match-case",
      "duckdb-R13"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -1663,7 +1663,7 @@
      "duckdb-covar",
      "duckdb-corr"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "FloatBounds.StdModel.core_var_chan",
     "version": "2.0.0"
@@ -1819,7 +1819,7 @@
     "rerun_facts": [
      "duckdb-null-concat"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
     "version": "2.0.0"
@@ -2190,7 +2190,7 @@
      "duckdb-sum-double",
      "duckdb-avg-double"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "FloatBounds.StdModel.epsilon_sum_cr",
     "version": "2.0.0"
@@ -2279,7 +2279,7 @@
      "duckdb-var-stddev",
      "duckdb-var-pop-one-value"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "nan_through",
     "theorem": "Stat.nanGuard_varStat",
     "version": "2.0.0"
@@ -2309,7 +2309,7 @@
      "polars-int-arith",
      "polars-int-divide"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
     "version": "2.2.0"
@@ -2337,7 +2337,7 @@
      "polars-int-divide",
      "polars-int-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
     "version": "2.2.0"
@@ -2363,7 +2363,7 @@
     "rerun_facts": [
      "polars-double-divide"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
     "version": "2.2.0"
@@ -2389,7 +2389,7 @@
     "rerun_facts": [
      "polars-double-divide"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
     "version": "2.2.0"
@@ -2412,7 +2412,7 @@
     "rerun_facts": [
      "polars-double-divide"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
     "version": "2.2.0"
@@ -2435,7 +2435,7 @@
     "rerun_facts": [
      "polars-double-divide"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
     "version": "2.2.0"
@@ -2461,7 +2461,7 @@
     "rerun_facts": [
      "polars-int-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "int_mod_trunc",
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -2487,7 +2487,7 @@
     "rerun_facts": [
      "polars-int-divide"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "int_div_trunc",
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -2513,7 +2513,7 @@
     "rerun_facts": [
      "polars-int-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "int_mod_trunc",
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -2539,7 +2539,7 @@
     "rerun_facts": [
      "polars-int-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
     "version": "2.2.0"
@@ -2579,7 +2579,7 @@
      "polars-ieee-arith-macos-arm64",
      "polars-ieee-arith-linux-x86-64"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -2615,7 +2615,7 @@
     "rerun_facts": [
      "polars-round"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "round_half_away",
     "theorem": "Polars.round_half_away",
     "version": "2.2.0"
@@ -2660,7 +2660,7 @@
     "rerun_facts": [
      "polars-cast-double-to-int"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
     "version": "2.2.0"
@@ -2756,7 +2756,7 @@
      "polars-double-arith",
      "polars-nonfinite-aggregates"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
     "version": "2.2.0"
@@ -2782,7 +2782,7 @@
     "rerun_facts": [
      "polars-double-arith"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Shim.makes_infinite",
     "version": "2.2.0"
@@ -2858,7 +2858,7 @@
      "polars-round",
      "polars-round-digits"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -2886,7 +2886,7 @@
      "polars-round",
      "polars-round-digits"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -2912,7 +2912,7 @@
     "rerun_facts": [
      "polars-pow-one-inf"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -2986,7 +2986,7 @@
     "rerun_facts": [
      "polars-min-max-nan"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "max_nan_greatest",
     "theorem": "Polars.max_nan_greatest",
     "version": "2.2.0"
@@ -3175,7 +3175,7 @@
      "polars-var-bound",
      "polars-corr-degenerate-ungrouped"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "corr_degenerate_null",
     "theorem": "FloatBounds.StdModel.core_cov_polars",
     "version": "2.2.0"
@@ -3196,7 +3196,7 @@
      "tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references"
     ],
     "group": null,
-    "issue": 2824,
+    "issue": 2544,
     "note": "The writer takes the exact neighbours of `(n − 1)·q` from the sorted values (the decimal `q` read exactly, `contNeighbours`) and writes `lo + (hi − lo) · w` as Polars's own `LINEAR_DIFF` (polars-quantile), kept between the neighbours, which its rounding may leave by an ulp; a `-∞` lower neighbour below an upper one that is not NaN is written as `-∞` (the engine's value is NaN there) and a `+∞` below a finite upper neighbour (the difference overflowed) as the lower neighbour, all between the neighbours whatever the engine computes (`Shim.quant_diff_guard`; `quant_diff_nan_of` and `quant_diff_posInf_of` show these are the only sources of the two values); `-∞` beside `+∞` raises, as the reference does (#561). That the neighbours are the group's non-NULL values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the reference's order is trusted, as is the code that forms the value: the verdict rests on the writer's quantile translation, which no proof covers (#2824, `Shim.quant_diff_guard` covers the correction alone).",
     "option": "quantile_interp",
     "q": {},
@@ -3206,7 +3206,7 @@
      "polars-quantile",
      "tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references"
     ],
-    "rerun_issue": 2824,
+    "rerun_issue": 2544,
     "shim": "quantile_guard",
     "version": "2.2.0"
    },
@@ -3233,7 +3233,7 @@
      "polars-avg-int",
      "polars-avg-int-rendering"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "avg_int_declared",
     "theorem": "Polars.avg_int_declared",
     "version": "2.2.0"
@@ -3259,7 +3259,7 @@
     "rerun_facts": [
      "polars-sum-int"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "sum_empty_null",
     "theorem": "Rel.AllowedI.aggShims",
     "version": "2.2.0"
@@ -3289,7 +3289,7 @@
     "rerun_facts": [
      "polars-null-order"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "null_order",
     "theorem": "Shim.null_order",
     "version": "2.2.0"
@@ -3307,7 +3307,7 @@
      "polars-clustered"
     ],
     "group": null,
-    "issue": 2539,
+    "issue": 2544,
     "option": "clustered",
     "q": {},
     "shim": "sort on the keys",
@@ -3338,7 +3338,7 @@
      "polars-sort-stability-streaming",
      "polars-first-last"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Polars.tie_order",
     "version": "2.2.0"
@@ -3357,7 +3357,7 @@
      "polars-first-last"
     ],
     "group": null,
-    "issue": 2539,
+    "issue": 2544,
     "open_scope": {
      "groups": [
       "agg.pick",
@@ -3372,7 +3372,7 @@
     "rerun_facts": [
      "polars-first-last"
     ],
-    "rerun_issue": 2539,
+    "rerun_issue": 2544,
     "shim": null,
     "version": "2.2.0"
    },
@@ -3397,7 +3397,7 @@
     "rerun_facts": [
      "polars-first-last"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "agg_nulls",
     "theorem": "Rel.AllowedI.aggShims",
     "version": "2.2.0"
@@ -3423,7 +3423,7 @@
     "rerun_facts": [
      "polars-collect-empty"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "collect_nulls_empty",
     "theorem": "Rel.AllowedI.aggShims",
     "version": "2.2.0"
@@ -3452,7 +3452,7 @@
     "rerun_facts": [
      "polars-substring"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -3481,7 +3481,7 @@
     "rerun_facts": [
      "polars-match-functions"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -3507,7 +3507,7 @@
     "rerun_facts": [
      "polars-substring"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "substring from the slice",
     "theorem": "Polars.substrWrap_agree",
     "version": "2.2.0"
@@ -3535,7 +3535,7 @@
      "polars-strpos-2",
      "polars-split-first"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "strpos from the split",
     "theorem": "Polars.strpos_agree",
     "version": "2.2.0"
@@ -3554,7 +3554,7 @@
      "polars-null-keys"
     ],
     "group": null,
-    "issue": 2539,
+    "issue": 2544,
     "option": "null_join_keys",
     "q": {},
     "rerun": {},
@@ -3562,7 +3562,7 @@
     "rerun_facts": [
      "polars-null-keys"
     ],
-    "rerun_issue": 2539,
+    "rerun_issue": 2544,
     "shim": null,
     "version": "2.2.0"
    },
@@ -3613,7 +3613,7 @@
     "rerun_facts": [
      "polars-decimal-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "int_mod_trunc",
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -3639,7 +3639,7 @@
     "rerun_facts": [
      "polars-decimal-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
     "version": "2.2.0"
@@ -3674,7 +3674,7 @@
      "polars-decimal-arith",
      "polars-decimal-casts"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "decimal_round_half_away",
     "theorem": "Polars.decimal_round_half_away",
     "version": "2.2.0"
@@ -3700,7 +3700,7 @@
     "rerun_facts": [
      "polars-concat"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.polars_exact",
     "version": "2.2.0"
@@ -3880,7 +3880,7 @@
      "polars-sum-int",
      "polars-decimal-arith"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Polars.sum_leaves_i64",
     "version": "2.2.0"
@@ -3918,7 +3918,7 @@
      "polars-sum-float-streaming",
      "polars-mean-float-streaming"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "FloatBounds.StdModel.epsilon_sum_cr",
     "version": "2.2.0"
@@ -3957,7 +3957,7 @@
      "polars-var-bound",
      "polars-var-pop-one-nan-2"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "FloatBounds.StdModel.core_var_polars",
     "version": "2.2.0"
@@ -3988,7 +3988,7 @@
      "polars-zero-order",
      "polars-min-max-zero"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Polars.min_ignore_nan",
     "version": "2.2.0"
@@ -4014,7 +4014,7 @@
     "rerun_facts": [
      "polars-collect-empty"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "collect_nulls_empty",
     "theorem": "Rel.AllowedI.aggShims",
     "version": "2.2.0"
@@ -4106,7 +4106,7 @@
     "rerun_facts": [
      "polars-nonfinite-aggregates"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Polars.agg_makes_infinite",
     "version": "2.2.0"
@@ -4132,7 +4132,7 @@
     "rerun_facts": [
      "polars-nonfinite-aggregates"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Polars.agg_makes_infinite",
     "version": "2.2.0"
@@ -4158,7 +4158,7 @@
     "rerun_facts": [
      "polars-decimal-arith"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "decimal_div_half_away",
     "theorem": "Polars.decimal_div_half_away",
     "version": "2.2.0"
@@ -5258,7 +5258,7 @@
      "spark-int-arith",
      "spark-int-abs"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5286,7 +5286,7 @@
      "spark-int-divide",
      "spark-int-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound_or_raises",
     "version": "4.3.0"
@@ -5312,7 +5312,7 @@
     "rerun_facts": [
      "spark-double-divide"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound_or_raises",
     "version": "4.3.0"
@@ -5339,7 +5339,7 @@
     "rerun_facts": [
      "spark-math-domain"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5362,7 +5362,7 @@
     "rerun_facts": [
      "spark-math-domain"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5385,7 +5385,7 @@
     "rerun_facts": [
      "spark-math-domain"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5414,7 +5414,7 @@
     "rerun_facts": [
      "spark-int-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5443,7 +5443,7 @@
     "rerun_facts": [
      "spark-int-divide"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5472,7 +5472,7 @@
     "rerun_facts": [
      "spark-int-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5498,7 +5498,7 @@
     "rerun_facts": [
      "spark-int-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5527,7 +5527,7 @@
     "rerun_facts": [
      "spark-double-arith"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5557,7 +5557,7 @@
     "rerun_facts": [
      "spark-round"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5602,7 +5602,7 @@
     "rerun_facts": [
      "spark-cast-double-to-int"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5630,7 +5630,7 @@
      "spark-double-arith",
      "spark-nonfinite-aggregates"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5656,7 +5656,7 @@
     "rerun_facts": [
      "spark-double-arith"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Shim.makes_infinite",
     "version": "4.3.0"
@@ -5712,7 +5712,7 @@
      "spark-round",
      "spark-floor-ceil-bigint"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -5738,7 +5738,7 @@
     "rerun_facts": [
      "spark-zero-sign"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
@@ -5766,7 +5766,7 @@
      "spark-math-domain",
      "spark-elem-rounding"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
@@ -5957,7 +5957,7 @@
      "spark-covar",
      "spark-corr"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "FloatBounds.StdModel.core_var_chan",
     "version": "4.3.0"
@@ -5977,7 +5977,7 @@
      "tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references"
     ],
     "group": null,
-    "issue": 2824,
+    "issue": 2544,
     "note": "The writer takes the exact neighbours of `(n − 1)·q` from the sorted values (the decimal `q` read exactly, `contNeighbours`) and writes `lo + (hi − lo) · w` as Spark's own `LINEAR_DIFF` (spark-quantile), kept between the neighbours, which its rounding may leave by an ulp; a `-∞` lower neighbour below an upper one that is not NaN is written as `-∞` (the engine's value is NaN there) and a `+∞` below a finite upper neighbour (the difference overflowed) as the lower neighbour, all between the neighbours whatever the engine computes (`Shim.quant_diff_guard`; `quant_diff_nan_of` and `quant_diff_posInf_of` show these are the only sources of the two values); `-∞` beside `+∞` raises, as the reference does (#561). That the neighbours are the group's non-NULL values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the reference's order is trusted, as is the code that forms the value: the verdict rests on the writer's quantile translation, which no proof covers (#2824, `Shim.quant_diff_guard` covers the correction alone).",
     "option": "quantile_interp",
     "q": {},
@@ -5987,7 +5987,7 @@
      "spark-quantile",
      "tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references"
     ],
-    "rerun_issue": 2824,
+    "rerun_issue": 2544,
     "shim": "quantile_guard",
     "version": "4.3.0"
    },
@@ -6012,7 +6012,7 @@
     "rerun_facts": [
      "spark-avg-int"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "int_avg_decimal",
     "theorem": "Shim.avg_trunc",
     "version": "4.3.0"
@@ -6032,7 +6032,7 @@
      "spark-sum-double"
     ],
     "group": null,
-    "issue": 2539,
+    "issue": 2544,
     "option": "empty_group_aggregates",
     "q": {},
     "rerun": {},
@@ -6041,7 +6041,7 @@
      "spark-sum-int",
      "spark-sum-double"
     ],
-    "rerun_issue": 2539,
+    "rerun_issue": 2544,
     "shim": null,
     "version": "4.3.0"
    },
@@ -6066,7 +6066,7 @@
     "rerun_facts": [
      "spark-collect-empty"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "collect_nulls_empty",
     "theorem": "Rel.AllowedI.aggShims",
     "version": "4.3.0"
@@ -6096,7 +6096,7 @@
     "rerun_facts": [
      "spark-null-order"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "null_order",
     "theorem": "Shim.null_order",
     "version": "4.3.0"
@@ -6114,7 +6114,7 @@
      "spark-clustered"
     ],
     "group": null,
-    "issue": 2539,
+    "issue": 2544,
     "option": "clustered",
     "q": {},
     "shim": "sort on the keys",
@@ -6136,7 +6136,7 @@
      "spark-rank"
     ],
     "group": null,
-    "issue": 2539,
+    "issue": 2544,
     "option": "tie_order",
     "q": {},
     "rerun": {
@@ -6148,7 +6148,7 @@
      "spark-sort-stability",
      "spark-exec-parallel"
     ],
-    "rerun_issue": 2539,
+    "rerun_issue": 2544,
     "shim": null,
     "version": "4.3.0"
    },
@@ -6166,7 +6166,7 @@
      "spark-first-last"
     ],
     "group": null,
-    "issue": 2539,
+    "issue": 2544,
     "option": "tie_pick",
     "q": {},
     "rerun": {
@@ -6177,7 +6177,7 @@
      "spark-first-last",
      "spark-exec-parallel"
     ],
-    "rerun_issue": 2539,
+    "rerun_issue": 2544,
     "shim": null,
     "version": "4.3.0"
    },
@@ -6204,7 +6204,7 @@
      "spark-first-last",
      "spark-first-last-rendering"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "agg_nulls",
     "theorem": "Rel.AllowedI.aggShims",
     "version": "4.3.0"
@@ -6233,7 +6233,7 @@
     "rerun_facts": [
      "spark-substring"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -6262,7 +6262,7 @@
     "rerun_facts": [
      "spark-match-functions"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -6290,7 +6290,7 @@
      "spark-strpos",
      "spark-substring"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -6309,7 +6309,7 @@
      "spark-null-keys"
     ],
     "group": null,
-    "issue": 2539,
+    "issue": 2544,
     "option": "null_join_keys",
     "q": {},
     "rerun": {},
@@ -6317,7 +6317,7 @@
     "rerun_facts": [
      "spark-null-keys"
     ],
-    "rerun_issue": 2539,
+    "rerun_issue": 2544,
     "shim": null,
     "version": "4.3.0"
    },
@@ -6344,7 +6344,7 @@
      "spark-decimal-negate",
      "spark-decimal-arith"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "decimal_negate_sub",
     "theorem": "Spark.decimal_negate_sub",
     "version": "4.3.0"
@@ -6438,7 +6438,7 @@
     "rerun_facts": [
      "spark-concat"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.spark_exact_except",
     "version": "4.3.0"
@@ -6621,7 +6621,7 @@
      "spark-sum-int",
      "spark-exec-parallel"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": "int_sum_decimal",
     "theorem": "Shim.sum_empty_null",
     "version": "4.3.0"
@@ -6650,7 +6650,7 @@
     "rerun_facts": [
      "spark-int-divide"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -6679,7 +6679,7 @@
     "rerun_facts": [
      "spark-decimal-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -6705,7 +6705,7 @@
     "rerun_facts": [
      "spark-decimal-modulus"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound_or_raises",
     "version": "4.3.0"
@@ -6803,7 +6803,7 @@
     "rerun_facts": [
      "spark-unary-zero-sign"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
     "version": "4.3.0"
@@ -6831,7 +6831,7 @@
      "spark-zero-sign",
      "spark-float-power-atan2"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
@@ -6860,7 +6860,7 @@
     "rerun_facts": [
      "spark-elem-rounding"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
@@ -6889,7 +6889,7 @@
     "rerun_facts": [
      "spark-elem-rounding"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.spark_refuses",
     "version": "4.3.0"
@@ -6999,7 +6999,7 @@
      "spark-sum-double",
      "spark-avg-double"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "FloatBounds.StdModel.epsilon_sum_cr",
     "version": "4.3.0"
@@ -7019,7 +7019,7 @@
      "spark-sorted-pick-rendering"
     ],
     "group": "agg.first",
-    "issue": 2539,
+    "issue": 2544,
     "note": "An ordered `first`, `last` or `array_agg` takes the ends or the values of the group's rows sorted by `array_sort` with the writer's comparator (`_sorted`, spark-sorted-pick-rendering): the verdict rests on that sort, which no proof covers (#2824). Keys that hold a list are refused (#3004). Without an order, Spark's own `first` and `collect_list` run; they carry the label too, the table having no row per ordering.",
     "option": "tie_pick",
     "q": {},
@@ -7031,7 +7031,7 @@
      "spark-first-last",
      "spark-exec-parallel"
     ],
-    "rerun_issue": 2539,
+    "rerun_issue": 2544,
     "shim": "writer_sort",
     "version": "4.3.0"
    },
@@ -7051,7 +7051,7 @@
      "spark-sorted-pick-rendering"
     ],
     "group": "agg.list",
-    "issue": 2539,
+    "issue": 2544,
     "note": "An ordered `first`, `last` or `array_agg` takes the ends or the values of the group's rows sorted by `array_sort` with the writer's comparator (`_sorted`, spark-sorted-pick-rendering): the verdict rests on that sort, which no proof covers (#2824). Keys that hold a list are refused (#3004). Without an order, Spark's own `first` and `collect_list` run; they carry the label too, the table having no row per ordering.",
     "option": "tie_order",
     "q": {},
@@ -7064,7 +7064,7 @@
      "spark-sort-stability",
      "spark-exec-parallel"
     ],
-    "rerun_issue": 2539,
+    "rerun_issue": 2544,
     "shim": "writer_sort",
     "version": "4.3.0"
    },
@@ -7100,7 +7100,7 @@
      "spark-var-stddev",
      "spark-var-pop-one-nan"
     ],
-    "rerun_issue": 900,
+    "rerun_issue": 3638,
     "shim": null,
     "theorem": "FloatBounds.StdModel.core_var_chan",
     "version": "4.3.0"
@@ -10262,7 +10262,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2824,
+      "issue": 2544,
       "tested": [
        "polars-quantile",
        "tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references"
@@ -10481,7 +10481,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2539,
+      "issue": 2544,
       "tested": [
        "polars-clustered"
       ]
@@ -10530,7 +10530,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2539,
+      "issue": 2544,
       "tested": [
        "polars-first-last"
       ]
@@ -10922,7 +10922,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2539,
+      "issue": 2544,
       "tested": [
        "polars-null-keys"
       ]
@@ -12923,7 +12923,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2539,
+      "issue": 2544,
       "tested": [
        "spark-sum-int",
        "spark-sum-double"
@@ -12996,7 +12996,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2539,
+      "issue": 2544,
       "tested": [
        "spark-clustered"
       ]
@@ -13020,7 +13020,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2539,
+      "issue": 2544,
       "tested": [
        "spark-sort-stability",
        "spark-window-values",
@@ -13071,7 +13071,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2539,
+      "issue": 2544,
       "tested": [
        "spark-first-last"
       ]
@@ -13095,7 +13095,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2539,
+      "issue": 2544,
       "tested": [
        "spark-first-last",
        "spark-sorted-pick-rendering"
@@ -13120,7 +13120,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2539,
+      "issue": 2544,
       "tested": [
        "spark-sort-stability",
        "spark-window-values",
@@ -13219,7 +13219,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2539,
+      "issue": 2544,
       "tested": [
        "spark-null-keys"
       ]
@@ -13324,7 +13324,7 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "issue": 2824,
+      "issue": 2544,
       "tested": [
        "spark-quantile",
        "tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references"

@@ -257,12 +257,12 @@ def Profile.polars.obs : ObsTable := [
   (none, "null_order", (ObsRow.shimmed "null_order"
       "NULLs sorted as the reference sorts them" ["polars-null-order"]).proved "Shim.null_order"),
   (none, "clustered", (ObsRow.shimmed "sort on the keys"
-      "sort on the keys" ["polars-clustered"]).tracking 2539),
+      "sort on the keys" ["polars-clustered"]).tracking 2544),
   -- A streaming sort of a large input does not keep ties in input order.
   (none, "tie_order", ({ ObsRow.native ["polars-sort-stability-streaming", "polars-first-last"] with
     rerun := some { rows := .tiesPermuted } }).proved "Polars.tie_order"),
   -- `first` and `last` follow input order on streaming, run after run.
-  (none, "tie_pick", ({ ObsRow.native ["polars-first-last"] with rerun := some Obs.exact }).tracking 2539),
+  (none, "tie_pick", ({ ObsRow.native ["polars-first-last"] with rerun := some Obs.exact }).tracking 2544),
   -- Written into the plan by the checker (`Rel.aggShims`, `AggShimKind.nulls`):
   -- the measure again with `AND NOT v IS NULL` in its filter.
   (some "agg.first", "agg_nulls",
@@ -320,7 +320,7 @@ def Profile.polars.obs : ObsTable := [
   (some "str.match", "string_positions", (ObsRow.shimmed "strpos from the split"
       "string positions counted in characters"
     ["polars-strpos-2", "polars-split-first"]).proved "Polars.strpos_agree"),
-  (none, "null_join_keys", (ObsRow.native ["polars-null-keys"]).tracking 2539),
+  (none, "null_join_keys", (ObsRow.native ["polars-null-keys"]).tracking 2544),
   -- Past 38 digits, where the reference raises past the result's precision,
   -- which the translation checks (`fit_decimal`).
   (some "dec.arith", "overflow", (ObsRow.native ["polars-decimal-arith"]).tracking 2544),
