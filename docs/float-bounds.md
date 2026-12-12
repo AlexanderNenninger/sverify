@@ -2,8 +2,8 @@
 
 Doubles round. Sverify models them exactly where it can: comparisons, `MIN`
 and `MAX`. It computes `+ − × ÷` as the exact result rounded once
-([double arithmetic](reference-semantics.md#floating-point)). It computes
-`pow`, `log` and the other libm functions with Lean's native `Float`. Proved
+([double arithmetic](reference-semantics.md#floating-point)), and `pow`,
+`log` and the other libm functions with Lean's native `Float`. Proved
 error bounds cover the aggregates that add up doubles: `SUM`, `AVG`,
 `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR`.
 
@@ -220,8 +220,7 @@ A metrics rollup states its contract this way:
 ### What a postcondition on a double asks of the route
 
 A route to an engine checks each postcondition that reads a double against
-the bound the checker proves on that column (`ε`, below). There are three
-cases.
+the bound the checker proves on that column (`ε`, below).
 
 - The column has a finite bound and the postcondition reads its value
   (`_.avg <= 100`). The claim is proved of the reference's exact value, and
@@ -336,12 +335,10 @@ The reference's `SUM` of doubles is the exact sum of the values rounded once
 exact mean rounded once (`floatSumCR`, `floatAvgCR`,
 [`FloatExact.lean`](../core/Sverify/Core/FloatExact.lean)). The core
 computes them on integers, since every finite double is a multiple of
-`2⁻¹⁰⁷⁴`. It proves without axioms that the result has four properties:
-
-- it is the nearest double (`FloatCode.ofExactDiv_within`);
-- it is within `u` of the exact value relatively (`FloatCode.ofExact_rel`);
-- it is monotone;
-- it is a function of the multiset (`floatSumCR_perm`).
+`2⁻¹⁰⁷⁴`. It proves without axioms that the result is the nearest double
+(`FloatCode.ofExactDiv_within`), within `u` of the exact value relatively
+(`FloatCode.ofExact_rel`), monotone, and a function of the multiset
+(`floatSumCR_perm`).
 
 `floatSumCR_mem`, `floatAvgCR_mem` and `floatSumCR_sign` state the checker's
 bounds as theorems about the correctly rounded sum.
@@ -429,8 +426,8 @@ bound as `"per_group"`, in place of a missing `"abs"`
 
 Each column whose range leaves out zero also has a relative bound: `ε` over
 the least magnitude of the reference's value. A difference of nearly equal
-values has a range that reaches zero, so it gets no relative bound.
-Cancellation loses relative accuracy, and the report does not claim it.
+values has a range that reaches zero and gets no relative bound:
+cancellation loses relative accuracy, and the report does not claim it.
 
 The core's own rounding meets the standard model.
 `float-bounds/FloatBridge/Codes.lean` (#1196) proves that `FloatCode.ofExact`,
@@ -706,10 +703,10 @@ fetched. Every theorem depends only on Lean's standard axioms.
 
 ## Alternatives considered
 
-- Mathlib in the core package: simplest to wire. Every build would pull
-  Mathlib, though, the toolchain would follow Mathlib's releases, and cold
+- Mathlib in the core package is the simplest to wire. Every build would
+  then pull Mathlib and follow Mathlib's releases for its toolchain, and cold
   CI builds would get much slower.
-- FloatSpec (a Flocq port) or Flean: more faithful (round to nearest even,
-  ulps). They pin other Lean versions, though, and are incomplete. The
-  standard model is all the bounds need. It can later be derived from one
-  of them, or from Lean's own `Float` model.
+- FloatSpec (a Flocq port) and Flean are more faithful (round to nearest
+  even, ulps), but they pin other Lean versions and are incomplete. The
+  bounds need only the standard model, which can later be derived from one
+  of them or from Lean's own `Float` model.
