@@ -9,6 +9,9 @@
     1497,
     1484
   ],
+  "amended_by": [
+    "F90"
+  ],
   "source": "fable-rulings-night-1117.md, entry 4",
-  "note": "Logged out of order near line 2742. Step 3: the new decimal quotient matches the model on negative sums and the rounding boundary."
+  "note": "Logged out of order near line 2742. Step 3: the new decimal quotient matches the model on negative sums and the rounding boundary. F90 adds `outputKinds` to the contract JSON for the decimal types, where this entry allowed no new field."
 }
