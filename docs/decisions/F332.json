@@ -8,6 +8,9 @@
   "issues": [
     2900
   ],
+  "amends": [
+    "U-2026-11-20-engine-versions"
+  ],
   "source": "fable-ruling-332-polars-2-2-profile.md",
-  "note": "From the facts recorded in #2903."
+  "note": "From the facts recorded in #2903. Polars's probed minor moves from the 2.1.x that U-2026-11-20-engine-versions names to 2.2.x; the rule of one probed minor is unchanged."
 }

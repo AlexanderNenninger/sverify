@@ -1,0 +1,14 @@
+{
+  "id": "F285",
+  "date": "2026-11-24",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "A double `SUM` of only -0.0 terms: the reference's +0.0 stands (D25, the exact sum rounded once), and Polars's -0.0 is the engine's own member. Polars's double `SUM` and `AVG`, grouped and windowed, get a shim to +0.0 (F1), with a fact and an oracle that stays strict about signs (F2, F3).",
+  "amended_by": [
+    "F301",
+    "F367"
+  ],
+  "source": "fable-ruling-285-sum-negzero.md",
+  "note": "F301, on the maintainer's word, removed the shims that pick a member; F367 restated F1 in another form. The audit of 2026-12-12 (F410) recorded this entry and holds that conflict for the maintainer."
+}

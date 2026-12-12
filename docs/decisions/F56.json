@@ -11,5 +11,6 @@
   "prs": [
     1639
   ],
-  "source": "fable-ruling-1639-driver-footers.md"
+  "source": "fable-ruling-1639-driver-footers.md",
+  "note": "N12 is still open on main at 2026-12-12: Spark's scan reads local Parquet footers in the driver and refuses remote ones, while #173 is closed (F410)."
 }

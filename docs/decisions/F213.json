@@ -1,0 +1,16 @@
+{
+  "id": "F213",
+  "date": "2026-11-20",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "superseded",
+  "summary": "#2089: `Contract.from_json` maps a sink record's `\"profile\": \"reference\"` to `\"portable\"` for every record it reads, and `CONTRACT_FORMAT` stays 2.",
+  "prs": [
+    2089
+  ],
+  "superseded_by": [
+    "F214"
+  ],
+  "source": "fable-ruling-213-2089-sink-record-reference.md",
+  "note": "Withdrawn a ruling later: no release wrote a `profile` into a sink record, so F214 drops the map. Recorded by the audit of 2026-12-12 (F410)."
+}

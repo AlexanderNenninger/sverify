@@ -1,0 +1,13 @@
+{
+  "id": "F287",
+  "date": "2026-11-28",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#2540: sverify's own Spark session sets `spark.sql.timeType.enabled`, and a user's session needs it only for a plan whose types include a time of day, checked before the run with sverify's own message. The whole probe suite is re-run with the setting on, and the unchanged observations are recorded in spark-exec-settings (T1).",
+  "issues": [
+    2540
+  ],
+  "source": "fable-ruling-287-2540-spark-time-type.md",
+  "note": "Soundness does not rest on the check: without the setting Spark raises at analysis. Recorded by the audit of 2026-12-12 (F410)."
+}

@@ -1,0 +1,17 @@
+{
+  "id": "F282",
+  "date": "2026-11-23",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "An engine's profile states the engine's own function wherever its choice differs from the reference's, and each difference is absorbed in one named place: the profile's function (F278), an observation row whose relation quotients it away, the plan's bound, or a scope under which the function does not read the option. `nativeOffReference` finds the pairs still pending, a list that only shrinks, and options are read per function through `Scopes`. On the maintainer's word of 2026-11-24, Polars's `froundTo`, `shl`, `shr` and `dmul` get generated entries for 1.0. The checker reports `ExactOnB` per plan, Polars's guard-free run gates on that one field, and Spark reads the gate after 1.0 (Q2).",
+  "issues": [
+    2586,
+    271
+  ],
+  "prs": [
+    2566
+  ],
+  "source": "fable-ruling-282-native-off-reference.md",
+  "note": "Cited by `report._lowered_exactly` and F407. The maintainer's words, relayed by the coordinator: \"No, generate them for 1.0\" (#2586). Recorded by the audit of 2026-12-12 (F410)."
+}

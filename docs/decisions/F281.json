@@ -1,0 +1,17 @@
+{
+  "id": "F281",
+  "date": "2026-11-28",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#1071's rerun check (#2627): a rerun under exact-double lenses is refused where an option's run-to-run variation is within the plan's bound and a double column has no bound, because a rerun's problems never get milder as the bound grows. The 26 routes that go from passing to refused are correct, no recovery is built for 1.0, and the message names what works: the default lens, or a stated tolerance with a row cap (Z1-Z4).",
+  "issues": [
+    1071,
+    2486
+  ],
+  "prs": [
+    2627
+  ],
+  "source": "fable-ruling-281-1071-pr-c-rerun.md",
+  "note": "The earlier Python passed these because it looked at an unbounded column only under a stated tolerance (#2486's defect on the rerun side). Recorded by the audit of 2026-12-12 (F410)."
+}

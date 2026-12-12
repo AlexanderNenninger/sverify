@@ -1,0 +1,10 @@
+{
+  "id": "F410",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "process",
+  "status": "in-force",
+  "summary": "Review of the theory advisor's rulings at the maintainer's request, no new ruling: all 436 entries read against the maintainer's rulings and against main. Fifteen rulings that had no entry are recorded (213, 225, 227, 229, 230, 270, 281 to 287, 293 and 294) and nine missing links between earlier entries are set. Two matters are held for the maintainer: the zero-pinning shims of F22 and F367, which F301 removed on the maintainer's word, and F56's step N12, which is still open though its issue is closed.",
+  "source": "fable-decision-audit-2026-12-12.md",
+  "note": "The report lists each finding with its evidence. F408 and F409 get their links to F258 and F132 once their entries are on main."
+}

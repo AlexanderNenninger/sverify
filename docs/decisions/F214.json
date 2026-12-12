@@ -8,6 +8,9 @@
   "prs": [
     2089
   ],
+  "supersedes": [
+    "F213"
+  ],
   "amends": [
     "F192"
   ],

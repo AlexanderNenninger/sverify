@@ -1,0 +1,20 @@
+{
+  "id": "F283",
+  "date": "2026-11-23",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "The plan's bound answers every double output column: `colEps` gives each one an entry, unbounded where it cannot bound, and never an empty answer for a plan with double outputs (E1). A window's partition and sort keys are row decisions, read by F275's threshold predicate, so a rank, top-n or partition over an inexact double is refused on the engines where it is inexact (E2). #2570's list of known gaps only shrinks and ends empty before 1.0.",
+  "issues": [
+    2486,
+    568
+  ],
+  "prs": [
+    2570
+  ],
+  "amends": [
+    "F275"
+  ],
+  "source": "fable-ruling-283-empty-eps-rank.md",
+  "note": "The catalogue's rank-by-sum was a probable wrong proved of the route on Polars and Spark. The known-gap list is gone from main at the audit of 2026-12-12 (F410), which recorded this entry."
+}
