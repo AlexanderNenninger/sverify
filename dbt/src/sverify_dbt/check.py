@@ -148,7 +148,7 @@ class _Checker:
             add(d)
         return list(out.values())
 
-    def _read_by_name(self, tree: sg.exp.Expression, inputs: list[Relation]) -> list[Relation]:
+    def _read_by_name(self, tree: sg.exp.Expr, inputs: list[Relation]) -> list[Relation]:
         """The sources `sql` reads by their relation name without `source()`,
         as a package macro writes them (Fivetran's `union_data`, #3170). dbt
         builds no source, so its tests hold of the table read, and it is an
@@ -706,7 +706,7 @@ def _parts(t: sg.exp.Table) -> tuple[str, ...]:
     return tuple(p.lower() for p in (t.catalog, t.db, t.name) if p)
 
 
-def _parse(sql: str, dialect: str) -> sg.exp.Expression:
+def _parse(sql: str, dialect: str) -> sg.exp.Expr:
     """`sql` parsed in `dialect`; `_Unreadable` if it does not parse."""
     try:
         return sg.parse_one(sql, read=dialect)
@@ -715,7 +715,7 @@ def _parse(sql: str, dialect: str) -> sg.exp.Expression:
 
 
 def _rewrite(
-    tree: sg.exp.Expression, inputs: dict[str, str], *, dialect: str, own: str | None = None
+    tree: sg.exp.Expr, inputs: dict[str, str], *, dialect: str, own: str | None = None
 ) -> str:
     """`tree`, a query in `dialect`, as SQL with each relation of `inputs`
     (dbt's `relation_name`) read by its input name, keeping what the query
@@ -764,7 +764,7 @@ def _rewrite(
         alias = alias.copy() if alias else sg.exp.TableAlias()
         if not alias.this and (alias.columns or t.name != name):
             alias.set("this", sg.exp.to_identifier(t.name))
-        new: sg.exp.Expression = sg.exp.Table(this=sg.exp.to_identifier(name, quoted=True))
+        new: sg.exp.Expr = sg.exp.Table(this=sg.exp.to_identifier(name, quoted=True))
         if alias.columns:
             # sverify reads a column list on a table by the table's own column
             # names, and on a subquery by position as the engines do (#3773).
@@ -782,11 +782,11 @@ def _rewrite(
     return tree.sql(dialect)
 
 
-def _cte_reads(tree: sg.exp.Expression) -> dict[int, tuple[sg.exp.Table, sg.exp.Expression]]:
+def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]:
     """The tables of `tree` that read a CTE, by `id`, each with the CTE it
     reads: sqlglot's scopes resolve its name to the CTE. A CTE's own body
     reads the table of that name."""
-    out: dict[int, tuple[sg.exp.Table, sg.exp.Expression]] = {}
+    out: dict[int, tuple[sg.exp.Table, sg.exp.Expr]] = {}
     try:
         scopes = traverse_scope(tree)
     except sg.errors.SqlglotError as e:
@@ -794,12 +794,12 @@ def _cte_reads(tree: sg.exp.Expression) -> dict[int, tuple[sg.exp.Table, sg.exp.
     for scope in scopes:
         for t in scope.tables:
             src = scope.sources.get(t.alias_or_name)
-            if isinstance(src, Scope):
-                out[id(t)] = (t, src.expression.parent)
+            if isinstance(src, Scope) and (cte := src.expression.parent) is not None:
+                out[id(t)] = (t, cte)
     return out
 
 
-def _rename_ctes(tree: sg.exp.Expression, reads: dict, taken: set[str]) -> None:
+def _rename_ctes(tree: sg.exp.Expr, reads: dict, taken: set[str]) -> None:
     """Rename each CTE of `tree` whose name is in `taken` (an input's), and the
     tables in `reads` that read it, keeping what the query calls them."""
     ctes = list(tree.find_all(sg.exp.CTE))
