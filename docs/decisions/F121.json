@@ -6,8 +6,7 @@
   "status": "in-force",
   "summary": "The Polars runner casts passed-through narrow integer columns back to their declared width in #1773 so report.output matches the run; explicit casts' widths stay with #1772.",
   "issues": [
-    1772,
-    1773
+    1772
   ],
   "prs": [
     1773
