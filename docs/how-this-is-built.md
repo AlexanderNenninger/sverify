@@ -2,20 +2,19 @@
 
 Almost all of the code, the proofs and the text in this repository were
 written by Claude Code, Anthropic's coding agent. One maintainer sets the
-direction, decides what the reference semantics does, reports bugs upstream
-and merges.
+direction, decides what the reference semantics does and reports bugs
+upstream.
 
 ## Who does what
 
 The maintainer decides what sverify is for and signs every decision that
 changes the reference semantics. Each is an entry of the
 [decision log](decisions.md), with its date and its reasoning. The
-maintainer also files each [upstream report](upstream/README.md) and
-merges the pull requests.
+maintainer also files each [upstream report](upstream/README.md).
 
 Claude Code sessions write the Lean definitions and proofs, the Python,
 the engine facts and the docs. A coordinator session assigns work to the
-others and merges green pull requests through batches. A theory advisor
+others. The mergeq service merges reviewed pull requests through batches. A theory advisor
 session answers design questions about the semantics, and reviewer
 sessions read each pull request before it merges. A session starts from an
 issue with an acceptance, and its pull request says what it measured
@@ -63,8 +62,8 @@ check.
    ([the template](../.github/pull_request_template.md)).
 3. CI builds the proofs with warnings as errors, and runs the tests, the
    engine jobs and the notebooks.
-4. A reviewer session labels the pull request, and the coordinator merges
-   it in a batch.
+4. A reviewer session labels the pull request `reviewed`, and the mergeq
+   service merges it in a batch once its `qa` check is green.
 5. Generated tables are rewritten on main after each merge.
 
 ## How to disagree

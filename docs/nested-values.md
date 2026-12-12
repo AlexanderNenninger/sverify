@@ -260,7 +260,10 @@ DuckDB's SQL runs these:
 - `UNNEST`, as a lateral `UNNEST(l) WITH ORDINALITY`. An order-dependent
   operation above it then sees each row's elements in order.
 
-Snowflake and Spark refuse them, and the message points to the
+Spark's SQL runs list literals, list elements (`try_element_at`),
+`cardinality`, `collect` (`collect_list`) and `UNNEST` (`posexplode`), as
+[its dialect](../engines/spark/src/sverify_spark/dialect.py) writes them.
+Snowflake refuses them, and the message points to the
 [open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
 
 Polars also runs struct fields, list elements, `cardinality` and the

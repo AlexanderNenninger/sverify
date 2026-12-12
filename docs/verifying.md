@@ -44,7 +44,7 @@ may move between engines later.
   depends on the engine can be proved here and not under the reference.
   Under `semantics="polars"`, integer `%` floors, so `-7 % 2` is `1` and
   `_.odd >= 0` holds. The reference does not prove it.
-- The run takes the route `native`: the engine runs its own operations, with
+- Under `semantics="duckdb"`, a run on DuckDB takes the route `native`: the engine runs its own operations, with
   no shim.
 - The proof holds for that engine. A run on another engine takes one of two
   routes:
@@ -55,8 +55,10 @@ may move between engines later.
 
   Where neither applies, sverify refuses the run.
 - `semantics="substrait"` proves a plan under Substrait's extension YAMLs,
-  open wherever they say nothing. The report names the options where
-  Substrait allows more than the reference.
+  open wherever they say nothing. Sverify proves it under the reference and
+  checks that Substrait allows nothing more at the options the plan reads.
+  Where Substrait allows more, the report names those options and the plan
+  is unproved.
 
 Spark's and Polars's profiles are their own. Under `semantics="spark"` or
 `semantics="polars"`, the report gives the verdict under the engine's
