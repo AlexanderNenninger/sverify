@@ -21,6 +21,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_values
 from sverify._unsupported import Unsupported
 from sverify.contracts import decode_double
 from sverify.engine import (
@@ -32,7 +33,7 @@ from sverify.engine import (
 )
 from sverify.errors import VerificationError
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import canonical, duckdb_rows, duckdb_sql, inline_tables, lean_values
+from sverify.testing import canonical, duckdb_rows, duckdb_sql
 from sverify_duckdb.sql import lift_duckdb as lift
 
 R = ibis.schema({"a": "int64", "b": "int64"})
