@@ -231,7 +231,7 @@ class Runtime[S](ABC):
       `sverify.routes.ReadRoute` and why: `("native", "Parquet files")`,
       `("arrow", "a filter the scan doesn't apply")`, `("refused", …)`.
       `run` reads each table so, and `Report.run` records it
-      (`Route.reads`).
+      (`Route.read_routes`).
     - `session(obj)`: whether `obj` is a session of the engine passed as
       `engine=` in place of its name (a Spark session).
     - `version()`: the engine version this process runs, where it can tell.

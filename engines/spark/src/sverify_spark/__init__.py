@@ -130,6 +130,12 @@ def _run(
     return spark_engine.run(plan, tables, session, deterministic=tie_free, finite=finite)
 
 
+#: Why a table the connection holds as Arrow is read as Arrow: it was given
+#: as one, or sverify's own reader read it, as for an Iceberg table in object
+#: storage until #3760.
+_GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
+
+
 def _read_route(con: Any, name: str, session: Any) -> tuple[str, str]:
     """How Spark reads table `name` of the connection (`Runtime.read_route`):
     a state's parts and a `Scan` of local files where they are (the session
@@ -147,7 +153,7 @@ def _read_route(con: Any, name: str, session: Any) -> tuple[str, str]:
     if isinstance(table, Native) and not isinstance(table, Scan):
         return "arrow", "a table DuckDB holds"
     if not isinstance(table, Scan):
-        return "arrow", "the connection holds it as Arrow"
+        return "arrow", _GIVEN_AS_ARROW
     if not table.readable():
         return "arrow", "some of its files are gone"
     if table.where is None and table.local():

@@ -952,7 +952,7 @@ class Report:
     def to_json(self, indent: int | None = None) -> str:
         """The report as a versioned JSON document, for CI jobs and tools,
         in the format of `sverify/schemas/report.schema.json`:
-        `format` (1), the verdict, each postcondition with its status and
+        its `format` number, the verdict, each postcondition with its status and
         `reason`, the runtime errors and assumptions, `needs`, the facts on
         each output column, the routes engines ran the plan by, and the rest
         `str(report)` says. Conditions appear as their labels. Within 1.x
@@ -2171,7 +2171,7 @@ class Report:
             return chosen
         session = None if isinstance(target, str) else target
         reads = {t: runtime.read_route(con, t, session) for t in read_tables(json.loads(plan_text))}
-        chosen = dataclasses.replace(chosen, reads=reads)
+        chosen = dataclasses.replace(chosen, read_routes=reads)
         self.routes[chosen.engine] = chosen
         return chosen
 

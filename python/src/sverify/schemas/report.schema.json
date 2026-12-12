@@ -834,7 +834,7 @@
             "type": "string"
           }
         },
-        "reads": {
+        "read_routes": {
           "description": "How the engine read each input table on a run, by table name: natively with its own reader, through Arrow, or refused, and why (F53, N11). Absent before a run.",
           "type": "object",
           "additionalProperties": {

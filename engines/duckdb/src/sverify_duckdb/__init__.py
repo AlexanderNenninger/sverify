@@ -172,6 +172,12 @@ SETTINGS: tuple[Setting, ...] = (
 )
 
 
+#: Why a table the connection holds as Arrow is read as Arrow: it was given
+#: as one, or sverify's own reader read it, as for an Iceberg table in object
+#: storage until #3760.
+_GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
+
+
 def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
     """How DuckDB reads table `name` of the connection (`Runtime.read_route`):
     a `Scan`'s files and a table it holds where they are, an Arrow table as
@@ -183,7 +189,7 @@ def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
         return "native", "Parquet files, with read_parquet"
     if isinstance(table, Native):
         return "native", "a table DuckDB holds"
-    return "arrow", "the connection holds it as Arrow"
+    return "arrow", _GIVEN_AS_ARROW
 
 
 def _run(

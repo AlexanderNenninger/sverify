@@ -101,6 +101,12 @@ def _kept(
     return lazy_plan(engine.to_lazy(plan_json, tables, guards=guards, rows=rows))
 
 
+#: Why a table the connection holds as Arrow is read as Arrow: it was given
+#: as one, or sverify's own reader read it, as for an Iceberg table in object
+#: storage until #3760.
+_GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
+
+
 def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
     """How Polars reads table `name` of the connection (`Runtime.read_route`):
     a `Scan` of files without a `where` as a lazy scan
@@ -111,7 +117,7 @@ def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
     if isinstance(table, Native) and not isinstance(table, Scan):
         return "arrow", "a table DuckDB holds"
     if not isinstance(table, Scan):
-        return "arrow", "the connection holds it as Arrow"
+        return "arrow", _GIVEN_AS_ARROW
     if not table.readable():
         return "arrow", "some of its files are gone"
     if table.where is not None:

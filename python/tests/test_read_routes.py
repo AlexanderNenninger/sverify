@@ -19,6 +19,10 @@ T = ibis.table({"id": "int64", "x": "int64"}, name="t")
 U = ibis.table({"id": "int64"}, name="u")
 
 
+#: Why every engine reads a table the connection holds as Arrow through Arrow.
+ARROW = "an Arrow table, given as one or read by sverify's reader"
+
+
 def _con(tmp_path, *, where: str | None = None):
     """`t` as a `Scan` of a local Parquet file, `u` as an Arrow table."""
     f = tmp_path / "t.parquet"
@@ -41,7 +45,7 @@ def test_a_local_scan_is_native_and_an_arrow_table_is_arrow(engine, tmp_path):
     read = _route(engine)
     con = _con(tmp_path)
     assert read(con, "t", None)[0] == "native"
-    assert read(con, "u", None) == ("arrow", "the connection holds it as Arrow")
+    assert read(con, "u", None) == ("arrow", ARROW)
 
 
 def test_polars_reads_a_scan_with_a_where_through_arrow(tmp_path):
@@ -71,7 +75,7 @@ def test_spark_reads_a_where_through_arrow_or_refuses_it(shares, tmp_path, monke
     read = _route("spark")
     con = _con(tmp_path, where="x > 10")
     session = object()  # the session `run` was given; never started here
-    assert read(con, "u", session) == ("arrow", "the connection holds it as Arrow")
+    assert read(con, "u", session) == ("arrow", ARROW)
     route, why = read(con, "t", session)
     assert route == ("arrow" if shares else "refused")
     assert ("local session" in why) if shares else ("N12 of #173" in why)
@@ -83,20 +87,20 @@ def test_the_report_names_each_tables_read_route(engine, tmp_path):
     report = sv.verify("SELECT t.id, t.x FROM t JOIN u ON t.id = u.id", tables={"t": T, "u": U})
     con = _con(tmp_path)
     report.run(con, engine)
-    reads = report.routes[engine].reads
+    reads = report.routes[engine].read_routes
     assert reads["t"][0] == "native"
     # The run read it so: the connection still holds the files, not an Arrow copy.
     assert isinstance(con.get("t"), Scan)
-    assert reads["u"] == ("arrow", "the connection holds it as Arrow")
+    assert reads["u"] == ("arrow", ARROW)
     # The JSON form carries them, and reads them back.
     doc = json.loads(report.to_json())
-    assert doc["routes"][engine]["reads"]["u"] == {
+    assert doc["routes"][engine]["read_routes"]["u"] == {
         "route": "arrow",
-        "why": "the connection holds it as Arrow",
+        "why": ARROW,
     }
-    assert sv.Report.from_json(report.to_json()).routes[engine].reads == reads
+    assert sv.Report.from_json(report.to_json()).routes[engine].read_routes == reads
     # The text report prints them under the route.
-    assert "  reads u: arrow (the connection holds it as Arrow)" in report.details()
+    assert f"  reads u: arrow ({ARROW})" in report.details()
     assert "  reads t: native (" in report.details()
 
 
@@ -104,15 +108,15 @@ def test_the_report_names_each_tables_read_route(engine, tmp_path):
 def test_the_report_names_spark_read_routes(spark, tmp_path):
     report = sv.verify("SELECT t.id, t.x FROM t JOIN u ON t.id = u.id", tables={"t": T, "u": U})
     report.run(_con(tmp_path), spark)
-    reads = report.routes["spark"].reads
+    reads = report.routes["spark"].read_routes
     assert reads == {
         "t": ("native", "local Parquet files"),
-        "u": ("arrow", "the connection holds it as Arrow"),
+        "u": ("arrow", ARROW),
     }
     assert "  reads t: native (local Parquet files)" in report.details()
 
 
 def test_a_report_before_a_run_has_no_reads():
     report = sv.verify("SELECT id FROM u", tables={"u": U})
-    assert all(not r.reads for r in report.routes.values())
-    assert all("reads" not in r for r in json.loads(report.to_json())["routes"].values())
+    assert all(not r.read_routes for r in report.routes.values())
+    assert all("read_routes" not in r for r in json.loads(report.to_json())["routes"].values())
