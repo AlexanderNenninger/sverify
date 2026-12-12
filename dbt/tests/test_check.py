@@ -156,34 +156,18 @@ def test_selectors_keep_other_selectors(result: sverify_dbt.CheckResult, tmp_pat
     result.write_selectors(path)
     data = yaml.safe_load(path.read_text())
     assert [s["name"] for s in data["selectors"]] == ["mine", "sverify_proved"]
-    values = {d["value"] for d in data["selectors"][1]["definition"]["union"]}
+    union = data["selectors"][1]["definition"]["union"]
+    values = {d["intersection"][1]["value"].rsplit(".", 1)[1] for d in union}
     assert values == {t.name for t in result.proved_tests}
     assert "not_null_stg_orders_order_id" in values
 
 
 def test_dbt_excludes_the_proved_tests(shop: Path, result: sverify_dbt.CheckResult) -> None:
+    """The selector selects the proved tests, by unique id, and nothing else (#3722)."""
     from conftest import dbt
 
     result.write_selectors(shop / "selectors.yml")
-    runner = pytest.importorskip("dbt.cli.main").dbtRunner()
-    res = runner.invoke(
-        [
-            "ls",
-            "--project-dir",
-            str(shop),
-            "--profiles-dir",
-            str(shop),
-            "--resource-type",
-            "test",
-            "--select",
-            "selector:sverify_proved",
-            "--output",
-            "name",
-            "--quiet",
-        ]
-    )
-    assert res.success
-    assert set(res.result) == {t.name for t in result.proved_tests}
+    assert _selected(shop) == {t.test for t in result.skippable}
     dbt(shop, "compile")  # the selectors file parses
 
 
@@ -516,7 +500,8 @@ def test_an_incremental_models_tests_are_skippable_only_if_its_key_holds(
     assert statuses(res["p"]) == {"unique(id)": "proved", "not_null(id)": "proved"}
     assert [t.skippable for t in res["p"].tests] == [skippable, skippable]
     names = {t.name for t in res.proved_tests}
-    selected = {n["value"] for n in res.selector()["definition"].get("union", [])}
+    union = res.selector()["definition"].get("union", [])
+    selected = {n["intersection"][1]["value"].rsplit(".", 1)[1] for n in union}
     assert (selected == names) if skippable else not (selected & names)
     assert ("dbt build may skip them" in str(res)) == skippable
     if not skippable:
@@ -1120,3 +1105,131 @@ def test_a_model_that_reads_its_input_three_times_costs_nothing_per_level(make_p
     }
     assert kinds == {"BASE TABLE"}
     assert checker.results["model.tiny.m12"].refused is None
+
+
+def test_a_seed_typed_on_some_columns_asks_for_the_catalog(make_project) -> None:
+    """A seed whose `column_types` names some of its columns is not a table
+    of those columns only: its CSV has more, so it is refused with what to
+    run, as an untyped seed is (#3720). Typed on every column, it is read."""
+    from conftest import dbt
+
+    files = {
+        "seeds/customers.csv": "id,zip,name\n1,02134,ann\n",
+        "models/names.sql": "select id, name from {{ ref('customers') }}\n",
+        "seeds/_seeds.yml": """\
+        version: 2
+        seeds:
+          - name: customers
+            config: {column_types: {zip: varchar}}
+        """,
+    }
+    root = make_project(files)
+    why = sverify_dbt.check(root, counterexamples=0)["names"].refused or ""
+    assert why.startswith("ref('customers') has no column type for id, name"), why
+    assert "`dbt seed`" in why
+    dbt(root, "seed")
+    dbt(root, "docs", "generate")
+    assert sverify_dbt.check(root, counterexamples=0)["names"].refused is None
+
+    files["seeds/_seeds.yml"] = files["seeds/_seeds.yml"].replace(
+        "{zip: varchar}", "{id: integer, zip: varchar, name: varchar}"
+    )
+    (root / "target" / "catalog.json").unlink()
+    root = make_project(files)
+    assert sverify_dbt.check(root, counterexamples=0)["names"].refused is None
+
+
+def test_each_version_of_a_model_is_an_input_of_its_own(make_project) -> None:
+    """The versions of a versioned model share its name: each is its own
+    input table, and the report names the version (#3721)."""
+    root = make_project(
+        {
+            "models/dim_v1.sql": "select 1 as id\n",
+            "models/dim_v2.sql": "select 1 as id, 'x' as name\n",
+            "models/a.sql": "select id from {{ ref('dim', v=1) }}\n",
+            "models/b.sql": "select id, name from {{ ref('dim', v=2) }}\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: dim
+                latest_version: 2
+                versions: [{v: 1}, {v: 2}]
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert res["a"].refused is None
+    assert res["b"].refused is None  # it reads v2's `name`
+    assert sorted(m.ref for m in res.models if m.name == "dim") == [
+        "ref('dim', v=1)",
+        "ref('dim', v=2)",
+    ]
+
+
+def test_the_selector_selects_the_proved_tests_only(make_project) -> None:
+    """The selector names each proved test by its package and path, among
+    tests only: a model in a directory of the test's name is not excluded
+    from `dbt build`, nor is a test whose path starts with the proved one's
+    (#3722)."""
+    root = make_project(
+        {
+            "models/stg.sql": "select 1 as id\n",
+            "models/not_null_stg_id/inner.sql": "select 2 as id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: stg
+                columns:
+                  - {name: id, data_tests: [not_null]}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert [t.name for t in res.skippable] == ["not_null_stg_id"]
+    res.write_selectors(root / "selectors.yml")
+    assert _selected(root) == {t.test for t in res.skippable}
+
+
+def _selected(root: Path) -> set[str]:
+    """The unique ids of the nodes `selector:sverify_proved` selects."""
+    runner = pytest.importorskip("dbt.cli.main").dbtRunner()
+    res = runner.invoke(
+        [
+            "ls",
+            "--project-dir",
+            str(root),
+            "--profiles-dir",
+            str(root),
+            "--select",
+            "selector:sverify_proved",
+            "--output",
+            "json",
+            "--output-keys",
+            "unique_id",
+            "--quiet",
+        ]
+    )
+    assert res.success, res.exception
+    return {json.loads(line)["unique_id"] for line in res.result}
+
+
+def test_a_test_of_several_models_is_listed_and_counted(make_project) -> None:
+    """A singular test that reads two models is on neither: it is listed
+    once, for the project, as not checked, and counts in the summary and
+    the `unproved` gate (#3723)."""
+    root = make_project(
+        {
+            "models/x.sql": "select 1 as id\n",
+            "models/y.sql": "select 1 as id\n",
+            "tests/reconcile.sql": (
+                "select x.id from {{ ref('x') }} x left join {{ ref('y') }} y "
+                "on x.id = y.id where y.id is null\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert [(t.name, t.status) for t in res.project_tests] == [("reconcile", "not_checked")]
+    assert res.summary().endswith("1 test(s): 0 proved, 0 not proved, 1 not checked")
+    assert "  reconcile: a singular test: sverify-dbt reads generic tests only" in str(res)
+    assert main(["check", str(root), "--fail-on", "unproved", "--counterexamples", "0"]) == 1
+    assert main(["check", str(root), "--counterexamples", "0"]) == 0

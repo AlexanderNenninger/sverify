@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import warnings
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -106,13 +107,29 @@ class _Checker:
             project=self.p.name,
             root=str(self.p.root),
             models=shown,
-            _tests={t.unique_id: t for t in self.p.tests.values()},
+            project_tests=self._project_tests({r.unique_id for r in shown}),
+            _tests=self.p.tests,
             unit_tests=self.p.unit_tests,
             _relations=self.p.relations,
             selected=bool(select),
             adapter=self.p.adapter,
             dbt_version=self.p.dbt_version,
         )
+
+    def _project_tests(self, shown: set[str]) -> list[TestResult]:
+        """The tests on no single relation that read a shown model: a
+        singular test reading several (a reconciliation), not checked (#3723)."""
+        out = []
+        for t in self.p.tests_on(None):
+            if shown.intersection(t.depends_on):
+                tr = TestResult(test=t.unique_id, name=t.name, label=t.name, kind="test")
+                tr.skip(
+                    "a singular test: sverify-dbt reads generic tests only"
+                    if t.kind is None
+                    else "it is on no single model: sverify-dbt reads a test on one model"
+                )
+                out.append(tr)
+        return out
 
     def _upstream(self, uids: set[str]) -> set[str]:
         out = set(uids)
@@ -204,8 +221,11 @@ class _Checker:
                 if types is not None:
                     self.file_typed.add(r.unique_id)
             if types is None:
+                untyped = r.untyped()
+                some = untyped and any(c.data_type for c in r.columns.values())
+                what = f"no column type for {', '.join(untyped)}" if some else "no column types"
                 why = why or (
-                    f"{r.ref} has no column types: give each of its columns a data_type in "
+                    f"{r.ref} has {what}: give each of its columns a data_type in "
                     "its YAML, or run `dbt seed` (for a seed) and then `dbt docs generate`, so "
                     "that target/catalog.json has the types of the loaded table"
                 )
@@ -684,19 +704,18 @@ class _Unreadable(Exception):
 
 def _input_names(relations: Iterable[Relation]) -> dict[str, str]:
     """A table name per relation, unique across the project: the model's or
-    seed's name, a source's table name, or `<source>__<table>` where two
-    collide."""
+    seed's name, `<model>_v<version>` for a versioned model's versions, a
+    source's table name, or `<source>__<table>` where two collide."""
     rels = list(relations)
-    counts: dict[str, int] = {}
-    for r in rels:
-        counts[r.name] = counts.get(r.name, 0) + 1
+    base = {r.unique_id: r.name if r.version is None else f"{r.name}_v{r.version}" for r in rels}
+    counts = Counter(base.values())
     out = {}
     for r in rels:
-        name = r.name
+        name = base[r.unique_id]
         if counts[name] > 1 and r.resource_type == "source":
-            name = f"{r.source_name}__{r.name}"
-        if counts[r.name] > 1 and r.resource_type in ("seed", "snapshot"):
-            name = f"{r.resource_type}__{r.name}"
+            name = f"{r.source_name}__{name}"
+        elif counts[name] > 1 and r.resource_type in ("seed", "snapshot"):
+            name = f"{r.resource_type}__{name}"
         out[r.unique_id] = name
     return out
 
