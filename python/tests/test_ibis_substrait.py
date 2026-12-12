@@ -21,7 +21,7 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
 from sverify._lean_eval import LeanRaised
-from sverify.contracts import decode_double
+from sverify.contracts import decode_double, verify
 from sverify.engine import connect, put_table
 from sverify.ibis_substrait import Unsupported, to_substrait
 from sverify.testing import EPOCH, canonical, duckdb_ibis, inline_tables, lean_values
@@ -350,6 +350,16 @@ def test_a_correlated_mean_and_min_read_each_rows_key():
     # it drops reads NULL.
     least = t.select("id", m=p.filter(p.name == t.name, p.id != 3).qty.min())
     assert correlated_rows(least) == [(1, 3), (2, 3), (3, None), (4, 1), (5, None)]
+
+
+def test_a_correlated_integer_sum_verifies_with_its_hint():
+    # The hint for an integer SUM verifies its argument alone; over a
+    # correlated subquery's filter that read the outer table, and refused.
+    p = t.view()
+    g = p.filter(p.name == t.name)
+    report = verify(t.filter(t.qty > g.qty.sum().as_scalar()))
+    assert report.verdict == "proved_with_checks"
+    assert "SUM of `qty`" in str(report)
 
 
 @pytest.mark.parametrize(

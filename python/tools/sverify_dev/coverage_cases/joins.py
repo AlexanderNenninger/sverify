@@ -60,11 +60,9 @@ CASES: list[Case] = [
     ),
     case(
         "joins",
-        "correlated scalar subquery, mean",
+        "correlated scalar subquery, sum",
         V,
-        lambda: t.filter(
-            t.amount > (p := t.view()).filter(p.name == t.name).amount.mean().as_scalar()
-        ),
+        lambda: t.filter(t.qty > (p := t.view()).filter(p.name == t.name).qty.sum().as_scalar()),
     ),
     case(
         "joins",

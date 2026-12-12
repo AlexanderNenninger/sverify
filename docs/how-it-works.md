@@ -384,7 +384,9 @@ lift's does. That gives one row per key, so each outer row is kept once. A
 key with no rows reads NULL, or 0 for `count`, as the subquery does
 ([#3119](https://github.com/AlexanderNenninger/sverify/issues/3119),
 [#813](https://github.com/AlexanderNenninger/sverify/issues/813)). Other
-correlated subqueries are refused.
+correlated subqueries are refused. A filter against a mean of doubles runs
+on an engine only as an exact compare, `x * COUNT(y) > SUM(y)`, correlated or
+not ([the doubles' threshold rule](float-bounds.md#what-a-postcondition-on-a-double-asks-of-the-route)).
 
 Uncorrelated subqueries go into the plan as Substrait subquery expressions.
 The checker lifts them into joins (`liftSubquery` in
