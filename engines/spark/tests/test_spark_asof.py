@@ -106,7 +106,7 @@ def test_a_tolerance_in_a_plan_with_a_check_left_is_refused_with_its_exits_named
     (spark-asof-join), and its range join would compare every pair. The
     refusal leads with the `requires` line and names #3833."""
     con = connect()
-    _, lt, rt = _bounded(con)
+    _left, lt, rt = _bounded(con)
     report = sv.verify(sv.asof_join(lt, rt, on="t", by="k", tolerance=2), on_inferred="ignore")
     with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*engine='duckdb'.*#3833"):
         report.run(con, "spark")
@@ -118,7 +118,7 @@ def test_a_tolerance_beside_an_assumed_sum_is_refused(spark):
     the tolerance form only where nothing is assumed either (ruling 424,
     amendment G): this plan is refused, its tolerance's range stated or not."""
     con = connect()
-    _, lt, rt = _bounded(con)
+    _left, lt, rt = _bounded(con)
     joined = sv.asof_join(lt, rt, on="t", by="k", tolerance=2)
     expr = joined.group_by("k").aggregate(total=joined.v.sum())
     report = sv.verify(expr, requires={"l": [_.t >= 0, _.t <= 100]})
