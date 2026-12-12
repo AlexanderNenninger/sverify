@@ -61,7 +61,7 @@
     "Spark's SQL query tests at tag v4.3.0 hold no case that settles this: its `power` cases take doubles only."
   ],
   "reference": "`power` on integers returns the integer type, with `overflow: ERROR`; a negative exponent raises (`negExponent` in `Safety.lean`), and `on_domain_error` never applies (ST-11). An integer power on Spark needs a cast of the double back, exact only below 2⁵³, or a refusal.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

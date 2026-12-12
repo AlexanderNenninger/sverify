@@ -8,6 +8,9 @@
   "issues": [
     1777
   ],
+  "amended_by": [
+    "U-2026-12-12-range-guard-1-0"
+  ],
   "source": "fable-ruling-1777-spark-decimal-compare.md",
-  "note": "Ruling number 122; builds on ruling 110 (native when p+k<=38). No D-number."
+  "note": "Ruling number 122; builds on ruling 110 (native when p+k<=38). No D-number. The refusal landed (536180fbf) and the exact FLOOR/CEIL shim did not. The shim moves After 1.0, as the maintainer confirmed on 2026-12-12: the refusal is sound and names the limit (U-2026-12-12-range-guard-1-0)."
 }

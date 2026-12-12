@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,7 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 
 def _new_process() -> None:
     E._run_checker.cache_clear()
+    _proof_cache._private_dir.cache_clear()
 
 
 def _verify(query: ibis.Table, **kw: Any) -> tuple[sv.Report, _stages.Timings]:
@@ -176,6 +178,83 @@ def test_an_unwritable_cache_is_skipped(cache: Path) -> None:
     assert report.verdict == sv.Verdict.PROVED
 
 
+def test_an_entry_answers_only_its_own_request() -> None:
+    """An entry copied to another request's name is a miss (#3689)."""
+    path = str(E.checker_path())
+    _proof_cache.put(path, ("--contract",), '{"a": 1}', (0, "proved", ""))
+    _proof_cache.put(path, ("--contract",), '{"a": 2}', (0, "unproved", ""))
+    proved = _proof_cache._entry(path, ("--contract",), '{"a": 1}')
+    unproved = _proof_cache._entry(path, ("--contract",), '{"a": 2}')
+    assert proved and unproved
+    unproved[0].write_bytes(proved[0].read_bytes())
+    assert _proof_cache.get(path, ("--contract",), '{"a": 2}') is None
+
+
+posix = pytest.mark.skipif(not hasattr(os, "getuid"), reason="user ids are POSIX's")
+
+
+@posix
+def test_the_cache_is_the_users_own(cache: Path) -> None:
+    """Only the user can read or write the directories (#3689)."""
+    _verify(_query())
+    dirs = [cache, *(p for p in cache.rglob("*") if p.is_dir())]
+    assert len(dirs) == 4
+    assert {p.stat().st_mode & 0o777 for p in dirs} == {0o700}
+
+
+@posix
+def test_the_users_own_shared_cache_becomes_private(cache: Path) -> None:
+    """A cache directory the user owns that its group may write, as an earlier
+    sverify made it under a umask of 002, loses the group's write and stays
+    in use, without a warning (#3689)."""
+    cache.mkdir()
+    cache.chmod(0o775)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _verify(_query())
+        _new_process()
+        _, t = _verify(_query())
+    assert cache.stat().st_mode & 0o777 == 0o755
+    assert t.calls["checker"] == 0
+
+
+@posix
+def test_a_cache_another_user_owns_is_skipped(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whoever writes the cache decides verdicts, so a cache directory another
+    user owns is neither read nor written (#3689)."""
+    _verify(_query())
+    _new_process()
+    uid = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: uid + 1)
+    with pytest.warns(UserWarning, match="proof cache skips"):
+        report, t = _verify(_query())
+    assert t.calls["checker"] >= 1
+    assert report.verdict == sv.Verdict.PROVED
+
+
+@posix
+def test_an_entry_others_may_write_is_a_miss(cache: Path) -> None:
+    _verify(_query())
+    _new_process()
+    for entry in _entries(cache):
+        entry.chmod(0o664)
+    _, t = _verify(_query())
+    assert t.calls["checker"] >= 1
+
+
+@posix
+def test_only_the_users_own_files_are_private() -> None:
+    def st(mode: int, uid: int) -> os.stat_result:
+        return os.stat_result((mode, 0, 0, 1, uid, 0, 0, 0, 0, 0))
+
+    me = os.getuid()
+    assert _proof_cache._private(st(0o100600, me))
+    assert _proof_cache._private(st(0o40755, me))
+    assert not _proof_cache._private(st(0o100600, me + 1))
+    assert not _proof_cache._private(st(0o100620, me))
+    assert not _proof_cache._private(st(0o40777, me))
+
+
 def test_processes_share_the_cache(cache: Path) -> None:
     script = textwrap.dedent(
         """
@@ -191,7 +270,7 @@ def test_processes_share_the_cache(cache: Path) -> None:
     env = {**os.environ, "SVERIFY_CACHE_DIR": str(cache)}
     procs = [
         subprocess.Popen([sys.executable, "-c", script], env=env, stdout=subprocess.PIPE, text=True)
-        for _ in range(4)
+        for _ in range(2)  # two writers race for the same entries
     ]
     outs = [p.communicate(timeout=300)[0].split() for p in procs]
     assert all(p.returncode == 0 for p in procs)
