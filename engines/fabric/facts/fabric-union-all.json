@@ -1,0 +1,44 @@
+{
+  "id": "fabric-union-all",
+  "engine": "fabric",
+  "engine_version": "unknown",
+  "title": "`UNION ALL` keeps every row of both inputs, at the columns' highest-precedence types",
+  "verdict": "confirmed on Fabric (recorded privately): UNION ALL includes duplicates; both inputs have the same number and order of columns, with compatible types combined by data type precedence",
+  "area": "relations",
+  "options": [],
+  "constructs": [
+    "UNION ALL"
+  ],
+  "settings": {},
+  "description": [
+    "`UNION ALL` returns every row of both queries, duplicates included. `UNION` removes duplicates.",
+    "The queries have the same number and order of columns, with compatible types; each result column has the type data type precedence gives."
+  ],
+  "reference": [
+    "The reference's `SET_OP_UNION_ALL` keeps every row of both inputs, so the T-SQL lift reads `UNION ALL` as it, with each column cast to the two inputs' common type. `UNION` compares rows, strings padded (fabric-string-pad-keys), and is refused until a later slice, as are `EXCEPT` and `INTERSECT`."
+  ],
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "docs",
+      "checked_by": "#3016 docs pass (Microsoft Learn, read 2026-12-12)",
+      "evidence": [
+        {
+          "url": "https://learn.microsoft.com/en-us/sql/t-sql/language-elements/set-operators-union-transact-sql",
+          "note": "Applies to: Warehouse in Microsoft Fabric. UNION ALL includes duplicates; same number and order of columns; compatible types by data type precedence"
+        }
+      ],
+      "notes": "The T-SQL lift's slice 3b reads UNION ALL (#3016)."
+    },
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "probe on Fabric, recorded privately"
+    }
+  ],
+  "issues": [
+    3016
+  ]
+}

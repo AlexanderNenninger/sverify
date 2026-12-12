@@ -40,6 +40,7 @@ import Sverify.Analysis.ProfileImpl
 import Sverify.Analysis.Pruning
 import Sverify.Analysis.Quarantine
 import Sverify.Analysis.Refines
+import Sverify.Analysis.Replay
 import Sverify.Analysis.Refresh
 import Sverify.Analysis.LeftFk
 import Sverify.Analysis.RefreshSnapshot
