@@ -269,6 +269,11 @@ def _read_type(t: pa.DataType) -> DataType:
     from pyspark.sql.pandas.types import from_arrow_type
 
     types = pa.types
+    if types.is_uint64(t):
+        # Spark's reader reads an unsigned 64-bit column as DECIMAL(20,0); as
+        # BIGINT it wraps 2^64-1 to -1 (spark-parquet-read-widths). The cast to
+        # BIGINT then raises past 64 bits, as the Arrow route does.
+        return T.DecimalType(20, 0)
     if types.is_integer(t):
         width = t.bit_width + (1 if types.is_unsigned_integer(t) else 0)
         return (

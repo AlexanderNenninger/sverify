@@ -136,6 +136,18 @@ def test_a_wider_file_column_than_the_table_s_raises(tmp_path):
     refused(Scan((str(f),), pa.schema([("x", pa.float32())])))
 
 
+def test_an_unsigned_64_bit_column_raises_past_bigint(tmp_path):
+    """W1 (ruling 413): read as BIGINT, Spark wraps 2^64-1 to -1; read as
+    DECIMAL(20,0) and cast, it raises, as the Arrow route does."""
+    f = tmp_path / "a.parquet"
+    schema = pa.schema([("v", pa.uint64())])
+    pq.write_table(pa.table({"v": pa.array([5], pa.uint64())}), f)
+    assert spark_scan(session(), Scan((str(f),), schema)).toArrow()["v"].to_pylist() == [5]
+    pq.write_table(pa.table({"v": pa.array([2**64 - 1], pa.uint64())}), f)
+    with pytest.raises(Exception, match="(?i)overflow"):
+        spark_scan(session(), Scan((str(f),), schema)).toArrow()
+
+
 def test_a_narrower_integer_widens(tmp_path):
     f = tmp_path / "a.parquet"
     pq.write_table(pa.table({"id": pa.array([1, 2], pa.int32())}), f)
