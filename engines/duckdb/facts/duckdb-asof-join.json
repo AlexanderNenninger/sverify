@@ -145,6 +145,18 @@
         }
       ],
       "notes": "Doubles (NaN, both zeros, both infinities, in the key and in `t`), DECIMAL and TIMESTAMPTZ `t`, a BOOLEAN key, the bounds of BIGINT, and a tolerance: the join's latest row filtered by `r.t >= l.t - 2` gives the `r.t` of the range join that holds the conjunct, and a second inequality in `ON` is a binder error."
+    },
+    {
+      "checked_at": "2026-12-12",
+      "method": "engine-test",
+      "checked_by": "Claude session for #3824 (duckdb 2.0.1, Python 3.12, macOS arm64), the test file read at v2.0.0",
+      "evidence": [
+        {
+          "url": "https://github.com/duckdb/duckdb/blob/v2.0.0/test/sql/join/asof/test_asof_join_doubles.test",
+          "note": "As-of joins on a DOUBLE `begin` with an infinite end, inner and left, with and without equalities. Each `query II nosort <label>` asserts that the join gives the rows of the window formulation above it with the same label. Run statement by statement on 2.0.1: all 10 labelled queries after their label's first give that first one's rows."
+        }
+      ],
+      "notes": "sverify's replay of this file skips its 11 as-of queries with \"DuckDB's own result differs from the expected one\" (`engines/duckdb/replay/join.json`): their expected block is empty, since the result is given by the label, and the replay reads no labels. DuckDB's results do not differ."
     }
   ],
   "issues": [
