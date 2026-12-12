@@ -116,7 +116,6 @@ def Profile.spark.obs : ObsTable := [
   (some "fp.div", "on_division_by_zero", (ObsRow.native ["spark-double-divide"]).proved
     "Rel.spark_sound_or_raises"),
   (none, "on_domain_error", (ObsRow.native ["spark-math-domain"]).proved "Rel.spark_sound"),
-  (none, "on_log_zero", (ObsRow.native ["spark-math-domain"]).proved "Rel.spark_sound"),
   -- Spark's `power` casts both arguments to `DOUBLE`, and neither an overflow nor a
   -- negative exponent raises (spark-int-pow): the writer writes an integer power as
   -- checked products, a shim, as DuckDB's does.
