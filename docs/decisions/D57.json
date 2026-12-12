@@ -5,7 +5,7 @@
   "scope": "reference-semantics",
   "status": "in-force",
   "summary": "The reference's double abs is IEEE: it clears the sign, so abs(-0.0) is +0.0.",
-  "issues": [
+  "prs": [
     1796
   ],
   "note": "Signed in ruling 133; its section is not yet in decisions.md."
