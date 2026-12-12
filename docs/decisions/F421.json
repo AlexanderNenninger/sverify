@@ -6,7 +6,8 @@
   "status": "in-force",
   "summary": "D74's table gains a fourth listed exception, naming D61: the Ibis frontend floors a cast to `timestamp(0)` or `timestamp(3)`, where Ibis on DuckDB keeps or rounds the part finer than the target's unit. The cast stays accepted; refusing it is declined, and the SQL lift's refusal of the same cast stays.",
   "issues": [
-    2318
+    2318,
+    3827
   ],
   "amends": [
     "D74",
