@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import math
 
+import ibis
 import numpy as np
 import polars as pl
 import pyarrow as pa
@@ -195,15 +196,34 @@ def _double_report(con: sv.Connection, semantics: str, divisor) -> sv.Report:
 
 
 def test_double_modulus_floors() -> None:
-    """Under `semantics="polars"`, `%` of doubles by a column is Polars's own:
-    the rows of polars-double-modulus (`Profile.polars_fmod`), zeros +0.0."""
+    """Under `semantics="polars"`, `%` of doubles by a column is refused: Polars's
+    `x - y * floor(x / y)` floors a quotient that may take the reciprocal, and the plan
+    does not show the divisor's length (#3690, ruling 432). With `unverified=True` it
+    runs and gives the rows of polars-double-modulus (`Profile.polars_fmod`), zeros +0.0."""
     con = sv.connect()
     con.put("t", _double_table())
     report = _double_report(con, "polars", None)
-    out = report.run(con, "polars").column("m").to_pylist()
+    with pytest.raises(sv.errors.RouteError, match="rounds, casts or compares"):
+        report.run(con, "polars")
+    out = report.run(con, "polars", unverified=True).column("m").to_pylist()
     assert out == [r[2] for r in DOUBLE_ROWS]
     assert all(str(v) == str(float(r[2])) for v, r in zip(out, DOUBLE_ROWS, strict=True))
-    assert report.routes["polars"].taken == "translated"
+
+
+def test_double_modulus_by_a_projected_constant_is_refused() -> None:
+    """A projected constant reaches `%` as a column, and on a long frame Polars divides
+    by it as by a literal: `49.0 % 49.0` is `49.0` there, where `Profile.polars_fmod`
+    gives `0.0` (#3690, ruling 432)."""
+    con = sv.connect()
+    con.put("t", _double_table())
+    t = con.table("t").mutate(c=ibis.literal(49.0))
+    report = sv.verify(
+        t.select(m=t.x % t.c),
+        requires={"t": [_.x > -1e300, _.x < 1e300]},
+        semantics="polars",
+    )
+    with pytest.raises(sv.errors.RouteError, match="rounds, casts or compares"):
+        report.run(con, "polars")
 
 
 def test_double_modulus_is_the_floor_formula_over_divide() -> None:

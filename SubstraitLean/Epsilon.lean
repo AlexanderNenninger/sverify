@@ -216,12 +216,12 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
 * `*`: `(ma εb + mb εa + εa εb)(1 + u) + 2u (ma mb + t)` (`rule_mul`);
 * `/` by a divisor the same on both sides, `|b| ≥ lb > 0`:
   `(εa / lb)(1 + u) + 2u (ma / lb + t)` (`rule_div`); Polars's `/` by a
-  length-1 divisor, which a divisor's syntax does not show (#3690), multiplies by the
+  length-1 divisor against a longer dividend multiplies by the
   reciprocal (`fl(x · fl(1/y))`, polars-scalar-divisor): `(εa / lb)(1 + u)² +
   (3u + u²)(ma / lb) + (u (1 + u)(ma + εa) + 2u) t` (`rule_div_recip`), stated only where
   `lb ≥ t`, so `1 / y` is finite. It is at least `rule_div`'s term by term
-  (`rule_div_le_recip`), so every Polars division takes it, IEEE division too
-  (#3691), and the exact kernel of a long divisor is covered;
+  (`rule_div_le_recip`). The plan does not show a divisor's length (#3690), so every
+  Polars division takes it, IEEE division too (#3691), and the exact kernel is covered;
 * `abs`, negation: `εa` (`rule_abs`); `FLOOR`, `CEIL`, `ROUND`: `εa + 1`
   (`rule_floor`, `rule_ceil`, `rule_round`); a cast to an integer: `εa + 2`
   (`rule_trunc`); `sqrt` of `a ≥ εa`: `Δ (1 + u) + 2u (√ha + t)`,
@@ -430,14 +430,13 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
   -- plan's value, relatively (`DuckAgg.avgBigint_nearRel` for `avg(BIGINT)`):
   -- that band over the argument's range, and `2⁻¹⁰⁷⁴` beside it. It does not test
   -- `engine`: one bound, whoever runs the SQL (ruling 82). An engine that computes the
-  -- argument itself is within its `x` of the plan's value (Polars's reciprocal, #3690),
-  -- so the band over the range widened by `x`, plus `x`, covers both, by the triangle
-  -- inequality; where `x = 0` it is the band alone, as before.
-  -- Proved by the theorem that states the band (ruling 85) where the argument's
-  -- bound is proved.
+  -- argument within `x` of the reference's (Polars's reciprocal, #3690) adds `x`, and the
+  -- band widens to the range plus `x` (`rule_mark`, ruling 432); with `x = 0` it is the
+  -- band alone. Proved by the theorem that states the band (ruling 85) and `rule_mark`,
+  -- where the argument's bound is proved.
   | .un (.approx k) a => (exprEps es engine env cols a).bind fun (x, p) => do
     let m ← doubleMag env a
-    return ((k : Rat) * unitRound * (m + x) + pow2 (-1074) + x, p)
+    return (x + (k : Rat) * unitRound * (m + x) + pow2 (-1074), p)
   | .bin .lt a b | .bin .eq a b => do
     -- `rule_threshold`: where the ranges, widened by `ε`, do not straddle, the
     -- comparison has one outcome on both sides.
@@ -452,11 +451,11 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let (ea, pa) ← exprEps es engine env cols a
     let (eb, pb) ← exprEps es engine env cols b
     let u := unitRound
-    -- Polars multiplies by the reciprocal for any length-1 divisor (polars-scalar-divisor),
-    -- and a divisor's syntax does not show its length: a projected constant reaches the
-    -- division as a column (#3690). So every Polars division, IEEE division included
-    -- (#3691), takes the reciprocal's bound, which `rule_div_le_recip` says also covers
-    -- the exact kernel of a long divisor.
+    -- Polars multiplies by the reciprocal for a length-1 divisor against a longer dividend
+    -- (polars-scalar-divisor), and the plan does not show the divisor's length: a projected
+    -- constant reaches the division as a column (#3690). So every Polars division, IEEE
+    -- division included (#3691), takes the reciprocal's bound, which `rule_div_le_recip`
+    -- says also covers the exact kernel.
     let recip := engine == "polars" && (f == .fdiv || f == .fdivIeee)
     match f with
     | .fadd | .fsub =>
@@ -573,6 +572,26 @@ private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : E
     (divBy49 "polars" f [] lit).any (0 < ·) &&
     divBy49 "polars" f env (.field 0) == divBy49 "polars" f [] lit &&
     divBy49 "polars" f [tenth.absD [] []] (.field 0) != some 0
+
+/-- A source mark over `x / y`, for `x = 98` and `y = 49` projected, as each engine computes it. -/
+private def markedQuotient (engine : String) : Option (Rat × Bool) :=
+  letI := Boxes.Ambient.none
+  let env := [(Expr.lit (.float (FloatCode.ofInt 98))).absD [] [],
+    (Expr.lit (.float (FloatCode.ofInt 49))).absD [] []]
+  exprEps builtinEngines engine env [some (0, true), some (0, true)]
+    (.un (.approx 17) (.bin .fdiv (.field 0) (.field 1)))
+
+-- `rule_mark` (ruling 432): DuckDB divides exactly, so its bound is the band alone,
+-- `k u m + 2⁻¹⁰⁷⁴`; Polars's reciprocal adds its own, and both stay proved.
+#guard letI := Boxes.Ambient.none
+  let env := [(Expr.lit (.float (FloatCode.ofInt 98))).absD [] [],
+    (Expr.lit (.float (FloatCode.ofInt 49))).absD [] []]
+  let band := (doubleMag env (.bin .fdiv (.field 0) (.field 1))).map fun m =>
+    17 * unitRound * m + pow2 (-1074)
+  markedQuotient "duckdb" == band.map (·, true) &&
+    match markedQuotient "polars", band with
+    | some (e, true), some b => b < e
+    | _, _ => false
 
 /-- `cs` with every flag cleared where `ok` fails: rows or groups that may
 differ between engines. -/

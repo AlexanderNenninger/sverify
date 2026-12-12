@@ -1740,6 +1740,10 @@ carries an error issue (`source_threshold`, `EngineRobust.sourceIssues`).
 Recomputes sinks: no. The reference's values do not move, and a mark only
 narrows what is proved.
 
+2026-12-12 (ruling 432): over an argument an engine computes within `x` of the
+reference's, the mark's bound is `x + k · 2⁻⁵³ · (m + x) + 2⁻¹⁰⁷⁴`, `m` the argument's
+magnitude (`rule_mark`). The rule tests no engine. Recomputes sinks: no.
+
 ### D53. A timestamp with the time zone UTC is an instant
 
 Decided 2026-11-19 (theory advisor).
