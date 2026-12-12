@@ -1013,7 +1013,7 @@ never narrower; one not pinned down yet is every call.
 | `on_domain_error`, `on_log_zero`, `substring_range`, `cast_failure`, `date_range` | the reference reports the issue at the call (a domain error, a failed cast, a date out of range) |
 | `negative_start` | a negative start |
 | `null_handling` | an argument is NULL |
-| `empty_group_aggregates` | an aggregate of no values |
+| `empty_group_aggregates` | a `SUM`, `array_agg` or integer `AVG` of no values (`emptyReads`; a double `AVG` is narrowed out, 2026-12-12, ruling 414) |
 | `avg_int_result` | an `AVG` with an integer result (`AggFn.iavg`); a `SUM` never meets it |
 | `stat_degenerate` | the reference's statistic is NULL for too few values or a constant side, or a population variance or deviation of exactly one value that is NaN or infinite (`AggFn.degenerate`) |
 | the others (`rounding`, `sum_order`, `stat_algo`, `tie_*`, `shift_range`, …) | every call |
