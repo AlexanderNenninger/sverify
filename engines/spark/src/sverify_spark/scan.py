@@ -8,10 +8,9 @@ of files, in a schema built from the descriptor alone, so the driver opens no
 data file and the files can sit anywhere the session reads (a local disk, a
 cluster's shared filesystem, `s3://`). The schema names each column as the
 files do: by Parquet field id for Iceberg and Delta's column mapping by id
-(`parquet.field.id`, with `spark.sql.parquet.fieldId.read.enabled` passed as an
-option of that read, so the session's settings stay the user's), by the table's
-physical names for Delta's mapping by name, else by name. A column a file lacks
-is NULL. Each column is read at the table's own width and cast to the type the
+(`parquet.field.id`, which Spark follows on a session with `FIELD_IDS` on, as
+`SPARK_CONF` has it), by the table's physical names for Delta's mapping by name,
+else by name. A column a file lacks is NULL. Each column is read at the table's own width and cast to the type the
 Arrow route gives it afterwards, so Spark's reader widens a narrower file column
 and refuses, when the plan runs, one that does not widen.
 
@@ -42,7 +41,10 @@ if TYPE_CHECKING:
     from sverify.engines import EqualityDelete
 
 _FILE, _POS, _HIT = "__sverify_file", "__sverify_pos", "__sverify_hit"
-_BY_ID = {"spark.sql.parquet.fieldId.read.enabled": "true"}
+FIELD_IDS = "spark.sql.parquet.fieldId.read.enabled"
+"""The session setting under which Spark's Parquet reader finds a column by
+field id. Spark reads it from the session's conf when the plan runs, so it
+cannot be scoped to one read: a reader option of that name is not seen."""
 
 POSITIONS_IN_PLAN = 10_000
 """Deleted positions of one file up to this many go into the plan as a literal
@@ -66,14 +68,28 @@ def shares_filesystem(spark: Any) -> bool:
 
 
 def reads(spark: Any, scan: Scan) -> bool:
-    """Whether `spark` reads the scan's files itself. Local files: where the
-    session shares the driver's filesystem. Files in an object store: a
-    Connect or cluster session reads them as it is configured to; a local
-    session where it has a filesystem for each scheme (no file is opened to
-    decide), else the scan stays on the Arrow route."""
+    """Whether `spark` reads the scan's files itself. A scan by field id needs
+    `FIELD_IDS` on. Then local files: where the session shares the driver's
+    filesystem. Files in an object store: a Connect or cluster session reads
+    them as it is configured to; a local session where it has a filesystem for
+    each scheme (no file is opened to decide), else the scan stays on the Arrow
+    route."""
+    if _needs_ids(scan) and not by_id(spark):
+        return False
     if scan.local():
         return shares_filesystem(spark)
     return not shares_filesystem(spark) or _has_filesystems(spark, scan)
+
+
+def _needs_ids(scan: Scan) -> bool:
+    """Whether some file of the scan is read by field id: its data files, or
+    an equality delete file."""
+    return scan.field_ids is not None or bool(scan.equality)
+
+
+def by_id(spark: Any) -> bool:
+    """Whether the session's Parquet reader finds columns by field id."""
+    return str(spark.conf.get(FIELD_IDS, "false")).strip().lower() == "true"
 
 
 def _has_filesystems(spark: Any, scan: Scan) -> bool:
@@ -93,9 +109,10 @@ def _has_filesystems(spark: Any, scan: Scan) -> bool:
 
 def spark_scan(spark: Any, scan: Scan) -> DataFrame:
     """The scan's rows as a DataFrame of `spark_type` columns. A scan with a
-    `where` is refused: a source's `where` is DuckDB SQL, not Spark's. A
-    session with no Hadoop filesystem for the files' scheme raises
-    `Unsupported` naming the setting that gives it one (ruling 413)."""
+    `where` is refused: a source's `where` is DuckDB SQL, not Spark's. A scan
+    by field id on a session without `FIELD_IDS`, and a session with no Hadoop
+    filesystem for the files' scheme, raise `Unsupported` naming the setting
+    that is missing (ruling 413)."""
     try:
         df = _scan(spark, scan)
         if is_connect(spark):
@@ -123,6 +140,11 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
 
     if scan.where is not None:
         raise Unsupported(f"{scan.origin}: a `where` is DuckDB SQL, which Spark does not read")
+    if _needs_ids(scan) and not by_id(spark):
+        raise Unsupported(
+            f"{scan.origin}: its files are read by Parquet field id, which Spark does only "
+            f'with {FIELD_IDS} on: turn it on with `spark.conf.set("{FIELD_IDS}", "true")`'
+        )
     names = scan.schema.names
     types = {f.name: spark_type(f.type) for f in scan.schema}
     if not scan.files:
@@ -146,10 +168,14 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
         # with one or three slashes) can fail silently. A file an equality
         # delete applies to is read alone, so the tag names it.
         tag = F.lit(files[0] if len(files) == 1 else None).cast("string")
-        df = _read(spark, schema, scan.field_ids is not None, files).select(
-            tag.alias(_FILE),
-            F.col("_metadata.row_index").alias(_POS),
-            *(F.col(f"`{p}`").alias(c) for c, p in physical.items()),
+        df = (
+            spark.read.schema(schema)
+            .parquet(*files)
+            .select(
+                tag.alias(_FILE),
+                F.col("_metadata.row_index").alias(_POS),
+                *(F.col(f"`{p}`").alias(c) for c, p in physical.items()),
+            )
         )
         if files[0] in deleted:
             gone = deleted[files[0]]
@@ -193,14 +219,6 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
             for c in names
         )
     )
-
-
-def _read(spark: Any, schema: StructType, by_id: bool, files: list[str]) -> DataFrame:
-    """One read of `files` in `schema`, by field id where `by_id`."""
-    reader = spark.read.schema(schema)
-    if by_id:
-        reader = reader.options(**_BY_ID)
-    return reader.parquet(*files)
 
 
 def _read_schema(scan: Scan, constant: list[str]) -> tuple[StructType, dict[str, str]]:
@@ -305,7 +323,7 @@ def _equality(
             for i, c in zip(e.ids, e.columns, strict=True)
         ]
     )
-    keys = _read(spark, schema, True, [e.file])
+    keys = spark.read.schema(schema).parquet(e.file)
     keys = keys.select(
         *(F.col(f"__d_{c}").cast(types[c]).alias(f"__d_{c}") for c in e.columns)
     ).dropDuplicates()

@@ -91,7 +91,7 @@ spark = (
 )
 ```
 
-hadoop-aws matches the Hadoop of PySpark 4.3, 3.5.0. A local session without a filesystem for the files' scheme reads the table through Arrow instead. A source with a `where` reads through Arrow on a local session and is refused on a cluster or Connect session, since its condition is DuckDB SQL.
+hadoop-aws matches the Hadoop of PySpark 4.3, 3.5.0. Iceberg tables, and Delta tables with column mapping by id, are read by Parquet field id, which Spark does only with `spark.sql.parquet.fieldId.read.enabled` on the session (sverify's own session sets it, in `SPARK_CONF`). It changes only reads whose schema names field ids. A local session without a filesystem for the files' scheme reads the table through Arrow instead. A source with a `where` reads through Arrow on a local session and is refused on a cluster or Connect session, since its condition is DuckDB SQL.
 
 ## Limits
 

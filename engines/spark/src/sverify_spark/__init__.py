@@ -133,11 +133,13 @@ def _run(
 def _table(con: Any, name: str, spark: Any) -> Any:
     """Table `name` of the connection for Spark: a `Scan` as it is, which the
     session reads itself (`sverify_spark.scan`), wherever its files are; any
-    other table as Arrow. Two scans read through Arrow on a session that shares
-    the driver's filesystem: one with a `where`, which is DuckDB SQL, and one in
-    an object store the session has no filesystem for. On a Spark Connect or
-    cluster session a scan with a `where` is refused, since no table reaches
-    such a session through the driver."""
+    other table as Arrow. A scan the session does not read itself
+    (`sverify_spark.scan.reads`: one with a `where`, which is DuckDB SQL, one in
+    an object store it has no filesystem for, one by field id without that
+    setting) reads through Arrow on a session that shares the driver's
+    filesystem. A Spark Connect or cluster session gets the scan, and
+    `spark_scan` names what it lacks; a `where` is refused there, since no table
+    reaches such a session through the driver."""
     from sverify.engines import Scan
     from sverify.engines.parts import PartsState
     from sverify.errors import UnsupportedError as Unsupported
@@ -148,7 +150,7 @@ def _table(con: Any, name: str, spark: Any) -> Any:
         return table
     if not isinstance(table, Scan) or not table.readable():
         return con._arrow[name]
-    if table.where is None and (table.local() or reads(spark, table)):
+    if table.where is None and (reads(spark, table) or not shares_filesystem(spark)):
         return table
     if shares_filesystem(spark):
         return con._arrow[name]

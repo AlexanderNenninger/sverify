@@ -152,8 +152,7 @@ def test_a_string_column_is_not_read_as_a_date(tmp_path):
 
 def test_the_driver_opens_no_data_file(tmp_path, monkeypatch):
     """N12: the read is built from the descriptor alone, by field id, with an
-    equality delete, while every Parquet open in the driver raises; the field
-    id setting stays the session's."""
+    equality delete, while every Parquet open in the driver raises."""
     from sverify._scan import EqualityDelete
 
     schema = pa.schema(
@@ -179,13 +178,29 @@ def test_the_driver_opens_no_data_file(tmp_path, monkeypatch):
     for name in ("read_schema", "read_table", "read_metadata", "ParquetFile"):
         monkeypatch.setattr(pq, name, no_driver_read)
     spark = session()
-    before = spark.conf.get("spark.sql.parquet.fieldId.read.enabled")
     got = spark_scan(spark, scan).toArrow().to_pylist()
     assert sorted(got, key=lambda r: r["id"]) == [
         {"id": 1, "key": "x", "gone": None},
         {"id": 2, "key": "y", "gone": None},
     ]
-    assert spark.conf.get("spark.sql.parquet.fieldId.read.enabled") == before
+    # Without the session setting Spark matches by name; sverify reads the scan
+    # through Arrow on a local session, and refuses to build the read.
+    from sverify_spark import _table
+    from sverify_spark.scan import FIELD_IDS
+
+    class Con:
+        def get(self, name):
+            return scan
+
+        _arrow = {"t": pa.table({"id": [1]})}
+
+    spark.conf.set(FIELD_IDS, "false")
+    try:
+        assert isinstance(_table(Con(), "t", spark), pa.Table)
+        with pytest.raises(Unsupported, match=FIELD_IDS):
+            spark_scan(spark, scan)
+    finally:
+        spark.conf.set(FIELD_IDS, "true")
 
 
 def test_doubles_are_as_the_model_has_them(tmp_path):
