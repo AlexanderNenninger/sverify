@@ -50,7 +50,10 @@ pip install 'sverify[all]'             # every engine in the promise, Delta, Ice
   profile and writes Spark SQL without PySpark.
 - Sverify finds every installed engine through its plugin
   (`sverify.profiles.ProfilePlugin`). The plugin is registered in the
-  entry-point group `sverify.profiles`.
+  entry-point group `sverify.profiles`. A package of your own adds an
+  engine ([Add an engine from outside](how-to-engine-from-outside.md)) or
+  a SQL dialect to read
+  ([Add a SQL dialect from outside](how-to-sql-dialect-plugin.md)).
 - [Install](how-to-install.md#extras) lists the other extras by group.
 
 ## What each engine does

@@ -35,45 +35,52 @@ def jobs(outputs: dict[str, str]) -> str:
     return " ".join(sorted(on))
 
 
+#: What a change to the dependencies or CI's shared actions runs: every job
+#: but the Lean ones.
+_SETUP_CHANGE = (
+    "action bench code dbt dbtreplay evidence noduckdb notebooks polars polarsreplay python"
+    " replay spark template"
+)
+
 #: A pull request into main that changes one file -> the jobs it runs. One
 #: file for each outcome among the repository's files, and the Lean
 #: packages' configuration.
 SINGLE = [
     (".claude/skills/add-function/SKILL.md", ""),
-    (".github/ISSUE_TEMPLATE/audit.yml", "code notebooks polars replay spark"),
-    (".github/actions/build-checker/action.yml", "code notebooks polars replay spark"),
+    (".github/ISSUE_TEMPLATE/audit.yml", "code polars spark"),
+    (".github/actions/build-checker/action.yml", "code polars spark"),
     (
         ".github/actions/checker/action.yml",
-        "action code dbt evidence noduckdb notebooks polars python replay spark",
+        _SETUP_CHANGE,
     ),
-    (".github/actions/setup-lean/action.yml", "code floats notebooks polars proofs replay spark"),
+    (".github/actions/setup-lean/action.yml", "code floats polars proofs spark"),
     (
         ".github/actions/setup-uv/action.yml",
-        "action code dbt evidence noduckdb notebooks polars python replay spark",
+        _SETUP_CHANGE,
     ),
     (
         ".github/workflows/ci.yml",
-        "action code dbt dbtreplay evidence floats noduckdb notebooks polars python replay spark",
+        " ".join(sorted([*_SETUP_CHANGE.split(), "floats"])),
     ),
-    (".pre-commit-hooks.yaml", "action code notebooks polars replay spark"),
-    (".python-version", "code noduckdb notebooks polars python replay spark"),
-    ("Main.lean", "code dbt dbtreplay evidence notebooks polars proofs replay spark"),
+    (".pre-commit-hooks.yaml", "action code polars spark"),
+    (".python-version", "code noduckdb polars python spark"),
+    ("Main.lean", "code polars proofs spark"),
     ("README.md", "code"),
     (
         "SubstraitLean/ContractCheck.lean",
-        "code dbt dbtreplay evidence notebooks polars proofs replay spark",
+        "code polars proofs spark",
     ),
     (
         "analysis/Sverify/Analysis/Contracts.lean",
-        "code dbt dbtreplay evidence floats notebooks polars proofs replay spark",
+        "code floats polars proofs spark",
     ),
     (
         "analysis/lake-manifest.json",
-        "code dbt dbtreplay evidence floats notebooks polars proofs replay spark",
+        "code floats polars proofs spark",
     ),
     (
         "analysis/lakefile.toml",
-        "code dbt dbtreplay evidence floats notebooks polars proofs replay spark",
+        "code floats polars proofs spark",
     ),
     ("dbt/.gitignore", "code dbt dbtreplay"),
     ("docs/comparison.md", ""),
@@ -84,101 +91,109 @@ SINGLE = [
     ("docs/notebooks/08_dbt.py", "code dbt notebooks"),
     ("docs/proofs.md", "code"),
     ("docs/review-guide.md", "code proofs"),
-    ("docs/templates/engine/outside/lakefile.lean", "code notebooks polars replay spark"),
+    ("docs/templates/engine/outside/lakefile.lean", "code polars spark"),
+    ("docs/templates/pipelines/README.md", "code template"),
     ("docs/theorems/README.md", "code"),
     ("docs/trusted-base.md", "code proofs"),
     ("docs/upstream/README.md", "ledger"),
-    ("engines/README.md", "dbt ledger"),
-    ("engines/case-differences.json", "dbt ledger"),
-    ("engines/duckdb/LICENSE", "code dbt notebooks polars replay spark"),
-    ("engines/duckdb/pyproject.toml", "code dbt noduckdb notebooks polars python replay spark"),
-    ("engines/duckdb/replay/benchmarks.json", "code dbt notebooks polars replay spark"),
+    ("engines/README.md", "ledger"),
+    ("engines/case-differences.json", "ledger"),
+    ("engines/duckdb/LICENSE", "code polars spark"),
+    ("engines/duckdb/pyproject.toml", "code noduckdb polars python spark"),
+    ("engines/duckdb/replay/benchmarks.json", "code polars replay spark"),
     (
         "engines/duckdb/src/sverify_duckdb/__init__.py",
-        "code dbt dbtreplay evidence noduckdb notebooks polars python replay spark",
+        "code noduckdb polars python spark",
     ),
-    ("engines/polars/LICENSE", "code dbt notebooks polars replay"),
+    ("engines/polars/LICENSE", "code polars"),
     (
         "engines/polars/Sverify/Polars.lean",
-        "code dbt dbtreplay evidence notebooks polars proofs replay spark",
+        "code polars proofs spark",
     ),
     (
         "engines/polars/lake-manifest.json",
-        "code dbt dbtreplay evidence notebooks polars proofs replay spark",
+        "code polars proofs spark",
     ),
-    ("engines/polars/pyproject.toml", "code dbt noduckdb notebooks polars python replay spark"),
+    ("engines/polars/replay/README.md", "ledger polarsreplay"),
+    ("engines/polars/pyproject.toml", "code noduckdb polars python spark"),
     (
         "engines/polars/src/sverify_polars/__init__.py",
-        "code dbt dbtreplay evidence noduckdb notebooks polars python replay spark",
+        "code noduckdb polars polarsreplay python spark",
     ),
     (
         "engines/polars/src/sverify_polars/engine.py",
-        "code dbt dbtreplay evidence noduckdb notebooks polars python replay spark",
+        "code noduckdb polars polarsreplay python spark",
     ),
     (
         "engines/polars/tests/test_probe_polars.py",
-        "code dbt noduckdb notebooks polars python replay",
+        "code polars",
     ),
-    ("engines/spark/LICENSE", "code dbt notebooks spark"),
-    ("engines/spark/Sverify/Spark.lean", "code dbt dbtreplay evidence notebooks proofs spark"),
-    ("engines/spark/facts/spark-calendar-range.json", "dbt ledger"),
-    ("engines/spark/pyproject.toml", "code dbt noduckdb notebooks python spark"),
-    ("engines/spark/replay/LICENSE-spark", "dbt evidence ledger"),
+    ("engines/spark/LICENSE", "code spark"),
+    ("engines/spark/Sverify/Spark.lean", "code proofs spark"),
+    ("engines/spark/facts/spark-calendar-range.json", "ledger"),
+    ("engines/spark/pyproject.toml", "code noduckdb python spark"),
+    ("engines/spark/replay/LICENSE-spark", "evidence ledger"),
     (
         "engines/spark/src/sverify_spark/__init__.py",
-        "code dbt dbtreplay evidence noduckdb notebooks python spark",
+        "code noduckdb python spark",
     ),
     (
         "engines/substrait/lakefile.toml",
-        "code dbt dbtreplay evidence notebooks polars proofs replay spark",
+        "code polars proofs spark",
     ),
-    ("float-bounds/FloatBounds.lean", "code floats notebooks polars replay spark"),
-    ("float-bounds/lakefile.toml", "code floats notebooks polars replay spark"),
+    ("float-bounds/FloatBounds.lean", "code floats polars spark"),
+    ("float-bounds/lakefile.toml", "code floats polars spark"),
     (
         "frontend/Sverify/Frontend.lean",
-        "code dbt dbtreplay evidence notebooks polars proofs replay spark",
+        "code polars proofs spark",
     ),
     (
         "frontend/lake-manifest.json",
-        "code dbt dbtreplay evidence notebooks polars proofs replay spark",
+        "code polars proofs spark",
     ),
-    ("frontend/lakefile.toml", "code dbt dbtreplay evidence notebooks polars proofs replay spark"),
-    ("lean-toolchain", "code dbt dbtreplay evidence floats notebooks polars proofs replay spark"),
-    ("python/scripts/lean/RegenLift.lean", "code dbt notebooks polars replay spark"),
-    ("python/scripts/lean/checker_speed.py", "code dbt notebooks polars proofs replay spark"),
-    ("python/scripts/lean/packages.py", "code dbt notebooks polars proofs replay spark"),
+    ("frontend/lakefile.toml", "code polars proofs spark"),
+    ("lean-toolchain", "code floats polars proofs spark"),
+    ("python/scripts/lean/RegenLift.lean", "code polars spark"),
+    ("python/scripts/lean/checker_speed.py", "code polars proofs spark"),
+    ("python/scripts/lean/packages.py", "code polars proofs spark"),
     (
         "python/src/sverify/__init__.py",
-        "code dbt dbtreplay evidence noduckdb notebooks polars replay spark",
+        "code noduckdb polars spark",
     ),
     (
         "python/src/sverify/cli/__init__.py",
-        "action code dbt noduckdb notebooks polars replay spark",
+        "action code noduckdb polars spark",
     ),
     (
         "python/src/sverify/engine.py",
-        "code dbt dbtreplay evidence noduckdb notebooks polars replay spark",
+        "code noduckdb polars spark",
     ),
-    ("python/src/sverify/io/__init__.py", "code dbt noduckdb notebooks polars spark"),
-    (
-        "python/src/sverify/sql/snowflake.py",
-        "code dbt dbtreplay evidence noduckdb notebooks polars",
-    ),
-    ("python/tests/_arrow_store.py", "code dbt noduckdb polars python spark"),
-    ("python/tests/ibis_replay/LICENSE-ibis", "code dbt evidence noduckdb polars python spark"),
-    ("python/tests/spark_session.py", "code dbt noduckdb python spark"),
-    ("python/tests/test_sql_snowflake.py", "code dbt noduckdb polars python"),
-    ("python/tools/sverify_dev/__init__.py", "code dbt noduckdb polars python replay spark"),
+    ("python/src/sverify/io/__init__.py", "code noduckdb polars spark"),
+    ("python/src/sverify/sql/snowflake.py", "code noduckdb polars"),
+    ("python/src/sverify/sql_lift/core.py", "code noduckdb polars replay spark"),
+    ("python/tests/_arrow_store.py", "code polars spark"),
+    ("python/tests/ibis_replay/LICENSE-ibis", "code evidence polars spark"),
+    ("python/tests/spark_session.py", "code spark"),
+    ("python/tests/test_no_duckdb.py", "code noduckdb polars spark"),
+    ("python/tests/test_sql_snowflake.py", "code polars"),
+    ("python/tools/sverify_dev/__init__.py", "code polars spark"),
+    ("python/tools/sverify_dev/bench.py", "bench code polars spark"),
     (
         "python/tools/sverify_dev/ibis_replay.py",
-        "code dbt evidence noduckdb polars python replay spark",
+        "code evidence polars spark",
     ),
-    ("python/tools/sverify_dev/probe_polars.py", "code dbt noduckdb polars python replay"),
+    ("python/tools/sverify_dev/polars_tests.py", "code polars polarsreplay spark"),
+    ("python/tools/sverify_dev/probe_polars.py", "code polars"),
+    ("python/tools/sverify_dev/slt.py", "code polars replay spark"),
     (
         "python/tools/sverify_dev/trusted_base.py",
-        "code dbt noduckdb polars proofs python replay spark",
+        "code polars proofs spark",
     ),
-    ("tests/checker-speed/requests.jsonl.gz", "code notebooks polars proofs replay spark"),
+    ("tests/checker-speed/requests.jsonl.gz", "code polars proofs spark"),
+    (
+        "uv.lock",
+        _SETUP_CHANGE,
+    ),
 ]
 
 
@@ -247,7 +262,21 @@ def test_the_lean_caches_key_on_the_lean_inputs(changes):
 
 def test_a_merge_batch_runs_every_gate(changes):
     out = changes.outputs("pull_request", "main", "batch/1211", ["README.md"])
-    assert jobs(out) == "action batch code dbtreplay evidence noduckdb python"
+    assert jobs(out) == (
+        "action batch bench code dbt dbtreplay evidence noduckdb notebooks polarsreplay python"
+        " replay template"
+    )
+
+
+def test_batch_gated_jobs_wait_for_the_batch(changes):
+    """A job the merge batch gates runs on another pull request only when its
+    own inputs change: a change to the package's code leaves it to the batch."""
+    gated = {name for name, job in changes.JOBS.items() if getattr(job, "batch", False)}
+    path = ["python/src/sverify/engine.py"]
+    feature = changes.outputs("pull_request", "main", "feature", path)
+    batch = changes.outputs("pull_request", "main", "batch/1211", path)
+    assert {name for name in gated if batch[name] == "true"} == gated
+    assert {name for name in gated if feature[name] == "true"} == {"noduckdb"}
 
 
 def test_a_stacked_pull_request_runs_static_only(changes):
@@ -263,7 +292,7 @@ def test_a_stacked_pull_request_runs_static_only(changes):
 def test_main_runs_everything_unless_tested(changes):
     out = changes.outputs("push", "", "", [])
     assert set(changes.FLAGS) <= {k for k, v in out.items() if v == "true"}
-    assert jobs(out).endswith("polars proofs python replay spark")
+    assert jobs(out).endswith("polars polarsreplay proofs python replay spark template")
     tested = changes.outputs("push", "", "", [], tested=True)
     assert jobs(tested) == ""
     assert tested["matrix"] == '{"backends":["duckdb"]}'
@@ -342,5 +371,6 @@ def test_float_bounds_still_warms_main_caches(changes):
 
 
 @pytest.mark.parametrize("path", ["frontend/Sverify/Frontend/Parse.lean", "Main.lean"])
-def test_dbt_reads_every_lean_input(changes, path):
-    assert changes.outputs("pull_request", "main", "feature", [path])["dbt"] == "true"
+def test_dbt_reads_every_lean_input_in_the_batch(changes, path):
+    assert changes.outputs("pull_request", "main", "feature", [path])["dbt"] == "false"
+    assert changes.outputs("pull_request", "main", "batch/1211", [path])["dbt"] == "true"

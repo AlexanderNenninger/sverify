@@ -6,11 +6,11 @@
   "status": "in-force",
   "summary": "`construct` is the keyword-form category on both `UnsupportedError` and `DialectDifference`; `sql` holds the as-written text (always set on `DialectDifference`); `key` stays the Profile field; one helper names a node's category.",
   "issues": [
-    700,
-    1744
+    700
   ],
   "prs": [
-    1785
+    1785,
+    1744
   ],
   "amends": [
     "F115"
