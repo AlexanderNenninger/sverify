@@ -1,0 +1,16 @@
+{
+  "id": "F409",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "A reference verdict is a function of the plan, its stated observation and the checker's answer. The engines installed decide where a plan runs, never whether it is verified, and a plugin's declarations constrain only its own engine. A portable verdict's float lens is judged on the engines whose tables the checker carries at that version, whatever is installed; an out-of-tree engine's doubles are judged on its own route. An engine record states its numerical facts with no defaults, and an engine with no record gets no error bound, so the float lens is unmet there.",
+  "issues": [
+    3652,
+    3653,
+    3654,
+    3396
+  ],
+  "source": "fable-ruling-409-review-a16-a40-a24.md",
+  "note": "From the architecture review of 2026-12-12 (A16, A40, A24), each claim read again on main. A16: `routes.floats_on` judged the float lens on the installed translations, so the same plan and checker answer flipped between proved and unproved; #3396 gains the acceptance item. A40: `_support._restricted` unioned every plugin's list, so one plugin could take a function from DuckDB; extras are now decided by the model's catalogue. A24: `EngineEntry` defaults and `opExtra`'s `ep.all` read a missing fact as an exact bound, which failed open. A16 changes a promise: a user with only DuckDB installed can see proved become unproved where Polars or Spark misses the lens. The user confirmed it on 2026-12-12 ('File all three'), as the coordinator relayed. No D-number."
+}

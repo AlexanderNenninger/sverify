@@ -15,11 +15,15 @@ outputs:
 runs:
   using: composite
   steps:
+    # The key: the Lean inputs (python/scripts/ci/changes.py's `LEAN`) and
+    # this action, so an edit to the build below builds afresh.
     - id: key
       shell: bash
       env:
-        KEY: substrait-check-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', '**/lakefile.lean', '**/lakefile.toml', '**/lake-manifest.json', '**/*.lean', '!float-bounds/**', '!python/**', '!docs/templates/engine/outside/**', '!**/.lake/**') }}
-      run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
+        KEY: substrait-check-${{ runner.os }}-${{ runner.arch }}
+      run: |
+        hash=$(python3 python/scripts/ci/changes.py --lean-hash .github/actions/build-checker/action.yml)
+        echo "key=$KEY-$hash" >> "$GITHUB_OUTPUT"
     - id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

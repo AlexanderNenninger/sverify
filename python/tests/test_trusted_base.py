@@ -4,7 +4,8 @@
 exist, and each kernel-checked theorem is one `SubstraitLean/Examples.lean`
 prints the axioms of. The same holds of `docs/review-guide.md`'s statements
 (#1090), each in the module its row names. CI's `lean` job checks both
-axioms columns themselves (`sverify_dev.trusted_base --check`)."""
+axioms columns themselves, and that every theorem `Examples.lean` prints
+rests on trusted axioms only (`sverify_dev.trusted_base --check`, #3551)."""
 
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from typing import Any
 import pytest
 
 from _repo import needs_repo
+from sverify_dev import trusted_base
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "docs" / "trusted-base.md"
@@ -129,16 +131,35 @@ def test_every_file_a_row_names_exists() -> None:
                 assert (ROOT / f.rstrip("/").split("<")[0]).exists(), f
 
 
+def _printed(name: str) -> bool:
+    """`Examples.lean` prints the axioms of `Substrait.<name>`: by name, or as
+    a theorem of a module it prints whole (`#print_axioms_of_module`)."""
+    examples = (ROOT / "SubstraitLean" / "Examples.lean").read_text()
+    if f"#print axioms Substrait.{name}\n" in examples:
+        return True
+    short = name.rsplit(".", 1)[-1]
+    declared = re.compile(rf"^theorem (?:Substrait\.)?(?:[\w.]*\.)?{re.escape(short)}\b", re.M)
+    return any(
+        declared.search((ROOT / f"{module.replace('.', '/')}.lean").read_text())
+        for module in re.findall(r"^#print_axioms_of_module (\S+)$", examples, re.M)
+    )
+
+
+def test_a_module_printed_whole_covers_its_theorems() -> None:
+    assert _printed("ContractCheck.verified_holds")
+    assert _printed("ContractCheck.checked_keys")
+    assert not _printed("ContractCheck.no_such_theorem")
+
+
 def test_every_kernel_checked_theorem_has_its_axioms_printed() -> None:
     """Each theorem of the kernel-checked table is one `Examples.lean` prints
     the axioms of, and each axiom beyond Lean's three is a trusted row."""
-    examples = (ROOT / "SubstraitLean" / "Examples.lean").read_text()
     trusted = {n for _, ns, _ in _trusted() for n in ns}
     rows = _table("Kernel-checked")
     assert rows
     for theorem, _, _, axioms in rows:
         name = theorem.strip("`")
-        assert f"#print axioms Substrait.{name}\n" in examples, name
+        assert _printed(name), name
         for a in axioms.split(", "):
             assert a in STANDARD or a.removeprefix("Substrait.") in trusted, (name, a)
 
@@ -149,17 +170,41 @@ GUIDE = ROOT / "docs" / "review-guide.md"
 def test_every_reviewed_statement_is_printed_and_declared_where_named() -> None:
     """Each row of the review guide's statements is a theorem `Examples.lean`
     prints the axioms of, declared in the module its row names."""
-    examples = (ROOT / "SubstraitLean" / "Examples.lean").read_text()
     table = GUIDE.read_text().split("<!-- axioms:start -->", 1)[1].split("<!-- axioms:end -->")[0]
     rows = [[c.strip() for c in r.strip("|").split(" | ")] for r in table.splitlines()[3:]]
     assert rows
     for theorem, _, module, _ in rows:
         name = theorem.strip("`")
-        assert f"#print axioms Substrait.{name}\n" in examples, name
+        assert _printed(name), name
         source = (ROOT / module.strip("`")).read_text()
         short = name.rsplit(".", 1)[-1]
         declared = rf"^theorem (?:Substrait\.)?(?:[\w.]*\.)?{re.escape(short)}\b"
         assert re.search(declared, source, re.M), (name, module)
+
+
+def test_the_trusted_axioms_are_leans_and_the_pages() -> None:
+    assert trusted_base.trusted_axioms() == {
+        *trusted_base.STANDARD,
+        "Substrait.FloatCode.exp_fin",
+    }
+
+
+def test_check_names_each_theorem_on_an_untrusted_axiom() -> None:
+    """`--check` fails on a `sorryAx` (or any axiom the page doesn't trust)
+    under any theorem Lean prints, not only the tables' (#3551), and on a
+    theorem `Examples.lean` prints that Lean's output lacks."""
+    examples = (ROOT / trusted_base.EXAMPLES).read_text()
+    names = trusted_base.PRINT.findall(examples)
+    lines = [f"'{n}' depends on axioms: [propext, Quot.sound]" for n in names]
+    lines[0] = f"'{names[0]}' does not depend on any axioms"
+    lines[1] = f"'{names[1]}' depends on axioms: [propext,\n sorryAx]"
+    lines.append("'Substrait.ContractCheck.verified_holds' depends on axioms: [Substrait.x]")
+    axioms = trusted_base.printed("\n".join(lines[:-2] + lines[-1:]))
+    assert set(trusted_base.untrusted(axioms)) == {
+        f"{names[-1]}: not in Lean's output",
+        f"{names[1]}: sorryAx",
+        "Substrait.ContractCheck.verified_holds: Substrait.x",
+    }
 
 
 #: The modules that may read a postcondition's `portable` flag, which decides

@@ -2067,6 +2067,9 @@ ruling 200 states the third paragraph's first sentence). Amends D14.
 The maintainer chose the minor range and one probed minor per engine at 1.0
 (2026-11-20): DuckDB 2.0.x, Polars 2.1.x, Spark 4.3.x.
 
+Amended 2026-11-30 by [F332](ledger.md#f332): Polars's probed minor is 2.2.x.
+The profile describes 2.2 alone, and the 2.1 facts stay as history.
+
 An engine profile states the versions its facts were probed at and one range around
 them: the minor releases that hold a probed version, from the lowest probed patch up.
 A profile whose engine has no such releases states its own range. The engine
