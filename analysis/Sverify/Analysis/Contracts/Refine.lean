@@ -653,7 +653,7 @@ theorem refineAbs_sound {env : List AVal} {row : Row} {i : Nat} {w : Value} {str
       exact ⟨fun l hl => by cases hl; omega, fun u hu => by cases hu; omega⟩
   · exact h
 
-theorem Expr.refineL_sound' (env : List AVal) (e : Expr) : ∀ {row : Row}, EnvMem env row →
+theorem Expr.refineL_sound (env : List AVal) (e : Expr) : ∀ {row : Row}, EnvMem env row →
     (e.eval row).isTrue = true → EnvMem (e.refineL env) row := by
   fun_induction Expr.refineL env e <;> intro row h ht
   case case1 env p q ihp ihq =>
@@ -816,10 +816,6 @@ theorem Expr.refineL_sound' (env : List AVal) (e : Expr) : ∀ {row : Row}, EnvM
     exact ⟨a, by simpa [List.getD_eq_getElem?_getD] using ha, by simpa using hb⟩
   case case28 => exact h
   case case29 => exact h
-
-theorem Expr.refineL_sound {row : Row} (env : List AVal) (e : Expr) (h : EnvMem env row)
-    (ht : (e.eval row).isTrue = true) : EnvMem (e.refineL env) row :=
-  Expr.refineL_sound' env e h ht
 
 /-! ## `p IS NOT FALSE` (D50-e)
 
