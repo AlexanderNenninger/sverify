@@ -162,7 +162,8 @@ class FlightSource(Source):
         the identity of its log (None where it names none)."""
         if self._client is None:
             self._client = fl.connect(self.location)
-        token = self.credentials[0].value() if self.credentials else None
+        secret = next((c for c in self.credentials if isinstance(c, Secret)), None)
+        token = secret.value() if secret is not None else None
         headers = [(b"authorization", f"Bearer {token}".encode())] if token else []
         options = fl.FlightCallOptions(headers=headers, timeout=self.timeout)
         ticket = {"table": self.table, "after": after, "until": until}
