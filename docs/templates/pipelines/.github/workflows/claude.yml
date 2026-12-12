@@ -19,11 +19,15 @@ jobs:
       (github.event_name == 'issues' && contains(github.event.issue.body, '@claude')) ||
       (github.event_name != 'issues' && contains(github.event.comment.body, '@claude'))
     runs-on: ubuntu-latest
+    # The checks Claude may run (`claude_args` below) execute the checked-out
+    # code with this job's token and key. The action acts only for a commenter
+    # with write access and skips a pull request from a fork (its
+    # `allow_fork_prs` input, off by default): leave that input off.
     permissions:
       contents: write
       pull-requests: write
       issues: write
-      id-token: write
+      id-token: write # the action logs in as the Claude GitHub app with it
       actions: read
     env:
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
@@ -31,11 +35,11 @@ jobs:
       - if: env.HAS_KEY != 'true'
         run: echo "::notice::Set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN to use @claude here."
       - if: env.HAS_KEY == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - if: env.HAS_KEY == 'true'
         uses: ./.github/actions/setup
       - if: env.HAS_KEY == 'true'
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
