@@ -156,3 +156,37 @@ def test_a_write_that_fails_leaves_no_part_behind(store, monkeypatch, tmp_path):
         merge(kept, weighted([(2, "b", 2.0, 1)]), keep=True)
     gc.collect()
     assert set(os.listdir(state_dir())) == before
+
+
+def test_row_matches_run_on_the_parts_without_the_drivers_duckdb(store, monkeypatch):
+    """#3747: matching, weights, missing copies, duplicate keys and counts
+    over a state's parts run on the engine's frames: the parts are never
+    attached to the driver's DuckDB, and every answer is the Arrow store's."""
+    arrow = ArrowStore()
+    merge = _merger(store)
+    state, expected = store.kept(weighted([])), weighted([])
+    for change in CHANGES:
+        state = merge(state, weighted(change), keep=True)
+        expected = _merger(arrow)(expected, weighted(change))
+
+    def refuse(*_a, **_k):
+        raise AssertionError("a state's parts were attached to the driver's DuckDB")
+
+    monkeypatch.setattr(PartsState, "attach", refuse)
+    probe = weighted([(1, "a", 1.5, 1), (3, None, None, 1), (7, "z", 0.0, 1)])
+    assert bag(store.matching(state, probe)) == bag(arrow.matching(expected, probe))
+    assert store.weights_in(state, probe) == arrow.weights_in(expected, probe)
+    plain = store.expanded(state)
+    rows = arrow.expanded(expected)
+    gone = weighted([(1, "a", 1.5, -4), (4, "c", float("nan"), -1), (8, "q", 1.0, -1)])
+    assert bag(store.missing(plain, gone)) == bag(arrow.missing(rows, gone))
+    assert store.row_count(plain) == arrow.row_count(rows)
+    assert store.duplicate_keys(plain, ["k"]) == arrow.duplicate_keys(rows, ["k"])
+    among = pa.table({"k": pa.array([1, 4], pa.int64())})
+    assert store.duplicate_keys(plain, ["k"], among) == arrow.duplicate_keys(rows, ["k"], among)
+    assert bag(store.duplicate_key_rows(plain, ["k"], None, 10)) == bag(
+        arrow.duplicate_key_rows(rows, ["k"], None, 10)
+    )
+    assert bag(store.duplicate_key_rows(plain, ["k"], among, 10)) == bag(
+        arrow.duplicate_key_rows(rows, ["k"], among, 10)
+    )
