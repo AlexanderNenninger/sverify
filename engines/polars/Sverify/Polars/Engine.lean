@@ -29,7 +29,9 @@ namespace Substrait
 /-- The options at which `Polars.impl_within` uses Polars's table. -/
 def Profile.polarsExtras : List (Functions.Ctor × String) :=
   [(.bin .add, "overflow"), (.bin .sub, "overflow"), (.bin .mul, "overflow"),
+   (.un .neg, "overflow"), (.bin .idiv, "overflow"),
    (.bin .idiv, "on_division_by_zero"), (.bin .imod, "on_division_by_zero"),
+   (.bin .fdiv, "on_division_by_zero"),
    (.bin .idiv, "division_type"), (.bin .imod, "division_type"), (.bin .dmod, "division_type"),
    (.bin .fpow, "on_domain_error"), (.bin .fatan2, "on_domain_error"), (.bin .fadd, "nan_creation"), (.bin .fsub, "nan_creation"),
    (.bin .fmul, "nan_creation"), (.bin .fdiv, "nan_creation"), (.bin .fmod, "nan_creation")]
@@ -42,32 +44,49 @@ variable [Boxes.Ambient]
 
 namespace Polars
 
+/-- **Polars's own unary result where its profile raises** (D21): integer
+negation wraps around, `-MIN` is `MIN` (polars-int-arith), and an elementary
+function of a double outside its domain is IEEE's, `-∞` for a logarithm of a
+zero and NaN otherwise (`sqrt(-1)`, `asin(2)`, `sin(±∞)`; polars-math-domain).
+Elsewhere the reference's function. -/
+def errUn : UnFn → Value → Value
+  | .neg, .int a => .int (wrap64 (-a))
+  | .fmath f, .float c => match f.apply c with
+    | some r => .float r
+    | none => .float (if (f = .ln ∨ f = .log10 ∨ f = .log2) ∧ FloatCode.canon c = 0
+        then FloatCode.negInf else FloatCode.nan)
+  | f, v => f.apply v
+
 /-- **Polars's own result where its profile raises** (D21: `Profile.polars`
-keeps the reference's raise there): integer `+ - *` wrap around
-(polars-int-arith), integer `//` and `%` by zero are `NULL`
-(polars-int-divide, polars-int-modulus), and double operations are IEEE's, NaN
-for `∞ - ∞`, `0 · ∞`, `∞ / ∞` and `power`'s domain (polars-double-arith),
-and `±π` for `atan2` of a zero and a negative `x` (polars-atan2, D76).
-Elsewhere the reference's function: no call reaches it where the profile
-gives a value. -/
-def errBin : BinFn → Value → Value → Value
+keeps the reference's raise there): integer `+ - *` wrap around, and so does
+`MIN // -1` (polars-int-arith); integer `//` and `%` by zero are `NULL`
+(polars-int-divide, polars-int-modulus); and double operations are IEEE's: NaN
+for `∞ - ∞`, `0 · ∞`, `∞ / ∞` and `power`'s domain (polars-double-arith), a
+division by a zero IEEE's `±∞` or NaN by the divisor's own sign
+(polars-double-divide), and `atan2` of a zero and an `x ≤ 0` C's `atan2`, `0` or
+`±π` (polars-atan2, D76). Elsewhere the reference's function: no call reaches it
+where the profile gives a value. -/
+def errBin : BinFn → Value → Value
   | .add, .int a, .int b => .int (wrap64 (a + b))
   | .sub, .int a, .int b => .int (wrap64 (a - b))
   | .mul, .int a, .int b => .int (wrap64 (a * b))
-  | .idiv, .int a, .int b => if b = 0 then .null else BinFn.apply .idiv (.int a) (.int b)
+  | .idiv, .int a, .int b => if b = 0 then .null else .int (wrap64 (a.tdiv b))
   | .imod, .int a, .int b => if b = 0 then .null else BinFn.apply .imod (.int a) (.int b)
-  -- `atan2` of a zero and a negative `x` is `±π` (`arctan2`, polars-atan2), where
+  -- `atan2` of a zero and an `x ≤ 0` is `0` or `±π` (`arctan2`, polars-atan2), where
   -- the reference raises (D76).
   | .fatan2, .float a, .float b =>
-    if FloatCode.canon a = 0 ∧ FloatCode.canon b < 0 then .float (FloatCode.lift₂ Float.atan2 a b)
+    if FloatCode.canon a = 0 ∧ FloatCode.canon b ≤ 0 then .float (FloatCode.lift₂ Float.atan2 a b)
     else BinFn.apply .fatan2 (.float a) (.float b)
+  -- By a zero, IEEE's quotient by the divisor as it is: `1.0 / -0.0` is `-∞`.
+  | .fdiv, .float a, .float b =>
+    if FloatCode.canon b = 0 then .float (FloatCode.fdiv a b)
+    else if nanCase .fdiv a b then .float FloatCode.nan else BinFn.apply .fdiv (.float a) (.float b)
   | f, .float a, .float b =>
     if nanCase f a b then .float FloatCode.nan else f.apply (.float a) (.float b)
   | f, v, w => f.apply v w
 
-/-- Polars's functions on the error side: `errBin`, and the reference's unary
-ones. -/
-def errImpl : Impl := ⟨UnFn.apply, errBin⟩
+/-- Polars's functions on the error side: `errUn` and `errBin`. -/
+def errImpl : Impl := ⟨errUn, errBin⟩
 
 end Polars
 
@@ -84,13 +103,17 @@ Polars computes another value. Polars's own `%` of doubles is `Profile.polars`'s
 `floorFmodT`, `x - y * floor(x / y)` with each operation rounded, and `Polars.errBin` where
 that raises (polars-double-modulus): it floors where `fmod` truncates (`5.5 % -2` is `-0.5`,
 `fmod` gives `1.5`), rounds twice where `fmod` is exact (`1e20 % 3.0` is `0.0`, `fmod` gives
-`2.0`), and gives `0.0` where `fmod` keeps the dividend's `-0.0`. These inputs are the
+`2.0`), and gives `0.0` where `fmod` keeps the dividend's `-0.0`; and a finite `x % ±∞`
+is NaN, where the profile's template raises and `fmod` gives `x`. These inputs are the
 smallest set (P5): everywhere else the reference's value is Polars's own
 (`Polars.impl_fmod_of_not_excepted`). The fact shows Polars's `%` returns at every input,
 NaN for a zero divisor and for a finite `x % ±∞`, `±∞` where an intermediate overflows (P6),
 and the lowering never calls it (`Lowering.polars_no_fmod`, P1). -/
 def Polars.fmodExcepted (x y : Value) : Bool :=
-  (Profile.polars.okImplOr Polars.errImpl).bin .fmod x y != BinFn.fmod.apply x y
+  (Profile.polars.okImplOr Polars.errImpl).bin .fmod x y != BinFn.fmod.apply x y ||
+    match x, y with
+    | .float a, .float b => isFiniteCode (FloatCode.canon a) && isInfCode b
+    | _, _ => false
 
 /-- **Polars's functions**: `Profile.polars`'s value wherever the profile gives
 one, Polars's own (`Polars.errImpl`) where it raises (ruling 255). The value
@@ -110,7 +133,8 @@ theorem Polars.impl_fmod_of_not_excepted {x y : Value} (h : Polars.fmodExcepted 
   show (if BinFn.fmod ∈ Polars.implExceptions then BinFn.fmod.apply x y
     else (Profile.polars.okImplOr Polars.errImpl).bin .fmod x y) = _
   simp only [hm, ↓reduceIte]
-  exact ((bne_eq_false_iff_eq).1 h).symm
+  simp only [Polars.fmodExcepted, Bool.or_eq_false_iff] at h
+  exact ((bne_eq_false_iff_eq).1 h.1).symm
 
 -- Ruling 290's P2, by polars-double-modulus's examples: Polars's `%` floors, rounds twice
 -- and gives one zero where `fmod` differs, and agrees elsewhere.
@@ -118,7 +142,8 @@ theorem Polars.impl_fmod_of_not_excepted {x y : Value} (h : Polars.fmodExcepted 
   let d (f : Float) : Value := .float (FloatCode.ofFloat f)
   Polars.fmodExcepted (d 5.5) (d (-2.0)) && Polars.fmodExcepted (d 1e20) (d 3.0) &&
     Polars.fmodExcepted (d (-4.0)) (d 2.0) && !Polars.fmodExcepted (d 5.5) (d 2.0) &&
-    !Polars.fmodExcepted (d 7.0) (d 0.5)
+    !Polars.fmodExcepted (d 7.0) (d 0.5) &&
+    Polars.fmodExcepted (d 1.0) (d (1.0 / 0.0)) && Polars.fmodExcepted (d 1.0) (d (-1.0 / 0.0))
 
 /-- `Polars.impl` is the profile's functions with Polars's error side, at every
 call but `Polars.implExceptions`'. -/
@@ -160,7 +185,13 @@ theorem Polars.errBin_within (f : BinFn) (v w : Value) :
   · rename_i a b
     split
     · rename_i hb; subst hb; exact .inr (zero (extraAt_of_all Profile.polars_extras (by decide)))
-    · exact .inl rfl
+    · rename_i hb
+      -- `MIN // -1` wraps to `MIN`, in `overflow`'s scope.
+      by_cases h64 : inI64 (a.tdiv b) = true
+      · exact .inl (by simp [BinFn.apply, hb, Polars.wrap64_of_inI64 h64])
+      · right
+        refine callExtra_of_at (o := "overflow") (extraAt_of_all Profile.polars_extras (by decide)) ?_
+        simp [optionScope, Functions.Ctor.issue, BinFn.issueAll, BinFn.issue, hb, h64]
   · rename_i a b
     split
     · rename_i hb; subst hb; exact .inr (zero (extraAt_of_all Profile.polars_extras (by decide)))
@@ -171,9 +202,23 @@ theorem Polars.errBin_within (f : BinFn) (v w : Value) :
       right
       refine callExtra_of_at (o := "on_domain_error") (extraAt_of_all Profile.polars_extras (by decide)) ?_
       have : BinFn.issue .fatan2 (.float a) (.float b) = some .domain := by
-        simp [BinFn.issue, domainIssue, atan2?, hz.1, Int.le_of_lt hz.2]
+        simp [BinFn.issue, domainIssue, atan2?, hz.1, hz.2]
       simp [optionScope, Functions.Ctor.issue, BinFn.issueAll, this]
     · exact .inl rfl
+  · rename_i a b
+    split
+    · rename_i hz
+      -- A zero divisor, in `on_division_by_zero`'s scope (Polars's `IEEE`).
+      right
+      refine callExtra_of_at (o := "on_division_by_zero")
+        (extraAt_of_all Profile.polars_extras (by decide)) ?_
+      simp [optionScope, divisorZero, hz]
+    · split
+      · rename_i hn
+        right
+        exact callExtra_of_at (o := "nan_creation") (extraAt_of_all Profile.polars_extras (by decide))
+          (by simp [optionScope, hn])
+      · exact .inl rfl
   · rename_i a b _
     split
     · rename_i hn
@@ -191,6 +236,31 @@ theorem Polars.errBin_within (f : BinFn) (v w : Value) :
       · refine callExtra_of_at (o := "nan_creation") ?_ (by simp [optionScope, hn])
         cases f <;> simp [nanCase] at hn <;> first | exact extraAt_of_all Profile.polars_extras (by decide) | exact absurd rfl hp | exact absurd rfl hi
     · exact .inl rfl
+  · exact .inl rfl
+
+/-- **Polars's own unary results on the error side are within its table**: a
+negation wrapped past 64 bits (`overflow`), and an elementary function's value
+outside its domain (`on_domain_error`, Polars's `NAN`), each in its option's
+scope (D34). -/
+theorem Polars.errUn_within (f : UnFn) (v : Value) :
+    Polars.errUn f v = f.apply v ∨ CallExtra Profile.polars.table (.un f) [v] := by
+  unfold Polars.errUn
+  split
+  · rename_i a
+    by_cases h64 : inI64 (-a) = true
+    · exact .inl (by simp [UnFn.apply, Polars.wrap64_of_inI64 h64])
+    · right
+      refine callExtra_of_at (o := "overflow") (extraAt_of_all Profile.polars_extras (by decide)) ?_
+      simp [optionScope, Functions.Ctor.issue, UnFn.issueAll, UnFn.issue, wrapIf, h64]
+  · rename_i g c
+    cases hg : g.apply c with
+    | some r => exact .inl (by simp [UnFn.apply, hg])
+    | none =>
+      right
+      have hx : extraAtB Profile.polars.table (.un (.fmath g)) "on_domain_error" = true := by
+        cases g <;> decide
+      refine callExtra_of_at hx ?_
+      simp [optionScope, Functions.Ctor.issue, UnFn.issueAll, UnFn.issue, domainIssue, hg]
   · exact .inl rfl
 
 /-- **`Profile.polars`'s unary functions are within Polars's table** (S1,
@@ -516,10 +586,10 @@ value, the profile's (`Profile.polars_un_within`, `Profile.polars_bin_within`),
 and Polars's own elsewhere (`Polars.errBin_within`). -/
 theorem Polars.impl_within : Polars.impl.Within Profile.polars.table := by
   refine ⟨fun f v => ?_, fun f v w => ?_⟩
-  · show (match Profile.polars.un f v with | .ok w => w | .error _ => UnFn.apply f v) = _ ∨ _
+  · show (match Profile.polars.un f v with | .ok w => w | .error _ => Polars.errUn f v) = _ ∨ _
     cases hu : Profile.polars.un f v with
     | ok w => exact Profile.polars_un_within f v w hu
-    | error _ => exact .inl rfl
+    | error _ => exact Polars.errUn_within f v
   · by_cases hx : f ∈ Polars.implExceptions
     · exact .inl (by simp [Polars.impl, hx])
     simp only [Polars.impl, hx, ↓reduceIte]

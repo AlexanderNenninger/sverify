@@ -1,0 +1,44 @@
+{
+  "id": "duckdb-round-even",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "`round_even(DOUBLE, 0)` rounds half to even",
+  "verdict": "native: the reference's `TIE_TO_EVEN` at `fp.round`",
+  "area": "doubles",
+  "options": [
+    "rounding"
+  ],
+  "rows": [
+    {
+      "group": "fp.round",
+      "option": "rounding",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "round_even"
+  ],
+  "settings": {},
+  "description": "`round_even(x, 0)` of a double rounds a half to the even integer: 2.5 gives 2.0, 3.5 gives 4.0, -2.5 gives -2.0 and 0.5 gives 0.0. A negative value that rounds to zero keeps IEEE's sign (`round_even(-0.5, 0)` is -0.0), NaN and ±∞ stay, NULL gives NULL, and the result is a `DOUBLE`. This is the form the DuckDB writer gives `round` with `TIE_TO_EVEN` (`Dialect.float_round_even`).",
+  "reference": "`UnFn.froundEven` rounds half to even, the reference's `TIE_TO_EVEN` member at `fp.round`, with either zero for a rounded zero (`round_zero_sign` `ANY`).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "L5 engine-table lane (#3738), duckdb 2.0.1, Python",
+      "evidence": [
+        {
+          "sql": "SELECT round_even(2.5::DOUBLE, 0), round_even(0.5::DOUBLE, 0), round_even(-2.5::DOUBLE, 0), round_even(-0.5::DOUBLE, 0), round_even(3.5::DOUBLE, 0), round_even('nan'::DOUBLE, 0), round_even('inf'::DOUBLE, 0), round_even(NULL::DOUBLE, 0), round_even(-0.0::DOUBLE, 0), typeof(round_even(2.5::DOUBLE, 0))",
+          "observed": "2.0, 0.0, -2.0, -0.0, 4.0, nan, inf, NULL, -0.0, DOUBLE"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    3738
+  ]
+}
