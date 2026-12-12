@@ -532,20 +532,12 @@ SINK_TYPES = {
 }
 
 
-def in_parquet(t: pa.DataType) -> pa.DataType:
-    """The type without Arrow's offset width, which a Parquet file does not store."""
-    if pa.types.is_large_list(t) or pa.types.is_list(t):
-        return pa.list_(in_parquet(t.value_type))
-    return {pa.large_string(): pa.string(), pa.large_binary(): pa.binary()}.get(t, t)
-
-
 def meets_precondition(scan: Scan) -> None:
     """Each file stores each column at its type or one that widens to it (ruling 420)."""
     for f in scan.files:
         stored = pq.read_schema(f)
         for field in scan.schema:
-            have, want = in_parquet(stored.field(field.name).type), in_parquet(field.type)
-            assert Scan.widens(have, want), (f, field)
+            assert Scan.widens(stored.field(field.name).type, field.type), (f, field)
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "spark"])
