@@ -11,7 +11,7 @@
   ],
   "summary": "Transpiling between dialects keeps the text of an operator whose meaning differs: `transpile(\"select 7/2\", read=\"postgres\", write=\"duckdb\")` gives `SELECT 7 / 2` (3 in Postgres, 3.5 in DuckDB). With a schema plus `annotate_types`, it becomes `CAST(TRUNC(a / b) AS BIGINT)` (right value, BIGINT where Postgres gives INTEGER).",
   "repro": "as stated in the summary",
-  "handling": "sverify never uses SQLGlot's transpiler for semantics (#231); the lift's profiles decide. May be a known limitation upstream, not a bug: check their docs and issues first.",
+  "handling": "sverify never uses SQLGlot's transpiler for semantics (#231); the lift's profiles decide. May be a known limitation upstream, not a bug: check their docs and issues first. Ibis 12's `Table.sql(query, dialect=X)` and `Backend.sql(query, dialect=X)` run this transpiler and store only its output, the backend's SQL; the `SQLStringView` keeps neither X nor the original text. sverify reads that stored text in the backend's dialect (#3577, `test_ibis_sql_dialect.py::test_a_transpiled_view_is_read_as_the_text_ibis_stores`): it verifies the SQL the backend runs, which may mean otherwise than the query as written in X. Possible upstream ask, not posted: Ibis keeping the source dialect on the op, so sverify could refuse a transpiled step.",
   "found_by": "#231 findings",
   "issues": [
     231

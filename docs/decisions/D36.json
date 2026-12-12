@@ -6,11 +6,13 @@
   "status": "in-force",
   "summary": "The reference reads doubles with one zero and one NaN where rows are compared for identity.",
   "issues": [
-    89,
     209,
     1446
   ],
   "note": "Corrected 2026-11-15 (#1446) to apply D31's correction: canon only at identity boundaries.",
+  "prs": [
+    89
+  ],
   "amended_by": [
     "U-2026-11-29-equivalence-classes",
     "F299",
