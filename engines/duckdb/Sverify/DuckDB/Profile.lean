@@ -98,16 +98,17 @@ theorem Rel.duckdb_marks (s : DuckDBSettings) (hieee : s.ieeeOps = true) {cat : 
 bound as columns (`Parse.Plan.writtenRoot`, `Rel.bindArgs`), and marks that
 root. With the root's own marks unchecked, under DuckDB's IEEE operations, it
 gives the rows of the plan the report is about (`Rel.duckdb_marks`,
-`Rel.eval_bindArgs`). The size hypothesis is stated on the root as written. -/
+`Rel.eval_bindArgs`); binding keeps the plan well formed (`Rel.WF_bindArgs`).
+The size hypothesis is stated on the root as written. -/
 theorem Rel.duckdb_marks_written (s : DuckDBSettings) (hieee : s.ieeeOps = true) {cat : Catalog}
     (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
-    {caps : String → Option Nat} {u : Bool} {r : Rel} (hr : r.WF cat) (hwf : (r.bindArgs cat).WF cat)
+    {caps : String → Option Nat} {u : Bool} {r : Rel} (hr : r.WF cat)
     (hsmall : (r.bindArgs cat).Small cat) (hs : (r.bindArgs cat).looseSub = true) :
     (r.bindArgs cat).evalG (Profile.duckdbWritten s).impl cat
       ((r.bindArgs cat).marks cat A F T caps u) = r.eval cat := by
-  rw [Rel.duckdb_marks s hieee hcat hA hF hT hwf hsmall hs, Rel.eval_bindArgs hcat hr]
+  rw [Rel.duckdb_marks s hieee hcat hA hF hT (Rel.WF_bindArgs hr) hsmall hs, Rel.eval_bindArgs hcat hr]
 
 /-- `Rel.duckdb_sound` on one hypothesis. -/
 theorem Knowledge.duckdb_sound (s : DuckDBSettings) (hieee : s.ieeeOps = true) {cat : Catalog}
