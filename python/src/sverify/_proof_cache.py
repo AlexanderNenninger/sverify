@@ -13,6 +13,16 @@ The cache lives in `SVERIFY_CACHE_DIR`, else `$XDG_CACHE_HOME/sverify`,
 else `~/.cache/sverify`. `SVERIFY_CACHE=off` (or `0`, `false`, `no`)
 turns it off. Each checker build gets a directory of its own; the
 directories of builds unused for `KEEP_DAYS` are removed.
+
+An entry is taken as the checker's answer, so whoever can write the cache
+decides the verdict (#3689). The cache therefore trusts only what this
+user alone can write: its directories are created `0700`, and a directory
+or entry another user owns, or that its group or others may write, is a
+miss and is never written to (`_private`; on Windows, where the user's
+profile's permissions decide, every one passes). An entry also records its
+key, so one copied to another request's name is a miss. A cache restored
+from, or shared with, a less trusted writer is still trusted: that is the
+user's to avoid (`docs/trusted-base.md`).
 """
 
 from __future__ import annotations
@@ -23,8 +33,10 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import tempfile
 import time
+import warnings
 from pathlib import Path
 
 from sverify._meta import PROTOCOL, VERSION
@@ -88,7 +100,33 @@ def key(binary: str, flags: tuple[str, ...], stdin: str) -> str:
     return h.hexdigest()
 
 
-def _entry(path: str, flags: tuple[str, ...], stdin: str) -> Path | None:
+def _private(st: os.stat_result) -> bool:
+    """Only this user can write the file or directory `st` describes: they
+    own it, and neither its group nor others may write it. Windows has no
+    user ids here; the user's profile's permissions decide there."""
+    if not hasattr(os, "getuid"):
+        return True
+    return st.st_uid == os.getuid() and not st.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+
+
+@functools.cache
+def _private_dir(d: Path) -> bool:
+    """`_private` of the directory `d`, once per process: only its owner
+    can change it after. A missing directory raises, and is asked again."""
+    if _private(os.stat(d)):
+        return True
+    warnings.warn(
+        f"sverify's proof cache skips {d}: another user owns it, or its group "
+        "or others may write it, and whoever writes the cache decides verdicts. "
+        "Make it the user's own (chmod go-w), or set SVERIFY_CACHE_DIR to a "
+        "directory of yours.",
+        stacklevel=2,
+    )
+    return False
+
+
+def _entry(path: str, flags: tuple[str, ...], stdin: str) -> tuple[Path, str] | None:
+    """The entry's file and key; None where the request isn't kept."""
     if (" ".join(flags) or "-") not in CACHED_MODES:
         return None
     root = cache_dir()
@@ -96,18 +134,33 @@ def _entry(path: str, flags: tuple[str, ...], stdin: str) -> Path | None:
         return None
     binary = binary_hash(path)
     k = key(binary, flags, stdin)
-    return _build_dir(root, binary) / k[:2] / f"{k}.json"
+    return _build_dir(root, binary) / k[:2] / f"{k}.json", k
+
+
+def _dirs(entry: Path) -> list[Path]:
+    """The cache's directories down to `entry`'s: the root, `checker/`, the
+    build's and the shard's."""
+    return list(reversed(entry.parents[:4]))
 
 
 def get(path: str, flags: tuple[str, ...], stdin: str) -> tuple[int, str, str] | None:
-    """The checker's answer to the request, if the cache has it."""
+    """The checker's answer to the request, if the cache has it in files
+    only this user can write."""
     try:
-        entry = _entry(path, flags, stdin)
-        if entry is None:
+        found = _entry(path, flags, stdin)
+        if found is None:
             return None
-        data = json.loads(entry.read_text(encoding="utf-8"))
+        entry, k = found
+        if not all(_private_dir(d) for d in _dirs(entry)):
+            return None
+        with open(entry, encoding="utf-8") as f:
+            if not _private(os.fstat(f.fileno())):
+                return None
+            data = json.load(f)
         code, out, err = data["answer"]
-        if not (isinstance(code, int) and isinstance(out, str) and isinstance(err, str)):
+        if data["key"] != k or not (
+            isinstance(code, int) and isinstance(out, str) and isinstance(err, str)
+        ):
             return None
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -118,14 +171,19 @@ def put(path: str, flags: tuple[str, ...], stdin: str, answer: tuple[int, str, s
     """Keep the checker's answer to the request. Failing to write (a
     read-only or full disk) leaves the cache as it was."""
     try:
-        entry = _entry(path, flags, stdin)
-        if entry is None:
+        found = _entry(path, flags, stdin)
+        if found is None:
             return
-        entry.parent.mkdir(parents=True, exist_ok=True)
+        entry, k = found
+        _dirs(entry)[0].parent.mkdir(parents=True, exist_ok=True)
+        for d in _dirs(entry):
+            d.mkdir(mode=0o700, exist_ok=True)
+            if not _private_dir(d):
+                return
         fd, tmp = tempfile.mkstemp(dir=entry.parent, prefix=".tmp-", suffix=".json")
         try:
             with os.fdopen(fd, "w") as f:
-                json.dump({"answer": list(answer)}, f)
+                json.dump({"key": k, "answer": list(answer)}, f)
             os.replace(tmp, entry)
         except BaseException:
             with contextlib.suppress(OSError):

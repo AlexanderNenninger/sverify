@@ -93,6 +93,14 @@ The cache is in `SVERIFY_CACHE_DIR`, else `$XDG_CACHE_HOME/sverify`, else
 cache, and `SVERIFY_CACHE=off` (or `0`, `false`, `no`) turns it off. The
 two variables are independent, and `off` wins when both are set.
 
+Sverify takes a cache entry as the checker's answer, so whoever can write
+the cache decides the verdicts. It creates the cache's directories readable
+and writable by you alone, and skips, with a warning, a directory or entry
+that another user owns or that others may write
+([#3689](https://github.com/AlexanderNenninger/sverify/issues/3689)). Don't
+share the cache with, or restore it from, a writer you trust less than the
+checker, such as a directory other users write to.
+
 Within a Python process or a command, one checker process answers every
 request. A request that a time budget or an interrupt stops ends that
 process, and the next request starts another.
