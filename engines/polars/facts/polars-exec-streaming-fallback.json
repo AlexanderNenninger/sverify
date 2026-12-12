@@ -1,7 +1,7 @@
 {
   "id": "polars-exec-streaming-fallback",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Streaming engine: operations handed to the in-memory engine",
   "verdict": "per-node fallback for opaque UDFs, some joins, some group-bys, keep-last unique, median and implode, cumulative eval and non-elementwise functions",
   "area": "execution",

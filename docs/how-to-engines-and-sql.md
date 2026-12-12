@@ -339,7 +339,7 @@ Pass inputs by their SQL names in one mapping, for example
 is DuckDB's. Sverify plans it itself, through SQLGlot, with sverify's
 reference semantics (`semantics="portable"`, the default) or DuckDB's
 (`semantics="duckdb"`). It reads a subset of SQL so far
-([what the SQL lift reads](reference-semantics.md)).
+([what the SQL lift reads](reference-semantics.md#what-the-sql-lift-reads)).
 
 `sverify check` reads a Python file, or a `.sql` file of one query with
 `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)).

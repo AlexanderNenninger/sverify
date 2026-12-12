@@ -23,39 +23,47 @@ CORE = ROOT / "core" / "Sverify" / "Core"
 ENGINES = ROOT / "engines" / "Sverify" / "Engines"
 ANALYSIS = ROOT / "analysis" / "Sverify" / "Analysis"
 FRONTEND = ROOT / "frontend" / "Sverify" / "Frontend"
-# The engines' packages: their rows are `DuckDB/<module>.lean`,
-# `Polars/<module>.lean` and `Spark/<module>.lean`, apart from engines-common's.
-DUCKDB = ROOT / "engines" / "duckdb" / "Sverify"
-POLARS = ROOT / "engines" / "polars" / "Sverify"
-SPARK = ROOT / "engines" / "spark" / "Sverify"
-SUBSTRAIT = ROOT / "engines" / "substrait" / "Sverify"
-GENERATED_DIRS = [
-    ROOT / "engines" / "duckdb" / "Sverify" / "DuckDB" / "LoweringOn",
-    ROOT / "engines" / "duckdb" / "Sverify" / "DuckDB" / "Lift" / "Duckdb",
-    ROOT / "engines" / "duckdb" / "Sverify" / "DuckDB" / "Lift" / "Reference",
+#: Each tree of Lean modules, and the directory its rows in the map are
+#: relative to: the engines' packages write `DuckDB/<module>.lean`,
+#: `Polars/<module>.lean` and `Spark/<module>.lean`, apart from engines-common's.
+TREES = [
+    (CORE, CORE),
+    (ENGINES, ENGINES),
+    (ANALYSIS, ANALYSIS),
+    (FRONTEND, FRONTEND),
+    *(
+        (ROOT / "engines" / pkg / "Sverify" / name, ROOT / "engines" / pkg / "Sverify")
+        for pkg, name in [
+            ("polars", "Polars"),
+            ("spark", "Spark"),
+            ("substrait", "Substrait"),
+            ("duckdb", "DuckDB"),
+        ]
+    ),
+    (ROOT / "SubstraitLean", ROOT / "SubstraitLean"),
+    (ROOT / "float-bounds" / "FloatBounds", ROOT / "float-bounds" / "FloatBounds"),
+    (ROOT / "float-bounds" / "FloatBridge", ROOT / "float-bounds"),
 ]
-GENERATED = [p for d in GENERATED_DIRS for p in sorted(d.glob("*.lean"))]
+LEAN = sorted(p for tree, _ in TREES for p in tree.rglob("*.lean"))
+#: The generated modules: those of the directories whose modules declare
+#: their entries with `generated_entries`, each directory's `Guards.lean`
+#: and tables among them.
+GENERATED_DIRS = sorted({p.parent for p in LEAN if "\ngenerated_entries" in p.read_text()})
+GENERATED = [p for p in LEAN if p.parent in GENERATED_DIRS]
 CACHES = [
     ROOT / "engines" / "duckdb" / "Sverify" / "DuckDB" / "LoweringCache.lean",
     ROOT / "engines" / "duckdb" / "Sverify" / "DuckDB" / "LiftCache.lean",
 ]
 
 
+def _base(module: Path) -> Path:
+    """The directory `module`'s row in the map is relative to."""
+    return next(base for tree, base in TREES if tree in module.parents)
+
+
 def _modules() -> list[Path]:
-    lean = [
-        *CORE.glob("*.lean"),
-        *ENGINES.glob("*.lean"),
-        *ANALYSIS.rglob("*.lean"),
-        *FRONTEND.glob("*.lean"),
-        *(POLARS / "Polars").glob("*.lean"),
-        *(SPARK / "Spark").glob("*.lean"),
-        *(SUBSTRAIT / "Substrait").glob("*.lean"),
-        *(DUCKDB / "DuckDB").glob("*.lean"),
-        *(ROOT / "SubstraitLean").rglob("*.lean"),
-        *(ROOT / "float-bounds" / "FloatBounds").glob("*.lean"),
-        *(ROOT / "float-bounds" / "FloatBridge").glob("*.lean"),
-    ]
-    return sorted(p for p in lean if not any(d in p.parents for d in GENERATED_DIRS))
+    """The hand-written modules."""
+    return [p for p in LEAN if p.parent not in GENERATED_DIRS]
 
 
 def _section(title: str) -> str:
@@ -66,54 +74,23 @@ def _section(title: str) -> str:
 
 @pytest.mark.parametrize("module", _modules(), ids=lambda p: str(p.relative_to(ROOT)))
 def test_every_module_has_a_line(module):
-    base = next(
-        d
-        for d in [
-            CORE,
-            ENGINES,
-            ANALYSIS,
-            FRONTEND,
-            POLARS,
-            SPARK,
-            SUBSTRAIT,
-            DUCKDB,
-            ROOT / "float-bounds" / "FloatBounds",
-            ROOT / "float-bounds",
-            ROOT / "SubstraitLean",
-        ]
-        if d in module.parents
-    )
-    rel = module.relative_to(base)
+    rel = module.relative_to(_base(module))
     assert f"`{rel.as_posix()}`" in _section("The modules"), f"{rel} is missing from docs/proofs.md"
 
 
 def test_generated_globs_have_lines():
+    assert len(GENERATED_DIRS) >= 7
     modules = _section("The modules")
-    for glob in [
-        "DuckDB/LoweringOn/*.lean",
-        "DuckDB/Lift/Duckdb/*.lean",
-        "DuckDB/Lift/Reference/*.lean",
-    ]:
-        assert f"`{glob}`" in modules
+    for d in GENERATED_DIRS:
+        glob = (d / "*.lean").relative_to(_base(d / "x.lean")).as_posix()
+        assert f"`{glob}`" in modules, f"docs/proofs.md has no line for {glob}"
 
 
 def _theorems() -> set[str]:
     """Every theorem's name as declared, and with the namespaces it is declared
     in (`Knowledge.contract_sound`), the project's root `Substrait` left out."""
     names = set()
-    for p in [
-        *CORE.glob("*.lean"),
-        *ENGINES.glob("*.lean"),
-        *ANALYSIS.rglob("*.lean"),
-        *FRONTEND.glob("*.lean"),
-        *(POLARS / "Polars").glob("*.lean"),
-        *(SPARK / "Spark").glob("*.lean"),
-        *(SUBSTRAIT / "Substrait").glob("*.lean"),
-        *(DUCKDB / "DuckDB").glob("*.lean"),
-        *(ROOT / "SubstraitLean").rglob("*.lean"),
-        *(ROOT / "float-bounds" / "FloatBounds").glob("*.lean"),
-        *(ROOT / "float-bounds" / "FloatBridge").glob("*.lean"),
-    ]:
+    for p in _modules():
         spaces: list[str] = []
         for line in p.read_text().splitlines():
             if m := re.match(r"^namespace (\S+)", line):

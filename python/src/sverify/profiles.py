@@ -119,9 +119,12 @@ class Setting:
 #: The entry-point group a package registers its profile under.
 GROUP = "sverify.profiles"
 
-#: The names of the two weighted tables a merge plan adds up
-#: (`Runtime.merge`): the state and the change.
-MERGE_A, MERGE_B = "$merge_a", "$merge_b"
+#: The name of the state, the first of the two weighted tables a merge plan
+#: adds up (`Runtime.merge`).
+MERGE_A = "$merge_a"
+#: The name of the change, the second of the two weighted tables a merge plan
+#: adds up (`Runtime.merge`).
+MERGE_B = "$merge_b"
 
 #: The dialect of a SQL string: `verify`'s, a SQL condition's and `sv.sql`'s
 #: default. A SQL string is DuckDB's SQL (#3396 Q1, ruling 405), read through
@@ -524,6 +527,15 @@ class ProfilePlugin:
     guards: tuple[str, ...] = ()
     """The guards that raise (`sverify_raise`) it runs or writes, by the start
     of their message, beside the ones it runs as functions."""
+    fired_check: Callable[[BaseException], str | None] | None = None
+    """Whether an error is one of the engine's run-time checks firing (ruling
+    258, `sverify._fired.fired_check`): the guard's message as the guard
+    wrote it, without the value it fired on, or None. It is given one
+    exception; the core follows `__cause__` and skips sverify's own errors. It
+    recognises only its own engine's errors, by their type or by a pattern
+    anchored at the start of their text, never by a search: another error may
+    quote the SQL or the data that holds a guard's literal. None: no run-time
+    check of this engine holds a node (ruling 408)."""
 
 
 class ProfilePluginWarning(SverifyWarning):

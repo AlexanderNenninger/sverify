@@ -1,0 +1,3 @@
+### sverify-dbt checks the query dbt runs when a CTE or column list renames an input
+
+`sverify-dbt check` reads each `ref` and `source` by a bare input name. A CTE of the same name took that name over, so the check read the CTE where dbt reads the table ([#3697](https://github.com/AlexanderNenninger/sverify/issues/3697)). A column list on an input, `AS p(other, id)`, was dropped, so the check read the columns by their original names ([#3698](https://github.com/AlexanderNenninger/sverify/issues/3698)). Both could prove a test that fails. A CTE named like an input is now renamed, and an input keeps its column list.

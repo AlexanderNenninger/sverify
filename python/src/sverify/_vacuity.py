@@ -58,8 +58,10 @@ def _sql_atoms(text: str, out: list[Atom]) -> None:
     import sqlglot
     from sqlglot import exp
 
+    from sverify.profiles import SQL_DIALECT
+
     try:
-        tree = sqlglot.parse_one(text, read="duckdb")
+        tree = sqlglot.parse_one(text, read=SQL_DIALECT)
     except sqlglot.errors.ParseError:
         return
     kinds: dict[type, str] = {exp.GT: ">", exp.GTE: ">=", exp.LT: "<", exp.LTE: "<=", exp.EQ: "="}

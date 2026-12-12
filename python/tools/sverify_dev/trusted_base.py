@@ -1,20 +1,23 @@
-"""The axioms columns of `docs/trusted-base.md` (#1088) and
-`docs/review-guide.md` (#1090).
+"""The axioms of every theorem `SubstraitLean/Examples.lean` prints, and the
+axioms columns of `docs/trusted-base.md` (#1088) and `docs/review-guide.md`
+(#1090).
 
-`SubstraitLean/Examples.lean` prints `#print axioms` of the main theorems.
-This fills each row of each page's theorem table (between
-`<!-- axioms:start -->` and `<!-- axioms:end -->`) with what Lean prints for
-its theorem, from a build that checks the generated proofs
-(`lake -R -Kcheck_generated=true build`): with them unchecked, the theorems
-over the generated entries show `sorryAx`.
+`SubstraitLean/Examples.lean` prints `#print axioms` of the main theorems,
+and of every theorem `SubstraitLean/Statements.lean` declares. `--check`
+fails where a printed theorem rests on an axiom beyond Lean's three and those
+of the page's trusted table (`sorryAx` among them, #3551), and where a row of
+a page's theorem table (between `<!-- axioms:start -->` and
+`<!-- axioms:end -->`) differs from what Lean prints for its theorem.
+`--write` rewrites those rows. Both read a build that checks the generated
+proofs (`lake -R -Kcheck_generated=true build`): with them unchecked, the
+theorems over the generated entries show `sorryAx`.
 
     python -m sverify_dev.trusted_base --write   # rewrite the columns
     python -m sverify_dev.trusted_base --check   # fail where one drifted, naming its rows
 
-`--from FILE` reads Lean's output from a file instead of running
-`lake lean SubstraitLean/Examples.lean`. (`lake lean`, which hands Lean each
-module's file: under `lake env lean` the search path finds `Sverify.Engines.*`
-in `core/`'s build, the first one with a `Sverify` directory, #1189.)
+Lean's output comes from `lake build SubstraitLean.Examples`, which replays
+the messages of the build without elaborating the module again, or with
+`--from FILE`, from a file.
 """
 
 from __future__ import annotations
@@ -32,23 +35,48 @@ ROOT = Path(__file__).resolve().parents[3]
 PAGES = (ROOT / "docs" / "trusted-base.md", ROOT / "docs" / "review-guide.md")
 EXAMPLES = "SubstraitLean/Examples.lean"
 #: Lean's output for one theorem: its name and its axioms, over several lines.
-PRINTED = re.compile(r"'([^']+)' depends on axioms: \[([^\]]*)\]", re.S)
+PRINTED = re.compile(r"'([^']+)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)")
+#: The theorems `Examples.lean` prints one by one.
+PRINT = re.compile(r"^#print axioms (\S+)$", re.M)
+#: Lean's own axioms, which every theorem may rest on.
+STANDARD = ("propext", "Classical.choice", "Quot.sound")
 #: A row of the table: its theorem, between backticks, in the first cell.
 ROW = re.compile(r"^\| `([^`]+)` \|(.*)\| ([^|]*) \|$")
 
 
 def printed(text: str) -> dict[str, str]:
     """Each theorem Lean printed, with its axioms as the page writes them."""
-    return {m[1]: ", ".join(m[2].split()).replace(",,", ",") for m in PRINTED.finditer(text)}
+    return {
+        m[1]: ", ".join((m[2] or "").split()).replace(",,", ",") for m in PRINTED.finditer(text)
+    }
 
 
 def lean_output() -> str:
-    out = subprocess.run(
-        ["lake", "lean", EXAMPLES], cwd=ROOT, capture_output=True, text=True, check=False
-    )
+    cmd = ["lake", "build", "SubstraitLean.Examples"]
+    out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False)
     if out.returncode != 0:
-        sys.exit(f"lake lean {EXAMPLES} failed:\n{out.stderr or out.stdout}")
+        sys.exit(f"{' '.join(cmd)} failed:\n{out.stderr or out.stdout}")
     return out.stdout
+
+
+def trusted_axioms() -> set[str]:
+    """Lean's axioms and the `axiom` rows of `docs/trusted-base.md`'s trusted table."""
+    section = PAGES[0].read_text().split("\n## Trusted\n", 1)[1].split("\n## ", 1)[0]
+    rows = (r.split(" | ") for r in section.splitlines() if r.startswith("| axiom | "))
+    return {*STANDARD, *(f"Substrait.{n}" for r in rows for n in re.findall(r"`([^`]+)`", r[1]))}
+
+
+def untrusted(axioms: dict[str, str]) -> list[str]:
+    """Each theorem `Examples.lean` prints whose axioms are not all trusted,
+    or that Lean's output lacks."""
+    trusted = trusted_axioms()
+    wanted = PRINT.findall((ROOT / EXAMPLES).read_text())
+    out = [f"{n}: not in Lean's output" for n in wanted if n not in axioms]
+    for name, axs in sorted(axioms.items()):
+        extra = [a for a in axs.split(", ") if a and a not in trusted]
+        if extra:
+            out.append(f"{name}: {', '.join(extra)}")
+    return out
 
 
 def filled(page: str, axioms: dict[str, str]) -> str:
@@ -78,6 +106,14 @@ def main(argv: list[str] | None = None) -> int:
     text = args.source.read_text() if args.source else lean_output()
     axioms = printed(text)
     drifted = 0
+    if args.check and (bad := untrusted(axioms)):
+        drifted = 1
+        print(
+            f"Theorems {EXAMPLES} prints rest on axioms docs/trusted-base.md does not "
+            "trust (sorryAx: a build without -Kcheck_generated=true, or a sorry):\n"
+            + "\n".join(bad),
+            file=sys.stderr,
+        )
     for path in PAGES:
         page = path.read_text()
         new = filled(page, axioms)

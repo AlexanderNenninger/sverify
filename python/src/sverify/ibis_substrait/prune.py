@@ -27,6 +27,7 @@ import ibis.expr.types as ir
 
 from sverify._plan_read import holds_opaque
 from sverify.plan_json import Unsupported, type_json
+from sverify.profiles import SQL_DIALECT
 
 EVERYTHING = "*"
 """In a set of mentioned names: every column is mentioned (a plan that carries
@@ -79,7 +80,7 @@ def sql_mentions(sql: str) -> frozenset[str] | None:
     from sqlglot import exp
 
     try:
-        tree = sqlglot.parse_one(sql, read="duckdb")
+        tree = sqlglot.parse_one(sql, read=SQL_DIALECT)
     except sqlglot.errors.SqlglotError:
         return None
     if any(not isinstance(s.parent, exp.Count) for s in tree.find_all(exp.Star)):

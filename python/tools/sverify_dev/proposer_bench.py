@@ -478,7 +478,7 @@ def lift_reason(query: str, schemas: dict[str, Any]) -> str:
     if bad:
         return f"schema: {next(iter(bad.values()))}"
     try:
-        lift_sql_plan({n: s for n, s in schemas.items() if not isinstance(s, str)}, sql)
+        lift_sql_plan(sql, {n: s for n, s in schemas.items() if not isinstance(s, str)})
     except UnsupportedError as e:
         return e.construct or str(e).splitlines()[0][:80]
     except Exception as e:  # noqa: BLE001 - a crash of the lift is a finding too

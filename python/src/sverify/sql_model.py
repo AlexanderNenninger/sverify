@@ -44,6 +44,7 @@ from sverify.contracts import ContractedTransform
 from sverify.engine import checker_failed, plan_json_over, run_checker
 from sverify.ibis_substrait import SQLModel, sql_model_schema
 from sverify.ibis_substrait import Unsupported as ProducerRefused
+from sverify.profiles import SQL_DIALECT
 from sverify.report import Semantics
 
 
@@ -54,7 +55,7 @@ def sql(
     *,
     tables: None = None,
     name: str | None = None,
-    dialect: str = "duckdb",
+    dialect: str = SQL_DIALECT,
     semantics: Semantics = "portable",
 ) -> SQLStep: ...
 @overload
@@ -62,7 +63,7 @@ def sql(
     query: str,
     /,
     *,
-    dialect: str = "duckdb",
+    dialect: str = SQL_DIALECT,
     semantics: Semantics = "portable",
     tables: Mapping[str, ir.Table],
 ) -> ir.Table: ...
@@ -71,7 +72,7 @@ def sql(
     /,
     *,
     name: str | None = None,
-    dialect: str = "duckdb",
+    dialect: str = SQL_DIALECT,
     semantics: Semantics = "portable",
     tables: Mapping[str, ir.Table] | None = None,
 ) -> ir.Table | SQLStep:
@@ -209,7 +210,7 @@ def _semantics(dialect: str, semantics: str) -> Semantics:
     return cast(Semantics, semantics)
 
 
-def query_tables(query: str, dialect: str = "duckdb") -> list[str]:
+def query_tables(query: str, dialect: str = SQL_DIALECT) -> list[str]:
     """The tables `query` reads, in the order it first names them: not its
     CTEs, and each once. Unquoted names are lower-cased, as DuckDB reads
     them."""
@@ -259,7 +260,7 @@ class SQLStep(ContractedTransform):
         self,
         query: str,
         as_: str | None = None,
-        dialect: str = "duckdb",
+        dialect: str = SQL_DIALECT,
         semantics: str = "portable",
     ):
         self.query, self.as_ = query, as_
@@ -329,7 +330,7 @@ def _check(expr: ir.Table, semantics: str) -> None:
 def _visit_sql_model(self, op, *, query, inputs, names, schema, dialect, semantics):  # noqa: ANN001, ANN202, ARG001
     # The query with each input as a CTE of its name: Ibis's SQL for the
     # expression, which contracts use to tell expressions apart.
-    out: Any = sg.parse_one(query, read=dialect or "duckdb")
+    out: Any = sg.parse_one(query, read=dialect or SQL_DIALECT)
     for name, rel in zip(names, inputs, strict=True):
         if isinstance(rel, sg.exp.Subquery):
             rel = rel.this
