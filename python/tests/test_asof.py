@@ -446,11 +446,20 @@ def test_a_tolerance_runs_on_polars_under_the_inferred_bound():
     keeps `on - tolerance` from overflowing, and the run checks it on the
     tables. The plan then carries no check of the tolerance, and Polars runs
     its `join_asof` with the tolerance on the matched pair."""
+    from sverify.engine import written_plan
+    from sverify_polars.engine import to_lazy
+
     con, left, right = _bound(50, 50, 2)
     report = sv.verify(sv.asof_join(left, right, on="ts", by="device", tolerance=5))
     out = report.run(con, "polars")
     assert out.num_rows == 50
     assert out.column("ts").to_pylist() == out.column("ts_right").to_pylist()
+    # The run took the form, not a range join: the plan carries no check
+    # (`guard_free`), and its translation without checks is `join_asof`.
+    assert report._guard_free and report.internal_plan is not None
+    tables = {n: con.get(n) for n in ("l", "r")}
+    lf = to_lazy(written_plan(report.internal_plan), tables, guards=False)
+    assert "ASOF JOIN" in lf.explain()
 
 
 def test_a_tolerance_with_a_check_left_is_refused_on_polars_with_its_exits_named():
