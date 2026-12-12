@@ -90,7 +90,7 @@
   },
   "description": [
     "Operations on ±inf that have no value give NaN (`inf - inf`, `0 * inf`, `inf / inf`), where the reference raises a domain error (#257); `/` by zero is IEEE (duckdb-R5).",
-    "With `ieee_floating_point_ops` off, a zero divisor of doubles raises, and so do the elementary functions outside their domains (as the reference does), and `power(0, negative)` raises; the NaN of `inf - inf`, `0 * inf` and `inf / inf`, `atan2(0, 0)` and the shifts are unchanged.",
+    "With `ieee_floating_point_ops` off, a zero divisor of doubles raises (NULL with `error_on_division_by_zero` off too), and so do the elementary functions outside their domains (as the reference does), and `power(0, negative)` raises; the NaN of `inf - inf`, `0 * inf` and `inf / inf`, `atan2(0, 0)` and the shifts are unchanged.",
     "`FLOAT` behaves the same by the docs (2.0, PostgreSQL Compatibility): `'Infinity'::FLOAT / 'Infinity'::FLOAT` and `'Infinity'::FLOAT - 'Infinity'::FLOAT` are NaN, and DuckDB follows IEEE 754 for division by zero and operations on infinities. `inf / inf` is the reference's domain error of `divide` (`on_domain_error`), which DuckDB answers with NaN.",
     "Round 4 (probes): on FLOAT, `inf / inf`, `0 * inf`, `inf - inf` and `0 / 0` are NaN, `1 / 0` is `inf` and `-1 / 0` is `-inf`, with a FLOAT result: as on DOUBLE."
   ],

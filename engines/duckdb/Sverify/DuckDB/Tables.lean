@@ -40,16 +40,29 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
   choices := [
     (none, "overflow", .asked ["ERROR"] ["ERROR"]),
     (none, "on_division_by_zero", .oneOf [if s.errorOnDivZero then "ERROR" else "NULL"]),
-    (some "fp.div", "on_division_by_zero", .oneOf [if s.ieeeOps then "IEEE" else "ERROR"]),
+    -- `/` and `%` of doubles by a zero: IEEE's `±∞` or NaN with `ieee_floating_point_ops`
+    -- on; without it the integers' error, or NULL with `error_on_division_by_zero` off
+    -- too (`duckZero`; duckdb-R5, duckdb-R15-double-arith, duckdb-R15-double-modulus).
+    (some "fp.div", "on_division_by_zero",
+      .oneOf [if s.ieeeOps then "IEEE" else if s.errorOnDivZero then "ERROR" else "NULL"]),
+    (some "fp.mod", "on_division_by_zero",
+      .oneOf [if s.ieeeOps then "IEEE" else if s.errorOnDivZero then "ERROR" else "NULL"]),
     (none, "on_domain_error", .oneOf [if s.ieeeOps then "NAN" else "ERROR"]),
+    -- `atan2(0, 0)` is 0 and `atan2(±0, x < 0)` is `±π` (duckdb-R15-atan2), a finite
+    -- value no behaviour of the option names: uncharacterized.
+    (some "fp.atan2", "on_domain_error", .loose ["NAN", "NULL", "ERROR"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
     (some "int.div", "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
     (some "int.mod", "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
-    (none, "min_mod_neg_one", .oneOf ["ERROR"]),
+    -- `MIN % -1` raised at 2.0.0 and is 0 at 2.0.1 (duckdb-int-modulus-min-neg-one): the
+    -- table holds at both versions.
+    (none, "min_mod_neg_one", .oneOf ["ERROR", "ZERO"]),
     (none, "rounding", .asked ["TIE_TO_EVEN"] ["TIE_TO_EVEN"]),
-    (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO"] ["TIE_AWAY_FROM_ZERO"]),
+    -- `round` rounds half away from zero and `round_even` half to even, the form the
+    -- writer gives `TIE_TO_EVEN` (duckdb-round-even).
+    (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"] ["TIE_AWAY_FROM_ZERO"]),
     -- `float_to_int` (ruling 273): a cast's conversion is the engine's own;
     -- elsewhere (`fp.round`, `fp.floor`) it stays uncharacterized.
     (none, "float_to_int", .loose ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"]),
@@ -73,7 +86,9 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- Sequential at one thread; partials merged in finishing order at more, or
     -- spilled; a constant vector as one `fl(k · x)` (#633).
     (none, "sum_order", .oneOf ["ANY", "SCALED_CONSTANT"]),
-    (none, "avg_int_result", .oneOf ["EXACT_TRUNCATE"]),
+    -- DuckDB's `avg` of integers is a `DOUBLE` (duckdb-avg-int); the writer's `int_avg`
+    -- shim gives the reference's mean (the observation row).
+    (none, "avg_int_result", .oneOf ["FP64"]),
     (none, "empty_group_aggregates", .oneOf ["NULL"]),
     (none, "null_order", .asked ["NULLS_FIRST", "NULLS_LAST"] ["NULLS_LAST"]),
     (none, "clustered", .oneOf ["ADJACENT"]),
@@ -204,7 +219,7 @@ def Profile.duckdb.obs : ObsTable := [
   -- DuckDB's own `avg` of integers is a `DOUBLE` (duckdb-avg-int).
   (none, "avg_int_result",
     (ObsRow.shimmed "int_avg"
-        "the mean of integers written as an exact sum divided by the count" ["duckdb-avg-int",
+        "the mean of integers written as an exact sum divided by the count" ["duckdb-avg-int", "duckdb-avg-int-rendering",
       "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references"]).proved
       "Shim.avg_trunc"),
   (none, "empty_group_aggregates", (ObsRow.native ["duckdb-sum-double", "duckdb-avg-int"]).tracking 1985),

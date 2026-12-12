@@ -105,8 +105,9 @@ def duckBin (s : DuckDBSettings) : BinFn → Int → Int → Option Outcome
   | .fpow, a, b =>
     if negInfPow a b then some (.ok (.float (duckNegInfPow b)))
     else if s.ieeeOps then (if nanCase .fpow a b then some (.ok (.float FloatCode.nan)) else none)
-    -- Without IEEE operations `0 ^ y` raises for a negative `y` (the reference: `∞`).
-    else if a = 0 ∧ b < 0 then some (.error .domain) else none
+    -- Without IEEE operations `0 ^ y` raises for a negative `y` (the reference: `∞`),
+    -- either zero for either (`power('-0', -1)` raises, `power(0, '-0')` is 1).
+    else if FloatCode.canon a = 0 ∧ FloatCode.canon b < 0 then some (.error .domain) else none
   -- `atan2` of two zeros: `0` for `(0.0, 0.0)`, else C's `atan2`, signed by
   -- the zeros' signs; of a zero and a negative `x`, `±π`, where the reference
   -- raises (D76).
