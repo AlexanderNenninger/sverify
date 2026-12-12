@@ -125,3 +125,26 @@ def test_other_tables():
     assert other_tables(done, contract({"a": 4, "b": 1}, {"a": "x"})) == ["b"]
     # A contract written before table ids were recorded: only the versions.
     assert other_tables(contract({"a": 4}, {}), contract({"a": 5}, {"a": "y"})) == []
+
+
+def test_recreated_at_the_same_version(lake):
+    """Back at the version the pipeline holds (#3751): the new table's rows
+    replace the old ones, though the version says unchanged."""
+    src, sink, node = lake
+    recreate(src, [10, 11], more=3)  # v4 again
+    node.refresh()
+    assert ids(sink) == sorted(node.to_arrow().column("id").to_pylist()) == [10, 11, 100, 101, 102]
+    assert node.refresh().writes[0].mode == "skipped"
+
+
+def test_a_sink_created_again_empty_is_written_in_full(lake):
+    """The sink's table dropped and created empty (#3751): with no record,
+    the next write replaces the rows rather than add the change."""
+    src, sink, node = lake
+    schema = DeltaTable(sink).schema().to_arrow()
+    shutil.rmtree(sink)
+    DeltaTable.create(sink, schema)
+    append(src, [6])
+    assert node.refresh().writes[0].mode == "overwrite"
+    assert ids(sink) == [1, 2, 3, 4, 5, 6]
+    assert node.refresh().writes[0].mode == "skipped"

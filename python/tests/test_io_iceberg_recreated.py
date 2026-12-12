@@ -107,3 +107,26 @@ def test_the_contract_records_the_table_uuid(lake):
     contract = IcebergSource(cat, SINK).contract()
     assert contract is not None
     assert contract.table_ids == {"orders": str(cat.load_table(ORDERS).metadata.table_uuid)}
+
+
+def test_recreated_at_the_same_version(lake):
+    """Back at the version the pipeline holds (#3751): the new table's rows
+    replace the old ones, though the version says unchanged."""
+    cat, node = lake
+    recreate(cat, [10, 11], more=3)  # v4 again
+    node.refresh()
+    assert ids(cat) == sorted(node.to_arrow().column("id").to_pylist()) == [10, 11, 100, 101, 102]
+    assert node.refresh().writes[0].mode == "skipped"
+
+
+def test_a_sink_created_again_empty_is_written_in_full(lake):
+    """The sink's table dropped and created empty (#3751): with no record,
+    the next write replaces the rows rather than add the change."""
+    cat, node = lake
+    schema = cat.load_table(SINK).schema()
+    cat.drop_table(SINK)
+    cat.create_table(SINK, schema=schema)
+    append(cat, [6])
+    assert node.refresh().writes[0].mode == "overwrite"
+    assert ids(cat) == [1, 2, 3, 4, 5, 6]
+    assert node.refresh().writes[0].mode == "skipped"

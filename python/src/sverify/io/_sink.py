@@ -449,9 +449,10 @@ class Sink:
             self._synced = _state_key(done) if self._written is not None else None
             self._keep(view, contract, None)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
-        elif self._written is not None and done is not None and _state_key(done) != self._synced:
+        elif self._written is not None and (done is None or _state_key(done) != self._synced):
             # Another commit than the one this process wrote, skipped to or
-            # resumed from: a change since `_written` would land on a state
+            # resumed from, or none (the table was dropped and created
+            # again, #3751): a change since `_written` would land on a state
             # it was not computed from (a second writer, or the late commit
             # of a crashed one). Replace the rows (#963).
             self._written = None
