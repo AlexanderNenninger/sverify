@@ -740,6 +740,7 @@ producer and checks Lean's evaluation against it.
 | `x.nunique()` | NULL is not a value | same | counts NULL |
 | `v.round()` | half away from zero: `2.5 → 3` | same | half to even |
 | `v.cast("int64")` (double) | truncates; NaN, ±inf and out-of-range values are an error | rounds half to even | truncates |
+| `ts.cast("timestamp(3)")`, `"timestamp(0)"` | floors to the unit: `00:00:00.0005` is `00:00:00` | rounds a timestamp or a string to the nearest unit, keeps a double's microseconds | floors, except to `timestamp(0)`: keeps a timestamp's microseconds, refuses a string |
 | `v == 0.0` with `v = -0.0` | true: one zero | true | true |
 | `x == ibis.null()` | `x IS NULL` (TRUE for NULL rows) | same | same |
 | `ibis.row_number()` | 0-based | same | same |
