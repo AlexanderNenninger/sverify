@@ -14,6 +14,9 @@
   "amends": [
     "F27"
   ],
+  "amended_by": [
+    "U-2026-12-12-spark-remote-reads-1-0"
+  ],
   "source": "fable-ruling-1620-arrow-fallback.md",
-  "note": "Withdraws the refusal sentence of section 3.1 of the native-scans design (#173); section 10 item 3 stays the user's open choice."
+  "note": "Withdraws the refusal sentence of section 3.1 of the native-scans design (#173); section 10 item 3 stays the user's open choice. N11 is not on main at 2026-12-12: no report names a table's read route. The maintainer made N11 1.0 work on 2026-12-12 (U-2026-12-12-spark-remote-reads-1-0)."
 }

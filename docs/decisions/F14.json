@@ -12,6 +12,9 @@
   "prs": [
     1515
   ],
+  "amended_by": [
+    "F261"
+  ],
   "source": "fable-rulings-night-1117.md, entry 14",
-  "note": "File ruling-1515-recheck-to-polars.md. Amends rulings-1116.md section 2.7 (DuckDB to Polars recheck). No D-number."
+  "note": "File ruling-1515-recheck-to-polars.md. Amends rulings-1116.md section 2.7 (DuckDB to Polars recheck). No D-number. The re-check did not return as a route: F261 made `recheck` private, and a plan is verified under an engine's profile with `semantics=`."
 }
