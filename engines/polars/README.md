@@ -7,7 +7,7 @@
 Polars is an engine of [sverify](https://alexandernenninger.github.io/sverify/).
 A plan sverify proved runs as a Polars lazy frame on Polars's streaming
 engine, with a shim where Polars differs from the reference. Tests cover the
-shims ([what a proved run covers](../../docs/trusted-base.md#what-a-proved-engine-run-covers)).
+shims ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/main/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
 Install it with `pip install sverify[polars]`, which brings Polars and NumPy
 (`sverify-polars[run]`). `sverify-polars` alone carries the plugin and the
@@ -21,11 +21,11 @@ The directory holds the whole engine package:
 - `src/sverify_polars/`: the plugin (`PLUGIN`), the translation to lazy
   frames (`engine`) and the shims (`shims`).
 - `facts/`: what Polars does at each of the core's options, the evidence
-  for `Profile.polars` ([Polars's characterization](facts/README.md)).
+  for `Profile.polars` ([Polars's characterization](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/README.md)).
 - `probes/`: the probes' recordings the facts cite.
 - `tests/`: its tests, which run in sverify's test session
   (`python/pyproject.toml`'s `testpaths`).
 - `Sverify/Polars/` and `lakefile.lean`: its Lean half, the Lake package
   `sverify-polars`, on the core, the analysis and engines-common alone
-  ([the proof map](../../docs/proofs.md)). It holds the choice table, the
+  ([the proof map](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md)). It holds the choice table, the
   shims and their lemmas, `Profile.polars` and the `Engine` value.
