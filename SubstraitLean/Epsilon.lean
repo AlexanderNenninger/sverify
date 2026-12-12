@@ -372,15 +372,16 @@ def elemKey : Expr → Option String
 /-- An engine's own error at one call, beyond the reference's, relative to `u`
 and the result's bound: twice its `elemUlps` entry. An elementary function
 without an entry is the reference's on an engine that calls its `libm`
-(`sameLibm`), and has no bound on one that does not. -/
+(`sameLibm`), and has no bound on one that does not, nor on an engine with no
+profile in `es`: a missing fact gives no bound (ruling 409). -/
 def opExtra (es : List EngineProfile) (engine : String) (e : Expr) : Option Rat :=
   match elemKey e with
   | none => some 0
-  | some k =>
-    let ep := engineNamed? es engine
-    match ep.bind (·.elemUlps.lookup k) with
+  | some k => do
+    let ep ← engineNamed? es engine
+    match ep.elemUlps.lookup k with
     | some v => some (2 * v)
-    | none => if ep.all (·.sameLibm) then some 0 else none
+    | none => if ep.sameLibm then some 0 else none
 
 /-- The largest `|x|` for which an engine's `sin`, `cos` and `tan` are bounded:
 Java gives them one ulp for every argument, where glibc's large-argument

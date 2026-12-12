@@ -31,6 +31,8 @@ namespace Substrait
 def duckdbRows : EngineProfile :=
   { table := Profile.duckdb.table {}, obs := withReruns Profile.duckdb.obs, reruns := Profile.duckdb.reruns,
     shims := Profile.duckdb.shimCosts,
+    -- DuckDB calls the platform's `libm`, the reference's (`duckdb-ulp-libm`).
+    sameLibm := true,
     -- `log(b, x)` is two libm calls and a division: the reference's own formula is 2.5 ulp
     -- from exact, DuckDB's 2 (`duckdb-ulp-libm`).
     elemUlps := [("logb", 2.0 + 2.5)] }
@@ -39,6 +41,8 @@ def duckdbRows : EngineProfile :=
 def polarsRows : EngineProfile :=
   { table := Profile.polars.table, obs := withReruns Profile.polars.obs, reruns := Profile.polars.reruns,
     shims := Profile.polars.shimCosts, executes := "streaming",
+    -- Polars calls the platform's `libm` but for `log10` and `log2` (`polars-ulp-libm`).
+    sameLibm := true,
     -- `ln x / ln b`: within 2.1 ulp for `log10` and `log2` of the exact `ln x / ln b`
     -- (`polars-ulp-libm`), plus the reference's 2; `log(b, x)` is the reference's formula twice.
     elemUlps := [("log10", 2.1 + 2.0), ("log2", 2.1 + 2.0), ("logb", 2.5 + 2.5)] }
@@ -81,12 +85,14 @@ engine's rows are written once here; the registry (`builtinEntries`,
 `builtinEntries_rows` proves the tables are its own. -/
 def builtinEngines : List EngineProfile := [duckdbRows, polarsRows, sparkRows]
 
-/-- Every elementary function has a bound on every engine: `sqrt` is correctly rounded and `exp`
-has `rule_exp` (one ulp on each side), so each other one has an `elemUlps` entry on an engine
-whose doubles are not the reference's (`Epsilon.opExtra` gives a function without one no bound). -/
-example : builtinEngines.all fun e => e.sameLibm ||
-    FMath.all.all fun f => f == .sqrt || f == .exp || (e.elemUlps.lookup f.name).isSome := by
-  decide +kernel
+/-- Every elementary function has a bound on the engine: `sqrt` is correctly rounded and `exp`
+has `rule_exp` (one ulp on each side), so each other one is the reference's (`sameLibm`) or has
+an `elemUlps` entry (`Epsilon.opExtra` gives a function with neither no bound, ruling 409). -/
+def EngineProfile.elemBounded (e : EngineProfile) : Bool :=
+  e.sameLibm || FMath.all.all fun f => f == .sqrt || f == .exp || (e.elemUlps.lookup f.name).isSome
+
+/-- Every elementary function has a bound on every engine (`EngineProfile.elemBounded`). -/
+example : builtinEngines.all (·.elemBounded) := by decide +kernel
 
 variable [Boxes.Ambient]
 example : builtinEngines.all (·.rowsWf) := by decide +kernel
