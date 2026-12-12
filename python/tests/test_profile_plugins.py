@@ -360,7 +360,7 @@ def test_an_engine_beside_a_sverify_of_another_build_says_which_to_align(engine)
 
 #: PLUGIN_API and ProfilePlugin's fields; change both together.
 PINNED = (
-    10,
+    11,
     (
         "engine",
         "title",
@@ -373,6 +373,7 @@ PINNED = (
         "window_functions",
         "refuses",
         "guards",
+        "fired_check",
     ),
 )
 
