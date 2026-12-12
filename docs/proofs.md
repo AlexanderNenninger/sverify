@@ -144,7 +144,7 @@ contract's preconditions.
 | Skipping files by their statistics changes no result | `eval` | `Rel.eval_pruned`, `stats_prune`, `strStats_prune`, `prune_sound` | `Pruning.lean`, `TableFormat.lean` |
 | An implied predicate on a base table keeps every output row | `eval` | `Rel.need_sound` | `Implied.lean` |
 | Contracts compose across a pipeline | `eval`, `zeval` | `Rel.stack_sound`, `Rel.chain_sound` | `Compose.lean` |
-| A dbt test sverify-dbt proves holds on every run whose inputs pass their tests: the model's compiled SQL is a plan verified under `semantics="duckdb"`, the tests on its inputs are its preconditions and its own tests its postconditions | `eval` | `contract_sound`, `Rel.keys_sound`, `Engine.duckdb_sound` | `Contracts/Sound.lean`, `Keys.lean`, `DuckDB/Engine.lean` |
+| A dbt test sverify-dbt proves holds on every run whose inputs pass their tests: the model's compiled SQL is a plan verified under its adapter's engine profile (`semantics="duckdb"` for dbt-duckdb, `semantics="spark"` for dbt-spark), the tests on its inputs are its preconditions and its own tests are its postconditions | `AllowedP` | `contract_sound_profile`, `keys_sound_profile` | `ProfileReportCases.lean` |
 | The rows quarantine keeps meet every precondition and key | `eval` | `Catalog.kept_sound`, `kept_pre`, `kept_keys` | `Quarantine.lean` |
 | Algebraic rewrites keep the result: filters merge (`Filter(Filter(r,p),q) = Filter(r, p AND q)`, under three-valued logic too), a true filter and a fetch of zero rows go, filters distribute over `UNION ALL` and push below a `ProjectRel` or into a side of a `CrossRel`, `UNION ALL` commutes up to bag equivalence, an inner join is a filtered cross product, and emitting a `ProjectRel`'s input columns removes it | `eval` | `filter_filter`, `filter_true`, `fetch_zero_none`, `filter_unionAll`, `unionAll_comm`, `join_inner_eq_filter_cross`, `filter_project_pushdown`, `filter_cross_pushdown_left`, `emit_project_identity` | `Rewrites.lean` |
 | Rewrites from contract facts and keys keep the result, whichever rules the gate turns on (`Rule.onByDefault`) | `eval` | `Rel.optimize_sound` | `Semantic.lean` |
@@ -258,7 +258,7 @@ as the guard. Engines-common and the modules below import it as
 | `Contracts/Lattice.lean` | Integer intervals (`Bound`), abstract values (`AVal`), `AVal.Mem` and `AVal.join` |
 | `Contracts/Transfer.lean` | Abstract expression evaluation: `UnFn.abs`, `BinFn.abs`, `Expr.abs` |
 | `Contracts/TransferSound.lean` | Its soundness, `Expr.abs_sound` |
-| `Contracts/Refine.lean` | Refinement by filter conditions; `Expr.refine_sound` |
+| `Contracts/Refine.lean` | Refinement by filter conditions, and by a guard `p IS NOT FALSE` (`Expr.refineNF_sound`, D50-e); `Expr.refine_sound` |
 | `Contracts/Facts.lean` | Relational facts through a plan; `Rel.facts_sound` |
 | `Contracts/JoinCols.lean` | Join conditions that determine columns: `Expr.eqCols`, `determinedCol`, `partners_le_one` |
 | `Contracts/Plan.lean` | Abstract plan evaluation: `Rel.maxRows`, `Rel.maxRowsK`, `Rel.aeval` and its one pass, `Rel.lane` |
@@ -281,8 +281,8 @@ as the guard. Engines-common and the modules below import it as
 | `FunctionalDeps.lean` | Functional dependencies (`FDOn`), their rules through each operator, `fdClosure` and the keys it adds (`closeKeys`), one node's dependencies (`Rel.fdsNode`) |
 | `Partition.lean` | Sharded evaluation and two-phase aggregates |
 | `Guards.lean` | Guard elimination for the SQL writers |
-| `AsofExact.lean` | A LEFT as-of join of `sv.asof_join`'s shape keeps one row per left row (`AsofSite.leftExact`, `AsofSite.left_exactly_one`, #1992) |
-| `AsofSite.lean` | As-of joins read off a plan (`Rel.asofSite`, `Rel.asofSite_sound`: the site rebuilds its plan) and the count of the pairs their range join compares (`AsofSite.pairs`, #1447) |
+| `AsofExact.lean` | A LEFT as-of join of `sv.asof_join`'s shape keeps one row per left row (`AsofSite.leftExact`, `AsofSite.left_exactly_one`, #1992). A tolerance's order argument under the reference's comparison: the latest candidates within the bound are the latest candidates when one of those is within it, and none are otherwise (`latest_notBelow`, `notBelow_nil`, #3824) |
+| `AsofSite.lean` | As-of joins read off a plan (`Rel.asofSite`, `Rel.asofSite_sound`: the site rebuilds its plan) and the count of the pairs their range join compares (`AsofSite.pairs`, #1447). A tolerance recognised on a site (`AsofSite.tolerance`), the sites a builder writes (`AsofSite.written`) and the order argument of a tolerance for any order (`latest_filter_of_pass`, `filter_pass_nil`, #3824) |
 | `Knowledge.lean` | `Knowledge`, what the analysis knows of a relation, `Rel.analyse` and its one soundness theorem, the consumers on one hypothesis |
 | `ProfileImpl.lean` | The reference's values are a faithful implementation (`Profile.reference_faithful`); a reference raise is an issue that is not assumed (`Rel.hasIssue_of_raises`, `Rel.not_raises_of_assumed`) |
 | `AllowedAnalysis.lean` | What the analysis proves of the allowed results: plans without choices, row caps, postconditions on every allowed result |

@@ -14,6 +14,9 @@
   "amends": [
     "F192"
   ],
+  "amended_by": [
+    "F263"
+  ],
   "source": "fable-ruling-214-2089-fixtures-and-sink-record.md",
-  "note": "Folds in ruling 213, which has no entry of its own: its conclusion (no bump) stands and its S1-S3 are replaced. No D-number."
+  "note": "Folds in ruling 213 (F213): its conclusion (no bump) stands and its S1-S3 are replaced. No D-number. F263 later bumps the sink record to format 3 for the rename of `profile` to `semantics`; the decision here, no bump for #2089, stands as made."
 }

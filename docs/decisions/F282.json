@@ -17,6 +17,9 @@
   "amends": [
     "F256"
   ],
+  "amended_by": [
+    "F296"
+  ],
   "source": "fable-ruling-282-native-off-reference.md",
-  "note": "Cited by `report._lowered_exactly` and F407. The maintainer's words, relayed by the coordinator: \"No, generate them for 1.0\" (#2586). #2623's census found 14 of 49 guard-free contracts keeping their guards on Polars, accepted as a run-time cost with no result or proof changed. Recorded by the audit of 2026-12-12 (F410)."
+  "note": "Cited by `report._lowered_exactly` and F407. The maintainer's words, relayed by the coordinator: \"No, generate them for 1.0\" (#2586). #2623's census found 14 of 49 guard-free contracts keeping their guards on Polars, accepted as a run-time cost with no result or proof changed. Recorded by the audit of 2026-12-12 (F410). F296 corrects W4's wording, which should have named `typeEnv`."
 }
