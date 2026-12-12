@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from types import SimpleNamespace
 
 import pytest
@@ -391,6 +392,67 @@ def test_rewrite_refuses_a_table_function_before_duckdb_binds_it(source: str) ->
 
 def test_rewrite_reads_a_series_function() -> None:
     assert "range" in _rewrite("select i from range(3) t(i)", {}, dialect="duckdb").lower()
+
+
+@pytest.mark.parametrize(
+    ("test", "why"),
+    [
+        # dbt keeps a Jinja argument unrendered in the manifest (#3699).
+        (t("accepted_values", values="{{ var('statuses') }}"), "argument values"),
+        (t("dbt_utils.not_accepted_values", values=["{{ var('x') }}"]), "argument values"),
+        (t("dbt_utils.expression_is_true", None, expression="c > {{ var('lo') }}"), "Jinja"),
+        # dbt iterates a string character by character.
+        (t("accepted_values", values="paid"), "its values are no list"),
+        (t("dbt_utils.not_accepted_values", values="paid"), "its values are no list"),
+    ],
+)
+def test_a_list_argument_must_be_a_list_of_values(test: Test, why: str) -> None:
+    got = mapping.test_conditions(test, side="ensures", table_of=lambda _: None)
+    assert not got.conditions and why in (got.reason or "")
+
+
+@pytest.mark.parametrize(
+    ("kind", "macro", "mapped"),
+    [
+        ("not_null", "macro.dbt.test_not_null", True),
+        ("not_null", None, True),
+        ("dbt_utils.accepted_range", "macro.dbt_utils.test_accepted_range", True),
+        # A project's own `test_not_null` overrides dbt's (#3700).
+        ("not_null", "macro.shop.test_not_null", False),
+        ("not_null", "", False),
+        # Another package's `not_null`, read so far as dbt's.
+        ("quality.not_null", "macro.quality.test_not_null", False),
+        ("quality.not_null", None, False),
+    ],
+)
+def test_a_test_is_mapped_only_for_the_macro_its_mapping_reads(
+    kind: str, macro: str | None, mapped: bool
+) -> None:
+    test = dataclasses.replace(t(kind, min_value=0), macro=macro)
+    got = mapping.test_conditions(test, side="ensures", table_of=lambda _: None)
+    assert bool(got.conditions) == mapped
+    if not mapped:
+        assert "dbt runs" in (got.reason or "")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [
+        ({}, ["coalesce((c > 0), TRUE)"]),
+        ({"row_condition": "d = 1"}, ["NOT coalesce((d = 1), FALSE) OR (coalesce((c > 0), TRUE))"]),
+        ({"test_condition": "= false"}, []),
+        ({"group_by_columns": ["d"]}, []),
+    ],
+)
+def test_a_test_is_read_as_the_macro_dbt_runs(kwargs: dict, expected: list) -> None:
+    """With dbt_utils and dbt_expectations installed, dbt may run
+    dbt_expectations' `expression_is_true` for `dbt_utils.expression_is_true`:
+    its arguments are read as that package's."""
+    test = dataclasses.replace(
+        t("dbt_utils.expression_is_true", None, expression="c > 0", **kwargs),
+        macro="macro.dbt_expectations.test_expression_is_true",
+    )
+    assert conds(test) == expected
 
 
 def test_needs_as_dbt_tests() -> None:

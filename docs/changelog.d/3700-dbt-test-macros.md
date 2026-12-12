@@ -1,0 +1,3 @@
+### sverify-dbt reads a test as the macro dbt runs for it
+
+`sverify-dbt check` read a test by the last part of its name, so a package's or project's own `not_null` was proved as dbt's, though it may check more ([#3700](https://github.com/AlexanderNenninger/sverify/issues/3700)). A test is now read as the macro dbt runs for it (`depends_on.macros`): dbt's own, dbt_utils', dbt_expectations' or dbt_constraints'. Any other is left to dbt, with the macro named. An argument written as Jinja, such as `values: "{{ var('statuses') }}"`, stays unrendered in the manifest, and an `accepted_values` list that is a string was read character by character; such a test is now left to dbt too ([#3699](https://github.com/AlexanderNenninger/sverify/issues/3699)).

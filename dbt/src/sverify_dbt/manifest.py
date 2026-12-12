@@ -11,6 +11,7 @@ import json
 import re
 import warnings
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -100,6 +101,11 @@ class Test:
     dialect: str = "duckdb"
     """The SQL its arguments are written in (`expression`, `where`): the
     adapter's."""
+    macro: str | None = None
+    """The macro dbt runs for a generic test, from its `depends_on.macros`:
+    `macro.dbt.test_not_null`, or a project's or package's own
+    `test_not_null` that overrides it; `""` where the manifest names none.
+    None for a test built by hand, taken to run the macro its `kind` names."""
 
     @property
     def blocks(self) -> bool:
@@ -191,7 +197,14 @@ class Project:
         return out
 
     def tests_on(self, uid: str) -> list[Test]:
-        return [t for t in self.tests.values() if t.on == uid]
+        return self._tests_by_relation.get(uid, [])
+
+    @cached_property
+    def _tests_by_relation(self) -> dict[str | None, list[Test]]:
+        out: dict[str | None, list[Test]] = {}
+        for t in self.tests.values():
+            out.setdefault(t.on, []).append(t)
+        return out
 
 
 class ProjectError(Exception):
@@ -278,6 +291,8 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             ns = meta_.get("namespace")
             kind = f"{ns}.{meta_['name']}" if ns else meta_["name"]
         depends = list((n.get("depends_on") or {}).get("nodes") or [])
+        macros = (n.get("depends_on") or {}).get("macros") or []
+        suffix = f".test_{meta_.get('name')}"
         tests[uid] = Test(
             unique_id=uid,
             name=n["name"],
@@ -292,6 +307,7 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             warn_if=config.get("warn_if") or "!= 0",
             fail_calc=config.get("fail_calc") or "count(*)",
             dialect=adapter,
+            macro=next((m for m in macros if m.endswith(suffix)), "") if meta_ else None,
         )
     return Project(
         root=root,

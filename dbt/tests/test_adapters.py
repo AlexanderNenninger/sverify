@@ -30,7 +30,7 @@ def _test(name: str, on: str, kind: str, column: str | None, **kwargs: Any) -> d
         name,
         attached_node=on,
         column_name=column,
-        depends_on={"nodes": [on]},
+        depends_on={"nodes": [on], "macros": [f"macro.{ns or 'dbt'}.test_{base}"]},
         test_metadata={"name": base, "namespace": ns or None, "kwargs": kwargs},
         config={},
     )
