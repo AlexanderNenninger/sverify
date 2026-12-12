@@ -537,11 +537,10 @@ rewritten inputs. `Rel.optimize_sound` proves that on data meeting the
 preconditions, the result is well formed and has the same arity. It also
 gives the same list of rows: the same bag, in the same order.
 `substrait-check --contract` reports the rewritten plan as `optimized`, in
-Lean's written form, with the names of the rewrites applied (`rewrites`).
-`report.rewrites` gives their ids, such as `distinct_key`. Run `optimized`
-in place of the transformation (`to_sql`, `duckdb_engine.run`,
-`sverify_polars.engine.run`) only on data that meets the preconditions, as
-with `guards=False`.
+Lean's written form, with the names of the rules applied (`rewrites`).
+`report.rewrites.rules` gives their ids, such as `distinct_key`. A run takes
+the rewrite only where the gate below lets it
+([When an engine runs a rewrite](#when-an-engine-runs-a-rewrite)).
 - Outer-to-inner join conversion. A filter above a left
   join that is never TRUE on a padded row (`Expr.absD` with the right
   columns NULL) turns it into an inner join; engines do this case too. With a
@@ -600,25 +599,30 @@ with `guards=False`.
 
 ### When an engine runs a rewrite
 
-Every rule above is proved for every plan (`Rel.optimize_sound`), and the
-report shows the rewrite (`optimized`, `rewrites`). An engine runs the
-rewrite in place of the plan as written only where its rule is on and every
-check of `Request.runPlanIn` passes (`SubstraitLean/RunPlan.lean`, #1787).
-The checks are:
+Every rule above is proved for every plan (`Rel.optimize_sound`), and
+`report.rewrites.rules` names the rules the checker applied. An engine runs
+the rewrite in place of the plan as written only where its rule is on and
+every check of `Request.runPlanIn` passes (`SubstraitLean/RunPlan.lean`,
+#1787). This is the gate. Its checks, in order, each with the code
+`report.rewrites.gate` names it by where it fails:
 
-- the request is under the reference;
-- the rewrite refines the plan: up to the order of rows for a `multiset`
-  observation, exactly under an `ORDER BY` otherwise;
-- neither plan has an issue;
-- the rewrite stays guard-free;
-- the rewrite reads no option and calls no function that the plan does not;
-- no double occurs where the observation compares doubles within a bound.
+- `profile`: the request is under the reference;
+- `no_rewrite`: a rule that is on fired;
+- `rows`: the rewrite refines the plan, up to the order of rows for a
+  `multiset` observation, exactly under an `ORDER BY` otherwise;
+- `issues`: neither plan has an issue;
+- `guard_free`: the rewrite stays guard-free where the plan is;
+- `near`: no double occurs where the observation compares doubles within a
+  bound;
+- `closed`: the rewrite decomposes no measure the plan keeps whole;
+- `reads` and `functions`: the rewrite reads no option and calls no
+  function that the plan does not.
 
 `Same` equates the reference's results and says nothing of where a plan
 raises. So a rule that drops a part of the plan that may raise keeps the
 plan as written (#2006). An unused join input with an `assumed` overflow is
 such a part. The report names the check that kept the plan as written
-(`run_gate`), and `check_run_plan_sound` proves the rest. On an engine's
+(`rewrites.gate`), and `check_run_plan_sound` proves the rest. On an engine's
 model the statement is `verified_holds_run_plan_duckdb`, `_polars` or
 `_spark`.
 
@@ -626,10 +630,12 @@ model the statement is `verified_holds_run_plan_duckdb`, `_polars` or
 (`routes.RUNS_REWRITE`). On those routes it checked the preconditions on its
 data (`check_requires=True`, the default), and every rewrite rests on them.
 So `run(check_requires=False)` takes the plan as written (ruling 150). So
-does `Report.to_sql`, which cannot see the data its SQL runs on.
+does `Report.to_sql`, which cannot see the data its SQL runs on: a rewrite is
+taken by default exactly where its preconditions are checked on the data
+(ruling 426).
 
 The report says which plan an engine ran. `report.rewrites.gate` names the
-checker's gate (`run_gate` in the report's JSON). `report.rewrites.runs`
+checker's gate (`rewrites.gate` in the report's JSON). `report.rewrites.runs`
 names the engine's own: `"route"`, `"unchecked"`, `"optimize"` or
 `"writer"`. A native route runs the plan as written, so that the SQL stays
 the user's: "No, we want to reproduce the user-written SQL closely"

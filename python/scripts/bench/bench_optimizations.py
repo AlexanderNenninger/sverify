@@ -34,6 +34,7 @@ from ibis import _
 import sverify as sv
 from sverify.engine import connect, plan_json, substrait_json, written_plan
 from sverify.partition import run_sharded
+from sverify.report import _rule_ids
 from sverify.sql import to_sql
 from sverify_duckdb import engine as duckdb_engine
 from sverify_duckdb.dialect import DUCKDB
@@ -97,7 +98,7 @@ def group_by_fd(n: int) -> None:
         .agg(rev=line.l_price.sum())
     )
     report = sv.verify(expr, requires={"ord": [sv.unique("o_orderkey")]})
-    assert report._optimized is not None and report._rewrite_names, str(report)
+    assert report._optimized is not None and report.rewrites.rules, str(report)
     rng = np.random.default_rng(0)
     m = n // 4
     data = {
@@ -131,7 +132,7 @@ def eager(n: int) -> None:
         .agg(rev=line.l_price.sum(), n=line.l_price.count())
     )
     report = sv.verify(expr, requires={"ord": [sv.unique("o_orderkey")]})
-    assert report._optimized is not None and report._rewrite_names, str(report)
+    assert report._optimized is not None and report.rewrites.rules, str(report)
     rng = np.random.default_rng(0)
     m = n // 4
     data = {
@@ -184,7 +185,7 @@ def rule_case(
     DuckDB and Spark, with the run-to-run spread, and the written SQL's
     characters."""
     report = sv.verify(expr, requires=requires)
-    assert rule in report._rewrite_names, (label, report._rewrite_names)
+    assert _rule_ids([rule])[0] in report.rewrites.rules, (label, report.rewrites.rules)
     assert report.internal_plan is not None and report._optimized is not None
     p = json.loads(written_plan(report.internal_plan))
     q = report._optimized

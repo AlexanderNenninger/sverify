@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 #: The version of the report's JSON format (`format` in the document).
 #: Format 1 was on main between #788 and the 1.0 renames, in no release:
 #: `from_json` refuses it.
-FORMAT = 5
+FORMAT = 6
 #: The oldest format `from_json` reads. Format 3 gave `verdict` the `Verdict`'s
 #: value and moved the first line of `str(report)` to `summary`; a report of
 #: format 2 has no `summary`, and its `verdict` is that line. Format 4 named
@@ -41,7 +41,10 @@ FORMAT = 5
 #: (text, nullable, bounds) and each of a postcondition's `needs` a whole
 #: `needed` object. Format 5 named a route's `kind`, `reason`, `facts`,
 #: `version` and `proved_facts` `taken`, `why`, `engine_facts`,
-#: `probed_version` and `theorem_facts` (#2345); formats 2 to 4 are still read.
+#: `probed_version` and `theorem_facts` (#2345). Format 6 made `rewrites` an
+#: object with the fields of `Rewrites` (the rules by id, the gate and each run's
+#: reason) and dropped the top-level `run_gate` (#3837); formats 2 to 5 are still
+#: read.
 OLDEST = 2
 
 Json = dict[str, Any]
@@ -543,9 +546,12 @@ def to_json(report: Report) -> Json:
             "needs": suggested_json(report.ties),
         },
         "dialect_differences": [dataclasses.asdict(d) for d in report.dialect_differences],
-        "rewrites": list(report._rewrite_names),
+        "rewrites": {
+            "rules": list(report._rewrite_rules),
+            "gate": report._run_gate,
+            "runs": dict(report._run_gates),
+        },
         "fk_joins": [list(j) for j in report._fk_joins],
-        "run_gate": report._run_gate,
         "implied": dict(report._implied),
         "transfer": None if report._transfer is None else [dict(f) for f in report._transfer],
         "floats_on": {e: list(ps) for e, ps in report._floats_on.items()},
@@ -601,6 +607,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
     }
     issues = [issue(i) for i in d.get("issues", [])]
     ties = d.get("ties") or {}
+    rewrites = _rewrites(d, fmt)
     output = _output(d.get("output") or {}, d.get("not_null") or ())
     return Report(
         requires={t: list(labs) for t, labs in (d.get("requires") or {}).items()},
@@ -621,9 +628,10 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _context=_context_schema(d.get("context")),
         _context_bound=dict((d.get("context") or {}).get("bound", {})),
         _hints=list(dict.fromkeys(i.hint for i in issues if i.hint)),
-        _rewrite_names=list(d.get("rewrites", [])),
+        _rewrite_rules=list(rewrites["rules"]),
         _fk_joins=[(j[0], j[1], j[2], j[3], bool(j[4])) for j in d.get("fk_joins", [])],
-        _run_gate=d.get("run_gate"),
+        _run_gate=rewrites["gate"],
+        _run_gates=dict(rewrites["runs"]),
         dialect_differences=tuple(DialectDifference(**x) for x in d.get("dialect_differences", [])),
         rows=d.get("rows"),
         semantics=_portable(d.get("semantics", "portable"), fmt < 4),
@@ -653,6 +661,17 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _on_inferred=_on_inferred(d.get("on_inferred")),
         _inferred_from=inferred_from,
     )
+
+
+def _rewrites(d: Mapping[str, Any], fmt: int) -> Json:
+    """The report's `rewrites` as format 6 writes it. Before format 6 it was
+    the list of the checker's rule sentences, beside a top-level `run_gate`,
+    and no run's reason was written."""
+    from sverify.report import _rule_ids
+
+    if fmt >= 6:
+        return d.get("rewrites") or {"rules": [], "gate": None, "runs": {}}
+    return {"rules": _rule_ids(d.get("rewrites") or []), "gate": d.get("run_gate"), "runs": {}}
 
 
 def _plan_bound() -> Lenses:

@@ -17,7 +17,7 @@ Jobs and tools read these formats that sverify writes:
 |---|---|---|---|
 | The sink's contract record | the key `sverify.contract` in a Delta commit's `commitInfo` and in an Iceberg table's properties, and the snapshot summary keys `sverify.plan`, `sverify.epoch` and `sverify.app`; wherever a `Sink` of your own stores `Contract.to_json()` | `format` 3 in the record | [`sink-contract.schema.json`](../python/src/sverify/schemas/sink-contract.schema.json) |
 | The Substrait contract metadata | the message `io.sverify.substrait.v1.Contract` in an exported plan's `advanced_extensions`, from `Report.to_substrait`, and `Report.substrait_contract()` | `format` 3 in the manifest | [`substrait_contract.proto`](../python/src/sverify/substrait_contract.proto) and [`substrait-manifest.schema.json`](../python/src/sverify/schemas/substrait-manifest.schema.json) |
-| The report's JSON | `Report.to_json()`, read back by `Report.from_json()` | `format` 5 in the document | [`report.schema.json`](../python/src/sverify/schemas/report.schema.json) |
+| The report's JSON | `Report.to_json()`, read back by `Report.from_json()` | `format` 6 in the document | [`report.schema.json`](../python/src/sverify/schemas/report.schema.json) |
 | The command line's JSON | what `sverify check`, `refresh` and `explain` print with `--format json`, with each node's report as `Report.to_json()` writes it; the exit codes are part of it | `format` 2 in the document | [`cli.schema.json`](../python/src/sverify/schemas/cli.schema.json) |
 | The quarantine table | a Delta or Iceberg table next to a node's sink; each write's record in a Delta commit's `commitInfo`, or an Iceberg snapshot's summary, under the key `sverify.quarantine` | `format` 1 in the record | [`quarantine.schema.json`](../python/src/sverify/schemas/quarantine.schema.json) |
 | The refresh report's JSON | `Refresh.to_json()` | `format` 2 in the document | [`refresh.schema.json`](../python/src/sverify/schemas/refresh.schema.json) |
@@ -74,6 +74,11 @@ and `node`. A reader maps the earlier formats:
 - a report of format 2 or 3 and a manifest of format 1 or 2 say
   `"reference"` for the semantics 1.0 calls `"portable"` (`semantics`, and
   a route's `semantics`), and a reader maps it.
+
+The report's format 6 writes `rewrites` as `report.rewrites` gives it, an
+object of the rules by id, the gate and each run's reason; format 5 wrote the
+checker's rule sentences, with the gate in a top-level `run_gate`, and a reader
+maps them.
 
 The OpenLineage facet `sverify_contract` follows the same names: its format
 2 says `lenses` where format 1 said `equivalence`, and its format 3 says a

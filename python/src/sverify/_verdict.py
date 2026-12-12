@@ -48,7 +48,14 @@ def verdict(
         final.
     """
     from sverify.conditions import RelationRows
-    from sverify.report import Meaning, Report, black_boxes_from_json, class_places, tie_places
+    from sverify.report import (
+        Meaning,
+        Report,
+        _rule_ids,
+        black_boxes_from_json,
+        class_places,
+        tie_places,
+    )
     from sverify.routes import probed_version
 
     semantics = context.get("semantics", "portable")
@@ -65,7 +72,7 @@ def verdict(
         _guard_free=out["guard_free"],
         _unchecked=out.get("unchecked"),
         _optimized=out.get("optimized"),
-        _rewrite_names=out.get("rewrites", []),
+        _rewrite_rules=_rule_ids(out.get("rewrites", [])),
         _fk_joins=_fk_joins(out.get("fk_joins"), request.get("columns") or {}),
         _assumed_check=_assumed_check(out.get("assumed_check"), out["issues"]),
         _run_plan=out.get("run_plan"),

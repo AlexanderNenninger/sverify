@@ -362,7 +362,7 @@ def test_report_reads(version: str, case: str) -> None:
         now["facts"] = {
             c: {"text": f["text"], "nullable": f["nullable"]} for c, f in now["facts"].items()
         }
-    doc = _portable(_as_format_5(_as_format_4(doc)))
+    doc = _portable(_as_format_6(_as_format_5(_as_format_4(doc))))
     assert set(doc) <= set(now), f"keys of {version}/{case} dropped: {set(doc) - set(now)}"
     skip = {"sverify", "format", "verdict", "summary"}
     assert {k: v for k, v in now.items() if k in doc and k not in skip} == {
@@ -426,6 +426,35 @@ def _as_format_5(doc: dict) -> dict:
     return {**doc, "routes": routes}
 
 
+def _as_format_6(doc: dict) -> dict:
+    """A report of format 5 or before, mapped to format 5 already, as format 6
+    writes it: `rewrites` an object of the rules by id, the gate (the top-level
+    `run_gate` before) and the runs, which no earlier format wrote (#3837)."""
+    if doc["format"] >= 6:
+        return doc
+    from sverify.report import _rule_ids
+
+    out = {k: v for k, v in doc.items() if k != "run_gate"}
+    if "rewrites" in doc or "run_gate" in doc:
+        out["rewrites"] = {
+            "rules": _rule_ids(doc.get("rewrites") or []),
+            "gate": doc.get("run_gate"),
+            "runs": {},
+        }
+    return out
+
+
+def test_a_format_5_report_reads_its_rewrites_as_ids() -> None:
+    """Format 5 wrote the checker's rule sentences and a top-level `run_gate`:
+    a stored report of it reads back with the rules by id (#3837)."""
+    doc = json.loads((FORMATS / "0.10.0" / "report" / "proved.json").read_text())
+    assert doc["format"] == 5 and "run_gate" in doc
+    doc = {**doc, "rewrites": ["DISTINCT on a key", "GROUP BY a key"], "run_gate": "profile"}
+    rewrites = sv.Report.from_json(doc).rewrites
+    assert rewrites.rules == ("distinct_key", "group_by_key")
+    assert rewrites.gate == "profile" and rewrites.runs == {}
+
+
 def _portable(doc: dict) -> dict:
     """`doc` with the semantics a report written before 1.0 calls
     `"reference"` named `"portable"`, in a route too (#2081)."""
@@ -477,9 +506,11 @@ def test_report_only_gains_keys() -> None:
     _valid(now, "report.schema.json")
     for version, case in REPORTS:
         if case == "proved":
-            old = _as_format_5(
-                _as_format_4(
-                    json.loads((FORMATS / version / "report" / f"{case}.json").read_text())
+            old = _as_format_6(
+                _as_format_5(
+                    _as_format_4(
+                        json.loads((FORMATS / version / "report" / f"{case}.json").read_text())
+                    )
                 )
             )
             assert set(old) <= set(now), f"keys of {version}/{case} dropped: {set(old) - set(now)}"
@@ -585,7 +616,8 @@ def _paths(doc: object, at: tuple = ()) -> set[tuple]:
 
 def _renamed(paths: set[tuple]) -> set[tuple]:
     """Key paths of format 1 as format 2 names them: `CLI_KEYS_1`, and in a
-    node's report (format 4 then) a route's keys (`ROUTE_KEYS_4`)."""
+    node's report (format 4 then) a route's keys (`ROUTE_KEYS_4`) and, from format
+    6, its `run_gate` as `rewrites.gate`."""
 
     def name(p: tuple, i: int) -> str:
         k = p[i]
@@ -593,7 +625,11 @@ def _renamed(paths: set[tuple]) -> set[tuple]:
             return ROUTE_KEYS_4.get(k, k)
         return CLI_KEYS_1.get(p[i - 1], {}).get(k, k) if i else k
 
-    return {tuple(name(p, i) for i in range(len(p))) for p in paths}
+    def report_key(p: tuple) -> tuple:
+        # A node's report of format 6 writes `run_gate` as `rewrites.gate` (#3837).
+        return (*p[:-1], "rewrites", "gate") if p[-2:] == ("report", "run_gate") else p
+
+    return {report_key(tuple(name(p, i) for i in range(len(p)))) for p in paths}
 
 
 def _cli_json(argv: list[str], capsys: pytest.CaptureFixture[str]) -> dict:

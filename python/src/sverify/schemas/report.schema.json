@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/AlexanderNenninger/substrait-lean/python/src/sverify/schemas/report.schema.json",
   "title": "sverify report",
-  "description": "A report as Report.to_json writes it and Report.from_json reads it (#736). Format 5. Within 1.x the format only gains optional keys, values from a fixed set may gain new values, and readers ignore keys they do not know (docs/stability.md). Conditions appear as their labels, the text str(report) prints. Postconditions, issues and assumptions are findings in the shape of a SARIF 2.1.0 result (#793): ruleId, level, kind, message.text, and sverify's own fields under properties.",
+  "description": "A report as Report.to_json writes it and Report.from_json reads it (#736). Format 6. Within 1.x the format only gains optional keys, values from a fixed set may gain new values, and readers ignore keys they do not know (docs/stability.md). Conditions appear as their labels, the text str(report) prints. Postconditions, issues and assumptions are findings in the shape of a SARIF 2.1.0 result (#793): ruleId, level, kind, message.text, and sverify's own fields under properties.",
   "type": "object",
   "required": [
     "format",
@@ -20,12 +20,13 @@
   ],
   "properties": {
     "format": {
-      "description": "The version of this format. Format 3 gave verdict the Verdict's value and added summary; format 4 named equivalence lenses and made facts and a postcondition's needs objects; format 5 named a route's kind, reason, facts, version and proved_facts taken, why, engine_facts, probed_version and theorem_facts; formats 2 to 4 are still read.",
+      "description": "The version of this format. Format 3 gave verdict the Verdict's value and added summary; format 4 named equivalence lenses and made facts and a postcondition's needs objects; format 5 named a route's kind, reason, facts, version and proved_facts taken, why, engine_facts, probed_version and theorem_facts; format 6 made rewrites an object (rules by id, gate, runs) and dropped run_gate; formats 2 to 5 are still read.",
       "enum": [
         2,
         3,
         4,
-        5
+        5,
+        6
       ]
     },
     "sverify": {
@@ -341,14 +342,36 @@
       }
     },
     "rewrites": {
-      "description": "The rewrites of the optimized plan.",
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
+      "description": "What the checker rewrote in the plan, as Report.rewrites gives it (format 6). Before format 6, the list of the checker's rule sentences.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["rules", "gate", "runs"],
+          "properties": {
+            "rules": {
+              "description": "The rules the checker applied to this plan, by id, such as distinct_key.",
+              "type": "array",
+              "items": {"type": "string"}
+            },
+            "gate": {
+              "description": "Why the plan stays as written where the checker gave no rewrite to run, or null where it gave one.",
+              "enum": ["profile", "no_rewrite", "rows", "issues", "guard_free", "near", "closed", "reads", "functions", null]
+            },
+            "runs": {
+              "description": "Per engine, or to_sql, why its last run took the plan as written where the checker gave a rewrite.",
+              "type": "object",
+              "additionalProperties": {"enum": ["route", "unchecked", "optimize", "writer"]}
+            }
+          }
+        },
+        {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      ]
     },
     "run_gate": {
-      "description": "The gate that kept the plan as written in place of the rewrite (#1787), or null where the engine runs the rewrite.",
+      "description": "Before format 6: the gate that kept the plan as written in place of the rewrite (#1787), or null where the engine runs the rewrite. Format 6 writes it as rewrites.gate.",
       "type": ["string", "null"]
     },
     "implied": {

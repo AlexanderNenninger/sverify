@@ -547,23 +547,47 @@ _REWRITE_RULES: dict[str, str] = {
 }
 
 
+def _rule_ids(names: Sequence[str]) -> list[str]:
+    """The checker's rule sentences as ids, in order and once each; a sentence
+    this table does not know (a newer checker's rule) stays as it is."""
+    ids = {name: i for i, name in _REWRITE_RULES.items()}
+    return list(dict.fromkeys(ids.get(n, n) for n in names))
+
+
+#: Why the checker keeps the plan as written (`Rewrites.gate`): the first check
+#: of `Request.runPlanIn` that failed, by `RunGate.name` in
+#: `SubstraitLean/RunPlan.lean`. `tests/test_run_plan.py` checks the two agree.
+RewriteGate = Literal[
+    "profile", "no_rewrite", "rows", "issues", "guard_free", "near", "closed", "reads", "functions"
+]
+
+#: Why a run took the plan as written where the checker gave a rewrite
+#: (`Rewrites.runs`). `tests/test_run_plan.py` checks these are the codes `run`
+#: and `to_sql` write.
+RewriteRunReason = Literal["route", "unchecked", "optimize", "writer"]
+
+
 @dataclass(frozen=True)
 class Rewrites:
     """What the checker rewrote in the plan, and whether a run took the rewrite:
     `Report.rewrites`.
 
-    The rewrite rests on the preconditions (`requires`), so a run takes it only
-    where it checked them on its data (`docs/optimizations.md`, "The gate").
+    A rewrite is taken by default exactly where its preconditions are checked
+    on the data: `run` checks them, so it takes the rewrite; `to_sql` checks
+    nothing, so it writes the plan as written. The checks that decide whether a
+    run may take it are in `docs/optimizations.md`, "When an engine runs a
+    rewrite".
     """
 
     rules: tuple[str, ...]
-    """The rules the checker applied, by id such as `"distinct_key"`, in the order
-    it first applied them. Empty where it rewrote nothing."""
-    gate: str | None
+    """The rules the checker applied to this plan, by id such as
+    `"distinct_key"`, in the order it first applied them. Empty where it
+    rewrote nothing."""
+    gate: RewriteGate | None
     """Why the plan stays as written where the checker gave no rewrite to run
     (`"no_rewrite"`, `"profile"`, `"rows"`, `"issues"`, `"guard_free"`, `"near"`,
     `"closed"`, `"reads"` or `"functions"`), or None where it gave one."""
-    runs: Mapping[str, str]
+    runs: Mapping[str, RewriteRunReason]
     """Per engine, or `"to_sql"`, why its last run took the plan as written
     where the checker gave a rewrite: `"route"` (a route that does not rest on
     this report), `"unchecked"` (the run did not check the preconditions on its
@@ -682,8 +706,9 @@ class Report:
     (`Rel.optimize_sound`); pass it to `sverify.engines.plan.to_sql`, or as JSON
     to `sverify.engines.run`, instead of the transformation. None if Lean
     did not return one."""
-    _rewrite_names: list[str] = field(default_factory=list, repr=False)
-    """The rewrites in `optimized`, such as "DISTINCT on a key"."""
+    _rewrite_rules: list[str] = field(default_factory=list, repr=False)
+    """The rules of the rewrite in `optimized`, by id such as `"distinct_key"`
+    (`_rule_ids` of the checker's `rewrites`)."""
     _fk_joins: list[tuple[str, str, str, str, bool]] = field(default_factory=list, repr=False)
     """The transformation's left joins on a foreign key, as (table, column,
     referenced table, column, declared): the proofs read the declared ones as
@@ -695,11 +720,9 @@ class Report:
     on, where every gate passes (`Request.runPlanIn` in
     `SubstraitLean/RunPlan.lean`, `check_run_plan_sound`). None where a gate
     keeps the plan as written (`_run_gate`)."""
-    _run_gate: str | None = field(default=None, repr=False)
-    """The gate that kept the plan as written (`"no_rewrite"`, `"profile"`,
-    `"rows"`, `"issues"`, `"guard_free"`, `"near"`, `"closed"`, `"reads"`,
-    `"functions"`, or `"writer"` where an engine's writer refused the
-    rewrite), or None where the plan to run is the rewrite."""
+    _run_gate: RewriteGate | None = field(default=None, repr=False)
+    """The gate that kept the plan as written (`RewriteGate`), or None where
+    the plan to run is the rewrite."""
     _run_unchecked: dict | None = field(default=None, repr=False)
     """`_unchecked` for `_run_plan`, as the checker writes it: the marks of
     its expressions (ruling 226)."""
@@ -717,7 +740,7 @@ class Report:
     plan as written (`assumedCheck`, `Sverify/Analysis/AssumedCheck.lean`),
     and the issue each column checks, by the checker's kind and expression.
     None without assumed issues."""
-    _run_gates: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+    _run_gates: dict[str, RewriteRunReason] = field(default_factory=dict, repr=False, compare=False)
     """Per engine (or `"to_sql"`), why its last run took the plan as written
     where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route
     that does not rest on this report), `"unchecked"` (the run did not check
@@ -1103,10 +1126,12 @@ class Report:
                 (`sverify.sql.dialect_of`). Default: the default engine's
                 (DuckDB's where it is installed).
             optimize: Write the plan the checker rewrote with the facts of
-                the preconditions (`docs/optimizations.md`, "The gate"), where
-                it gave one. It gives the plan's rows only on data that meets
-                the preconditions it reads, which nothing checks for this SQL,
-                so pass it only for data you know meets them. The SQL then
+                the preconditions (`docs/optimizations.md`, "When an engine
+                runs a rewrite"), where it gave one. A rewrite is taken by
+                default exactly where its preconditions are checked on the
+                data, and nothing checks the data this SQL runs on: it gives
+                the plan's rows only on data that meets the preconditions it
+                reads, so pass it only for data you know meets them. The SQL then
                 starts with a comment naming each of them in the terms of
                 `requires`, and has none where the rewrite reads none. Default
                 False: the plan as written.
@@ -1276,10 +1301,9 @@ class Report:
         preconditions are checked on the data; every rewrite is proved to give the
         plan's rows (`Rel.optimize_sound`). The read is a snapshot: `runs` fills as
         runs happen."""
-        ids = {name: i for i, name in _REWRITE_RULES.items()}
-        # A checker newer than this table names a rule by its sentence until it is added.
-        rules = tuple(dict.fromkeys(ids.get(n, n) for n in self._rewrite_names))
-        return Rewrites(rules=rules, gate=self._run_gate, runs=dict(self._run_gates))
+        return Rewrites(
+            rules=tuple(self._rewrite_rules), gate=self._run_gate, runs=dict(self._run_gates)
+        )
 
     @property
     def _rows(self) -> Literal["sequence", "multiset"]:
@@ -1756,10 +1780,11 @@ class Report:
                 runs it. Either way a chosen route records the nodes in
                 `Route.fallbacks`.
             optimize: Run the plan the checker rewrote with the facts of the
-                preconditions (`docs/optimizations.md`, "The gate"), where it
-                gave one and this run checks the preconditions on the data
-                (`check_requires`). Default True; False runs the plan as
-                written. The name is provisional (#1787).
+                preconditions (`docs/optimizations.md`, "When an engine runs a
+                rewrite"), where it gave one and this run checks the
+                preconditions on the data (`check_requires`): a rewrite is
+                taken by default exactly where its preconditions are checked
+                on the data. Default True; False runs the plan as written.
 
         Returns:
             The result as an Arrow table, with the transformation's output

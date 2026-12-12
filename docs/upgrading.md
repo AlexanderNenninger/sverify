@@ -24,6 +24,22 @@ With several engines installed and none marked the default, name the engine a pl
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.
 
+The report's JSON is format 6: `rewrites` is an object with the fields of
+`report.rewrites`, and the top-level `run_gate` is gone. A reader of the JSON
+takes the gate from `rewrites.gate`, and the rules by id from `rewrites.rules`
+in place of the checker's sentences. `Report.from_json` reads formats 2 to 5 as
+before:
+
+```json
+{"rewrites": ["DISTINCT on a key"], "run_gate": null}
+```
+
+becomes
+
+```json
+{"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
+```
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and

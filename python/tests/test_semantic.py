@@ -35,11 +35,11 @@ SETTINGS = settings(
 
 # Each query, and the rewrite the key `a` allows.
 REWRITTEN = [
-    (T.distinct(), "DISTINCT on a key"),
-    (T.select("a").distinct(), "DISTINCT on a key"),
-    (T.filter(T.b > 0).select("b", "a").distinct(), "DISTINCT on a key"),
-    (T.group_by("b").agg(n=T.a.nunique()), "DISTINCT aggregate of a key"),
-    (T.group_by(["a", (T.b + 1).name("c")]).agg(), "GROUP BY a key"),
+    (T.distinct(), "distinct_key"),
+    (T.select("a").distinct(), "distinct_key"),
+    (T.filter(T.b > 0).select("b", "a").distinct(), "distinct_key"),
+    (T.group_by("b").agg(n=T.a.nunique()), "distinct_agg_key"),
+    (T.group_by(["a", (T.b + 1).name("c")]).agg(), "group_by_key"),
 ]
 
 
@@ -50,13 +50,13 @@ def has_aggregate(plan: dict) -> bool:
 @pytest.mark.parametrize(("expr", "rewrite"), REWRITTEN)
 def test_keys_rewrite(expr, rewrite):
     report = sv.verify(expr, requires=KEYED)
-    assert rewrite in report._rewrite_names
+    assert rewrite in report._rewrite_rules
 
 
 @pytest.mark.parametrize(("expr", "rewrite"), REWRITTEN)
 def test_without_keys_nothing_is_rewritten(expr, rewrite):
     report = sv.verify(expr)
-    assert report._rewrite_names == []
+    assert report._rewrite_rules == []
 
 
 @pytest.mark.parametrize("expr", [T.distinct(), T.select("a").distinct(), REWRITTEN[4][0]])
@@ -75,7 +75,7 @@ def test_count_distinct_becomes_count():
 
 def test_key_on_another_column_does_not_rewrite():
     report = sv.verify(T.select("b").distinct(), requires=KEYED)
-    assert report._rewrite_names == []
+    assert report._rewrite_rules == []
 
 
 keyed_rows = st.lists(st.integers(-5, 5), max_size=20).flatmap(
@@ -118,14 +118,14 @@ BOUNDED = {"t": [_.a >= 1, _.b.notnull()]}
 )
 def test_implied_filter_goes(expr):
     report = sv.verify(expr, requires=BOUNDED)
-    assert report._rewrite_names == ["filter implied by the contract"]
+    assert report._rewrite_rules == ["filter_implied"]
     assert report._optimized is not None
     assert "WHERE" not in to_sql(report._optimized, DUCKDB).upper()
 
 
 def test_filter_the_contract_rules_out_is_empty():
     report = sv.verify(T.filter(T.a < 0).select("b"), requires=BOUNDED)
-    assert report._rewrite_names == ["filter the contract rules out"]
+    assert report._rewrite_rules == ["filter_ruled_out"]
     tables = {"t": pa.table({"a": [1, 2], "b": [3, 4]})}
     assert report._optimized is not None
     assert duckdb_engine.run(report._optimized, tables).num_rows == 0
@@ -133,7 +133,7 @@ def test_filter_the_contract_rules_out_is_empty():
 
 def test_filter_on_other_rows_stays():
     report = sv.verify(T.filter(T.a >= 2), requires=BOUNDED)
-    assert report._rewrite_names == []
+    assert report._rewrite_rules == []
 
 
 @sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.amount >= 0, _.amount.notnull()])
@@ -151,7 +151,7 @@ def test_composed_pipeline_drops_the_downstream_check():
     recheck(paid(orders))
     report = recheck.report
     assert report is not None and report.verdict == sv.Verdict.PROVED
-    assert report._rewrite_names == ["filter implied by the contract"]
+    assert report._rewrite_rules == ["filter_implied"]
 
 
 # Left joins that are inner joins (#77).
@@ -166,7 +166,7 @@ FK = {"o": [_.cust.notnull(), sv.references("cust", to=("c", "cid"))]}
 
 def test_left_join_on_a_foreign_key_is_inner():
     report = sv.verify(LEFT, requires=FK)
-    assert report._rewrite_names == ["left join on a foreign key"]
+    assert report._rewrite_rules == ["left_foreign_key"]
     assert report._optimized is not None
     assert "LEFT" not in to_sql(report._optimized, DUCKDB).upper()
 
@@ -180,7 +180,7 @@ def test_left_join_on_a_foreign_key_is_inner():
     ],
 )
 def test_left_join_stays_without_a_not_null_foreign_key(requires):
-    assert sv.verify(LEFT, requires=requires)._rewrite_names == []
+    assert sv.verify(LEFT, requires=requires)._rewrite_rules == []
 
 
 def test_left_join_under_a_null_rejecting_filter_is_inner():
@@ -190,7 +190,7 @@ def test_left_join_under_a_null_rejecting_filter_is_inner():
         .select(ORDERS.id, CUSTOMERS.name)
     )
     report = sv.verify(expr)
-    assert report._rewrite_names == ["left join under a filter rejecting NULLs"]
+    assert report._rewrite_rules == ["left_null_rejecting"]
 
 
 def test_left_join_under_another_filter_stays():
@@ -199,7 +199,7 @@ def test_left_join_under_another_filter_stays():
         .filter(CUSTOMERS.name.isnull())
         .select(ORDERS.id)
     )
-    assert sv.verify(expr)._rewrite_names == []
+    assert sv.verify(expr)._rewrite_rules == []
 
 
 def test_rewritten_left_join_is_incremental():
@@ -269,7 +269,7 @@ ELIMINATED = [
 @pytest.mark.parametrize(("expr", "requires"), ELIMINATED)
 def test_join_that_only_checks_a_key_goes(expr, requires):
     report = sv.verify(expr, requires=requires)
-    assert any("no column used" in r for r in report._rewrite_names)
+    assert any(r.endswith("_unused") for r in report._rewrite_rules)
     assert report._optimized is not None
     for dialect in (DUCKDB, SNOWFLAKE):
         assert "JOIN" not in to_sql(report._optimized, dialect).upper()
@@ -290,7 +290,7 @@ def test_join_that_only_checks_a_key_goes(expr, requires):
 )
 def test_join_stays_without_the_contract(expr, requires):
     report = sv.verify(expr, requires=requires)
-    assert not any("no column used" in r for r in report._rewrite_names)
+    assert not any(r.endswith("_unused") for r in report._rewrite_rules)
 
 
 @pytest.mark.parametrize(("expr", "requires"), ELIMINATED)
@@ -336,7 +336,7 @@ ORD_KEY = {"ord": [sv.unique("o_orderkey")]}
 
 def test_group_by_shrinks_to_the_key():
     report = sv.verify(Q3, requires=ORD_KEY)
-    assert report._rewrite_names == ["GROUP BY columns that others determine"]
+    assert report._rewrite_rules == ["group_by_determined"]
     assert report._optimized is not None
     sql = to_sql(report._optimized, DUCKDB)
     assert sql.count("MIN(") == 2
@@ -354,7 +354,7 @@ def test_group_by_shrinks_to_the_key():
 )
 def test_group_by_stays_without_a_dependency(expr):
     requires = {} if expr is Q3 else ORD_KEY
-    assert sv.verify(expr, requires=requires)._rewrite_names == []
+    assert sv.verify(expr, requires=requires)._rewrite_rules == []
 
 
 q3_tables = st.lists(
@@ -413,7 +413,7 @@ EAGER = (
 
 def test_aggregate_goes_below_a_join_on_a_key():
     report = sv.verify(EAGER, requires=ORD_KEY)
-    assert report._rewrite_names == ["aggregate below a join on a key"]
+    assert report._rewrite_rules == ["aggregate_below_join"]
     assert report._optimized is not None
     sql = to_sql(report._optimized, DUCKDB)
     # The join reads the grouped rows.
@@ -441,9 +441,7 @@ def test_aggregate_goes_below_a_join_on_a_key():
     ],
 )
 def test_aggregate_stays_above_the_join(expr, requires):
-    assert (
-        "aggregate below a join on a key" not in sv.verify(expr, requires=requires)._rewrite_names
-    )
+    assert "aggregate_below_join" not in sv.verify(expr, requires=requires)._rewrite_rules
 
 
 @SETTINGS

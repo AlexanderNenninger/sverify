@@ -131,7 +131,7 @@ def test_optimize_false_runs_the_plan_as_written(rules):
 def test_rule_off_keeps_the_plan_as_written(rules):
     rules()
     report = sv.verify(T.distinct(), requires=KEY)
-    assert report._rewrite_names == [DISTINCT]
+    assert report._rewrite_rules == ["distinct_key"]
     assert report._run_plan is None and report._run_gate == "no_rewrite"
 
 
@@ -162,7 +162,7 @@ def test_an_issue_in_the_rewrite_keeps_the_plan_as_written(rules):
     report = sv.verify(
         (d := T.distinct()).aggregate(s=d.a.sum()), requires={"t": [sv.unique("id")]}
     )
-    assert DISTINCT in report._rewrite_names
+    assert "distinct_key" in report._rewrite_rules
     assert report._run_gate == "issues"
 
 
@@ -175,7 +175,7 @@ def test_an_issue_the_rewrite_drops_keeps_the_plan_as_written():
     sums = u.group_by("k").aggregate(total=u.v.sum())
     expr = T.left_join(sums, T.g == sums.k).select(T.id, T.g)
     report = sv.verify(expr, requires=KEY, ensures=[sv.equivalent(floats="exact")])
-    assert "left join on a key, no column used" in report._rewrite_names
+    assert "left_key_unused" in report._rewrite_rules
     assert any(i for i in report.assumed), report.assumed
     assert report._run_gate == "issues" and report._run_plan is None
     # An overflowing SUM stops the run, as the reference does.
@@ -189,7 +189,7 @@ def test_doubles_within_a_bound_keep_the_plan_as_written(rules):
     rules(DISTINCT)
     d = ibis.table({"id": "int64", "x": "float64"}, name="d")
     report = sv.verify(d.distinct(), requires={"d": [sv.unique("id")]})
-    assert DISTINCT in report._rewrite_names
+    assert "distinct_key" in report._rewrite_rules
     assert report._run_gate == "near"
 
 
@@ -203,7 +203,7 @@ def test_a_stated_tolerance_keeps_the_plan_as_written(rules):
         requires={"d": [sv.unique("id")]},
         ensures=[sv.equivalent(floats=sv.within(abs=1e-6))],
     )
-    assert DISTINCT in report._rewrite_names
+    assert "distinct_key" in report._rewrite_rules
     assert report._run_gate == "near"
 
 
@@ -225,7 +225,7 @@ def test_a_function_the_plan_does_not_call_keeps_the_plan_as_written(rules):
     orders = ibis.table({"ok": "int64", "d": "int64"}, name="ord")
     expr = line.join(orders, line.k == orders.ok).group_by([line.k, orders.d]).agg(n=line.p.count())
     report = sv.verify(expr, requires={"ord": [sv.unique("ok")]})
-    assert rule in report._rewrite_names
+    assert "group_by_determined" in report._rewrite_rules
     # The rewrite's MIN reads `list_null_order`, where every engine's table
     # leaves the reference, so the `near` gate, which comes first, keeps the
     # plan too (ruling 154).
@@ -290,3 +290,59 @@ def test_the_doc_states_the_checkers_gate():
         for name, on in re.findall(r"^\| ([^|`]+?) \| (on|off) \|", section, re.M)
     )
     assert rows == table
+
+
+@needs_repo
+def test_the_gate_codes_are_the_checkers():
+    """`RewriteGate` is the checker's `RunGate.name`, code for code (ruling 426 R2)."""
+    from typing import get_args
+
+    from sverify.report import RewriteGate
+
+    lean = (ROOT / "SubstraitLean" / "RunPlan.lean").read_text()
+    body = lean[lean.index("def RunGate.name") :]
+    body = body[: body.index("\n\n")]
+    assert set(get_args(RewriteGate)) == set(re.findall(r'=> "(\w+)"', body))
+
+
+def test_the_run_reasons_are_those_a_run_writes():
+    """`RewriteRunReason` is every reason `run` and `to_sql` write into
+    `Rewrites.runs` (ruling 426 R2)."""
+    import inspect
+    from typing import get_args
+
+    from sverify import report as report_module
+    from sverify.report import RewriteRunReason
+
+    written = set(re.findall(r'_run_gates\[\w+\] = "(\w+)"', inspect.getsource(report_module)))
+    assert set(get_args(RewriteRunReason)) == written
+
+
+def test_run_takes_the_rewrite_by_default_and_to_sql_does_not():
+    """A rewrite is taken by default exactly where its preconditions are checked
+    on the data: `run` checks them, `to_sql` checks nothing (ruling 426, item 2)."""
+    import inspect
+
+    assert inspect.signature(sv.Report.run).parameters["optimize"].default is True
+    assert inspect.signature(sv.Report.to_sql).parameters["optimize"].default is False
+    report = sv.verify(T.distinct(), requires=KEY)
+    c = con()
+    report.run(c, "duckdb")
+    assert report.rewrites.runs == {}
+    report.to_sql("duckdb")
+    assert report.rewrites.runs == {"to_sql": "unchecked"}
+
+
+def test_the_rewrites_round_trip_through_the_json():
+    """The report's JSON writes `rewrites` as `Report.rewrites` gives it: the
+    rules by id, the gate and each run's reason (format 6, ruling 426)."""
+    report = sv.verify(T.distinct(), requires=KEY)
+    report.run(con(), "duckdb", optimize=False)
+    doc = json.loads(report.to_json())
+    assert "run_gate" not in doc
+    assert doc["rewrites"] == {
+        "rules": ["distinct_key"],
+        "gate": None,
+        "runs": {"duckdb": "optimize"},
+    }
+    assert sv.Report.from_json(doc).rewrites == report.rewrites
