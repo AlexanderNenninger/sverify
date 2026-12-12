@@ -105,9 +105,12 @@ same run would take the runner out
 The build budget covers the proofs; a second check covers the checker they
 compile to.
 [`tests/checker-speed/requests.jsonl.gz`](../tests/checker-speed/requests.jsonl.gz)
-holds the catalogue's checker requests that take at least 5 ms: 442 of
-1600, 412 of them `--contract`, recorded on 2026-12-12 with the fields
-`verify` sends today. On a pull request that changes a Lean input, CI's `checker`
+holds the slowest checker request of each catalogue query and kind of
+request (its flags) among those that take at least 5 ms: 118 of the
+catalogue's 1600 requests, from 91 queries, 91 of them `--contract`. They
+were recorded on 2026-12-12 with the fields `verify` sends today. One request
+per query and kind keeps the replay short: the 442 requests over 5 ms took
+four times as long to replay and repeat the same code paths. On a pull request that changes a Lean input, CI's `checker`
 job replays them against main's `substrait-check` and the one it just built,
 through `--serve`, interleaved request by request, five rounds, each request
 at its fastest round
