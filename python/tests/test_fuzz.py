@@ -134,7 +134,7 @@ def test_a_recorded_case_round_trips_and_replays():
 def test_a_checker_over_its_cap_is_a_finding_not_an_exception(monkeypatch, tmp_path):
     from sverify._checker import CheckerMemoryError
 
-    def runaway(*case):
+    def runaway(*case, **kwargs):
         raise CheckerMemoryError("substrait-check used 5000 MB on one request, over its cap")
 
     monkeypatch.setattr(fuzz, "check", runaway)
@@ -201,6 +201,15 @@ def test_a_tagged_raise_of_a_reported_assumption_is_not_a_finding():
     engines = ("rows", "engines")
     assert check(q, {"t": [row, row, row], "u": []}, engines) == []
     assert check(q, {"t": [(1, None, None, None, None, None)], "u": []}, engines) == []
+
+
+def test_a_checked_double_sum_overflow_is_not_a_finding():
+    # The written plans check the assumed "overflow to infinity" of a SUM of
+    # doubles and raise, DuckDB by its tagged error, Polars by its typed one;
+    # Lean finds the same issue on the data (#3730's pools reach it).
+    q = Query("SELECT SUM(d) AS c0 FROM t AS q", {"c0": fuzz.DOUBLE})
+    row = (1, None, 1.7e308, None, None, None)
+    assert check(q, {"t": [row, row], "u": []}, ("rows", "engines")) == []
 
 
 def test_a_tlp_predicate_that_raises_is_not_a_finding():

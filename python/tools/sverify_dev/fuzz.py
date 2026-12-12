@@ -54,8 +54,8 @@ from hypothesis import strategies as st
 from hypothesis.errors import NoSuchExample
 
 from sverify._checker import CheckerMemoryError
-from sverify._lean_eval import LeanRaised
-from sverify._lean_tables import issue_name
+from sverify._lean_eval import LeanRaised, lean_assumed
+from sverify._lean_tables import export, issue_name
 from sverify.contracts import verify
 from sverify.engine import (
     ENGINES,
@@ -383,6 +383,16 @@ class Refused(Exception):
     """The query is outside the model (the lift or the checker refuses it)."""
 
 
+#: The kinds of `Issue` a report names.
+ISSUE_KINDS = frozenset(i["name"] for i in export("issues"))
+
+
+def named_issue(error: BaseException) -> str | None:
+    """The kind of `Issue` an engine's typed runtime error names (a
+    `RuntimeIssue`'s `issue`, or its base class's where its own is finer)."""
+    issues = (c.__dict__.get("issue") for c in type(error).__mro__)
+    return next((i for i in issues if i in ISSUE_KINDS), None)
+
 #: An engine translation refusing a plan on purpose: not a finding.
 REFUSALS = (polars_engine.Unsupported, sql_core.Unsupported)
 
@@ -528,6 +538,14 @@ def lean_kind(error: LeanRaised) -> frozenset[str]:
     return frozenset({issue_name(str(error).strip().rsplit(".", 1)[-1])})
 
 
+def breaks_assumption(s: Session, plan: str, sql: str) -> bool:
+    """Whether the data breaks an assumption the report lists, as Lean finds
+    it (`lean_assumed`): DuckDB's SQL runs without the written plan's check
+    of it, so its value there is its own (#2162)."""
+    kind = lean_assumed(s.written_with_data(plan))
+    return kind is not None and any(i.split(":", 1)[0] == kind for i in listed_issues(sql))
+
+
 def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
     """Whether `verify` reports a runtime error of one of `kinds` on this
     input: it names one, or the input breaks a precondition that rules one
@@ -583,7 +601,12 @@ def check(
         and not reports_runtime_error(s, query.sql, duckdb_kinds(df_error))
     ):
         found("runtime", f"DuckDB raises {df_error!r}; verify reports no runtime error of its kind")
-    if "rows" in oracles and df is not None and not same_rows(lean, df, query.ordered):
+    if (
+        "rows" in oracles
+        and df is not None
+        and not same_rows(lean, df, query.ordered)
+        and not breaks_assumption(s, plan, query.sql)
+    ):
         found("rows", f"Lean:   {lean!r}\nDuckDB: {df!r}")
     if "engines" in oracles and df_error is None:
         written = written_plan(plan)
@@ -600,9 +623,11 @@ def check(
                 continue
             except Exception as e:  # noqa: BLE001 - recorded
                 # The written plan's own check of a reported assumption: the
-                # report lists it and Lean finds it on this data (#2162).
-                if "sverify:" in str(e) and checked(
-                    str(e), listed_issues(query.sql), s.written_with_data(plan)
+                # report lists it and Lean finds it on this data (#2162). An
+                # engine's typed raise names its issue (`RuntimeIssue.issue`).
+                message = f"sverify: {issue}: {e}" if (issue := named_issue(e)) else str(e)
+                if "sverify:" in message and checked(
+                    message, listed_issues(query.sql), s.written_with_data(plan)
                 ):
                     continue
                 found(f"rows:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
