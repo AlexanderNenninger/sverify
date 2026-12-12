@@ -667,7 +667,9 @@ def _rewrites(d: Mapping[str, Any], fmt: int) -> Json:
     """The report's `rewrites` as format 6 writes it. Before format 6 it was
     the list of the checker's rule sentences with every rule on, beside a
     top-level `run_gate`, and no run's reason was written: where a gate kept
-    the plan as written, no rule fired in a plan to run."""
+    the plan as written, no rule fired in a plan to run. Where no gate did,
+    the rules read back are the checker's with every rule on, so they may
+    name a rule that is off."""
     from sverify.report import _rule_ids
 
     if fmt >= 6:
