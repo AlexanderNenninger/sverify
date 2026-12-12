@@ -197,18 +197,18 @@ def test_a_crashed_process_run_directory_is_swept(monkeypatch, tmp_path):
     env = {**os.environ, "SVERIFY_STATE_LOCATION": str(tmp_path)}
 
     def start(mode):
-        return subprocess.Popen(
+        proc = subprocess.Popen(
             [sys.executable, "-c", child, mode],
             env=env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
         )
+        assert proc.stdout is not None
+        return proc, proc.stdout.readline().strip()
 
-    live = start("live")
-    held = live.stdout.readline().strip()
-    crashed = start("crash")
-    left = crashed.stdout.readline().strip()
+    live, held = start("live")
+    crashed, left = start("crash")
     crashed.wait()
     unlocked = tmp_path / "run-without-a-lock"
     unlocked.mkdir()
