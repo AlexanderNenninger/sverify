@@ -1,7 +1,7 @@
 {
   "id": "polars-int-div-domain",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer `//` has no domain error",
   "verdict": "every input is in the domain; zero divisors and `MIN // -1` are other options",
   "area": "integers",

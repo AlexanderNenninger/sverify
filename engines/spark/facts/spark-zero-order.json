@@ -65,7 +65,7 @@
     "Spark's SQL query tests at tag v4.3.0 hold no case that settles this: every `-0.0` in the suite is a decimal literal, and 0.0 before it is a double."
   ],
   "reference": "`ONE_ZERO` (#89): the zero class is one value at every identity boundary. Spark's grouping is native. `min` and `max` pick a member of the class by order and partitioning, which D31 allows (`AggFn.Picks`); the writer prints the canonical `+0.0` there. `greatest`, `least` and a sorted column keep the first of equal zeros, as the reference does: no shim.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

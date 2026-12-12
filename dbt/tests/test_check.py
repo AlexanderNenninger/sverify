@@ -561,6 +561,46 @@ def test_a_merge_keeps_only_the_key_and_row_level_tests_skippable(make_project) 
     }
 
 
+@pytest.mark.parametrize(
+    ("sql", "column"),
+    [
+        # A CTE named like the input: the ref must read the input (#3697).
+        (
+            "with payments as (select cents from {{ source('raw', 'payments') }} "
+            "where cents is not null)\n"
+            "select a.cents from {{ source('raw', 'payments') }} a "
+            "left join payments p on a.cents = p.cents\n",
+            "cents",
+        ),
+        # A column alias list renames the input's columns by position (#3698):
+        # `id` is the source's `cents`.
+        ("select id from {{ source('raw', 'payments') }} as p(cents, id)\n", "id"),
+    ],
+)
+def test_the_checked_sql_reads_what_dbt_reads(make_project, sql: str, column: str) -> None:
+    """Rewriting a ref into its input name keeps what the query reads: the
+    column is the source's `cents`, which no test keeps from being NULL."""
+    res = sverify_dbt.check(
+        make_project(
+            {
+                "models/_sources.yml": SOURCES,
+                "models/m.sql": sql,
+                "models/_models.yml": """\
+                version: 2
+                models:
+                  - name: m
+                    columns:
+                      - name: COLUMN
+                        data_tests: [not_null]
+            """.replace("COLUMN", column),
+            }
+        ),
+        counterexamples=0,
+    )
+    assert res["m"].refused is None
+    assert statuses(res["m"]) == {f"not_null({column})": "not_proved"}
+
+
 def test_no_manifest(tmp_path: Path) -> None:
     """An adapter no profile reads: `test_adapters.py`."""
     with pytest.raises(sverify_dbt.ProjectError, match="dbt compile"):
@@ -1120,6 +1160,31 @@ def test_a_model_that_reads_its_input_three_times_costs_nothing_per_level(make_p
     }
     assert kinds == {"BASE TABLE"}
     assert checker.results["model.tiny.m12"].refused is None
+
+
+def test_a_verdict_under_another_profile_is_open() -> None:
+    """A test is proved only from the verdict on its adapter's engine (F375):
+    a `meaning` under another profile, or none, proves nothing (#3696)."""
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from sverify_dbt.check import _Checker
+
+    me = cast(Any, SimpleNamespace(engine=SimpleNamespace(semantics="spark", title="Spark")))
+
+    def report(meaning: Any) -> Any:
+        return SimpleNamespace(semantics="portable", meaning=meaning)
+
+    spark = SimpleNamespace(semantics="spark", open=())
+    assert _Checker._engine_open(me, report(spark)) is None
+    for meaning in (None, SimpleNamespace(semantics="polars", open=())):
+        assert "no verdict under Spark's own profile" in (
+            _Checker._engine_open(me, report(meaning)) or ""
+        )
+    opened = SimpleNamespace(semantics="spark", open=("sum_order",))
+    assert "(sum_order)" in (_Checker._engine_open(me, report(opened)) or "")
+    me.engine.semantics = "duckdb"
+    assert _Checker._engine_open(me, SimpleNamespace(semantics="duckdb", meaning=None)) is None
 
 
 def test_a_python_model_is_refused_and_its_tests_left_to_dbt(make_project) -> None:
