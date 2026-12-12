@@ -41,6 +41,13 @@ keeps the check of `on - tolerance`, such as one with `unverified=True`, is refu
 there. On Spark the plan must also have no other runtime check left, until
 [#3833](https://github.com/AlexanderNenninger/sverify/issues/3833).
 
+The first refresh after the upgrade computes every node stored in a sink once, and
+writes its table in full: a sink's record now names the conditions that set rows
+aside, and a record from 0.10 or earlier doesn't. The node's `started` says the
+record predates them. A node whose quarantining condition is a callable computes at
+every restart; state the condition as an Ibis deferred (`_.amount >= 0`) or SQL to
+resume it.
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and

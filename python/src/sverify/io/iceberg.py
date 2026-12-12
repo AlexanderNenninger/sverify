@@ -108,6 +108,7 @@ from sverify.io._common import (
     last_record,
     q,
 )
+from sverify.io._credentials import Access, CredentialUse, use
 from sverify.io._sink import _UNREAD, SinkChange, _TableSink
 from sverify.observation import Lenses
 
@@ -312,12 +313,18 @@ def _rewrites(summary: Summary) -> bool:
 
 def contract_facts(t: Table) -> list[Fact]:
     """The contract the table's properties record, if every snapshot of the
-    table was written under it."""
+    table was written under it, by a record that names the conditions that
+    set its rows aside: an earlier one may promise what a restart under other
+    conditions never checked (#3688), and its promises are checked on the
+    data instead."""
     text = t.properties.get(KEY)
     if text is None:
         return []
     c = Contract.from_json(text)
-    if not _last_record(t, lambda _: None, lambda m: m.get(PLAN) == c.plan).kept:
+    if (
+        c.conditions is None
+        or not _last_record(t, lambda _: None, lambda m: m.get(PLAN) == c.plan).kept
+    ):
         return []
     return [Fact(f"{q(col)} IS NOT NULL", CONTRACT) for col in c.not_null] + [
         Fact(sql, CONTRACT) for sql in c.checks.values()
@@ -393,6 +400,10 @@ class IcebergSource(_TableSource):
         self.catalog, self.identifier = catalog, identifier
         self.on_violation = _quarantine.check_policy(on_violation)
         super().__init__(name or identifier.rsplit(".", 1)[-1], where, schema)
+
+    def _credential_uses(self, access: Access) -> list[CredentialUse]:
+        catalog = getattr(self.catalog, "name", type(self.catalog).__name__)
+        return [use(self, f"catalog {catalog}", access)]
 
     def table(self) -> Table:
         """The table as the catalog loads it now (a `pyiceberg.table.Table`)."""
@@ -591,20 +602,7 @@ class IcebergSource(_TableSource):
         if mine.record is None:
             return None
         where = f"{self.identifier}@v{_version(s)}"
-        return Stored(
-            where,
-            self.identifier,
-            c.plan,
-            c.sources,
-            c.digests,
-            _read(t, s),
-            c.table_ids,
-            c.engine,
-            c.engine_version,
-            c.sverify,
-            c.semantics,
-            c.package,
-        )
+        return Stored.of(where, self.identifier, c, _read(t, s))
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from sequence number `since` to `until`, as a refresh
@@ -1343,6 +1341,10 @@ class IcebergSink(_TableSink[Table]):
             else duration(snapshot_retention, "snapshot_retention")
         )
         self.min_snapshots = min_snapshots
+
+    def _credential_uses(self, access: Access) -> list[CredentialUse]:
+        catalog = getattr(self.catalog, "name", type(self.catalog).__name__)
+        return [use(self, f"catalog {catalog}", access)]
 
     def source(self) -> IcebergSource:
         """The table as a source, for the nodes that read the stored node."""
