@@ -303,7 +303,7 @@ def statTolOn (group : String) (es : List EngineProfile) : Stat.StatTol :=
 
 /-- Why a `CORR` column has no bound, and what lifts it (D30). -/
 def corrWhy : String :=
-  "CORR has no data-free bound: its distance to the reference is bounded only under a stated lower bound on both sides' variances, a precondition the run checks; without one only [-1, 1] holds, and a tolerance on it is tested (D30, #918)"
+  "CORR has no data-free bound: its distance to the reference is bounded only under a lower bound on both sides' variances, which no precondition can state yet (#918, after 1.0); without one only [-1, 1] holds, and a tolerance on it is tested (D30)"
 
 /-- A bound on `|e|` from the preconditions, for a double expression. -/
 def magOf (env : List AVal) (e : Expr) : Option Rat := do
