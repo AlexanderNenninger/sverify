@@ -936,8 +936,9 @@ omit [Boxes.Ambient] in
 its other operand `v` is a number of `w`'s kind: TRUE, or `v` no number of
 that kind. -/
 theorem cmp_notFalse {r v w : Value}
-    (hr : ∀ k c x, w = k.val c → v = k.val x → ∃ b, r = .bool b) (hb : r ≠ .bool false) :
-    r.isTrue = true ∨ ∀ k c, w.numOf? = some (k, c) → ∀ x, v ≠ k.val x := by
+    (hr : ∀ (k : NumKind) (c x : Int), w = k.val c → v = k.val x → ∃ b, r = .bool b)
+    (hb : r ≠ .bool false) :
+    r.isTrue = true ∨ ∀ (k : NumKind) (c : Int), w.numOf? = some (k, c) → ∀ x, v ≠ k.val x := by
   by_cases ht : r.isTrue = true
   · exact .inl ht
   · refine .inr fun k c hw x hx => ?_
@@ -946,7 +947,8 @@ theorem cmp_notFalse {r v w : Value}
 
 theorem refineCmpNF_sound {env : List AVal} {row : Row} {i : Nat} {w : Value} {e : Expr}
     (h : EnvMem env row) (hb : e.eval row ≠ .bool false)
-    (hr : ∀ k c x, w = k.val c → row.getD i .null = k.val x → ∃ b, e.eval row = .bool b) :
+    (hr : ∀ (k : NumKind) (c x : Int), w = k.val c → row.getD i .null = k.val x →
+      ∃ b, e.eval row = .bool b) :
     EnvMem (refineCmpNF env i w e) row := by
   rcases cmp_notFalse hr hb with ht | hk
   · exact EnvMem.zip_right (Expr.refineL_sound env e h ht)
