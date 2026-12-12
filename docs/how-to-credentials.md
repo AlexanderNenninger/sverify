@@ -55,12 +55,17 @@ Sources, sinks and catalogs take the names:
 - An Iceberg catalog, as
   `load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`.
 
-Sverify reads a value when a table is opened and keeps none. `repr`,
-reports, contract records, exports, logs and errors show the name.
+Sverify stores the name and reads the value when a table is opened.
+`repr`, reports, contract records, exports, logs and errors show the name.
 [A test](../python/tests/test_secret_leaks.py) plants sentinel values in
-every source and sink type and greps every output for them. Answers from
-OpenBao and the cloud secret managers are kept for a minute
-(`cache_seconds`), so a refresh that opens many tables asks once.
+every source and sink type and greps every output for them.
+
+Sverify keeps answers from OpenBao, the cloud secret managers and the
+keychain in memory for `cache_seconds` (60 by default), so a refresh that
+opens many tables asks once. Environment variables and files are read every
+time. `cache_seconds = 0` in `[tool.sverify.secrets]` keeps no answer, and
+`Resolver.clear()` forgets those kept
+([`Resolver`](../python/src/sverify/io/_secrets.py)).
 
 ## Listing the credentials each node uses
 
@@ -70,8 +75,9 @@ reading or writing (`StageRefresh.credentials`, `"credentials"` in
 
 `sverify check` prints them and warns in two cases:
 
-- `[scope]` when a sink lies outside what its credential may write
-  (`Storage(writes=[...])` or the configuration's `writes`).
+- `[scope]` when a source lies outside what its credential may read, or a
+  sink outside what it may write (`Storage(reads=[...], writes=[...])`, or
+  the configuration's `reads` and `writes`).
 - `[inline_credentials]` when options hold values, or a URI holds them in
   its userinfo (`s3://key:secret@bucket`).
 
@@ -92,10 +98,12 @@ so neither `in_scope` value is a guarantee. Other stores (GCS, Azure, a
 vended catalog credential) report nothing yet and need `reads=` and
 `writes=`.
 
-Every URI sverify records, reports, exports or sends is written without
-userinfo, query string or fragment. That covers a sink's `location`,
-`started`, `credentials[].location`, the ODCS `physicalName` and the
-OpenLineage namespace.
+Every URI sverify writes into a structured field it records, reports,
+exports or sends is written without userinfo, query string or fragment.
+That covers a sink's `location`, `started`, `credentials[].location`, the
+ODCS `physicalName` and the OpenLineage namespace. `Lineage(trace=True)`
+also sends a stack trace, which can hold another library's text
+([OpenLineage events](how-to-openlineage.md#events)).
 
 A source's cursor (`Source.restore`) is stored in clear in the sink's
 table, so the cursor must not be a credential.

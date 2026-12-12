@@ -72,7 +72,7 @@ The docs site has the rest:
   limits, and the replay of dbt's own suites;
 - [Measurements on public dbt projects](https://alexandernenninger.github.io/sverify/dbt/dbt-measurements.html):
   tests proved and test queries skipped;
-- [The API reference](https://alexandernenninger.github.io/sverify/packages/01-sverify-dbt.html).
+- [The API reference](https://alexandernenninger.github.io/sverify/packages/sverify-dbt.html).
 
 ## Development
 
