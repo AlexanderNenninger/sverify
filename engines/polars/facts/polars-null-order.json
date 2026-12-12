@@ -1,7 +1,7 @@
 {
   "id": "polars-null-order",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`sort`: NULLs first, ascending and descending",
   "verdict": "`NULLS_FIRST` by default in both directions",
   "area": "relations",

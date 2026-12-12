@@ -1,7 +1,7 @@
 {
   "id": "polars-exec-row-order",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Row order: groups, joins and `unique` keep no order unless asked",
   "verdict": "order only with `maintain_order`; a join's default order may change between runs",
   "area": "execution",

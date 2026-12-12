@@ -1,7 +1,7 @@
 {
   "id": "polars-nested-float-compare",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`==` of lists and structs: one zero and one NaN in their elements; `<` refused",
   "verdict": "the zeros, and NaNs of either sign or payload, are equal element by element; Polars has no `<` of lists or structs",
   "area": "doubles",

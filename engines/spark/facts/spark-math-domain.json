@@ -136,7 +136,7 @@
     "Spark's SQL query tests at tag v4.3.0 hold no case that settles this: no case is `ln(0)`, `sqrt(-1)`, `asin(2)` or `atan2(0, 0)`."
   ],
   "reference": "`on_domain_error: ERROR` and `on_log_zero: ERROR` (#215); `sin(±inf)` is a domain issue; `atan2(0, 0)` is open (ST-2). Spark needs guards for every domain error; a NULL from a log has to be told apart from a NULL input.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

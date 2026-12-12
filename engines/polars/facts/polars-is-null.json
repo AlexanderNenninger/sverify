@@ -1,7 +1,7 @@
 {
   "id": "polars-is-null",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`is_null` is the reference's for doubles, integers and strings",
   "verdict": "native",
   "area": "nulls",

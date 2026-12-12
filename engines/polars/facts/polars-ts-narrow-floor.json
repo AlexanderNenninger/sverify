@@ -1,7 +1,7 @@
 {
   "id": "polars-ts-narrow-floor",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Narrowing a Datetime cast floors",
   "verdict": "floor, as the reference",
   "area": "temporal",

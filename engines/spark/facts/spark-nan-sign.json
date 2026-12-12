@@ -41,7 +41,7 @@
     "Spark's SQL query tests at tag v4.3.0 hold no case that settles this: no case looks at a NaN's sign bit."
   ],
   "reference": "One NaN (`nan_kind: ONE_NAN`). A writer canonicalises NaN where a result's bits are observed (a `CAST` to binary, a Parquet sink).",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

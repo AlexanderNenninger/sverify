@@ -1,7 +1,7 @@
 {
   "id": "polars-zero-sign-streaming",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`-0.0` in arithmetic on the streaming engine: two zeros, literal shortcuts per morsel",
   "verdict": "IEEE: `1 / -0.0` is -inf; with a literal operand the sign depends on the morsel's length",
   "area": "doubles",
@@ -75,7 +75,7 @@
     "No upstream test pins this; it may change between versions."
   ],
   "reference": "Values stay raw (D31): a zero result is promised up to its class (D47 rule 1, as amended; ruling 301). Polars's member is in the class of IEEE's, and the translation leaves it as Polars gives it (`Polars.arithOwn`, ruling 300).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

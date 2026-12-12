@@ -13,7 +13,7 @@
       "pattern": "^[a-z]+-[A-Za-z0-9][A-Za-z0-9.-]*$"
     },
     "engine": {"description": "The engine's folder under engines/.", "type": "string", "pattern": "^[a-z]+$"},
-    "engine_version": {"description": "The exact version checked, or \"unknown\".", "type": "string"},
+    "engine_version": {"description": "The exact version checked, as the engine's profile spells it (2.2.0, not py-2.2.0), or \"unknown\". A fact of an engine with a profile is at a version the profile was probed at.", "type": "string", "pattern": "^(unknown|[0-9][0-9A-Za-z.+-]*)$"},
     "title": {"description": "A short name for the finding.", "type": "string"},
     "verdict": {"description": "One line for the summary table, which the docs pages show.", "type": "string", "minLength": 1},
     "area": {

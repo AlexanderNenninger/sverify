@@ -43,7 +43,7 @@
     "`&`, `|`, `^` and `~` keep the width (`TINYINT & TINYINT` is a `TINYINT`)."
   ],
   "reference": "`shift_left` and `shift_right` (`functions_arithmetic.yaml`) with the range open (ST-1); the reference drops shifted-out bits and raises for a count outside `[0, width)`. Spark's masked count needs a guard, and an `i8` or `i16` shift a cast back to its width.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

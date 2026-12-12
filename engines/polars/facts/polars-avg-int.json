@@ -1,7 +1,7 @@
 {
   "id": "polars-avg-int",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`mean` and `median` of integers: `Float64`",
   "verdict": "a double: the `Float64` sum over the count",
   "area": "aggregates",
@@ -32,7 +32,7 @@
     "No upstream test pins the rounding above 2⁵³; it may change between versions."
   ],
   "reference": "`avg` of `i64` returns `i64` in Substrait; the reference follows the declared output type (`avg_int_result`, #209).",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

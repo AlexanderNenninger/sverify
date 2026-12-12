@@ -1,7 +1,7 @@
 {
   "id": "polars-sum-float",
   "engine": "polars",
-  "engine_version": "py-2.1.0",
+  "engine_version": "2.1.0",
   "title": "`sum` of floats: pairwise, Kahan when grouped",
   "verdict": "pairwise (full); Kahan (grouped, in memory); in turn (grouped, streaming); in the input's width",
   "area": "aggregates",

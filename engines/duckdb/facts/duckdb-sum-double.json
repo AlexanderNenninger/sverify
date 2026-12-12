@@ -63,7 +63,7 @@
     "A sum with a NaN or an infinity among its values is not finite, in every order this fact records, the constant run's fl(k·x) (`SCALED_CONSTANT`) included: NaN gives NaN, one kind of infinity gives it, and both give NaN (`sum-constant-run-nonfinite`: grouped, from constant-compressed segments of a checkpointed table and from a constant argument, at 1 and 4 threads on the laptop). The writer's two-stage double `SUM` and `AVG` reads this where the Lean lemma `SumOrder.isFinCode` has no shape to prove it from (ruling 212, A2)."
   ],
   "reference": "`AggFn.fsum` is `floatSumCR` (D25): the exact sum of the doubles, rounded once to nearest with ties to even; a NaN, or `+∞` with `-∞`, gives NaN, and one kind of infinity gives it. NULL without values. An engine's own order of additions is within the plan's bound (`sum_order`, `StdModel.epsilon_sum_cr`).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

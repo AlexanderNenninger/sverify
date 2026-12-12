@@ -1,7 +1,7 @@
 {
   "id": "polars-list-order",
   "engine": "polars",
-  "engine_version": "py-2.1.0",
+  "engine_version": "2.1.0",
   "superseded_by": "polars-list-order-2",
   "title": "Lists sort with NULL elements lowest; no `<` or `min` on lists",
   "verdict": "`list_null_order: LEAST` in sorts; list comparisons refused",

@@ -1,7 +1,7 @@
 {
   "id": "polars-date-parts",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Date parts: ISO weeks, weekday 1–7, floor before 1970",
   "verdict": "ISO week and year; Monday is 1; parts and epoch floor",
   "area": "temporal",

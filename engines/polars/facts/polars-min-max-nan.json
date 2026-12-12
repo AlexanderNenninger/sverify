@@ -1,7 +1,7 @@
 {
   "id": "polars-min-max-nan",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`min`, `max` and `max_horizontal` skip NaN",
   "verdict": "NaN is ignored unless every value is NaN; `nan_max` propagates it",
   "area": "aggregates",
@@ -49,7 +49,7 @@
     "Rendering of `greatest`/`least` of doubles (#2824 P2, ruling 314): the arguments' order keys (`ordered`: NaN above every number, one zero) in one list, the first extreme's index by `list.arg_max`/`arg_min`, which skip NULL and NaN; for doubles the first NaN's index takes precedence for `greatest` and is the fallback for `least`; the value at that index (`list.get`). NULL where every argument is. `Value.pick`'s answer on every pair of NULL, ±NaN, ±0.0, ±inf, ±1.0 and 2.5, bit for bit."
   ],
   "reference": "`MAX`, `greatest` follow `nan_order: GREATEST`, so `max(1, NaN)` is NaN. The Polars translation writes the shim `max_nan_greatest` for `MAX` of doubles (#697) and needs a NaN check for `greatest`; 20 of 144 rows of `greatest` differ.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

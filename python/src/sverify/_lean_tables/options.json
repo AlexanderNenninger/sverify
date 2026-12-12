@@ -639,7 +639,8 @@
      "duckdb-R15-double-arith",
      "duckdb-int-div-domain",
      "duckdb-R15-math-domain",
-     "duckdb-R15-atan2"
+     "duckdb-R15-atan2",
+     "duckdb-float-math-double"
     ],
     "group": null,
     "option": "on_domain_error",
@@ -650,7 +651,8 @@
      "duckdb-R15-double-arith",
      "duckdb-int-div-domain",
      "duckdb-R15-math-domain",
-     "duckdb-R15-atan2"
+     "duckdb-R15-atan2",
+     "duckdb-float-math-double"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -668,7 +670,8 @@
      "duckdb-R15-double-arith",
      "duckdb-int-div-domain",
      "duckdb-R15-math-domain",
-     "duckdb-R15-atan2"
+     "duckdb-R15-atan2",
+     "duckdb-float-math-double"
     ],
     "group": "int.div",
     "option": "on_domain_error",
@@ -679,7 +682,8 @@
      "duckdb-R15-double-arith",
      "duckdb-int-div-domain",
      "duckdb-R15-math-domain",
-     "duckdb-R15-atan2"
+     "duckdb-R15-atan2",
+     "duckdb-float-math-double"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -726,7 +730,9 @@
      "duckdb-R2",
      "duckdb-int-div-domain",
      "duckdb-R3",
-     "duckdb-R15-double-modulus"
+     "duckdb-R15-double-modulus",
+     "duckdb-R15-int-divide",
+     "duckdb-R15-int-modulus"
     ],
     "group": null,
     "option": "division_type",
@@ -737,7 +743,9 @@
      "duckdb-R2",
      "duckdb-int-div-domain",
      "duckdb-R3",
-     "duckdb-R15-double-modulus"
+     "duckdb-R15-double-modulus",
+     "duckdb-R15-int-divide",
+     "duckdb-R15-int-modulus"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -761,7 +769,9 @@
      "duckdb-R2",
      "duckdb-int-div-domain",
      "duckdb-R3",
-     "duckdb-R15-double-modulus"
+     "duckdb-R15-double-modulus",
+     "duckdb-R15-int-divide",
+     "duckdb-R15-int-modulus"
     ],
     "group": "int.div",
     "option": "division_type",
@@ -772,7 +782,9 @@
      "duckdb-R2",
      "duckdb-int-div-domain",
      "duckdb-R3",
-     "duckdb-R15-double-modulus"
+     "duckdb-R15-double-modulus",
+     "duckdb-R15-int-divide",
+     "duckdb-R15-int-modulus"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -796,7 +808,9 @@
      "duckdb-R2",
      "duckdb-int-div-domain",
      "duckdb-R3",
-     "duckdb-R15-double-modulus"
+     "duckdb-R15-double-modulus",
+     "duckdb-R15-int-divide",
+     "duckdb-R15-int-modulus"
     ],
     "group": "int.mod",
     "option": "division_type",
@@ -807,7 +821,9 @@
      "duckdb-R2",
      "duckdb-int-div-domain",
      "duckdb-R3",
-     "duckdb-R15-double-modulus"
+     "duckdb-R15-double-modulus",
+     "duckdb-R15-int-divide",
+     "duckdb-R15-int-modulus"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -825,7 +841,8 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "duckdb-R15-int-modulus"
+     "duckdb-R15-int-modulus",
+     "duckdb-int-modulus-min-neg-one"
     ],
     "group": null,
     "option": "min_mod_neg_one",
@@ -833,7 +850,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-R15-int-modulus"
+     "duckdb-R15-int-modulus",
+     "duckdb-int-modulus-min-neg-one"
     ],
     "rerun_issue": 3638,
     "shim": "MIN % -1 written out",
@@ -856,7 +874,12 @@
     "facts": [
      "duckdb-float-ieee",
      "duckdb-ieee-arith-macos-arm64",
-     "duckdb-ieee-arith-linux-x86-64"
+     "duckdb-ieee-arith-linux-x86-64",
+     "duckdb-R15-elementary",
+     "duckdb-float-math-double",
+     "duckdb-stat-arg-types",
+     "duckdb-ulp-arith",
+     "duckdb-ulp-libm"
     ],
     "group": null,
     "issue": 1985,
@@ -867,7 +890,12 @@
     "rerun_facts": [
      "duckdb-float-ieee",
      "duckdb-ieee-arith-macos-arm64",
-     "duckdb-ieee-arith-linux-x86-64"
+     "duckdb-ieee-arith-linux-x86-64",
+     "duckdb-R15-elementary",
+     "duckdb-float-math-double",
+     "duckdb-stat-arg-types",
+     "duckdb-ulp-arith",
+     "duckdb-ulp-libm"
     ],
     "rerun_issue": 1985,
     "shim": null,
@@ -888,7 +916,9 @@
     "evidence": "proved",
     "facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-3"
+     "duckdb-round-digits-3",
+     "duckdb-float-math-double",
+     "duckdb-ulp-round"
     ],
     "group": "fp.round",
     "note": "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the reference (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825).",
@@ -898,7 +928,9 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-3"
+     "duckdb-round-digits-3",
+     "duckdb-float-math-double",
+     "duckdb-ulp-round"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -937,7 +969,8 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "duckdb-R9"
+     "duckdb-R9",
+     "duckdb-decimal-trunc"
     ],
     "group": "cast.num",
     "open_scope": {
@@ -951,7 +984,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-R9"
+     "duckdb-R9",
+     "duckdb-decimal-trunc"
     ],
     "rerun_issue": 3638,
     "shim": "trunc before the cast",
@@ -971,7 +1005,9 @@
     "facts": [
      "duckdb-R15-double-arith",
      "duckdb-R15-double-modulus",
-     "duckdb-nonfinite-aggregates"
+     "duckdb-nonfinite-aggregates",
+     "duckdb-R4",
+     "duckdb-float-sum-order"
     ],
     "group": null,
     "option": "nan_creation",
@@ -981,7 +1017,9 @@
     "rerun_facts": [
      "duckdb-R15-double-arith",
      "duckdb-R15-double-modulus",
-     "duckdb-nonfinite-aggregates"
+     "duckdb-nonfinite-aggregates",
+     "duckdb-R4",
+     "duckdb-float-sum-order"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -999,7 +1037,8 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "duckdb-R15-double-arith"
+     "duckdb-R15-double-arith",
+     "duckdb-double-overflow"
     ],
     "group": null,
     "issue": 1985,
@@ -1008,7 +1047,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-R15-double-arith"
+     "duckdb-R15-double-arith",
+     "duckdb-double-overflow"
     ],
     "rerun_issue": 1985,
     "shim": null,
@@ -1027,7 +1067,9 @@
     "facts": [
      "duckdb-R14",
      "duckdb-float-signs",
-     "duckdb-minmax-zero-sign"
+     "duckdb-minmax-zero-sign",
+     "duckdb-float-round-floor-fp32",
+     "duckdb-signbit"
     ],
     "group": null,
     "issue": 1985,
@@ -1056,7 +1098,9 @@
     "evidence": "proved",
     "facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2"
+     "duckdb-round-digits-2",
+     "duckdb-R15-atan2",
+     "duckdb-float-round-floor-fp32"
     ],
     "group": null,
     "option": "round_zero_sign",
@@ -1065,7 +1109,9 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2"
+     "duckdb-round-digits-2",
+     "duckdb-R15-atan2",
+     "duckdb-float-round-floor-fp32"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -1084,7 +1130,9 @@
     "evidence": "proved",
     "facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2"
+     "duckdb-round-digits-2",
+     "duckdb-R15-atan2",
+     "duckdb-float-round-floor-fp32"
     ],
     "group": "fp.atan2",
     "option": "round_zero_sign",
@@ -1093,7 +1141,9 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2"
+     "duckdb-round-digits-2",
+     "duckdb-R15-atan2",
+     "duckdb-float-round-floor-fp32"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -1111,7 +1161,8 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "duckdb-pow-one-inf"
+     "duckdb-pow-one-inf",
+     "duckdb-float-round-floor-fp32"
     ],
     "group": null,
     "option": "pow_one_inf",
@@ -1119,7 +1170,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-pow-one-inf"
+     "duckdb-pow-one-inf",
+     "duckdb-float-round-floor-fp32"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -1136,7 +1188,8 @@
     "class": "refines_up_to",
     "evidence": "tested",
     "facts": [
-     "duckdb-signbit"
+     "duckdb-signbit",
+     "duckdb-float-signs"
     ],
     "group": null,
     "issue": 1985,
@@ -1158,7 +1211,9 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "duckdb-arg-min-nulls"
+     "duckdb-arg-min-nulls",
+     "duckdb-nan-order",
+     "duckdb-quantile-disc"
     ],
     "group": null,
     "issue": 1985,
@@ -1167,7 +1222,9 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-arg-min-nulls"
+     "duckdb-arg-min-nulls",
+     "duckdb-nan-order",
+     "duckdb-quantile-disc"
     ],
     "rerun_issue": 1985,
     "shim": null,
@@ -1184,7 +1241,8 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "duckdb-nan-equality"
+     "duckdb-nan-equality",
+     "duckdb-nan-is-null"
     ],
     "group": null,
     "option": "nan_equality",
@@ -1192,7 +1250,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-nan-equality"
+     "duckdb-nan-equality",
+     "duckdb-nan-is-null"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -1231,7 +1290,10 @@
     "evidence": "proved",
     "facts": [
      "duckdb-sum-double",
-     "duckdb-avg-double"
+     "duckdb-avg-double",
+     "duckdb-R7",
+     "duckdb-float-sum-order",
+     "duckdb-window-sum-order"
     ],
     "group": null,
     "note": "Sequential only at one thread; partials merged in finishing order at more threads or when spilled (ANY); a constant vector, or a constant-compressed segment, is added as one fl(k · x), which is not known to be a tree sum (#633). Every one of them is within the plan's bound of the reference's correctly rounded sum (StdModel.epsilon_sum_cr, D25).",
@@ -1264,7 +1326,8 @@
     "evidence": "proved",
     "facts": [
      "duckdb-avg-int",
-     "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references"
+     "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references",
+     "duckdb-avg-int-rendering"
     ],
     "group": null,
     "option": "avg_int_result",
@@ -1273,7 +1336,8 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-avg-int",
-     "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references"
+     "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references",
+     "duckdb-avg-int-rendering"
     ],
     "rerun_issue": 3638,
     "shim": "int_avg",
@@ -1323,7 +1387,8 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "duckdb-F2"
+     "duckdb-F2",
+     "duckdb-window-frame"
     ],
     "group": null,
     "option": "null_order",
@@ -1331,7 +1396,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-F2"
+     "duckdb-F2",
+     "duckdb-window-frame"
     ],
     "rerun_issue": 3638,
     "shim": "null_order",
@@ -1347,7 +1413,9 @@
     },
     "class": "shim",
     "evidence": "proved",
-    "facts": [],
+    "facts": [
+     "duckdb-clustered"
+    ],
     "group": null,
     "option": "clustered",
     "q": {},
@@ -1437,7 +1505,8 @@
     "facts": [
      "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
-     "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls"
+     "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
+     "duckdb-first-last-rendering"
     ],
     "group": "agg.first",
     "option": "agg_nulls",
@@ -1447,7 +1516,8 @@
     "rerun_facts": [
      "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
-     "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls"
+     "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
+     "duckdb-first-last-rendering"
     ],
     "rerun_issue": 3638,
     "shim": "agg_nulls",
@@ -1466,7 +1536,8 @@
     "evidence": "proved",
     "facts": [
      "duckdb-list-functions-nulls",
-     "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls"
+     "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
+     "duckdb-collect-empty"
     ],
     "group": "agg.list",
     "option": "agg_nulls",
@@ -1475,7 +1546,8 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-list-functions-nulls",
-     "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls"
+     "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
+     "duckdb-collect-empty"
     ],
     "rerun_issue": 3638,
     "shim": "collect_nulls_empty",
@@ -1643,7 +1715,8 @@
     "facts": [
      "duckdb-var-stddev",
      "duckdb-covar",
-     "duckdb-corr"
+     "duckdb-corr",
+     "duckdb-stat-arg-types"
     ],
     "group": null,
     "option": "stat_algo",
@@ -1661,7 +1734,8 @@
     "rerun_facts": [
      "duckdb-var-stddev",
      "duckdb-covar",
-     "duckdb-corr"
+     "duckdb-corr",
+     "duckdb-stat-arg-types"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2013,7 +2087,8 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "duckdb-decimal-arith"
+     "duckdb-decimal-arith",
+     "duckdb-decimal-compare-scale"
     ],
     "group": "dec.arith",
     "issue": 1985,
@@ -2022,7 +2097,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-decimal-arith"
+     "duckdb-decimal-arith",
+     "duckdb-decimal-compare-scale"
     ],
     "rerun_issue": 1985,
     "shim": null,
@@ -2123,7 +2199,8 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "duckdb-R15-math-domain"
+     "duckdb-R15-math-domain",
+     "duckdb-float-math-double"
     ],
     "group": "fp.log",
     "issue": 1985,
@@ -2132,7 +2209,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-R15-math-domain"
+     "duckdb-R15-math-domain",
+     "duckdb-float-math-double"
     ],
     "rerun_issue": 1985,
     "shim": "log(b, x) domain guard",
@@ -2173,7 +2251,9 @@
     "facts": [
      "duckdb-float-ieee",
      "duckdb-sum-double",
-     "duckdb-avg-double"
+     "duckdb-avg-double",
+     "duckdb-float-sum-order",
+     "duckdb-window-sum-order"
     ],
     "group": "agg.fsum",
     "note": "Each addition rounds to nearest, ties to even (duckdb-float-ieee); the sum is sequential runs merged in any tree, with a constant run as one fl(k · x) (duckdb-sum-double), and AVG divides it once by the count (duckdb-avg-double): StdModel.TreeSum (its const case) and fl(s / n), which epsilon_sum_cr and epsilon_avg_cr bound for any rounding to nearest.",
@@ -2188,7 +2268,9 @@
     "rerun_facts": [
      "duckdb-float-ieee",
      "duckdb-sum-double",
-     "duckdb-avg-double"
+     "duckdb-avg-double",
+     "duckdb-float-sum-order",
+     "duckdb-window-sum-order"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2259,7 +2341,8 @@
     "evidence": "proved",
     "facts": [
      "duckdb-var-stddev",
-     "duckdb-var-pop-one-value"
+     "duckdb-var-pop-one-value",
+     "duckdb-stat-arg-types"
     ],
     "group": "agg.var",
     "note": "Welford with Chan's merge meets StatProps on finite values (FloatBounds.StdModel.core_var_chan); DuckDB's VAR_POP and STDDEV_POP of one value are 0 even for NaN (DD-3), so the written plan returns NaN where a value is NaN (nan_through), which meets StatProps everywhere without an infinity (Stat.nanGuard_varStat); an infinity raises first (#257).",
@@ -2277,7 +2360,8 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-var-stddev",
-     "duckdb-var-pop-one-value"
+     "duckdb-var-pop-one-value",
+     "duckdb-stat-arg-types"
     ],
     "rerun_issue": 3638,
     "shim": "nan_through",
@@ -2298,7 +2382,9 @@
     "evidence": "proved",
     "facts": [
      "polars-int-arith",
-     "polars-int-divide"
+     "polars-int-divide",
+     "polars-int-abs",
+     "polars-int-mod-overflow"
     ],
     "group": null,
     "option": "overflow",
@@ -2307,7 +2393,9 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "polars-int-arith",
-     "polars-int-divide"
+     "polars-int-divide",
+     "polars-int-abs",
+     "polars-int-mod-overflow"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2326,7 +2414,8 @@
     "evidence": "proved",
     "facts": [
      "polars-int-divide",
-     "polars-int-modulus"
+     "polars-int-modulus",
+     "polars-double-modulus"
     ],
     "group": null,
     "option": "on_division_by_zero",
@@ -2335,7 +2424,8 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "polars-int-divide",
-     "polars-int-modulus"
+     "polars-int-modulus",
+     "polars-double-modulus"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2379,7 +2469,11 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "polars-double-divide"
+     "polars-double-divide",
+     "polars-atan2",
+     "polars-int-div-domain",
+     "polars-int-pow-exponent",
+     "polars-math-domain"
     ],
     "group": null,
     "option": "on_domain_error",
@@ -2387,7 +2481,11 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-double-divide"
+     "polars-double-divide",
+     "polars-atan2",
+     "polars-int-div-domain",
+     "polars-int-pow-exponent",
+     "polars-math-domain"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2402,7 +2500,11 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "polars-double-divide"
+     "polars-double-divide",
+     "polars-atan2",
+     "polars-int-div-domain",
+     "polars-int-pow-exponent",
+     "polars-math-domain"
     ],
     "group": "int.div",
     "option": "on_domain_error",
@@ -2410,7 +2512,11 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-double-divide"
+     "polars-double-divide",
+     "polars-atan2",
+     "polars-int-div-domain",
+     "polars-int-pow-exponent",
+     "polars-math-domain"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2425,7 +2531,11 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "polars-double-divide"
+     "polars-double-divide",
+     "polars-atan2",
+     "polars-int-div-domain",
+     "polars-int-pow-exponent",
+     "polars-math-domain"
     ],
     "group": "int.pow",
     "option": "on_domain_error",
@@ -2433,7 +2543,11 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-double-divide"
+     "polars-double-divide",
+     "polars-atan2",
+     "polars-int-div-domain",
+     "polars-int-pow-exponent",
+     "polars-math-domain"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2560,7 +2674,11 @@
     "facts": [
      "polars-fp-ieee",
      "polars-ieee-arith-macos-arm64",
-     "polars-ieee-arith-linux-x86-64"
+     "polars-ieee-arith-linux-x86-64",
+     "polars-elem-rounding",
+     "polars-ulp-arith",
+     "polars-ulp-libm",
+     "polars-var-std-streaming"
     ],
     "group": null,
     "open_scope": {
@@ -2577,7 +2695,11 @@
     "rerun_facts": [
      "polars-fp-ieee",
      "polars-ieee-arith-macos-arm64",
-     "polars-ieee-arith-linux-x86-64"
+     "polars-ieee-arith-linux-x86-64",
+     "polars-elem-rounding",
+     "polars-ulp-arith",
+     "polars-ulp-libm",
+     "polars-var-std-streaming"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2599,7 +2721,9 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "polars-round"
+     "polars-round",
+     "polars-round-digits",
+     "polars-ulp-round"
     ],
     "group": "fp.round",
     "open_scope": {
@@ -2613,7 +2737,9 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-round"
+     "polars-round",
+     "polars-round-digits",
+     "polars-ulp-round"
     ],
     "rerun_issue": 3638,
     "shim": "round_half_away",
@@ -2677,7 +2803,12 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "polars-scalar-divisor"
+     "polars-scalar-divisor",
+     "polars-double-scalar-divisor",
+     "polars-fp-ieee",
+     "polars-ieee-arith-linux-x86-64",
+     "polars-ieee-arith-macos-arm64",
+     "polars-ulp-arith"
     ],
     "group": "fp.div",
     "issue": 2544,
@@ -2698,7 +2829,12 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-scalar-divisor"
+     "polars-scalar-divisor",
+     "polars-double-scalar-divisor",
+     "polars-fp-ieee",
+     "polars-ieee-arith-linux-x86-64",
+     "polars-ieee-arith-macos-arm64",
+     "polars-ulp-arith"
     ],
     "rerun_issue": 2544,
     "shim": null,
@@ -2716,7 +2852,8 @@
     "evidence": "tested",
     "facts": [
      "polars-double-modulus",
-     "polars-scalar-divisor"
+     "polars-scalar-divisor",
+     "polars-double-scalar-divisor"
     ],
     "group": "fp.mod",
     "issue": 2544,
@@ -2727,7 +2864,8 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "polars-double-modulus",
-     "polars-scalar-divisor"
+     "polars-scalar-divisor",
+     "polars-double-scalar-divisor"
     ],
     "rerun_issue": 2544,
     "shim": null,
@@ -2745,7 +2883,10 @@
     "evidence": "proved",
     "facts": [
      "polars-double-arith",
-     "polars-nonfinite-aggregates"
+     "polars-nonfinite-aggregates",
+     "polars-double-divide",
+     "polars-double-modulus",
+     "polars-double-scalar-divisor"
     ],
     "group": null,
     "option": "nan_creation",
@@ -2754,7 +2895,10 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "polars-double-arith",
-     "polars-nonfinite-aggregates"
+     "polars-nonfinite-aggregates",
+     "polars-double-divide",
+     "polars-double-modulus",
+     "polars-double-scalar-divisor"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2772,7 +2916,9 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "polars-double-arith"
+     "polars-double-arith",
+     "polars-double-divide",
+     "polars-nonfinite-aggregates"
     ],
     "group": null,
     "option": "float_overflow",
@@ -2780,7 +2926,9 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-double-arith"
+     "polars-double-arith",
+     "polars-double-divide",
+     "polars-nonfinite-aggregates"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2799,7 +2947,9 @@
     "evidence": "tested",
     "facts": [
      "polars-zero-sign-streaming",
-     "polars-zero-order"
+     "polars-zero-order",
+     "polars-double-modulus",
+     "polars-float-round-floor-elem"
     ],
     "group": null,
     "issue": 2544,
@@ -2809,7 +2959,9 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "polars-zero-sign-streaming",
-     "polars-zero-order"
+     "polars-zero-order",
+     "polars-double-modulus",
+     "polars-float-round-floor-elem"
     ],
     "rerun_issue": 2544,
     "shim": null,
@@ -2847,7 +2999,9 @@
     "evidence": "proved",
     "facts": [
      "polars-round",
-     "polars-round-digits"
+     "polars-round-digits",
+     "polars-atan2",
+     "polars-float-round-floor-elem"
     ],
     "group": null,
     "option": "round_zero_sign",
@@ -2856,7 +3010,9 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "polars-round",
-     "polars-round-digits"
+     "polars-round-digits",
+     "polars-atan2",
+     "polars-float-round-floor-elem"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2875,7 +3031,9 @@
     "evidence": "proved",
     "facts": [
      "polars-round",
-     "polars-round-digits"
+     "polars-round-digits",
+     "polars-atan2",
+     "polars-float-round-floor-elem"
     ],
     "group": "fp.atan2",
     "option": "round_zero_sign",
@@ -2884,7 +3042,9 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "polars-round",
-     "polars-round-digits"
+     "polars-round-digits",
+     "polars-atan2",
+     "polars-float-round-floor-elem"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2902,7 +3062,8 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "polars-pow-one-inf"
+     "polars-pow-one-inf",
+     "polars-float-round-floor-elem"
     ],
     "group": null,
     "option": "pow_one_inf",
@@ -2910,7 +3071,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-pow-one-inf"
+     "polars-pow-one-inf",
+     "polars-float-round-floor-elem"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -2927,7 +3089,8 @@
     "class": "refines_up_to",
     "evidence": "tested",
     "facts": [
-     "polars-nan-sign"
+     "polars-nan-sign",
+     "polars-literal-sign"
     ],
     "group": null,
     "issue": 2544,
@@ -2949,7 +3112,9 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "polars-nan-order"
+     "polars-nan-order",
+     "polars-min-max-nan",
+     "polars-nan-is-null"
     ],
     "group": null,
     "issue": 2544,
@@ -2958,7 +3123,9 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-nan-order"
+     "polars-nan-order",
+     "polars-min-max-nan",
+     "polars-nan-is-null"
     ],
     "rerun_issue": 2544,
     "shim": null,
@@ -3002,7 +3169,8 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "polars-nan-equality"
+     "polars-nan-equality",
+     "polars-nan-is-null"
     ],
     "group": null,
     "issue": 2544,
@@ -3011,7 +3179,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-nan-equality"
+     "polars-nan-equality",
+     "polars-nan-is-null"
     ],
     "rerun_issue": 2544,
     "shim": null,
@@ -3249,7 +3418,10 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "polars-sum-int"
+     "polars-sum-int",
+     "polars-avg-int",
+     "polars-mean-float-streaming",
+     "polars-sum-float-streaming"
     ],
     "group": null,
     "option": "empty_group_aggregates",
@@ -3257,7 +3429,10 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-sum-int"
+     "polars-sum-int",
+     "polars-avg-int",
+     "polars-mean-float-streaming",
+     "polars-sum-float-streaming"
     ],
     "rerun_issue": 3638,
     "shim": "sum_empty_null",
@@ -3325,7 +3500,9 @@
     "evidence": "proved",
     "facts": [
      "polars-sort-stability-streaming",
-     "polars-first-last"
+     "polars-first-last",
+     "polars-rank",
+     "polars-window-values"
     ],
     "group": null,
     "option": "tie_order",
@@ -3336,7 +3513,9 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "polars-sort-stability-streaming",
-     "polars-first-last"
+     "polars-first-last",
+     "polars-rank",
+     "polars-window-values"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -3354,7 +3533,8 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "polars-first-last"
+     "polars-first-last",
+     "polars-arg-min-max"
     ],
     "group": null,
     "issue": 2544,
@@ -3370,7 +3550,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "polars-first-last"
+     "polars-first-last",
+     "polars-arg-min-max"
     ],
     "rerun_issue": 2544,
     "shim": null,
@@ -5247,7 +5428,9 @@
     "evidence": "proved",
     "facts": [
      "spark-int-arith",
-     "spark-int-abs"
+     "spark-int-abs",
+     "spark-int-modulus",
+     "spark-int-pow"
     ],
     "group": null,
     "option": "overflow",
@@ -5256,7 +5439,9 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "spark-int-arith",
-     "spark-int-abs"
+     "spark-int-abs",
+     "spark-int-modulus",
+     "spark-int-pow"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5275,7 +5460,8 @@
     "evidence": "proved",
     "facts": [
      "spark-int-divide",
-     "spark-int-modulus"
+     "spark-int-modulus",
+     "spark-double-modulus"
     ],
     "group": null,
     "option": "on_division_by_zero",
@@ -5284,7 +5470,8 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "spark-int-divide",
-     "spark-int-modulus"
+     "spark-int-modulus",
+     "spark-double-modulus"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5329,7 +5516,10 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "spark-math-domain"
+     "spark-math-domain",
+     "spark-double-divide",
+     "spark-int-divide",
+     "spark-int-pow"
     ],
     "group": null,
     "option": "on_domain_error",
@@ -5337,7 +5527,10 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-math-domain"
+     "spark-math-domain",
+     "spark-double-divide",
+     "spark-int-divide",
+     "spark-int-pow"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5352,7 +5545,10 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "spark-math-domain"
+     "spark-math-domain",
+     "spark-double-divide",
+     "spark-int-divide",
+     "spark-int-pow"
     ],
     "group": "int.div",
     "option": "on_domain_error",
@@ -5360,7 +5556,10 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-math-domain"
+     "spark-math-domain",
+     "spark-double-divide",
+     "spark-int-divide",
+     "spark-int-pow"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5375,7 +5574,10 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "spark-math-domain"
+     "spark-math-domain",
+     "spark-double-divide",
+     "spark-int-divide",
+     "spark-int-pow"
     ],
     "group": "int.pow",
     "option": "on_domain_error",
@@ -5383,7 +5585,10 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-math-domain"
+     "spark-math-domain",
+     "spark-double-divide",
+     "spark-int-divide",
+     "spark-int-pow"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5404,7 +5609,8 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "spark-int-modulus"
+     "spark-int-modulus",
+     "spark-double-modulus"
     ],
     "group": null,
     "option": "division_type",
@@ -5412,7 +5618,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-int-modulus"
+     "spark-int-modulus",
+     "spark-double-modulus"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5517,7 +5724,11 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "spark-double-arith"
+     "spark-double-arith",
+     "spark-double-divide",
+     "spark-ieee-arith-linux-x86-64",
+     "spark-ieee-arith-macos-arm64",
+     "spark-var-stddev"
     ],
     "group": null,
     "option": "rounding",
@@ -5525,7 +5736,11 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-double-arith"
+     "spark-double-arith",
+     "spark-double-divide",
+     "spark-ieee-arith-linux-x86-64",
+     "spark-ieee-arith-macos-arm64",
+     "spark-var-stddev"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5619,7 +5834,9 @@
     "evidence": "proved",
     "facts": [
      "spark-double-arith",
-     "spark-nonfinite-aggregates"
+     "spark-nonfinite-aggregates",
+     "spark-double-divide",
+     "spark-double-modulus"
     ],
     "group": null,
     "option": "nan_creation",
@@ -5628,7 +5845,9 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "spark-double-arith",
-     "spark-nonfinite-aggregates"
+     "spark-nonfinite-aggregates",
+     "spark-double-divide",
+     "spark-double-modulus"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5646,7 +5865,9 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "spark-double-arith"
+     "spark-double-arith",
+     "spark-double-divide",
+     "spark-nonfinite-aggregates"
     ],
     "group": null,
     "option": "float_overflow",
@@ -5654,7 +5875,9 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-double-arith"
+     "spark-double-arith",
+     "spark-double-divide",
+     "spark-nonfinite-aggregates"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5673,7 +5896,10 @@
     "evidence": "tested",
     "facts": [
      "spark-zero-sign",
-     "spark-zero-order"
+     "spark-zero-order",
+     "spark-double-modulus",
+     "spark-float-power-atan2",
+     "spark-math-domain"
     ],
     "group": null,
     "issue": 2544,
@@ -5683,7 +5909,10 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "spark-zero-sign",
-     "spark-zero-order"
+     "spark-zero-order",
+     "spark-double-modulus",
+     "spark-float-power-atan2",
+     "spark-math-domain"
     ],
     "rerun_issue": 2544,
     "shim": null,
@@ -5701,7 +5930,8 @@
     "evidence": "proved",
     "facts": [
      "spark-round",
-     "spark-floor-ceil-bigint"
+     "spark-floor-ceil-bigint",
+     "spark-float-round-floor"
     ],
     "group": null,
     "option": "round_zero_sign",
@@ -5710,7 +5940,8 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "spark-round",
-     "spark-floor-ceil-bigint"
+     "spark-floor-ceil-bigint",
+     "spark-float-round-floor"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5728,7 +5959,8 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "spark-zero-sign"
+     "spark-zero-sign",
+     "spark-float-power-atan2"
     ],
     "group": "fp.atan2",
     "option": "round_zero_sign",
@@ -5736,7 +5968,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-zero-sign"
+     "spark-zero-sign",
+     "spark-float-power-atan2"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5755,7 +5988,8 @@
     "evidence": "proved",
     "facts": [
      "spark-math-domain",
-     "spark-elem-rounding"
+     "spark-elem-rounding",
+     "spark-float-power-atan2"
     ],
     "group": null,
     "option": "pow_one_inf",
@@ -5764,7 +5998,8 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "spark-math-domain",
-     "spark-elem-rounding"
+     "spark-elem-rounding",
+     "spark-float-power-atan2"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -5781,7 +6016,9 @@
     "class": "refines_up_to",
     "evidence": "tested",
     "facts": [
-     "spark-nan-sign"
+     "spark-nan-sign",
+     "spark-literal-sign",
+     "spark-negated-nan-literal"
     ],
     "group": null,
     "issue": 2544,
@@ -5803,7 +6040,8 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "spark-nan-order"
+     "spark-nan-order",
+     "spark-nan-is-null"
     ],
     "group": null,
     "issue": 2544,
@@ -5812,7 +6050,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-nan-order"
+     "spark-nan-order",
+     "spark-nan-is-null"
     ],
     "rerun_issue": 2544,
     "shim": null,
@@ -5829,7 +6068,8 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "spark-nan-equality"
+     "spark-nan-equality",
+     "spark-nan-is-null"
     ],
     "group": null,
     "issue": 2544,
@@ -5838,7 +6078,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-nan-equality"
+     "spark-nan-equality",
+     "spark-nan-is-null"
     ],
     "rerun_issue": 2544,
     "shim": null,
@@ -6133,7 +6374,9 @@
     "facts": [
      "spark-sort-stability",
      "spark-window-values",
-     "spark-rank"
+     "spark-rank",
+     "spark-first-last",
+     "spark-string-agg"
     ],
     "group": null,
     "issue": 2544,
@@ -6360,7 +6603,8 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
-     "spark-decimal-arith"
+     "spark-decimal-arith",
+     "spark-decimal-compare-scale"
     ],
     "group": null,
     "issue": 2544,
@@ -6375,7 +6619,8 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-decimal-arith"
+     "spark-decimal-arith",
+     "spark-decimal-compare-scale"
     ],
     "rerun_issue": 2544,
     "shim": null,
@@ -6820,7 +7065,8 @@
     "evidence": "proved",
     "facts": [
      "spark-zero-sign",
-     "spark-float-power-atan2"
+     "spark-float-power-atan2",
+     "spark-math-domain"
     ],
     "group": "fp.atan2",
     "option": "zero_sign",
@@ -6829,7 +7075,8 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "spark-zero-sign",
-     "spark-float-power-atan2"
+     "spark-float-power-atan2",
+     "spark-math-domain"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -7048,7 +7295,8 @@
     "facts": [
      "spark-sort-stability",
      "spark-window-values",
-     "spark-sorted-pick-rendering"
+     "spark-sorted-pick-rendering",
+     "spark-first-last"
     ],
     "group": "agg.list",
     "issue": 2544,
@@ -8461,7 +8709,8 @@
      "evidence": {
       "issue": 1985,
       "tested": [
-       "duckdb-decimal-arith"
+       "duckdb-decimal-arith",
+       "duckdb-decimal-compare-scale"
       ]
      },
      "q": {
@@ -8660,7 +8909,8 @@
        "duckdb-R15-double-arith",
        "duckdb-int-div-domain",
        "duckdb-R15-math-domain",
-       "duckdb-R15-atan2"
+       "duckdb-R15-atan2",
+       "duckdb-float-math-double"
       ],
       "proved": "Lowering.duckdb_exact"
      },
@@ -8709,7 +8959,8 @@
      "evidence": {
       "issue": 1985,
       "tested": [
-       "duckdb-R15-math-domain"
+       "duckdb-R15-math-domain",
+       "duckdb-float-math-double"
       ]
      },
      "q": {
@@ -8735,7 +8986,9 @@
        "duckdb-R2",
        "duckdb-int-div-domain",
        "duckdb-R3",
-       "duckdb-R15-double-modulus"
+       "duckdb-R15-double-modulus",
+       "duckdb-R15-int-divide",
+       "duckdb-R15-int-modulus"
       ],
       "proved": "Lowering.duckdb_exact"
      },
@@ -8759,7 +9012,8 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "duckdb-R15-int-modulus"
+       "duckdb-R15-int-modulus",
+       "duckdb-int-modulus-min-neg-one"
       ],
       "proved": "Lowering.duckdb_exact"
      },
@@ -8786,7 +9040,12 @@
       "tested": [
        "duckdb-float-ieee",
        "duckdb-ieee-arith-macos-arm64",
-       "duckdb-ieee-arith-linux-x86-64"
+       "duckdb-ieee-arith-linux-x86-64",
+       "duckdb-R15-elementary",
+       "duckdb-float-math-double",
+       "duckdb-stat-arg-types",
+       "duckdb-ulp-arith",
+       "duckdb-ulp-libm"
       ]
      },
      "q": {
@@ -8811,7 +9070,9 @@
       "facts": [
        "duckdb-R15-double-arith",
        "duckdb-R15-double-modulus",
-       "duckdb-nonfinite-aggregates"
+       "duckdb-nonfinite-aggregates",
+       "duckdb-R4",
+       "duckdb-float-sum-order"
       ],
       "proved": "Rel.duckdb_shim_sound"
      },
@@ -8838,7 +9099,9 @@
       "tested": [
        "duckdb-R14",
        "duckdb-float-signs",
-       "duckdb-minmax-zero-sign"
+       "duckdb-minmax-zero-sign",
+       "duckdb-float-round-floor-fp32",
+       "duckdb-signbit"
       ]
      },
      "q": {
@@ -8862,7 +9125,9 @@
      "evidence": {
       "facts": [
        "duckdb-R15-round",
-       "duckdb-round-digits-2"
+       "duckdb-round-digits-2",
+       "duckdb-R15-atan2",
+       "duckdb-float-round-floor-fp32"
       ],
       "proved": "Lowering.duckdb_exact"
      },
@@ -8886,7 +9151,8 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "duckdb-pow-one-inf"
+       "duckdb-pow-one-inf",
+       "duckdb-float-round-floor-fp32"
       ],
       "proved": "Lowering.duckdb_exact"
      },
@@ -8911,7 +9177,8 @@
      "evidence": {
       "issue": 1985,
       "tested": [
-       "duckdb-signbit"
+       "duckdb-signbit",
+       "duckdb-float-signs"
       ]
      },
      "q": {
@@ -8935,7 +9202,9 @@
      "evidence": {
       "issue": 1985,
       "tested": [
-       "duckdb-arg-min-nulls"
+       "duckdb-arg-min-nulls",
+       "duckdb-nan-order",
+       "duckdb-quantile-disc"
       ]
      },
      "q": {
@@ -8958,7 +9227,8 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "duckdb-nan-equality"
+       "duckdb-nan-equality",
+       "duckdb-nan-is-null"
       ],
       "proved": "Lowering.duckdb_exact"
      },
@@ -9031,7 +9301,10 @@
      "evidence": {
       "facts": [
        "duckdb-sum-double",
-       "duckdb-avg-double"
+       "duckdb-avg-double",
+       "duckdb-R7",
+       "duckdb-float-sum-order",
+       "duckdb-window-sum-order"
       ],
       "proved": "FloatBounds.StdModel.epsilon_sum_cr"
      },
@@ -9059,7 +9332,9 @@
       "facts": [
        "duckdb-float-ieee",
        "duckdb-sum-double",
-       "duckdb-avg-double"
+       "duckdb-avg-double",
+       "duckdb-float-sum-order",
+       "duckdb-window-sum-order"
       ],
       "proved": "FloatBounds.StdModel.epsilon_sum_cr"
      },
@@ -9086,7 +9361,8 @@
      "evidence": {
       "facts": [
        "duckdb-avg-int",
-       "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references"
+       "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references",
+       "duckdb-avg-int-rendering"
       ],
       "proved": "Shim.avg_trunc"
      },
@@ -9135,7 +9411,8 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "duckdb-F2"
+       "duckdb-F2",
+       "duckdb-window-frame"
       ],
       "proved": "Shim.null_order"
      },
@@ -9158,7 +9435,9 @@
     "row": {
      "class": "refines",
      "evidence": {
-      "facts": [],
+      "facts": [
+       "duckdb-clustered"
+      ],
       "proved": "Rel.duckdb_refines"
      },
      "q": {
@@ -9208,7 +9487,8 @@
       "facts": [
        "duckdb-list-functions-nulls",
        "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
-       "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls"
+       "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
+       "duckdb-first-last-rendering"
       ],
       "proved": "Rel.AllowedI.aggShims"
      },
@@ -9233,7 +9513,8 @@
      "evidence": {
       "facts": [
        "duckdb-list-functions-nulls",
-       "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls"
+       "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
+       "duckdb-collect-empty"
       ],
       "proved": "Rel.AllowedI.aggShims"
      },
@@ -9283,7 +9564,9 @@
      "evidence": {
       "facts": [
        "duckdb-R15-round",
-       "duckdb-round-digits-3"
+       "duckdb-round-digits-3",
+       "duckdb-float-math-double",
+       "duckdb-ulp-round"
       ],
       "proved": "Lowering.duckdb_exact"
      },
@@ -9307,7 +9590,8 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "duckdb-R9"
+       "duckdb-R9",
+       "duckdb-decimal-trunc"
       ],
       "proved": "Lowering.duckdb_exact"
      },
@@ -9332,7 +9616,8 @@
      "evidence": {
       "issue": 1985,
       "tested": [
-       "duckdb-R15-double-arith"
+       "duckdb-R15-double-arith",
+       "duckdb-double-overflow"
       ]
      },
      "q": {
@@ -9528,7 +9813,8 @@
       "facts": [
        "duckdb-var-stddev",
        "duckdb-covar",
-       "duckdb-corr"
+       "duckdb-corr",
+       "duckdb-stat-arg-types"
       ],
       "proved": "FloatBounds.StdModel.core_var_chan"
      },
@@ -9555,7 +9841,8 @@
      "evidence": {
       "facts": [
        "duckdb-var-stddev",
-       "duckdb-var-pop-one-value"
+       "duckdb-var-pop-one-value",
+       "duckdb-stat-arg-types"
       ],
       "proved": "Stat.nanGuard_varStat"
      },
@@ -9634,7 +9921,9 @@
      "evidence": {
       "facts": [
        "polars-int-arith",
-       "polars-int-divide"
+       "polars-int-divide",
+       "polars-int-abs",
+       "polars-int-mod-overflow"
       ],
       "proved": "Rel.polars_sound"
      },
@@ -9684,7 +9973,8 @@
      "evidence": {
       "facts": [
        "polars-int-divide",
-       "polars-int-modulus"
+       "polars-int-modulus",
+       "polars-double-modulus"
       ],
       "proved": "Rel.polars_sound"
      },
@@ -9732,7 +10022,11 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "polars-double-divide"
+       "polars-double-divide",
+       "polars-atan2",
+       "polars-int-div-domain",
+       "polars-int-pow-exponent",
+       "polars-math-domain"
       ],
       "proved": "Rel.polars_sound"
      },
@@ -9902,7 +10196,11 @@
       "facts": [
        "polars-fp-ieee",
        "polars-ieee-arith-macos-arm64",
-       "polars-ieee-arith-linux-x86-64"
+       "polars-ieee-arith-linux-x86-64",
+       "polars-elem-rounding",
+       "polars-ulp-arith",
+       "polars-ulp-libm",
+       "polars-var-std-streaming"
       ],
       "proved": "Lowering.polars_exact"
      },
@@ -9927,7 +10225,10 @@
      "evidence": {
       "facts": [
        "polars-double-arith",
-       "polars-nonfinite-aggregates"
+       "polars-nonfinite-aggregates",
+       "polars-double-divide",
+       "polars-double-modulus",
+       "polars-double-scalar-divisor"
       ],
       "proved": "Rel.polars_sound"
      },
@@ -9953,7 +10254,9 @@
       "issue": 2544,
       "tested": [
        "polars-zero-sign-streaming",
-       "polars-zero-order"
+       "polars-zero-order",
+       "polars-double-modulus",
+       "polars-float-round-floor-elem"
       ]
      },
      "q": {
@@ -9977,7 +10280,9 @@
      "evidence": {
       "facts": [
        "polars-round",
-       "polars-round-digits"
+       "polars-round-digits",
+       "polars-atan2",
+       "polars-float-round-floor-elem"
       ],
       "proved": "Lowering.polars_exact"
      },
@@ -10001,7 +10306,8 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "polars-pow-one-inf"
+       "polars-pow-one-inf",
+       "polars-float-round-floor-elem"
       ],
       "proved": "Lowering.polars_exact"
      },
@@ -10026,7 +10332,8 @@
      "evidence": {
       "issue": 2544,
       "tested": [
-       "polars-nan-sign"
+       "polars-nan-sign",
+       "polars-literal-sign"
       ]
      },
      "q": {
@@ -10050,7 +10357,9 @@
      "evidence": {
       "issue": 2544,
       "tested": [
-       "polars-nan-order"
+       "polars-nan-order",
+       "polars-min-max-nan",
+       "polars-nan-is-null"
       ]
      },
      "q": {
@@ -10074,7 +10383,8 @@
      "evidence": {
       "issue": 2544,
       "tested": [
-       "polars-nan-equality"
+       "polars-nan-equality",
+       "polars-nan-is-null"
       ]
      },
      "q": {
@@ -10410,7 +10720,10 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "polars-sum-int"
+       "polars-sum-int",
+       "polars-avg-int",
+       "polars-mean-float-streaming",
+       "polars-sum-float-streaming"
       ],
       "proved": "Rel.AllowedI.aggShims"
      },
@@ -10507,7 +10820,9 @@
      "evidence": {
       "facts": [
        "polars-sort-stability-streaming",
-       "polars-first-last"
+       "polars-first-last",
+       "polars-rank",
+       "polars-window-values"
       ],
       "proved": "Polars.tie_order"
      },
@@ -10532,7 +10847,8 @@
      "evidence": {
       "issue": 2544,
       "tested": [
-       "polars-first-last"
+       "polars-first-last",
+       "polars-arg-min-max"
       ]
      },
      "q": {
@@ -10603,7 +10919,9 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "polars-round"
+       "polars-round",
+       "polars-round-digits",
+       "polars-ulp-round"
       ],
       "proved": "Polars.round_half_away"
      },
@@ -10652,7 +10970,12 @@
      "evidence": {
       "issue": 2544,
       "tested": [
-       "polars-scalar-divisor"
+       "polars-scalar-divisor",
+       "polars-double-scalar-divisor",
+       "polars-fp-ieee",
+       "polars-ieee-arith-linux-x86-64",
+       "polars-ieee-arith-macos-arm64",
+       "polars-ulp-arith"
       ]
      },
      "q": {
@@ -10706,7 +11029,8 @@
       "issue": 2544,
       "tested": [
        "polars-double-modulus",
-       "polars-scalar-divisor"
+       "polars-scalar-divisor",
+       "polars-double-scalar-divisor"
       ]
      },
      "q": {
@@ -10754,7 +11078,9 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "polars-double-arith"
+       "polars-double-arith",
+       "polars-double-divide",
+       "polars-nonfinite-aggregates"
       ],
       "proved": "Shim.makes_infinite"
      },
@@ -12039,7 +12365,9 @@
      "evidence": {
       "facts": [
        "spark-int-arith",
-       "spark-int-abs"
+       "spark-int-abs",
+       "spark-int-modulus",
+       "spark-int-pow"
       ],
       "proved": "Rel.spark_sound"
      },
@@ -12113,7 +12441,8 @@
      "evidence": {
       "facts": [
        "spark-int-divide",
-       "spark-int-modulus"
+       "spark-int-modulus",
+       "spark-double-modulus"
       ],
       "proved": "Rel.spark_sound_or_raises"
      },
@@ -12161,7 +12490,10 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "spark-math-domain"
+       "spark-math-domain",
+       "spark-double-divide",
+       "spark-int-divide",
+       "spark-int-pow"
       ],
       "proved": "Rel.spark_sound"
      },
@@ -12185,7 +12517,8 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "spark-int-modulus"
+       "spark-int-modulus",
+       "spark-double-modulus"
       ],
       "proved": "Rel.spark_sound"
      },
@@ -12329,7 +12662,11 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "spark-double-arith"
+       "spark-double-arith",
+       "spark-double-divide",
+       "spark-ieee-arith-linux-x86-64",
+       "spark-ieee-arith-macos-arm64",
+       "spark-var-stddev"
       ],
       "proved": "Rel.spark_sound"
      },
@@ -12378,7 +12715,9 @@
      "evidence": {
       "facts": [
        "spark-double-arith",
-       "spark-nonfinite-aggregates"
+       "spark-nonfinite-aggregates",
+       "spark-double-divide",
+       "spark-double-modulus"
       ],
       "proved": "Rel.spark_sound"
      },
@@ -12402,7 +12741,9 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "spark-double-arith"
+       "spark-double-arith",
+       "spark-double-divide",
+       "spark-nonfinite-aggregates"
       ],
       "proved": "Shim.makes_infinite"
      },
@@ -12476,7 +12817,10 @@
       "issue": 2544,
       "tested": [
        "spark-zero-sign",
-       "spark-zero-order"
+       "spark-zero-order",
+       "spark-double-modulus",
+       "spark-float-power-atan2",
+       "spark-math-domain"
       ]
      },
      "q": {
@@ -12573,7 +12917,8 @@
      "evidence": {
       "facts": [
        "spark-zero-sign",
-       "spark-float-power-atan2"
+       "spark-float-power-atan2",
+       "spark-math-domain"
       ],
       "proved": "Lowering.spark_refuses"
      },
@@ -12621,7 +12966,8 @@
      "class": "refused",
      "evidence": {
       "facts": [
-       "spark-zero-sign"
+       "spark-zero-sign",
+       "spark-float-power-atan2"
       ],
       "proved": "Lowering.spark_refuses"
      },
@@ -12670,7 +13016,8 @@
      "evidence": {
       "facts": [
        "spark-round",
-       "spark-floor-ceil-bigint"
+       "spark-floor-ceil-bigint",
+       "spark-float-round-floor"
       ],
       "proved": "Rel.spark_sound"
      },
@@ -12695,7 +13042,8 @@
      "evidence": {
       "facts": [
        "spark-math-domain",
-       "spark-elem-rounding"
+       "spark-elem-rounding",
+       "spark-float-power-atan2"
       ],
       "proved": "Lowering.spark_refuses"
      },
@@ -12774,7 +13122,9 @@
      "evidence": {
       "issue": 2544,
       "tested": [
-       "spark-nan-sign"
+       "spark-nan-sign",
+       "spark-literal-sign",
+       "spark-negated-nan-literal"
       ]
      },
      "q": {
@@ -12798,7 +13148,8 @@
      "evidence": {
       "issue": 2544,
       "tested": [
-       "spark-nan-order"
+       "spark-nan-order",
+       "spark-nan-is-null"
       ]
      },
      "q": {
@@ -12822,7 +13173,8 @@
      "evidence": {
       "issue": 2544,
       "tested": [
-       "spark-nan-equality"
+       "spark-nan-equality",
+       "spark-nan-is-null"
       ]
      },
      "q": {
@@ -13024,7 +13376,9 @@
       "tested": [
        "spark-sort-stability",
        "spark-window-values",
-       "spark-rank"
+       "spark-rank",
+       "spark-first-last",
+       "spark-string-agg"
       ]
      },
      "q": {
@@ -13124,7 +13478,8 @@
       "tested": [
        "spark-sort-stability",
        "spark-window-values",
-       "spark-sorted-pick-rendering"
+       "spark-sorted-pick-rendering",
+       "spark-first-last"
       ]
      },
      "q": {
@@ -13351,7 +13706,8 @@
      "evidence": {
       "issue": 2544,
       "tested": [
-       "spark-decimal-arith"
+       "spark-decimal-arith",
+       "spark-decimal-compare-scale"
       ]
      },
      "q": {

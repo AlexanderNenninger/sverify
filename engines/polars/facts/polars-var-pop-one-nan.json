@@ -1,7 +1,7 @@
 {
   "id": "polars-var-pop-one-nan",
   "engine": "polars",
-  "engine_version": "py-2.1.0",
+  "engine_version": "2.1.0",
   "superseded_by": "polars-var-pop-one-nan-2",
   "title": "Streaming `group_by` of a one-row frame: `var(ddof=0)` and `std(ddof=0)` of NaN are 0",
   "verdict": "NaN everywhere else; 0.0 for a group_by over an input of exactly one row whose value is NaN (or ±inf), on the streaming engine",

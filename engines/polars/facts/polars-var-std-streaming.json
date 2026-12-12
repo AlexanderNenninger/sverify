@@ -1,7 +1,7 @@
 {
   "id": "polars-var-std-streaming",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`var`/`std` on the streaming engine: ungrouped result varies between runs",
   "verdict": "Chan merge of per-morsel blocks (ungrouped, run-dependent); Welford per value (grouped)",
   "area": "aggregates",
@@ -103,7 +103,7 @@
     "Degenerate inputs, ungrouped: `corr` with a side of equal values gives NaN, 0 or a number by thread count and morsel size, and `var` of equal values 0 or a residue near 1e-34; grouped `corr` there is NaN (polars-corr-degenerate-ungrouped). A sample of one value is NULL in every setting."
   ],
   "reference": "Substrait's `variance` and `std_dev` with `distribution`; the reference states the generic properties (non-negative, NULL for a weight at most `ddof`) and leaves the algorithm to the engine profile.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

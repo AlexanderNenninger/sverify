@@ -1,7 +1,7 @@
 {
   "id": "polars-sum-negative-zero",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "SUM and AVG of a group or window frame of one `-0.0` give `-0.0`",
   "verdict": "-0.0 for a one-row group or frame holding -0.0; +0.0 otherwise",
   "area": "aggregates",

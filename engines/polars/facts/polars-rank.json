@@ -1,7 +1,7 @@
 {
   "id": "polars-rank",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`rank`: `average` by default; NULL ranks are NULL",
   "verdict": "`rank('min')` is `RANK`, `'dense'` is `DENSE_RANK`, `'ordinal'` is `ROW_NUMBER`",
   "area": "windows",
@@ -30,7 +30,7 @@
     "The expression API has no `ntile`, `percent_rank` or `cume_dist`; polars-sql (`pl.sql`, `SQLContext`) has `NTILE`, `PERCENT_RANK` and `CUME_DIST`, built from expressions. Its `NTILE(k)` over `n` rows gives the first `n % k` buckets one row more, the SQL standard's spread. The order of tied rows within it follows `over`'s `order_by` sort, unchecked here."
   ],
   "reference": "`rank`, `dense_rank`, `row_number` over the window's order, NULLs placed by the key's direction; `percent_rank`, `cume_dist`, `ntile` as SQL.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {
