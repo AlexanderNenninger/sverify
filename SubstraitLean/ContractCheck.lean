@@ -67,9 +67,12 @@ Input (JSON):
 
 Output: a JSON report (`Report.json`). Besides what is proved, it carries
 `optimized`, the transformation rewritten with the facts and keys of the
-preconditions (`Rel.optimize`, sound by `Rel.optimize_sound` on data meeting
-them), in Lean's written form, and `rewrites`, the names of the rewrites
-applied.
+preconditions by every rule (`Rel.optimize`), in Lean's written form, and
+`rewrites`, the names of the rewrites applied. On data meeting the
+preconditions `optimized` gives the transformation's rows (`Rel.optimize_sound`,
+`check_optimized_sound`), which says nothing of the errors it raises: it is
+for inspection. The plan an engine runs is `run_plan` (`Request.runPlanIn`,
+`check_run_plan_sound`).
 
 A postcondition is **proved** when its column of `ensures` is certainly TRUE
 under `Rel.aeval` with each table described by its schema refined by its
@@ -383,7 +386,9 @@ structure Report where
   `Rel.duckdb_marks_written`), as `Rel.marksJson`; `.null` when none is
   known. -/
   unchecked : Json := .null
-  /-- The transformation after `Rel.optimize`, as Substrait JSON. -/
+  /-- The transformation after `Rel.optimize` with every rule, as Substrait
+  JSON, for inspection: it gives the transformation's rows
+  (`check_optimized_sound`), and no theorem runs it on an engine. -/
   optimized : Json := .null
   /-- The rewrites `Rel.optimize` applied. -/
   rewrites : List String := []
@@ -1267,8 +1272,8 @@ def closedIn : Bool := R.transform.any (·.root.closedB)
 
 /-- The transformation rewritten under `K` with the inputs' facts, keys and
 foreign keys by every rule (`Rel.optimize`, `check_optimized_sound`), and the
-rules applied. The report shows it; the plan an engine runs is gated
-(`Request.runPlanIn`, `SubstraitLean/RunPlan.lean`). -/
+rules applied. The report shows it for inspection; the plan an engine runs is
+gated (`Request.runPlanIn`, `check_run_plan_sound`, `SubstraitLean/RunPlan.lean`). -/
 def optimizedIn (K : KnowledgeEnv) : Option (Rel × List Rule) :=
   R.transform.map fun p => p.root.optimize R.cat K.cols K.facts K.keys R.foreignKeysOf fun _ => true
 
@@ -2286,7 +2291,9 @@ theorem check_guard_free_sound {input : Json} {R : Request} {rep : Report}
 on data that meets the request and its foreign keys (`references`), the plan
 `check` rewrites the transformation into is well-formed, has its arity and
 gives the same rows. The report's `optimized` is this plan in the writer's
-JSON (`Request.CheckOk.optimized`). -/
+JSON (`Request.CheckOk.optimized`). `Same` says nothing of the errors the plan
+raises, so this licenses no run: the plan an engine runs is the run plan
+(`check_run_plan_sound`). -/
 theorem check_optimized_sound {input : Json} {R : Request} {rep : Report}
     (hR : parse input = .ok R) (hc : check input = .ok rep)
     {data : Catalog} (hD : DataMeets R data) {T : Plan} (hT : R.transform = some T)

@@ -8,7 +8,7 @@ import SubstraitLean.Engine
 # The plan to run (#1787, item 2)
 
 `Rel.optimize` rewrites the transformation `r` the user wrote into `s`
-(`check_optimized_sound`: `Same`). This module decides whether an engine runs
+(`Rel.optimize_sound`: `Same`). This module decides whether an engine runs
 `s` in place of `r`, and proves that the decision keeps the report's
 guarantee. The checker decides; Python only reads the answer (ruling 129).
 
@@ -455,16 +455,18 @@ def nearRoute (r s : Rel) : Bool :=
     !(R.nearProved r && R.nearProved s)
 
 /-- The rewrite of the plan `r` the gate looks at, and the rules applied:
-the whole plan under a `multiset` observation, the input of the root
-`ORDER BY` otherwise. `none` where neither shape applies. -/
-def rewriteOf (K : KnowledgeEnv) (r : Rel) : Option (Rel × Rel × List Rule) :=
-  let opt := fun x : Rel => x.optimize R.cat K.cols K.facts K.keys R.foreignKeysOf R.runRules
-  if R.rowsMultiset then
-    let (s, log) := opt r
-    some (s, s, log)
-  else match r.orderInput, r.belowOrder fun x => (opt x).1 with
-    | some r0, some s => some (s, (opt r0).1, (opt r0).2)
-    | _, _ => none
+the whole plan under a `multiset` observation, which is `whole`, `r`
+rewritten (`Request.runPlanIn` passes it, so the pass runs once), and the
+input of the root `ORDER BY` otherwise, rewritten once. `none` where neither
+shape applies. -/
+def rewriteOf (K : KnowledgeEnv) (r : Rel) (whole : Rel × List Rule) :
+    Option (Rel × Rel × List Rule) :=
+  if R.rowsMultiset then some (whole.1, whole.1, whole.2)
+  else match r.orderInput with
+    | some r0 =>
+      let o := r0.optimize R.cat K.cols K.facts K.keys R.foreignKeysOf R.runRules
+      (r.belowOrder fun _ => o.1).map fun s => (s, o.1, o.2)
+    | none => none
 
 /-- The gates on the rewrite `s` of `r`, `part` the rewritten subplan and
 `log` the rules applied, past the shape (`Request.rewriteOf`). -/
@@ -489,13 +491,14 @@ def runPlanIn (K : KnowledgeEnv) : Except RunGate Rel :=
       -- No rule on: nothing to rewrite, and no analysis to run (the default).
       if !Rule.all.any R.runRules then .error .noRewrite
       else if !T.root.checkWF R.cat then .error .noRewrite
-      else if (T.root.optimize R.cat K.cols K.facts K.keys R.foreignKeysOf R.runRules).2.isEmpty then
-        .error .noRewrite
-      else match R.rewriteOf K T.root with
-        | none => .error .rows
-        | some (s, part, log) => match R.gateOf K T.root s part log with
-          | some g => .error g
-          | none => .ok s
+      else
+        let whole := T.root.optimize R.cat K.cols K.facts K.keys R.foreignKeysOf R.runRules
+        if whole.2.isEmpty then .error .noRewrite
+        else match R.rewriteOf K T.root whole with
+          | none => .error .rows
+          | some (s, part, log) => match R.gateOf K T.root s part log with
+            | some g => .error g
+            | none => .ok s
 
 /-- Per engine whose generated table has a one-sided entry, whether `r`'s
 expressions are lowered by exact entries (`Rel.ExactOnB`, ruling 277 Q2 and
@@ -613,9 +616,10 @@ theorem check_run_plan_sound {input : Json} {R : Request} {rep : Report}
       exact small hwf hs
     · dsimp only at hrw
       split at hrw
-      · rename_i r0 q h0 hq
-        simp only [Option.some.injEq, Prod.mk.injEq] at hrw
-        obtain ⟨rfl, rfl, -⟩ := hrw
+      · rename_i r0 h0
+        obtain ⟨q, hq, hqe⟩ := Option.map_eq_some_iff.mp hrw
+        simp only [Prod.mk.injEq] at hqe
+        obtain ⟨rfl, rfl, -⟩ := hqe
         exact Rel.belowOrder_small hs (fun r0' h0' hs0 => by
           rw [h0] at h0'; cases h0'
           exact small (Rel.orderInput_wf hwf h0) hs0) hq
@@ -630,9 +634,10 @@ theorem check_run_plan_sound {input : Json} {R : Request} {rep : Report}
         fun h => by simp [hm] at h⟩
     · dsimp only at hrw
       split at hrw
-      · rename_i r0 q h0 hq
-        simp only [Option.some.injEq, Prod.mk.injEq] at hrw
-        obtain ⟨rfl, rfl, -⟩ := hrw
+      · rename_i r0 h0
+        obtain ⟨q, hq, hqe⟩ := Option.map_eq_some_iff.mp hrw
+        simp only [Prod.mk.injEq] at hqe
+        obtain ⟨rfl, rfl, -⟩ := hqe
         have hr := Rel.belowOrder_refines (cat := data) (fun r0' h0' => by
           rw [h0] at h0'; cases h0'
           exact Rel.refines_of_same hD.wf hK.cols hK.facts hK.keys
