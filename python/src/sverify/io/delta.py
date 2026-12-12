@@ -1369,12 +1369,16 @@ class DeltaSink(_TableSink[DeltaTable]):
                 dt.alter.add_constraint(missing, commit_properties=_ONCE)
             inserted, deleted = add(writer.rows_sql(rows, schema)), 0
         else:
+            # No change still commits the record: the table then holds this
+            # state's epoch, and the next refresh need not replace it (#3756).
             inserted, deleted = writer.counts(delta)
-            if not inserted and not deleted:
-                return 0, 0
             gone: dict[str, list[int]] = {}
             if deleted:
-                snap = DeltaSource(self.uri, storage_options=self.storage_options)._native()
+                # The files of the version `contract()` read, which the commit
+                # is conditional on: another writer's compaction since makes
+                # the commit fail, not the lookup below (#3745).
+                source = DeltaSource(self.uri, storage_options=self.storage_options)
+                snap = source._native(dt.version())
                 found = writer.deletes_by_file(
                     change._scan(None if snap is None else snap.scan), delta
                 )
@@ -1460,6 +1464,10 @@ class DeltaSink(_TableSink[DeltaTable]):
         table) with its copies in the view's `state`, in one commit."""
         changed = _multiplicities(change, state, runtime=runtime)
         if not changed.num_rows:
+            # Commit the record alone, as the native path does (#3756).
+            dt.create_write_transaction(
+                [], mode="append", schema=dt.schema(), commit_properties=commit
+            )
             return 0, 0
         n_old, n_new = changed.column(_OLD), changed.column(_NEW)
         rows = rows_of(changed.drop_columns([_OLD, _NEW]))

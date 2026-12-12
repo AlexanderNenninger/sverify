@@ -1604,7 +1604,8 @@ class IcebergSink(_TableSink[Table]):
         inserted, deleted = writer.counts(delta)
         deletes: list[DataFile] = []
         if deleted:
-            snap = self.source()._native()
+            # The snapshot the transaction is on, whose files it deletes from (#3745).
+            snap = self.source()._native(_version(t.current_snapshot()))
             gone = writer.deletes_by_file(change._scan(None if snap is None else snap.scan), delta)
             if gone is None:
                 return None
