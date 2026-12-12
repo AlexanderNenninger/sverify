@@ -147,8 +147,17 @@ def spark_scan(spark: Any, scan: Scan) -> DataFrame:
         out = _equality(spark, out, e, types, connect)
     out = out.drop(_FILE)
     # Doubles are read raw, as on the Arrow route: canon applies only where values
-    # meet as keys (D31, ruling 411).
-    return out
+    # meet as keys (D31, ruling 411). `nanvl(x, x)` is `x`, through which Spark
+    # pushes no filter to the Parquet statistics, which leave NaN out (the
+    # Spark side of docs/upstream/bugs/DD-4.json): on a bare column, `x > 100.0`
+    # skips a row group whose only value above 100 is a NaN.
+    doubles = [f.name for f in scan.schema if pa.types.is_floating(f.type)]
+    return out.select(
+        *(
+            F.nanvl(F.col(f"`{c}`"), F.col(f"`{c}`")).alias(c) if c in doubles else F.col(f"`{c}`")
+            for c in names
+        )
+    )
 
 
 def _constant(scan: Scan) -> list[str]:

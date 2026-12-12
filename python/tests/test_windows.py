@@ -154,7 +154,8 @@ def test_tie_free_windows_need_no_key(window):
     sql = f"SELECT s, t, {window} AS w FROM {UNION}"
     report = sv.verify(sql, tables={"r": r}, on_inferred="off", counterexamples=0)
     assert report.deterministic, str(report)
-    assert report._tie_places == []
+    # A double AVG's zero is open at the exact level only (ruling 411).
+    assert report._tie_free and all(t.kind == "zero" for t in report._tie_places)
 
 
 def test_a_rank_over_a_union_is_at_least_one():

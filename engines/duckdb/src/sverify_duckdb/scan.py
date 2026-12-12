@@ -230,6 +230,9 @@ def scan_sql(
             if f.name not in constant
         )
         options = f"schema = map {{{fields}}}"
+    # Parquet writers leave NaN out of a double's min/max, which DuckDB trusts by
+    # default (docs/upstream/bugs/DD-4.json): `can_have_nan` makes it not.
+    options += ", can_have_nan = true"
     if scan.deleted is not None or scan.equality or positions or constant:
         options += ", filename = true, file_row_number = true"
     source = f"read_parquet({files}, {options})"
@@ -276,7 +279,7 @@ def _equality(e: EqualityDelete, schema: pa.Schema, types: list[str]) -> str:
     files = ", ".join(map(lit, e.applies_to))
     return (
         f"NOT (s.filename IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(e.file)}, "
-        f"schema = map {{{fields}}}) d WHERE {same}))"
+        f"schema = map {{{fields}}}, can_have_nan = true) d WHERE {same}))"
     )
 
 

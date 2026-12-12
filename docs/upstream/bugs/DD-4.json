@@ -10,7 +10,7 @@
   ],
   "summary": "`read_parquet` trusts a file's min/max statistics for doubles, which Parquet writers compute without NaN. Comparisons are folded from them and row groups skipped, though DuckDB orders NaN above every double: NaN rows go missing or compare wrongly.",
   "repro": "A Parquet file of `x = [0.5, NaN]` written by pyarrow 26 (min = max = 0.5): `select x <= 100.0 from read_parquet(f)` is TRUE for the NaN, `... where x > 100.0` counts 0 rows, `select max(x)` gives 0.5.",
-  "handling": "A `Scan` reads each double column through `CASE WHEN isnan(x) THEN 'NaN' ELSE x + 0.0 END`, which DuckDB keeps no statistics for (#173). Setting `can_have_nan := true` on `read_parquet` might replace the `isnan` rewrite; that is for the sverify owners to decide.",
+  "handling": "A `Scan` reads doubles raw (ruling 411, #3683) and passes `can_have_nan = true` to `read_parquet`, so DuckDB does not trust the statistics' min and max of a double. Spark's native scan reads each double through `nanvl(x, x)`, which returns `x` and through which Spark pushes no filter to the statistics.",
   "found_by": "#173",
   "issues": [
     173
