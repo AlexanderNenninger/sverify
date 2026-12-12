@@ -127,6 +127,12 @@ def test_the_plan_layer_is_its_own_module():
         "engine_plan",
         "read_tables",
         "rename_tables",
+        # what an engine that reads the plan itself uses (ruling 403, J-W)
+        "function_names",
+        "quantile_fraction",
+        "sum_digits",
+        "avg_digits",
+        "mod_digits",
     }
     for name in [*plan.__all__, "create_table", "table_rows", "Unsupported"]:
         assert not hasattr(sverify.engines, name), name

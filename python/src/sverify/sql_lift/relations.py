@@ -29,12 +29,12 @@ from sverify.sql_lift._base import (
     Column,
     E,
     Sub,
-    _fn,
     _Lift,
     _normalized,
     _numbered,
     _shown,
     _sql,
+    fn,
     register,
 )
 
@@ -329,7 +329,7 @@ def _asof(lf: _Lift, rel: Json, scope: list[Column], join: sge.Join) -> tuple[Js
         "boundsType": "BOUNDS_TYPE_ROWS",
     }
     out = {"project": {"input": out, "expressions": [{"windowFunction": rank}]}}
-    first = _fn("equal", [field_ref(width + 1), literal(1, dt.int64)], dt.boolean)
+    first = fn("equal", [field_ref(width + 1), literal(1, dt.int64)], dt.boolean)
     out = {"filter": {"input": out, "condition": first}}
     return emit_rel(out, [*range(n), *range(n + 1, width)]), scope + cols
 

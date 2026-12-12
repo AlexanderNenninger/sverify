@@ -22,18 +22,48 @@ this form:
 * `engine_plan` is the plan with the engine's own shims written in, the form
   the engine's translation takes (each route to a SQL writer already passes
   through it).
+
+For an engine that reads the plan itself, outside SQL:
+
+* `function_names` maps the plan's function anchors to their names.
+* `quantile_fraction` reads a quantile's fraction exactly, for an engine
+  that finds its neighbours by integer arithmetic.
+* `sum_digits`, `avg_digits` and `mod_digits` are the model's decimal
+  types of `SUM`, `AVG` and `%`, as `(precision, scale)`.
 """
 
 from __future__ import annotations
 
+import importlib
 import json
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-from sverify._plan_read import objects
-from sverify.engine import engine_plan, read_tables, substrait_json, writer_plan, written_plan
-from sverify.incremental import delta_plans
-from sverify.sql.core import to_sql as _to_sql
+from sverify._decimals import avg_digits, mod_digits, sum_digits
+from sverify._plan_read import function_names, objects, quantile_fraction
+
+if TYPE_CHECKING:
+    from sverify.engine import engine_plan, read_tables, substrait_json, written_plan
+    from sverify.incremental import delta_plans
+
+# The names that load the engine and the SQL writer, imported on first use
+# (PEP 562): an engine that only reads plans (`function_names`, the decimal
+# types) does not load them.
+_LAZY = {
+    "engine_plan": "sverify.engine",
+    "read_tables": "sverify.engine",
+    "substrait_json": "sverify.engine",
+    "written_plan": "sverify.engine",
+    "delta_plans": "sverify.incremental",
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _LAZY:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(importlib.import_module(_LAZY[name]), name)
+    globals()[name] = value
+    return value
 
 
 def to_sql(
@@ -80,6 +110,9 @@ def to_sql(
     # (`stated_plan`, ruling 289 O1), and a dialect that takes the engine plan
     # gets the checker's shims (`writer_plan`, #2902); a stated plan without an
     # aggregate costs no checker call.
+    from sverify.engine import writer_plan
+    from sverify.sql.core import to_sql as _to_sql
+
     plan = writer_plan(plan if isinstance(plan, str) else json.dumps(plan), dialect)
     return _to_sql(plan, dialect, deterministic=deterministic, finite=finite, rows=rows, asof=asof)
 
@@ -94,8 +127,13 @@ def rename_tables(plan: dict, names: dict[str, str]) -> None:
 
 
 __all__ = [
+    "avg_digits",
+    "mod_digits",
+    "sum_digits",
     "delta_plans",
     "engine_plan",
+    "function_names",
+    "quantile_fraction",
     "read_tables",
     "rename_tables",
     "substrait_json",

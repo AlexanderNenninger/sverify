@@ -706,7 +706,10 @@ def test_unsupported_constructs_raise():
     stddev = renamed(plan_of("SELECT a, max(b) AS s FROM r GROUP BY a", {"r": r}), "max", "stddev")
     is_true = renamed(plan_of("SELECT a FROM r WHERE NOT (a < 1)", {"r": r}), "not", "is_true")
     for plan, match in [
-        (stddev, "unsupported aggregate"),
+        # A name neither the model nor Substrait has runs only on an engine that
+        # lists it (ruling 409 R1-4, #3653): none does, so the support check
+        # refuses it before the writer reads it.
+        (stddev, "stddev: no installed engine runs it"),
         (is_true, "unsupported function is_true"),
     ]:
         with pytest.raises(Unsupported, match=match):

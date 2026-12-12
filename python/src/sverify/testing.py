@@ -72,6 +72,7 @@ from sverify._lean_eval import (  # noqa: F401  (re-exported for the tests)
     literal,
     parse_rows,
 )
+from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
 from sverify.engine import (
@@ -152,7 +153,9 @@ def duckdb_rows(plan_json: str, tables: Mapping[str, pa.Table] | None = None) ->
     plugin = profiles.find("duckdb")
     run = plugin.runtime.run_tables if plugin is not None and plugin.runtime else None
     if plugin is None or run is None:
-        raise ImportError("DuckDB is not installed: pip install sverify")
+        raise profiles.not_installed("duckdb") or EngineMissingError(
+            "engine 'duckdb' is not installed: pip install 'sverify[duckdb]'"
+        )
     dialect = plugin.dialect() if plugin.dialect is not None else None
     return arrow_rows(run(writer_plan(plan_json, dialect), tables or {}))
 
@@ -182,8 +185,9 @@ schema's column order."""
 
 
 def installed_engines() -> tuple[str, ...]:
-    """The engines of `sverify.engines.ENGINES` that can run here: DuckDB
-    always, Polars when its extra is installed.
+    """The engines of `sverify.engines.ENGINES` that can run here: the
+    installed plugins' local engines whose modules import, such as DuckDB
+    with the `duckdb` extra and Polars with `polars`.
 
     Returns:
         Engine names, in the order of `ENGINES`.

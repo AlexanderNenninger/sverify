@@ -53,7 +53,7 @@ def mul(a: Digits, b: Digits) -> Digits:
     return capped(p1 + p2 + 1, s1 + s2)
 
 
-def mod(a: Digits, b: Digits) -> Digits | None:
+def mod_digits(a: Digits, b: Digits) -> Digits | None:
     """The type of `a % b` (D62): the larger scale and the fewer integer digits, as the
     remainder is smaller than either operand. None where an operand at the larger scale
     needs more than 38 digits, which the reference refuses."""
@@ -64,12 +64,12 @@ def mod(a: Digits, b: Digits) -> Digits | None:
     return min(p1 - s1, p2 - s2) + s, s
 
 
-def sum_of(a: Digits) -> Digits:
+def sum_digits(a: Digits) -> Digits:
     """The type of a decimal `SUM`: ten more digits (`Measure.kind`)."""
     return capped(a[0] + 10, a[1])
 
 
-def avg_of(a: Digits) -> Digits:
+def avg_digits(a: Digits) -> Digits:
     """The type of a decimal `AVG`: four more digits and decimal places
     (`decimalAvgs`)."""
     return capped(a[0] + 4, a[1] + 4)

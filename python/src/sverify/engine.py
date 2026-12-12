@@ -46,7 +46,7 @@ from sverify._dialect import DialectDifference
 from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._scan import Native, Resident, Scan
-from sverify._unsupported import SverifyError
+from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
 from sverify.profiles import SQL_DIALECT, Finite, sql_front_end
@@ -58,8 +58,10 @@ Engine = str
 plans on the local ones (`ENGINES`); `sverify.engines.run` and
 `Node.refresh` also run them on Spark."""
 ENGINES: tuple[Engine, ...] = _engines.LOCAL
-"""The engines a `Connection` runs plans on: `"duckdb"` (the default) and
-`"polars"`. Loop over it to run a plan on each, as the tests do.
+"""The engines a `Connection` runs plans on: every installed plugin whose
+runtime is local, such as `"duckdb"` and `"polars"` with their extras; the
+default is the one whose plugin says it is. Loop over it to run a plan on
+each, as the tests do.
 `sverify.engines.run` also takes `"spark"` or a Spark session."""
 
 
@@ -1161,11 +1163,11 @@ def _calendar_columns(
     if isinstance(table, Scan) and _parquet_in_calendar(table.files, [c for c, _ in columns]):
         return []
     if not rows_checked:
-        raise SverifyError(
+        raise UnsupportedError(
             f"table {name!r} has date or timestamp columns that the files' statistics do not "
-            "show to lie within 0001-01-01 to 9999-12-31 (D32), and only a DuckDB connection "
-            "checks the rows: put it on a DuckDB connection, or rewrite the files with "
-            "Parquet statistics"
+            "show to lie within 0001-01-01 to 9999-12-31 (D32), and this connection's engine "
+            "does not check the rows: put it on a connection whose engine checks them, or "
+            "rewrite the files with Parquet statistics"
         )
     return columns
 

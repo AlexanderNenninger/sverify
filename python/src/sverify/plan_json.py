@@ -232,6 +232,12 @@ def _instant(value: dt_.datetime) -> str:
 
 
 def literal(value: Any, dtype: Any) -> Json:
+    """The plan's literal of `value` at the Ibis type `dtype`.
+
+    Raises:
+        UnsupportedError: The model has no literal of the type (a binary
+            value, a timestamp in nanoseconds, a time with a time zone).
+    """
     if dtype.is_binary():
         raise ProducerUnsupported(
             "sverify reads no binary values (#1918): it carries a binary column, but a binary "

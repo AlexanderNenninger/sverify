@@ -80,9 +80,15 @@ import pyarrow as pa
 from sverify import _case_tables, _decimals, _plan_read, _support
 from sverify._lean_tables import export, issue_name
 from sverify._plan_read import REPEAT_MAX, US_PER_DAY, unicode_classes
-from sverify._support import DUCKDB_ONLY
-from sverify._unsupported import DECIMAL_MOD_38
 from sverify.engines import UnsupportedError as _Unsupported
+from sverify.engines.plan import (
+    avg_digits,
+    function_names,
+    mod_digits,
+    quantile_fraction,
+    sum_digits,
+)
+from sverify.profiles import DECIMAL_MOD_38
 
 try:
     import polars as pl
@@ -90,6 +96,13 @@ except ImportError as e:
     raise ImportError("the Polars engine needs polars: pip install 'sverify[polars]'") from e
 
 from sverify_polars import lowering, shims
+
+#: The end of a refusal of what only DuckDB runs: its exit (the core's
+#: `DUCKDB_ONLY`, written here as the engine's own text).
+DUCKDB_ONLY = (
+    "run it with engine='duckdb' (see the open coverage issues, "
+    "https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
+)
 
 
 def lowered(fn: str, *xs: pl.Expr, raise_: Callable[[str, pl.Expr], None] | None = None) -> pl.Expr:
@@ -652,7 +665,7 @@ def decimal_mod(a: Val, b: Val, p: int, s: int, floor: bool = False) -> Val:
     takes the divisor's (polars-decimal-modulus, polars-int128-remainder): the
     generated table's template (`Polars.dmodTemplate`), or Polars's own with `floor`
     (`division_type` FLOOR, `Profile.polars`). The types bound both operands to 38 digits at scale
-    `s` (`_decimals.mod`), so they fit 128 bits. Polars raises for a zero
+    `s` (`mod_digits`), so they fit 128 bits. Polars raises for a zero
     divisor, which the issue raises as the reference does, for a dividend
     that is not NULL (`shims.zero_divisor`): `NULL % 0` is NULL."""
     (_, s1), (_, s2) = decimal_of(a.dtype, "modulus"), decimal_of(b.dtype, "modulus")
@@ -1403,7 +1416,7 @@ class Exprs:
                 p = dp if dp is not None else _decimals.mul((p1, s1), (p2, s2))[0]
                 return decimal_mul(a, b, p, sc, self.bind)
             case "modulus", [a, b], [d1, d2]:
-                if (t := _decimals.mod(d1, d2)) is None:
+                if (t := mod_digits(d1, d2)) is None:
                     raise Unsupported(DECIMAL_MOD_38)
                 return decimal_mod(a, b, dp if dp is not None else t[0], scale(t[1]))
             case (("negate" | "subtract"), [a], _):
@@ -1689,7 +1702,7 @@ class Exprs:
         guards check them."""
         if name == "modulus" and (is_decimal(a.dtype) or is_decimal(b.dtype)):
             d1, d2 = decimal_of(a.dtype, name), decimal_of(b.dtype, name)
-            if (t := _decimals.mod(d1, d2)) is None:
+            if (t := mod_digits(d1, d2)) is None:
                 raise Unsupported(DECIMAL_MOD_38)
             return decimal_mod(a, b, *t, floor=True)
         if unify(a.dtype, b.dtype, name) not in (pl.Int64, pl.Null):
@@ -2331,7 +2344,7 @@ def _fraction(j: dict) -> tuple[int, int]:
         f = Fraction(v[1])
     else:
         raise Unsupported("a quantile needs a constant decimal fraction")
-    return _plan_read.quantile_fraction(f, "Polars", Unsupported)
+    return quantile_fraction(f, "Polars", Unsupported)
 
 
 def _by_value(m: dict, arg: dict) -> bool:
@@ -2381,7 +2394,7 @@ class Measure:
             return pl.Float64
         if self.fn in ("dsum", "davg"):
             p, s = self.arg.dtype.precision, self.arg.dtype.scale  # pyrefly: ignore
-            rule = _decimals.sum_of if self.fn == "dsum" else _decimals.avg_of
+            rule = sum_digits if self.fn == "dsum" else avg_digits
             return pl.Decimal(*rule((p, s)))
         if self.fn in ("fsum", "avg", "fmin", "fmax", "qcont"):
             return pl.Float64
@@ -2507,7 +2520,7 @@ class Measure:
             # (`Measure.sumDigits`, #316), for `AVG` too.
             out = self.dtype
             p, s = self.arg.dtype.precision, self.arg.dtype.scale  # pyrefly: ignore
-            digits = _decimals.sum_of((p, s))[0]
+            digits = sum_digits((p, s))[0]
             total, n = f"{name}_sum", f"{name}_n"
             aggs = {total: v.sum(), n: v.count().cast(pl.Int64)}
             u = pl.col(total).to_physical()
@@ -3110,7 +3123,7 @@ class Translator:
         Q4): no stable sort, no `maintain_order`, no sort to restore an order."""
         self.join_order: Literal["left_right", "none"] = "left_right" if self.sequence else "none"
         _support.check(plan, "Polars", Unsupported)
-        self.functions = _plan_read.function_names(plan, Unsupported)
+        self.functions = function_names(plan, Unsupported)
         self.tables = tables
         self.checks = checks_of(guards)
 
@@ -3409,7 +3422,7 @@ class Translator:
                 # A decimal `SUM` has ten more digits (#27); Lean writes a
                 # windowed `AVG` as `sverify_decimal_div` of `SUM` and `COUNT`.
                 if name == "sum":
-                    dsum = pl.Decimal(*_decimals.sum_of((t.precision, t.scale)))  # pyrefly: ignore
+                    dsum = pl.Decimal(*sum_digits((t.precision, t.scale)))  # pyrefly: ignore
                     return WindowSpec("agg", dsum, agg="dsum", col=idx, frame=frame)
                 if name not in ("count", "min", "max"):
                     raise Unsupported(f"{name} of a DECIMAL over a window is not supported")
