@@ -216,12 +216,12 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
 * `*`: `(ma εb + mb εa + εa εb)(1 + u) + 2u (ma mb + t)` (`rule_mul`);
 * `/` by a divisor the same on both sides, `|b| ≥ lb > 0`:
   `(εa / lb)(1 + u) + 2u (ma / lb + t)` (`rule_div`); Polars's `/` by a
-  divisor with no column reference (a literal, a constant expression) multiplies by the
+  length-1 divisor, which a divisor's syntax does not show (#3690), multiplies by the
   reciprocal (`fl(x · fl(1/y))`, polars-scalar-divisor): `(εa / lb)(1 + u)² +
   (3u + u²)(ma / lb) + (u (1 + u)(ma + εa) + 2u) t` (`rule_div_recip`), stated only where
   `lb ≥ t`, so `1 / y` is finite. It is at least `rule_div`'s term by term
-  (`rule_div_le_recip`), so a plan Polars divides exactly (a frame shorter than its
-  threads) is covered too;
+  (`rule_div_le_recip`), so every Polars division takes it, IEEE division too
+  (#3691), and the exact kernel of a long divisor is covered;
 * `abs`, negation: `εa` (`rule_abs`); `FLOOR`, `CEIL`, `ROUND`: `εa + 1`
   (`rule_floor`, `rule_ceil`, `rule_round`); a cast to an integer: `εa + 2`
   (`rule_trunc`); `sqrt` of `a ≥ εa`: `Δ (1 + u) + 2u (√ha + t)`,
@@ -428,15 +428,16 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     if x == 0 then some (0, p) else none
   -- D52: a source mark. The source's construct is within `k · 2⁻⁵³` of the
   -- plan's value, relatively (`DuckAgg.avgBigint_nearRel` for `avg(BIGINT)`):
-  -- that band over the argument's range, exactly, and `2⁻¹⁰⁷⁴` beside it, where
-  -- the argument is exact; no bound otherwise. It does not test `engine`: one
-  -- bound, whoever runs the SQL (ruling 82).
-  -- Proved by the theorem that states the band (ruling 85) where the argument
-  -- is exact with a proof (`exactP`).
+  -- that band over the argument's range, and `2⁻¹⁰⁷⁴` beside it. It does not test
+  -- `engine`: one bound, whoever runs the SQL (ruling 82). An engine that computes the
+  -- argument itself is within its `x` of the plan's value (Polars's reciprocal, #3690),
+  -- so the band over the range widened by `x`, plus `x`, covers both, by the triangle
+  -- inequality; where `x = 0` it is the band alone, as before.
+  -- Proved by the theorem that states the band (ruling 85) where the argument's
+  -- bound is proved.
   | .un (.approx k) a => (exprEps es engine env cols a).bind fun (x, p) => do
-    guard (x == 0)
     let m ← doubleMag env a
-    return ((k : Rat) * unitRound * m + pow2 (-1074), p)
+    return ((k : Rat) * unitRound * (m + x) + pow2 (-1074) + x, p)
   | .bin .lt a b | .bin .eq a b => do
     -- `rule_threshold`: where the ranges, widened by `ε`, do not straddle, the
     -- comparison has one outcome on both sides.
