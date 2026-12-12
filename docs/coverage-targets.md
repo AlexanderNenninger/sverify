@@ -122,8 +122,8 @@ is what the probe gives.
 | range() and generate_series() with constant bounds | in | — | catalogue dbt-generate-date-spine; dbt_utils.date_spine; gap filling ([#749](https://github.com/AlexanderNenninger/sverify/issues/749)); replay 965 | [#321](https://github.com/AlexanderNenninger/sverify/issues/321) |
 | UNPIVOT | in | covered | catalogue dbt-unpivot-longer, unpivot 2; Eurostat's wide tables ([#771](https://github.com/AlexanderNenninger/sverify/issues/771)); dbt_utils.unpivot | [#804](https://github.com/AlexanderNenninger/sverify/issues/804) |
 | ASOF JOIN | in | covered | catalogue asof_join 2 (through sverify.asof_join); time-weighted pattern ([#765](https://github.com/AlexanderNenninger/sverify/issues/765)); replay 105 | [#805](https://github.com/AlexanderNenninger/sverify/issues/805) |
-| correlated scalar subqueries of an aggregate per key | in | covered | TPC-H q2, q17 and q20 as written; `tests/test_sql_lift_relations.py` | [#3119](https://github.com/AlexanderNenninger/sverify/issues/3119) |
-| other correlated scalar subqueries, ANY and ALL | skipped | — | replay 1,340 with EXISTS; Ibis correlated scalar subquery | [#813](https://github.com/AlexanderNenninger/sverify/issues/813) |
+| correlated scalar subqueries of an aggregate per key | in | covered | TPC-H q2, q17 and q20 as written; Ibis correlated scalar subquery; `tests/test_sql_lift_relations.py` | [#3119](https://github.com/AlexanderNenninger/sverify/issues/3119) |
+| other correlated scalar subqueries, ANY and ALL | skipped | — | replay 1,340 with EXISTS | [#813](https://github.com/AlexanderNenninger/sverify/issues/813) |
 | WITH RECURSIVE | skipped | — | catalogue dbt-org-hierarchy; dbt shop org_depth; replay 243 | [#320](https://github.com/AlexanderNenninger/sverify/issues/320) |
 | SAMPLE and POSITIONAL JOIN | skipped | — | replay 145; Ibis sample |  |
 | LIMIT by an expression or a subquery | after 1.0 | — | Ibis limit expression, limit count(); replay 39 | [#503](https://github.com/AlexanderNenninger/sverify/issues/503) |

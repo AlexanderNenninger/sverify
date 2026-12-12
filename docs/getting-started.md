@@ -52,7 +52,9 @@ extras and the nightly builds.
    and rewrites a plan with what a contract establishes
    ([optimizations.md](optimizations.md)).
 
-Correlated scalar subqueries are not in the model. Sverify checks an
+A correlated scalar subquery is checked when it aggregates per key, and
+other correlated subqueries are refused
+([how-it-works.md](how-it-works.md#the-ibis-producer)). Sverify checks an
 `ibis.param` with its value bound, as in
 `sv.verify(expr, params={threshold: 50})`, and refuses an unbound one. [The Ibis coverage table](coverage.md)
 lists what gets through.

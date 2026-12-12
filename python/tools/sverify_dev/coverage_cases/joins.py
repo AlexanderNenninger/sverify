@@ -50,11 +50,27 @@ CASES: list[Case] = [
         V,
         lambda: t.select("id", e=exists(u.filter(u.region == "eu"))),
     ),
+    # A left join with the aggregates grouped by the correlated keys (#813):
+    # a key with no rows counts 0.
     case(
         "joins",
         "correlated scalar subquery",
-        R,
+        V,
         lambda: t.filter(u.filter(u.name == t.name).count() > 0),  # pyrefly: ignore
+    ),
+    case(
+        "joins",
+        "correlated scalar subquery, mean",
+        V,
+        lambda: t.filter(
+            t.amount > (p := t.view()).filter(p.name == t.name).amount.mean().as_scalar()
+        ),
+    ),
+    case(
+        "joins",
+        "correlated scalar subquery in select",
+        V,
+        lambda: t.select("id", m=(p := t.view()).filter(p.name == t.name, p.id != 2).qty.min()),
     ),
     case("joins", "union all", V, lambda: t.select("name").union(u.select("name"))),
     case(
