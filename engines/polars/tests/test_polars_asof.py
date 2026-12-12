@@ -62,13 +62,13 @@ def _table(rows, kind, last):
     )
 
 
-@pytest.mark.parametrize("engine", ["in-memory", "streaming"])
+@pytest.mark.parametrize("collector", ["in-memory", "streaming"])
 @pytest.mark.parametrize("order", ORDERS)
 @pytest.mark.parametrize("by", ["k", ()], ids=["by", "no by"])
 @pytest.mark.parametrize("how", ["left", "inner"])
 @pytest.mark.parametrize("kind", SIDES)
 def test_the_join_gives_the_references_rows_whatever_order_its_sides_come_in(
-    engine, order, by, how, kind
+    collector, order, by, how, kind
 ):
     left, right = (ORDERS[order](rows) for rows in SIDES[kind])
     lt = ibis.table({"k": "int64", "t": kind, "id": "int64"}, name="l")
@@ -77,6 +77,6 @@ def test_the_join_gives_the_references_rows_whatever_order_its_sides_come_in(
     tables = {"l": _table(left, kind, "id"), "r": _table(right, kind, "v")}
     lf = polars_engine.to_lazy(written_plan(plan), tables)
     assert "ASOF JOIN" in lf.explain()
-    got = lf.collect(engine=engine, optimizations=polars_engine._OPTIMIZATIONS).rows()
+    got = lf.collect(engine=collector, optimizations=polars_engine._OPTIMIZATIONS).rows()
     expected = lean_rows(json.dumps(inline_tables(json.loads(plan), {"l": left, "r": right})))
     assert canonical(got) == canonical(expected)
