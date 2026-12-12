@@ -4,7 +4,7 @@
 assumed, what was proved, and what was not proved and why. For each engine,
 it says what the proof's reach there rests on.
 
-## Proving, before any data
+## Proving a plan
 
 `sv.verify(plan, requires=..., ensures=...)` proves a plan from its inputs'
 schemas and the preconditions you state, and so does `@sv.transform(...)`.
@@ -76,10 +76,10 @@ is applied. The error is a `VerificationError`, with the report as
   `report.notes` names where the choices stay open and the key that would
   close the ties.
 
-## Following a verdict to its warrant
+## What each claim rests on
 
-Each claim in a report says what it rests on, so you can check it
-without a search:
+Each claim in a report names its support, so you can check it without a
+search:
 
 - A proved postcondition, or a runtime error ruled out, rests on the
   checker's run on this plan. The checker's soundness rests on theorems
@@ -106,7 +106,7 @@ evidence: spark shim, proved by ... on spark's model (facts spark-sum-int, spark
 [Row caps](how-to-bounds.md#row-caps) shows such a report in full, with
 the names of the proofs.
 
-## Running is separate
+## Running a proved plan
 
 A report runs nothing. `report.run(con, engine)` runs the plan it checked,
 in four steps:

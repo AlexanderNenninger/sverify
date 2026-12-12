@@ -25,7 +25,7 @@ Most of the text here was written by agents. Read it as you would read a
 colleague's draft: the claims worth relying on link to something you can
 check.
 
-## What you can check without trusting anyone
+## What you can check yourself
 
 - The theorems. The Lean kernel checks every proof.
   [The trusted base](trusted-base.md) lists what the kernel does not check:
