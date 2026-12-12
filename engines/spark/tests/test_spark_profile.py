@@ -114,6 +114,23 @@ def test_semantics_spark_reaches_spark_as_the_reference_does(report: sv.Report) 
     assert (route.taken, route.cls) == ("translated", "shim"), route
 
 
+def test_a_shift_with_its_count_in_range_is_checkable_under_spark() -> None:
+    """Spark's `<<` takes the count modulo 64 where the reference raises outside
+    0 to 63. Spark's profile keeps the reference's value there, an input the
+    lowering never reaches (`Spark.shiftExcepted`, ruling 414), so a shift whose
+    count is proved in range stays checkable under `semantics="spark"`."""
+    con = sv.connect()
+    con.create("t", ibis.schema({"i": "int64", "c": "int64"}), [])
+    t = con.table("t")
+    r = sv.verify(
+        t.select(y=t.i << t.c),
+        requires={"t": [_.i.between(-100, 100), _.c.between(0, 8)]},
+        semantics="spark",
+    )
+    assert r.meaning is not None and r.meaning.semantics == "spark", str(r)
+    assert r.meaning.proved, str(r.meaning)
+
+
 def test_the_reference_reaches_spark_with_its_shims() -> None:
     con = sv.connect()
     con.create("t", SCHEMA, [])

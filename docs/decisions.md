@@ -1292,7 +1292,7 @@ each is:
 | `rounding` | `TIE_AWAY_FROM_ZERO` at `fp.round`, beside `TIE_TO_EVEN` elsewhere (native doubles) | #335; D5 for `TIE_TO_EVEN`; [D55](#d55-a-sql-cast-of-a-double-to-an-integer-rounds-half-to-even-as-a-composition) for `TIE_TO_EVEN` at `fp.round` |
 | `quantile_interp` | `BETWEEN` | D13 names the option without a value; the value is this decision |
 | `on_domain_error` | `ERROR`: outside its domain an elementary function raises | D37 |
-| `on_log_zero` | `ERROR`: a logarithm of zero raises | D37 |
+| `on_log_zero` | `ERROR`: a logarithm of zero raises; the core also holds Spark's `NULL` (2026-12-12, ruling 414) | D37 |
 | `window_sum_algo` | `RECOMPUTE`: the frame's sum is computed anew | D25's note of #1032; D35 |
 | `case_sensitivity` | `CASE_SENSITIVE`: string matching is case-sensitive; the other values are refused | this decision |
 | `null_handling` | `ACCEPT_NULLS` (`concat` with a `NULL` is `NULL`); `IGNORE_NULLS` is refused | this decision |

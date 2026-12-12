@@ -64,8 +64,10 @@ def options : List OptionSpec := [
     extra := [("RECIPROCAL", "polars-scalar-divisor")] },
   { id := "on_domain_error", substrait := some "on_domain_error", core := ["NAN", "NULL", "ERROR"],
     yaml := ["NAN", "NULL", "ERROR"], extra := [("NAN", "duckdb-R15-math-domain")] },
-  { id := "on_log_zero", substrait := some "on_log_zero", core := ["NAN", "ERROR", "MINUS_INFINITY"],
-    yaml := ["NAN", "ERROR", "MINUS_INFINITY"] },
+  { id := "on_log_zero", substrait := some "on_log_zero", core := ["NAN", "ERROR", "MINUS_INFINITY", "NULL"],
+    -- Spark's logarithms of zero are NULL (ruling 414); the YAML has no NULL,
+    -- so no plan asks for it.
+    yaml := ["NAN", "ERROR", "MINUS_INFINITY"], extra := [("NULL", "spark-math-domain")] },
   { id := "nan_creation", substrait := none, core := ["NAN", "ERROR"],
     extra := [("NAN", "duckdb-R15-double-arith")] },
   { id := "zero_sign", substrait := none, core := ["IEEE", "ONE_ZERO"],

@@ -3,7 +3,7 @@
   "engine": "spark",
   "engine_version": "4.3.0",
   "title": "`round` rounds half up on the double's shortest decimal; `bround` half even",
-  "verdict": "`round(x)`: `TIE_AWAY_FROM_ZERO`; `round(x, d)` on the decimal text: `round(2.675, 2)` is 2.68",
+  "verdict": "`round(x)`: `TIE_AWAY_FROM_ZERO`, `bround(x)`: `TIE_TO_EVEN`; `round(x, d)` on the decimal text: `round(1.005, 2)` is 1.01",
   "area": "doubles",
   "options": [
     "rounding"
@@ -41,10 +41,10 @@
     "`round(x, d)` on a double turns it into a `BigDecimal` from its shortest decimal text (Scala's `BigDecimal(d)`, `Double.toString`) and rounds that `HALF_UP`, then converts back. So `round(x)` is half away from zero (`round(2.5)` 3, `round(-2.5)` -3, `round(0.5)` 1), and `round(x, d)` rounds the decimal the double prints as, not its binary value: `round(2.675, 2)` is 2.68, `round(0.285, 2)` 0.29, `round(1.005, 2)` 1.01, where the binary values lie below the halves. Negative digits work (`round(1250, -2)` 1300). Integer `round` and `bround` keep the type, so negative digits can overflow it: `round(127y, -1)` (a `TINYINT`) raises `ARITHMETIC_OVERFLOW` under ANSI and wraps to -126 without it. NaN and ±inf come back unchanged; a rounded negative value that reaches zero is 0.0 (`round(-0.4)`). `d` must be a constant.",
     "`bround` is the same with `HALF_EVEN` (`bround(2.5)` 2, `bround(0.285, 2)` 0.28). `round` of a `FLOAT` stays `FLOAT`.",
     "`floor` and `ceil` of a double return `BIGINT`, not a double: they saturate without ANSI (`floor(1e20)` is 2⁶³ - 1), raise `ARITHMETIC_OVERFLOW` for ±inf and values past 64 bits under ANSI, and give 0 for NaN in both modes (SP-5). `floor(x, d)` returns a decimal.",
-    "The zero of `round` and `bround` of a double is `+0.0` wherever the result is a zero, the input `-0.0` included: `round(-0.0)`, `bround(-0.0)` and `round(-0.0, 2)` are `0.0`, as are `round(-0.4)`, `round(-1e-300)` and `bround(-0.5)` (`round_zero_sign` POSITIVE). The reference keeps a zero input and gives `+0.0` for a non-zero value that rounds to zero, so the two differ at the input `-0.0` only, and below `d = -308` not at all. `Profile.spark` keeps the reference's `-0.0` there, a row \"within an open class\" (ruling 298, `Spark.roundOwn`, `docs/trusted-base.md`): the two zeros are one class of `round_zero_sign`, which the reference leaves open (#2685).",
+    "The zero of `round` and `bround` of a double is `+0.0` wherever the result is a zero, the input `-0.0` included: `round(-0.0)`, `bround(-0.0)` and `round(-0.0, 2)` are `0.0`, as are `round(-0.4)`, `round(-1e-300)` and `bround(-0.5)` (`round_zero_sign` POSITIVE). The reference gives IEEE's `-0.0` for the input `-0.0` and for a negative value that rounds to zero (D75), so the two differ there, and below `d = -308` not at all. `Profile.spark` keeps the reference's `-0.0` there, a row \"within an open class\" (ruling 298, `Spark.roundOwn`, `docs/trusted-base.md`): the two zeros are one class of `round_zero_sign`, which the reference leaves open (#2685).",
     "The writer's rendering of the reference's round to `d` digits (`Dialect.float_round_to`) is `ROUND(x · 10^d) / 10^d` (`ROUND(x / 10^-d) · 10^-d` for `d < 0`), with `x` where that is not finite, so Spark's own `round(x, d)` of the shortest text is never called."
   ],
-  "reference": "`round` with `rounding: TIE_AWAY_FROM_ZERO` (#335), the only value the model accepts, to `d` digits with DuckDB's formula on the binary value (`x · 10ᵈ` rounded, then divided), so `round(2.675, 2)` is 2.67. `floor` and `ceil` return the double. Spark's `round(x)` is native; to `d` digits it differs where the decimal text sits on a half the binary value misses, and `floor`, `ceil` need a cast and guards.",
+  "reference": "`round` with `rounding: TIE_AWAY_FROM_ZERO` (#335) by default, and `TIE_TO_EVEN` where the plan asks for it, to `d` digits with DuckDB's formula on the binary value (`x · 10ᵈ` rounded, then divided). So `round(1.005, 2)` is 1.00, since `1.005 · 100` is 100.49999999999999 in doubles; `round(2.675, 2)` is 2.68 in both, `2.675 · 100` being exactly 267.5. `floor` and `ceil` return the double. Spark's `round(x)` is native; to `d` digits it differs where the decimal text sits on a half the binary value misses, and `floor`, `ceil` need a cast and guards.",
   "status": "open",
   "evidence": "fuzz",
   "provenance": [

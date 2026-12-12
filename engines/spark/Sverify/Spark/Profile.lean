@@ -24,9 +24,12 @@ Where Spark differs, by its facts:
 * `floor` and `ceil` return a `BIGINT`: `±∞` and values past 64 bits raise
   `ARITHMETIC_OVERFLOW` (spark-round, spark-floor-ceil-bigint). A rounded
   negative value that reaches zero is `0.0` (`round_zero_sign` = `POSITIVE`),
-  the reference's `eval`.
+  where the reference's `eval` gives IEEE's `-0.0` (D75): the profile keeps the
+  reference's member, and `Spark.roundOwn` states Spark's own.
 * `<<` and `>>` take the count modulo 64 (spark-int-shift), where the
-  reference raises outside `[0, 64)`.
+  reference raises outside `[0, 64)`. The profile keeps the reference's value
+  there, for inputs the lowering never reaches (`Spark.shiftExcepted`, ruling
+  290's form, ruling 414).
 * `power(±1, ±∞)` and `power(1, NaN)` are NaN (`StrictMath.pow`), where C's
   `pow` gives `1` (`pow_one_inf`, D40); `floor` and `ceil` of NaN are `0`, a
   `BIGINT` (`float_to_int`). The lowering refuses double `power` and passes NaN
@@ -38,14 +41,20 @@ Where Spark differs, by its facts:
 * A double cast to a decimal of scale `s` rounds the double's shortest
   decimal text half up, where the reference rounds the double product `x · 10ˢ`
   half away from zero: `1.005` at scale 2 is `1.01` there, `1.00` in the
-  reference (spark-double-to-decimal, ruling 278). The profile states it
-  loosely, as a value within one unit at scale `s` of the reference's
-  (`Spark.doubleToDecimal`), in `decimal_rescale`'s scope. The writer writes
-  the reference's (`SparkDialect.decimal_cast`).
+  reference (spark-double-to-decimal, ruling 278). At a precision's edge the
+  text can overflow where the product does not (`9.995` at `DECIMAL(3, 2)`), so
+  no bound against the reference holds. The profile states nothing of it
+  (`Spark.doubleToDecimal`, ruling 414) beyond `decimal_rescale`'s scope; the
+  lowering refuses the cast, and the writer writes the reference's
+  (`SparkDialect.decimal_cast`).
 
 Integer arithmetic, `div` and `%` raise where the reference raises
 (spark-int-arith, spark-int-divide, spark-int-modulus): no diff. Functions
-the facts do not cover are taken to be the reference's.
+the facts do not cover are taken to be the reference's. Two the facts do cover
+are taken to be the reference's too, though Spark differs: integer `power`,
+which Spark computes in doubles without raising (spark-int-pow), and
+`log(b, x)`, NULL at `x ≤ 0` and `+∞` at `b = 1` (spark-math-domain). The
+writer shims both, and their observation rows in `Spark/Tables.lean` say so.
 
 Every value Spark gives where the reference's differs is in the scope of an
 option Spark's table allows (`Profile.spark_withinOk`, `Engine.lean`).
@@ -74,15 +83,18 @@ def sparkPow (a b : Int) : Option Outcome :=
 
 /-- **Spark's binary functions** on non-NULL arguments where they differ from
 the reference (`none`: as the reference). Doubles: IEEE's NaN where the
-reference raises on a created NaN, and no IEEE division. Integers: the
-shifts take the count modulo 64. -/
+reference raises on a created NaN, and no IEEE division. -/
 def sparkBin : BinFn → Value → Value → Option Outcome
   | .fadd, .float a, .float b => if nanCase .fadd a b then some (.ok (.float FloatCode.nan)) else none
   | .fsub, .float a, .float b => if nanCase .fsub a b then some (.ok (.float FloatCode.nan)) else none
   | .fmul, .float a, .float b => if nanCase .fmul a b then some (.ok (.float FloatCode.nan)) else none
   -- A zero divisor raises, as the reference's does.
   | .fdiv, .float a, .float b => if nanCase .fdiv a b then some (.ok (.float FloatCode.nan)) else none
-  | .fmod, .float a, .float b => if nanCase .fmod a b then some (.ok (.float FloatCode.nan)) else none
+  -- ANSI checks the divisor first: `±∞ % 0` raises `REMAINDER_BY_ZERO`, as the
+  -- reference does (spark-double-modulus).
+  | .fmod, .float a, .float b =>
+    if FloatCode.canon b = 0 then none
+    else if nanCase .fmod a b then some (.ok (.float FloatCode.nan)) else none
   -- No IEEE division: a zero divisor raises `DIVIDE_BY_ZERO`, as the
   -- reference's does (D76).
   | .fdivIeee, .float a, .float b => if nanCase .fdiv a b then some (.ok (.float FloatCode.nan)) else none
@@ -97,12 +109,6 @@ def sparkBin : BinFn → Value → Value → Option Outcome
     else if a = FloatCode.negZero ∨ (FloatCode.canon a = 0 ∧ FloatCode.canon b < 0) then
       some (.ok (.float (FloatCode.lift₂ Float.atan2 (FloatCode.canon a) (FloatCode.canon b))))
     else none
-  -- Java's `<<` and `>>` on a `BIGINT` read the count's low six bits.
-  | .bit .shl, .int a, .int b =>
-    if 0 ≤ b ∧ b < 64 then none else some (.ok (.int ((BitVec.ofInt 64 a) <<< (b % 64).toNat).toInt))
-  | .bit .shr, .int a, .int b =>
-    if 0 ≤ b ∧ b < 64 then none
-    else some (.ok (.int ((BitVec.ofInt 64 a).sshiftRight (b % 64).toNat).toInt))
   -- `date_add` counts days as a 32-bit `int` (spark-date-range, SP-2): the
   -- sum wraps, where the reference raises past its date range. A count past
   -- `int` fails the cast, which is no value of its own.
@@ -110,24 +116,33 @@ def sparkBin : BinFn → Value → Value → Option Outcome
     if -2 ^ 31 ≤ b ∧ b < 2 ^ 31 then some (.ok (.date (Spark.wrap32 (a + b)))) else none
   | _, _, _ => none
 
-/-- A cast of doubles to decimals within one unit at its scale of the
-reference's (`FloatCode.toDecimal?`), with a value wherever the reference has
-one. Spark's may have a value where the reference has none: it reads the
-double's shortest text, which does not overflow where the product `x · 10ˢ`
-does; only its later precision check fails. -/
-structure Spark.DoubleToDecimal where
-  conv : Int → Nat → Option Int
-  defined : ∀ c s, (FloatCode.toDecimal? c s).isSome → (conv c s).isSome
-  near : ∀ {c s a b}, conv c s = some a → FloatCode.toDecimal? c s = some b → (a - b).natAbs ≤ 1
+/-- **Ruling 290's form (ruling 414)**: the shift counts at which `Profile.spark`
+keeps the reference's value though Spark computes another. Java's `<<` and `>>`
+on a `BIGINT` read the count's low six bits (`Spark.shiftOwn`, spark-int-shift),
+where the reference raises outside `[0, 64)`. The lowering never runs Spark's
+shift at such a count: `Spark.shiftTemplate` raises first (`Spark.shift_agree`). -/
+def Spark.shiftExcepted (b : Int) : Bool := !decide (0 ≤ b ∧ b < 64)
 
-/-- **Spark's native cast of a double to a decimal**, as the profile states it:
-some cast within one unit at the scale of the reference's. Spark rounds the
-double's shortest decimal text half up (`BigDecimal(Double.toString(x))`), so
-it differs from the product's rounding only at a near-tie (`1.005`, `0.285`),
-and the opaque constant states no more than the bound. The reference's cast
-shows that such a cast exists. -/
-opaque Spark.doubleToDecimal : Spark.DoubleToDecimal :=
-  ⟨FloatCode.toDecimal?, fun _ _ h => h, fun ha hb => by simp_all⟩
+/-- Spark's own `<<` and `>>` of a `BIGINT`: the count modulo 64 (spark-int-shift). -/
+def Spark.shiftOwn : BitOp → Int → Int → Option Int
+  | .shl, a, b => some ((BitVec.ofInt 64 a) <<< (b % 64).toNat).toInt
+  | .shr, a, b => some ((BitVec.ofInt 64 a).sshiftRight (b % 64).toNat).toInt
+  | _, _, _ => none
+
+-- spark-int-shift's probe: `1 << 64` is `1`, `1 << -1` is `MIN`, `-8 >> 65` is `-4`;
+-- inside `[0, 64)` the count is the reference's.
+#guard Spark.shiftOwn .shl 1 64 == some 1 && Spark.shiftOwn .shl 1 (-1) == some (-2 ^ 63) &&
+  Spark.shiftOwn .shr (-8) 65 == some (-4) && Spark.shiftExcepted 64 && Spark.shiftExcepted (-1) &&
+  !Spark.shiftExcepted 0 && !Spark.shiftExcepted 63
+
+/-- **Spark's native cast of a double to a decimal**: the unscaled value at a
+scale, or none. Spark rounds the double's shortest decimal text half up
+(`BigDecimal(Double.toString(x))`), and no bound against the reference's
+rounding of the product `x · 10ˢ` holds at any scale: at a precision's edge
+Spark may have no value where the reference has one (`9.995` at
+`DECIMAL(3, 2)`, spark-double-to-decimal). The profile states no property of
+it (ruling 414); the lowering refuses the cast. -/
+opaque Spark.doubleToDecimal : Int → Nat → Option Int
 
 /-- A logarithm (`ln`, `log10`, `log2`), which Spark makes NULL at `x ≤ 0`. -/
 def FMath.sparkNull : FMath → Bool
@@ -149,9 +164,9 @@ def sparkUn : UnFn → Value → Option Outcome
     else if isInfCode x ∨ (FloatCode.ofInt (2 ^ 63) ≤ x ∧ x < FloatCode.posInf) ∨
         (FloatCode.negInf < x ∧ x < FloatCode.ofInt (-(2 ^ 63)))
     then some (.error .overflow) else none
-  -- A double to a decimal: within one unit of the reference's (`decimal_rescale`),
-  -- with a value wherever the reference has one; where Spark's gives none, `badCast`.
-  | .ftod s, .float x => some (match Spark.doubleToDecimal.conv (FloatCode.canon x) s with
+  -- A double to a decimal: Spark's own, which the profile states nothing of
+  -- (`decimal_rescale`); where it gives none, `badCast`.
+  | .ftod s, .float x => some (match Spark.doubleToDecimal (FloatCode.canon x) s with
     | some m => .ok (.int m)
     | none => .error .badCast)
   | _, _ => none
@@ -190,8 +205,8 @@ theorem Profile.spark_bin_same {f : BinFn} (h : ∀ x y, sparkBin f x y = none) 
     Profile.spark.bin f v w = Profile.reference.bin f v w := by
   simp only [Profile.spark, h, Option.getD_none]
 
--- Spark adds `0.0` to `atan2`'s arguments: `atan2(-0.0, -1)` is `+π` there,
--- `-π` in the reference (`atan2?`), and `atan2(-0.0, 1)` is `+0.0`.
+-- Spark adds `0.0` to `atan2`'s arguments: `atan2(-0.0, -1)` is `+π` there, where
+-- the reference raises (D76, `atan2?`), and `atan2(-0.0, 1)` is `+0.0`.
 #guard match sparkBin .fatan2 (.float FloatCode.negZero) (.float FloatCode.negOne) with
   | some (.ok (.float c)) => c == FloatCode.ofFloat 3.141592653589793
   | _ => false
