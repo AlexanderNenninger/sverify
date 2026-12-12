@@ -43,7 +43,7 @@
     "`avg` of any integer type returns `DOUBLE`, and its running sum is a `DOUBLE` too: `avg(9007199254740993, 9007199254740993)` is 9007199254740992.0, and `avg` of two `BIGINT` maxima is 9.223372036854776E18 without an overflow. No values give NULL."
   ],
   "reference": "`avg` of `i64` returns `i64` in Substrait; the reference follows the declared output type (`avg_int_result`, #209). Spark's double result needs a cast back, which may be off where the sum passes 2⁵³; `sverify_spark.dialect` computes the average exactly from a `DECIMAL(38,0)` sum.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "fuzz",
   "provenance": [
     {

@@ -10,7 +10,7 @@ construct in `RULES`, one of these holds, with the fact it names behind it:
 * the reference already agrees, and the lift reads the construct as it is:
   `AND`, `OR`, `NOT`, `IS NULL`, `WHERE` and integer comparisons
   (fabric-kleene), `int` and `bigint` `+`, `-`, `*` and negation
-  (fabric-int-arith), `[INNER] JOIN` and `LEFT [OUTER] JOIN` with an `ON`
+  (fabric-int-arith), `/` (fabric-int-divide), `[INNER] JOIN` and `LEFT [OUTER] JOIN` with an `ON`
   (fabric-joins), `MIN` and `MAX` of integers (fabric-min-max), `COALESCE`
   of integers (fabric-coalesce-type) and scalar subqueries
   (fabric-scalar-subquery);
@@ -19,8 +19,6 @@ construct in `RULES`, one of these holds, with the fact it names behind it:
   (fabric-string-pad, F370 K1), `bit = 0` and `bit = 1` as a boolean
   (fabric-bit, B1 to B3), and `%` with a raise at `MIN % -1` kept in the
   plan (fabric-int-modulus, F371 M1 and M2).
-
-`/` is refused while fabric-int-divide is open.
 
 It reads under the reference only (`semantics="portable"`): the Warehouse has
 no Lean profile, so `semantics="fabric"` is refused (F370 C4). A string
@@ -91,6 +89,7 @@ RULES: Mapping[str, str] = {
     "Add": "fabric-int-arith",
     "Sub": "fabric-int-arith",
     "Mul": "fabric-int-arith",
+    "Div": "fabric-int-divide",
     "Neg": "fabric-int-arith",
     "Mod": "fabric-int-modulus",
     # Relations and aggregates (slice 2a)
@@ -168,11 +167,28 @@ def _modulus(lf: Any, node: sge.Mod, sub: Any, scope: Any) -> E:
     return modulus(lf, node, sub, scope, min_raises=True)
 
 
+def _divide(lf: Any, node: sge.Div, sub: Any, scope: Any) -> E:
+    """`/` of `int` and `bigint`: the reference's `divide`, which truncates toward zero and
+    raises by zero and at `MIN / -1`, as the Warehouse does
+    (fabric-int-divide). SQLGlot marks T-SQL's `/` typed, its operands'
+    type, which the shared `/` refuses as another dialect's."""
+    sub = read_once(sub)
+    a, b = sub(node.this), sub(node.expression)
+    if not all(x.type.is_int32() or x.type.is_int64() or x.type.is_null() for x in (a, b)):
+        raise _refused(
+            f"{node.sql('tsql')} divides {a.type} by {b.type}, which is not read: "
+            "the lift reads / of int and bigint (fabric-int-divide)",
+            "DIVISION",
+        )
+    return SHARED[sge.IntDiv](lf, node, sub, scope)
+
+
 #: The T-SQL hand rules, read in place of the shared rules (F370 C1).
 TRANSLATIONS: Mapping[type, Any] = {
     sge.EQ: _equality,
     sge.NEQ: _equality,
     sge.Mod: _modulus,
+    sge.Div: _divide,
 }
 
 
@@ -287,7 +303,7 @@ def _carried(t: Any) -> bool:
 
 
 #: The arithmetic the lift reads, of integers only.
-_ARITHMETIC = frozenset({"Add", "Sub", "Mul", "Mod"})
+_ARITHMETIC = frozenset({"Add", "Sub", "Mul", "Div", "Mod"})
 _COMPARISONS = frozenset({"EQ", "NEQ", "LT", "LTE", "GT", "GTE"})
 
 

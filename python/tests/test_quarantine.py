@@ -273,6 +273,20 @@ def test_hold_holds_the_node_until_the_source_is_fixed():
     assert bag(node.to_arrow()) == Counter({(1, 30): 1, (3, 1): 1})
 
 
+def test_hold_over_a_static_source_written_to_a_sink_commits_nothing(tmp_path):
+    """#3755: the sink compares the digest of the version the node holds, so
+    a held batch is not taken for other contents at the same version."""
+    orders = StaticSource(table([(1, 30)]), name="orders")
+    node = orders.pipe(make(policy="hold")).write(DeltaSink(str(tmp_path / "paid")))
+    node.refresh()
+    versions = DeltaTable(str(tmp_path / "paid")).version()
+    orders.apply(Changes(inserts=table([(2, -5)])))
+    r = node.refresh()
+    assert r.outcome == "held" and r[node.name].held is not None
+    assert DeltaTable(str(tmp_path / "paid")).version() == versions
+    assert bag(node.to_arrow()) == Counter({(1, 30): 1})
+
+
 def test_hold_on_the_first_load_leaves_downstream_waiting(tmp_path):
     orders = StaticSource(table([(1, 30), (2, -5)]), name="orders")
     p = orders.pipe(make(policy="hold")).write(DeltaSink(str(tmp_path / "paid")))

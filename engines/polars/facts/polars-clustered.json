@@ -1,7 +1,7 @@
 {
   "id": "polars-clustered",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "No clustering-only sort; `sort` clusters",
   "verdict": "a sort on the keys",
   "area": "relations",

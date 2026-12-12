@@ -1,7 +1,7 @@
 {
   "id": "polars-var-pop-one-nan-2",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`var(ddof=0)` and `std(ddof=0)` of a NaN or an infinity are NaN, a one-row streaming `group_by` included",
   "verdict": "NaN everywhere, as the reference",
   "area": "aggregates",
