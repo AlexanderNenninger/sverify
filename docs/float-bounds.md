@@ -139,7 +139,7 @@ for `n ≤ 2³²` pairs, all at most `B` in magnitude, with `2⁻⁵⁰⁰ ≤ B
 |---|---|---|
 | Two-pass: the means, then `Σ (xᵢ − x̄)(yᵢ − ȳ)` added in order | `twoPass_error` ([`TwoPass.lean`](../float-bounds/FloatBounds/TwoPass.lean)) | Lean's reference (`sqDevSum`, `coDevSum`) |
 | Textbook: `Σxy − Σx · Σy / n` | `textbook_error` ([`Textbook.lean`](../float-bounds/FloatBounds/Textbook.lean)) | the weakest, absolute error `O(n · u · Σx²)` |
-| Welford's update and Chan's merge, in any tree | `plan_good` ([`Welford.lean`](../float-bounds/FloatBounds/Welford.lean)) | DuckDB, in its order of operations |
+| Welford's update and Chan's merge, in any tree | `plan_good` ([`Welford.lean`](../float-bounds/FloatBounds/Welford.lean)) | DuckDB and Spark, each in its order of operations |
 
 `64 · n² · u · B²` is of the form `γ_{cn} · Σxᵢ²` with `Σxᵢ² ≤ n · B²`. If an
 engine ever pins its algorithm, a tighter bound for that algorithm can come
@@ -664,8 +664,7 @@ DuckDB's formula. It stays within `1 + 3E/L + 8u` at Chan's `corrErr`
 `[-B, B]` and the row cap `n`. For a pair, each of its two sides has a range
 (`BinFn.pair`). The bounds are proved on the engines `statsProvedOn` names
 for the measure's group, and tested on the others. `"proved_on"` lists
-DuckDB, Polars and Spark for `VAR_*` and `STDDEV_*`, and DuckDB and Spark for
-`COVAR_*`.
+DuckDB, Polars and Spark for `VAR_*`, `STDDEV_*` and `COVAR_*`.
 
 A `STDDEV_*`'s bound is `epsilon_stddev_cr`. The variance's bound passes
 through the square root as `|√a − √b| ≤ √|a − b|`, so it needs no lower

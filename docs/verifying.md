@@ -44,7 +44,7 @@ may move between engines later.
   depends on the engine can be proved here and not under the reference.
   Under `semantics="polars"`, integer `%` floors, so `-7 % 2` is `1` and
   `_.odd >= 0` holds. The reference does not prove it.
-- The run takes the route `native`: the engine runs its own operations, with
+- Under `semantics="duckdb"`, a run on DuckDB takes the route `native`: the engine runs its own operations, with
   no shim.
 - The proof holds for that engine. A run on another engine takes one of two
   routes:
