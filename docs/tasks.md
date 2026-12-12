@@ -128,6 +128,7 @@ every page by its kind.
 | [Nodes and composing contracts](how-to-nodes.md) | Pipe transforms into nodes, refresh them from changes, store the results |
 | [Bad rows: quarantine and hold](how-to-quarantine.md) | What a refresh does with rows that break a precondition |
 | [Delta Lake and Iceberg](how-to-table-formats.md) | A complete job in outline, and Delta and Iceberg sources and sinks |
+| [Writing your own sources and sinks](how-to-custom-io.md) | Read and write any table with a source or sink of your own |
 | [A dbt project](how-to-dbt.md) | Check a dbt project's tests and contracts, and skip the proved tests in `dbt build` |
 | [Add an engine from outside](how-to-engine-from-outside.md) | Register a profile, runner or dialect from your own package |
 | [Credentials](how-to-credentials.md) | Name the secrets a node uses |
