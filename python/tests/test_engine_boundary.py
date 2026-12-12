@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import ast
 import importlib
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -204,3 +206,23 @@ def test_an_engines_copy_of_a_message_is_the_cores(name: str) -> None:
     values = {m: getattr(pytest.importorskip(m), name) for m in copies}
     want = getattr(importlib.import_module(origin), name) if origin else values[copies[0]]
     assert values == dict.fromkeys(copies, want)
+
+
+@pytest.mark.parametrize(
+    ("module", "unloaded"),
+    [
+        # 4b-2: `engines.plan` reads plans lazily (PEP 562), so an engine that
+        # imports it for the digits of a decimal loads no Ibis (789 → 147 ms).
+        ("sverify.engines.plan", ("sverify.engine", "sverify.incremental", "ibis")),
+        # `WEIGHT` lives in `_meta`, so the plugin API loads no pyarrow.
+        ("sverify.profiles", ("pyarrow", "ibis", "sverify.engine")),
+    ],
+)
+def test_the_published_modules_import_light(module: str, unloaded: tuple[str, ...]) -> None:
+    """Importing a module engines use leaves the heavy ones unloaded, in a fresh
+    process (#3396 4b-2)."""
+    code = f"import sys, {module}; print(sorted(m for m in {unloaded!r} if m in sys.modules))"
+    out = subprocess.run(
+        [sys.executable, "-W", "ignore", "-c", code], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == "[]", out.stdout + out.stderr
