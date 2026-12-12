@@ -84,6 +84,15 @@ def reads (plan : Plan) : IO UInt32 := do
   IO.println (Lean.Json.mkObj (r.tables.eraseDups.map fun t => (t, cols t))).compress
   return 0
 
+/-- `--asof-sites`: the as-of joins of a plan in its written form
+(`Epsilon.asofSitesJson`), which an engine's writer writes as its own as-of
+join. A writer asks for the plan it takes, so the paths are that plan's. -/
+def asofSites (plan : Plan) : IO UInt32 := do
+  if let some (code, msg) := checkPlan plan then
+    IO.eprintln msg; return code
+  IO.println (Epsilon.asofSitesJson plan plan.catalog).compress
+  return 0
+
 /-- A result value, printed by its column's kind: integers (unbounded in the
 model, so `MAX + 1` is a value) exactly, doubles as doubles, and the values
 in a list or struct by their own kinds (a decimal in a list with its scale,
@@ -587,7 +596,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     let robust := (EngineRobust.robust es P).toOption.getD (Lean.Json.arr #[])
     -- The margin checks of threshold filters on double sums (#929).
     let margins := (Epsilon.marginChecksJson es P).toOption.getD (Lean.Json.arr #[])
-    -- The pair counts of its as-of joins (#1447).
+    -- Its as-of joins, for an engine's writer (#1447, #3824).
     let asofs := (Epsilon.asofChecksJson P).toOption.getD (Lean.Json.arr #[])
     -- Per engine, the plan's class, evidence and what refuses it (#1166).
     let engines := (Realize.enginesJson es P rowsExact report robust eps exceptionsOf).toOption.getD []
@@ -741,6 +750,8 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     run := writeEngine es },
   planMode "--delta" .check "the plan an engine runs to maintain this one incrementally" delta,
   planMode "--reads" .check "per table, the columns the output needs (#1329), as JSON" reads,
+  planMode "--asof-sites" .check "the as-of joins a writer writes natively (#3824), as JSON"
+    asofSites,
   { flag := "--contract", group := .check, arg := "<contract.json>",
     help := "prove a contract's postconditions; a JSON report, exit 4 if one fails",
     run := contract es },

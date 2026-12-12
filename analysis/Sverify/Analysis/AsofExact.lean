@@ -22,6 +22,9 @@ The proof rests on three facts, each about one operator:
 * `windowRows_rowNumber_whole`: `ROW_NUMBER` over the whole input numbers its
   rows `1, 2, …`, so the left row numbers are a key of the left input.
 
+The last section states the order argument of a tolerance for the reference's
+comparison (`latest_notBelow`, `notBelow_nil`, ruling 424 L2).
+
 At most one row per left row was proved before, as a key of the output
 (`Rel.keys`, #2220); this module adds that at least one is kept. Nothing in the
 checker reads the count: it is a guarantee `asof.py` states, with this
@@ -401,5 +404,69 @@ theorem AsofSite.left_exactly_one {cat : Catalog} (hcat : cat.WF) {s : AsofSite}
         exact hm.trans (keyOf_leftJoin_iff hck v)).length_eq,
       dedup_of_nodup (List.pairwise_map.mpr hkey), List.length_map]
   · cases hs
+
+/-! ## The tolerance's bound under the reference (ruling 424 L2)
+
+`AsofSite.lean` has the order argument for any order and any bound that holds
+for every later candidate once it holds for one. Here it is stated for the
+reference: the bound is the conjunct `NOT (right.on < e)`, TRUE or not, and the
+order is the one the ranking sorts by (`Value.le`). The candidates' `on`
+values are numbers of one kind, since a candidate's `on` is not NULL; the
+bound is a number of that kind or NULL. -/
+
+/-- `NOT (x < e)` is TRUE under the reference: what a tolerance's bound `e`
+asks of the right `on` value `x`. -/
+def Value.notBelow (e x : Value) : Bool := (UnFn.apply .not (BinFn.apply .lt x e)).isTrue
+
+/-- A NULL bound is not true of any value: a NULL tolerance matches nothing. -/
+theorem Value.notBelow_null (x : Value) : Value.null.notBelow x = false := by
+  cases x <;> rfl
+
+/-- A number passes a bound of its kind when it is at least the bound, by the
+integers the kind compares (a double's canonical code: one zero, one NaN). -/
+theorem Value.notBelow_val (k : NumKind) (j i : Int) :
+    (k.val j).notBelow (k.val i) = decide (k.norm j ≤ k.norm i) := by
+  have hlt : BinFn.apply .lt (k.val i) (k.val j) = .bool (decide (k.norm i < k.norm j)) := by
+    cases k <;> first | rfl | simp [BinFn.apply, NumKind.val, Value.numPair, NumKind.norm]
+  unfold Value.notBelow
+  rw [hlt]
+  by_cases h : k.norm i < k.norm j
+  · have h' : ¬ k.norm j ≤ k.norm i := Int.not_le.mpr h
+    simp [h, h', UnFn.apply, Value.isTrue]
+  · have h' : k.norm j ≤ k.norm i := Int.not_lt.mp h
+    simp [h, h', UnFn.apply, Value.isTrue]
+
+/-- The order the ranking sorts the numbers of one kind by (`Value.le`), on
+their integers. -/
+def NumKind.leB (k : NumKind) (a b : Int) : Bool := (k.val a).le (k.val b)
+
+/-- **The bound holds for every later value once it holds for one**: the
+reference's `NOT (x < e)` against the order its ranking sorts by, on numbers
+of one kind (integers, doubles, dates, timestamps, times, decimals of one
+scale). -/
+theorem Value.notBelow_mono (k : NumKind) (j : Int) {a b : Int}
+    (h : (k.val j).notBelow (k.val a) = true) (hab : k.leB a b = true) :
+    (k.val j).notBelow (k.val b) = true := by
+  rw [Value.notBelow_val, decide_eq_true_eq] at h ⊢
+  exact Int.le_trans h ((Value.le_val k).mp hab)
+
+/-- **The latest candidates within a tolerance are the latest candidates, when
+one of those is within it** (ruling 424 L2): `xs` the right `on` values of one
+left row's candidates, numbers of kind `k`; `j` the bound. Ties are in the
+statement: `latest` keeps every candidate tied for the latest, as often as it
+occurs. -/
+theorem latest_notBelow (k : NumKind) (j : Int) {xs : List Int} {m : Int}
+    (hm : m ∈ latest k.leB xs) (hp : (k.val j).notBelow (k.val m) = true) :
+    latest k.leB (xs.filter fun a => (k.val j).notBelow (k.val a)) = latest k.leB xs :=
+  latest_filter_of_pass (fun _ _ _ => Value.le_trans _ _ _)
+    (fun _ _ h hab => Value.notBelow_mono k j h hab) hm hp
+
+/-- **No candidate is within the tolerance when no latest one is** (ruling 424
+L2). -/
+theorem notBelow_nil (k : NumKind) (j : Int) {xs : List Int}
+    (h : ∀ m ∈ latest k.leB xs, (k.val j).notBelow (k.val m) = false) :
+    (xs.filter fun a => (k.val j).notBelow (k.val a)) = [] :=
+  filter_pass_nil (fun _ _ _ => Value.le_trans _ _ _) (fun _ _ => Value.le_total _ _)
+    (fun _ _ h hab => Value.notBelow_mono k j h hab) h
 
 end Substrait
