@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import Backend, Lazy, Part, PartsStore
+from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
 from sverify.profiles import MERGE_A, MERGE_B, WEIGHT
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
@@ -156,6 +156,26 @@ class PolarsBackend(Backend):
         gone = frame.filter(pl.col(column) <= cutoff).select(pl.col(column).n_unique()).collect()
         return int(gone.item()), frame.filter(pl.col(column) > cutoff)
 
+    def duplicates(
+        self, frame: pl.LazyFrame, schema: pa.Schema, cols: Sequence[str], limit: int
+    ) -> tuple[int, pa.Table]:
+        import polars as pl
+
+        # Polars groups NULLs together and every NaN as one; `_key` makes `-0.0` `0.0`.
+        keys = [_key(pl.col(c), schema.field(c).type) for c in cols]
+        n = (
+            frame.group_by(keys)
+            .agg(pl.len().alias("__n"))
+            .select((pl.col("__n") - 1).sum())
+            .collect()
+            .item()
+        )
+        rows = schema.empty_table()
+        if n and limit:
+            dup = frame.filter(pl.len().over(keys) > 1).head(limit)
+            rows = self.arrow(dup, schema)
+        return int(n or 0), rows
+
 
 BACKEND = PolarsBackend()
 
@@ -166,7 +186,7 @@ def lazy_plan(lf: pl.LazyFrame) -> Lazy:
     return Lazy(lf, lf.head(0).collect().to_arrow().schema, BACKEND)
 
 
-class PolarsStore(WeightedSQL, PartsStore):
+class PolarsStore(PartsRows, WeightedSQL, PartsStore):
     """A view's state as parts of Parquet files that Polars writes."""
 
     def default_backend(self) -> Backend:

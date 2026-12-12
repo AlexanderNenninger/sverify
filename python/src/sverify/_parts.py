@@ -53,6 +53,7 @@ from contextlib import AbstractContextManager, nullcontext
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from sverify._scan import Native, _q
@@ -172,6 +173,15 @@ class Backend(ABC):
     def split(self, frame: Any, column: str, cutoff: Any) -> tuple[int, Any]:
         """How many distinct values of `column` are at most `cutoff` in
         `frame`, and the rows above it."""
+
+    @abstractmethod
+    def duplicates(
+        self, frame: Any, schema: pa.Schema, cols: Sequence[str], limit: int
+    ) -> tuple[int, pa.Table]:
+        """How many copies beyond the first the keys `cols` of `frame` have,
+        and up to `limit` of its rows whose key occurs more than once, in
+        `schema`. Keys are equal as rows are: NULLs equal, one NaN, `-0.0`
+        is `0.0`."""
 
 
 def footers(files: list[str], weighted: bool) -> tuple[int, int | None, int | None]:
@@ -357,6 +367,76 @@ def _parts_of(z: Any, schema: pa.Schema, backend: Backend) -> tuple[Part, ...]:
     if isinstance(z, pa.Table) and z.num_rows == 0:
         return ()
     return (write_part(backend, _frame_of(z, backend), schema),)
+
+
+class PartsRows:
+    """`Runtime`'s operations that match whole rows or keys, where the
+    table is a state's parts: the engine filters the parts to the rows the
+    small side names, and only those come back to the process, for the
+    store's own operations on Arrow tables to finish (#3747). The parts are
+    never read by the driver, so a state location only the executors reach
+    serves too. A store mixes it in before those operations."""
+
+    def _near(
+        self, z: PartsState, rows: pa.Table, cols: Sequence[str], *, added: bool = True
+    ) -> pa.Table:
+        """The rows of `z` whose `cols` equal those of some row of `rows`:
+        the parts filtered as they lie, then, with `added`, the few rows
+        found added up (a filter of the sum is the sum of the filters)."""
+        b = z.backend
+        if not rows.num_rows:
+            return z.schema.empty_table()
+        keys = b.frame(rows.select(list(cols)))
+        near = b.arrow(b.filtered(z.raw(), z.schema, cols, keys, anti=False), z.schema)
+        if added and not z.consolidated:
+            return self.consolidated(near)  # type: ignore[attr-defined]
+        return near
+
+    @staticmethod
+    def _row_columns(z: PartsState) -> list[str]:
+        return [c for c in z.schema.names if c != WEIGHT]
+
+    def matching(self, z: Any, rows: pa.Table) -> pa.Table:
+        if not isinstance(z, PartsState):
+            return super().matching(z, rows)  # type: ignore[misc]
+        return self._near(z, rows, self._row_columns(z))
+
+    def weights_in(self, z: Any, rows: pa.Table) -> pa.Array:
+        if not isinstance(z, PartsState):
+            return super().weights_in(z, rows)  # type: ignore[misc]
+        near = self._near(z, rows, self._row_columns(z), added=False)  # weights_in adds them
+        return super().weights_in(near, rows)  # type: ignore[misc]
+
+    def missing(self, table: Any, change: pa.Table) -> pa.Table:
+        if not isinstance(table, PartsState):
+            return super().missing(table, change)  # type: ignore[misc]
+        deletes = change.filter(pc.call_function("less", [change.column(WEIGHT), 0]))
+        cols = [c for c in change.schema.names if c != WEIGHT]
+        return super().missing(self._near(table, deletes, cols), change)  # type: ignore[misc]
+
+    def duplicate_keys(self, table: Any, cols: Sequence[str], among: pa.Table | None = None) -> int:
+        if not isinstance(table, PartsState):
+            return super().duplicate_keys(table, cols, among)  # type: ignore[misc]
+        if among is None:
+            return table.backend.duplicates(table.consolidate().raw(), table.schema, cols, 0)[0]
+        return super().duplicate_keys(self._near(table, among, cols), cols, among)  # type: ignore[misc]
+
+    def duplicate_key_rows(
+        self, table: Any, cols: Sequence[str], among: pa.Table | None, limit: int
+    ) -> pa.Table:
+        if not isinstance(table, PartsState):
+            return super().duplicate_key_rows(table, cols, among, limit)  # type: ignore[misc]
+        if among is None:
+            z = table.consolidate()
+            return z.backend.duplicates(z.raw(), z.schema, cols, limit)[1]
+        near = self._near(table, among, cols)
+        return super().duplicate_key_rows(near, cols, among, limit)  # type: ignore[misc]
+
+    def row_count(self, table: Any) -> int:
+        if not isinstance(table, PartsState):
+            return super().row_count(table)  # type: ignore[misc]
+        # Each part's footers count its rows; a weighted state is added up first.
+        return sum(p.rows for p in table.consolidate().parts)
 
 
 class PartsStore(Runtime[Any]):

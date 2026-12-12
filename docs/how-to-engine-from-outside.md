@@ -33,7 +33,7 @@ In `my_package/__init__.py`, check the interface before anything else. A build f
 # skip: needs a package that installs beside sverify
 from sverify import _meta
 
-if getattr(_meta, "PLUGIN_API", None) != 9:
+if getattr(_meta, "PLUGIN_API", None) != 10:
     raise ImportError(
         "my-package needs a sverify of its own build: "
         "install both from the same release (`pip install -U sverify my-package`)"
@@ -48,7 +48,7 @@ PLUGIN = ProfilePlugin(
 )
 ```
 
-The check and the plugin follow [`sverify_fabric/__init__.py`](../engines/fabric/src/sverify_fabric/__init__.py), the smallest of the in-tree ones; `9` is the value of `PLUGIN_API` in [`sverify/_meta.py`](../python/src/sverify/_meta.py) at the time of writing. [`sverify.profiles.ProfilePlugin`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/profiles.py) documents each field in its docstring, and `SQLFrontEnd` says what `lift` takes and returns.
+The check and the plugin follow [`sverify_fabric/__init__.py`](../engines/fabric/src/sverify_fabric/__init__.py), the smallest of the in-tree ones; `10` is the value of `PLUGIN_API` in [`sverify/_meta.py`](../python/src/sverify/_meta.py) at the time of writing. [`sverify.profiles.ProfilePlugin`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/profiles.py) documents each field in its docstring, and `SQLFrontEnd` says what `lift` takes and returns.
 
 Pin the sverify version the package was built for in its dependencies. An engine has one record. A package's record replaces a built-in one of the same engine whole, as a package that brings Snowflake's profile replaces sverify's own Snowflake writer, so it names every part, its dialect too. Where two installed packages register one engine, sverify warns and refuses the engine's name until one is uninstalled.
 
