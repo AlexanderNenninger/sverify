@@ -79,7 +79,7 @@ from sverify._plan_read import function_names
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._run_schema import table_problems
-from sverify._scan import Native, Resident, Scan, ScanSnapshot
+from sverify._scan import Native, Resident, Scan, ScanSnapshot, _q
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_runtime
 from sverify._unsupported import ROWS_ASIDE, SverifyError
@@ -631,20 +631,29 @@ def table_digest(table: pa.Table) -> str:
 def content_digest(table: pa.Table) -> str:
     """A digest of a table's schema and bag of rows, in no particular order,
     for tables of any size: the sum of DuckDB's hashes of the rows, and
-    their count. The same rows give the same digest under one DuckDB
-    version; another version may give another, which a sink reads as other
+    their count. Each row is hashed as the row of every column, named, so no
+    column's name changes what is hashed (#3753). The same rows give the
+    same digest under one DuckDB version; another version may give another,
+    and so does a digest from before #3753, which a sink reads as other
     contents."""
     import duckdb
 
-    con = duckdb.connect()
-    try:
-        con.register("t", table)
-        total, count = con.execute("SELECT sum(hash(t)::HUGEINT), count(*) FROM t").fetchone()  # type: ignore[misc]
-    except duckdb.Error:
-        return table_digest(table)
-    finally:
-        con.close()
-    return hashlib.sha256(repr((str(table.schema), total, count)).encode()).hexdigest()
+    from sverify import _duckdb
+
+    row = f"hash(ROW({', '.join(_q(c) for c in table.schema.names)}))" if table.num_columns else "0"
+    # The process's database, not a connection of its own: a connection's
+    # setup cost more than hashing a small table.
+    with _duckdb.shared_cursor("sverify.incremental.content_digest") as con:
+        try:
+            con.register("__sverify_digest", table)
+            ((total, count),) = con.execute(
+                f"SELECT sum({row}::HUGEINT), count(*) FROM __sverify_digest"
+            ).fetchall()
+        except duckdb.Error:
+            return table_digest(table)
+        finally:
+            con.unregister("__sverify_digest")
+    return hashlib.sha256(repr(("rows", str(table.schema), total, count)).encode()).hexdigest()
 
 
 @dataclass
@@ -1871,6 +1880,9 @@ class Pipeline:
         self.sources: dict[str, VersionedSource] = {}
         self.versions: dict[str, int] = {}
         """The version of each source table the pipeline's state reflects."""
+        self.digested: dict[str, str] = {}
+        """The content digest of each source with one (`StaticSource`), at
+        the version in `versions`: a held batch leaves both (#3755)."""
         self.latest: dict[tuple[str, str], object] = {}
         """For each `arrives_within(col, …)` on table `t`, the largest `col`
         seen, keyed `(t, col)`: the watermark is it minus the lateness."""
@@ -1913,6 +1925,7 @@ class Pipeline:
         register_facts(self.con, name, facts)
         self.sources[name] = source
         self.versions[name] = read
+        self._digest(name)
         _consumed(source, self, read)
         self.on_violation[name] = _quarantine.check_policy(getattr(source, "on_violation", None))
         return self.con.table(name)
@@ -2088,12 +2101,18 @@ class Pipeline:
                 out.update(self.lineage(t))
         return out
 
+    def _digest(self, t: str) -> None:
+        """Pin source `t`'s content digest to the version just taken."""
+        if (digest := getattr(self.sources[t], "digest", None)) is not None:
+            self.digested[t] = digest
+
     def digests(self, name: str) -> dict[str, str]:
         """The content digest of every source with one (`StaticSource`)
-        that `name` is computed from: the tables whose versions the caller
-        gives, so a sink can tell other contents at the same version."""
-        if (digest := getattr(self.sources.get(name), "digest", None)) is not None:
-            return {name: digest}
+        that `name` is computed from, at the version the pipeline holds: the
+        tables whose versions the caller gives, so a sink can tell other
+        contents at the same version."""
+        if name in self.digested:
+            return {name: self.digested[name]}
         out: dict[str, str] = {}
         if (v := self.views.get(name)) is not None:
             for t in v.tables:
@@ -2642,6 +2661,7 @@ class Pipeline:
                 )
                 entry.inserts = snap.num_rows
                 self.versions[t] = versions[t]
+                self._digest(t)
         for t, fs in snapshot_facts.items():
             register_facts(self.con, t, fs)
         return BatchRefresh(
@@ -2737,7 +2757,9 @@ class Pipeline:
         return out
 
     def _backup(self) -> tuple:
-        """What a refresh may change: tables, views and versions."""
+        """What a refresh may change: tables, views, inputs, versions,
+        digests and the quarantine. A state the refresh updates in place is copied, so
+        a failed replan takes back the rows a commit added (#3749)."""
         tables = {t: self.con.get(t) for t in [*self.sources, *self.views]}
         views = {}
         for v in self._views:
@@ -2748,10 +2770,24 @@ class Pipeline:
                 saved["state"] = v.store.copy(v.state)
                 tables[v.name] = v.store.expanded(saved["state"])
             views[v.name] = saved
-        return tables, views, dict(self.versions), dict(self.latest), dict(self.inputs)
+        inputs = dict(self.inputs)
+        for t, (state, merge) in inputs.items():
+            if isinstance(state, Resident):
+                inputs[t] = (self.runtime.copy(state), merge)
+                tables[t] = self._expanded(t, inputs[t][0])
+        return (
+            tables,
+            views,
+            dict(self.versions),
+            dict(self.latest),
+            inputs,
+            dict(self.kept),
+            dict(self.quarantined),
+            dict(self.digested),
+        )
 
     def _restore(self, backup: tuple) -> None:
-        tables, views, versions, latest, inputs = backup
+        tables, views, versions, latest, inputs, kept, quarantined, digested = backup
         for t, table in tables.items():
             if self.con.get(t) is not table:
                 put_table(self.con, t, table)
@@ -2760,6 +2796,7 @@ class Pipeline:
             v.__dict__.clear()
             v.__dict__.update(state)
         self.versions, self.latest, self.inputs = versions, latest, inputs
+        self.kept, self.quarantined, self.digested = kept, quarantined, digested
 
     def _audit(self, pending: _Commit) -> None:
         """Compare every view's new state with its recomputation on the new
@@ -3009,6 +3046,8 @@ class Pipeline:
                     # to the ones `_prepare` read.
                     store.apply(undo)
                     raise
+            for t in pending.versions:
+                self._digest(t)
         except BaseException:
             for t, table in tables.items():
                 put_table(self.con, t, table)

@@ -71,6 +71,7 @@ result is the Lean value, checked on a local Spark session by
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal
@@ -913,3 +914,17 @@ def _sorted(v: str, order: Sequence[str], keep: str | None = None) -> str:
 
 
 __all__ = ["SPARK", "SPARK_CONF"]
+
+
+#: Spark's error for `raise_`'s guard (`ProfilePlugin.fired_check`): the guard
+#: writes `sverify: <message>: <value>` and Spark puts its error class before
+#: it. Anchored at the start of the error's text, as DuckDB's is: another
+#: error may quote the SQL that holds the guard's literal. The value is data,
+#: so only the message is kept.
+_FIRED = re.compile(r"\A\[USER_RAISED_EXCEPTION\] sverify: (?P<message>[^:\n]+): ")
+
+
+def fired_check(error: BaseException) -> str | None:
+    """The message of a guard `raise_` wrote, where Spark raised it."""
+    m = _FIRED.match(str(error))
+    return m["message"] if m else None
