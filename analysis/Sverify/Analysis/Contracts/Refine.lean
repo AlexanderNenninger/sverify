@@ -1013,11 +1013,20 @@ theorem Expr.notFalseOf?_some {e p : Expr} (h : e.notFalseOf? = some p) :
     | _ => simp [Expr.notFalseOf?] at h
   | _ => simp [Expr.notFalseOf?] at h
 
+/-- The shapes `Expr.refineNF` reads; on any other `p`, `p IS NULL OR p` keeps
+`refineL`, which reads more of a leaf (a boolean column NULL or TRUE). -/
+def Expr.nfShape : Expr → Bool
+  | .bin .and _ _ | .bin .or _ _ => true
+  | .bin .lt (.field _) (.lit _) | .bin .lt (.lit _) (.field _) => true
+  | .un .not (.bin .lt (.field _) (.lit _)) | .un .not (.bin .lt (.lit _) (.field _)) => true
+  | .bin .eq (.field _) (.lit _) | .un .not (.bin .eq (.field _) (.lit _)) => true
+  | _ => false
+
 /-- What a row that makes `e` TRUE satisfies: `refineNF` for `p IS NULL OR p`
-(D50-e), `refineL` otherwise. -/
+with `p` of a shape it reads (D50-e), `refineL` otherwise. -/
 def Expr.refineWith (env : List AVal) (e : Expr) : List AVal :=
   match e.notFalseOf? with
-  | some p => p.refineNF env
+  | some p => if p.nfShape then p.refineNF env else e.refineL env
   | none => e.refineL env
 
 /-- What a row that makes `e` TRUE satisfies (`Expr.refineWith`), with constant
@@ -1028,7 +1037,9 @@ omit [Boxes.Ambient] in
 theorem Expr.refine_length (env : List AVal) (e : Expr) : (e.refine env).length = env.length := by
   unfold Expr.refine Expr.refineWith
   split
-  · exact Expr.refineNF_length env _
+  · split
+    · exact Expr.refineNF_length env _
+    · exact Expr.refineL_length env _
   · exact Expr.refineL_length env _
 
 theorem Expr.refineWith_sound {row : Row} (env : List AVal) (e : Expr) (h : EnvMem env row)
@@ -1036,10 +1047,12 @@ theorem Expr.refineWith_sound {row : Row} (env : List AVal) (e : Expr) (h : EnvM
   unfold Expr.refineWith
   split
   · rename_i p hp
-    rw [Expr.notFalseOf?_some hp] at ht
-    -- `p IS NULL OR p` TRUE: `p` is NULL or TRUE, so not FALSE.
-    refine Expr.refineNF_sound env p h fun hf => ?_
-    simp [eval, BinFn.apply, UnFn.apply, hf, or3, Value.isTrue] at ht
+    split
+    · rw [Expr.notFalseOf?_some hp] at ht
+      -- `p IS NULL OR p` TRUE: `p` is NULL or TRUE, so not FALSE.
+      refine Expr.refineNF_sound env p h fun hf => ?_
+      simp [eval, BinFn.apply, UnFn.apply, hf, or3, Value.isTrue] at ht
+    · exact Expr.refineL_sound env e h ht
   · exact Expr.refineL_sound env e h ht
 
 theorem Expr.refine_sound {row : Row} (env : List AVal) (e : Expr) (h : EnvMem env row)
