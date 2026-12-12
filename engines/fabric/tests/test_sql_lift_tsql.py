@@ -1,4 +1,4 @@
-"""T-SQL through sverify's lift (#3016 slices 1 to 3a, `sverify_fabric.sql`), ruling
+"""T-SQL through sverify's lift (#3016 slices 1 to 3b, `sverify_fabric.sql`), ruling
 F370 and F371: each construct the lift reads rests on a Fabric fact that a
 Warehouse run confirmed (C1, C3), and the lift reads under the reference
 only (C4). Each translation is tested here by the reference's own values; the
@@ -135,6 +135,53 @@ QUERIES: dict[str, tuple[str, list[tuple]]] = {
         [(1, 3), (7, 3)],
     ),
     "Subquery empty": ("SELECT a FROM t WHERE b > (SELECT MAX(w) FROM v WHERE w > 100)", []),
+    # fabric-case: the first WHEN that is TRUE, else the ELSE or NULL; a branch
+    # not taken is not evaluated, and the result takes the widest type.
+    "Case searched": (
+        "SELECT CASE WHEN a > 1 THEN 'big' WHEN a IS NULL THEN 'null' ELSE 'small' END AS r FROM t",
+        [("small",), ("small",), ("null",), ("small",), ("big",)],
+    ),
+    "Case without ELSE": ("SELECT CASE WHEN a > 1 THEN 1 END AS r FROM t", [(None,)] * 4 + [(1,)]),
+    # A simple CASE is `=`: strings by their padded key, and NULL matches nothing.
+    "Case simple": (
+        "SELECT CASE s WHEN 'x' THEN 1 WHEN NULL THEN 2 ELSE 0 END AS r FROM t",
+        [(1,), (1,), (0,), (0,), (0,)],
+    ),
+    "Case widens": (
+        "SELECT CASE WHEN a > 0 THEN a ELSE b END + 2147483647 AS r FROM t WHERE a > 0",
+        [(2**31,), (2**31 + 6,)],
+    ),
+    "Case lazy": (
+        "SELECT CASE WHEN c = 1 THEN -1 ELSE b / (c - 1) END AS r FROM t",
+        [(-1,), (-1,), (None,), (0,), (None,)],
+    ),
+    # fabric-case: a WHEN that is UNKNOWN is not taken.
+    "If unknown": (
+        "SELECT CASE WHEN a = NULL THEN 1 WHEN NOT (a > 1) THEN 2 ELSE 3 END AS r FROM t",
+        [(2,), (2,), (3,), (2,), (3,)],
+    ),
+    # fabric-cte: a CTE reads as its query, once or more, and later CTEs read
+    # earlier ones.
+    "With": ("WITH w AS (SELECT a FROM t WHERE a > 0) SELECT a FROM w", [(1,), (7,)]),
+    "CTE twice": (
+        "WITH w(x) AS (SELECT k FROM v WHERE k IS NOT NULL) "
+        "SELECT l.x AS lo, h.x AS hi FROM w l JOIN w h ON l.x < h.x",
+        [(1, 3), (1, 3)],
+    ),
+    "CTE chained": (
+        "WITH w AS (SELECT a FROM t WHERE a > 0), z AS (SELECT a * 2 AS d FROM w) SELECT d FROM z",
+        [(2,), (14,)],
+    ),
+    # fabric-union-all: every row of both, at the columns' widest type; padded
+    # strings stay apart.
+    "Union all": (
+        "SELECT a FROM t WHERE a > 0 UNION ALL SELECT b FROM t WHERE b > 2",
+        [(1,), (7,), (3,), (5,)],
+    ),
+    "Union all strings": (
+        "SELECT n FROM v UNION ALL SELECT s FROM t WHERE a = 1",
+        [("x",), ("x ",), (None,), ("y",), ("x",)],
+    ),
     # fabric-object-id-guard: the preamble reads as its SET (ruling 396), so
     # `@held` is the target's high-water mark, 3.
     "IfBlock": (
@@ -150,6 +197,8 @@ RAISES = {
     "zero modulus": "SELECT a % 0 AS r FROM t",
     "zero divisor": "SELECT a / 0 AS r FROM t",
     "MIN / -1": "SELECT a / c AS r FROM t",
+    # The branch taken raises (fabric-case): `-MIN`.
+    "CASE": "SELECT CASE WHEN a < 0 THEN -a ELSE 0 END AS r FROM t",
     # Where the reference's remainder is 0: the raise is the lift's (F371 M1).
     "MIN % -1": "SELECT a % c AS r FROM t",
     # The reference evaluates every argument of COALESCE (D19), so a later
@@ -473,17 +522,24 @@ def test_the_example_assumption_finds_the_rows_without_a_name_or_key() -> None:
         # MIN and MAX of strings wait for string order; COALESCE of strings.
         "SELECT MAX(s) AS m FROM t",
         "SELECT COALESCE(s, 'x') AS r FROM t",
-        # Later slices: keys, aggregates, CASE, CAST, CTEs, TOP.
+        # Later slices: keys, aggregates, CAST, TOP.
         "SELECT a, COUNT(*) AS n FROM t GROUP BY a",
         "SELECT SUM(a) AS n FROM t",
         "SELECT DISTINCT a FROM t",
-        "SELECT CASE WHEN a > 0 THEN 1 ELSE 0 END AS r FROM t",
+        # CASE of a string and an integer, a value as a WHEN, a condition as a THEN.
+        "SELECT CASE WHEN a > 0 THEN 1 ELSE 'x' END AS r FROM t",
+        "SELECT CASE WHEN a THEN 1 END AS r FROM t",
+        "SELECT CASE WHEN a > 0 THEN a > 1 END AS r FROM t",
+        # UNION, whose keys compare padded strings, EXCEPT, INTERSECT, a
+        # recursive CTE.
+        "SELECT a FROM t UNION SELECT a FROM t",
+        "SELECT a FROM t EXCEPT SELECT a FROM t",
+        "SELECT a FROM t INTERSECT SELECT a FROM t",
+        "WITH w AS (SELECT a FROM t UNION ALL SELECT a + 1 FROM w WHERE a < 3) SELECT a FROM w",
         "SELECT CAST(a AS bigint) AS r FROM t",
-        "WITH w AS (SELECT a FROM t) SELECT a FROM w",
         "SELECT TOP 1 a FROM t ORDER BY a",
         "SELECT ISNULL(a, 0) AS r FROM t",
         "SELECT CONCAT(s, u) AS r FROM t",
-        "SELECT a FROM t UNION ALL SELECT a FROM t",
         # A variable outside the preamble ruling 396 reads.
         "DECLARE @x int = 1; SELECT a FROM t WHERE a > @x",
     ],
@@ -500,6 +556,13 @@ def test_division_of_a_smallint_is_refused() -> None:
     for query in ("SELECT h / i AS r FROM q", "SELECT i / h AS r FROM q"):
         with pytest.raises(Unsupported, match="int and bigint"):
             lift_tsql(query, schemas)
+
+
+def test_concat_names_the_8000_byte_cut() -> None:
+    """The Warehouse cuts CONCAT's result at 8,000 bytes where no argument is a
+    varchar(max) (fabric-concat-null), and the lift's strings carry no length."""
+    with pytest.raises(Unsupported, match="8,000 bytes"):
+        lift_tsql("SELECT CONCAT(s, 'x') AS r FROM t", SCHEMAS)
 
 
 def test_a_construct_without_a_fact_names_the_epic() -> None:

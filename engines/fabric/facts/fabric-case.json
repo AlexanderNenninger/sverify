@@ -1,0 +1,44 @@
+{
+  "id": "fabric-case",
+  "engine": "fabric",
+  "engine_version": "unknown",
+  "title": "`CASE` returns the result of the first `WHEN` that holds, at the results' highest-precedence type",
+  "verdict": "open (docs): the first WHEN that is TRUE gives the result, else ELSE or NULL; conditions are evaluated in order, aggregates in a WHEN first; the result takes the highest-precedence type",
+  "area": "execution",
+  "options": [],
+  "constructs": [
+    "CASE",
+    "WHEN",
+    "THEN",
+    "ELSE"
+  ],
+  "settings": {},
+  "description": [
+    "A searched `CASE` evaluates its `WHEN` conditions in order and returns the `THEN` result of the first that is TRUE. With none TRUE, it returns the `ELSE` result, or NULL without an `ELSE`.",
+    "A simple `CASE x WHEN v …` compares `x = v` for each `WHEN` in order.",
+    "Evaluation stops at the first condition that holds. Aggregate expressions in a `WHEN` are evaluated first, so only scalar conditions are short-circuited.",
+    "The result's type is the highest-precedence type of the `THEN` and `ELSE` results."
+  ],
+  "reference": [
+    "The reference's `ifThen` evaluates its condition first and only the branch taken, as the Warehouse does for scalar conditions. Aggregates are computed below the projection in a lifted plan, before any `CASE`, as the Warehouse evaluates them first. The T-SQL lift reads a searched `CASE` as nested `ifThen`, a simple `CASE` as the searched `CASE` with `=` (so strings compare padded, fabric-string-pad), and refuses results whose types the lift doesn't widen (`coerces`: integers only)."
+  ],
+  "status": "open",
+  "evidence": "docs",
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "docs",
+      "checked_by": "#3016 docs pass (Microsoft Learn, read 2026-12-12)",
+      "evidence": [
+        {
+          "url": "https://learn.microsoft.com/en-us/sql/t-sql/language-elements/case-transact-sql",
+          "note": "Applies to: Warehouse in Microsoft Fabric. Conditions evaluated in order, stopping at the first that holds; aggregates in WHEN evaluated first; NULL without ELSE; result of the highest precedence type"
+        }
+      ],
+      "notes": "The T-SQL lift's slice 3b reads CASE (#3016). Open until a Fabric run confirms it (F370 C3)."
+    }
+  ],
+  "issues": [
+    3016
+  ]
+}
