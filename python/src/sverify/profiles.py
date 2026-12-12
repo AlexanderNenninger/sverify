@@ -137,15 +137,22 @@ class SQLFrontEnd:
 
     read: str
     """The SQLGlot `read=` name, which is also the dialect's name in
-    `sverify.sql(dialect=)` and `sverify check --dialect`. Table names are read
-    with it before any schema is known."""
+    `sverify.sql(dialect=)` and `sverify check --dialect`. It names a dialect
+    SQLGlot knows: sverify parses the text with it before the lift, to find
+    the tables a query reads before any schema is known and to split a `.sql`
+    file into statements. A dialect SQLGlot lacks subclasses the closest one,
+    which SQLGlot registers under its class name in lower case."""
     lift: Callable[[str, Mapping[str, Any], str], Any]
     """`lift(query, schemas, semantics)`: the plan of `query` over the Ibis
-    schemas `schemas` (by table name), as what `sverify.sql_lift.Lifted` is
-    (`.plan`, `.schema`, `.differences`), under the profile `semantics` names.
-    It reads the semantics its dialect has and refuses any other by name
-    (`Unsupported`, or `ValueError` for a name it does not know), never by
-    reading the query as another dialect."""
+    schemas `schemas` (by table name), under the profile `semantics` names,
+    as what `sverify.sql_lift.Lifted` is. Sverify reads its `.plan` (protobuf
+    JSON), `.schema` (Ibis), `.differences` (where the reading differs from
+    DuckDB's), `.context` (the Ibis types of the context columns the plan
+    reads, None for none) and, where it has one, `.partial_sums` (the partial
+    sums the plan states, which a report names). It reads the semantics
+    its dialect has and refuses any other by name (`Unsupported`, or
+    `ValueError` for a name it does not know), never by reading the query as
+    another dialect."""
     assumes: str = ""
     """The engine version and settings the reading assumes, as a report
     names them after the front-end (`Spark 4.3.0, spark.sql.ansi.enabled=true,
