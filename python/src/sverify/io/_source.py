@@ -16,6 +16,7 @@ on it are checked on the rows.
 
 from __future__ import annotations
 
+import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -756,6 +757,9 @@ class _Files(Source):
         filesystem: Any,
     ):
         super().__init__(name, schema=schema, assumes="files are only added, never changed")
+        if filesystem is None and "://" not in path:
+            # A local path, read from the directory it named when built.
+            path = os.path.abspath(path)
         self.path, self.format = path, format
         self.filesystem = filesystem
 
