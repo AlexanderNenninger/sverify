@@ -455,11 +455,8 @@ def matches(rec: Record, got: list[list[str]], ordered: bool) -> bool:
     # does, whatever the result's type (`SUM` of integers under `R`: `12` is
     # `12.000000`).
     real = [t == "R" for t in rec.types] or [False]
-    values = _sorted(
-        [Double(v) if r and v != "NULL" else v for row in got for r, v in zip(real, row)],
-        ncols,
-        sort,
-    )
+    cells = [(r, v) for row in got for r, v in zip(real, row, strict=True)]
+    values = _sorted([Double(v) if r and v != "NULL" else v for r, v in cells], ncols, sort)
     expected = _expected_values(rec)
     if isinstance(expected, str):
         digest = hashlib.md5("".join(v + "\n" for v in values).encode()).hexdigest()
