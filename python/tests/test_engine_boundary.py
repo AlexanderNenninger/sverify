@@ -64,7 +64,7 @@ TOOLKIT_USE = {
     # itself needs to run an as-of join as its own, as an outside engine of that
     # kind would (ruling 403 G-2(3); ruling 424).
     "sverify.engines.plan": 4,
-    "sverify.engines.parts": 5,
+    "sverify.engines.parts": 6,
 }
 
 #: The core's other names the engine packages import today: (module, name),
