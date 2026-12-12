@@ -187,8 +187,46 @@ def _fail(ref: str, what: str) -> SecretError:
     return SecretError(f"secret {ref!r}: {what}")
 
 
+_CLEARTEXT = frozenset({"http", "grpc", "grpc+tcp"})
+"""The schemes that send what they carry unencrypted."""
+
+
+def cleartext(uri: str, what: str) -> str | None:
+    """Why `what`, a credential, is not sent to `uri`, or None where it may
+    be: `http://` and `grpc://` carry it in clear, so they reach this machine
+    only (`localhost`, a loopback address). `SVERIFY_ALLOW_CLEARTEXT=1` lifts
+    the refusal, for a network that is private itself (#3708)."""
+    import ipaddress
+    import urllib.parse
+
+    parts = urllib.parse.urlsplit(uri)
+    if parts.scheme.lower() not in _CLEARTEXT:
+        return None
+    host = (parts.hostname or "").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return None
+    try:
+        if ipaddress.ip_address(host).is_loopback:
+            return None
+    except ValueError:
+        pass
+    if os.environ.get("SVERIFY_ALLOW_CLEARTEXT", "").strip().lower() in ("1", "true"):
+        return None
+    secure = "grpc+tls://" if parts.scheme.lower().startswith("grpc") else "https://"
+    return (
+        f"{what} would cross the network to {host or 'the server'} unencrypted "
+        f"({parts.scheme}://): use {secure}, or set SVERIFY_ALLOW_CLEARTEXT=1 where the "
+        "network itself is private"
+    )
+
+
+_KEY = re.compile(r"(?:export\s+)?([A-Za-z_][A-Za-z0-9_.\-]*)")
+
+
 def _parse_fields(text: str) -> dict[str, str] | None:
-    """Fields of a text: a JSON object, or `KEY=value` lines."""
+    """Fields of a text: a JSON object, or `KEY=value` lines whose keys are
+    names. One line whose value is empty or only `=` is one value that ends
+    in padding, as base64 does, and not a field (#3703)."""
     s = text.strip()
     if s.startswith("{"):
         try:
@@ -199,13 +237,16 @@ def _parse_fields(text: str) -> dict[str, str] | None:
             return _text_fields(got)
         return None
     lines = [ln for ln in s.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
-    if lines and all("=" in ln for ln in lines):
-        out = {}
-        for ln in lines:
-            k, _, v = ln.partition("=")
-            out[k.strip().removeprefix("export ").strip()] = _unquote(v.strip())
-        return out
-    return None
+    out = {}
+    for ln in lines:
+        k, eq, v = ln.partition("=")
+        key = _KEY.fullmatch(k.strip())
+        if not eq or key is None:
+            return None
+        out[key.group(1)] = _unquote(v.strip())
+    if len(lines) == 1 and not next(iter(out.values())).strip("="):
+        return None
+    return out or None
 
 
 def _unquote(v: str) -> str:
@@ -281,7 +322,9 @@ class Bao:
       the role's TTL, and is kept in memory for that long.
 
     Args:
-        address: The server, such as `https://bao.example.ts.net:8200`.
+        address: The server, such as `https://bao.example.ts.net:8200`. An
+            `http://` address is refused unless it is this machine's, since
+            every request carries the token (`SVERIFY_ALLOW_CLEARTEXT`).
         auth: `"token"` or `"jwt"`.
         role: The JWT role.
         audience: The OIDC token's audience. Default "openbao".
@@ -332,6 +375,9 @@ class Bao:
         )
         if not addr:
             raise Refused(f"no address: set `{self.env_prefix}_ADDR` or the backend's address")
+        # Every request carries the token, or the JWT that logs in.
+        if (problem := cleartext(addr, "the token")) is not None:
+            raise Refused(problem)
         return addr.rstrip("/")
 
     def _request(self, path: str, token: str | None, body: Any = None) -> Any:
@@ -487,7 +533,8 @@ class Resolver:
 
     The default resolver comes from configuration: the TOML file
     `SVERIFY_SECRETS` names, else the `[tool.sverify.secrets]` table of the
-    nearest `pyproject.toml` (from the working directory up), else none.
+    nearest `pyproject.toml` (from the working directory up to the
+    repository's root), else none.
 
     ```toml
     [tool.sverify.secrets]
@@ -551,7 +598,10 @@ class Resolver:
             else:
                 ref = entry
             if _reference(str(ref)) is None:
-                raise ValueError(f"names.{name}: {ref!r} is not a reference (scheme:path)")
+                raise ValueError(
+                    f"names.{name}: its entry is not a reference (scheme:path, such as "
+                    "'env:NAME'); it is not repeated here, in case it is a value"
+                )
             self._names[name] = str(ref)
         self._options: dict[str, Mapping[str, Any]] = {}
         self._backends: dict[str, Backend] = {}
@@ -692,7 +742,11 @@ class Resolver:
 
 def _pick(secret: Secret | str, got: Value, field: str | None) -> str:
     """The value a backend's answer gives for `field`, or for no field."""
+    # The names of a backend's fields and of a JSON object are names. Those read
+    # off `KEY=value` lines are the secret's own text, which no message repeats.
+    named = True
     if isinstance(got, str) and field is not None:
+        named = got.lstrip().startswith("{")
         got = _parse_fields(got) or {}
     if isinstance(got, Mapping):
         if field is None:
@@ -700,7 +754,8 @@ def _pick(secret: Secret | str, got: Value, field: str | None) -> str:
                 return next(iter(got.values()))
             raise _fail(str(secret), f"it has fields {sorted(got)}; pick one with '#<field>'")
         if field not in got:
-            raise _fail(str(secret), f"no field {field!r}; it has {sorted(got)}")
+            has = f"; it has {sorted(got)}" if named and got else ""
+            raise _fail(str(secret), f"no field {field!r}{has}")
         return got[field]
     return got
 
@@ -709,11 +764,16 @@ def _config_file() -> Path | None:
     env = os.environ.get("SVERIFY_SECRETS")
     if env:
         return Path(env).expanduser()
+    # Up to the repository's root, the first directory with a `.git`: a
+    # `pyproject.toml` above it is another project's, and must not say where
+    # this one's tokens go (#3708).
     here = Path.cwd()
     for d in (here, *here.parents):
         p = d / "pyproject.toml"
         if p.is_file():
             return p
+        if (d / ".git").exists():
+            return None
     return None
 
 

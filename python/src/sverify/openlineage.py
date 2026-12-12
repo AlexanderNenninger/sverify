@@ -66,7 +66,7 @@ from typing import TYPE_CHECKING, Any
 from sverify._meta import VERSION
 from sverify._unsupported import SverifyWarning
 from sverify.io._common import public_uri
-from sverify.io._secrets import Secret
+from sverify.io._secrets import Secret, SecretError, cleartext
 from sverify.profiles import SQL_DIALECT
 
 if TYPE_CHECKING:
@@ -527,7 +527,10 @@ class Lineage:
             else "default", the client's default.
         api_key: The bearer token for an HTTP target, by name or reference
             (`sverify.io.Secret`, such as `"env:LINEAGE_TOKEN"`), read at
-            each event; a plain string is the token itself. Default:
+            each event; a plain string is the token itself. It goes over
+            `https://`, or over `http://` to this machine only: plain
+            `http://` to another host is refused, unless
+            `SVERIFY_ALLOW_CLEARTEXT=1` says the network is private. Default:
             `OPENLINEAGE_API_KEY`.
         timeout: Seconds an HTTP target may take per event. Default 5.
         plan: Whether the `sverify_contract` facet carries the verified plan
@@ -577,6 +580,8 @@ class Lineage:
             self._transport = _Console()
         elif str(target).startswith(("http://", "https://")):
             key = api_key or os.environ.get("OPENLINEAGE_API_KEY")
+            if key and (problem := cleartext(str(target), "the API key")) is not None:
+                raise SecretError(f"Lineage: {problem}")
             self._transport = _Http(str(target), key, timeout)
         else:
             self._transport = _File(target)
@@ -1395,6 +1400,8 @@ def _api_key(api_key: str | Secret | None) -> str | None:
 def _marquez_get(url: str, path: str, key: str | None, timeout: float) -> Any:
     req = urllib.request.Request(url.rstrip("/") + path)  # noqa: S310
     if key:
+        if (problem := cleartext(url, "the API key")) is not None:
+            raise SecretError(f"openlineage.read: {problem}")
         req.add_header("Authorization", f"Bearer {key}")
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
         return json.loads(resp.read())

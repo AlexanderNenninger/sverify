@@ -85,11 +85,26 @@ def public_uri(uri: str) -> str:
     the ODCS `physicalName` and the OpenLineage namespace."""
     if "://" not in uri:
         return uri
-    parts = urllib.parse.urlsplit(uri)
-    user, at, host = parts.netloc.rpartition("@")
-    if at and parts.scheme.lower() in _CONTAINER_SCHEMES:
+    scheme, user, rest = _userinfo(uri)
+    parts = urllib.parse.urlsplit(f"{scheme}://{rest}")
+    host = parts.netloc
+    if user is not None and parts.scheme.lower() in _CONTAINER_SCHEMES:
         host = f"{user.partition(':')[0]}@{host}"
     return f"{parts.scheme}://{host}{parts.path}"
+
+
+def _userinfo(uri: str) -> tuple[str, str | None, str]:
+    """`(scheme, userinfo, rest)` of a URI with `://`: the userinfo is what
+    stands between `://` and the last `@`, None without one. A URL parser
+    ends the authority at the first `/`, `?` or `#`, so a password that holds
+    one unescaped would stay in the host or the path; read this way, no part
+    of it does (#3704). A path or query that holds an `@` reads as userinfo
+    too, so more is dropped than needed; a `file://` URI has no userinfo."""
+    scheme, _, rest = uri.partition("://")
+    if scheme.lower() == "file":
+        return scheme, None, rest
+    user, at, rest = rest.rpartition("@")
+    return scheme, user if at else None, rest
 
 
 def has_userinfo(uri: str) -> bool:
@@ -97,9 +112,8 @@ def has_userinfo(uri: str) -> bool:
     or a bare `user@` outside the container schemes `public_uri` keeps."""
     if "://" not in uri:
         return False
-    parts = urllib.parse.urlsplit(uri)
-    user, at, _ = parts.netloc.rpartition("@")
-    return bool(at) and (":" in user or parts.scheme.lower() not in _CONTAINER_SCHEMES)
+    scheme, user, _ = _userinfo(uri)
+    return user is not None and (":" in user or scheme.lower() not in _CONTAINER_SCHEMES)
 
 
 def q(name: str) -> str:

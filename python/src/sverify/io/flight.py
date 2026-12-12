@@ -49,7 +49,7 @@ except ImportError as e:  # pragma: no cover - pyarrow built without Flight
     ) from e
 
 from sverify.io._common import public_uri
-from sverify.io._secrets import Secret
+from sverify.io._secrets import Secret, SecretError, cleartext
 from sverify.io._source import Batch, Source
 
 ASSUMES = (
@@ -91,7 +91,11 @@ class FlightSource(Source):
         credentials: The bearer token, by name or reference
             (`sverify.io.Secret`, such as `"env:FLIGHT_TOKEN"`), read at each
             connection and sent as the `authorization` header, and named in
-            the refresh's `credentials` as every source's are. Default: None.
+            the refresh's `credentials` as every source's are. A token goes
+            over `grpc+tls://`, or over `grpc://` to this machine only: plain
+            `grpc://` to another host is refused, unless
+            `SVERIFY_ALLOW_CLEARTEXT=1` says the network is private.
+            Default: None.
         timeout: Seconds a call may take. Default: 30.
 
     Examples:
@@ -131,6 +135,8 @@ class FlightSource(Source):
         credentials: str | Secret | None = None,
         timeout: float = 30.0,
     ):
+        if credentials is not None and (problem := cleartext(location, "the token")) is not None:
+            raise SecretError(f"{name or table}: {problem}")
         super().__init__(name or table, schema=schema, assumes=ASSUMES, credentials=credentials)
         self.location, self.table = location, table
         self.timeout = timeout
@@ -144,7 +150,7 @@ class FlightSource(Source):
         return state
 
     def __repr__(self) -> str:
-        return f"FlightSource({self.location!r}, {self.table!r})"
+        return f"FlightSource({public_uri(self.location)!r}, {self.table!r})"
 
     def _fingerprint(self) -> str:
         return f"flight:{public_uri(self.location)}/{self.table}"
@@ -187,7 +193,7 @@ class FlightSource(Source):
         raise ValueError(
             f"{self.name}: the cursor was read from "
             f"{'a log that was not named' if was is None else f'the Flight log {was!r}'}, "
-            f"and the server at {self.location} now serves the log {log!r}. A server "
+            f"and the server at {public_uri(self.location)} now serves the log {log!r}. A server "
             "that restarted numbers its batches from 1 again, so the cursor's batch "
             f"numbers ({cursor['seq']}) mean other batches. Reading the log again "
             "from the start is your choice: start the node on a new sink."

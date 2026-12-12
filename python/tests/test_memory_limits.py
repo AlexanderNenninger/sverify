@@ -91,3 +91,20 @@ def test_the_cli_exits_4_on_the_checkers_memory_cap(tmp_path):
     error = json.loads(done.stdout)["error"]
     assert (error["code"], error["type"]) == ("memory", "CheckerMemoryError")
     assert "SVERIFY_CHECKER_MEMORY_MB" in error["message"]
+
+
+def test_the_spill_directory_is_private_and_not_guessable(monkeypatch):
+    """Without `SVERIFY_TEMP_DIRECTORY`, DuckDB spills to a directory this
+    process made for itself, not to a name another user can create first (#3709)."""
+    import os
+    import stat
+    import tempfile
+
+    monkeypatch.setenv("SVERIFY_MEMORY_LIMIT", "1GB")
+    monkeypatch.delenv("SVERIFY_TEMP_DIRECTORY", raising=False)
+    spill = _duckdb.limits()["temp_directory"]
+    assert isinstance(spill, str)
+    assert spill != os.path.join(tempfile.gettempdir(), f"sverify-spill-{os.getpid()}")
+    assert os.path.isdir(spill) and os.stat(spill).st_uid == os.getuid()
+    assert stat.S_IMODE(os.stat(spill).st_mode) == 0o700
+    assert _duckdb.limits()["temp_directory"] == spill  # one per process
