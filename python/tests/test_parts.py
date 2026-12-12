@@ -4,6 +4,7 @@ and every answer equals the Arrow store's."""
 
 import gc
 import os
+import sys
 
 import pyarrow as pa
 import pytest
@@ -156,3 +157,74 @@ def test_a_write_that_fails_leaves_no_part_behind(store, monkeypatch, tmp_path):
         merge(kept, weighted([(2, "b", 2.0, 1)]), keep=True)
     gc.collect()
     assert set(os.listdir(state_dir())) == before
+
+
+def test_a_table_merged_alone_is_added_up_at_once(store):
+    """#3757: a fresh table merged with nothing (a sealed input, ruling 324 J1)
+    is one part with each row once, not marked added up before it is."""
+    z = _merger(store)(weighted([(1, "a", 1.5, 1)] * 3), keep=True)
+    assert z.consolidated and len(z.parts) == 1 and z.parts[0].rows == 1
+    assert bag(rows_of(z)) == [(1, "a", 1.5, 3)]
+
+
+def test_footers_find_the_weight_after_a_nested_column(tmp_path):
+    """#3754: row groups hold leaves, so a struct before the weight shifts
+    its position; the weight's statistics are found by its path."""
+    import pyarrow.parquet as pq
+
+    from sverify._parts import footers
+
+    f = str(tmp_path / "p.parquet")
+    pq.write_table(pa.table({"p": [{"a": 0, "b": 1}], WEIGHT: pa.array([3], pa.int64())}), f)
+    assert footers([f], True) == (1, 3, 3)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no flock: nothing is swept")
+def test_a_crashed_process_run_directory_is_swept(monkeypatch, tmp_path):
+    """#3748: each process holds a lock in its run directory while it runs,
+    and the next process removes a run directory whose lock no process
+    holds: a crashed one's, never a live one's, whatever its process id."""
+    import subprocess
+
+    from sverify import _parts
+
+    # A child that makes its run directory, prints it, then waits (live) or
+    # exits at once without its exit handlers (a crash).
+    child = (
+        "import os, sys; from sverify import _parts; print(_parts.state_dir(), flush=True); "
+        "sys.stdin.readline() if sys.argv[1] == 'live' else os._exit(0)"
+    )
+    env = {**os.environ, "SVERIFY_STATE_LOCATION": str(tmp_path)}
+
+    def start(mode):
+        proc = subprocess.Popen(
+            [sys.executable, "-c", child, mode],
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        assert proc.stdout is not None
+        return proc, proc.stdout.readline().strip()
+
+    live, held = start("live")
+    crashed, left = start("crash")
+    crashed.wait()
+    unlocked = tmp_path / "run-without-a-lock"
+    unlocked.mkdir()
+    elsewhere = tmp_path / "run-another_host-1-abc"  # another host's: never swept here
+    elsewhere.mkdir()
+    (elsewhere / ".lock").touch()
+    try:
+        assert os.path.isdir(left) and os.path.isdir(held)
+        monkeypatch.setenv("SVERIFY_STATE_LOCATION", str(tmp_path))
+        monkeypatch.setattr(_parts, "_DIR", None)
+        monkeypatch.setattr(_parts, "_HELD", None)
+        mine = _parts.state_dir()
+        assert not os.path.exists(left)
+        assert os.path.isdir(held) and unlocked.is_dir() and elsewhere.is_dir()
+        assert os.path.dirname(mine) == str(tmp_path)
+        assert os.path.basename(mine).startswith("run-")
+        assert os.path.dirname(_parts.new_part_path()) == mine
+    finally:
+        live.communicate("\n")

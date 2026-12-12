@@ -1952,11 +1952,10 @@ class Pipeline:
                 table = self._pruned(t, table)
             schema = pa.schema([*table.schema, pa.field(WEIGHT, pa.int64())])
             merge = Merger(self.con, schema, store)
-            state = store.kept(weighted(table, 1))
-            if t in self.kept:
-                # Rows equal on the kept columns are one row, on the engine (ruling 324, J1);
-                # every later write is a merge, which consolidates too.
-                state = merge(state, keep=True)
+            # Rows equal on the kept columns are one row, added up on the engine at
+            # seal (ruling 324, J1; #3757); every later write is a merge, which adds up too.
+            rows = weighted(table, 1)
+            state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
             self.inputs[t] = (state, merge)
             put_table(self.con, t, self._expanded(t, state))
 

@@ -9,6 +9,7 @@ from ibis import _
 
 import sverify as sv
 from sverify._state import arrow_of
+from sverify._weighted import WEIGHT
 from sverify.errors import PreconditionError
 from sverify.io import Batch, Changes, Source, StaticSource, from_files, from_frame
 
@@ -278,3 +279,25 @@ def test_a_snapshot_fallback_is_read_in_place():
     assert s.mode == "recomputed" and "diffed against v1 held in place" in str(s)
     _in_place(node, orders)
     assert set(_rows(arrow_of(node._stage.view.state))) == {(3, "y", 7), (4, "z", 8)}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_pruned_copy_adds_up_rows_equal_on_the_kept_columns(engine):
+    """#3757: rows of a pruned copy equal on the kept columns are one row at
+    seal (ruling 324, J1), on every store."""
+    if engine != "duckdb":
+        pytest.importorskip(f"sverify_{engine}")
+    src = _Copied(pa.table({"x": [1, 1, 1], "y": ["a", "b", "c"]}), name="src")
+
+    @sv.transform()
+    def xs(src):
+        return src.select("x")
+
+    node = xs(src)
+    node.refresh(engine=engine)
+    pipe = node._stage.pipe
+    assert pipe.kept["src"] == {"x"}
+    stored = arrow_of(pipe.inputs["src"][0])
+    assert stored.num_rows == 1 and stored.column(WEIGHT).to_pylist() == [3]
+    view = arrow_of(node._stage.view.state)
+    assert sum(view.column(WEIGHT).to_pylist()) == 3 and set(view.column("x").to_pylist()) == {1}
