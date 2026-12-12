@@ -1848,12 +1848,12 @@ def _bb_kind(name: str) -> Any:
 
 def dsum_kind(a: Dec) -> Dec:
     """A decimal `SUM` has ten more digits (`Measure.kind`)."""
-    return Dec(*_decimals.sum_of((a.p, a.s)))
+    return Dec(*_decimals.sum_digits((a.p, a.s)))
 
 
 def davg_kind(a: Dec) -> Dec:
     """A decimal `AVG` has four more digits and decimal places (`decimalAvgs`)."""
-    return Dec(*_decimals.avg_of((a.p, a.s)))
+    return Dec(*_decimals.avg_digits((a.p, a.s)))
 
 
 def _issue_free(e: Expr) -> bool:
@@ -3780,7 +3780,7 @@ class _Parser:
                 p = dp if dp is not None else _decimals.mul((p1, s1), (p2, s2))[0]
                 return DecOp("mul", (a, b), p, sc)
             case "modulus", [a, b], [d1, d2]:
-                if (t := _decimals.mod(d1, d2)) is None:
+                if (t := _decimals.mod_digits(d1, d2)) is None:
                     raise WriterUnsupported(DECIMAL_MOD_38)
                 check_scale(t[1])
                 return DecOp("mod", (a, b), dp if dp is not None else t[0], t[1])

@@ -32,8 +32,8 @@ from sverify.sql_lift._base import (
     Column,
     E,
     Sub,
-    _fn,
     _Lift,
+    fn,
 )
 
 
@@ -203,7 +203,7 @@ def _scalar(lf: _Lift, node: sge.Anonymous, sub: Sub, scope: list[Column]) -> E:
             )
         js.append(lf.to(e, _TYPES[ty]).json if ty in _CONVERTED else e.json)
     out = _TYPES[row.result]
-    return E(_fn(row.name, js, out), out)
+    return E(fn(row.name, js, out), out)
 
 
 def _aggregate(lf: _Lift, node: sge.Expression, a: E) -> tuple[str, Any]:

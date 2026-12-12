@@ -24,16 +24,18 @@ from typing import Any, Literal
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 9:
+if getattr(_profiles, "PLUGIN_API", None) != 10:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
         "install both from the same release (`pip install -U sverify sverify-polars`)"
     )
 
-from sverify._unsupported import ISSUE_2849, MIN_MOD_GUARD
-from sverify.profiles import Finite, Profile, ProfilePlugin, Setting
+from sverify.profiles import MIN_MOD_GUARD, Finite, Profile, ProfilePlugin, Setting
 from sverify_polars.store import PolarsStore
+
+#: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
+ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
 
 #: The settings Polars's profile assumes.
 SETTINGS: tuple[Setting, ...] = (

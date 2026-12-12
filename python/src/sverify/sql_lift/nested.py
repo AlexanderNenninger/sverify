@@ -17,10 +17,10 @@ from sverify.sql_lift._base import (
     E,
     Sub,
     _category,
-    _fn,
     _Lift,
     _shown,
     difference,
+    fn,
     register,
 )
 
@@ -57,7 +57,7 @@ def _array(lf: _Lift, node: sge.Array, sub: Sub, scope: list[Column]) -> E:
         )
     out = literal([], lt)
     for e in reversed(es):
-        out = _fn("list_prepend", [lf.to(e, t).json, out], lt)
+        out = fn("list_prepend", [lf.to(e, t).json, out], lt)
     return E(out, lt)
 
 
@@ -81,7 +81,7 @@ def _len(lf: _Lift, node: sge.ArraySize, sub: Sub, scope: list[Column]) -> E:
         )
     x = sub(node.this)
     _list(lf, x, "array_length")
-    return E(_fn("cardinality", [x.json], dt.int64), dt.int64)
+    return E(fn("cardinality", [x.json], dt.int64), dt.int64)
 
 
 def _needle(lf: _Lift, node: sge.Expression, lst: E, x: E, name: str) -> tuple[E, Any]:
@@ -120,7 +120,7 @@ def _contains(lf: _Lift, node: sge.ArrayContains, sub: Sub, scope: list[Column])
         lf.differences.append(
             difference("list_contains_null_needle", _category(node), _shown(node))
         )
-    return E(_fn("list_contains", [lst.json, x.json], dt.boolean), dt.boolean)
+    return E(fn("list_contains", [lst.json, x.json], dt.boolean), dt.boolean)
 
 
 def _concat(lf: _Lift, node: sge.ArrayConcat, sub: Sub, scope: list[Column]) -> E:
@@ -150,7 +150,7 @@ def _concat(lf: _Lift, node: sge.ArrayConcat, sub: Sub, scope: list[Column]) -> 
     out = lf.to(es[0], lt).json if es[0].type.is_array() else literal(None, lt)
     for e in es[1:]:
         right = lf.to(e, lt).json if e.type.is_array() else literal(None, lt)
-        out = _fn("list_concat", [out, right], lt)
+        out = fn("list_concat", [out, right], lt)
     return E(out, lt)
 
 
@@ -171,7 +171,7 @@ def _flatten(lf: _Lift, node: sge.Flatten, sub: Sub, scope: list[Column]) -> E:
         raise SqlUnsupported(
             f"flatten of a {x.type} is not supported", issue=327, construct="function flatten"
         )
-    return E(_fn("flatten", [x.json], x.type.value_type), x.type.value_type)
+    return E(fn("flatten", [x.json], x.type.value_type), x.type.value_type)
 
 
 def _position(lf: _Lift, node: sge.ArrayPosition, sub: Sub, scope: list[Column]) -> E:
@@ -181,7 +181,7 @@ def _position(lf: _Lift, node: sge.ArrayPosition, sub: Sub, scope: list[Column])
     types it an INTEGER."""
     lst = sub(node.this)
     x, _ = _needle(lf, node, lst, sub(node.expression), "list_position")
-    return E(_fn("list_position", [lst.json, x.json], dt.int32), dt.int32)
+    return E(fn("list_position", [lst.json, x.json], dt.int32), dt.int32)
 
 
 def _bracket(lf: _Lift, node: sge.Bracket, sub: Sub, scope: list[Column]) -> E:

@@ -27,11 +27,10 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from sverify._unsupported import DUCKDB_ONLY
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.profiles import Finite
-from sverify.sql import to_sql
-from sverify_spark.dialect import SPARK, SPARK_CONF
+from sverify.sql.core import to_sql
+from sverify_spark.dialect import DUCKDB_ONLY, SPARK, SPARK_CONF
 
 try:
     import pyspark  # noqa: F401

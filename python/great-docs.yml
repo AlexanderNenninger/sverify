@@ -235,6 +235,11 @@ reference:
       - engines.plan.read_tables
       - engines.plan.rename_tables
       - engines.plan.engine_plan
+      - engines.plan.function_names
+      - engines.plan.quantile_fraction
+      - engines.plan.sum_digits
+      - engines.plan.avg_digits
+      - engines.plan.mod_digits
 
   - title: Testing
     desc: >
@@ -318,6 +323,9 @@ reference:
       - profiles.WEIGHT
       - profiles.MERGE_A
       - profiles.MERGE_B
+      - profiles.MIN_MOD_GUARD
+      - profiles.RANGE_GUARD
+      - profiles.DECIMAL_MOD_38
 
   - title: Errors
     desc: >
