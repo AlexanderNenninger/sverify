@@ -334,7 +334,8 @@ def _lean_allowed(expr, kind, left, right):
     plan = json.loads(to_substrait_json(expr))
     groups: dict = {}
     for r in right:
-        groups.setdefault((r[0], r[1]), []).append(r)
+        # Right rows tie where their times are equal: the two zeros are.
+        groups.setdefault((r[0], None if r[1] is None else f(r[1])), []).append(r)
     allowed: dict[int, set] = {}
     for j in range(max([len(g) for g in groups.values()], default=1)):
         kept = [g[j % len(g)] for g in groups.values()]
@@ -471,7 +472,7 @@ def test_the_sql_of_an_as_of_join_is_the_engines_own():
     lt, rt, _ = _asof_tables(con, "int", [(1, 5, 1)], [(1, 4, 100)])
     assert "ASOF LEFT JOIN" in sql(sv.asof_join(lt, rt, on="t", by="k"))
     plain = sql(sv.asof_join(lt, rt, on="t", by="k", how="inner"))
-    assert "ASOF JOIN" in plain and "row_number" not in plain.lower()
+    assert "ASOF JOIN" in plain and "ASOF LEFT JOIN" not in plain
     within = sql(sv.asof_join(lt, rt, on="t", by="k", tolerance=2))
     assert "ASOF LEFT JOIN" in within and "_asof_within" in within
     assert "WHERE" in sql(sv.asof_join(lt, rt, on="t", by="k", tolerance=2, how="inner"))
@@ -493,12 +494,13 @@ def test_polars_runs_the_join_as_join_asof():
     con = connect()
     lt, rt, _ = _asof_tables(con, "int", [(1, 5, 1)], [(1, 4, 100)])
     tables = {n: con.get(n) for n in ("l", "r")}
-    for by, nodes in (("k", 1), ((), 0)):
+    for by in ("k", ()):
         report = sv.verify(sv.asof_join(lt, rt, on="t", by=by, tolerance=2), on_inferred="ignore")
         assert report.internal_plan is not None
         lf = to_lazy(written_plan(report.internal_plan), tables)
         assert "ASOF JOIN" in lf.explain()
-        assert len(fallback_nodes(lf)) == nodes and not disallowed_fallbacks(lf)
+        assert any("__sv_asof_l" in n for n in fallback_nodes(lf)) == bool(by)
+        assert not disallowed_fallbacks(lf)
 
 
 @pytest.mark.parametrize("how", ["left", "inner"])

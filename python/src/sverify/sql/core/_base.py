@@ -3625,10 +3625,13 @@ class _Parser:
             key = k < len(shape.keys)
             if lk[a] != rk[b] or not _asof_kind(lk[a], d, key):
                 what = "a key" if key else "the `on` column"
+                kind = (
+                    f"of kind {lk[a]}"
+                    if lk[a] == rk[b]
+                    else f"of kind {lk[a]} on the left and {rk[b]} on the right"
+                )
                 raise _asof_refused(
-                    d,
-                    f"{what} is of kind {lk[a]} on the left and {rk[b]} on the right, "
-                    f"and {d.name}'s as-of join is probed on neither pair",
+                    d, f"{what} is {kind}, which {d.name}'s as-of join is not probed on"
                 )
         match shape.bound:
             case Un(arg=Bin(right=e)) if expr_kind(e, lk) != rk[shape.ron]:

@@ -3902,10 +3902,12 @@ class Translator:
             t = dtypes[a]
             if t != dtypes[b] or not (t in ASOF or is_decimal(t) or (key and t == pl.Boolean)):
                 what = "a key" if key else "the `on` column"
+                types = (
+                    f"{t}" if t == dtypes[b] else f"{t} on the left and {dtypes[b]} on the right"
+                )
                 raise Unsupported(
-                    f"asof_join is not run on Polars: {what} is {t} on the left and "
-                    f"{dtypes[b]} on the right, and its `join_asof` is probed on neither pair "
-                    f"(polars-join-asof); {ASOF_EXITS}"
+                    f"asof_join is not run on Polars: {what} is {types}, which its `join_asof` "
+                    f"is not probed on (polars-join-asof); {ASOF_EXITS}"
                 )
         lon, ron = pairs[-1]
         # Copies of the keys and of `on`, each side's under its own names:
