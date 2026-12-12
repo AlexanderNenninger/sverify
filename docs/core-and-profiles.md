@@ -75,15 +75,17 @@ the reference.
 | Profile | What it computes | Facts |
 |---|---|---|
 | DuckDB's | The reference's functions, except where DuckDB 2.0 was probed to differ on doubles and integers, under DuckDB's settings | [`engines/duckdb/facts/`](../engines/duckdb/facts/) |
-| Polars's | The reference's functions, except integer `//` and `%`, which floor, and `round` and `ceil`, which give `-0.0` for a negative value that rounds to zero | [`engines/polars/facts/`](../engines/polars/facts/) |
-| Spark's | The reference's functions, as the reference evaluates them; Spark's choices of the open options come from its facts | [`engines/spark/facts/`](../engines/spark/facts/) |
+| Polars's | The reference's functions, except integer `//` and `%`, which floor; `round` and `ceil`, which give `-0.0` for a negative value that rounds to zero; and a decimal cast to a smaller scale and a double cast to a decimal, which round half to even ([the profile's list](../engines/polars/Sverify/Polars/Profile.lean)) | [`engines/polars/facts/`](../engines/polars/facts/) |
+| Spark's | The reference's functions, except where Spark's facts differ: `∞ - ∞`, `0 · ∞` and `∞ / ∞` are NaN; `<<` and `>>` take the count modulo 64; the elementary functions give NaN or NULL outside their domains; `power(±1, ±∞)` is NaN; and a double cast to a decimal rounds half up ([the profile's list](../engines/spark/Sverify/Spark/Profile.lean)) | [`engines/spark/facts/`](../engines/spark/facts/) |
 
 Snowflake has no profile in sverify: it runs the SQL sverify writes
 ([the engines](stability.md#engines)).
 
 `semantics="duckdb"`, `"polars"` or `"spark"` verifies a plan under that
-engine's profile. Under Spark's profile, the proof is the same as under
-the reference. Only the route changes: it runs the plan on Spark natively.
+engine's profile. Under `"polars"` and `"spark"`, the report gives the
+verdict on that profile as `Report.meaning`, and runs take the portable
+route, `translated`
+([routes](how-to-engines-and-sql.md#routes-classes-and-profiles)).
 
 Under DuckDB's profile, sverify checks that an integer `SUM` fits 64 bits,
 where DuckDB sums to a HUGEINT

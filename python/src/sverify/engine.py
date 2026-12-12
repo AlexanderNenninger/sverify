@@ -43,6 +43,7 @@ from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.chec
     run_checker,
 )
 from sverify._dialect import DialectDifference
+from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._scan import Native, Resident, Scan
 from sverify._unsupported import SverifyError
@@ -461,14 +462,7 @@ class SQLError(SverifyError, ValueError):
 def canonical(table: pa.Table) -> pa.Table:
     """Doubles as the model has them: `-0.0` as `0.0` and every NaN as the
     positive one."""
-    columns = []
-    for c in table.columns:
-        if pa.types.is_floating(c.type):
-            nan = pa.scalar(float("nan"), c.type)
-            zero = pc.call_function("add", [c, pa.scalar(0.0, c.type)])
-            c = pc.call_function("if_else", [pc.call_function("is_nan", [c]), nan, zero])
-        columns.append(c)
-    return pa.Table.from_arrays(columns, schema=table.schema)
+    return pa.Table.from_arrays([canonical_key(c) for c in table.columns], schema=table.schema)
 
 
 class NotIncrementalError(SverifyError):

@@ -104,12 +104,6 @@ Evidence = Literal["proved", "tested"]
 CLASSES: tuple[Class, ...] = ("exact", "observed", "shim", "refused")
 
 
-def row_rerun(r: Mapping[str, Any]) -> Mapping[str, Any] | None:
-    """A choices row's run-to-run variation, as an observation
-    (`"rerun_observation"`, or `"rerun"` from a checker before the rename)."""
-    return r.get("rerun_observation", r.get("rerun"))
-
-
 #: The routes, in the order `choose` tries them.
 ROUTES: tuple[RouteKind, ...] = ("native", "translated", "transfer", "recheck")
 

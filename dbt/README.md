@@ -5,12 +5,17 @@
 > results.
 
 Sverify-dbt proves a dbt project's data tests and model contracts before
-the models run. It reads the project after `dbt compile`, checks each
-model's compiled SQL with [sverify](https://alexandernenninger.github.io/sverify/)
-against the tests on the models and sources it reads. It reports per model
-which tests hold on every run, which may fail and why, and which source
-tests would let it prove more. `dbt build` can leave out the tests it
-proves. It reads dbt-duckdb and dbt-spark projects.
+the models run. It reads the project after `dbt compile`. Then it checks
+each model's compiled SQL with
+[sverify](https://alexandernenninger.github.io/sverify/) against the tests on
+the models and sources the model reads. For each model, the report says:
+
+- which tests hold on every run;
+- which may fail, and why;
+- which source tests would let it prove more.
+
+`dbt build` can leave out the tests sverify-dbt proves. Sverify-dbt reads
+dbt-duckdb and dbt-spark projects.
 
 ## Install
 
@@ -35,7 +40,8 @@ dbt compile --full-refresh
 sverify-dbt check .
 ```
 
-On the sample project in [`examples/shop`](examples/shop), one model's block:
+Here is one model's block of the report on the sample project in
+[`examples/shop`](examples/shop):
 
 ```text
 stg_orders (models/staging/stg_orders.sql)
@@ -47,8 +53,8 @@ stg_orders (models/staging/stg_orders.sql)
     dbt_utils.accepted_range(amount)
 ```
 
-To leave the proved tests out of a build, write the selector `sverify_proved`
-and exclude it:
+To leave the proved tests out of a build, write the selector
+`sverify_proved`, then exclude it:
 
 ```bash
 # skip: needs a dbt project
@@ -77,14 +83,16 @@ uv sync
 uv run pytest
 ```
 
-`dbt/` is a member of the repository's uv workspace (the root
-`pyproject.toml`): `uv sync` here installs sverify-dbt and its dev tools into
-the root `.venv`, from the root `uv.lock`, with the sverify of this checkout
-(`../python`) and the checker its build hook links or builds.
+`dbt/` is a member of the repository's uv workspace, which the root
+`pyproject.toml` defines. `uv sync` here installs sverify-dbt and its dev
+tools into the root `.venv`, from the root `uv.lock`. It uses the sverify of
+this checkout (`../python`), with the checker its build hook links or
+builds.
 
-The tests compile the sample project and a few small ones with dbt's own runner. CI runs them, then the check of
-`examples/shop`, and `dbt build` without the proved tests (the `dbt` job of
-[ci.yml](../.github/workflows/ci.yml)). `python -m sverify_dbt.replay`
-re-records the replay of dbt's suites in [`replay/`](replay/).
+The tests compile the sample project and a few small ones with dbt's own
+runner. CI's `dbt` job ([ci.yml](../.github/workflows/ci.yml)) runs them.
+It then checks `examples/shop` and runs `dbt build` without the proved
+tests. `python -m sverify_dbt.replay` re-records the replay of dbt's suites
+in [`replay/`](replay/).
 [The notes on sverify's API](API-NOTES.md) list what building on sverify's
 public API showed.

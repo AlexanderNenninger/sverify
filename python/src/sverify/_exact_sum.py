@@ -52,14 +52,15 @@ import ibis.expr.types as ir
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG
 from sverify._keys import canonical_keys
 
 SCALE = 2**1074
 """Every finite double is a multiple of `2⁻¹⁰⁷⁴` (`FloatCode.exact`)."""
 
-MAX_MAG = (2**53 - 1) * 2**2045
-"""The largest double's magnitude in units of `2⁻¹⁰⁷⁴` (`FloatCode.maxMag`).
-Lean's `scaled` of the code of `+∞` is one more, of NaN's two more."""
+# `MAX_MAG` is the largest double's magnitude in units of `2⁻¹⁰⁷⁴`
+# (`FloatCode.maxMag`). Lean's `scaled` of the code of `+∞` is one more
+# (`INF_MAG`), of NaN's two more (`NAN_MAG`).
 
 TERMS: dict[str, tuple[str, ...]] = {
     "fsum": ("x",),
@@ -93,7 +94,7 @@ HEADROOM = 2**41
 `10³⁸`, the top of `DECIMAL(38,0)`."""
 
 FINITE, NAN, POS_INF, NEG_INF = range(4)
-_CLASS = (0, MAX_MAG + 2, MAX_MAG + 1, -(MAX_MAG + 1))
+_CLASS = (0, NAN_MAG, INF_MAG, -INF_MAG)
 """Lean's `scaled` of each class's code: 0 stands for a finite value, whose
 part is in the limbs."""
 
@@ -121,9 +122,9 @@ def scaled(x: float) -> int:
     """Lean's `scaled` of the code of `x`: its exact value, and for `±∞` and
     NaN the magnitudes past the largest double their codes have."""
     if math.isnan(x):
-        return MAX_MAG + 2
+        return NAN_MAG
     if math.isinf(x):
-        return MAX_MAG + 1 if x > 0 else -(MAX_MAG + 1)
+        return INF_MAG if x > 0 else -INF_MAG
     return exact(x)
 
 

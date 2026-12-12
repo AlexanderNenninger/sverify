@@ -147,7 +147,7 @@ writes them again and commits the result.
 |---|---|---|
 | The lowerings and the SQL lifts, Lean modules with their proofs | `poe regen-lowering`, `poe regen-lift` | what [proofs.md, Generated modules](proofs.md#generated-modules) lists for each module; also when a build fails in them or their golden test changes |
 | `core/Sverify/Core/CaseTable.lean` and `python/src/sverify/_case_tables.py` | `python -m sverify_dev.case_mapping --write` | the probed case tables (`engines/case-differences.json`) |
-| `python/src/sverify/_lean_tables.json`, the snapshot of Lean's tables Python reads | `python -m sverify_dev.lean_tables --write` | the options, the profiles' choices, the function rows or the black boxes in Lean |
+| `python/src/sverify/_lean_tables/` (`options.json`, `functions.json`, `black-boxes.json`, `issues.json`), the snapshot of Lean's tables Python reads | `python -m sverify_dev.lean_tables --write` | the options, the profiles' choices, the function rows or the black boxes in Lean |
 | The axioms column of [trusted-base.md](trusted-base.md) | `poe regen-trusted-base`, after a checked build | a theorem's axioms |
 | `catalogue/status.json`, the results `tests/test_catalogue.py` expects | `python -m sverify_dev.catalogue --write` | a catalogue query or the coverage |
 | The replay ledgers | the `Regenerate` workflow, below | the replays' outcomes |
