@@ -69,8 +69,9 @@ permissions:
 # package's data files and the engine packages' code, `no-duckdb` on any
 # module of sverify or an engine package, and `evidence` on its replays'
 # tools and ledgers. A failure in one of them shows in the merge batch, and
-# mergeq's bisection drops the pull request that caused it. To run
-# everything before the batch, start the workflow on the pull request's
+# mergeq's bisection drops the pull request that caused it: `bench`'s budgets
+# too, so a change that may slow `verify` (Lean, the lift, the package's hot
+# path) shows its cost there. To run everything before the batch, start the workflow on the pull request's
 # merge with main, as `retarget.yml` does:
 # `gh workflow run ci.yml --ref <branch> -f pr=<number>`.
 #
