@@ -177,11 +177,17 @@ html.quarto-dark, body.quarto-dark { --sv-table-fill: #1C1F25; }
   border-spacing: 0;
   border-radius: 0.5rem;
   overflow: clip;
+  /* Great Docs fixes the layout, which gives every column the same width: a one-digit
+     column as wide as a sentence, and long names broken mid-word. Auto sizes each column
+     to its content, and cells break between words only (below); a table wider than the
+     page scrolls in Great Docs' `.gd-table-scroll`. */
+  table-layout: auto;
 }
 #quarto-content .table:not(.gd-summary-table, .gt_table) > :not(caption) > * > * {
   border-width: 0 0 1px;
   border-color: color-mix(in srgb, currentColor 12%, transparent);
   padding: 0.45rem 0.85rem;
+  overflow-wrap: normal;
 }
 #quarto-content .table:not(.gd-summary-table, .gt_table) > thead > tr > th {
   background-color: var(--sv-table-fill);
