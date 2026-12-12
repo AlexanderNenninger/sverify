@@ -1,7 +1,7 @@
 {
   "id": "polars-ts-widen-wraps",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Widening a Datetime of huge counts to microseconds wraps",
   "verdict": "wraps where DuckDB raises",
   "area": "temporal",

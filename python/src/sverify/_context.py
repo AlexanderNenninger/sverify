@@ -24,11 +24,11 @@ import pyarrow as pa
 import sqlglot as sg
 
 from sverify import _engines
-from sverify.ibis_substrait._base import _OP_LABELS, _REFUSED
-from sverify.ibis_substrait._constructs import op_construct
+from sverify.ibis_substrait._base import _REFUSED
+from sverify.ibis_substrait._constructs import op_construct, op_label
 from sverify.plan_json import ProducerUnsupported
 from sverify.profiles import SQL_DIALECT, sql_front_end
-from sverify.sql_lift._base import CONTEXT, CONTEXT_WORDS, context_column
+from sverify.sql_lift._base import CONTEXT, CONTEXT_WORDS, context_column, context_schema
 
 __all__ = ["CONTEXT", "RECOMPUTES", "bind", "of_ibis", "of_sql", "schema"]
 
@@ -39,8 +39,8 @@ RECOMPUTES = "it reads CURRENT_TIMESTAMP or CURRENT_DATE, which change every run
 def schema(columns: Mapping[str, Any]) -> ibis.Schema:
     """The context's schema from its columns' types, each non-null: a run binds
     every column to a value (`bind`), and the engines' facts give one value per
-    query (ruling 391, M5)."""
-    return ibis.schema({c: ibis.dtype(t).copy(nullable=False) for c, t in columns.items()})
+    query (ruling 391, M5). The lift declares the same (`context_schema`)."""
+    return context_schema(columns)
 
 
 def of_sql(
@@ -139,7 +139,7 @@ def _refuse_per_call(op: Any, fact: str) -> None:
     """
     name = type(op).__name__
     raise ProducerUnsupported(
-        f"{_OP_LABELS[name]} is not supported: {_REFUSED[name]}",
+        f"{op_label(name)} is not supported: {_REFUSED[name]}",
         "the engine's Ibis backend gives each call in a query a value of its own "
         f"(engine fact {fact})",
         construct=op_construct(op),

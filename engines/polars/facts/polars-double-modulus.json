@@ -1,7 +1,7 @@
 {
   "id": "polars-double-modulus",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Double `%`: `x - y·floor(x / y)`",
   "verdict": "floor remainder; NaN for `x % 0` and for finite `x % ±inf`",
   "area": "doubles",
@@ -39,7 +39,7 @@
     "No upstream test pins `x % ±inf`; it may change between versions."
   ],
   "reference": "`modulus` on doubles (sverify's `sverify_fmod`): the truncated remainder (`fmod`), with a zero divisor an error as on integers, and `fmod(x, ±inf) = x`. 60 of the 144 rows differ.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

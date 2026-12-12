@@ -1,7 +1,7 @@
 {
   "id": "polars-cast-string",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Casts from and to strings",
   "verdict": "strict parsing; shortest round-trip for doubles; no string → bool or date",
   "area": "casts",
