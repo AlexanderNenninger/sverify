@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 # Re-exported: the errors for an engine that is not installed live beside the registry.
+from sverify._unsupported import EngineMissingError
 from sverify.profiles import _engine_extras as _engine_extras
 from sverify.profiles import not_installed as not_installed
 from sverify.profiles import plugins
@@ -87,8 +88,12 @@ def default() -> str:
 
 def sql_dialect() -> Callable[[], Any]:
     """The SQL dialect of the engine that runs plans, or where it has none (or
-    none is installed: `verify` needs no engine), DuckDB's, which every
-    install writes."""
+    none is installed: `verify` needs no engine), DuckDB's.
+
+    Raises:
+        EngineMissingError: DuckDB's writer is needed and its extra is not
+            installed.
+    """
     from sverify import profiles
 
     found = profiles.plugins()
@@ -96,8 +101,13 @@ def sql_dialect() -> Callable[[], Any]:
     # raises, as running the plan would.
     local = any(p.runtime and p.runtime.local for p in found.values())
     dialect = found[default()].dialect if local else None
-    dialect = dialect or found["duckdb"].dialect
-    assert dialect is not None
+    if dialect is None:
+        duckdb = found.get("duckdb")
+        dialect = duckdb.dialect if duckdb is not None else None
+    if dialect is None:
+        raise profiles.not_installed("duckdb") or EngineMissingError(
+            "engine 'duckdb' is not installed: pip install 'sverify[duckdb]'"
+        )
     return dialect
 
 

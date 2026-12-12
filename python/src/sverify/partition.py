@@ -61,6 +61,7 @@ import pyarrow.compute as pc
 from sverify._keys import canonical_key
 from sverify._plan_read import column_names, objects
 from sverify._run_schema import table_problems
+from sverify._unsupported import SverifyError
 from sverify._weighted import _call, _indices, _is_in
 from sverify.engine import checker_failed, run_checker, sorts_stated, stated_plan
 from sverify.observation import Lenses, Within
@@ -76,14 +77,16 @@ SHARD_ENGINE = "polars"
 FloatOrder = Literal["exact", "any"]
 
 
-class NotShardable(ValueError):
+class NotShardable(SverifyError, ValueError):
     """The plan's result would depend on how the rows are split.
 
     Raised by `split` and `sverify.engines.run_sharded`, with the reason, for
     example a `SUM` of doubles or a window whose `PARTITION BY` does not
-    contain the split key. A subclass of `ValueError`, which is how to catch
-    it from `sverify.engines.run_sharded`.
+    contain the split key. Catch it as `sverify.errors.NotShardable`; it is
+    also a `ValueError`.
     """
+
+    code = "not_shardable"
 
 
 @dataclass(frozen=True)
@@ -580,7 +583,7 @@ def run_sharded(
 
     Raises:
         ValueError: The plan's result would depend on how the rows are
-            split (`sverify.partition.NotShardable`, a `ValueError`, saying
+            split (`sverify.errors.NotShardable`, a `ValueError`, saying
             why); there are no shards; a shard's tables are not exactly
             `sharded`; rows with equal split keys are on two shards; a
             `unique` column set has two equal rows; `keys` or `unique`

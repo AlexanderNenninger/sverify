@@ -348,10 +348,12 @@ reference:
       - errors.SQLError
       - errors.ExportError
       - errors.MemoryLimitError
+      - errors.NotShardable
       - errors.CheckerVersionError
       - errors.EngineMissingError
       - errors.EngineVersionError
       - errors.EngineSettingsError
+      - errors.PluginConflictError
       - errors.SecretError
 
   - title: Warnings

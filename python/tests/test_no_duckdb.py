@@ -146,7 +146,24 @@ def test_a_scan_with_dates_out_of_range_is_refused_on_a_polars_connection() -> N
             print(type(e).__name__, "0001" in str(e) or "9999" in str(e), con.has("bad"))
         """
     )
-    assert out.endswith("True False"), out
+    assert out == "UnsupportedError True False", out
+
+
+def test_duckdb_s_writer_and_rows_name_the_extra() -> None:
+    """Where DuckDB's writer or runner is the fallback and the DuckDB engine
+    is not installed, the error names its extra (#3624)."""
+    out = run(
+        """
+        sys.modules["sverify_duckdb"] = None
+        from sverify import _engines, testing
+        for call in (_engines.sql_dialect, lambda: testing.duckdb_rows("{}")):
+            try:
+                call()
+            except Exception as e:
+                print(type(e).__name__, "sverify[duckdb]" in str(e))
+        """
+    )
+    assert out.splitlines() == ["EngineMissingError True"] * 2, out
 
 
 def test_a_bound_polars_table_refuses_every_ibis_execution_path() -> None:

@@ -279,6 +279,35 @@ def test_an_engine_two_records_claim_is_refused_by_name(monkeypatch: pytest.Monk
         profiles.plugins.cache_clear()
 
 
+def test_a_dialect_two_engines_read_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two installed engines that read one SQL dialect register neither
+    front-end (#3605): reading it raises, naming both, whichever order the
+    registry holds them in, and the other dialects read as before."""
+    from sverify.errors import PluginConflictError
+
+    def front(read: str) -> SQLFrontEnd:
+        return SQLFrontEnd(read=read, lift=lambda query, schemas, semantics: None)
+
+    found = [
+        *entry_points(group=profiles.GROUP),
+        _EntryPoint("one", ProfilePlugin("one", sql=front("twinql"))),
+        _EntryPoint("two", ProfilePlugin("two", sql=front("twinql"))),
+    ]
+    monkeypatch.setattr(profiles, "entry_points", lambda group: found)
+    profiles.plugins.cache_clear()
+    try:
+        with pytest.warns(profiles.ProfilePluginWarning, match="'one' and 'two' both read"):
+            profiles.plugins()
+        assert "twinql" not in profiles.sql_front_ends()
+        with pytest.raises(PluginConflictError, match="'one' and 'two' both read.*'twinql'"):
+            profiles.sql_front_end("twinql")
+        assert PluginConflictError.code == "plugin_conflict"
+        assert issubclass(PluginConflictError, ValueError)
+        assert profiles.sql_front_end("duckdb")[0].engine == "duckdb"
+    finally:
+        profiles.plugins.cache_clear()
+
+
 def test_the_state_store_is_the_engine_s(installed: None) -> None:
     """The engine a view runs on keeps its state: an instance of its plugin's
     runtime (`ProfilePlugin.runtime`, #1189). sverify has none of its own,
@@ -347,17 +376,88 @@ PINNED = (
     ),
 )
 
+#: The fields of the records a plugin builds inside `ProfilePlugin`, and
+#: `Runtime`'s class attributes and public methods (sorted), at `PINNED`'s
+#: revision (#3596); change them with it.
+PINNED_PARTS = {
+    "Setting": ("name", "expected", "action", "affects", "options"),
+    "SQLFrontEnd": ("read", "lift", "assumes", "types"),
+    "Profile": (
+        "checker",
+        "versions",
+        "settings",
+        "translation",
+        "guard_free_theorem",
+        "floor_division",
+        "context_fact",
+        "context_refused",
+        "refuse",
+    ),
+    "Runtime attributes": (
+        "credentials",
+        "fallbacks",
+        "local",
+        "modules",
+        "read_settings",
+        "refuse_declared_types",
+        "restore",
+        "run",
+        "run_tables",
+        "session",
+        "version",
+    ),
+    "Runtime methods": (
+        "apply",
+        "consolidated",
+        "copy",
+        "duplicate_key_rows",
+        "duplicate_keys",
+        "expanded",
+        "has_negative",
+        "ibis",
+        "kept",
+        "key_counts",
+        "key_indices",
+        "matching",
+        "merge",
+        "missing",
+        "negated",
+        "prune",
+        "read",
+        "reads",
+        "retire",
+        "row_count",
+        "sink_writer",
+        "split_matching",
+        "weighted",
+        "weights_in",
+        "widen",
+        "with_keys",
+        "without_keys",
+    ),
+}
+
 
 def test_plugin_api_is_bumped_with_the_plugin_fields():
     """Engine packages check `_meta.PLUGIN_API` (#1585). Changing
-    `ProfilePlugin`'s fields means bumping it, and the pin below with it."""
+    `ProfilePlugin`'s fields, or those of the records inside it, or what a
+    `Runtime` defines, means bumping it, and the pins below with it."""
     import dataclasses
 
     from sverify import _meta
-    from sverify.profiles import ProfilePlugin
+    from sverify.profiles import Profile, ProfilePlugin, Runtime, Setting, SQLFrontEnd
 
     fields = tuple(f.name for f in dataclasses.fields(ProfilePlugin))
     assert (_meta.PLUGIN_API, fields) == PINNED
+    parts = {
+        c.__name__: tuple(f.name for f in dataclasses.fields(c))
+        for c in (Setting, SQLFrontEnd, Profile)
+    }
+    parts["Runtime attributes"] = tuple(sorted(vars(Runtime)["__annotations__"]))
+    parts["Runtime methods"] = tuple(
+        sorted(n for n, v in vars(Runtime).items() if callable(v) and not n.startswith("_"))
+    )
+    assert parts == PINNED_PARTS
 
 
 @pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")

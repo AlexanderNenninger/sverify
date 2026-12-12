@@ -67,6 +67,7 @@ from sverify._unsupported import (
     MIN_MOD_GUARD,
     RANGE_GUARD,
     EngineMissingError,
+    PluginConflictError,
     SverifyWarning,
 )
 
@@ -542,14 +543,38 @@ def _dist(ep: Any) -> str:
 class _Registry(dict[str, ProfilePlugin]):
     """The installed engines, by name, and the names no record may stand for
     (ruling 403, amendment B): an engine two installed records claim, or whose
-    record did not load. Looking one up raises `ValueError` with the reason;
-    every other engine, and the reference, work as before."""
+    record did not load. Looking one up raises `PluginConflictError` with the
+    reason; every other engine, and the reference, work as before.
+
+    `fronts` are the SQL front-ends by the dialect they read, and
+    `blocked_dialects` the dialects two engines claim, refused the same way.
+    `packages` names the package (`name==version`) that registered each
+    engine from outside sverify."""
 
     def __init__(
-        self, found: dict[str, ProfilePlugin], blocked: dict[str, str], failed: set[str]
+        self,
+        found: dict[str, ProfilePlugin],
+        blocked: dict[str, str],
+        failed: set[str],
+        packages: dict[str, str],
     ) -> None:
         super().__init__(sorted(found.items()))
-        self.blocked, self.failed = blocked, failed
+        self.blocked, self.failed, self.packages = blocked, failed, packages
+        self.fronts: dict[str, tuple[ProfilePlugin, SQLFrontEnd]] = {}
+        self.blocked_dialects: dict[str, str] = {}
+        for e, p in self.items():
+            if p.sql is None:
+                continue
+            if (other := self.fronts.get(p.sql.read)) is not None:
+                msg = (
+                    f"the engines {other[0].engine!r} and {e!r} both read the SQL dialect "
+                    f"{p.sql.read!r}; a dialect has one front-end, so uninstall one of them"
+                )
+                warnings.warn(msg, ProfilePluginWarning, stacklevel=3)
+                self.blocked_dialects[p.sql.read] = msg
+            self.fronts[p.sql.read] = (p, p.sql)
+        for d in self.blocked_dialects:
+            del self.fronts[d]
 
     def _refuse(self, engine: str) -> None:
         if engine not in self.blocked:
@@ -557,7 +582,7 @@ class _Registry(dict[str, ProfilePlugin]):
         # A record that did not load because its engine is missing names the extra.
         if engine in self.failed and (missing := not_installed(engine)) is not None:
             raise type(missing)(f"{missing} ({self.blocked[engine]})")
-        raise ValueError(self.blocked[engine])
+        raise PluginConflictError(self.blocked[engine])
 
     def __getitem__(self, engine: str) -> ProfilePlugin:
         self._refuse(engine)
@@ -574,8 +599,9 @@ def plugins() -> dict[str, ProfilePlugin]:
     point that loads no `ProfilePlugin` warns and is skipped. An installed
     package's record replaces a built-in one of the same engine. An engine
     two installed records claim, or whose record does not load, warns here
-    and raises `ValueError` wherever its name is used: neither record is
-    registered (ruling 403, amendment B)."""
+    and raises `sverify.errors.PluginConflictError` wherever its name is
+    used: neither record is registered (ruling 403, amendment B). So does a
+    SQL dialect two engines read, wherever it is read (`sql_front_end`)."""
     found: dict[str, ProfilePlugin] = {}
     source: dict[str, Any] = {}
     blocked: dict[str, str] = {}
@@ -617,7 +643,20 @@ def plugins() -> dict[str, ProfilePlugin]:
         found[e], source[e] = plugin, ep
     for e in blocked:
         found.pop(e, None)
-    return _Registry(found, blocked, failed)
+    packages = {
+        e: f"{dist.name}=={dist.version}"
+        for e, ep in source.items()
+        if e in found
+        and (dist := getattr(ep, "dist", None)) is not None
+        and dist.name.lower().replace("_", "-") != "sverify"
+    }
+    return _Registry(found, blocked, failed, packages)
+
+
+def _registry() -> _Registry:
+    found = plugins()
+    assert isinstance(found, _Registry)
+    return found
 
 
 def _engine_extras() -> dict[str, str]:
@@ -656,8 +695,9 @@ def not_installed(name: object) -> EngineMissingError | None:
 
 
 def sql_front_ends() -> dict[str, tuple[ProfilePlugin, SQLFrontEnd]]:
-    """The installed SQL front-ends by dialect name (`SQLFrontEnd.read`)."""
-    return {p.sql.read: (p, p.sql) for p in plugins().values() if p.sql is not None}
+    """The installed SQL front-ends by dialect name (`SQLFrontEnd.read`). A
+    dialect two engines read is left out (`sql_front_end` refuses it)."""
+    return dict(_registry().fronts)
 
 
 def sql_front_end(dialect: str) -> tuple[ProfilePlugin, SQLFrontEnd]:
@@ -666,9 +706,14 @@ def sql_front_end(dialect: str) -> tuple[ProfilePlugin, SQLFrontEnd]:
     Raises:
         EngineMissingError: `dialect` is an engine's whose extra is not installed.
         ValueError: No installed package reads it; the message lists those that do.
+        PluginConflictError: Two installed engines read it, or two records
+            claim the engine of that name.
     """
-    plugins().get(dialect)  # an engine two records claim raises here
-    found = sql_front_ends()
+    registry = _registry()
+    registry.get(dialect)  # an engine two records claim raises here
+    if dialect in registry.blocked_dialects:
+        raise PluginConflictError(registry.blocked_dialects[dialect])
+    found = registry.fronts
     if dialect not in found:
         names = ", ".join(repr(n) for n in sorted(found)) or "none installed"
         raise not_installed(dialect) or ValueError(f"dialect must be {names}, not {dialect!r}")
@@ -735,17 +780,7 @@ def runtime(engine: Any) -> dict[str, str | None]:
             break
         except PackageNotFoundError:
             continue
-    for ep in entry_points(group=GROUP):
-        dist = getattr(ep, "dist", None)
-        if dist is None or dist.name.lower().replace("_", "-") == "sverify":
-            continue
-        try:
-            loaded = ep.load()
-        except Exception:  # noqa: BLE001 - a broken plugin is skipped, as in `plugins`
-            continue
-        if isinstance(loaded, ProfilePlugin) and loaded.engine == plugin.engine:
-            out["package"] = f"{dist.name}=={dist.version}"
-            break
+    out["package"] = _registry().packages.get(plugin.engine)
     return out
 
 
@@ -753,8 +788,8 @@ def checker() -> Path | None:
     """The checker the installed profiles name, None where none names one.
 
     Raises:
-        ValueError: Two profiles name different checkers: neither is a
-            superset of the other, so set `SVERIFY_CHECKER`.
+        PluginConflictError: Two profiles name different checkers: neither
+            is a superset of the other, so set `SVERIFY_CHECKER`.
     """
     named = {
         e: Path(p.profile.checker)
@@ -763,7 +798,7 @@ def checker() -> Path | None:
     }
     paths = set(named.values())
     if len(paths) > 1:
-        raise ValueError(
+        raise PluginConflictError(
             "the engine profiles "
             + ", ".join(sorted(named))
             + " each name a checker of their own; set SVERIFY_CHECKER to one built over all of them"

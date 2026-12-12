@@ -181,6 +181,15 @@ class EngineMissingError(SverifyError, ImportError):
     code = "engine_missing"
 
 
+class PluginConflictError(SverifyError, ValueError):
+    """The installed engine packages disagree: two register one engine or
+    one SQL dialect, an engine's record did not load, or two profiles name
+    different checkers. The message names the packages and what to
+    uninstall or set. A `ValueError`."""
+
+    code = "plugin_conflict"
+
+
 class SverifyWarning(UserWarning):
     """The base of every warning sverify issues. In a CI job,
     `warnings.filterwarnings("error", category=SverifyWarning)` (or pytest's
