@@ -69,7 +69,7 @@
     "`a / b` on integers casts both to `DOUBLE` and divides: `-7 / 2` is -3.5 (spark-implicit-casts)."
   ],
   "reference": "`divide` on integers truncates toward zero and returns the operands' type, with `on_division_by_zero: ERROR` when the plan omits it (`NULL` when asked) and `overflow: ERROR` at `MIN / -1` at the declared width; `on_domain_error` never applies. Spark's `div` truncates natively and raises on zero under ANSI; at `i8`, `i16`, `i32` its `BIGINT` result needs a cast back, which raises under ANSI where the reference does.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

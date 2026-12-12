@@ -109,10 +109,11 @@ Decorate a transform with its contract. Applying it proves it, and a refresh
 runs it, in full or from the changes alone.
 
 ```python
-big = orders.pipe(big_orders)
-# proved here, before any data runs
-big.refresh()
-big.refresh(engine="polars")
+node = source.pipe(transform)
+# proved here, before any data runs,
+# or refused with a report as above
+node.refresh()
+node.refresh(engine="polars")
 ```
 
 [Getting started →](getting-started.md){.svl-more}
@@ -143,7 +144,7 @@ dbt build.
 
 ```bash
 dbt compile --full-refresh
-sverify-dbt check .
+sverify-dbt check . --selectors
 dbt build \
   --exclude selector:sverify_proved
 ```
@@ -212,7 +213,7 @@ Reading T-SQL as the Fabric Warehouse computes it
 ::: {.svl-row}
 [dbt](how-to-dbt.md){.svl-row-name}
 
-sverify-dbt checks a dbt-duckdb project's data tests and model contracts.
+sverify-dbt checks a dbt-duckdb or dbt-spark project's data tests and model contracts.
 :::
 
 ::: {.svl-row}

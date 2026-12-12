@@ -17,8 +17,8 @@ without the range stopgap. Sverify-dbt proves 16 of its 36 tests, 14 of jaffle_s
 The directory holds what the demo's repository adds to jaffle_shop:
 
 - [`check.yml`](check.yml), its `.github/workflows/check.yml`, whose `uses:`
-  line waits for the action's published location
-  ([#2776](https://github.com/AlexanderNenninger/sverify/issues/2776));
+  line names the action at a release tag
+  ([Versions and pinning](../../../docs/action-check.md#versions-and-pinning));
 - [`profiles.yml`](profiles.yml), a DuckDB profile at its root.
 
 jaffle_shop's seeds declare no column types, so the workflow loads them with

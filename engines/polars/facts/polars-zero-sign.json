@@ -1,7 +1,7 @@
 {
   "id": "polars-zero-sign",
   "engine": "polars",
-  "engine_version": "py-2.1.0",
+  "engine_version": "2.1.0",
   "title": "`-0.0` in arithmetic: two zeros",
   "verdict": "IEEE: `1 / -0.0` is -inf",
   "area": "doubles",

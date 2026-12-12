@@ -77,18 +77,68 @@ def test_a_scan_with_a_millisecond_column_is_refused(tmp_path):
         sv.connect().put("t", Scan((str(f),), schema))
 
 
+#: The instants +500 µs and -1500 µs, in each source kind a cast to a timestamp reads:
+#: seconds as a double, a microsecond timestamp, a string. Ibis reads an integer as
+#: whole seconds, so it has no part below a second and gives the floor on every backend.
+SOURCES = {
+    "double": pa.array([0.0005, -0.0015], pa.float64()),
+    "timestamp": pa.array([500, -1500], pa.timestamp("us")),
+    "string": pa.array(["1970-01-01 00:00:00.0005", "1969-12-31 23:59:59.9985"]),
+}
+
+#: What Ibis 12.0 gives for those instants, in microseconds, by backend, source and
+#: target; None where it raises. On DuckDB a double goes through `to_timestamp`,
+#: which keeps the microseconds, and the others through `CAST`, which rounds ties
+#: away from the epoch (`duckdb-ts-narrow-rounds`). Polars has no second unit, so
+#: its `timestamp(0)` keeps a timestamp's microseconds and refuses a string.
+IBIS = {
+    ("duckdb", "double", "timestamp(3)"): [500, -1500],
+    ("duckdb", "double", "timestamp(0)"): [500, -1500],
+    ("duckdb", "timestamp", "timestamp(3)"): [1000, -2000],
+    ("duckdb", "timestamp", "timestamp(0)"): [0, 0],
+    ("duckdb", "string", "timestamp(3)"): [1000, -2000],
+    ("duckdb", "string", "timestamp(0)"): [0, 0],
+    ("polars", "double", "timestamp(3)"): [0, -2000],
+    ("polars", "double", "timestamp(0)"): [0, -1_000_000],
+    ("polars", "timestamp", "timestamp(3)"): [0, -2000],
+    ("polars", "timestamp", "timestamp(0)"): [500, -1500],
+    ("polars", "string", "timestamp(3)"): [0, -2000],
+    ("polars", "string", "timestamp(0)"): None,
+}
+
+
+def instants(micros):
+    return [EPOCH + dt_.timedelta(microseconds=us) for us in micros]
+
+
+@pytest.mark.parametrize("source", SOURCES)
 @pytest.mark.parametrize(("ty", "per"), [("timestamp(3)", 1000), ("timestamp(0)", 1_000_000)])
-def test_a_cast_from_a_string_floors_too(ty, per):
-    """Unverified: a string may not parse, so the plan is not proved; Polars has
-    no string-to-timestamp parse yet."""
-    engine = "duckdb"
-    t = ibis.table({"s": "string"}, name="t")
-    report = sv.verify(t.select(y=t.s.cast(ty)), on_inferred="ignore")
+def test_a_narrowing_cast_floors_where_ibis_keeps_or_rounds(source, ty, per):
+    """D74's listed exception for a cast to a second or millisecond timestamp
+    (D61, ruling 421): the frontend floors from every source, where Ibis on
+    DuckDB keeps a double's microseconds and rounds the others. A string runs
+    unverified: it may not parse, so the plan is not proved."""
+    col = SOURCES[source]
+    t = ibis.table({"x": ibis.dtype(col.type)}, name="t")
+    requires = {"t": ['"x" IS NULL OR "x" BETWEEN -1e10 AND 1e10']} if source == "double" else None
+    report = sv.verify(t.select(y=t.x.cast(ty)), requires=requires, on_inferred="ignore")
     con = sv.connect()
-    con.put("t", pa.table({"s": ["1970-01-01 00:00:01.123456", "1969-12-31 23:59:59.999999"]}))
-    got = report.run(con, engine, unverified=True).column("y").to_pylist()
-    want = [EPOCH + dt_.timedelta(microseconds=c // per * per) for c in (1_123_456, -1)]
-    assert got == want
+    con.put("t", pa.table({"x": col}))
+    floor = instants(us // per * per for us in (500, -1500))
+    # Polars has no string-to-timestamp parse yet.
+    for engine in ("duckdb",) if source == "string" else DUCKDB_POLARS:
+        ours = report.run(con, engine, unverified=source == "string").column("y").to_pylist()
+        assert ours == floor
+    expr = ibis.memtable(pa.table({"x": col})).x.cast(ty).name("y")
+    for backend in ("duckdb", "polars"):
+        want = IBIS[backend, source, ty]
+        if want is None:
+            with pytest.raises(ValueError, match="time_unit"):
+                getattr(ibis, backend).connect().execute(expr)
+        else:
+            theirs = getattr(ibis, backend).connect().execute(expr)
+            assert [v.to_pydatetime() for v in theirs] == instants(want)
+    assert floor != instants(IBIS["duckdb", source, ty])
 
 
 def test_a_cast_to_a_zoned_millisecond_timestamp_is_refused_with_the_zone_cast():

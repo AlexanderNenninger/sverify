@@ -1,7 +1,7 @@
 {
   "id": "polars-strpos",
   "engine": "polars",
-  "engine_version": "py-2.1.0",
+  "engine_version": "2.1.0",
   "superseded_by": "polars-strpos-2",
   "title": "`str.find`: a 0-based byte offset, NULL when absent",
   "verdict": "byte offset from 0; NULL where `strpos` is 0",

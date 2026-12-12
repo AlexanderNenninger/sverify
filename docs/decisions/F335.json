@@ -5,11 +5,12 @@
   "scope": "reference-semantics",
   "status": "in-force",
   "summary": "IEEE division by a zero raises with issue kind `divByZero`, under `on_division_by_zero`; lemmas `fdiv_zero_zero` and `fdiv_nan_of_inf_or_zero` stand as filed; `atan2` raises as `domain` (D76 part 1, unchanged); ruling 302's claim that both use `domain` is withdrawn for division.",
-  "issues": [
+  "prs": [
     2925
   ],
   "amends": [
-    "D76"
+    "D76",
+    "F302"
   ],
   "source": "fable-ruling-335-d76-divbyzero.md",
   "note": "Asked by the coordinator from reviewer A on #2925. D76's text gets a dated amendment line naming `divByZero` and `on_division_by_zero` for division; U-2026-11-29-d76-division-nonzero does not change, as the promise (a raise at a zero divisor) is the same."
