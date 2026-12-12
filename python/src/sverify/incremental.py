@@ -55,6 +55,7 @@ import functools
 import hashlib
 import json
 import math
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -1115,6 +1116,9 @@ class IncrementalView:
         """Where the view's state was restored from, and that state."""
         self.store: profiles.Runtime = store_for(self.engine)
         self.serial = 0
+        self._token = uuid.uuid4().hex
+        """Names this view's conditions without a stable text in its sink's
+        record (`set_aside`), so no other process's record matches them."""
         """How many times the view's state has changed: the sinks writing it
         record the serial they wrote."""
         self._log: list[tuple[int, pa.Table | None]] = []
@@ -1332,8 +1336,11 @@ class IncrementalView:
                         continue
                     if (text := condition_text(c)) is None:
                         opaque.append(label(c))
-                    else:
-                        out.setdefault(base, {})[text] = p
+                        # Recorded under a token of this view alone: another
+                        # process's record never matches it, so its sink
+                        # replaces rows another callable kept (#3688).
+                        text = json.dumps(["opaque", label(c), self._token])
+                    out.setdefault(base, {})[text] = p
         return out, sorted(set(opaque))
 
     def _engine_change(self, stored: Stored) -> tuple[str | None, str | None]:

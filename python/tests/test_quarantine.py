@@ -523,6 +523,16 @@ def test_a_rule_without_a_stable_text_never_resumes(tmp_path):
         assert sink_rows(uri) == [(1, 30)]
 
 
+def test_another_callable_rule_replaces_the_rows(tmp_path):
+    """Two lambdas look alike in every record: the second's rows replace
+    the first's, not skip as committed (#3688)."""
+    uri = str(tmp_path / "paid")
+    restart(uri, ruled(lambda t: t.amount >= 0))
+    assert sink_rows(uri) == [(1, 30)]
+    restart(uri, ruled(lambda t: t.amount >= 50))
+    assert sink_rows(uri) == []
+
+
 def without_conditions(monkeypatch):
     """Sinks write records as sverify did before `Contract.conditions`."""
     from dataclasses import replace
