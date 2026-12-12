@@ -92,8 +92,8 @@ class SverifyError(Exception):
     Attributes:
         code: What failed, as a snake_case code that stays the same across
             1.x (`"not_proved"`, `"unsupported"`, `"precondition_failed"`,
-            …): the code the CLI, SARIF and OpenTelemetry report. Each
-            subclass sets its own.
+            …): the code the CLI and SARIF report, which `sverify
+            explain` explains. Each subclass sets its own.
     """
 
     code: ClassVar[str] = "error"

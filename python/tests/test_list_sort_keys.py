@@ -14,9 +14,9 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_rows
 from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import inline_tables, lean_rows
 
 T = ibis.table({"x": "string", "k": "array<int64>"}, name="t")
 ROWS = [("null-element", [None]), ("plain", [0])]

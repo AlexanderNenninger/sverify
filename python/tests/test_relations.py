@@ -18,10 +18,11 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, substrait_json
 from sverify.incremental import IncrementalView
 from sverify.io import Changes
-from sverify.testing import canonical, duckdb_sql, inline_tables, lean_values
+from sverify.testing import canonical, duckdb_sql
 
 T = ibis.schema({"a": "int64", "b": "int64"})
 U = ibis.schema({"a": "int64", "s": "string"})

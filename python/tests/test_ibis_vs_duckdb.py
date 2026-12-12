@@ -25,11 +25,10 @@ import ibis.expr.operations as ops
 import pyarrow as pa
 import pytest
 
-from sverify._lean_eval import LeanRaised
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.plan_json import Unsupported
-from sverify.testing import inline_tables, lean_values
 from sverify_dev import slt
 from sverify_duckdb import engine as duckdb_engine
 

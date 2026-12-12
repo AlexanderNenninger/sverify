@@ -17,10 +17,10 @@ import pytest
 
 from _repo import needs_repo
 from sverify import sql as sv_sql
-from sverify._lean_eval import with_tables
+from sverify._lean_eval import lean_values, with_tables
 from sverify.plan_json import Unsupported
 from sverify.profiles import sql_front_end
-from sverify.testing import LeanRaised, lean_values
+from sverify.testing import LeanRaised
 from sverify_fabric import PLUGIN
 from sverify_fabric.sql import ASSUMES, RULES, lift_tsql, tsql
 

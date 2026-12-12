@@ -28,13 +28,12 @@ Installing sverify registers a pytest plugin (`sverify.pytest_plugin`) with
 the fixtures `sv_engine`, which runs a test once per installed engine, and
 `sv_source`, which is `source`.
 
-The other functions here (`inline_tables`, `lean_rows`, `duckdb_rows`, …)
-are internal, for sverify's own differential tests against Lean's semantics,
-and may change in any release: `inline_tables` replaces each named-table read
-by a Substrait virtual table holding given rows (integers, strings, booleans,
-timestamps, dates, doubles, decimals and NULLs); `lean_rows` evaluates the plan with
-`Rel.eval` via `substrait-check` (`lean_values` also reads printed doubles);
-`duckdb_rows` runs it as SQL on DuckDB.
+`LeanRaised` is what sverify's own Lean oracle raises where the reference
+raises. The other functions here (`duckdb_rows`, `duckdb_sql`, `canonical`,
+…) are internal, for sverify's own differential tests against DuckDB, and may
+change in any release: `duckdb_rows` runs a plan as SQL on DuckDB. The Lean
+oracle itself (`inline_tables`, `lean_rows`, `lean_values`) lives in
+`sverify._lean_eval`.
 """
 
 from __future__ import annotations
@@ -54,24 +53,6 @@ import pyarrow as pa
 
 from sverify import _engines, counterexample
 from sverify._engines import MODULES
-from sverify._lean_eval import (  # noqa: F401  (re-exported for the tests)
-    _ESCAPE,
-    _TOKEN,
-    EPOCH,
-    LeanRaised,
-    _checked,
-    _parse_row,
-    _unquote,
-    _value,
-    allows_rows,
-    decimal_literal,
-    inline_tables,
-    lean_choices,
-    lean_rows,
-    lean_values,
-    literal,
-    parse_rows,
-)
 from sverify.conditions import References, TableCondition, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
 from sverify.engine import (
@@ -91,6 +72,7 @@ from sverify.report import Condition, condition_query
 if TYPE_CHECKING:
     from hypothesis.strategies import SearchStrategy
 
+    from sverify._lean_eval import LeanRaised
     from sverify.io.flight import FlightLog
 
 __all__ = [
@@ -105,11 +87,16 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    # `FlightLog` needs `pyarrow.flight`, so it loads on first use.
+    # `FlightLog` needs `pyarrow.flight`, so it loads on first use, and so
+    # does `LeanRaised`, with the Lean evaluator it comes from.
     if name == "FlightLog":
         from sverify.io.flight import FlightLog
 
         return FlightLog
+    if name == "LeanRaised":
+        from sverify._lean_eval import LeanRaised
+
+        return LeanRaised
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

@@ -12,10 +12,10 @@ import json
 import pyarrow as pa
 import pytest
 
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_checker, run_plan, written_plan
 from sverify.ibis_substrait import Unsupported
 from sverify.incremental import arrow_rows
-from sverify.testing import inline_tables, lean_values
 
 pytestmark = pytest.mark.backend("polars")
 

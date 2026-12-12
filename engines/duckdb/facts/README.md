@@ -92,7 +92,7 @@ the `both` entries of `overflow.json`.
 Most refusals are DuckDB features outside the model (structs, maps,
 decimals, blobs, `range()`, `PIVOT`, DuckDB-only functions), or SQL that
 the lift cannot read. The replay inlines only the values
-`sverify.testing.literal` writes, so tables holding structs, decimals or
+`sverify._lean_eval.literal` writes, so tables holding structs, decimals or
 blobs are refused (`tables: no Lean literal`). Expected errors that are
 DuckDB binder or parser errors are skipped (`DuckDB frontend error`).
 

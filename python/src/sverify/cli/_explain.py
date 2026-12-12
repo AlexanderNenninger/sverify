@@ -134,7 +134,7 @@ CODES: dict[str, str] = {
         "moves data). What was proved before is reported; the rest is not. Raise it with "
         "`--timeout` or `SVERIFY_TIMEOUT` (0 turns it off)."
     ),
-    "memory": (
+    "memory_limit": (
         "A step ran out of the memory allowed it (`sverify.errors.MemoryLimitError`), "
         "and the run stopped like a timeout. Two limits, each with its own setting: "
         "DuckDB's `--memory-limit` (`SVERIFY_MEMORY_LIMIT`, past which it spills to disk "
@@ -176,7 +176,81 @@ CODES: dict[str, str] = {
         "resuming its state. A note: the contract may be unchanged."
     ),
     "usage": "The command line is wrong: a flag, a missing file, or a node the file lacks.",
-    "error": "The file raised an error of its own while sverify imported it: see the message.",
+    "error": (
+        "An error with no code of its own: the file raised it while sverify imported or "
+        "ran it. See the message."
+    ),
+    # The codes of `sverify.errors`, which the CLI prints as `error.code`.
+    "not_proved": (
+        "The checker could not prove a postcondition (`VerificationError`). The report "
+        "says what it established; `sverify check` names each condition's reason."
+    ),
+    "composition_not_proved": (
+        "One transform's precondition does not follow from what the transform feeding it "
+        "guarantees (`CompositionError`). State it in the upstream transform's `ensures`, "
+        "or check it on the data."
+    ),
+    "unverified_run": (
+        "A run or refresh of a plan that is not proved was refused (`UnverifiedRunError`). "
+        "Prove it first, or run it with `unverified=True`."
+    ),
+    "precondition_failed": (
+        "A precondition failed on the data (`PreconditionError`). The message names the "
+        "table and the condition, and shows up to ten rows that break it."
+    ),
+    "postcondition_failed": (
+        'A postcondition checked on the output (`on_unproved="check"`) failed on the data '
+        "(`PostconditionError`)."
+    ),
+    "audit_failed": (
+        "With `refresh(audit=True)`, a change feed or a view disagrees with recomputation "
+        "(`AuditError`). Nothing was applied."
+    ),
+    "schema_changed": (
+        "A source's schema changed in a way the contract, proved against the old schema, "
+        "cannot follow (`SchemaError`). Verify the node again against the new schema."
+    ),
+    "route_refused": (
+        "No route takes the plan to the engine (`RouteError`); the message says why. "
+        "`sverify check --full` prints the routes."
+    ),
+    "not_incremental": (
+        "The plan has no verified delta rules (`NotIncrementalError`), so it cannot be "
+        "refreshed incrementally. Recompute it, or rewrite the step the message names."
+    ),
+    "concurrent_write": (
+        "Another process committed to the sink while this refresh wrote it "
+        "(`ConcurrentWriteError`). Nothing was committed; the next refresh recovers."
+    ),
+    "condition_unreadable": (
+        "A condition of `requires` or `ensures` cannot be read (`ConditionError`): an "
+        "unknown column, SQL the lift does not read, or a type error. The message names it."
+    ),
+    "sql_refused": "A SQL producer refused the query (`SQLError`). The message names why.",
+    "export_refused": (
+        "The plan has no conforming Substrait form that keeps its proof (`ExportError`). "
+        "The message names the reason and the spec gap."
+    ),
+    "checker_version": (
+        "The `substrait-check` binary is older or newer than this sverify "
+        "(`CheckerVersionError`). Reinstall sverify, or rebuild the checker."
+    ),
+    "engine_missing": (
+        "An engine the call names is an extra that is not installed (`EngineMissingError`). "
+        "Install the extra the message names."
+    ),
+    "engine_version": (
+        "The engine's version is outside the minors its profile's facts were probed at "
+        "(`EngineVersionError`). Install a supported version."
+    ),
+    "engine_settings": (
+        "An engine setting differs from the one its profile's facts were probed under "
+        "(`EngineSettingsError`). Reset the setting the message names."
+    ),
+    "secret_unreadable": (
+        "A secret could not be read (`SecretError`). The message names it, never its value; "
+        "check the environment variable or the store it points to."
+    ),
 }
 
 

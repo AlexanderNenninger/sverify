@@ -867,8 +867,9 @@ class Replay:
     ) -> Result:
         """Check `plan` and compare Lean's and the engine's results with the
         expected ones."""
+        from sverify._lean_eval import lean_values
         from sverify.engine import run_checker, run_plan, written_plan
-        from sverify.testing import LeanRaised, lean_values
+        from sverify.testing import LeanRaised
         from sverify_dev.checked import ambiguous, checked
 
         code, out, err = run_checker((), plan)
@@ -883,7 +884,7 @@ class Replay:
         try:
             inlined = _typed_inline(json.loads(plan), rows, self.con)
         except TypeError as e:
-            # A struct, decimal, blob, …: `sverify.testing.literal` has none.
+            # A struct, decimal, blob, …: `sverify._lean_eval.literal` has none.
             res.cls, res.reason = (
                 "refused",
                 f"tables: no Lean literal for a value ({_clip(str(e), 60)})",
@@ -1051,7 +1052,7 @@ def _lift_listed(sql: str, schemas: dict[str, Any]) -> list[str]:
 
 def _typed_inline(plan: dict, rows: dict[str, list[tuple]], con: Any) -> dict:
     """`inline_tables`, with each NULL typed as its column (not `i64`)."""
-    from sverify.testing import inline_tables
+    from sverify._lean_eval import inline_tables
 
     plan = inline_tables(plan, rows)
 
@@ -1089,7 +1090,7 @@ def _nested(v: Any, t: pa.DataType) -> Any:
 def _as_table(values: list[tuple], schema: pa.Schema) -> pa.Table:
     """Lean's values as a table of the lifted plan's output schema: timestamps
     and dates come back as integer codes."""
-    from sverify.testing import EPOCH
+    from sverify._lean_eval import EPOCH
 
     cols = []
     for i, f in enumerate(schema):

@@ -20,11 +20,11 @@ import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from sverify._lean_eval import LeanRaised
+from sverify._lean_eval import EPOCH, LeanRaised, inline_tables, lean_values
 from sverify.contracts import decode_double
 from sverify.engine import connect, put_table
 from sverify.ibis_substrait import Unsupported, to_substrait
-from sverify.testing import EPOCH, canonical, duckdb_ibis, inline_tables, lean_values
+from sverify.testing import canonical, duckdb_ibis
 from sverify_dev.coverage import (
     APPROXIMATE,
     CASES,
@@ -422,8 +422,8 @@ def test_find_in_set_of_null_is_null_as_on_ibis_duckdb():
     import duckdb
     import pyarrow as pa
 
+    from sverify._lean_eval import inline_tables, lean_values
     from sverify.ibis_substrait import to_substrait_json
-    from sverify.testing import inline_tables, lean_values
 
     t = ibis.table({"s": "string"}, name="t")
     e = t.select(a=t.s.find_in_set(["ABC", None, "hello"]))

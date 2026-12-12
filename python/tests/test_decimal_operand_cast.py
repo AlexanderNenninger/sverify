@@ -12,7 +12,8 @@ import ibis
 import pyarrow as pa
 import pytest
 
-from sverify.testing import LeanRaised, lean_values
+from sverify._lean_eval import lean_values
+from sverify.testing import LeanRaised
 from sverify_dev import slt
 from sverify_dev.lift import duckdb_result
 from sverify_duckdb.sql import lift_duckdb as lift

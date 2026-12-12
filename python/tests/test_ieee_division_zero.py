@@ -12,7 +12,8 @@ import ibis
 import pytest
 
 import sverify as sv
-from sverify.testing import LeanRaised, inline_tables, lean_values
+from sverify._lean_eval import inline_tables, lean_values
+from sverify.testing import LeanRaised
 from sverify_duckdb.sql import lift_duckdb as lift
 
 T = ibis.table({"x": "float64", "y": "float64"}, name="t")

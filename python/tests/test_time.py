@@ -34,6 +34,7 @@ from ibis import _
 
 import sverify as sv
 from _repo import ROOT, needs_repo
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import (
     connect,
     put_table,
@@ -45,7 +46,7 @@ from sverify.engine import (
 from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import Unsupported, to_substrait, to_substrait_json
 from sverify.plan_json import Unsupported as LiftRefused
-from sverify.testing import canonical, duckdb_sql, inline_tables, lean_values
+from sverify.testing import canonical, duckdb_sql
 from sverify_duckdb import engine as duckdb_engine
 from sverify_polars import engine as polars_engine
 

@@ -22,6 +22,7 @@ from _pipelines import integer_powers
 from _repo import ROOT
 from _zero import one_zero
 from sverify._fired import fired_check
+from sverify._lean_eval import inline_tables, lean_rows, lean_values
 from sverify.engine import (
     connect,
     plan_json,
@@ -38,13 +39,7 @@ from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import WEIGHT, IncrementalView
 from sverify.io import Changes
 from sverify.sql import Unsupported
-from sverify.testing import (
-    canonical,
-    duckdb_sql,
-    inline_tables,
-    lean_rows,
-    lean_values,
-)
+from sverify.testing import canonical, duckdb_sql
 from sverify_dev.examples import PIPELINES, create_tables
 from sverify_polars import engine as polars_engine
 from test_numeric import DOUBLES, INT_QUERIES, MIN, F
