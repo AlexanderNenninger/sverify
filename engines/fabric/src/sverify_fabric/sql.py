@@ -191,12 +191,28 @@ def _divide(lf: Any, node: sge.Div, sub: Any, scope: Any) -> E:
     return SHARED[sge.IntDiv](lf, node, sub, scope)
 
 
+#: The refusal of `CONCAT` and `+` on strings (fabric-concat-null).
+_CUT = (
+    "the Warehouse cuts its result at 8,000 bytes where no argument is a varchar(max), "
+    "and the lift's strings carry no declared length (fabric-concat-null)"
+)
+
+
+def _add(lf: Any, node: sge.Add, sub: Any, scope: Any) -> E:
+    """`+`: of strings refused, naming the cut (`_CUT`); else the shared `+`."""
+    sub = read_once(sub)
+    if any(sub(x).type.is_string() for x in (node.this, node.expression)):
+        raise _refused(f"{node.sql('tsql')} is not read: {_CUT}", "+")
+    return SHARED[sge.Add](lf, node, sub, scope)
+
+
 #: The T-SQL hand rules, read in place of the shared rules (F370 C1).
 TRANSLATIONS: Mapping[type, Any] = {
     sge.EQ: _equality,
     sge.NEQ: _equality,
     sge.Mod: _modulus,
     sge.Div: _divide,
+    sge.Add: _add,
 }
 
 
@@ -263,9 +279,10 @@ def _shapes_read(tree: Any) -> Any:
     * `UNION` without `ALL`, whose keys compare strings padded
       (fabric-string-pad-keys), and a recursive CTE: fabric-union-all and
       fabric-cte cover `UNION ALL` and a CTE that names no CTE of its own;
-    * `CONCAT` and `CONCAT_WS`: the Warehouse cuts their result at 8,000
-      bytes where no argument is a `varchar(max)` (fabric-concat-null), and the
-      lift's strings carry no declared length;
+    * `CONCAT` and `CONCAT_WS`, as `_add` refuses `+` on strings: the
+      Warehouse cuts their result at 8,000 bytes where no argument is a
+      `varchar(max)` (fabric-concat-null), and the lift's strings carry no
+      declared length;
     * `ISNULL`, which SQLGlot reads as `COALESCE`: it takes its first
       argument's type (F371 I1 and I2), which no public fact states yet;
     * a condition where T-SQL takes a value, and a value where it takes a
@@ -313,12 +330,7 @@ def _shapes_read(tree: Any) -> Any:
                 "RECURSIVE CTE",
             )
         if isinstance(node, sge.Concat | sge.ConcatWs):
-            raise _refused(
-                f"{node.sql('tsql')} is not read: the Warehouse cuts its result at 8,000 "
-                "bytes where no argument is a varchar(max), and the lift's strings carry no "
-                "declared length (fabric-concat-null)",
-                "CONCAT",
-            )
+            raise _refused(f"{node.sql('tsql')} is not read: {_CUT}", "CONCAT")
         if isinstance(node, sge.Coalesce) and (node.args.get("is_null") or node.args.get("is_nvl")):
             raise _refused(
                 f"{node.sql('tsql')} is not read: ISNULL takes its first argument's type",

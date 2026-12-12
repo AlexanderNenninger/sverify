@@ -559,10 +559,12 @@ def test_division_of_a_smallint_is_refused() -> None:
 
 
 def test_concat_names_the_8000_byte_cut() -> None:
-    """The Warehouse cuts CONCAT's result at 8,000 bytes where no argument is a
-    varchar(max) (fabric-concat-null), and the lift's strings carry no length."""
-    with pytest.raises(Unsupported, match="8,000 bytes"):
-        lift_tsql("SELECT CONCAT(s, 'x') AS r FROM t", SCHEMAS)
+    """The Warehouse cuts the result of CONCAT and of `+` on strings at 8,000
+    bytes where no argument is a varchar(max) (fabric-concat-null), and the
+    lift's strings carry no length."""
+    for query in ("SELECT CONCAT(s, 'x') AS r FROM t", "SELECT s + u AS r FROM t"):
+        with pytest.raises(Unsupported, match="8,000 bytes"):
+            lift_tsql(query, SCHEMAS)
 
 
 def test_a_construct_without_a_fact_names_the_epic() -> None:
