@@ -14,9 +14,9 @@
   eager aggregation (`Rel.eagerAgg`) line items joined with orders on the
   order key and grouped by it.
 
-`rules` alone runs the per-rule cases, `--runs N` sets their runs (default 7)
-and further arguments keep the cases of those labels:
-`bench_optimizations.py [rows] rules [--runs N] [label ...]`.
+`rules` alone runs the per-rule cases, `--runs N` sets their runs (default 7),
+`--engines a,b` keeps those engines, and further arguments keep the cases of
+those labels: `bench_optimizations.py [rows] rules [--runs N] [--engines a,b] [label ...]`.
 
 Prints the median of 5 runs of guard elimination and sharding.
 """
@@ -92,6 +92,7 @@ def sharded(n: int, k: int = 8) -> None:
 #: The runs of each per-rule case, and the labels to keep (all where empty).
 RUNS = 7
 ONLY: list[str] = []
+ENGINES: list[str] = []
 
 
 def spread_ms(f: Callable[[], object], runs: int | None = None) -> tuple[float, float]:
@@ -140,6 +141,8 @@ def rule_case(
     if (spark := spark_runner(data)) is not None:
         runs.append(("spark", spark))
     for name, run in runs:
+        if ENGINES and name not in ENGINES:
+            continue
         as_written, sp_w = spread_ms(lambda run=run: run(p))
         rewritten, sp_r = spread_ms(lambda run=run: run(q))
         print(
@@ -260,6 +263,8 @@ if __name__ == "__main__":
         args = sys.argv[3:]
         if args[:1] == ["--runs"]:
             RUNS, args = int(args[1]), args[2:]
+        if args[:1] == ["--engines"]:
+            ENGINES[:], args = args[1].split(","), args[2:]
         ONLY[:] = args
         rules(rows)
         sys.exit()
