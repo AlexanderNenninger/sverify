@@ -61,7 +61,9 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 
 - A table or view is checked.
 - An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`.
-- An incremental model's tests are skippable (`--selectors`) only under `merge` or `delete+insert` on a `unique_key` that a proved `unique` test names. Then the row-level tests are skippable (`not_null`, `accepted_values`, `accepted_range`, `expression_is_true`), and so is `unique` over that key or more columns. Its other proved tests are listed as proved for the full refresh, and `dbt build` still runs them.
+- An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a `merge` that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
+- A model with a post-hook, or with a materialization other than table, view, incremental or ephemeral, is checked as its SELECT. The hook or the materialization may change the table before dbt tests it, so its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
+- A test proved of a SELECT only is a precondition downstream only where it blocks `dbt build` (severity error, no threshold).
 - An ephemeral model is inlined, so its readers are read through it. It prints a note, and no test runs on it.
 - A snapshot is an input only.
 - A Python model is refused.

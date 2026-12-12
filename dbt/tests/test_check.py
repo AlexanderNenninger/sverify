@@ -496,69 +496,114 @@ def _incremental(make_project, config: str):
 
 
 @pytest.mark.parametrize(
-    ("config", "skippable"),
+    "config",
     [
-        (", incremental_strategy='append'", False),
-        (", unique_key='id', incremental_strategy='append'", False),
-        (", unique_key='id'", False),
-        (", unique_key='id', incremental_strategy='merge'", True),
-        (", unique_key='id', incremental_strategy='delete+insert'", True),
-        (", unique_key='cents', incremental_strategy='merge'", False),
+        ", incremental_strategy='append'",
+        ", unique_key='id', incremental_strategy='append'",
+        ", unique_key='id'",
+        ", unique_key='id', incremental_strategy='merge'",
+        ", unique_key='id', incremental_strategy='delete+insert'",
+        ", unique_key=['id', 'cents'], incremental_strategy='delete+insert'",
+        ", unique_key='id', incremental_strategy='merge', merge_update_columns=['cents']",
+        ", unique_key='id', incremental_strategy='merge', on_schema_change='append_new_columns'",
+        ", unique_key='id', incremental_strategy='delete+insert', "
+        "incremental_predicates=['id > 7']",
+        ", unique_key='cents', incremental_strategy='merge'",
     ],
 )
-def test_an_incremental_models_tests_are_skippable_only_if_its_key_holds(
-    make_project, config: str, skippable: bool
-) -> None:
+def test_an_incremental_models_tests_are_never_skippable(make_project, config: str) -> None:
     """An incremental run writes rows the full refresh's proof does not
-    cover: with `append`, or `merge` on another key, `dbt build` keeps the
-    tests, which are still proved for the full refresh."""
+    cover, whatever its strategy: a NULL in a `delete+insert` key matches no
+    old row, `merge_update_columns` keeps old values beside new ones, and
+    rows of an older model version stay (#3694). `dbt build` keeps the tests,
+    which are still proved of the SELECT."""
     res = _incremental(make_project, config)
     assert statuses(res["p"]) == {"unique(id)": "proved", "not_null(id)": "proved"}
-    assert [t.skippable for t in res["p"].tests] == [skippable, skippable]
+    assert [t.skippable for t in res["p"].tests] == [False, False]
     names = {t.name for t in res.proved_tests}
     selected = {n["value"] for n in res.selector()["definition"].get("union", [])}
-    assert (selected == names) if skippable else not (selected & names)
-    assert ("dbt build may skip them" in str(res)) == skippable
-    if not skippable:
-        assert "proved for the full refresh (dbt build still runs them)" in str(res)
+    assert not (selected & names)
+    assert "dbt build may skip them" not in str(res)
+    assert "proved of its SELECT, not of the built table (dbt build still runs them)" in str(res)
 
 
-def test_a_merge_keeps_only_the_key_and_row_level_tests_skippable(make_project) -> None:
-    """`unique(cents)` holds for the batch and the full refresh, but a merge on
-    `id` can leave an old row and a batch row with the same `cents`: old
-    `(1, 5)`, batch `(2, 5)`. It stays out of the skippable set; `unique(id)`
-    and the row-level `not_null(id)` stay in."""
+def test_a_warn_test_of_an_incremental_model_is_not_assumed_downstream(make_project) -> None:
+    """A `unique` with severity warn on an `append` model is proved of the
+    full refresh only, and `dbt build` goes on when it fails: the model
+    downstream cannot assume it (#3693)."""
     res = sverify_dbt.check(
         make_project(
             {
-                "models/_sources.yml": SOURCES.replace(
-                    "{name: cents, data_type: integer}",
-                    "{name: cents, data_type: integer, data_tests: [unique]}",
+                "models/_sources.yml": SOURCES,
+                "models/inc_ids.sql": (
+                    "{{ config(materialized='incremental', incremental_strategy='append') }}\n"
+                    "select id from {{ source('raw', 'payments') }}\n"
                 ),
-                "models/p.sql": (
-                    "{{ config(materialized='incremental', unique_key='id', "
-                    "incremental_strategy='merge') }}\n"
-                    "select id, cents from {{ source('raw', 'payments') }}\n"
-                ),
+                "models/downstream.sql": "select id from {{ ref('inc_ids') }}\n",
                 "models/_models.yml": """\
                 version: 2
                 models:
-                  - name: p
+                  - name: inc_ids
                     columns:
                       - name: id
-                        data_tests: [unique, not_null]
-                      - name: cents
+                        data_tests:
+                          - unique:
+                              config: {severity: warn}
+                  - name: downstream
+                    columns:
+                      - name: id
                         data_tests: [unique]
             """,
             }
         ),
         counterexamples=0,
     )
-    assert {t.label: t.skippable for t in res["p"].tests} == {
-        "unique(id)": True,
-        "not_null(id)": True,
-        "unique(cents)": False,
-    }
+    assert statuses(res["inc_ids"]) == {"unique(id)": "proved"}
+    assert statuses(res["downstream"]) == {"unique(id)": "not_proved"}
+    assert any(
+        "unique(id)" in s and "proved of its SELECT only" in s
+        for s in res["downstream"].not_assumed
+    )
+    assert not res.skippable
+
+
+def test_a_post_hook_keeps_the_models_tests_in_dbt_build(make_project) -> None:
+    """A post-hook runs on the built table before dbt tests it, and may
+    change it (#3701): the tests stay proved of the SELECT, are not
+    skippable, and a warn test is no precondition downstream."""
+    res = sverify_dbt.check(
+        make_project(
+            {
+                "models/_sources.yml": SOURCES,
+                "models/m.sql": (
+                    "{{ config(materialized='table', "
+                    "post_hook='update {{ this }} set id = null where id = 1') }}\n"
+                    "select id from {{ source('raw', 'payments') }}\n"
+                ),
+                "models/n.sql": "select id from {{ ref('m') }}\n",
+                "models/_models.yml": """\
+                version: 2
+                models:
+                  - name: m
+                    columns:
+                      - name: id
+                        data_tests:
+                          - not_null:
+                              config: {severity: warn}
+                  - name: n
+                    columns:
+                      - name: id
+                        data_tests: [not_null]
+            """,
+            }
+        ),
+        counterexamples=0,
+    )
+    assert statuses(res["m"]) == {"not_null(id)": "proved"}
+    assert [t.skippable for t in res["m"].tests] == [False]
+    assert any("post-hook (`update" in n for n in res["m"].notes)
+    assert statuses(res["n"]) == {"not_null(id)": "not_proved"}
+    assert not res.skippable
 
 
 def test_no_manifest(tmp_path: Path) -> None:

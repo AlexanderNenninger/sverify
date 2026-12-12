@@ -134,7 +134,7 @@ Sverify-dbt checks each model on its own, the way dbt builds it, under DuckDB's 
 
 The verdicts of a test ([`result.py`](../dbt/src/sverify_dbt/result.py)):
 
-- `proved`: the test holds on every run whose inputs pass their tests, and `dbt build` may skip it. One exception: if the test is on an incremental model whose runs the proof does not cover, the report lists it as proved for the full refresh, and `dbt build` still runs it.
+- `proved`: the test holds on every run whose inputs pass their tests, and `dbt build` may skip it. One exception: on an incremental model, or on a model with a post-hook, the table dbt builds is not only the SELECT's rows. The report lists the test as proved of its SELECT, and `dbt build` still runs it.
 - `not_proved`: it may fail, or sverify lacks a precondition. The report gives the reason, a counterexample where the search finds one, and the tests on the inputs under which it would hold. `dbt build` still runs it.
 - `not_checked`: sverify-dbt leaves the test to dbt. Examples are a singular test, a unit test, a test of the model as a whole, or a regex test with flags.
 - Refused: sverify-dbt does not read the model at all, and names the construct that stops it. Examples are `WITH RECURSIVE`, a Python model, or a table that is no `ref` or `source`. Its tests are not checked.
@@ -166,7 +166,7 @@ The agent skill `sverify-patterns`, in `sverify/skills/`, has the SQL form of co
 - Generic data tests only. Singular tests and unit tests (`given`/`expect`) are listed as not checked.
 - A model is refused where sverify cannot read its SQL (`WITH RECURSIVE`), where it reads a table that is no `ref` or `source`, where its inputs have no column types, and for Python models.
 - Sverify tracks the strings of a column while they are few (up to 64). Tests on what is inside a string (`LIKE`, regexes, lengths) are proved where the same test holds upstream and the column passes through ([the contracts guide](how-to-contracts.md#contracts)). A regex test with `flags` is not checked.
-- A table or view is checked. An incremental model is checked as its full refresh. Its tests are skippable only under `merge` or `delete+insert`, on a `unique_key` that a proved `unique` test names. An ephemeral model is inlined, and a snapshot is an input only ([materializations](dbt-reference.md#materializations)).
+- A table or view is checked. An incremental model is checked as its full refresh, and its tests are never skippable. Nor are the tests of a model with a post-hook. An ephemeral model is inlined, and a snapshot is an input only ([materializations](dbt-reference.md#materializations)).
 - Only tests carry from one model to the next. A key that sverify proves of a model's result, but that no test states, is unknown downstream.
 - A model whose proof needs a precondition no test states, such as a bound that rules out an overflow, stays unproved. The report names the test to add.
 - Sverify-dbt reads the `duckdb` and `spark` adapters, each at the version its facts probe ([DuckDB's facts](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/README.md), [Spark's facts](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md)). Spark's lift reads fewer functions than DuckDB's ([#3499](https://github.com/AlexanderNenninger/sverify/issues/3499)). On Spark, a test's own SQL is checked within a small subset ([adapters](dbt-reference.md#adapters)). A profile plugin adds other adapters ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450)).

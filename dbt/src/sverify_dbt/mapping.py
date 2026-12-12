@@ -23,7 +23,7 @@ import sverify as sv
 
 from sverify_dbt.adapters import CONDITIONS
 from sverify_dbt.manifest import Test, _norm
-from sverify_dbt.mapping_tables import TABLE_LEVEL, table_level
+from sverify_dbt.mapping_tables import TABLE_LEVEL, _as_list, table_level
 
 Condition = Any
 """A condition `sv.verify` takes: a SQL string, `sv.unique(...)` or
@@ -343,17 +343,6 @@ def not_null_columns(test: Test) -> set[str]:
     conditions say (`not_null`, a primary key; none under a `where`)."""
     got = test_conditions(test, side="ensures", table_of=lambda _: None)
     return {c for c in got.columns if f"{ident(c)} IS NOT NULL" in got.conditions}
-
-
-def key_columns(test: Test) -> set[str] | None:
-    """The columns `test` says are a key (at most one row each), or None."""
-    got = test_conditions(test, side="ensures", table_of=lambda _: None)
-    keys = (c.per_key() for c in got.conditions if not isinstance(c, str))
-    return next((set(k[0]) for k in keys if k and k[1] == 1), None)
-
-
-def _as_list(v: Any) -> list[Any]:
-    return list(v) if isinstance(v, list | tuple) else ([] if v is None else [v])
 
 
 def _match(
