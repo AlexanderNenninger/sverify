@@ -33,7 +33,10 @@ ISSUE_1725 = "see #1725, https://github.com/AlexanderNenninger/sverify/issues/17
 #: An as-of join with a tolerance, on an engine whose own as-of join takes none:
 #: the checker's run plan turns it into a plain as-of join and a condition
 #: once that step is proved (ruling 424, amendment E).
-ISSUE_3833 = "see #3833, https://github.com/AlexanderNenninger/sverify/issues/3833"
+ISSUE_3833 = (
+    "see #3833, https://github.com/AlexanderNenninger/sverify/issues/3833: from then on, a "
+    "`requires` that bounds the `on` column lets it run here"
+)
 #: Why a quantile of a DECIMAL is refused (by design, ruling 191, #1921): both
 #: frontends say it, each adding its own way out (`CAST(x AS DOUBLE)`,
 #: `x.cast('float64')`).
