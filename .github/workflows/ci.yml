@@ -47,32 +47,46 @@ permissions:
 # probes, replay ledgers, upstream records), plus docs,
 # runs `static` and `ledger`: the checkers of those records and the tests
 # that read them. `duckdb-replay`'s baseline (`replay-inputs`) is code, so it
-# runs everything.
+# runs the tests and `duckdb-replay`.
 #
 # `polars-replay` replays Polars's own unit tests (#2615) as `duckdb-replay` replays
-# DuckDB's, with the same paths filter, and fails `qa` on a new unexplained
-# disagreement: a sample of six modules on a pull request, every module in a
-# merge batch, on main and on release branches.
+# DuckDB's, and fails `qa` on a new unexplained disagreement: a sample of six
+# modules on a pull request, every module in a merge batch, on main and on
+# release branches.
 #
-# Three jobs read fewer files than the others on a pull request, and run in
-# full in a merge batch (`batch/*`), on main and on release branches:
-# `outside-repo` (the tests from a copy outside the repository) runs when the
-# packaging, the tests or a data file of the package change; `evidence` (the
-# Ibis and validator replays) and the dbt packages' replay step (`dbt`) run
-# when the package's code (not its I/O, CLI, skills or schemas) or an engine
-# package's code, the lock files, their own ledgers or a Lean input change. All three report and never fail a run, or
-# (`outside-repo`) repeat what `test` runs from the source. One exception: the
-# dbt replay fails the job on an `unsound` entry (a test sverify-dbt proves
-# that dbt's own run fails), read from the fresh run, and on a crash, which
-# hides such entries: a wrong proof is a correctness bug, where a changed
-# outcome only warns. And `evidence` fails a
-# merge batch on drift, a new disagreement or a lost agreement (#747).
+# A pull request's own run holds what its author and reviewer need, and the
+# merge batch (`batch/*`) holds every gate: the batch runs every job in full,
+# as main and release branches do, so batches get the runner slots that 50
+# open pull requests would take. The pull request runs `static`, `checker`,
+# `lean` and `float-bounds` on their inputs, `test (core)` and
+# `test (duckdb)` always, and the `test` matrix's other engines unless every
+# file it changes is one they cannot read. The jobs that rarely fail where
+# `test` passes run on a pull request only when it changes their own inputs
+# (`Reads(..., batch=True)` in `JOBS`), the dependencies (`uv.lock`) or CI:
+# `duckdb-replay` on the lift and its tools and ledgers, `polars-replay` on
+# the Polars engine's code and its ledgers, `notebooks`, `bench`, `template`,
+# `action` and `dbt` on their own files, `outside-repo` on the packaging, the
+# package's data files and the engine packages' code, `no-duckdb` on any
+# module of sverify or an engine package, and `evidence` on its replays'
+# tools and ledgers. A failure in one of them shows in the merge batch, and
+# mergeq's bisection drops the pull request that caused it. To run
+# everything before the batch, start the workflow on the pull request's
+# merge with main, as `retarget.yml` does:
+# `gh workflow run ci.yml --ref <branch> -f pr=<number>`.
 #
-# The other pull requests run `test (core)` and `test (duckdb)` always, and
-# skip a job when every file they change is one the job cannot read: `JOBS`
-# lists, for each job, the areas it reads or skips. A file
-# outside every area (shared translation code, the lift, the SQL writer, Lean,
-# the dependencies, CI) runs every job.
+# `outside-repo` (the tests from a copy outside the repository) repeats what
+# `test` runs from the source. Two of the jobs report and never fail a pull
+# request's run: `evidence` (the Ibis and validator replays) fails only a
+# merge batch, on drift, a new disagreement or a lost agreement (#747), and
+# the dbt packages' replay step of `dbt` warns on a changed outcome. One
+# exception: the dbt replay fails the job on an `unsound` entry (a test
+# sverify-dbt proves that dbt's own run fails), read from the fresh run, and
+# on a crash, which hides such entries: a wrong proof is a correctness bug,
+# where a changed outcome only warns.
+#
+# Every other job reads what `JOBS` lists: a file outside every area (shared
+# translation code, the lift, the SQL writer, Lean, the dependencies, CI) runs
+# the whole `test` matrix.
 #
 # A push to main skips everything but `static` when a pull request's run
 # already tested the same tree: the push is the merge commit of a pull request
@@ -107,7 +121,10 @@ jobs:
       upstack: ${{ steps.diff.outputs.upstack }}
       proofs: ${{ steps.diff.outputs.proofs }}
       replay: ${{ steps.diff.outputs.replay }}
+      polarsreplay: ${{ steps.diff.outputs.polarsreplay }}
       notebooks: ${{ steps.diff.outputs.notebooks }}
+      bench: ${{ steps.diff.outputs.bench }}
+      template: ${{ steps.diff.outputs.template }}
       dbt: ${{ steps.diff.outputs.dbt }}
       dbtreplay: ${{ steps.diff.outputs.dbtreplay }}
       evidence: ${{ steps.diff.outputs.evidence }}
@@ -671,7 +688,7 @@ jobs:
   # 16 GB).
   polars-replay:
     needs: [changes, checker]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.replay == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.polarsreplay == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -720,7 +737,7 @@ jobs:
   # an artifact. Past a budget (`sverify_dev.bench.BUDGETS`) it fails.
   bench:
     needs: [changes, checker]
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.bench == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1010,7 +1027,7 @@ jobs:
   # the package's, and actionlint checks its workflows.
   template:
     needs: [changes, checker]
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.template == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
