@@ -2,36 +2,36 @@
   "anti_join": {
     "duckdb": {
       "engine": {
-        "out": "resumed from <lake>/out@v4 (the engine changed: engine version <version> \u2192 999.0.0)"
+        "out": "resumed from <lake>/out@v6 (the engine changed: engine version <version> \u2192 999.0.0)"
       },
       "meaning": {
-        "out": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/out@v5)"
+        "out": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/out@v7)"
       },
       "meaning_then_restart": {
-        "out": "resumed from <lake>/out@v6"
+        "out": "resumed from <lake>/out@v8"
       },
       "modes": {
         "out": "state per group"
       },
       "restart": {
-        "out": "resumed from <lake>/out@v4"
+        "out": "resumed from <lake>/out@v6"
       }
     },
     "polars": {
       "engine": {
-        "out": "resumed from <lake>/out@v4 (the engine changed: engine version <version> \u2192 999.0.0)"
+        "out": "resumed from <lake>/out@v6 (the engine changed: engine version <version> \u2192 999.0.0)"
       },
       "meaning": {
-        "out": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/out@v5)"
+        "out": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/out@v7)"
       },
       "meaning_then_restart": {
-        "out": "resumed from <lake>/out@v6"
+        "out": "resumed from <lake>/out@v8"
       },
       "modes": {
         "out": "state per group"
       },
       "restart": {
-        "out": "resumed from <lake>/out@v4"
+        "out": "resumed from <lake>/out@v6"
       }
     }
   },
@@ -176,46 +176,46 @@
   "semi_join_per_region": {
     "duckdb": {
       "engine": {
-        "buyers": "resumed from <lake>/buyers@v4 (the engine changed: engine version <version> \u2192 999.0.0)",
-        "out": "resumed from <lake>/out@v4 (the engine changed: engine version <version> \u2192 999.0.0)"
+        "buyers": "resumed from <lake>/buyers@v6 (the engine changed: engine version <version> \u2192 999.0.0)",
+        "out": "resumed from <lake>/out@v6 (the engine changed: engine version <version> \u2192 999.0.0)"
       },
       "meaning": {
-        "buyers": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/buyers@v5)",
-        "out": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/out@v5)"
+        "buyers": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/buyers@v7)",
+        "out": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/out@v7)"
       },
       "meaning_then_restart": {
-        "buyers": "resumed from <lake>/buyers@v6",
-        "out": "resumed from <lake>/out@v6"
+        "buyers": "resumed from <lake>/buyers@v8",
+        "out": "resumed from <lake>/out@v8"
       },
       "modes": {
         "buyers": "state per group",
         "out": "state per group"
       },
       "restart": {
-        "buyers": "resumed from <lake>/buyers@v4",
-        "out": "resumed from <lake>/out@v4"
+        "buyers": "resumed from <lake>/buyers@v6",
+        "out": "resumed from <lake>/out@v6"
       }
     },
     "polars": {
       "engine": {
-        "buyers": "resumed from <lake>/buyers@v4 (the engine changed: engine version <version> \u2192 999.0.0)",
-        "out": "resumed from <lake>/out@v4 (the engine changed: engine version <version> \u2192 999.0.0)"
+        "buyers": "resumed from <lake>/buyers@v6 (the engine changed: engine version <version> \u2192 999.0.0)",
+        "out": "resumed from <lake>/out@v6 (the engine changed: engine version <version> \u2192 999.0.0)"
       },
       "meaning": {
-        "buyers": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/buyers@v5)",
-        "out": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/out@v5)"
+        "buyers": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/buyers@v7)",
+        "out": "computed: sverify changed what this plan computes (#corpus) (stored at <lake>/out@v7)"
       },
       "meaning_then_restart": {
-        "buyers": "resumed from <lake>/buyers@v6",
-        "out": "resumed from <lake>/out@v6"
+        "buyers": "resumed from <lake>/buyers@v8",
+        "out": "resumed from <lake>/out@v8"
       },
       "modes": {
         "buyers": "state per group",
         "out": "state per group"
       },
       "restart": {
-        "buyers": "resumed from <lake>/buyers@v4",
-        "out": "resumed from <lake>/out@v4"
+        "buyers": "resumed from <lake>/buyers@v6",
+        "out": "resumed from <lake>/out@v6"
       }
     }
   }
