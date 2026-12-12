@@ -155,6 +155,21 @@ def schemaEnv (schema : Json) : List AVal :=
   | some tys => tys.toList.map (typeEnv 8)
   | none => []
 
+/-- A type without its `typeVariationReference`s, which sverify doesn't read
+and producers may leave out or spell `0`. -/
+partial def dropVariations : Json → Json
+  | .obj kvs => Json.mkObj (kvs.toList.filterMap fun (k, v) =>
+      if k == "typeVariationReference" then none else some (k, dropVariations v))
+  | .arr vs => .arr (vs.map dropVariations)
+  | j => j
+
+/-- A `baseSchema`'s column types, each with its nullability, without the
+column names: what two reads of one table must agree on (#3604). -/
+def schemaTypes (schema : Json) : List Json :=
+  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
+  | some tys => tys.toList.map dropVariations
+  | none => []
+
 /-- Bounds near the 64-bit limits every `BIGINT` has go without saying
 (leaving them out only weakens what is shown). Not for double codes. -/
 def _root_.Substrait.Bound.shown (b : Bound) : Bound :=
@@ -1042,8 +1057,10 @@ def parse (input : Json) : Except String Request := do
   let reads : Tables := plans.flatMap (·.tables)
   let tables : Tables := (reads.foldl (init := [])
     fun acc e => if acc.any (·.1 == e.1) then acc else e :: acc).reverse
-  for (t, n, _) in tables do
-    if reads.any fun (t', n', _) => t' == t && n' != n then
+  -- Every read of a table declares the same column types and nullability:
+  -- the first read's schema is the table's environment for every analysis.
+  for (t, n, s) in reads do
+    if (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaTypes s₀ != schemaTypes s then
       throw s!"table {t} has different schemas in different plans"
   let mut pre : List (String × List Expr) := []
   for p in requires do
