@@ -1,5 +1,6 @@
 import SubstraitLean.RunPlan
 import Sverify.Analysis.Replay
+import Sverify.Analysis.Normal
 
 /-!
 # The checker's confirm mode (#2245, ruling 428)
@@ -10,26 +11,37 @@ outside the trusted base: the checker confirms, and the plan it returns is the
 one it accepted or the transformation as written (O2), so Python never
 chooses between the two.
 
-One kind is confirmed here so far, `rewrite` (rulings 428 and 429). A proposal
-carries a script, a plan or both. The checker replays the script on the
-transformation first (`Rel.replay`), so the plan it accepts refines the
-transformation up to the order of rows on data that meets the request
-(`Rel.replay_sound`). Where the proposal also carries a plan, the checker
-compares the replay's result with it (`samePlan`): today by equality, and by
-#958's normal form once it lands. It refuses:
+One kind is confirmed here so far, `rewrite` (rulings 428, 429 and 433). A
+proposal carries a script, a plan or both; no script is the empty script. The
+checker replays the script on the transformation first (`Rel.replay`), so the
+plan `s` it gives refines the transformation up to the order of rows on data
+that meets the request (`Rel.replay_sound`). Where the proposal also carries a
+plan `p`, the checker compares the two (`samePlan`):
+
+* `p == s`: the answer is `s`, proved by the replay;
+* otherwise by #958's normal form (`Rel.samePlan`, ruling 429): `p` refines
+  `s` as a bag (`Rel.samePlan_refinesBag`, with `Rel.samePlan_congr` to carry
+  it from the request's catalog to the data's), so `p` refines the
+  transformation, and the answer is `p`, proved by `normal-form`. Before the
+  comparison `p` must be well-formed (`checkWF`) and determine its rows up to
+  their order (`detPlan`), and neither the transformation nor `p` may have an
+  issue (the run gate's raise gate, ruling 429's question 4).
+
+It refuses:
 
 * a request under a profile other than the reference's, as the run gate does;
 * an observation that keeps the order of rows (ruling 428, Q3);
-* a plan with no script, until #958's normal form confirms one (Q5);
 * a script past `maxScript` steps (O4), or with a rule it does not know;
 * a step that does not apply (the answer names it);
-* a proposed plan the replay does not give.
+* a proposed plan the replay does not give and the normal form does not
+  match, naming why, or the limit it hit.
 
 The answer is JSON: `kind`, `verdict` (`confirmed` or `refused` here; the
 proposal kinds share `confirmed`, `refuted`, `unconfirmed` and `refused`),
 `proved_by` (what confirmed it: `["replay"]`, or empty), `reason` (words, or
 null), `plan` (the plan it accepted or the transformation as written, written
-as `--contract` writes its plan to run), `steps` and `bound` (null here).
+as `--contract` writes its plan to run), `steps` and `bound` (null here). `proved_by` is `["replay"]`, or
+`["normal-form"]` after an empty script, or both.
 
 `confirmed` is a refinement of the rows only. `Rel.replay_sound` says nothing
 about where the plan raises (#2006), so running the confirmed plan still
@@ -80,12 +92,15 @@ def confirmRewrite (K : KnowledgeEnv) (T : Plan) (sc : List ScriptStep) : Except
 
 end Request
 
-/-- Is the plan `s` the replay gave the plan `p` the proposal names? By
-equality today; #958's normal form takes this place (ruling 429). The error
-is the refusal's reason. A confirmed answer returns `s`, never `p`, so the
-replay's theorem does not rest on this check. -/
-def samePlan (s p : Rel) : Except String Unit :=
-  if s == p then .ok () else .error "the script gives another plan than the one proposed"
+/-- Does the plan `proposed` refine the plan `replayed` the script gave, on
+`cat`'s arities (ruling 433)? Equal plans do (P5); otherwise #958's normal
+form decides (`Rel.samePlan`, ruling 429). The error is the refusal's
+reason. -/
+def samePlan (cat : Catalog) (proposed replayed : Rel) : Except String Unit :=
+  if proposed == replayed then .ok ()
+  else match Rel.samePlan cat proposed replayed with
+    | .ok () => .ok ()
+    | .error why => .error s!"the script gives another plan than the one proposed: {why}"
 
 /-- `--confirm`'s answer to a request with a `proposal`. -/
 def confirmJson (input : Json) : Except String Json := do
@@ -95,27 +110,43 @@ def confirmJson (input : Json) : Except String Json := do
   if kind != "rewrite" then throw s!"the checker confirms rewrites only, not {kind}"
   let some T := R.transform | throw "a rewrite needs the transformation (\"transform\")"
   let K := Request.memoKnowledge R.knowsTable R.know
-  let answer := fun (verdict : String) (s : Rel) (n : Nat) (why : Option String) =>
+  let answer := fun (verdict : String) (by_ : List String) (s : Rel) (n : Nat)
+      (why : Option String) =>
     Json.mkObj [("kind", Json.str "rewrite"), ("verdict", Json.str verdict),
-      ("proved_by", Json.arr (if verdict == "confirmed" then #[Json.str "replay"] else #[])),
+      ("proved_by", Json.arr (by_.map Json.str).toArray),
       ("reason", match why with | some w => Json.str w | none => .null),
       ("plan", Write.writePlan (Write.planSchemas T) R.cat s.writeSorts T.names),
       ("steps", Lean.toJson n), ("bound", .null)]
-  let refused := fun (why : String) => answer "refused" T.root 0 (some why)
-  let some sj := (proposal.getObjVal? "script").toOption
-    | return refused "a plan with no script is confirmed only by a normal form, which is not built yet (#958)"
-  match parseScript sj with
+  let refused := fun (why : String) => answer "refused" [] T.root 0 (some why)
+  let script := (proposal.getObjVal? "script").toOption
+  let planJ := (proposal.getObjVal? "plan").toOption
+  if script.isNone && planJ.isNone then return refused "the proposal has no script and no plan"
+  match (match script with | some sj => parseScript sj | none => .ok []) with
   | .error e => return refused e
   | .ok sc =>
     if !T.root.checkWF R.cat then return refused "the transformation is not well-formed"
     match R.confirmRewrite K T sc with
     | .error why => return refused why
     | .ok s =>
-      if let some pj := (proposal.getObjVal? "plan").toOption then
-        match parseJsonPlan pj with
-        | .error e => return refused s!"the proposed plan: {e}"
-        | .ok P => if let .error why := samePlan s P.root then return refused why
-      return answer "confirmed" s sc.length none
+      let replayed := if sc.isEmpty then [] else ["replay"]
+      let some pj := planJ | return answer "confirmed" ["replay"] s sc.length none
+      match parseJsonPlan pj with
+      | .error e => return refused s!"the proposed plan: {e}"
+      | .ok P =>
+        let p := P.root
+        -- Equal plans: the replay's plan, proved by the replay (P5).
+        if p == s then return answer "confirmed" ["replay"] s sc.length none
+        -- The normal form: `p` must be well-formed, determine its rows up to
+        -- their order, and raise nowhere, and the transformation neither
+        -- (P3, P6); then `p` is the answer (P2, P4).
+        if !p.checkWF R.cat then return refused "the proposed plan is not well-formed"
+        if !p.detPlan R.cat K.cols K.facts K.keys then
+          return refused "the proposed plan does not determine its rows up to their order"
+        if !((R.issuesIn K).isEmpty && ((R.withRoot p).issuesIn K).isEmpty) then
+          return refused "the transformation or the proposed plan may raise"
+        match samePlan R.cat p s with
+        | .error why => return refused why
+        | .ok () => return answer "confirmed" (replayed ++ ["normal-form"]) p sc.length none
 
 end ContractCheck
 
