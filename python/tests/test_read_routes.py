@@ -120,3 +120,41 @@ def test_a_report_before_a_run_has_no_reads():
     report = sv.verify("SELECT id FROM u", tables={"u": U})
     assert all(not r.read_routes for r in report.routes.values())
     assert all("read_routes" not in r for r in json.loads(report.to_json())["routes"].values())
+
+
+def test_polars_fallbacks_read_a_scan_as_a_lazy_scan(tmp_path):
+    """Polars's fallbacks see the plan it runs: a `Scan` stays a lazy scan
+    (`_lazy`), a streaming plan has no in-memory node, and one that has
+    is still found and refused under `streaming="require"`."""
+    from sverify.errors import RouteError
+
+    con = _con(tmp_path)
+    summed = sv.verify(T.group_by("id").aggregate(total=T.x.sum()))
+    out = summed.run(con, "polars", streaming="require")
+    assert sorted(out.column("total").to_pylist()) == [10, 20, 30]
+    assert summed.routes["polars"].fallbacks == ()
+    assert summed.routes["polars"].read_routes["t"][0] == "native"
+    listed = sv.verify(T.group_by("id").aggregate(xs=T.x.collect()))
+    listed.run(con, "polars")
+    (node,) = listed.routes["polars"].fallbacks
+    assert "implode" in node
+    with pytest.raises(RouteError, match="in-memory engine"):
+        listed.run(con, "polars", streaming="require")
+    assert isinstance(con.get("t"), Scan)
+
+
+def test_an_engine_without_read_route_is_never_reported_native(monkeypatch, tmp_path):
+    """`read_route` is optional: an engine without it records no read route,
+    so none is claimed native, and its tables are handed over as Arrow."""
+    from sverify.engine import _as_read
+
+    plugin = profiles.find("polars")
+    assert plugin is not None and plugin.runtime is not None
+    monkeypatch.setattr(plugin.runtime, "read_route", None)
+    con = _con(tmp_path)
+    tables = _as_read(con, ["t", "u"], plugin.runtime)
+    assert all(isinstance(t, pa.Table) for t in tables.values())
+    report = sv.verify("SELECT t.id, t.x FROM t JOIN u ON t.id = u.id", tables={"t": T, "u": U})
+    report.run(_con(tmp_path), "polars")
+    assert report.routes["polars"].read_routes == {}
+    assert "read_routes" not in json.loads(report.to_json())["routes"]["polars"]
