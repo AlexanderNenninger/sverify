@@ -460,12 +460,17 @@ def matches(rec: Record, got: list[list[str]], ordered: bool) -> bool:
     sort = rec.sort if rec.sort != "nosort" or ordered else "rowsort"
     if any(len(r) != ncols for r in got):
         return False
-    # A column the record declares `R` compares as a double, as DuckDB's runner
-    # does, whatever the result's type (`SUM` of integers under `R`: `12` is
-    # `12.000000`), and one it declares `T` as text.
+    # A double stays one (`Formatter.rows`). A column the record declares `R`
+    # compares as a double too, as DuckDB's runner does, whatever the result's
+    # type (`SUM` of integers under `R`: `12` is `12.000000`), and one it
+    # declares `T` as text.
     kinds = [{"R": Double, "T": Text}.get(t, str) for t in rec.types] or [str]
     cells = [(k, v) for row in got for k, v in zip(kinds, row, strict=True)]
-    values = _sorted([v if v == "NULL" else k(v) for k, v in cells], ncols, sort)
+    values = _sorted(
+        [v if v == "NULL" or k is str or isinstance(v, Double) else k(v) for k, v in cells],
+        ncols,
+        sort,
+    )
     expected = _expected_values(rec)
     if isinstance(expected, str):
         digest = hashlib.md5("".join(v + "\n" for v in values).encode()).hexdigest()

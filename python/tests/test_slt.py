@@ -129,6 +129,12 @@ def test_only_doubles_compare_approximately():
     # A column declared `T` compares as text, also where it reads as a number.
     assert not slt.matches(_query("T", ["1.0"]), [["1"]], ordered=True)
     assert slt.matches(_query("T", ["1.0"]), [["1.0"]], ordered=True)
+    # A double's result compares as one whatever the column is declared:
+    # Lean prints six decimals, and DuckDB's own result prints NaN as `nan`.
+    d = slt.Double
+    assert slt.matches(_query("I", ["NAN"]), [[d("nan")]], ordered=True)
+    assert slt.matches(_query("T", ["1.6666666666666667"]), [[d("1.666667")]], ordered=True)
+    assert slt.matches(_query("I", ["123e-23"]), [[d("1.23e-21")]], ordered=True)
     assert slt._same_value(slt.Double("0.1"), "0.100000")
     assert slt._same_value("nan", slt.Double("NaN"))
 
