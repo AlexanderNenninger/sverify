@@ -301,3 +301,26 @@ def test_a_pruned_copy_adds_up_rows_equal_on_the_kept_columns(engine):
     assert stored.num_rows == 1 and stored.column(WEIGHT).to_pylist() == [3]
     view = arrow_of(node._stage.view.state)
     assert sum(view.column(WEIGHT).to_pylist()) == 3 and set(view.column("x").to_pylist()) == {1}
+
+
+def test_a_failed_replan_takes_back_the_rows_a_copied_input_took():
+    """#3749: a batch with a schema change commits the inputs, then plans the
+    views again; when that fails, a copy updated in place goes back with its
+    version, so the retry applies the batch once."""
+    src = _Copied(pa.table({"x": pa.array([1], pa.int64())}), name="src")
+    aux = StaticSource(pa.table({"x": pa.array([3], pa.int64())}), name="aux")
+
+    @sv.transform()
+    def both(src, aux):
+        return src.union(aux, distinct=False)
+
+    node = both(src, aux)
+    node.refresh()
+    src.apply(Changes(inserts=pa.table({"x": pa.array([2], pa.int64())})))
+    aux.replace(pa.table({"z": pa.array([3], pa.int64())}), 1)
+    with pytest.raises(Exception):  # noqa: B017 - the replan's own error
+        node.refresh()
+    assert node.versions["src"] == 0
+    aux.replace(pa.table({"x": pa.array([4], pa.int64())}), 2)
+    node.refresh()
+    assert sorted(node.to_arrow().column("x").to_pylist()) == [1, 2, 4]
