@@ -1,0 +1,126 @@
+{
+  "id": "polars-join-asof",
+  "engine": "polars",
+  "engine_version": "py-2.2.0",
+  "title": "`join_asof(strategy=\"backward\")` on sides sorted by `on` matches the shape of sverify.asof_join",
+  "verdict": "no-finding: the join returns a result the as-of shape allows; `tolerance=` differs for a negative tolerance",
+  "area": "relations",
+  "options": [],
+  "rows": [],
+  "constructs": [
+    "join_asof"
+  ],
+  "settings": {
+    "engine": [
+      "in-memory",
+      "streaming"
+    ]
+  },
+  "description": [
+    "`left.sort(t).join_asof(right.sort(t), on=t, by=keys, strategy=\"backward\")` gives one row per left row: the left row with the right row of its `by` group that has the greatest `t` at or before the left row's (equal values match), or NULLs where there is none. A NULL key or a NULL `t` on either side never matches, with and without `by`. Equal left rows each keep their match. At a tie on the right's `t` the result is the last tied row of the sorted right side, whole. An empty right side matches nothing; an empty left side gives no rows. There is no inner form: the join keeps every left row.",
+    "Doubles compare as the reference's do: NaN equals NaN and is the greatest value, and the two zeros are equal, in the key and in `t`. Probed on Int64 (its bounds included), Float64, Decimal, String, Date and Datetime `t`, and on Int64, Float64, String and Boolean keys, one key and two.",
+    "`tolerance=n` keeps a match whose `t` is at most `n` before the left row's, for `n` of 0 or more, and the difference does not wrap at the bounds of Int64. A negative `tolerance` behaves as 0: a right row at the same `t` still matches, where `r.t >= l.t - n` holds for no row.",
+    "The in-memory and the streaming engine return the same rows for every probe."
+  ],
+  "reference": [
+    "`sverify.asof_join` writes the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. At a tie on `r.t` any tied row is allowed, and the report says `deterministic` is false there. A tolerance is the conjunct `r.t >= l.t - tolerance`, which matches no row when the tolerance is negative."
+  ],
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    3824
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "Claude session for #3824 (polars 2.2.0, Python 3.12, macOS arm64)",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/join_asof.py",
+          "note": "each case on the in-memory and the streaming engine, as `(id, v)` rows sorted by `id`: python engines/polars/probes/join_asof.py"
+        },
+        {
+          "sql": "join_asof.py: grid by k",
+          "observed": "[(1, 100), (2, 102), (3, 102), (4, None), (5, 103), (6, None), (7, None), (8, None), (9, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: grid, no by",
+          "observed": "[(1, 100), (2, 104), (3, 104), (4, 107), (5, 105), (6, 105), (7, None), (8, 104), (9, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: grid by k, right reversed (the tie's pick)",
+          "observed": "[(1, 100), (2, 101), (3, 101), (4, None), (5, 103), (6, None), (7, None), (8, None), (9, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: grid by k, sides unsorted",
+          "observed": "[(1, 100), (2, 102), (3, 102), (4, None), (5, 103), (6, None), (7, None), (8, None), (9, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: grid by k, tolerance=0",
+          "observed": "[(1, 100), (2, None), (3, None), (4, None), (5, 103), (6, None), (7, None), (8, None), (9, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: grid by k, tolerance=2",
+          "observed": "[(1, 100), (2, 102), (3, 102), (4, None), (5, 103), (6, None), (7, None), (8, None), (9, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: grid by k, tolerance=-1",
+          "observed": "[(1, 100), (2, None), (3, None), (4, None), (5, 103), (6, None), (7, None), (8, None), (9, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: empty right",
+          "observed": "[(1, None), (2, None), (3, None), (4, None), (5, None), (6, None), (7, None), (8, None), (9, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: empty left",
+          "observed": "[] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: doubles by k",
+          "observed": "[(1, 100), (2, 101), (3, 103), (4, 104), (5, 104), (6, 106), (7, 106), (8, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: doubles, no by",
+          "observed": "[(1, 100), (2, 101), (3, 103), (4, 106), (5, 106), (6, 106), (7, 103), (8, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: Int64 bounds",
+          "observed": "[(1, 12), (2, 11), (3, 10), (4, 11)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: Int64 bounds, tolerance=5",
+          "observed": "[(1, 12), (2, None), (3, 10), (4, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: string t, string key with a NULL",
+          "observed": "[(1, 1), (2, 2), (3, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: bool key with a NULL",
+          "observed": "[(1, 1), (2, 2), (3, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: two keys with NULLs",
+          "observed": "[(1, 1), (2, None), (3, None)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: decimal t",
+          "observed": "[(1, 1)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: date t",
+          "observed": "[(1, 1), (2, 2)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: timestamp t (UTC)",
+          "observed": "[(1, 1)] (both engines)"
+        },
+        {
+          "sql": "join_asof.py: equal left rows",
+          "observed": "[(1, 100), (1, 100)] (both engines)"
+        }
+      ]
+    }
+  ]
+}

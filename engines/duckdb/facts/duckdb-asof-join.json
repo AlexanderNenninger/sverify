@@ -96,6 +96,54 @@
         }
       ],
       "notes": "DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 14 recorded queries (a multi-statement entry checked statement by statement)."
+    },
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "Claude session for #3824 (duckdb 2.0.1, Python 3.12, macOS arm64)",
+      "evidence": [
+        {
+          "sql": "SELECT l.id, r.v FROM (VALUES (1.0,'nan'::DOUBLE,1),(1.0,'inf'::DOUBLE,2),('nan'::DOUBLE,5.0,3),(0.0,0.0,4),(-0.0,-0.0,5),(1.0,-0.0,6),(1.0,1e308,7),(1.0,'-inf'::DOUBLE,8)) AS l(k,t,id) ASOF LEFT JOIN (VALUES (1.0,'nan'::DOUBLE,100),(1.0,'inf'::DOUBLE,101),(1.0,-0.0,102),('nan'::DOUBLE,4.0,103),(0.0,0.0,104),(-0.0,-1.0,105),(1.0,0.0,106)) AS r(k,t,v) ON l.k = r.k AND l.t >= r.t ORDER BY l.id",
+          "observed": "[(1, 100), (2, 101), (3, 103), (4, 104), (5, 104), (6, 102), (7, 102), (8, None)]"
+        },
+        {
+          "sql": "SELECT l.id, r.v FROM (VALUES (1.0,'nan'::DOUBLE,1),(1.0,'inf'::DOUBLE,2),('nan'::DOUBLE,5.0,3),(0.0,0.0,4),(-0.0,-0.0,5),(1.0,-0.0,6),(1.0,1e308,7),(1.0,'-inf'::DOUBLE,8)) AS l(k,t,id) ASOF LEFT JOIN (VALUES (1.0,'nan'::DOUBLE,100),(1.0,'inf'::DOUBLE,101),(1.0,-0.0,102),('nan'::DOUBLE,4.0,103),(0.0,0.0,104),(-0.0,-1.0,105),(1.0,0.0,106)) AS r(k,t,v) ON l.t >= r.t ORDER BY l.id",
+          "observed": "[(1, 100), (2, 101), (3, 103), (4, 102), (5, 102), (6, 102), (7, 103), (8, None)]"
+        },
+        {
+          "sql": "SELECT l.id, r.t = 0 FROM (VALUES (1.0,'nan'::DOUBLE,1),(1.0,'inf'::DOUBLE,2),('nan'::DOUBLE,5.0,3),(0.0,0.0,4),(-0.0,-0.0,5),(1.0,-0.0,6),(1.0,1e308,7),(1.0,'-inf'::DOUBLE,8)) AS l(k,t,id) ASOF LEFT JOIN (VALUES (1.0,'nan'::DOUBLE,100),(1.0,'inf'::DOUBLE,101),(1.0,-0.0,102),('nan'::DOUBLE,4.0,103),(0.0,0.0,104),(-0.0,-1.0,105),(1.0,0.0,106)) AS r(k,t,v) ON l.k = r.k AND l.t >= r.t WHERE l.id IN (6, 7) ORDER BY l.id",
+          "observed": "[(6, True), (7, True)]"
+        },
+        {
+          "sql": "SELECT a.t, b.t FROM (SELECT 5.50::DECIMAL(9,2) AS t) a ASOF LEFT JOIN (SELECT * FROM (VALUES (5.49::DECIMAL(9,2)),(5.51::DECIMAL(9,2))) x(t)) b ON a.t >= b.t",
+          "observed": "[(Decimal('5.50'), Decimal('5.49'))]"
+        },
+        {
+          "sql": "SELECT a.id, b.v FROM (VALUES (true,5,1),(false,5,2),(NULL,5,3)) a(k,t,id) ASOF LEFT JOIN (VALUES (true,4,1),(false,5,2),(NULL,5,3)) b(k,t,v) ON a.k = b.k AND a.t >= b.t ORDER BY a.id",
+          "observed": "[(1, 1), (2, 2), (3, None)]"
+        },
+        {
+          "sql": "SELECT b.v FROM (SELECT TIMESTAMPTZ '2024-01-02 00:00:00+00' AS t) a ASOF LEFT JOIN (SELECT * FROM (VALUES (TIMESTAMPTZ '2024-01-01 00:00:00+00',1),(TIMESTAMPTZ '2024-01-03 00:00:00+00',2)) x(t,v)) b ON a.t >= b.t",
+          "observed": "[(1,)]"
+        },
+        {
+          "sql": "SELECT a.id, b.v FROM (VALUES (9223372036854775807,1),(-9223372036854775808,2)) a(t,id) ASOF LEFT JOIN (VALUES (-9223372036854775808,10),(9223372036854775807,11)) b(t,v) ON a.t >= b.t ORDER BY a.id",
+          "observed": "[(1, 11), (2, 10)]"
+        },
+        {
+          "sql": "SELECT l.id, CASE WHEN r.t >= l.t - 2 THEN r.t END FROM (VALUES (1,5,1),(1,10,2),(1,10,3),(1,4,4),(2,7,5),(NULL,7,6),(3,NULL,7),(4,9,8),(1,NULL,9)) AS l(k,t,id) ASOF LEFT JOIN (VALUES (1,5,100),(1,8,101),(1,8,102),(2,7,103),(2,9,104),(NULL,7,105),(3,NULL,106),(3,1,107),(1,NULL,108)) AS r(k,t,v) ON l.k = r.k AND l.t >= r.t ORDER BY l.id",
+          "observed": "[(1, 5), (2, 8), (3, 8), (4, None), (5, 7), (6, None), (7, None), (8, None), (9, None)]"
+        },
+        {
+          "sql": "SELECT id, t FROM (SELECT l.id, r.t, row_number() OVER (PARTITION BY l.id ORDER BY r.t DESC) rn FROM (VALUES (1,5,1),(1,10,2),(1,10,3),(1,4,4),(2,7,5),(NULL,7,6),(3,NULL,7),(4,9,8),(1,NULL,9)) AS l(k,t,id) LEFT JOIN (VALUES (1,5,100),(1,8,101),(1,8,102),(2,7,103),(2,9,104),(NULL,7,105),(3,NULL,106),(3,1,107),(1,NULL,108)) AS r(k,t,v) ON l.k = r.k AND l.t >= r.t AND r.t >= l.t - 2) WHERE rn = 1 ORDER BY id",
+          "observed": "[(1, 5), (2, 8), (3, 8), (4, None), (5, 7), (6, None), (7, None), (8, None), (9, None)]"
+        },
+        {
+          "sql": "SELECT l.id, r.v FROM (VALUES (1,5,1),(1,10,2),(1,10,3),(1,4,4),(2,7,5),(NULL,7,6),(3,NULL,7),(4,9,8),(1,NULL,9)) AS l(k,t,id) ASOF LEFT JOIN (VALUES (1,5,100),(1,8,101),(1,8,102),(2,7,103),(2,9,104),(NULL,7,105),(3,NULL,106),(3,1,107),(1,NULL,108)) AS r(k,t,v) ON l.k = r.k AND l.t >= r.t AND r.t >= l.t - 1",
+          "observed": "BinderException: Binder Error: Multiple ASOF JOIN inequalities"
+        }
+      ],
+      "notes": "Doubles (NaN, both zeros, both infinities, in the key and in `t`), DECIMAL and TIMESTAMPTZ `t`, a BOOLEAN key, the bounds of BIGINT, and a tolerance: the join's latest row filtered by `r.t >= l.t - 2` gives the `r.t` of the range join that holds the conjunct, and a second inequality in `ON` is a binder error."
     }
   ]
 }

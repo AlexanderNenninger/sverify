@@ -1,0 +1,158 @@
+{
+  "id": "spark-asof-join",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "`[LEFT] ASOF JOIN ... MATCH_CONDITION (l.t >= r.t) ON eqs` matches the shape of sverify.asof_join",
+  "verdict": "no-finding: the join returns a result the as-of shape allows, behind `spark.sql.join.asofJoin.enabled`",
+  "area": "relations",
+  "options": [],
+  "rows": [],
+  "constructs": [
+    "ASOF JOIN",
+    "LEFT ASOF JOIN"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": [
+      "true"
+    ],
+    "spark.sql.join.asofJoin.enabled": [
+      "true"
+    ]
+  },
+  "description": [
+    "Spark 4.3.0 reads `l [LEFT] ASOF JOIN r MATCH_CONDITION (l.t >= r.t) [ON eqs]` only with `spark.sql.join.asofJoin.enabled=true`; the setting is false by default, can be set on a running session, and without it the parser raises `UNSUPPORTED_FEATURE.ASOF_JOIN`.",
+    "Per left row, the right row of its equality group with the greatest `r.t` at or before `l.t` (equal values match). A NULL key or a NULL `t` on either side never matches. LEFT keeps the unmatched left rows with NULLs, the plain form drops them. Equal left rows each keep their match. At a tie on `r.t` the result is one of the tied rows, whole. Without `ON` there is one group. An empty right side matches nothing; an empty left side gives no rows.",
+    "Doubles compare as the reference's do: NaN equals NaN and is the greatest value, and the two zeros are equal, in the key and in `t`. Probed on INT and BIGINT (their bounds included: the operator's distance `l.t - r.t` raises nothing under ANSI), DOUBLE, DECIMAL, STRING, DATE, TIMESTAMP and TIMESTAMP_NTZ `t`, and on INT, DOUBLE and BOOLEAN keys.",
+    "The physical operator is `SortMergeAsOfJoin` over both sides sorted by the keys and `t`, with and without `ON`. A further conjunct in `ON` (`r.t >= l.t - 1`) filters the right rows before the closest one is picked, and stays in the same operator as its condition.",
+    "The strict and mirrored comparisons (`>`, `<=`, `<`) are not covered: the writer emits `>=` only."
+  ],
+  "reference": [
+    "`sverify.asof_join` writes the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. At a tie on `r.t` any tied row is allowed, and the report says `deterministic` is false there."
+  ],
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    3824
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "Claude session for #3824 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/asof_join.py",
+          "note": "each case as rows ordered by `l.id`, then the physical operator of three: python engines/spark/probes/asof_join.py"
+        },
+        {
+          "sql": "asof_join.py: setting off",
+          "observed": "ParseException: [UNSUPPORTED_FEATURE.ASOF_JOIN] The feature is not supported: SQL ASOF JOIN syntax. Set \"spark.sql.join.asofJo"
+        },
+        {
+          "sql": "asof_join.py: grid LEFT by k",
+          "observed": "[(1, 100), (2, 102), (3, 102), (4, None), (5, 103), (6, None), (7, None), (8, None), (9, None)]"
+        },
+        {
+          "sql": "asof_join.py: grid INNER by k",
+          "observed": "[(1, 100), (2, 102), (3, 102), (5, 103)]"
+        },
+        {
+          "sql": "asof_join.py: grid LEFT, no ON",
+          "observed": "[(1, 100), (2, 104), (3, 104), (4, 107), (5, 105), (6, 105), (7, None), (8, 104), (9, None)]"
+        },
+        {
+          "sql": "asof_join.py: the tie's row, whole",
+          "observed": "[(1, 100, 5), (2, 102, 8), (3, 102, 8)]"
+        },
+        {
+          "sql": "asof_join.py: a second conjunct in ON (r.t >= l.t - 1)",
+          "observed": "[(1, 100), (2, None), (3, None), (4, None), (5, 103), (6, None), (7, None), (8, None), (9, None)]"
+        },
+        {
+          "sql": "asof_join.py: empty right",
+          "observed": "[(1, None), (2, None), (3, None), (4, None), (5, None), (6, None), (7, None), (8, None), (9, None)]"
+        },
+        {
+          "sql": "asof_join.py: empty left",
+          "observed": "[(0,)]"
+        },
+        {
+          "sql": "asof_join.py: count LEFT",
+          "observed": "[(9,)]"
+        },
+        {
+          "sql": "asof_join.py: equal left rows",
+          "observed": "[(1, 100), (1, 100)]"
+        },
+        {
+          "sql": "asof_join.py: doubles by k",
+          "observed": "[(1, 100), (2, 101), (3, 103), (4, 104), (5, 104), (6, 106), (7, 106), (8, None)]"
+        },
+        {
+          "sql": "asof_join.py: doubles, no ON",
+          "observed": "[(1, 100), (2, 101), (3, 103), (4, 106), (5, 106), (6, 106), (7, 103), (8, None)]"
+        },
+        {
+          "sql": "asof_join.py: BIGINT bounds",
+          "observed": "[(1, 11), (2, 10), (3, 10)]"
+        },
+        {
+          "sql": "asof_join.py: INT bounds",
+          "observed": "[(1, 11), (2, 11)]"
+        },
+        {
+          "sql": "asof_join.py: string t",
+          "observed": "[(1, 3), (2, 1), (3, 2)]"
+        },
+        {
+          "sql": "asof_join.py: date t",
+          "observed": "[(1, 1), (2, 2), (3, 1)]"
+        },
+        {
+          "sql": "asof_join.py: timestamp t",
+          "observed": "[(1, 1), (2, 1)]"
+        },
+        {
+          "sql": "asof_join.py: timestamp_ntz t",
+          "observed": "[(1, 1)]"
+        },
+        {
+          "sql": "asof_join.py: decimal t",
+          "observed": "[(1, 1), (2, 2)]"
+        },
+        {
+          "sql": "asof_join.py: bool key with a NULL",
+          "observed": "[(1, 1), (2, 2), (3, None)]"
+        },
+        {
+          "sql": "asof_join.py: operator, grid LEFT by k",
+          "observed": "SortMergeAsOfJoin [k#125], [k#128], [t#126], [t#129], (t#126 >= t#129), (t#126 - t#129), LeftOuter"
+        },
+        {
+          "sql": "asof_join.py: operator, grid LEFT, no ON",
+          "observed": "SortMergeAsOfJoin [t#132], [t#135], (t#132 >= t#135), (t#132 - t#135), LeftOuter"
+        },
+        {
+          "sql": "asof_join.py: operator, a second conjunct in ON (r.t >= l.t - 1)",
+          "observed": "SortMergeAsOfJoin [k#137], [k#140], [t#138], [t#141], (t#138 >= t#141), (t#138 - t#141), LeftOuter, (t#141 >= (t#138 - 1))"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-12",
+      "method": "engine-test",
+      "checked_by": "Claude session for #3824, read at the v4.3.0 tag",
+      "evidence": [
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/inputs/join-asof-semantics.sql",
+          "note": "FVT-ASOF-2-001 to 2-018: `>=` picks the greatest preceding row and matches an equal one; a NULL operand on either side never matches (INNER drops, LEFT keeps); ON filters the right rows before the closest match; LEFT keeps as many rows as the left input; a tie asserts the row count only"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/inputs/join-asof-gating.sql",
+          "note": "FVT-ASOF-10-001: the join is refused with `spark.sql.join.asofJoin.enabled=false`"
+        }
+      ],
+      "notes": "Read, not replayed: sverify's Spark replay skips the ten `join-asof-*` files, whose settings its control does not reproduce (`engines/spark/replay/join-asof-*.json`)."
+    }
+  ]
+}
