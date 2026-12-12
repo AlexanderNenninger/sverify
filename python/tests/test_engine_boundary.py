@@ -24,6 +24,8 @@ import ast
 import importlib
 from pathlib import Path
 
+import pytest
+
 from _repo import needs_repo
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -183,3 +185,22 @@ def test_the_engines_use_no_more_of_the_toolkits():
         "update TOOLKIT_USE, which may only fall: "
         + "; ".join(f"{t}: {sorted(n)}" for t, n in used.items())
     )
+
+
+#: The messages an engine keeps a copy of rather than import from the core's
+#: private modules (Amendment J): each copy, by module, and the core's original.
+_COPIES = {
+    "DUCKDB_ONLY": (("sverify_polars.engine", "sverify_spark.dialect"), "sverify._unsupported"),
+    "ISSUE_1725": (("sverify_spark.dialect",), "sverify._unsupported"),
+    "ISSUE_2849": (("sverify_polars", "sverify_spark"), None),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_COPIES))
+def test_an_engines_copy_of_a_message_is_the_cores(name: str) -> None:
+    """A message an engine copies says what the core's says, and copies of one
+    message in two engines agree, so a refusal reads alike on every engine."""
+    copies, origin = _COPIES[name]
+    values = {m: getattr(pytest.importorskip(m), name) for m in copies}
+    want = getattr(importlib.import_module(origin), name) if origin else values[copies[0]]
+    assert values == dict.fromkeys(copies, want)
