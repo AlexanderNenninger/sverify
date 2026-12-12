@@ -70,6 +70,7 @@ from sverify.io._common import (
     public_uri,
     q,
 )
+from sverify.io._credentials import Access, CredentialUse, store_uses
 from sverify.io._sink import SinkChange, _SinkWriter, _TableSink, breaking_rows
 from sverify.io._storage import Options, Storage, resolve
 from sverify.observation import Lenses
@@ -609,6 +610,9 @@ class DeltaSource(_TableSource):
         """
         return _last_contract(self.table(), version).record
 
+    def _credential_uses(self, access: Access) -> list[CredentialUse]:
+        return store_uses(self, self.storage_options, access)
+
     def stored(self) -> Stored | None:
         """The node state the table holds, if a `DeltaSink` stored it: the
         last commit is the sink's, or the commits after the sink's last one
@@ -1032,6 +1036,9 @@ class DeltaSink(_TableSink[DeltaTable]):
     def source(self) -> DeltaSource:
         """The table as a source, for the nodes that read the stored node."""
         return DeltaSource(self.uri, storage_options=self.storage_options, name=self.name)
+
+    def _credential_uses(self, access: Access) -> list[CredentialUse]:
+        return store_uses(self, self.storage_options, access)
 
     def _stored(self) -> Stored | None:
         if self._table() is None:
