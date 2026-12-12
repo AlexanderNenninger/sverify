@@ -66,7 +66,7 @@ division by a zero IEEE's `±∞` or NaN by the divisor's own sign
 (polars-double-divide), and `atan2` of a zero and an `x ≤ 0` C's `atan2`, `0` or
 `±π` (polars-atan2, D76). Elsewhere the reference's function: no call reaches it
 where the profile gives a value. -/
-def errBin : BinFn → Value → Value
+def errBin : BinFn → Value → Value → Value
   | .add, .int a, .int b => .int (wrap64 (a + b))
   | .sub, .int a, .int b => .int (wrap64 (a - b))
   | .mul, .int a, .int b => .int (wrap64 (a * b))
