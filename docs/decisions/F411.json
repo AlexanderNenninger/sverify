@@ -1,0 +1,16 @@
+{
+  "id": "F411",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "The shape of removing the zero-sign shims: `shims.reference_zero` and `Dialect.zero_rep` go, and at the exact level (`Rel.detPlan`) the result of a double `SUM` or `AVG` and of a continuous quantile of doubles is an open place unless a tie-down fixes its member. The rule is the same under every profile, names no engine and adds no option. The class level, and so every verdict at the default lens, is unchanged, and one predicate decides the open places for `deterministic`, the exact rerun and a `zeros=\"exact\"` postcondition.",
+  "issues": [
+    3029
+  ],
+  "amends": [
+    "F301"
+  ],
+  "source": "fable-ruling-411-zero-shims-go.md",
+  "note": "Carries out U-2026-12-12-zero-shims-go. Conditions C1-C7: axioms unchanged, #3029's case as the test, a census, the oracle at the class level for these zeros, the facts reworded, a changelog fragment and the Improvement lines. A per-engine row may sharpen the rule after 1.0."
+}

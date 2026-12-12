@@ -1,0 +1,16 @@
+{
+  "id": "U-2026-12-12-zero-shims-go",
+  "date": "2026-12-12",
+  "decided_by": "user",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "The two shims that force a zero's sign are removed for 1.0: `shims.reference_zero` on Polars's double `SUM` and `AVG`, and `Dialect.zero_rep` on DuckDB's `QUANTILE_CONT`. Under `zeros=\"exact\"` the report names those places as open and suggests the tie-down, as decided on 2026-11-29.",
+  "supersedes": [
+    "F367"
+  ],
+  "amends": [
+    "F285"
+  ],
+  "source": "The maintainer's answers of 2026-12-12 to the theory advisor's audit (F410), given in this session's question dialog.",
+  "note": "The maintainer chose \"Remove for 1.0\" over \"Remove after 1.0\" and \"Keep them\". F411 states the shape of the removal."
+}

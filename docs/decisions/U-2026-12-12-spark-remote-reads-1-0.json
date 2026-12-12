@@ -1,0 +1,17 @@
+{
+  "id": "U-2026-12-12-spark-remote-reads-1-0",
+  "date": "2026-12-12",
+  "decided_by": "user",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "Spark reading a table's remote files itself (step N12) is 1.0 work, and so is a report that names each table's read route (step N11). Both follow U-2026-11-17-native-table-reads.",
+  "issues": [
+    173
+  ],
+  "amends": [
+    "F53",
+    "F56"
+  ],
+  "source": "The maintainer's answers of 2026-12-12 to the theory advisor's audit (F410), given in this session's question dialog.",
+  "note": "The maintainer chose \"1.0 work\" for each, over a stated limit for N12 and over After 1.0 or dropping N11. Today Spark reads natively only from a filesystem the driver shares; a table elsewhere goes through Arrow on a local session and is refused on a cluster or Spark Connect. #173 is closed, so both steps need a new issue."
+}

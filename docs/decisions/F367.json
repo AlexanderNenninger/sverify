@@ -3,7 +3,7 @@
   "date": "2026-12-06",
   "decided_by": "fable",
   "scope": "engines",
-  "status": "in-force",
+  "status": "superseded",
   "summary": "Every Polars double SUM and AVG, grouped, ungrouped and windowed, gives the reference's zero where its sum is a zero: one helper, `shims.reference_zero`, `pl.when(s == 0.0).then(pl.lit(0.0)).otherwise(s)`, and an AVG keeps Polars's mean where the sum is not a zero. It is ruling 285 F1 in a form that survives polars-zero-add's literal shortcut, which `s + 0.0` meets.",
   "issues": [
     3029,
@@ -13,6 +13,9 @@
     "F285",
     "F301"
   ],
+  "superseded_by": [
+    "U-2026-12-12-zero-shims-go"
+  ],
   "source": "fable-ruling-367-polars-sum-zero-member.md",
-  "note": "Records ruling 285's F1, which has no entry of its own. From ruling 301 to this one the translation gave Polars's own zero, which `agg.fsum` (reading no `zero_sign`) never named as an open place, so `zeros=\"exact\"` reruns were promised over a member that depends on the thread count (#3029). The arithmetic zeros of F301 item 4 stay Polars's. No statement changes, no D-number. Rests on polars-zero-order and polars-literal-sign, the latter re-probed on Linux x86_64 at 1, 2, 4 and 12 threads. This shim pins what F301, on the maintainer's word, left for the user to tie down. It stands until the maintainer confirms it or it is removed (F410)."
+  "note": "Records ruling 285's F1, which has no entry of its own. From ruling 301 to this one the translation gave Polars's own zero, which `agg.fsum` (reading no `zero_sign`) never named as an open place, so `zeros=\"exact\"` reruns were promised over a member that depends on the thread count (#3029). The arithmetic zeros of F301 item 4 stay Polars's. No statement changes, no D-number. Rests on polars-zero-order and polars-literal-sign, the latter re-probed on Linux x86_64 at 1, 2, 4 and 12 threads. This shim pins what F301, on the maintainer's word, left for the user to tie down. The maintainer chose its removal on 2026-12-12 (U-2026-12-12-zero-shims-go, F411)."
 }
