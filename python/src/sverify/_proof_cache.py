@@ -16,8 +16,9 @@ directories of builds unused for `KEEP_DAYS` are removed.
 
 An entry is taken as the checker's answer, so whoever can write the cache
 decides the verdict (#3689). The cache therefore trusts only what this
-user alone can write: its directories are created `0700`, and a directory
-or entry another user owns, or that its group or others may write, is a
+user alone can write: its directories are created `0700`, one the user owns
+that others may write is made writable by the user alone, and a directory
+another user owns, or an entry another user owns or others may write, is a
 miss and is never written to (`_private`; on Windows, where the user's
 profile's permissions decide, every one passes). An entry also records its
 key, so one copied to another request's name is a miss. A cache restored
@@ -109,17 +110,27 @@ def _private(st: os.stat_result) -> bool:
     return st.st_uid == os.getuid() and not st.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
 
 
+_OTHERS_WRITE = stat.S_IWGRP | stat.S_IWOTH
+
+
 @functools.cache
 def _private_dir(d: Path) -> bool:
     """`_private` of the directory `d`, once per process: only its owner
-    can change it after. A missing directory raises, and is asked again."""
-    if _private(os.stat(d)):
+    can change it after. One the user owns that its group or others may
+    write (an earlier sverify's, under a umask of 002) loses those bits and
+    passes: what others may have put in it before is checked entry by entry
+    (`get`). A missing directory raises, and is asked again."""
+    st = os.stat(d)
+    if _private(st):
         return True
+    if hasattr(os, "getuid") and st.st_uid == os.getuid():
+        with contextlib.suppress(OSError):
+            os.chmod(d, stat.S_IMODE(st.st_mode) & ~_OTHERS_WRITE)
+            return True
     warnings.warn(
-        f"sverify's proof cache skips {d}: another user owns it, or its group "
-        "or others may write it, and whoever writes the cache decides verdicts. "
-        "Make it the user's own (chmod go-w), or set SVERIFY_CACHE_DIR to a "
-        "directory of yours.",
+        f"sverify's proof cache skips {d}: another user owns it, or it can't be "
+        "made writable by its owner alone, and whoever writes the cache decides "
+        "verdicts. Set SVERIFY_CACHE_DIR to a directory of yours.",
         stacklevel=2,
     )
     return False

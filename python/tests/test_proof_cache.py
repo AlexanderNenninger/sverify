@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -202,16 +203,43 @@ def test_the_cache_is_the_users_own(cache: Path) -> None:
 
 
 @posix
-def test_a_cache_others_may_write_is_skipped(cache: Path) -> None:
-    """Whoever writes the cache decides verdicts, so a cache directory its
-    group or others may write is neither read nor written (#3689)."""
+def test_the_users_own_shared_cache_becomes_private(cache: Path) -> None:
+    """A cache directory the user owns that its group may write, as an earlier
+    sverify made it under a umask of 002, loses the group's write and stays
+    in use, without a warning (#3689)."""
+    cache.mkdir()
+    cache.chmod(0o775)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _verify(_query())
+        _new_process()
+        _, t = _verify(_query())
+    assert cache.stat().st_mode & 0o777 == 0o755
+    assert t.calls["checker"] == 0
+
+
+@posix
+def test_a_cache_another_user_owns_is_skipped(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whoever writes the cache decides verdicts, so a cache directory another
+    user owns is neither read nor written (#3689)."""
     _verify(_query())
     _new_process()
-    (cache / "checker").chmod(0o770)
+    uid = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: uid + 1)
     with pytest.warns(UserWarning, match="proof cache skips"):
         report, t = _verify(_query())
     assert t.calls["checker"] >= 1
     assert report.verdict == sv.Verdict.PROVED
+
+
+@posix
+def test_an_entry_others_may_write_is_a_miss(cache: Path) -> None:
+    _verify(_query())
+    _new_process()
+    for entry in _entries(cache):
+        entry.chmod(0o664)
+    _, t = _verify(_query())
+    assert t.calls["checker"] >= 1
 
 
 @posix

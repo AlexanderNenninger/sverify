@@ -95,8 +95,10 @@ two variables are independent, and `off` wins when both are set.
 
 Sverify takes a cache entry as the checker's answer, so whoever can write
 the cache decides the verdicts. It creates the cache's directories readable
-and writable by you alone, and skips, with a warning, a directory or entry
-that another user owns or that others may write
+and writable by you alone, and removes the write permission of others from
+a cache directory you own. It skips a directory that another user owns,
+with a warning, and an entry that another user owns or that others may
+write
 ([#3689](https://github.com/AlexanderNenninger/sverify/issues/3689)). Don't
 share the cache with, or restore it from, a writer you trust less than the
 checker, such as a directory other users write to.
