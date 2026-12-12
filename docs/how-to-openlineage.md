@@ -261,5 +261,8 @@ runs the check. CI runs it on main and in the merge queue.
 DataHub takes OpenLineage events at
 `/openapi/openlineage/api/v1/lineage` on its GMS, so its target is the
 GMS's URL with that prefix, such as
-`Lineage("http://datahub-gms:8080/openapi/openlineage", api_key=token)` with a
-personal access token.
+`Lineage("https://datahub.example.com/openapi/openlineage", api_key=token)` with a
+personal access token. Sverify sends the token over `https://`, or over
+`http://` to this machine; inside a private network, `SVERIFY_ALLOW_CLEARTEXT=1`
+lets it go over `http://` to another host
+([Environment variables](how-to-command-line.md#environment-variables)).

@@ -19,7 +19,9 @@ the garbage collector queues it (`forget`), and the next cursor that asks
 
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
 import tempfile
 import threading
 from collections.abc import Iterator
@@ -84,9 +86,31 @@ def limits() -> dict[str, bool | float | int | list[str] | str]:
     limit = os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip()
     if not limit:
         return {}
-    spill = os.environ.get("SVERIFY_TEMP_DIRECTORY")
-    spill = spill or os.path.join(tempfile.gettempdir(), f"sverify-spill-{os.getpid()}")
+    spill = os.environ.get("SVERIFY_TEMP_DIRECTORY") or _spill_directory()
     return {"memory_limit": limit, "temp_directory": spill}
+
+
+_SPILL: tuple[int, str] | None = None
+
+
+def _spill_directory() -> str:
+    """This process's own directory under the system's temporary one, made
+    once and removed at exit; a forked child makes its own. `mkdtemp` makes it
+    for this user alone, under a name nobody else can make first (#3709)."""
+    global _SPILL
+    with _LOCK:
+        if _SPILL is None or _SPILL[0] != os.getpid():
+            path = tempfile.mkdtemp(prefix="sverify-spill-")
+            atexit.register(_remove_spill, os.getpid(), path)
+            _SPILL = (os.getpid(), path)
+        return _SPILL[1]
+
+
+def _remove_spill(pid: int, path: str) -> None:
+    """Remove the spill directory at exit, in the process that made it: a
+    forked child inherits the handler and leaves its parent's directory."""
+    if os.getpid() == pid:
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def _out_of_memory(e: BaseException) -> bool:

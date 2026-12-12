@@ -15,16 +15,12 @@ no core option and has no profile yet.
 
 - [`src/sverify_fabric/`](src/sverify_fabric/): the package. Where it is
   installed, it adds the `fabric` plugin and its `tsql` dialect to
-  `sverify.sql`. The first slice reads `SELECT`, `WHERE`, integer `+`, `-`, `*` and `%`, `AND`,
-  `OR`, `NOT`, `IS NULL`, integer comparisons, and string `=` and `<>` through
-  `rtrim` (F370 K1). Slice 2a adds `[INNER] JOIN` and `LEFT [OUTER] JOIN`
-  with an `ON`, `MIN` and `MAX` of integers, `COALESCE` of integers and
-  scalar subqueries. Slice 2b reads an incremental item's preamble,
-  `DECLARE @v`, then `IF object_id(N'S.T') IS NOT NULL BEGIN SET @v = (…)
-  END`, as its `SET` over `S.T` (ruling 396). It refuses every other construct
-  and names #3016; `/` is refused while `fabric-int-divide` is open. A plan read from
-  T-SQL is verified under the reference; `semantics="fabric"` is refused, since
-  the Warehouse has no profile (F370 C4).
+  `sverify.sql`. `RULES` in [`sql.py`](src/sverify_fabric/sql.py) lists
+  the constructs the lift reads, each with the fact behind it, and the
+  module's docstring says how each reads. The lift refuses every other
+  construct and names #3016. A plan read from T-SQL is verified under the
+  reference; `semantics="fabric"` is refused, since the Warehouse has no
+  profile (F370 C4).
 - [`tests/`](tests/): one query per construct with the rows the reference's
   evaluation of the lifted plan gives,
   the refusals, and the census's example items as golden tests.

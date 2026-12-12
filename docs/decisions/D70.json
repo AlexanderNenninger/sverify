@@ -5,7 +5,7 @@
   "scope": "engines",
   "status": "in-force",
   "summary": "A probed engine version claims in full, an unprobed version within the probed minor warns, and a version outside the range is refused; package bounds equal the range.",
-  "prs": [
+  "issues": [
     2051,
     2052
   ],
