@@ -4575,13 +4575,28 @@ def _read_sites(p: _Parser, plan: dict, top: dict) -> None:
 
 
 def asof_joins(plan: dict) -> list[dict]:
-    """The as-of joins of a plan in its written form that are a builder's
-    (`_Parser.asof_shape`): one site per join, as the checker lists it, with
-    `json_path` to its node, above the join. For an engine whose translation reads the
-    plan itself (Polars) and runs each of these joins as its own as-of join;
-    the layers above the join then find one match per left row. A site with
-    a tolerance (`site["tolerance"]`) is listed too, for the engine to refuse
-    or run as it is stated."""
+    """The as-of joins of a plan that an engine runs as its own as-of join.
+
+    For an engine whose translation reads the plan itself, as Polars's does: a
+    SQL writer finds them on its own (`to_sql`). Outside the 1.x promise, like
+    the rest of `sverify.engines.plan`: the fields follow the checker's.
+
+    Args:
+        plan: A Substrait JSON plan, parsed, in sverify's written form (the
+            form `engine_plan` gives).
+
+    Returns:
+        One mapping per as-of join built by `sverify.asof_join` or lifted
+        from `ASOF JOIN` (`_Parser.asof_shape`), as the checker lists it
+        (`substrait-check --asof-sites`): `json_path`, the path to the
+        site's node from the root's input (steps `input`, `left`, `right`;
+        the join is the first join down its inputs); `keys`, the pairs of
+        equal columns (left, right), and `lon` and `ron`, the `on` columns,
+        each in its side's own numbering; `outer`, whether it is a LEFT
+        join; `tolerance`, whether its condition has one more conjunct, a
+        lower bound on the right `on` column. A join of another shape is
+        not listed and runs as the join it is.
+    """
     root = next((_field(r, "root") for r in _arr(plan, "relations") if _field(r, "root")), None)
     if root is None:
         return []
