@@ -219,7 +219,7 @@ theorem Polars.errBin_within (f : BinFn) (v w : Value) :
         exact callExtra_of_at (o := "nan_creation") (extraAt_of_all Profile.polars_extras (by decide))
           (by simp [optionScope, hn])
       · exact .inl rfl
-  · rename_i a b _
+  · rename_i a b _ _
     split
     · rename_i hn
       -- IEEE division's NaN is its own value (D39).
