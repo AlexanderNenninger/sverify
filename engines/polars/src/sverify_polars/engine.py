@@ -3127,8 +3127,8 @@ class Translator:
         self.tables = tables
         self.checks = checks_of(guards)
         self.asof: dict[int, dict] = {}
-        """The plan's as-of join sites (`sverify._checker.asof_sites`), by `id`
-        of their join's node: `join` runs each as `join_asof`."""
+        """The plan's as-of joins (`sverify.sql.core.asof_joins`), by `id` of
+        their join's node: `asof_join` runs each as `join_asof`."""
 
     def read_asof(self, top: dict, sites: Sequence[dict]) -> None:
         """Note the joins of the plan's as-of join sites, below its root's
@@ -3850,12 +3850,13 @@ class Translator:
         return ordered_rows.select(cols), dtypes
 
     def asof_join(self, r: dict, site: dict) -> Frame:
-        """The join of an as-of join site (`Rel.asofSite`, `AsofSite.written`) as
-        Polars's own `join_asof` (#3824, ruling 424; polars-join-asof): each
-        left row with the right row of its keys that has the greatest `on` at
-        or before its own, where the plan's range join would pair it with
-        every earlier row of its keys. The site's ranking above then finds one
-        match per left row.
+        """The join of a builder's as-of join (`Rel.asofSite`,
+        `sverify.sql.core.asof_joins`) as Polars's own `join_asof` (#3824,
+        ruling 424; polars-join-asof): each left row with the right row of its
+        keys that has the greatest `on` at or before its own, where the plan's
+        range join would pair it with every earlier row of its keys. Above the
+        join the site has only its ranking and the filter that keeps the
+        latest match, which then find one match per left row.
 
         Both sides are sorted by `on` here, and Polars's sortedness check stays
         on. Keys and `on` compare as the model's values do (`ordered`: one
@@ -4050,8 +4051,8 @@ def _translate(
     here, with the aggregate shims Polars's profile needs written into it by
     the checker (`sverify.engines.plan.engine_plan`, `Rel.aggShims`), so the
     translation renders the native aggregates and no path runs without them."""
-    from sverify._checker import asof_sites
     from sverify.engines.plan import engine_plan
+    from sverify.sql.core import asof_joins
 
     text = engine_plan(plan if isinstance(plan, str) else json.dumps(plan), "polars")
     p = json.loads(text)
@@ -4060,7 +4061,7 @@ def _translate(
         raise Unsupported("plan must have exactly one root relation")
     translator = Translator(p, tables, guards, rows)
     # The as-of joins of the plan as it is translated, each run as `join_asof`.
-    translator.read_asof(roots[0]["input"], asof_sites(text))
+    translator.read_asof(roots[0]["input"], asof_joins(p))
     lf, dtypes = translator.rel(roots[0]["input"])
     names = roots[0].get("names") or [col(i) for i in range(len(dtypes))]
     if len(names) != len(dtypes):

@@ -84,13 +84,17 @@ def reads (plan : Plan) : IO UInt32 := do
   IO.println (Lean.Json.mkObj (r.tables.eraseDups.map fun t => (t, cols t))).compress
   return 0
 
-/-- `--asof-sites`: the as-of joins of a plan in its written form
+/-- `--asof-sites`: the as-of join sites of a plan in its written form
 (`Epsilon.asofSitesJson`), which an engine's writer writes as its own as-of
-join. A writer asks for the plan it takes, so the paths are that plan's. -/
+join. A writer asks for the plan it takes, so the paths are that plan's. A
+join is listed at every node above it that reads as a site
+(`Rel.asofSitesAt`), outermost first: the writer takes the innermost whose
+layers are a builder's, and what the plan does above that node stays. -/
 def asofSites (plan : Plan) : IO UInt32 := do
   if let some (code, msg) := checkPlan plan then
     IO.eprintln msg; return code
-  IO.println (Epsilon.asofSitesJson plan plan.catalog).compress
+  let sites := plan.root.asofSitesAt plan.catalog []
+  IO.println (Epsilon.asofSitesJson plan plan.catalog sites).compress
   return 0
 
 /-- A result value, printed by its column's kind: integers (unbounded in the

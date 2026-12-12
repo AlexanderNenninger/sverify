@@ -1063,10 +1063,10 @@ def _root_.Substrait.Rel.jsonPath : Rel → List Nat → List Json
   | .unionAll _ b, 1 :: ps => "inputs" :: toJson 1 :: b.jsonPath ps
   | _, _ => []
 
-/-- The as-of joins of a plan that a builder writes (`AsofSite.written`,
-rulings 162 A2 and 424), for an engine's writer: per site, the path to its
-outermost node (child indices from the root, 0 for an input or a join's left
-side, 1 for the right; `json_path` the same in the written JSON,
+/-- The as-of join sites `sites` of a plan that a builder writes
+(`AsofSite.written`, rulings 162 A2 and 424), for an engine's writer: per
+site, the path to its node (child indices from the root, 0 for an input or a
+join's left side, 1 for the right; `json_path` the same in the written JSON,
 `Rel.jsonPath`), `join_json_path` to its join, its shape (`AsofForm`), the
 keys as (left column, right column) pairs, `lon` and `ron` (the left columns
 are the join's left input's, the right ones the right input's own), whether
@@ -1075,8 +1075,8 @@ whether it has the shape that keeps one row per left row (`left_exact`,
 `AsofSite.left_exactly_one`). A writer writes each as its engine's own as-of
 join or refuses it; a site that is not `written` is the user's own range
 join and is not listed. -/
-def asofSitesJson (plan : Plan) (cat : Catalog) : Json :=
-  Json.arr <| ((plan.root.asofSites cat).filter (·.2.written cat)).toArray.map fun (path, s) =>
+def asofSitesJson (plan : Plan) (cat : Catalog) (sites : List (List Nat × AsofSite)) : Json :=
+  Json.arr <| (sites.filter (·.2.written cat)).toArray.map fun (path, s) =>
     Json.mkObj [("path", toJson path), ("json_path", Json.arr (plan.root.jsonPath path).toArray),
       ("join_json_path", Json.arr
         (plan.root.jsonPath (path ++ List.replicate s.layers.length 0)).toArray),
@@ -1085,10 +1085,11 @@ def asofSitesJson (plan : Plan) (cat : Catalog) : Json :=
       ("ron", toJson s.ron), ("outer", toJson (s.type == .left)),
       ("tolerance", toJson (s.tolerance cat).isSome), ("left_exact", toJson (s.leftExact cat))]
 
-/-- `"asof_checks"` of a `--contract` request: `asofSitesJson` of its plan. -/
+/-- `"asof_checks"` of a `--contract` request: `asofSitesJson` of its plan's
+as-of joins, one per join, at its outermost node (`Rel.asofSites`). -/
 def asofChecksJson (P : Parsed) : Except String Json := do
   let some ⟨_, plan, cat, _, _, _, _, _⟩ := P.I? | return Json.arr #[]
-  return asofSitesJson plan cat
+  return asofSitesJson plan cat (plan.root.asofSites cat)
 
 /-- Where an output column comes from, as far as window aggregates of doubles
 go (#1032): a window's double `SUM` or `AVG` over its input `r`, a value that

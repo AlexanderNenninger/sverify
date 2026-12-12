@@ -2796,6 +2796,9 @@ class _Parser:
         """The as-of join sites by `id` of their JSON node."""
         self.native: dict[int, NativeAsof] = {}
         """The sites written natively, by `id` of their relation."""
+        self.shaped: dict[int, dict] = {}
+        """Per join (by `id`), the site whose layers the parser read as a
+        builder's: the innermost such node above the join."""
 
     def name(self, anchor: int) -> str:
         if anchor not in self.fns:
@@ -3539,31 +3542,27 @@ class _Parser:
         """`parseRel`."""
         out = self._rel(j)
         site = self.sites.get(id(j))
-        if site is not None:
-            self.native[id(out)] = self.native_asof(out, site)
+        # The innermost node above a join whose layers are a builder's is the
+        # as-of join; a node above it holds what the plan does with its rows.
+        shape = None if site is None else self.asof_shape(out, site)
+        if site is not None and shape is not None and id(shape.join) not in self.shaped:
+            self.shaped[id(shape.join)] = site
+            if self.dialect is not None:
+                self.native[id(out)] = self.native_asof(shape, site)
         return out
 
-    def native_asof(self, r: Rel, site: dict) -> NativeAsof:
-        """The site `r` as the dialect's own as-of join (#3824; rulings 162 and
-        424). The checker recognised the shape and that a builder writes it
-        (`Rel.asofSite_sound`, `AsofSite.written`); what is checked here is
-        that this parse of it has the same columns, and that the dialect
-        compares their kinds with its bare operators (`_asof_kind`). A
-        tolerance (`AsofSite.tolerance`) becomes `NativeAsof.bound`.
-
-        Raises:
-            WriterUnsupported: The dialect does not write the site as its own
-                as-of join. Sverify runs no as-of join it built as a pairwise
-                join (ruling 424 Q2).
-        """
-        d = self.dialect
-        if d is None or not d.native_asof:
-            raise _asof_refused(d, "sverify writes no as-of join of its own for it")
-        unread = _asof_refused(d, "the writer does not read the plan as the as-of join it is")
+    def asof_shape(self, r: Rel, site: dict) -> _AsofShape | None:
+        """The site `r` read as a builder's as-of join (`sverify.asof_join`,
+        the lift of `ASOF JOIN`), or None where its layers are not one's: a
+        further filter or window, or a ranking that keeps more than the latest
+        row. Such a plan is the user's own range join and runs as one (ruling
+        424 Q2). The checker recognised the site (`Rel.asofSite_sound`,
+        `AsofSite.written`); what is checked here is that this parse of it has
+        the same columns, and what its layers keep."""
         join = _asof_join_below(r)
         numbered = None if join is None else _asof_numbered(join.left)
         if join is None or numbered is None or (join.type == "left") != bool(site.get("outer")):
-            raise unread
+            return None
         src, left, part = numbered
         nl, nr = len(src), arity(join.right)
         col = lambda i: src[i][1] if src[i][0] == "l" else None  # noqa: E731
@@ -3571,7 +3570,7 @@ class _Parser:
             keys = tuple((col(a), b) for a, b in site["keys"])
             lon, ron = col(site["lon"]), site["ron"]
         except (KeyError, TypeError, IndexError):
-            raise unread from None
+            return None
         trace = _asof_layers(r, join, nl, src, part, site["ron"])
         pairs = [*keys, (lon, ron)]
         if (
@@ -3579,30 +3578,20 @@ class _Parser:
             or len(trace) != arity(r)
             or any(a is None or not 0 <= b < nr for a, b in pairs)
         ):
-            raise unread
-        lk, rk = kinds(left), kinds(join.right)
-        for k, (a, b) in enumerate(pairs):
-            key = k < len(keys)
-            if lk[a] != rk[b] or not _asof_kind(lk[a], d, key):  # type: ignore[index]
-                what = "a key" if key else "the `on` column"
-                raise _asof_refused(
-                    d,
-                    f"{what} is of kind {lk[a]} on the left and {rk[b]} on the right, "  # type: ignore[index]
-                    f"and {d.name}'s as-of join is probed on neither pair",
-                )
+            return None
         out: list[tuple[bool, int]] = []
         for k in trace:
             if k is None:
-                raise unread
+                return None
             if k < nl:
                 c = col(k)
                 if c is None:
-                    raise unread
+                    return None
                 out.append((True, c))
             else:
                 out.append((False, k - nl))
-        bound = None
         rest = [c for c in _conjuncts(join.on) if _asof_other(c, nl)]
+        bound = None
         if site.get("tolerance"):
             # `NOT (right on < e)`, `e` over the left columns (`Expr.asofBound`).
             match rest:
@@ -3610,28 +3599,54 @@ class _Parser:
                     i == nl + ron and all(j < nl and col(j) is not None for j in expr_refs(e))
                 ):
                     e = _map_fields(e, lambda j: src[j][1])
-                    if expr_kind(e, lk) != rk[ron]:
-                        raise _asof_refused(
-                            d,
-                            f"the tolerance's bound is of kind {expr_kind(e, lk)} and the `on` "
-                            f"column of kind {rk[ron]}",
-                        )
-                    bound = Un("not", Bin("lt", Field(len(lk) + ron), e))
+                    bound = Un("not", Bin("lt", Field(arity(left) + ron), e))
                 case _:
-                    raise unread
+                    return None
         elif rest:
-            raise unread
-        path = json.dumps(site.get("json_path") or [])
+            return None
+        return _AsofShape(join, left, keys, lon, ron, tuple(out), bound)  # type: ignore[arg-type]
+
+    def native_asof(self, shape: _AsofShape, site: dict) -> NativeAsof:
+        """A builder's as-of join as the dialect's own (#3824; rulings 162 and
+        424): the dialect compares the keys and the `on` columns with its
+        bare operators, on kinds its as-of fact probed (`_asof_kind`).
+
+        Raises:
+            WriterUnsupported: The dialect does not write the join as its own
+                as-of join. Sverify runs no as-of join it built as a pairwise
+                join (ruling 424 Q2).
+        """
+        d = self.dialect
+        if d is None or not d.native_asof:
+            raise _asof_refused(d, "sverify writes no as-of join of its own for it")
+        join, left = shape.join, shape.left
+        lk, rk = kinds(left), kinds(join.right)
+        for k, (a, b) in enumerate([*shape.keys, (shape.lon, shape.ron)]):
+            key = k < len(shape.keys)
+            if lk[a] != rk[b] or not _asof_kind(lk[a], d, key):
+                what = "a key" if key else "the `on` column"
+                raise _asof_refused(
+                    d,
+                    f"{what} is of kind {lk[a]} on the left and {rk[b]} on the right, "
+                    f"and {d.name}'s as-of join is probed on neither pair",
+                )
+        match shape.bound:
+            case Un(arg=Bin(right=e)) if expr_kind(e, lk) != rk[shape.ron]:
+                raise _asof_refused(
+                    d,
+                    f"the tolerance's bound is of kind {expr_kind(e, lk)} and the `on` column "
+                    f"of kind {rk[shape.ron]}",
+                )
         return NativeAsof(
             left,
             join.right,
-            keys,  # type: ignore[arg-type]
-            lon,  # type: ignore[arg-type]
-            ron,
+            shape.keys,
+            shape.lon,
+            shape.ron,
             join.type == "left",
-            tuple(out),
-            path,
-            bound,
+            shape.out,
+            json.dumps(site.get("json_path") or []),
+            shape.bound,
         )
 
     def _rel(self, j: dict) -> Rel:
@@ -4465,6 +4480,24 @@ def _float_call(name: str, args: list[Expr]) -> Expr:
 
 
 @dataclass(frozen=True)
+class _AsofShape:
+    """A builder's as-of join as the parser read it (`_Parser.asof_shape`): its
+    join, the numbered left side without its numbers, the key columns (left,
+    right) and the `on` columns in that side's and the right side's own
+    numbering, the site's output columns, each from the left (`True`) or the
+    right side, and a tolerance's bound over the left columns, then the right
+    ones."""
+
+    join: Join
+    left: Rel
+    keys: tuple[tuple[int, int], ...]
+    lon: int
+    ron: int
+    out: tuple[tuple[bool, int], ...]
+    bound: Expr | None
+
+
+@dataclass(frozen=True)
 class NativeAsof:
     """An as-of join site (`Rel.asofSite`, #1447) the writer writes as the
     dialect's own as-of join: the numbered left side without its numbers,
@@ -4496,12 +4529,41 @@ class Plan:
     """The as-of join sites written natively, by `id` of their node."""
 
 
+def _read_sites(p: _Parser, plan: dict, top: dict) -> None:
+    """Give the parser the plan's as-of join sites, as the checker lists them
+    for the plan in its written form (`sverify._checker.asof_sites`), each at
+    its node below the root's input `top`."""
+    from sverify._checker import asof_sites
+
+    for site in asof_sites(json.dumps(plan)):
+        node = _plan_read.rel_at(top, site.get("json_path") or [])
+        if node is not None:
+            p.sites[id(node)] = site
+
+
+def asof_joins(plan: dict) -> list[dict]:
+    """The as-of joins of a plan in its written form that are a builder's
+    (`_Parser.asof_shape`): one site per join, as the checker lists it, with
+    `join_json_path` to the join. For an engine whose translation reads the
+    plan itself (Polars) and runs each of these joins as its own as-of join;
+    the layers above the join then find one match per left row."""
+    root = next((_field(r, "root") for r in _arr(plan, "relations") if _field(r, "root")), None)
+    if root is None:
+        return []
+    p = _Parser(plan)
+    top = _req(root, "input")
+    _read_sites(p, plan, top)
+    if p.sites:
+        p.rel(top)
+    return list(p.shaped.values())
+
+
 def parse_plan(plan: dict, dialect: Dialect | None = None) -> Plan:
     """Read a Substrait JSON plan (as a dict) into the model, as `parsePlan` does.
 
     `dialect`: the dialect the plan is written for. `Plan.native` then has the
-    plan's as-of joins (`sverify._checker.asof_sites`), each as the dialect's own as-of join;
-    a plan with one the dialect does not write is refused (`native_asof`).
+    plan's as-of joins (`asof_joins`), each as the dialect's own as-of join; a
+    plan with one the dialect does not write is refused (`native_asof`).
     Without a dialect the plan is read as it is, for a caller that writes no
     SQL from it."""
     root = next((_field(r, "root") for r in _arr(plan, "relations") if _field(r, "root")), None)
@@ -4510,15 +4572,10 @@ def parse_plan(plan: dict, dialect: Dialect | None = None) -> Plan:
             "plan has no root relation",
             hint=MALFORMED_PLAN,
         )
-    from sverify._checker import asof_sites
-
     p = _Parser(plan, dialect)
     top = _req(root, "input")
-    for site in asof_sites(json.dumps(plan)) if dialect is not None else ():
-        node = _plan_read.rel_at(top, site.get("json_path") or [])
-        if node is None:
-            raise _asof_refused(dialect, "the writer does not find the as-of join in the plan")
-        p.sites[id(node)] = site
+    if dialect is not None:
+        _read_sites(p, plan, top)
     rel = p.rel(top)
     names = _arr(root, "names")
     if not all(isinstance(n, str) for n in names):
