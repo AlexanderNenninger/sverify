@@ -2030,7 +2030,21 @@ class _Lift:
                     construct="FROM",
                 )
             name, schema = found
-            cols = [Column(alias, _normalized(c), t, c) for c, t in schema.items()]
+            # `AS p(a, b)` renames the first columns by position, as DuckDB
+            # does; the others keep their names (#3773).
+            names = list(schema)
+            renamed = [c.name for c in node.args["alias"].columns] if node.args.get("alias") else []
+            if len(renamed) > len(names):
+                raise SqlUnsupported(
+                    f"FROM {_shown(node)} names {len(renamed)} columns of a table "
+                    f"with {len(names)}",
+                    construct="FROM",
+                )
+            names[: len(renamed)] = renamed
+            cols = [
+                Column(alias, _normalized(c), t, c)
+                for c, t in zip(names, schema.values(), strict=True)
+            ]
             return read_rel(name, schema), cols
         if isinstance(node, sge.Subquery):
             rel, cols = self.query(node.this)
