@@ -427,7 +427,7 @@ bound as `"per_group"`, in place of a missing `"abs"`
 Each column whose range leaves out zero also has a relative bound: `ε` over
 the least magnitude of the reference's value. A difference of nearly equal
 values has a range that reaches zero and gets no relative bound:
-cancellation loses relative accuracy.
+cancellation loses relative accuracy, and the report does not claim it.
 
 The core's own rounding meets the standard model.
 `float-bounds/FloatBridge/Codes.lean` (#1196) proves that `FloatCode.ofExact`,
@@ -705,7 +705,7 @@ fetched. Every theorem depends only on Lean's standard axioms.
 ## Alternatives considered
 
 - Mathlib in the core package is the simplest to wire. Every build would
-  then pull Mathlib, the toolchain would follow Mathlib's releases, and cold
+  then pull Mathlib and follow Mathlib's releases for its toolchain, and cold
   CI builds would get much slower.
 - FloatSpec (a Flocq port) and Flean are more faithful (round to nearest
   even, ulps), but they pin other Lean versions and are incomplete. The
