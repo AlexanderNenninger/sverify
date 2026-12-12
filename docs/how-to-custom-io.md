@@ -124,7 +124,7 @@ try:
     audited.refresh(audit=True)
 except AuditError as e:
     print(e)
-# orders: the change feed v1→v2 does not turn the state into snapshot v2; nothing was applied. ...
+# orders@v1→v2: the batches of source 'orders' do not match its table read again in full, so its assumption broke: lines are only appended; nothing was applied. ...
 ```
 
 Nothing was applied, so the node and its sinks keep the last state that passed. A source with no metadata, such as this one, has its preconditions checked on the rows of every batch (`checked on data` in the report).
@@ -135,7 +135,7 @@ Four functions build a source or a sink from a plain function or a directory, fo
 
 - `from_query(fn, cursor_on="ts", name=...)`: `fn(since)` returns the rows whose `cursor_on` column is greater than `since`, and the next read starts from the greatest value it returned. It assumes rows arrive in order of that column, and the report says so;
 - `from_frame(fn, name=...)`: `fn()` returns the whole table on every refresh, which sverify diffs, so nothing is assumed;
-- `from_files(path, format="parquet", name=...)`: the files new in a directory since the last refresh, appended. The path may be local or a URI such as `s3://bucket/drop`;
+- `from_files(path, format="parquet", name=...)`: the files new in a directory since the last refresh, appended. The path may be local, relative to the directory the source is built in, or a URI such as `s3://bucket/drop`;
 - `sink_from(fn, name=...)`: hands the node's whole table to `fn` whenever it changes.
 
 ```python
@@ -165,7 +165,7 @@ print(saved[-1].to_pylist())
 
 Path("drop").mkdir()
 pq.write_table(payments, "drop/part-0.parquet")
-dropped = big(from_files(str(Path("drop").resolve()), name="payments"))
+dropped = big(from_files("drop", name="payments"))
 dropped.refresh()
 print(dropped.to_arrow().to_pylist())
 # [{'id': 1, 'ts': 10, 'amount': 30}]
@@ -208,6 +208,8 @@ print(restarted.refresh().writes[0])
 The restarted job computed the node from the restored table, at the version the sink recorded, and wrote nothing: the sink already held that state. `restore` returns None when the cursor's rows are gone, such as a truncated log. Then the job reads the whole table with `read(None)` and recomputes. The sink stores the cursor as plain text, readable by everyone who reads the table: never make a cursor a credential, a signed URL or a token. A cursor needs a JSON form; datetimes, dates, decimals, bytes and tuples are tagged and come back as they were.
 
 A source without `restore` has its sink record a digest of its contents instead. If the restarted job's first read has the recorded digest, it resumes there and writes nothing. Otherwise its nodes are recomputed and written once more in full.
+
+Either way, a restarted job computes the node again from its sources: the sink's `contract()` only decides whether a write is skipped. To resume from the rows the sink holds instead, as `DeltaSink` and `IcebergSink` do, implement `source()` to read them and set `writes_atomically = True` on the class. That promises two things: every write commits its rows and its contract together, and nothing else writes the table. Sverify reads the contract before and after the rows and resumes only when the two agree, but it can't check the promises themselves. If either is false, the node's state is wrong and no error says so.
 
 ## Passing credentials
 
