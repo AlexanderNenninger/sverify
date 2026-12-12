@@ -8,6 +8,9 @@
   "issues": [
     1270
   ],
+  "amended_by": [
+    "F409"
+  ],
   "source": "fable-ruling-132-spark-math-ulp.md",
-  "note": "No D-number. pow and atan2 stay refused on Spark."
+  "note": "No D-number. pow and atan2 stay refused on Spark. F409: an engine record states its numbers with no defaults, and an engine with no record gets no bound."
 }

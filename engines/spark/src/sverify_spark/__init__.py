@@ -29,7 +29,7 @@ from ibis.backends.sql.datatypes import PySparkType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 9:
+if getattr(_profiles, "PLUGIN_API", None) != 10:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -200,6 +200,12 @@ def _dialect() -> Any:
     return SPARK
 
 
+def _fired_check(error: BaseException) -> str | None:
+    from sverify_spark.dialect import fired_check
+
+    return fired_check(error)
+
+
 def _lift(query: str, schemas: Any, semantics: str) -> Any:
     """Spark's SQL lifted to a plan (`sverify_spark.sql`, no JVM), under the
     profile `semantics` names (`"spark"` or `"portable"`)."""
@@ -250,6 +256,7 @@ PLUGIN = ProfilePlugin(
         )
     },
     guards=(RANGE_GUARD, MIN_MOD_GUARD),
+    fired_check=_fired_check,
     # `collect()`, `group_concat` (spark-string-agg), `first` and `last`
     # (spark-first-last), and `QUANTILE_DISC` and `MODE` sorted by its value
     # (spark-quantile, spark-first-last).

@@ -1,0 +1,25 @@
+{
+  "id": "F414",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "Five changes to the options and the engine tables, none changing a value the reference gives. `ntile_spread` and `null_join_keys` leave the core (#3571). DuckDB's `avg_int_result` is `FP64`, and `EXACT_TRUNCATE` leaves (#3739). `on_log_zero` gains `NULL`, tagged spark-math-domain, and `shift_range` gets no `MASK` (#3740). `Spark.DoubleToDecimal` loses `near`, and loses `defined` unless a probe supports it (#3743). `realize` and `Realization` are deleted, and `alsoProbed` and `missing` move to `EngineProfile` (#3575). `empty_group_aggregates` is read by `sum`, `fsum`, `collect` and `iavg` only (#3741).",
+  "issues": [
+    3571,
+    3739,
+    3740,
+    3743,
+    3575,
+    3741
+  ],
+  "amends": [
+    "D42",
+    "F278",
+    "F329",
+    "F316",
+    "F330"
+  ],
+  "source": "fable-ruling-414-options-five-changes.md",
+  "note": "Asked by the engine-table lane. #3571 (N1-N3): an option with one value is not an option, and it returns with its fact if a tier-1 engine is found to differ (D3). #3739 (A1-A2): the writer's `int_avg` is a rendering in the observation row, as on Polars and Spark (F314, F329). #3740: the reference stays `ERROR` and no `behaviourRefines` entry makes `NULL` refine it; the shift keeps the reference's value in F290's form (`Spark.shift_agree`). #3743 (D1-D4): at `DECIMAL(3,2)` the reference's product for 9.995 fits where Spark's half-up rounding of the shortest text does not, so F278's sentence on Spark becomes: its native cast rounds the shortest decimal text of the double half up, and no bound against the reference is claimed at any scale. #3575 (P1-P3): `version` stays, and `--options` keeps its `versions` key. #3741 was amended twice the same day. `.iavg` stays in the reads, since an integer AVG is rendered through a sum on every engine (F329) and the plan's proved guard is its compensation. `.avg` leaves, with a Polars fact that the mean of no values is NULL (E1), a census (E4) and the order with #3683 (E5). One proved case becomes trusted: a windowed double AVG over an empty frame on Polars moves from the plan's guard to the window translation's trusted row, named in the PR, with two fixed oracle cases (H6-H8). No D-number: D3 provides for `on_log_zero`'s extra and D34 for the narrowed scope."
+}
