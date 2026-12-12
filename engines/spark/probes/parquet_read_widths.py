@@ -18,12 +18,18 @@ Each pair is one of:
   theory advisor);
 - `raises-widened`: `widens` accepts the pair and Spark refuses it.
 
+A second part (ruling 420 T5) reads each table type's equal pair from a file
+Spark's own writer wrote at its defaults (decimals of up to 18 digits stored as
+INT32 or INT64), as a table written by a Spark job is. A type Spark does not
+write (the unsigned integers) is `not-written`.
+
 Run it with the repository's environment, on homelab (a Spark session):
 
     uv run python engines/spark/probes/parquet_read_widths.py > out.json
 """
 
 import decimal
+import glob
 import json
 import math
 import sys
@@ -69,6 +75,7 @@ FILE_TYPES: dict[str, tuple[pa.DataType, list]] = {
     "timestamp[ms]": (pa.timestamp("ms"), [0, 1_700_000_000_000, None]),
     "timestamp[ns]": (pa.timestamp("ns"), [0, 1_700_000_000_000_000_000, None]),
     "timestamp[us,UTC]": (pa.timestamp("us", "UTC"), [0, None]),
+    "time64[us]": (pa.time64("us"), [0, 86_399_999_999, None]),
     "list<int32>": (pa.list_(pa.int32()), [[1, None], [], None]),
     "list<int64>": (pa.list_(pa.int64()), [[2**40], None]),
 }
@@ -97,6 +104,7 @@ TABLE_TYPES: dict[str, pa.DataType] = {
     "bool": pa.bool_(),
     "date32": pa.date32(),
     "timestamp[us]": pa.timestamp("us"),
+    "time64[us]": pa.time64("us"),
     "list<int32>": pa.list_(pa.int32()),
     "list<int64>": pa.list_(pa.int64()),
 }
@@ -116,6 +124,57 @@ def bag(t: pa.Table) -> Counter:
 
 def first_line(e: BaseException) -> str:
     return (str(e).strip().splitlines() or [type(e).__name__])[0][:240]
+
+
+def compare(spark, scan: Scan, widened: bool) -> dict:
+    """One read: the outcome, and the values or error behind anything but `same`."""
+    try:
+        want, want_err = bag(scan.to_arrow()), None
+    except Exception as e:  # the reference reader refuses it
+        want, want_err = None, first_line(e)
+    try:
+        got, err = bag(spark_scan(spark, scan).toArrow()), None
+    except Exception as e:
+        got, err = None, first_line(e)
+    if err is not None:
+        kind = "raises-widened" if widened else "raises"
+    elif want is not None and got == want:
+        kind = "same" if widened else "same-not-widened"
+    else:
+        kind = "other-values"
+    row: dict = {"outcome": kind}
+    if kind == "other-values":
+        row["spark"] = sorted(map(repr, got or {}))
+        row["reference"] = want_err or sorted(map(repr, want or {}))
+    if kind.startswith("raises"):
+        row["error"] = err
+    return row
+
+
+def spark_written(spark, d: str) -> list[dict]:
+    """Each table type's equal pair, from a file Spark's writer wrote at its defaults."""
+    out = []
+    for tname, t in TABLE_TYPES.items():
+        values = FILE_TYPES[tname][1]
+        path = f"{d}/spark-{len(out)}"
+        row: dict = {"writer": "spark", "file": tname, "table": tname}
+        try:
+            spark.createDataFrame(pa.table({"v": pa.array(values, t)})).coalesce(1).write.parquet(
+                path
+            )
+        except Exception as e:  # a type Spark does not write
+            out.append(row | {"outcome": "not-written", "error": first_line(e)})
+            continue
+        parts = tuple(sorted(glob.glob(f"{path}/part-*.parquet")))
+        row["physical"] = str(pq.ParquetFile(parts[0]).schema.column(0).physical_type)
+        row["stored"] = str(pq.read_schema(parts[0]).field("v").type)
+        for vectorized in ("true", "false"):
+            spark.conf.set("spark.sql.parquet.enableVectorizedReader", vectorized)
+            scan = Scan(parts, pa.schema([("v", t)]))
+            out.append(row | {"vectorized": vectorized == "true"} | compare(spark, scan, True))
+            print(f"{vectorized:5} spark-written {tname:<14} {out[-1]['outcome']}", file=sys.stderr)
+    spark.conf.unset("spark.sql.parquet.enableVectorizedReader")
+    return out
 
 
 def main() -> None:
@@ -139,33 +198,22 @@ def main() -> None:
                 ids = (1,) if naming == "id" else None
                 scan = Scan((path,), pa.schema([("v", t)]), field_ids=ids)
                 widened = Scan.widens(FILE_TYPES[fname][0], t)
-                try:
-                    want, want_err = bag(scan.to_arrow()), None
-                except Exception as e:  # the reference reader refuses it
-                    want, want_err = None, first_line(e)
-                try:
-                    got, err = bag(spark_scan(spark, scan).toArrow()), None
-                except Exception as e:
-                    got, err = None, first_line(e)
-                if err is not None:
-                    kind = "raises-widened" if widened else "raises"
-                elif want is not None and got == want:
-                    kind = "same" if widened else "same-not-widened"
-                else:
-                    kind = "other-values"
                 row = {"vectorized": vectorized == "true", "naming": naming, "file": fname,
-                       "table": tname, "widens": widened, "outcome": kind}  # fmt: skip
-                if kind == "other-values":
-                    row["spark"] = sorted(map(repr, got or {}))
-                    row["reference"] = want_err or sorted(map(repr, want or {}))
-                if kind.startswith("raises"):
-                    row["error"] = err
+                       "table": tname, "widens": widened}  # fmt: skip
+                row |= compare(spark, scan, widened)
                 out.append(row)
                 print(
-                    f"{vectorized:5} {naming:4} {fname:>18} -> {tname:<14} {kind}", file=sys.stderr
+                    f"{vectorized:5} {naming:4} {fname:>18} -> {tname:<14} {row['outcome']}",
+                    file=sys.stderr,
                 )
     spark.conf.unset("spark.sql.parquet.enableVectorizedReader")
-    json.dump({"spark": spark.version, "pairs": out}, sys.stdout, indent=1, default=str)
+    written = spark_written(spark, d)
+    json.dump(
+        {"spark": spark.version, "pairs": out, "spark_written": written},
+        sys.stdout,
+        indent=1,
+        default=str,
+    )
 
 
 if __name__ == "__main__":
