@@ -821,17 +821,232 @@ theorem Expr.refineL_sound {row : Row} (env : List AVal) (e : Expr) (h : EnvMem 
     (ht : (e.eval row).isTrue = true) : EnvMem (e.refineL env) row :=
   Expr.refineL_sound' env e h ht
 
-/-- What a row that makes `e` TRUE satisfies (`refineL`), with constant
-decimals folded first (`Expr.normConst`). -/
-def Expr.refine (env : List AVal) (e : Expr) : List AVal := e.normConst.refineL env
+/-! ## `p IS NOT FALSE` (D50-e)
+
+The frontends' guard chain runs an operand only where the ones before it are
+not FALSE: `CASE WHEN p IS NULL OR p THEN …` (`Expr.notFalse`, D50). Where `p`
+is TRUE or NULL, a comparison of a column with a number in `p` is TRUE, or
+NULL, and then the column is no number of that kind: so a range guard
+`x BETWEEN a AND b` before a cast bounds the numbers `x` can be.
+`Expr.refineNF` reads that, and `Expr.refine` reads `p IS NULL OR p` with it. -/
+
+/-- `a` without its numbers, where they are all of kind `k`: what a column can
+be where its comparison with a number of kind `k` is NULL. -/
+def AVal.dropKind (k : NumKind) (a : AVal) : AVal :=
+  if a.nk = some k then { a with int := none } else a
 
 omit [Boxes.Ambient] in
-theorem Expr.refine_length (env : List AVal) (e : Expr) : (e.refine env).length = env.length :=
-  Expr.refineL_length env _
+theorem AVal.dropKind_mem {a : AVal} {k : NumKind} {v : Value} (hm : a.Mem v)
+    (hv : ∀ x, v ≠ k.val x) : (a.dropKind k).Mem v := by
+  unfold AVal.dropKind
+  split
+  · rename_i hk
+    -- `a`'s numbers are of kind `k`, and `v` is no number of kind `k`: no number.
+    have hnum : ∀ k' x, v = NumKind.val k' x → False := fun k' x he => by
+      subst he
+      obtain ⟨_, _, _, hn⟩ := AVal.mem_val.mp hm
+      rw [hk] at hn
+      simp only [Option.all_some, beq_iff_eq] at hn
+      subst hn
+      exact hv x rfl
+    cases v with
+    | int x => exact (hnum .int x rfl).elim
+    | float x => exact (hnum .float x rfl).elim
+    | date x => exact (hnum .date x rfl).elim
+    | ts x => exact (hnum .ts x rfl).elim
+    | tod x => exact (hnum .tod x rfl).elim
+    | dec s x => exact (hnum (.dec s) x rfl).elim
+    | _ => simpa [AVal.Mem] using hm
+  · exact hm
+
+/-- Column `i` where its comparison with the number `w` is NULL: no number of
+`w`'s kind. -/
+def refineKind (env : List AVal) (i : Nat) (w : Value) : List AVal :=
+  match w.numOf? with
+  | some (k, _) => refineCol env i (AVal.dropKind k)
+  | none => env
+
+omit [Boxes.Ambient] in
+theorem refineKind_length (env : List AVal) (i : Nat) (w : Value) :
+    (refineKind env i w).length = env.length := by
+  unfold refineKind; split <;> simp [refineCol_length]
+
+omit [Boxes.Ambient] in
+theorem refineKind_sound {env : List AVal} {row : Row} {i : Nat} {w : Value} (h : EnvMem env row)
+    (hw : ∀ k c, w.numOf? = some (k, c) → ∀ x, row.getD i .null ≠ k.val x) :
+    EnvMem (refineKind env i w) row := by
+  unfold refineKind
+  split
+  · rename_i k c hkc
+    exact refineCol_sound h (AVal.dropKind_mem (h i) (hw k c hkc))
+  · exact h
+
+/-- The comparison `e` of column `i` with the number `w` is TRUE or NULL: what
+`e` TRUE gives, or column `i` no number of `w`'s kind. -/
+def refineCmpNF (env : List AVal) (i : Nat) (w : Value) (e : Expr) : List AVal :=
+  List.zipWith AVal.join (refineKind env i w) (e.refineL env)
+
+/-- What a row on which `e` is not FALSE satisfies (`e IS NOT FALSE`, D50-e):
+both operands of `AND` are not FALSE, one of `OR`'s is, and a comparison of a
+column with a number is TRUE or NULL. -/
+def Expr.refineNF (env : List AVal) : Expr → List AVal
+  | .bin .and p q => q.refineNF (p.refineNF env)
+  | .bin .or p q => List.zipWith AVal.join (p.refineNF env) (q.refineNF env)
+  | .bin .lt (.field i) (.lit w) => refineCmpNF env i w (.bin .lt (.field i) (.lit w))
+  | .bin .lt (.lit w) (.field i) => refineCmpNF env i w (.bin .lt (.lit w) (.field i))
+  | .un .not (.bin .lt (.field i) (.lit w)) =>
+    refineCmpNF env i w (.un .not (.bin .lt (.field i) (.lit w)))
+  | .un .not (.bin .lt (.lit w) (.field i)) =>
+    refineCmpNF env i w (.un .not (.bin .lt (.lit w) (.field i)))
+  | .bin .eq (.field i) (.lit w) => refineCmpNF env i w (.bin .eq (.field i) (.lit w))
+  | .un .not (.bin .eq (.field i) (.lit w)) =>
+    refineCmpNF env i w (.un .not (.bin .eq (.field i) (.lit w)))
+  | _ => env
+
+omit [Boxes.Ambient] in
+theorem Expr.refineNF_length (env : List AVal) (e : Expr) :
+    (e.refineNF env).length = env.length := by
+  fun_induction Expr.refineNF env e <;>
+    simp_all [refineCmpNF, refineKind_length, Expr.refineL_length]
+
+omit [Boxes.Ambient] in
+theorem and3_ne_false {v w : Value} (h : and3 v w ≠ .bool false) :
+    v ≠ .bool false ∧ w ≠ .bool false := by
+  refine ⟨fun hv => h (by subst hv; rfl), fun hw => h ?_⟩
+  subst hw
+  cases v with
+  | bool b => cases b <;> rfl
+  | _ => rfl
+
+omit [Boxes.Ambient] in
+theorem or3_ne_false {v w : Value} (h : or3 v w ≠ .bool false) :
+    v ≠ .bool false ∨ w ≠ .bool false := by
+  by_cases hv : v = .bool false
+  · subst hv; exact .inr fun hw => h (by subst hw; rfl)
+  · exact .inl hv
+
+/-- A comparison of two numbers of one kind is TRUE or FALSE. -/
+theorem cmp_vals_bool {f : BinFn} (hf : f = .eq ∨ f = .lt) (k : NumKind) (x c : Int) :
+    (∃ b, BinFn.apply f (k.val x) (k.val c) = .bool b) ∧
+      (∃ b, BinFn.apply f (k.val c) (k.val x) = .bool b) := by
+  rcases hf with rfl | rfl <;> simp [BinFn.eq_vals, BinFn.lt_vals]
+
+omit [Boxes.Ambient] in
+/-- A comparison with the number `w` that is not FALSE, and TRUE or FALSE where
+its other operand `v` is a number of `w`'s kind: TRUE, or `v` no number of
+that kind. -/
+theorem cmp_notFalse {r v w : Value}
+    (hr : ∀ k c x, w = k.val c → v = k.val x → ∃ b, r = .bool b) (hb : r ≠ .bool false) :
+    r.isTrue = true ∨ ∀ k c, w.numOf? = some (k, c) → ∀ x, v ≠ k.val x := by
+  by_cases ht : r.isTrue = true
+  · exact .inl ht
+  · refine .inr fun k c hw x hx => ?_
+    obtain ⟨b, rfl⟩ := hr k c x (Value.numOf?_some hw) hx
+    cases b <;> simp_all
+
+theorem refineCmpNF_sound {env : List AVal} {row : Row} {i : Nat} {w : Value} {e : Expr}
+    (h : EnvMem env row) (hb : e.eval row ≠ .bool false)
+    (hr : ∀ k c x, w = k.val c → row.getD i .null = k.val x → ∃ b, e.eval row = .bool b) :
+    EnvMem (refineCmpNF env i w e) row := by
+  rcases cmp_notFalse hr hb with ht | hk
+  · exact EnvMem.zip_right (Expr.refineL_sound env e h ht)
+  · exact EnvMem.zip_left (refineKind_sound h hk)
+
+/-- `NOT` of a comparison of two numbers of one kind is TRUE or FALSE. -/
+theorem not_cmp_vals_bool {r : Value} (h : ∃ b, r = .bool b) :
+    ∃ b, UnFn.apply .not r = .bool b := by
+  obtain ⟨b, rfl⟩ := h
+  exact ⟨!b, rfl⟩
+
+theorem Expr.refineNF_sound (env : List AVal) (e : Expr) : ∀ {row : Row}, EnvMem env row →
+    e.eval row ≠ .bool false → EnvMem (e.refineNF env) row := by
+  fun_induction Expr.refineNF env e <;> intro row h hb
+  case case1 env p q ihp ihq =>
+    obtain ⟨hp, hq⟩ := and3_ne_false (v := p.eval row) (w := q.eval row) hb
+    exact ihq (ihp h hp) hq
+  case case2 env p q ihp ihq =>
+    rcases or3_ne_false (v := p.eval row) (w := q.eval row) hb with hp | hq
+    · exact EnvMem.zip_left (ihp h hp)
+    · exact EnvMem.zip_right (ihq h hq)
+  case case3 env i w =>
+    refine refineCmpNF_sound h hb fun k c x hw hx => ?_
+    show ∃ b, BinFn.apply .lt (row.getD i .null) w = .bool b
+    rw [hw, hx]; exact (cmp_vals_bool (.inr rfl) k x c).1
+  case case4 env w i =>
+    refine refineCmpNF_sound h hb fun k c x hw hx => ?_
+    show ∃ b, BinFn.apply .lt w (row.getD i .null) = .bool b
+    rw [hw, hx]; exact (cmp_vals_bool (.inr rfl) k x c).2
+  case case5 env i w =>
+    refine refineCmpNF_sound h hb fun k c x hw hx => ?_
+    show ∃ b, UnFn.apply .not (BinFn.apply .lt (row.getD i .null) w) = .bool b
+    rw [hw, hx]; exact not_cmp_vals_bool (cmp_vals_bool (.inr rfl) k x c).1
+  case case6 env w i =>
+    refine refineCmpNF_sound h hb fun k c x hw hx => ?_
+    show ∃ b, UnFn.apply .not (BinFn.apply .lt w (row.getD i .null)) = .bool b
+    rw [hw, hx]; exact not_cmp_vals_bool (cmp_vals_bool (.inr rfl) k x c).2
+  case case7 env i w =>
+    refine refineCmpNF_sound h hb fun k c x hw hx => ?_
+    show ∃ b, BinFn.apply .eq (row.getD i .null) w = .bool b
+    rw [hw, hx]; exact (cmp_vals_bool (.inl rfl) k x c).1
+  case case8 env i w =>
+    refine refineCmpNF_sound h hb fun k c x hw hx => ?_
+    show ∃ b, UnFn.apply .not (BinFn.apply .eq (row.getD i .null) w) = .bool b
+    rw [hw, hx]; exact not_cmp_vals_bool (cmp_vals_bool (.inl rfl) k x c).1
+  case case9 => exact h
+
+/-- `p` of `p IS NULL OR p`, the guard `p IS NOT FALSE` of the chain (D50). -/
+def Expr.notFalseOf? : Expr → Option Expr
+  | .bin .or (.un .isNull p) q => if p = q then some p else none
+  | _ => none
+
+omit [Boxes.Ambient] in
+theorem Expr.notFalseOf?_some {e p : Expr} (h : e.notFalseOf? = some p) :
+    e = .bin .or (.un .isNull p) p := by
+  cases e with
+  | bin f a b =>
+    cases f <;> try (simp [Expr.notFalseOf?] at h; done)
+    cases a with
+    | un g x =>
+      cases g <;> try (simp [Expr.notFalseOf?] at h; done)
+      simp only [Expr.notFalseOf?] at h
+      split at h
+      · rename_i hxb; cases h; subst hxb; rfl
+      · cases h
+    | _ => simp [Expr.notFalseOf?] at h
+  | _ => simp [Expr.notFalseOf?] at h
+
+/-- What a row that makes `e` TRUE satisfies: `refineNF` for `p IS NULL OR p`
+(D50-e), `refineL` otherwise. -/
+def Expr.refineWith (env : List AVal) (e : Expr) : List AVal :=
+  match e.notFalseOf? with
+  | some p => p.refineNF env
+  | none => e.refineL env
+
+/-- What a row that makes `e` TRUE satisfies (`Expr.refineWith`), with constant
+decimals folded first (`Expr.normConst`). -/
+def Expr.refine (env : List AVal) (e : Expr) : List AVal := e.normConst.refineWith env
+
+omit [Boxes.Ambient] in
+theorem Expr.refine_length (env : List AVal) (e : Expr) : (e.refine env).length = env.length := by
+  unfold Expr.refine Expr.refineWith
+  split
+  · exact Expr.refineNF_length env _
+  · exact Expr.refineL_length env _
+
+theorem Expr.refineWith_sound {row : Row} (env : List AVal) (e : Expr) (h : EnvMem env row)
+    (ht : (e.eval row).isTrue = true) : EnvMem (e.refineWith env) row := by
+  unfold Expr.refineWith
+  split
+  · rename_i p hp
+    rw [Expr.notFalseOf?_some hp] at ht
+    -- `p IS NULL OR p` TRUE: `p` is NULL or TRUE, so not FALSE.
+    refine Expr.refineNF_sound env p h fun hf => ?_
+    simp [eval, BinFn.apply, UnFn.apply, hf, or3, Value.isTrue] at ht
+  · exact Expr.refineL_sound env e h ht
 
 theorem Expr.refine_sound {row : Row} (env : List AVal) (e : Expr) (h : EnvMem env row)
     (ht : (e.eval row).isTrue = true) : EnvMem (e.refine env) row :=
-  Expr.refineL_sound env _ h (by rwa [Expr.eval_normConst])
+  Expr.refineWith_sound env _ h (by rwa [Expr.eval_normConst])
 
 /-! ## What a condition says about one expression
 
@@ -1306,7 +1521,7 @@ theorem Expr.refine_not_or (env : List AVal) (p q : Expr) :
       (Expr.un .not q).refine ((Expr.un .not p).refine env) := by
   have hn : ∀ x : Expr, (Expr.un .not x).normConst = .un .not x.normConst := fun _ => rfl
   have ho : (Expr.bin .or p q).normConst = .bin .or p.normConst q.normConst := rfl
-  simp only [Expr.refine, hn, ho, Expr.refineL]
+  simp only [Expr.refine, Expr.refineWith, Expr.notFalseOf?, hn, ho, Expr.refineL]
 
 omit [Boxes.Ambient] in
 /-- `p OR q` is not TRUE: what `p` not TRUE gives, then `q` (#1902). -/
