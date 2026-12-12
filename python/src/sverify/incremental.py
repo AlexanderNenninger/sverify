@@ -1116,11 +1116,11 @@ class IncrementalView:
         """Where the view's state was restored from, and that state."""
         self.store: profiles.Runtime = store_for(self.engine)
         self.serial = 0
+        """How many times the view's state has changed: the sinks writing it
+        record the serial they wrote."""
         self._token = uuid.uuid4().hex
         """Names this view's conditions without a stable text in its sink's
         record (`set_aside`), so no other process's record matches them."""
-        """How many times the view's state has changed: the sinks writing it
-        record the serial they wrote."""
         self._log: list[tuple[int, pa.Table | None]] = []
         self._sinks: list = []
         """Where the view keeps its state (`sverify._state`): in DuckDB on
