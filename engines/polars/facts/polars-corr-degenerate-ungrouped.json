@@ -1,7 +1,7 @@
 {
   "id": "polars-corr-degenerate-ungrouped",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`corr` with a side of equal values: NaN grouped; ungrouped, a kind that depends on the thread count and morsel size",
   "verdict": "grouped `stat_degenerate: NAN`; ungrouped NaN, 0 or a number of either sign, by POLARS_MAX_THREADS and POLARS_IDEAL_MORSEL_SIZE, so by machine; `cov` of no pairs or one pair matches the reference",
   "area": "aggregates",
@@ -54,7 +54,7 @@
     "300001: +×2 | + | - | NaN | + | NaN | -×3 | - | -×6"
   ],
   "reference": "`CORR` is NULL for fewer than two pairs or a side whose values are all equal (`Sxx = 0` or `Syy = 0`), `stat_degenerate` `NULL` (D30); `COVAR_SAMP` is NULL for fewer than two pairs and `COVAR_POP` 0 for one pair. The reference picks NULL; Polars's table leaves `stat_degenerate` uncharacterised.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

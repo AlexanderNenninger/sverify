@@ -35,7 +35,7 @@
     "Outside the range where the bound is claimed (`Stat.fits`), the value is not the exact one rounded once: `var_pop` of [1e150, 3e150] is 9.999999999999999e+299 where the exact value rounds to 1.0000000000000002e+300, and of [1e130, 2e130, 4e130] 1.5555555555555556e+260 where it rounds to 1.555555555555556e+260."
   ],
   "reference": "D30 (#1022): `AggFn.var` is the exact moments rounded once, never below 0. DuckDB's Welford with Chan's merge is within the plan's bound of it (`stat_algo` `WELFORD_CHAN`, `Epsilon.statEps`, `FloatBounds.StdModel.core_var_chan`). A sample of one value is NULL in both.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

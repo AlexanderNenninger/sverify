@@ -675,15 +675,15 @@ class Report:
     expressions keep their checks (ruling 228). None when
     Lean found none (a left join with a filter on its right side, for one)."""
     _optimized: dict | None = field(default=None, repr=False)
-    """The transformation as a Substrait JSON plan, rewritten with the facts
-    and keys of the preconditions (`Rel.optimize` in
-    `analysis/Sverify/Analysis/Semantic.lean`): for example a `DISTINCT` over a key is
-    gone. On data that meets the preconditions it gives the same rows
-    (`Rel.optimize_sound`); pass it to `sverify.engines.plan.to_sql`, or as JSON
-    to `sverify.engines.run`, instead of the transformation. None if Lean
-    did not return one."""
+    """The transformation as a Substrait JSON plan, rewritten by every rule with
+    the facts and keys of the preconditions (`Rel.optimize` in
+    `analysis/Sverify/Analysis/Semantic.lean`), for inspection: for example a
+    `DISTINCT` over a key is gone. On data that meets the preconditions it gives
+    the same rows (`check_optimized_sound`), which says nothing of the errors it
+    raises, so no theorem licenses running it. The plan an engine runs is
+    `_run_plan` (`check_run_plan_sound`). None if Lean did not return one."""
     _rewrite_names: list[str] = field(default_factory=list, repr=False)
-    """The rewrites in `optimized`, such as "DISTINCT on a key"."""
+    """The rewrites in `_optimized`, such as "DISTINCT on a key"."""
     _fk_joins: list[tuple[str, str, str, str, bool]] = field(default_factory=list, repr=False)
     """The transformation's left joins on a foreign key, as (table, column,
     referenced table, column, declared): the proofs read the declared ones as

@@ -1542,6 +1542,13 @@ def _nondeterministic(node: sge.Expression) -> str:
 CONTEXT = "sverify_context"
 
 
+def context_schema(columns: Mapping[str, Any]) -> ibis.Schema:
+    """The context's schema from its columns' types, each non-null: a run binds
+    every column to a value, and the engines' facts give one value per query
+    (ruling 391, M5)."""
+    return ibis.schema({c: ibis.dtype(t).copy(nullable=False) for c, t in columns.items()})
+
+
 #: The words of the functions the context stands for (`context_column`), in
 #: DuckDB's and Spark's SQL: a query without them reads no context.
 CONTEXT_WORDS = re.compile(r"\b(now|today|curdate|current_timestamp|current_date)\b", re.IGNORECASE)
@@ -2043,7 +2050,21 @@ class _Lift:
                     construct="FROM",
                 )
             name, schema = found
-            cols = [Column(alias, _normalized(c), t, c) for c, t in schema.items()]
+            # `AS p(a, b)` renames the first columns by position, as DuckDB
+            # does; the others keep their names (#3773).
+            names = list(schema)
+            renamed = [c.name for c in node.args["alias"].columns] if node.args.get("alias") else []
+            if len(renamed) > len(names):
+                raise SqlUnsupported(
+                    f"FROM {_shown(node)} names {len(renamed)} columns of a table "
+                    f"with {len(names)}",
+                    construct="FROM",
+                )
+            names[: len(renamed)] = renamed
+            cols = [
+                Column(alias, _normalized(c), t, c)
+                for c, t in zip(names, schema.values(), strict=True)
+            ]
             return read_rel(name, schema), cols
         if isinstance(node, sge.Subquery):
             rel, cols = self.query(node.this)
@@ -4067,8 +4088,9 @@ def _lift(query: str, schemas: Mapping[str, Any], profile: Profile) -> Lifted:
             construct="NULL ORDERING",
         )
     if s.context is not None:
-        # `verify` supplies the context and refuses an input of its name.
-        schemas = {CONTEXT: ibis.schema(dict(s.context)), **schemas}
+        # `verify` supplies the context and refuses an input of its name; its
+        # columns are non-null in every plan of the request (#3604).
+        schemas = {CONTEXT: context_schema(s.context), **schemas}
     tree = parse(query, schemas)
     reads = any(t.name == CONTEXT for t in tree.find_all(sge.Table))
     with compiling() as compiler:
