@@ -24,6 +24,13 @@ With several engines installed and none marked the default, name the engine a pl
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.
 
+The first refresh after the upgrade computes every node stored in a sink once, and
+writes its table in full: a sink's record now names the conditions that set rows
+aside, and a record from 0.10 or earlier doesn't. The node's `started` says the
+record predates them. A node whose quarantining condition is a callable computes at
+every restart; state the condition as an Ibis deferred (`_.amount >= 0`) or SQL to
+resume it.
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and

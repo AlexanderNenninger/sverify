@@ -51,13 +51,14 @@ and checked again on the new schema and recomputed (`SchemaChange`).
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Any, Literal, Protocol, overload
+from typing import TYPE_CHECKING, Any, Literal, Protocol, overload
 
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
@@ -110,6 +111,7 @@ from sverify.conditions import (
     TableCondition,
     Unique,
     condition_key,
+    condition_text,
     distinct_labels,
     label,
     show_duration,
@@ -144,6 +146,9 @@ from sverify.ibis_substrait.prune import mentioning
 from sverify.report import Condition, PostconditionError, refuse_schema, violating_rows, violations
 from sverify.sql import parse_plan
 from sverify.sql.core import Unsupported, open_choices
+
+if TYPE_CHECKING:
+    from sverify.io._common import Contract
 
 Row = tuple
 
@@ -598,7 +603,12 @@ def plan_digest(
     compares it. A release that changes the canonical form recomputes every sink
     once, and its changelog says so (`tests/test_plan_digest.py` pins a
     digest)."""
-    changes = MEANING_CHANGES if changes is None else changes
+    return _plan_digest(plan, MEANING_CHANGES if changes is None else changes, semantics)
+
+
+@functools.lru_cache(maxsize=64)
+def _plan_digest(plan: str, changes: tuple[str, ...], semantics: str) -> str:
+    """`plan_digest`, once per plan: a sink's every commit records it."""
     p = json.loads(plan)
     names = function_names(p)
 
@@ -682,6 +692,29 @@ class Stored:
     package: str | None = None
     """The engine's package as `name==version`, for an engine from another
     package than sverify (`Contract.package`)."""
+    conditions: dict[str, dict[str, str]] | None = None
+    """The conditions that set rows aside, by source table
+    (`Contract.conditions`), or None where the record does not say."""
+
+    @staticmethod
+    def of(location: str, location_key: str, contract: Contract, table: pa.Table) -> Stored:
+        """The state `contract` records, with its rows `table`."""
+        c = contract
+        return Stored(
+            location,
+            location_key,
+            c.plan,
+            c.sources,
+            c.digests,
+            table,
+            c.table_ids,
+            c.engine,
+            c.engine_version,
+            c.sverify,
+            c.semantics,
+            c.package,
+            c.conditions,
+        )
 
 
 class StaticSource(Pipeable):
@@ -1125,9 +1158,9 @@ class IncrementalView:
         self.table: ir.Table = con.table(name)
         """The view as a table for other queries; contracted transformations
         that read it build on `guarantees`."""
-        if self.stored is None:
-            # A resumed state was checked by the run that stored it.
-            self.postconditions = self._check(self.table, self.checked, "row(s)")
+        # A resumed state too: the run that stored it may have checked other
+        # postconditions, or none (#3688).
+        self.postconditions = self._check(self.table, self.checked, "row(s)")
         if contract is not None:
             register_view(self.table, contract)
         self.pipeline._views.append(self)
@@ -1268,7 +1301,40 @@ class IncrementalView:
             digests.update(self.pipeline.digests(t))
         if stored.digests != digests:
             return f"static tables changed ({', '.join(sorted(digests))})"
+        # The state holds the rows the conditions kept (#3688).
+        if stored.conditions is None:
+            return "the record predates the conditions that set rows aside"
+        now, opaque = self.set_aside()
+        if opaque:
+            return (
+                f"{', '.join(opaque)} set(s) rows aside and has no stable text, so a "
+                "restart cannot tell it from another condition; state it as an Ibis "
+                "deferred (`_.amount >= 0`) or SQL to resume"
+            )
+        if stored.conditions != now:
+            return "the conditions that set rows aside changed"
         return None
+
+    def set_aside(self) -> tuple[dict[str, dict[str, str]], list[str]]:
+        """The conditions that set rows aside on each source table the view
+        is computed from, by text (`condition_text`) with their policy, as
+        `Contract.conditions` records them; and the labels of those without
+        a stable text. Conditions under the error and hold policies change no
+        row, and a restart establishes them again (ruling 412)."""
+        out: dict[str, dict[str, str]] = {}
+        opaque: list[str] = []
+        for t in self.tables:
+            for base in self.pipeline.lineage(t):
+                policies = self.pipeline.policies.get(base, {})
+                conds = [*self.pipeline.requires.get(base, []), *self.requires.get(base, [])]
+                for c in conds:
+                    if (p := policies.get(label(c))) != "quarantine":
+                        continue
+                    if (text := condition_text(c)) is None:
+                        opaque.append(label(c))
+                    else:
+                        out.setdefault(base, {})[text] = p
+        return out, sorted(set(opaque))
 
     def _engine_change(self, stored: Stored) -> tuple[str | None, str | None]:
         """What a record that names other engines or releases than this run's
