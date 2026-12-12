@@ -1138,8 +1138,10 @@ def test_a_verdict_under_another_profile_is_open() -> None:
     spark = SimpleNamespace(semantics="spark", open=())
     assert _Checker._engine_open(me, report(spark)) is None
     for meaning in (None, SimpleNamespace(semantics="polars", open=())):
-        assert "no verdict under Spark's own profile" in _Checker._engine_open(me, report(meaning))
+        assert "no verdict under Spark's own profile" in (
+            _Checker._engine_open(me, report(meaning)) or ""
+        )
     opened = SimpleNamespace(semantics="spark", open=("sum_order",))
-    assert "(sum_order)" in _Checker._engine_open(me, report(opened))
+    assert "(sum_order)" in (_Checker._engine_open(me, report(opened)) or "")
     me.engine.semantics = "duckdb"
     assert _Checker._engine_open(me, SimpleNamespace(semantics="duckdb", meaning=None)) is None
