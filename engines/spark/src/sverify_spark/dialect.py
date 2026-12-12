@@ -311,7 +311,7 @@ class SparkDialect(Dialect):
         "sha256": "sha2({0}, 256)",
     }
     # Spark adds 0.0 to ATAN2's arguments, so -0.0 is 0.0 and atan2(-0.0, -1) is π,
-    # where the reference raises (D76, spark-zero-sign).
+    # where the reference gives -π (spark-zero-sign).
     refusals: ClassVar[Mapping[str, str]] = {
         "atan2": "Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)",
     }
