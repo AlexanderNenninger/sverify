@@ -19,7 +19,7 @@ from typing import Any
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import Backend, Lazy, Part, PartsStore
+from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
 from sverify.profiles import MERGE_A, MERGE_B, WEIGHT
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
@@ -155,6 +155,21 @@ class SparkBackend(Backend):
         gone = frame.filter(F.col(column) <= cutoff).select(column).distinct().count()
         return int(gone), frame.filter(F.col(column) > cutoff)
 
+    def duplicates(
+        self, frame: Any, schema: pa.Schema, cols: Sequence[str], limit: int
+    ) -> tuple[int, pa.Table]:
+        from pyspark.sql import functions as F
+
+        # Spark's grouping makes NULLs one key, every NaN one value and `-0.0`
+        # equal to `0.0` (`NormalizeFloatingNumbers`).
+        repeated = frame.groupBy(*cols).count().filter(F.col("count") > 1)
+        n = repeated.agg(F.sum(F.col("count") - 1)).first()[0]
+        rows = schema.empty_table()
+        if n and limit:
+            dup = self.filtered(frame, schema, cols, repeated.select(*cols), anti=False)
+            rows = self.arrow(dup.limit(limit), schema)
+        return int(n or 0), rows
+
 
 def lazy_plan(df: Any, spark: Any) -> Lazy:
     """The result of a plan, to be written by the merge that adds it to the
@@ -162,7 +177,7 @@ def lazy_plan(df: Any, spark: Any) -> Lazy:
     return Lazy(df, df.limit(0).toArrow().schema, SparkBackend(spark))
 
 
-class SparkStore(WeightedSQL, PartsStore):
+class SparkStore(PartsRows, WeightedSQL, PartsStore):
     """A view's state as parts of Parquet files that Spark writes."""
 
     def default_backend(self) -> Backend:
