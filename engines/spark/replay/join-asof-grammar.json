@@ -6,76 +6,87 @@
  "summary": {
   "agree": 0,
   "disagree": 0,
-  "refused": 5,
-  "skipped": 13
+  "refused": 17,
+  "skipped": 1
  },
  "agree_ambiguous": 0,
  "results": [
   {
    "line": 66,
    "query": "014c8abea8e099be",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 80,
    "query": "fe2aaedaad537419",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 94,
    "query": "2264dd12fbb1f777",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 109,
    "query": "bd4366d39fb7b4b6",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 120,
    "query": "20df67885c94d379",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 134,
    "query": "7dc3ab9456527440",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 145,
    "query": "38f0c84a544e7c71",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 156,
    "query": "cf67929ad6ed0b74",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 167,
    "query": "fd8638c02d073334",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 178,
    "query": "1ef1c2ae005928c1",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 191,
    "query": "92a812be10ef47e6",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 203,
@@ -121,8 +132,9 @@
   {
    "line": 307,
    "query": "fe0ee669622f32d6",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   }
  ]
 }
