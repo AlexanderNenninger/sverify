@@ -60,6 +60,46 @@ def test_a_nullable_column_is_guarded_too():
     assert [n.code for n in sv.verify(t, ensures=[]).needs if "qty" in n.code] == []
 
 
+INTS = {"t": ibis.schema({"x": "int64"})}
+DOUBLES = {"t": ibis.schema({"x": "float64"})}
+
+
+@pytest.mark.parametrize(
+    ("sql", "tables"),
+    [
+        ("SELECT x FROM t WHERE x BETWEEN 0 AND 100 AND CAST(x AS TINYINT) > 1", INTS),
+        ("SELECT x FROM t WHERE x >= 0 AND x <= 100 AND CAST(x AS TINYINT) > 1", INTS),
+        ("SELECT x FROM t WHERE x > -1 AND 101 > x AND CAST(x AS TINYINT) > 1", INTS),
+        (
+            "SELECT x FROM t WHERE x BETWEEN -1000000.0 AND 1000000.0 "
+            "AND CAST(round(x) AS BIGINT) > 1",
+            DOUBLES,
+        ),
+    ],
+)
+def test_a_range_guard_before_a_cast_is_proved(sql, tables):
+    """Where the guard is not FALSE, the column is in range or NULL (D50-e,
+    `Expr.refineNF`), so the cast after it fits. Before D50-e the cast was an
+    inferred precondition."""
+    report = sv.verify(sql, tables=tables, on_inferred="off")
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # The range does not fit the cast's type.
+        "SELECT x FROM t WHERE x BETWEEN 0 AND 1000 AND CAST(x AS TINYINT) > 1",
+        # The guard comes after the cast, so it guards nothing.
+        "SELECT x FROM t WHERE CAST(x AS TINYINT) > 1 AND x BETWEEN 0 AND 100",
+    ],
+)
+def test_a_range_guard_that_does_not_cover_the_cast_leaves_it_unproved(sql):
+    report = sv.verify(sql, tables=INTS, on_inferred="off")
+    assert report.verdict != sv.Verdict.PROVED, str(report)
+    assert [e.kind for e in report.errors] == ["cast out of range"]
+
+
 def test_the_lifted_plan_runs_as_the_eager_one_where_nothing_raises():
     con = sv.connect()
     rows = pa.table({"qty": [0, 1, 2, 3, 5], "total": [7, 3, 4, 9, 0]})

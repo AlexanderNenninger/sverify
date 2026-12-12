@@ -39,15 +39,14 @@ def _run(sql, table, data, engine="duckdb"):
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_cast_guarded_by_a_range_runs_where_the_guard_is_false(engine):
     """A float-to-integer cast raises outside the integer range; the range guard
-    keeps it from running there. The analysis does not yet narrow a bound through
-    the chain's `IS NOT FALSE` (it proves a zero guard, not an interval), so the
-    plan runs unverified: the test is about the engine, which must take the guard."""
+    keeps it from running there. The analysis narrows the bound through the chain's
+    `IS NOT FALSE` (D50-e), so the plan is proved and runs verified."""
     sql = (
         "SELECT x FROM t WHERE x BETWEEN -1000000.0 AND 1000000.0 AND CAST(round(x) AS BIGINT) > 1"
     )
     report, con, target = _run(sql, FLT, {"x": [1e30, 5.5, -3.0, 2.5]}, engine)
-    with pytest.warns(UnverifiedRunWarning):
-        got = report.run(con, target, unverified=True)
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+    got = report.run(con, target)
     assert got.column("x").to_pylist() == [5.5, 2.5]
 
 
