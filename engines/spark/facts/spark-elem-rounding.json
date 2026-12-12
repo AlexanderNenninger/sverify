@@ -99,7 +99,7 @@
     "A `FLOAT` argument is widened to `DOUBLE` and the result is a `DOUBLE` (spark-fp32)."
   ],
   "reference": "The reference computes these with Lean's `Float` (the platform's libm, in double) and fixes `rounding: TIE_TO_EVEN`; the last bits are each engine's (#54). sverify's ε (#85) per function and platform comes from these facts.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

@@ -1,11 +1,21 @@
 # Notes on sverify's API, from building sverify-dbt
 
-Sverify-dbt uses only what `sverify` exports, as an outside user would: in
-practice `sv.verify` on a SQL string with `tables=`, `requires=`, `ensures=`,
-`semantics="duckdb"` and `on_inferred="error"`, then the `Report`. Each note
-says what happened, what sverify-dbt did about it, and a proposed change.
-They were written against `main` at the 0.5.0 release (b87a8963). The
-VS Code extension keeps its own notes in `vscode/UX-NOTES.md`.
+Sverify-dbt uses only what `sverify` exports, as an outside user would:
+
+- `sv.verify` on a SQL string with `tables=`, `requires=`, `ensures=`,
+  `semantics=` and `on_inferred="error"`, then the `Report`;
+- `sverify.errors`: `UnsupportedError` with its `construct` and `issue`,
+  `ConditionError` and `MemoryLimitError`, and the `hint` the lift's and the
+  producer's refusals keep (#3580);
+- `sverify.cli`: `ExitCode`, `budget`, and the `github`, `junit` and `sarif`
+  formats (#3387);
+- `sverify.profiles`: `plugins` and `ProfilePlugin`, to read SQL in the
+  adapter's dialect (#2450).
+
+Each numbered note says what happened, what sverify-dbt did about it, and a
+proposed change. The numbered notes date from `main` at the 0.5.0 release
+(b87a8963); the tables and the sections after the notes track `main`. The VS
+Code extension keeps its own notes in `vscode/UX-NOTES.md`.
 
 The repros run in `dbt/` with `uv run python`, after `import ibis, sverify as sv,
 sverify.engines`; they show the behaviour before substrait-lean#685.
@@ -39,22 +49,27 @@ Closed since:
 | — | [substrait-lean#3196](https://github.com/AlexanderNenninger/sverify/issues/3196) | `sverify.threshold(cond, passes=, fails=, none_failing=, empty=)`: whether a test with `error_if` or `warn_if` passes when no row fails it, and so is proved by its strict condition (`mapping.test_conditions`) |
 | — | [substrait-lean#3197](https://github.com/AlexanderNenninger/sverify/issues/3197) | `sverify.DATASET_KINDS`: the kinds of check on a model as a whole, each with its refusal and reason code (`mapping_tables.TABLE_LEVEL`, `TestResult.reason`) |
 
-Filed (larger than substrait-lean#685; the checklist is [substrait-lean#692](https://github.com/AlexanderNenninger/sverify/issues/692)):
+Landed after substrait-lean#685, from the checklist [substrait-lean#692](https://github.com/AlexanderNenninger/sverify/issues/692):
+
+| Note | Issue | Release | Added |
+|---|---|---|---|
+| 2 | [substrait-lean#699](https://github.com/AlexanderNenninger/sverify/issues/699) | 0.9.0 | `class ConditionError(Unsupported)` with `.condition` and `.reason`, raised before the proof; or `CheckedCondition.status == "unreadable"` and the rest proved |
+| 3 | [substrait-lean#700](https://github.com/AlexanderNenninger/sverify/issues/700) | 0.9.0 | `Unsupported.construct: str \| None` (`"function md5"`, `"WITH RECURSIVE"`) and `Unsupported.sql: str \| None`, set at each refusal site of the lift and the producer |
+| 6 | [substrait-lean#701](https://github.com/AlexanderNenninger/sverify/issues/701) | 0.9.0 | `CheckedCondition.needs: tuple[str, ...]`, the needed preconditions its proof used, and `proved` False when it is not empty; needs the checker to report which conditions used which inferred bound |
+| 7, 8 | [substrait-lean#687](https://github.com/AlexanderNenninger/sverify/issues/687), [substrait-lean#702](https://github.com/AlexanderNenninger/sverify/issues/702) | 0.5.0 | `Issue.shown` from the user's SQL only; no domain error under `semantics="duckdb"` where DuckDB completes the operation |
+| 14 | [substrait-lean#706](https://github.com/AlexanderNenninger/sverify/issues/706) | 0.9.0 | `tables` keys qualified as DuckDB resolves names (`"shop.main.orders"`) |
+| 18 | [substrait-lean#441](https://github.com/AlexanderNenninger/sverify/issues/441) | 0.9.0 | Exact signs through double products, quotients and sums of non-negatives (Lean's float bounds) |
+| 21 | [substrait-lean#710](https://github.com/AlexanderNenninger/sverify/issues/710) | 0.9.0 | `Report.engine_version`, and a warning from `run` when the installed engine is another |
+| — | [substrait-lean#688](https://github.com/AlexanderNenninger/sverify/issues/688) | 0.5.0 | `CheckedCondition.suggested` as `Needed`-like records too: sverify-dbt writes a dbt test from each (`mapping.needed_test`) |
+
+Still open:
 
 | Note | Issue | Wanted |
 |---|---|---|
-| 2 | [substrait-lean#699](https://github.com/AlexanderNenninger/sverify/issues/699) | `class ConditionError(Unsupported)` with `.condition` and `.reason`, raised before the proof; or `CheckedCondition.status == "unreadable"` and the rest proved |
-| 3 | [substrait-lean#700](https://github.com/AlexanderNenninger/sverify/issues/700) | `Unsupported.construct: str \| None` (`"function md5"`, `"WITH RECURSIVE"`) and `Unsupported.sql: str \| None`, set at each refusal site of the lift and the producer |
-| 6 | [substrait-lean#701](https://github.com/AlexanderNenninger/sverify/issues/701) | `CheckedCondition.needs: tuple[str, ...]`, the needed preconditions its proof used, and `proved` False when it is not empty; needs the checker to report which conditions used which inferred bound |
-| 7, 8, 9 | [substrait-lean#687](https://github.com/AlexanderNenninger/sverify/issues/687), [substrait-lean#702](https://github.com/AlexanderNenninger/sverify/issues/702), [substrait-lean#703](https://github.com/AlexanderNenninger/sverify/issues/703) | `Issue.shown` from the user's SQL only; no domain error and no assumed `SUM` under `semantics="duckdb"` where DuckDB completes the operation or widens the type |
-| 10 | [substrait-lean#703](https://github.com/AlexanderNenninger/sverify/issues/703) | `Report.output` with DuckDB's types under `semantics="duckdb"` |
+| 9, 10 | [substrait-lean#703](https://github.com/AlexanderNenninger/sverify/issues/703) | No assumed `SUM` under `semantics="duckdb"` where DuckDB widens the type, and `Report.output` with DuckDB's types |
 | 12 | [substrait-lean#705](https://github.com/AlexanderNenninger/sverify/issues/705) | `Report.ensured -> dict[str, list[Condition]]` (keys, NOT NULL, bounds of the result), in the form `requires` takes, to chain `verify` calls |
-| 14 | [substrait-lean#706](https://github.com/AlexanderNenninger/sverify/issues/706) | `tables` keys qualified as DuckDB resolves names (`"shop.main.orders"`) |
 | 15 | [substrait-lean#707](https://github.com/AlexanderNenninger/sverify/issues/707) | `sv.unique(*cols, nulls="distinct")`, a key that lets NULLs repeat (needs a key kind in Lean's `Rel.keys`) |
-| 18 | [substrait-lean#441](https://github.com/AlexanderNenninger/sverify/issues/441) | Exact signs through double products, quotients and sums of non-negatives (Lean's float bounds) |
 | 20 | [substrait-lean#709](https://github.com/AlexanderNenninger/sverify/issues/709) | `sverify.sql_schema(query, tables, semantics="portable") -> ibis.Schema`, the lift's output schema without a proof (a new top-level name) |
-| 21 | [substrait-lean#710](https://github.com/AlexanderNenninger/sverify/issues/710) | `Report.engine_version`, and a warning from `run` when the installed engine is another |
-| — | [substrait-lean#688](https://github.com/AlexanderNenninger/sverify/issues/688) | `CheckedCondition.suggested` as `Needed`-like records too: sverify-dbt writes a dbt test from each (`mapping.needed_test`) |
 
 ## Errors
 
@@ -469,3 +484,9 @@ sverify-dbt's result types moved before 1.0 freezes them:
 sverify-dbt finds the engine behind a manifest's `adapter_type` among `sverify.profiles.plugins()`: the plugin whose `ProfilePlugin.sql.read` is the adapter's name (`sverify_dbt/adapters.py`). Its dialect parses the compiled SQL, `sv.sql(dialect=…, semantics=plugin.engine, tables=…)` lifts it, and `sv.verify` checks that expression under `semantics=plugin.engine`. No name was added to sverify: `sverify.profiles.plugins` and `ProfilePlugin.sql` (`read`, the dialect; `types`, its type mapper) were public already, and `tests/test_public_api.py` now counts `sverify.profiles` among the public modules. A plugin from outside (Snowflake's, #3262) adds an adapter by registering a front-end named after it.
 
 One gap stays. `verify`'s SQL conditions are DuckDB's SQL whatever the transformation's dialect, and a SQL string transformation is DuckDB's too, so `verify(sql, semantics="spark")` is refused. sverify-dbt passes the lifted expression for the transformation, writes the conditions it builds in DuckDB's SQL, and reads a test's own SQL (`expression`, `where`, a `check` constraint) in the adapter's dialect within a subset that means the same in both (`mapping._PORTABLE`), leaving any other unchecked. Proposed: `verify(..., dialect=)`, reading the transformation and every SQL condition with that dialect's front-end.
+
+### A refusal's hint is a field (#3580)
+
+The SQL lift's and the Ibis producer's refusals keep their hint, the rewrite they suggest, as `hint`, beside `construct` and `issue`. sverify-dbt replaces the lift's hint for a clock function (`CURRENT_TIME`, `NOW()`) with dbt's `run_started_at` from that field, where it matched the message with a regular expression.
+
+Two gaps stay. `hint` is an attribute of the lift's and the producer's classes; `UnsupportedError` has none, so sverify-dbt reads it with `getattr`. And `sv.sql` raises the lift's refusal again with its message and `issue` only (`sverify/sql_model.py`), so the adapters that lift through `sv.sql` find `construct` and `hint` on the refusal's `__cause__` (`check._field`). Proposed: `UnsupportedError.hint`, and `sv.sql` keeping every field of the refusal it raises again.

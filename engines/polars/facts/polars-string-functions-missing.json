@@ -1,7 +1,7 @@
 {
   "id": "polars-string-functions-missing",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "No `levenshtein`, digests, `repeat`, `ascii` or `LIKE` on expressions",
   "verdict": "missing from `pl.Expr.str`",
   "area": "strings",
