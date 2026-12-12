@@ -840,7 +840,7 @@ theorem Rel.allowed_view_perm {cat : Catalog} (hcat : cat.WF) {A : String → Li
     exact iha.filter _
   | .aggregate _ _ _, _, hwf, h | .window _ _ _ _, _, hwf, h => by
     simp only [Rel.fixedCols] at h
-    exact Rel.view_perm_of_fixedOr hcat hA hF hK hwf h fun hs ho =>
+    exact Rel.view_perm_of_fixedOr hcat hA hF hK hwf h fun hs {_} ho =>
       Rel.view_perm_of_detFlags hcat hA hF hK hwf hs ho
   | .read _, _, hwf, h | .values _ _, _, hwf, h
   | .fetch _ _ _, _, hwf, h | .unionAll _ _, _, hwf, h
