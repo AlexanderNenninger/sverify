@@ -76,6 +76,7 @@ def test_the_whole_positions_the_double_misses_give_the_model_value():
         assert written_sql(ramp, q) == float(m), (n, q)
 
 
+@pytest.mark.slow
 def test_a_lower_neighbour_that_is_first_stays_between_the_neighbours():
     rng = random.Random(900)
     for k in (0, 1):

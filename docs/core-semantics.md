@@ -1,32 +1,36 @@
-# The loose core: design
+# Loose core design
 
-Sverify's semantics share one loose core in Lean, and every semantics
-sverify knows is a refinement of it: Substrait's, the reference's and each
-engine's
+All of sverify's semantics share one loose core in Lean. Substrait's
+semantics, the reference's and each engine's are refinements of it
 ([#444](https://github.com/AlexanderNenninger/sverify/issues/444)).
-Plans are proved under the strict reference profile
+Sverify proves plans under the strict reference profile
 ([Terminology](#terminology)).
-The design of the loose core began as step 3 of epic
+
+The design began as step 3 of epic
 [#544](https://github.com/AlexanderNenninger/sverify/issues/544), and
-both epics have closed. It lists, per function, the points where profiles
-differ, gives the tables that hold each profile's choices, says which values
-the core needs, and states when a translation between two profiles is sound.
-The approach is CASL's loose semantics and WebAssembly's profiles, applied to
+both epics have closed. The design does four things:
+
+- It lists, per function, the points where profiles differ.
+- It gives the tables that hold each profile's choices.
+- It says which values the core needs.
+- It states when a translation between two profiles is sound.
+
+The approach applies CASL's loose semantics and WebAssembly's profiles to
 Substrait, with refinement as CompCert and Alive2 state it
-([Prior work](prior-work.md#the-loose-cores-design)). Wave 3 of #544 built the function tables in this
-shape. Each engine's profile and shims are in
+([Prior work](prior-work.md#the-loose-cores-design)). Wave 3 of #544 built
+the function tables in this shape. Each engine's profile and shims are in
 [Engine profiles](engine-profiles.md).
 
-The choices the design left open were decided in its review
-([Decisions](decisions.md#decisions)). Everything else follows decisions already made on
-#185, #202, #209, #257, #336, #427 and #444; [Reference semantics](reference-semantics.md)
-records them.
+The design's review decided the choices it left open
+([Decisions](decisions.md#decisions)). Everything else follows decisions
+already made on #185, #202, #209, #257, #336, #427 and #444, which
+[Reference semantics](reference-semantics.md) records.
 
 ## Terminology
 
 Sverify has one core that does a superset of operations, and profiles refine
-it (the maintainer, 2026-11-08). The layering and its terms are stated once,
-here, and the other pages link to them.
+it (the maintainer, 2026-11-08). This section states the layering and its
+terms once, and the other pages link here.
 
 ```text
 core       every value, every behaviour of every option
@@ -41,136 +45,157 @@ engines    DuckDB · Polars · Spark
 Snowflake support is out of tree ([the engines](stability.md#engines)).
 
 - The core is the loosest semantics, a specification layer. It admits every
-  engine's behaviour ([D3](decisions.md#d3-behaviours-outside-the-yaml)), every profile
-  refines it, and it is where profiles are stated and related: a profile is
-  the core with its choices narrowed, and a translation from the reference
-  to an engine is a refinement between two profiles
+  engine's behaviour ([D3](decisions.md#d3-behaviours-outside-the-yaml)),
+  and every profile refines it. Profiles are stated and related in the core:
+  a profile is the core with its choices narrowed. A translation from the
+  reference to an engine is a refinement between two profiles
   ([Translations](#translations-between-profiles)).
-  Every point where engines or Substrait differ is an open option, which
-  holds all of its behaviours ([The option catalogue](#the-option-catalogue)).
+
+  Every point where engines or Substrait differ is an open option. An open
+  option holds all of its behaviours
+  ([The option catalogue](#the-option-catalogue)).
+
   The core computes on the full value space, at least as fine as
-  Substrait's (`fp32` later): a double is an IEEE 754 binary64 code, `-0.0`
-  and the negative NaN included ([The value domain](#the-value-domain));
-  `+ − × ÷` are the exact result rounded once
-  ([D31](decisions.md#d31-double-arithmetic-is-exact-rounded-once)), and so
-  are double sums and statistical moments
+  Substrait's (`fp32` later). A double is an IEEE 754 binary64 code, `-0.0`
+  and the negative NaN included ([The value domain](#the-value-domain)).
+  The operations `+ − × ÷` give the exact result rounded once
+  ([D31](decisions.md#d31-double-arithmetic-is-exact-rounded-once)). So do
+  double sums and statistical moments
   ([D25](decisions.md#d25-float-aggregates-are-correctly-rounded-exact-sums),
   [D30](decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments)).
-  One evaluator serves every weight type, bags and Z-sets among them
-  (`Rel.evalK`, [#905](https://github.com/AlexanderNenninger/sverify/issues/905)).
-  Sverify runs no plan under the core. A proof under it would hold under
-  every profile, but few plans verify there: the core allows every engine's
-  raises and NaNs at once.
-- A profile is a refinement of the core: for each option it picks the
-  behaviours it allows, such as `zero_sign`, `nan_kind`, `nan_equality`,
-  `nan_order`, `stat_algo` and `sum_order` ([The options table](#the-options-table)).
-  `Rel.AllowedP_mono` proves that every result a profile allows the core
-  allows.
-- The reference profile (`Profile.reference`, "the reference") is what plans
-  are proved under. It is strict, stricter than every engine in most
-  options. It makes the usual SQL choices (`ONE_ZERO`, `ONE_NAN`,
-  `NAN_IS_NAN` and NaN `GREATEST`), and where engines disagree on an edge
-  case (integer overflow, NaN creation, double overflow to `±∞` (#575),
-  domain errors, division by zero, out-of-range casts and dates), it
-  raises ([the raise set](rejections.md)). Where it
-  picks a value, it picks one every 1.0 engine has natively or reaches with
-  a cheap shim in the writers, such as a stated `NULLS LAST`
-  ([principle 3](reference-semantics.md#principles)).
-  The reference may choose a behaviour some engine needs a shim for,
-  where that keeps the profile practical for users (the NULL order, rounding
-  ties). Each such choice
-  costs a shim on every engine that differs, so these choices are few and
-  deliberate: the reference prefers raising, proved absent for a proved
-  plan, or a choice every engine gives natively.
+  One evaluator, `Rel.evalK`, serves every weight type, bags and Z-sets
+  among them ([#905](https://github.com/AlexanderNenninger/sverify/issues/905)).
+
+  Sverify runs no plan under the core. A proof under the core would hold
+  under every profile, but few plans verify there: the core allows every
+  engine's raises and NaNs at once.
+- A profile is a refinement of the core. For each option, a profile picks
+  the behaviours it allows. Examples of options are `zero_sign`, `nan_kind`,
+  `nan_equality`, `nan_order`, `stat_algo` and `sum_order`
+  ([The options table](#the-options-table)). `Rel.AllowedP_mono` proves
+  that the core allows every result a profile allows.
+- Sverify proves plans under the reference profile (`Profile.reference`,
+  "the reference"). The reference is strict, stricter than every engine in
+  most options. It makes the usual SQL choices: `ONE_ZERO`, `ONE_NAN`,
+  `NAN_IS_NAN` and NaN `GREATEST`.
+
+  Where engines disagree on an edge case, the reference raises
+  ([the raise set](rejections.md)). These edge cases are integer overflow,
+  NaN creation, double overflow to `±∞` (#575), domain errors, division by
+  zero, and out-of-range casts and dates.
+
+  Where the reference picks a value, it picks one that every 1.0 engine has
+  natively or reaches with a cheap shim in the writers, such as a stated
+  `NULLS LAST` ([principle 3](reference-semantics.md#principles)). The
+  reference may choose a behaviour that some engine needs a shim for, where
+  that keeps the profile practical for users (the NULL order, rounding
+  ties). Each such choice costs a shim on every engine that differs, so
+  these choices are few and deliberate. The reference prefers to raise,
+  which a proved plan is proved never to do, or to take a choice every
+  engine gives natively.
 - Engine profiles say what each engine does, from
-  `engines/<engine>/facts/`, and refine the core. They are
-  siblings: no engine profile refines another, or the reference.
-  `Profile.substrait` is a sibling of the same kind: the YAMLs' own
-  looseness, over IEEE values and comparisons: two zeros, signed NaNs, and
-  NaN unequal to itself. The reference overrides Substrait in places
+  `engines/<engine>/facts/`, and refine the core. They are siblings: no
+  engine profile refines another engine's profile or the reference.
+  `Profile.substrait` is a sibling of the same kind. It states the YAMLs'
+  own looseness over IEEE values and comparisons: two zeros, signed NaNs,
+  and NaN unequal to itself. The reference overrides Substrait in places
   ([Overrides](reference-semantics.md#overrides)), so neither of the two
   refines the other.
 - An engine runs its profile. A plan proved under the reference reaches
-  the engine through the engine's translation, shimmed only on the
-  reference's value choices; per plan, `Engine.Refines`
-  names the observation rows the run relies on, and `Engine.Sound` proves
-  that the rows the engine's model computes are a result the reference
-  allows ([#1132](https://github.com/AlexanderNenninger/sverify/pull/1132),
+  the engine through the engine's translation, which is shimmed only on the
+  reference's value choices. Two Lean definitions cover each plan
+  ([#1132](https://github.com/AlexanderNenninger/sverify/pull/1132),
   [#1134](https://github.com/AlexanderNenninger/sverify/pull/1134),
-  [Which plans run on an engine](#which-plans-run-on-an-engine)). Where an
-  engine's choice of an option differs from the reference's
-  (`sum_order`, `stat_algo`), its result is within the plan's tolerance of
-  one the reference allows (`Relation.Near`,
-  [#929](https://github.com/AlexanderNenninger/sverify/issues/929)).
-  DuckDB is the default oracle, and no test takes another engine as a reference or
-  an oracle ([#1139](https://github.com/AlexanderNenninger/sverify/pull/1139)).
+  [Which plans run on an engine](#which-plans-run-on-an-engine)):
 
-A plan is verified when its verdict is one of the proved values and it is
-determined up to its profile's observation `o`: every result the reference
-allows is equal, up to `o`, to `Rel.eval`'s (`Rel.DeterminedUpTo`). A sound
-engine's model then gives that one observed answer (`Engine.Sound.equiv_eval`),
-and two sound engines agree on it (`Engine.sound_agree`). The proof outcome
-(`Report.verdict`) and the determinism (`Report.deterministic`) are two
-attributes of a report, and "verified" is the term read off both
+  - `Engine.Refines` names the observation rows the run relies on.
+  - `Engine.Sound` proves that the rows the engine's model computes are a
+    result the reference allows.
+
+  Some engines choose an option differently from the reference
+  (`sum_order`, `stat_algo`). There, the engine's result is within the
+  plan's tolerance of one the reference allows (`Relation.Near`,
+  [#929](https://github.com/AlexanderNenninger/sverify/issues/929)).
+  DuckDB is the default oracle. No test takes another engine as a
+  reference or an oracle
+  ([#1139](https://github.com/AlexanderNenninger/sverify/pull/1139)).
+
+A plan is verified when two things hold. Its verdict is one of the proved
+values, and it is determined up to its profile's observation `o`. Determined
+means that every result the reference allows is equal, up to `o`, to
+`Rel.eval`'s result (`Rel.DeterminedUpTo`). A sound engine's model then
+gives that one observed answer (`Engine.Sound.equiv_eval`), and two sound
+engines agree on it (`Engine.sound_agree`). A report has the proof outcome
+(`Report.verdict`) and the determinism (`Report.deterministic`) as two
+attributes, and "verified" is read off both
 ([#1285](https://github.com/AlexanderNenninger/sverify/issues/1285)).
 
-Black boxes are rows of a black-box catalogue (`Boxes`,
-`core/Sverify/Core/BlackBox.lean`) that engine packages supply: DuckDB's is
-`Boxes.duckdb` (`engines/duckdb/Sverify/DuckDB/Boxes.lean`). The core holds the
-mechanism and no rows, and the reference is parametric in the catalogue
-(`Rel.Allowed B cat`). A proof uses only a row's laws, and they hold by
-construction: the model's value is the row's function where that keeps the
-laws and the row's sample elsewhere, and the catalogue's well-formedness
-(`Boxes.WF`, each sample keeps its laws) is proved by the engine package. A
-black box's value under the reference is any value keeping its row's laws;
-the catalogue's evaluator is one such value, and that an engine's function
-keeps the laws is a fact of that engine, with evidence in its package.
+A black box is a row of a black-box catalogue (`Boxes`,
+`core/Sverify/Core/BlackBox.lean`), which engine packages supply. DuckDB's
+catalogue is `Boxes.duckdb` (`engines/duckdb/Sverify/DuckDB/Boxes.lean`).
+The core holds the mechanism and no rows, and the reference is parametric
+in the catalogue (`Rel.Allowed B cat`).
 
-The terms a report and its routes use:
+A proof uses only a row's laws, and these laws hold by construction. The
+model's value is the row's function where that keeps the laws, and the
+row's sample elsewhere. The engine package proves the catalogue's
+well-formedness (`Boxes.WF`: each sample keeps its laws). Under the
+reference, a black box's value is any value that keeps its row's laws. The
+catalogue's evaluator is one such value. That an engine's function keeps the
+laws is a fact of that engine, with evidence in its package.
 
-- A profile's raise set is where it may raise. The reference's is
-  `verify`'s error issues (`Rel.mayIssues`), a short list of cases, each
-  ruled out by a precondition or a change to the plan;
-  [the raise set](rejections.md) lists each case and what rules it out.
+A report and its routes use these terms:
+
+- A profile's raise set is where the profile may raise. The reference's
+  raise set is `verify`'s error issues (`Rel.mayIssues`). It is a short list
+  of cases, and a precondition or a change to the plan rules out each one.
+  [The raise set](rejections.md) lists each case and what rules it out.
 - A refusal is sverify declining an input or a step it cannot vouch for,
-  before the plan meets any data: a construct the SQL lift, the Ibis
-  producer, the checker or a writer cannot read or write
-  (`UnsupportedError`), a run no route reaches (`RouteError`), or an engine
-  version or setting its profile was not probed at. Its message names what
-  it declined and why. A refusal is not a raise: a raise is the plan's
-  evaluation failing on data, at a point in the profile's raise set.
+  before the plan meets any data. Sverify refuses in three situations:
+
+  - The SQL lift, the Ibis producer, the checker or a writer cannot read or
+    write a construct (`UnsupportedError`).
+  - No route reaches the run (`RouteError`).
+  - The engine version or setting is not one its profile was probed at.
+
+  The refusal's message names what sverify declined and why. A refusal is
+  different from a raise, which is the plan's evaluation failing on data at
+  a point in the profile's raise set.
 - A shim is a compensation a writer adds where an engine's value differs
-  from the reference's value choice, such as integer division rewritten to
-  truncate on Polars. Each shim has a lemma that, under the engine's
-  profile, it gives the reference's value
+  from the reference's value choice. For example, a writer rewrites integer
+  division to truncate on Polars. Each shim has a lemma proving that, under
+  the engine's profile, it gives the reference's value
   ([Translations](#translations-between-profiles)).
 - A guard is a check the written plan runs on the data, for a precondition
-  only checked there, such as a `SUM`'s overflow bound; it raises
-  (`raised by a guard`) where the precondition fails. Guard elimination
-  (#83) drops each guard whose failure the inferred bounds rule out.
-- A route says how a proof reaches the engine that runs the plan:
-  `native`, `translated`, `transfer` or `recheck`, with its class
+  that is only checked there, such as a `SUM`'s overflow bound. The guard
+  raises (`raised by a guard`) where the precondition fails. Guard
+  elimination (#83) drops each guard whose failure the inferred bounds rule
+  out.
+- A route says how a proof reaches the engine that runs the plan. The routes
+  are `native`, `translated`, `transfer` and `recheck`, each with its class
   ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)).
-- Portable, `semantics="portable"`, the default where neither the call nor
-  its SQL steps name another, verifies a plan under the reference profile;
-  it reaches each engine through that engine's translation
-  ([Verifying](verifying.md)).
+- Portable (`semantics="portable"`) verifies a plan under the reference
+  profile and reaches each engine through that engine's translation
+  ([Verifying](verifying.md)). It is the default where neither the call nor
+  its SQL steps name another semantics.
 
 ### What strictness buys
 
-A plan proved under the reference never raises: its preconditions,
-stated or inferred, are proved to exclude the reference's
-[raise set](rejections.md), or
-checked on the data. The inputs where engines disagree on errors are in that
-raise set, so a proved plan never reaches them, and it creates no new NaN
-(`nan_creation` raises in the reference). In the classes of
-[#568](https://github.com/AlexanderNenninger/sverify/issues/568),
-each call of such a plan is `exact` on every engine on the domain `D`, the
-reference's non-raising domain at that call, and the proof keeps the plan's
-inputs inside `D`.
+A plan proved under the reference never raises. Its preconditions, stated
+or inferred, are proved to exclude the reference's
+[raise set](rejections.md), or are checked on the data. The inputs where
+engines disagree on errors are in that raise set, so a proved plan never
+reaches them. A proved plan also creates no new NaN, since `nan_creation`
+raises in the reference.
 
-So the options split in three, and a proved plan needs a shim only for the
-second:
+In the classes of
+[#568](https://github.com/AlexanderNenninger/sverify/issues/568), each call
+of such a plan is `exact` on every engine on the domain `D`. Here `D` is
+the reference's non-raising domain at that call, and the proof keeps the
+plan's inputs inside `D`.
+
+The options split into three kinds, and a proved plan needs a shim only for
+the value side:
 
 | Kind | Reference | Options | A proved plan on an engine |
 |---|---|---|---|
@@ -178,132 +203,149 @@ second:
 | Value side | picks one value | `null_order`, `rounding` of `round`, `division_type`, floor or truncating division of negatives, `float_to_int`, `decimal_rescale`, `avg_int_result`, an empty `SUM`, string and list positions, `zero_sign`, `nan_kind`, `nan_order`, `list_null_order`, `stat_degenerate` for `CORR`, result types | native where the engine picks the same value; a shim otherwise |
 | Open | allows several | `quantile_interp`, `tie_pick`, `tie_order` | native where the engine's pick is one the reference allows; `observed` within the plan's tolerance `ε` (#568, D22) otherwise |
 
-`sum_order` and `stat_algo` are options of the core and choices of the engines,
-and the reference's value for both is `EXACT` ([D25](decisions.md#d25-float-aggregates-are-correctly-rounded-exact-sums),
-[D30](decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments)):
-a double `SUM` or a variance is one value, and an engine's result is `observed`
-within the plan's tolerance `ε` of it.
+`sum_order` and `stat_algo` are options of the core and choices of the
+engines. The reference's value for both is `EXACT`
+([D25](decisions.md#d25-float-aggregates-are-correctly-rounded-exact-sums),
+[D30](decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments)),
+so a double `SUM` or a variance is one value. An engine's result is
+`observed` within the plan's tolerance `ε` of that value.
 
 An option the plan states itself (`overflow: SILENT`) is a value choice too.
-A precondition only checked on the data, such as a `SUM`'s overflow bound
-(#316), needs its run-time check, the guard, on every engine; guard
-elimination (#83) drops the guards the inferred bounds rule out.
-[The Polars example](engine-profiles.md#the-polars-example) counts the shims for one engine.
+A precondition that is only checked on the data, such as a `SUM`'s overflow
+bound (#316), needs its run-time check, the guard, on every engine. Guard
+elimination (#83) drops the guards that the inferred bounds rule out.
+[The Polars example](engine-profiles.md#the-polars-example) counts the
+shims for one engine.
 
 ## Principles the code follows
 
 Four rules shape how the core states its guarantees
 ([#1017](https://github.com/AlexanderNenninger/sverify/issues/1017)).
-The decisions below apply them; they add no semantics of their own.
+The decisions below apply them and add no semantics of their own.
 
 - A side condition on a top-level theorem is a decidable predicate of the
-  plan, which the checker proves on each plan; the Python side trusts no
-  hypothesis. `Rel.closedB` is the side condition of
-  `contract_sound_allowed_closed`
-  ([#899](https://github.com/AlexanderNenninger/sverify/issues/899),
-  [#1010](https://github.com/AlexanderNenninger/sverify/pull/1010)),
-  `Expr.robustB` that of `contract_sound_allowed`, and `Rel.FloatOpenSafe`
-  comes with a sufficient condition (`Rel.floatOpenSafe_of_closed`), as the kind checker's `Rel.kinds_sound`
-  carries the kinds (D28).
+  plan, which the checker proves on each plan. The Python side trusts no
+  hypothesis. Three examples:
+
+  - `Rel.closedB` is the side condition of `contract_sound_allowed_closed`
+    ([#899](https://github.com/AlexanderNenninger/sverify/issues/899),
+    [#1010](https://github.com/AlexanderNenninger/sverify/pull/1010)).
+  - `Expr.robustB` is the side condition of `contract_sound_allowed`.
+  - `Rel.FloatOpenSafe` comes with a sufficient condition
+    (`Rel.floatOpenSafe_of_closed`), as the kind checker's
+    `Rel.kinds_sound` carries the kinds (D28).
 - Work across epics goes interface first. A change that several epics build
   on lands as its interface before the epics change the definitions behind
-  it: the helpers of `Value` by kind
+  it. For example, the helpers of `Value` by kind
   ([#1005](https://github.com/AlexanderNenninger/sverify/pull/1005))
   came before `Value`'s constructor per kind
   ([D29](decisions.md#d29-a-value-has-its-kind), #923).
-- The reference states a value; a profile states a distance from it. Where
-  engines compute a result in different ways, the reference fixes one value
-  and each engine's profile bounds how far the engine may be from it: the
-  correctly rounded sums and moments of
-  [D25](decisions.md#d25-float-aggregates-are-correctly-rounded-exact-sums) and
-  [D30](decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments),
-  with each engine within the plan's bound (`Relation.Near`).
+- The reference states a value, and a profile states a distance from it.
+  Where engines compute a result in different ways, the reference fixes one
+  value. Each engine's profile bounds how far the engine may be from that
+  value. The correctly rounded sums and moments of
+  [D25](decisions.md#d25-float-aggregates-are-correctly-rounded-exact-sums)
+  and
+  [D30](decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments)
+  follow this rule, with each engine within the plan's bound
+  (`Relation.Near`).
 - Engines meet the reference through the `AllowedP` profile tables. A new
   engine is a profile and a facts table, with no change to `Rel.eval` or
-  `Rel.Allowed` ([Translations between profiles](#translations-between-profiles)),
-  and a package can add one without changing sverify
+  `Rel.Allowed` ([Translations between profiles](#translations-between-profiles)).
+  A package can add an engine without changing sverify
   ([engine profiles from outside](engine-profiles.md#engine-profiles-from-outside)).
 
-## The shape
+## Choice points and profiles
 
-The reference is already a relation: `Rel.Allowed` (`core/Sverify/Core/Allowed.lean`,
+The reference is already a relation. `Rel.Allowed`
+(`core/Sverify/Core/Allowed.lean`,
 [#427](https://github.com/AlexanderNenninger/sverify/pull/427)) allows a
 set of results per input, and `Rel.eval` computes one of them
-(`Rel.eval_allowed`). The core generalises it in one direction: every place
-where `Rel.Allowed` makes a choice for the reference becomes a choice
+(`Rel.eval_allowed`). The core generalises this in one direction. Every
+place where `Rel.Allowed` makes a choice for the reference becomes a choice
 point, and a profile is the set of choices it allows at each point.
 
 - A choice point is an option: a name and a finite set of behaviours.
   Substrait's own options (`overflow`, `on_division_by_zero`, `rounding`, …)
-  are options with the values of their YAML. The points Substrait leaves
-  unnamed (the sign of zero, NaN's order, the order of a double `SUM`, the row
-  `FIRST` takes) are options of sverify's own, with the behaviours the
+  have the values of their YAML. Substrait leaves some points unnamed: the
+  sign of zero, NaN's order, the order of a double `SUM`, and the row
+  `FIRST` takes. These are sverify's own options, with the behaviours the
   profiles have.
 - A profile gives, for each option, the subset of its behaviours it
   allows: `Choice := List Behaviour`, read as "any of these". The core
   allows every behaviour of every option. The reference, Substrait and each
   engine allow fewer.
-- `Rel.AllowedP P` is `Rel.Allowed` with every choice taken from `P`.
-  It is monotone: if each of `P`'s choices is a subset of `Q`'s, every result
-  `P` allows `Q` allows. So `Allowed_P ⊆ Allowed_core` is one theorem,
-  proved once, and each profile discharges its premise by `decide` on its
+- `Rel.AllowedP P` is `Rel.Allowed` with every choice taken from `P`. It is
+  monotone: if each of `P`'s choices is a subset of `Q`'s, then `Q` allows
+  every result `P` allows. So `Allowed_P ⊆ Allowed_core` is one theorem,
+  proved once. Each profile discharges its premise by `decide` on its
   table.
 
-A plan's own option narrows the point before the profile does. Substrait
-says that a consumer "must deliver" the first preference it can, and that an
-omitted option leaves the consumer "free to choose any supported behavior"
+A plan's own option narrows the choice point before the profile does.
+Substrait says that a consumer "must deliver" the first preference it can.
+An omitted option leaves the consumer "free to choose any supported
+behavior"
 ([scalar functions, Options](https://substrait.io/expressions/scalar_functions/#options)).
 So the core allows any preference the plan lists, or any behaviour of the
-option where the plan lists none; a profile takes its first supported
-preference, and refuses the plan where it supports none (as
-`Parse.checkOptions` does today).
+option where the plan lists none. A profile takes its first supported
+preference, and refuses the plan where it supports none, as
+`Parse.checkOptions` does today.
 
 ### Errors
 
-The core, as a specification, allows raising anywhere: a profile states
-where it may raise, its raise set, a constraint like any other, and `verify`'s error issues
-(`Rel.mayIssues`, `analysis/Sverify/Analysis/Safety.lean`) are the reference's raise
-set ([the list](rejections.md)). A theorem that a plan cannot raise is then a theorem about one profile's
-raise set, and holds on every profile whose raise set is smaller. This keeps
-principle 4 (an error means "may raise", so rewrites stay refinements) and
-lets DuckDB's extra raises (`MIN % -1`, `<<` of a negative number) stay
-inside the core without new options. Decided ([D2](decisions.md#d2-raises-in-the-core)).
+The core, as a specification, allows raising anywhere. A profile states
+where it may raise, its raise set, as a constraint like any other. The
+reference's raise set is `verify`'s error issues (`Rel.mayIssues`,
+`analysis/Sverify/Analysis/Safety.lean`; [the list](rejections.md)). A
+theorem that a plan cannot raise is then a theorem about one profile's raise
+set. It holds on every profile whose raise set is smaller.
+
+This design keeps principle 4: an error means "may raise", so rewrites stay
+refinements. It also keeps DuckDB's extra raises (`MIN % -1`, `<<` of a
+negative number) inside the core without new options. Decided
+([D2](decisions.md#d2-raises-in-the-core)).
 
 An engine runs a plan correctly when it returns an allowed result, or
-raises only where the reference may raise; resource errors, such as running
-out of memory, are outside this ([D16](decisions.md#d16-engine-correctness)). This is
-the raise-set half of [Soundness](#soundness). Today a Lean theorem proves
-partial correctness for every lowered plan, an allowed result or an error
-(`Rel.duckdb_shim_sound`). For a plan proved to never raise the two agree,
-and the engine raises nowhere (`Rel.duckdb_sound`,
+raises only where the reference may raise. Resource errors, such as running
+out of memory, are outside this definition
+([D16](decisions.md#d16-engine-correctness)). This is the raise-set half of
+[Soundness](#soundness).
+
+Today a Lean theorem, `Rel.duckdb_shim_sound`, proves partial correctness
+for every lowered plan: an allowed result or an error. For a plan proved to
+never raise, the two agree, and the engine raises nowhere
+(`Rel.duckdb_sound`,
 [Profiles and shims in Lean](engine-profiles.md#profiles-and-shims-in-lean)).
 
 ### Values of an option the YAML does not list
 
-An engine sometimes does something none of the YAML's values describe:
+An engine sometimes does something that none of the YAML's values describe.
 DuckDB gives `0` for `x >> 64`
 ([`duckdb-R15-shift-right`](../engines/duckdb/facts/duckdb-R15-shift-right.json)),
-where Substrait's `shift_right` has no option. Its `-∞` for `ln(0)` is the
-YAML's `on_log_zero: MINUS_INFINITY`, and needs nothing new. The core needs every profile's native
-behaviour, so an option's behaviours are the YAML's values and the
-behaviours an engine fact records, each extra one tagged with its fact.
-Decided ([D3](decisions.md#d3-behaviours-outside-the-yaml)).
+where Substrait's `shift_right` has no option. DuckDB's `-∞` for `ln(0)` is
+the YAML's `on_log_zero: MINUS_INFINITY`, and needs nothing new.
+
+The core needs every profile's native behaviour. So an option's behaviours
+are the YAML's values plus the behaviours an engine fact records, and each
+extra behaviour is tagged with its fact. Decided
+([D3](decisions.md#d3-behaviours-outside-the-yaml)).
 
 ## Options per function
 
 ### The option catalogue
 
-The catalogue of options, with each one's behaviours in the core, in
-Substrait, in the reference and in DuckDB, is the user-facing
-[Options](reference-semantics.md#options) table of reference-semantics.md.
-The ids there are the names the tables below use.
+The user-facing [Options](reference-semantics.md#options) table of
+reference-semantics.md is the catalogue of options. It gives each option's
+behaviours in the core, in Substrait, in the reference and in DuckDB. The
+tables below use its ids as names.
 
 ### Function groups
 
-Functions with the same options share a row. Every function of an area is in
-exactly one group; wave 3's tables give each function its group
-(`core/Sverify/Core/Functions.lean`, one row per constructor, so `add` has a row
-in `int.arith`, `fp.arith`, `dec.arith` and `time.arith`).
+Functions with the same options share a row, and every function of an area
+is in exactly one group. Wave 3's tables give each function its group
+(`core/Sverify/Core/Functions.lean`). That file has one row per
+constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
+`time.arith`.
 
 | Area | Group | Functions | Options |
 |---|---|---|---|
@@ -361,35 +403,47 @@ in `int.arith`, `fp.arith`, `dec.arith` and `time.arith`).
 | relations | `rel.keys` | `aggregate`'s keys, `distinct`, joins, `UNION DISTINCT`, `INTERSECT`, `EXCEPT` | `nan_equality`, `zero_sign` |
 | relations | `rel.join` | joins | `null_join_keys`, and the keys' (`rel.keys`) |
 
-`cast.num` holds `ftoi`, `ftoiOrNull` and `dtrunc` (`Functions.casts`): Substrait leaves
-the rounding of these casts open ([ST-6](upstream/bugs/ST-6.json)), and the
-reference truncates. Integer narrowing (`narrow`, `narrowOrNull`) reads no option: a
-value that fits is exact. Where a cast fails, `CAST` raises and `TRY_CAST` gives NULL, two
-constructors, so neither reads `cast_failure`; the writer states the cast's
-`failureBehavior` ([#2438](https://github.com/AlexanderNenninger/sverify/issues/2438)).
-`cast.dec` holds `dround`, a decimal brought to a smaller scale, which the
-reference rounds half away from zero; Substrait leaves that rounding open
-([ST-8](upstream/bugs/ST-8.json), ruling 273). It also holds `ftod`, a double to a
-decimal of scale `s`: the reference rounds the double product `x · 10ˢ` half away
-from zero, and Substrait leaves open both which value is rounded and how (ST-8,
-ruling 278). Each engine's profile states its own: Polars rounds the product half
-to even, and Spark's native cast rounds the double's shortest decimal text, within
-one unit of the product's rounding. Polars rounds `dround` half to even too, and
-DuckDB and Spark half away from zero, as the reference does (ruling 278's addendum,
-[#2566](https://github.com/AlexanderNenninger/sverify/issues/2566)). A
-lowering writes a function natively only where its engine's table gives the
-reference's behaviour at each option the function reads (`nativeOffReference`). The other decimal casts have no row yet: to a
-larger scale and from an integer they are exact, and a decimal to a double
-(`dtof`) is correctly rounded.
 `tests/test_functions.py` checks this table against `Functions.groups`.
 
-`fp32` adds no group: once
+`cast.num` holds `ftoi`, `ftoiOrNull` and `dtrunc` (`Functions.casts`).
+Substrait leaves the rounding of these casts open
+([ST-6](upstream/bugs/ST-6.json)), and the reference truncates. Integer
+narrowing (`narrow`, `narrowOrNull`) reads no option, because a value that
+fits is exact. Where a cast fails, `CAST` raises and `TRY_CAST` gives NULL.
+These are two constructors, so neither reads `cast_failure`, and the writer
+states the cast's `failureBehavior`
+([#2438](https://github.com/AlexanderNenninger/sverify/issues/2438)).
+
+`cast.dec` holds two casts:
+
+- `dround` brings a decimal to a smaller scale. The reference rounds it half
+  away from zero, and Substrait leaves that rounding open
+  ([ST-8](upstream/bugs/ST-8.json), ruling 273).
+- `ftod` casts a double to a decimal of scale `s`. The reference rounds the
+  double product `x · 10ˢ` half away from zero. Substrait leaves open both
+  which value is rounded and how (ST-8, ruling 278).
+
+Each engine's profile states its own rounding for these casts. For `ftod`,
+Polars rounds the product half to even. Spark's native cast rounds the
+double's shortest decimal text, within one unit of the product's rounding.
+For `dround`, Polars rounds half to even too, and DuckDB and Spark round
+half away from zero, as the reference does (ruling 278's addendum,
+[#2566](https://github.com/AlexanderNenninger/sverify/issues/2566)).
+
+A lowering writes a function natively only where its engine's table gives
+the reference's behaviour at each option the function reads
+(`nativeOffReference`). The other decimal casts have no row yet. Casts to a
+larger scale and from an integer are exact, and a decimal to a double
+(`dtof`) is correctly rounded.
+
+`fp32` adds no group. Once
 [#417](https://github.com/AlexanderNenninger/sverify/issues/417) lands,
 each `fp.*` group covers both formats, and the options apply per format.
 
 ## How a profile states its constraints
 
-Three tables, the first two shared by every profile:
+A profile states its constraints in three tables. Every profile shares the
+first two:
 
 1. Options (`core/Sverify/Core/Options.lean`, new): one row per option of the
    catalogue above.
@@ -422,12 +476,13 @@ def options : List OptionSpec := [
   … ]
 ```
 
-Checks by `decide` (`core/Sverify/Core/Options.lean`) reject a repeated id or
-behaviour, and a `yaml` value or `extra` behaviour outside `core`; the rest of
-`core` is sverify's own (`ONE_ZERO`, `DROP_BITS`). `tests/test_functions.py`
-checks that every fact id names a file of `engines/*/facts/`.
+Checks by `decide` (`core/Sverify/Core/Options.lean`) reject a repeated id
+or behaviour. They also reject a `yaml` value or `extra` behaviour outside
+`core`. The rest of `core` is sverify's own (`ONE_ZERO`, `DROP_BITS`).
+`tests/test_functions.py` checks that every fact id names a file of
+`engines/*/facts/`.
 
-### The functions table
+### Functions table
 
 Wave 3's rows gain one column, the group:
 
@@ -445,13 +500,18 @@ def groups : List (String × List String) := [
 ```
 
 A function's options are its group's. `optionAccepts` (`Parse.lean`) is a
-lookup: `optionGroup` gives a call's group (by its name, and whether it is of
-doubles), an option is known for the call when its group lists it, and
-accepted when the reference's choice meets the plan's preferences
-(`ProfileTable.accepts`). A `#guard` checks the lookup against the
-hand-written function it replaced, on every name and option.
+lookup in three parts:
 
-### The choices table
+- `optionGroup` gives a call's group, by its name and whether it is of
+  doubles.
+- An option is known for the call when its group lists it.
+- A known option is accepted when the reference's choice meets the plan's
+  preferences (`ProfileTable.accepts`).
+
+A `#guard` checks the lookup against the hand-written function it replaced,
+on every name and option.
+
+### Choices table
 
 ```lean
 inductive Choice where
@@ -482,28 +542,33 @@ def Profile.reference.table : ProfileTable := {
     … ] }
 ```
 
-`.asked supported dflt` reads Substrait's rule: the first of the plan's
-preferences in `supported`, or `dflt` where the plan states none; a plan
-whose preferences miss `supported` is refused. The core's table is
+`.asked supported dflt` reads Substrait's rule. It takes the first of the
+plan's preferences in `supported`, or `dflt` where the plan states none. A
+plan whose preferences miss `supported` is refused. The core's table is
 `.asked (core) (core)` for every option, so the core follows every
 preference and leaves an omitted option open.
 
 `Profile` reads the table through one function, `Profile.allows : String →
-String → List Behaviour → List Behaviour` (group, option, the plan's
-preferences ↦ allowed behaviours), and the semantics of each option, a
-function from a behaviour to the outcomes (`Overflow.apply`, `ZeroSign.canon`,
-…), interprets it. The existing fields stay: `un`, `bin`, `statAlgo` and
-`sumAlgo` become derived from the table (`statAlgo := some .welfordChan` is
-the choice `stat_algo: WELFORD_CHAN`), so `Profile.duckdb`'s
-`duckBin`/`duckUn` keep their proofs and gain a row each that names them.
-Settings enter as a parameter: `Profile.duckdb.table (s : DuckDBSettings)`
-picks `on_division_by_zero` from `s.errorOnDivZero` and `nan_creation`,
-`on_domain_error` from `s.ieeeOps`.
+String → List Behaviour → List Behaviour`. It maps a group, an option and the plan's preferences to the allowed
+behaviours. The semantics of each option interprets the result. That
+semantics is a function from a behaviour to the outcomes
+(`Overflow.apply`, `ZeroSign.canon`, …).
+
+The existing fields stay. `un`, `bin`, `statAlgo` and `sumAlgo` become
+derived from the table: `statAlgo := some .welfordChan` is the choice
+`stat_algo: WELFORD_CHAN`. So `Profile.duckdb`'s `duckBin`/`duckUn` keep
+their proofs and gain a row each that names them.
+
+Settings enter as a parameter. `Profile.duckdb.table (s : DuckDBSettings)`
+picks `on_division_by_zero` from `s.errorOnDivZero`. It picks
+`nan_creation` and `on_domain_error` from `s.ieeeOps`.
 
 The refinement premise is one decidable check: for every group, option and
-preference list, `P.allows ⊆ core.allows`. Since preference lists are
-unbounded, the check runs per `Choice` (`oneOf bs ⊆ core`,
-`asked s d`: `s ⊆ core ∧ d ⊆ core`), which implies it.
+preference list, `P.allows ⊆ core.allows`. Preference lists are unbounded,
+so the check runs per `Choice`, which implies the premise:
+
+- `oneOf bs`: `bs ⊆ core`.
+- `asked s d`: `s ⊆ core ∧ d ⊆ core`.
 
 ### In Python
 
@@ -533,78 +598,97 @@ REALIZE: dict[str, dict[tuple[str, str], Realization]]    # engine ↦ (option, 
 
 Python reads them for four things:
 
-- the SQL lift writes each option the source dialect fixes, from the
-  dialect's profile (today the lift writes them by hand per rule);
+- The SQL lift writes each option the source dialect fixes, from the
+  dialect's profile. Today the lift writes them by hand per rule.
 - `_support.py` refuses a plan whose behaviour an engine `REALIZE`s as
-  `refused`, with the fact as the reason (it now refuses by function name);
-- the writers pick the shim `REALIZE` names;
+  `refused`, with the fact as the reason. It now refuses by function name.
+- The writers pick the shim `REALIZE` names.
 - `sverify_dev` generates the realizability table of #444's second comment
   from `CHOICES["reference"]` and `REALIZE`.
 
-The Lean tables are the source. Python reads them from a committed snapshot of
-the checker's JSON exports (`python/src/sverify/_lean_tables/`, written by
-`python -m sverify_dev.lean_tables --write`), and one test fails when the
-snapshot is stale (`tests/test_functions.py`). `substrait-check --options` prints the options, the groups' options
-and the reference's choices. Decided ([D1](decisions.md#d1-where-the-tables-live)).
+The Lean tables are the source. Python reads them from a committed snapshot
+of the checker's JSON exports (`python/src/sverify/_lean_tables/`), which
+`python -m sverify_dev.lean_tables --write` writes. One test in
+`tests/test_functions.py` fails when the snapshot is stale.
+`substrait-check --options` prints the options, the groups' options and the
+reference's choices. Decided ([D1](decisions.md#d1-where-the-tables-live)).
 
 ### The realizability table
 
-For every option, the behaviour the reference chooses, and every engine:
-native, a shim with its cost (an extra `CASE`, a cast to `HUGEINT`, a second
-pass), or refused. An error-side option needs no shim for a plan proved
-to never raise ([What strictness buys](#what-strictness-buys)), so its cell
-names the guard, used only where a precondition is checked on the data.
-Generated from `REALIZE` and the facts, published in
-`docs/`, and checked in CI: a change to the reference that makes an engine
-refuse, or need a shim of a higher cost class, fails a test until the
-table's expected output is updated. This is principle 3 ("every engine can
-follow it with reasonable effort") as a check. The cells are the shims;
-their count per engine is how [few shims](#what-a-proof-under-the-reference-guarantees)
-is measured.
+The realizability table gives, for every option, the behaviour the
+reference chooses. For each engine, it says how the engine realizes that
+behaviour:
 
-The table is [Realizability](realizability.md): `obligations reference E`
-for DuckDB and Polars (`SubstraitLean/Obligations.lean`), printed by
-`substrait-check --realizability` and rendered by
-`python -m sverify_dev.realizability --write`. The `Generated files`
-workflow rewrites it on `main` after every merge, so feature branches leave
-it alone. Lean checks that no row differs from the reference without a
-shim, an observation or a precondition (`obligations_consistent`), that
-every shim has a cost class and evidence (`obligations_evidenced`),
-and that every theorem a row names exists. Each row is computed from the
-reference's choices and tools and the engine's choices and observation
-rows; behaviours of an open option that are one of the reference's though
-named apart (`SEQUENTIAL` is one order of `ANY`) are listed in
-`behaviourRefines`.
+- natively;
+- with a shim and its cost (an extra `CASE`, a cast to `HUGEINT`, a second
+  pass);
+- or not at all, so the engine refuses.
+
+An error-side option needs no shim for a plan proved to never raise
+([What strictness buys](#what-strictness-buys)). Its cell names the guard,
+which runs only where a precondition is checked on the data.
+
+The table is generated from `REALIZE` and the facts, published in `docs/`,
+and checked in CI. A change to the reference that makes an engine refuse,
+or need a shim of a higher cost class, fails a test until the table's
+expected output is updated. This check enforces principle 3 ("every engine
+can follow it with reasonable effort"). The cells are the shims, and their
+count per engine measures
+[few shims](#what-a-proof-under-the-reference-guarantees).
+
+The published table is [Realizability](realizability.md):
+`obligations reference E` for DuckDB and Polars
+(`SubstraitLean/Obligations.lean`). `substrait-check --realizability`
+prints it, and `python -m sverify_dev.realizability --write` renders it.
+The `Generated files` workflow rewrites it on `main` after every merge, so
+feature branches leave it alone.
+
+Lean checks three things about the table:
+
+- No row differs from the reference without a shim, an observation or a
+  precondition (`obligations_consistent`).
+- Every shim has a cost class and evidence (`obligations_evidenced`).
+- Every theorem a row names exists.
+
+Each row is computed from the reference's choices and tools and the
+engine's choices and observation rows. Some behaviours of an open option
+are one of the reference's, though named apart: `SEQUENTIAL` is one order
+of `ANY`. `behaviourRefines` lists them.
 
 ### Classes of an engine's functions
 
-Each row of the realizability table, for an engine, a function and its
-argument types, falls in one class against the reference
-([#568](https://github.com/AlexanderNenninger/sverify/issues/568)),
-best first. #568 named them `refines[D]`, `refines[D]` up to an observation
-and `approx[D, ε]`; [D22](decisions.md#d22-four-route-classes-and-tolerances-are-observations)
-renamed them `exact`, `observed` and `observed`:
+Each row of the realizability table covers an engine, a function and its
+argument types. Each row falls in one class against the reference
+([#568](https://github.com/AlexanderNenninger/sverify/issues/568)). The
+list below is ordered best first. #568 named the classes `refines[D]`,
+`refines[D]` up to an observation and `approx[D, ε]`.
+[D22](decisions.md#d22-four-route-classes-and-tolerances-are-observations)
+renamed them `exact`, `observed` and `observed`.
 
-1. `exact` on `D`: on every input in the domain `D`, every outcome the engine
-   gives is one the reference allows. For a proved plan, `D` is the
+1. `exact` on `D`: on every input in the domain `D`, every outcome the
+   engine gives is one the reference allows. For a proved plan, `D` is the
    reference's non-raising domain, so error-side differences cost nothing
    ([What strictness buys](#what-strictness-buys)).
-2. `observed` up to an observation `o`: `o ∘ f_engine = o ∘ f_reference` on
-   `D`, with `o` a map that forgets the difference: the multiset of rows,
-   permutations within ties, `canon` (one zero, one NaN), the error's kind,
-   a decimal's value without its scale, the UTC instant, parsing back a
-   string, NFC. Equality up to `o` is transitive and composes. The contract
-   must not tell `o`-equal results apart, and each operation downstream
-   must keep `o`; where one does not, a shim makes the value canonical first
+2. `observed` up to an observation `o`: `o ∘ f_engine = o ∘ f_reference`
+   on `D`. Here `o` is a map that forgets the difference. Examples are the
+   multiset of rows, permutations within ties, `canon` (one zero, one NaN),
+   the error's kind, a decimal's value without its scale, the UTC instant,
+   parsing back a string, and NFC.
+
+   Equality up to `o` is transitive and composes. The contract must not
+   tell `o`-equal results apart, and each operation downstream must keep
+   `o`. Where an operation does not keep `o`, a shim makes the value
+   canonical first
    ([#568's comment](https://github.com/AlexanderNenninger/sverify/issues/568#issuecomment-6632368108)).
-3. `observed` within a tolerance `ε`: on `D`, within `ε` of an outcome the reference allows.
-   Floating point only; `ε` propagates through arithmetic, and a comparison
-   whose threshold lies within `ε` of its argument's range drops the call
-   site to a shim
+3. `observed` within a tolerance `ε`: on `D`, within `ε` of an outcome the
+   reference allows. This class is for floating point only. `ε` propagates
+   through arithmetic. A comparison whose threshold lies within `ε` of its
+   argument's range drops the call site to a shim
    ([#568's comment](https://github.com/AlexanderNenninger/sverify/issues/568#issuecomment-6632287946)).
+
    Lean theorems prove `ε` for a double `SUM` and `AVG` under every
-   summation order the engines use, and its propagation through `+`, `−`,
-   `×` and `/`; elementary functions stay tested
+   summation order the engines use. They also prove its propagation
+   through `+`, `−`, `×` and `/`. Elementary functions stay tested
    ([Float error bounds](float-bounds.md#the-engines-orders-and-epsilon)).
 4. Each of the three after a shim: a written flag, a rewrite or a guard,
    mostly for the reference's value choices.
@@ -612,39 +696,44 @@ renamed them `exact`, `observed` and `observed`:
 
 A plan takes the worst class over its call sites.
 
-Each row also carries the engine's run-to-run variation next to its class:
-the observation up to which two runs of the engine on the same input
-agree. The class answers correctness against the postcondition's
-observation, the variation answers reproducibility against a consumer's
-([D20](decisions.md#d20-two-observations-per-output)). Polars's streaming float `SUM`,
-for example, is `observed` within `ε` and also varies in its last bits between
-runs.
+Each row also carries the engine's run-to-run variation next to its class.
+The variation is the observation up to which two runs of the engine on the
+same input agree. The class answers correctness against the
+postcondition's observation. The variation answers reproducibility against
+a consumer's observation
+([D20](decisions.md#d20-two-observations-per-output)). For example,
+Polars's streaming float `SUM` is `observed` within `ε`, and it also varies
+in its last bits between runs.
 
 ### Where the evidence lives
 
-- The characterization checklist, [engines/areas.json](../engines/areas.json):
-  the areas and items a characterization covers, each item an option of
-  the catalogue or a point the options do not reach.
-- The facts, `engines/<engine>/facts/`, each naming the items it
-  settles in its `options` field; `python -m sverify_dev.facts --coverage
-  <engine>` lists, per item, the facts that settle it or `missing`.
-- The upstream ledger, [Upstream bugs](upstream/README.md): spec gaps
-  as `ST-<n>` entries with `kind: "spec-gap"` (D3), engine bugs under their
-  project's prefix.
+- The characterization checklist,
+  [engines/areas.json](../engines/areas.json), lists the areas and items a
+  characterization covers. Each item is an option of the catalogue or a
+  point the options do not reach.
+- The facts, in `engines/<engine>/facts/`, each name the items they settle
+  in their `options` field. `python -m sverify_dev.facts --coverage
+  <engine>` lists, per item, the facts that settle it, or `missing`.
+- The upstream ledger, [Upstream bugs](upstream/README.md), holds spec
+  gaps as `ST-<n>` entries with `kind: "spec-gap"` (D3). Engine bugs are
+  under their project's prefix.
 
 ## The value domain
 
-The core needs every value any profile gives, so each must be at least as
-fine as Substrait's. `Value` has a constructor per kind ([D29](decisions.md#d29-a-value-has-its-kind)):
+The core needs every value any profile gives, so each value must be at
+least as fine as Substrait's. `Value` has a constructor per kind
+([D29](decisions.md#d29-a-value-has-its-kind)):
 `null | bool | int | float | date | ts | tod | dec | str | list | struct`.
-An opaque column (a type the model does not read: binary, a map) has the kind
-`Kind.opaque` and holds an image of the engine's value among these
-constructors; the plan carries it and reads nothing from it
-([D67](decisions.md#d67-opaque-columns-a-kind-with-no-operations)).
+
+An opaque column has a type the model does not read, such as binary or a
+map. It has the kind `Kind.opaque` and holds an image of the engine's value
+among these constructors. The plan carries the value and reads nothing
+from it ([D67](decisions.md#d67-opaque-columns-a-kind-with-no-operations)).
+
 A double is a `float` code, `-0.0` and the negative NaN among them
-(`core/Sverify/Core/FloatFormat.lean`), which the reference profile reads raw, with
-one zero and one NaN at the identity boundaries through `canon`; a decimal is its scale and unscaled
-integer.
+(`core/Sverify/Core/FloatFormat.lean`). The reference profile reads these
+codes raw, with one zero and one NaN at the identity boundaries through
+`canon`. A decimal is its scale and unscaled integer.
 
 | Value | What the core needs | Blocks #444? |
 |---|---|---|
@@ -657,74 +746,90 @@ integer.
 | Strings | code points, as now; the size hypothesis (fewer than 2³² characters) is a premise of every theorem, `Profile.substrait`'s included | No. Decided (#336). |
 | Unsigned integers | Substrait's `unsigned_integers.yaml` | No: outside the core until a profile needs them. |
 
-The extra codes go into the `FloatFormat` layer: one more code for `-0.0`
-and one for the negative NaN, outside the range of the existing ones, so
-that the reference's codes keep their values and their order lemmas.
-`FloatFormat.canon` maps `-0.0` to `+0.0` and the negative NaN to the NaN,
-and `ONE_ZERO`/`ONE_NAN` apply `canon` at the identity boundaries (D31's
-correction, D36); the written plan prints raw values and no canon, as
-DuckDB's own identity boundaries read the zeros as one (D31's note of
-2026-11-15, #1461). The SQL order of the
-full set (`-0.0` right below `+0.0`, the negative NaN by `nan_order`) is the
-`IEEE` behaviour of `zero_sign` and `nan_order`.
+The extra codes go into the `FloatFormat` layer. There is one more code for
+`-0.0` and one for the negative NaN, outside the range of the existing
+codes. The reference's codes therefore keep their values and their order
+lemmas.
 
-Step 1b put them there (`core/Sverify/Core/FloatFormat.lean`): `negNan` is the
-code negation of NaN and `negZero` the even code below it, `key` orders the
-full set, `canon_idem` and `canon_mono` prove `canon` idempotent and
-order-preserving, and `core/Sverify/Core/Float.lean` proves that each operation
-on doubles commutes with `canon` on the reference's codes (`lift₂_canon`,
-`roundTo_canon`, `fmod_canon`, `finite_canon`; `canon_ofFloat` for results
-built from a native double). Code negation is the one exception: it sends
-NaN to `negNan`, and `canon_neg` shows that `canon` of it is the parser's
-negation, which keeps NaN.
+`FloatFormat.canon` maps `-0.0` to `+0.0` and the negative NaN to the NaN.
+`ONE_ZERO` and `ONE_NAN` apply `canon` at the identity boundaries (D31's
+correction, D36). The written plan prints raw values and no canon, since
+DuckDB's own identity boundaries read the zeros as one (D31's note of
+2026-11-15, #1461). The SQL order of the full set puts `-0.0` right below
+`+0.0` and the negative NaN by `nan_order`. That order is the `IEEE`
+behaviour of `zero_sign` and `nan_order`.
+
+Step 1b put the codes there (`core/Sverify/Core/FloatFormat.lean`):
+
+- `negNan` is the code negation of NaN, and `negZero` the even code below
+  it.
+- `key` orders the full set.
+- `canon_idem` and `canon_mono` prove `canon` idempotent and
+  order-preserving.
+
+`core/Sverify/Core/Float.lean` proves that each operation on doubles
+commutes with `canon` on the reference's codes (`lift₂_canon`,
+`roundTo_canon`, `fmod_canon`, `finite_canon`). `canon_ofFloat` covers
+results built from a native double. Code negation is the one exception: it
+sends NaN to `negNan`. `canon_neg` shows that `canon` of the code negation
+is the parser's negation, which keeps NaN.
 
 ## The Substrait profile
 
-`Profile.substrait.table` (`engines/substrait/Sverify/Substrait/Profile.lean`) states
-Substrait's semantics as the extension YAMLs at `substrait-extensions`
-0.106.0 and Substrait's docs give it, in the format of the reference's and
-the engines' tables:
+`Profile.substrait.table` (`engines/substrait/Sverify/Substrait/Profile.lean`)
+states Substrait's semantics in the format of the reference's and the
+engines' tables. It follows the extension YAMLs at `substrait-extensions`
+0.106.0 and Substrait's docs:
 
-- an option of the YAMLs is `.asked yaml yaml`: the plan's first preference
-  among the values the YAML lists for that function, any of them where the
-  plan states none, since the YAMLs give no defaults and an omitted option
-  leaves the consumer free to choose. Per-function lists narrow it by group:
-  integer `divide` truncates, double `divide` has four `on_division_by_zero`
-  values, `round` ten roundings;
-- sverify's own options take what Substrait fixes: IEEE 754's two zeros and
-  signed NaNs (`zero_sign`, `nan_kind`), IEEE's `==` and unordered NaN in
-  `cmp`, `sum`'s NULL for no values, `avg` of integers truncating to the
-  declared type, positions counting characters from 1, `MIN % -1` as `0`;
-- every other option is the core's (`loose` over its behaviours), each such
-  gap an `ST` entry ([D3](decisions.md#d3-behaviours-outside-the-yaml)): `nan_creation`
+- An option of the YAMLs is `.asked yaml yaml`. The profile takes the
+  plan's first preference among the values the YAML lists for that
+  function, or any of them where the plan states none. The YAMLs give no
+  defaults, and an omitted option leaves the consumer free to choose.
+  Per-function lists narrow the option by group: integer `divide`
+  truncates, double `divide` has four `on_division_by_zero` values, and
+  `round` has ten roundings.
+- Sverify's own options take what Substrait fixes:
+  - IEEE 754's two zeros and signed NaNs (`zero_sign`, `nan_kind`);
+  - IEEE's `==` and unordered NaN in `cmp`;
+  - `sum`'s NULL for no values;
+  - `avg` of integers truncating to the declared type;
+  - positions counting characters from 1;
+  - `MIN % -1` as `0`.
+- Every other option is the core's (`loose` over its behaviours), and each
+  such gap has an `ST` entry
+  ([D3](decisions.md#d3-behaviours-outside-the-yaml)): `nan_creation`
   ([ST-5](upstream/bugs/ST-5.json)), `float_overflow`
   ([ST-9](upstream/bugs/ST-9.json)), the statistical aggregates
   ([ST-3](upstream/bugs/ST-3.json)), NaN in grouping and sorts
-  ([ST-4](upstream/bugs/ST-4.json)), casts
-  ([ST-6](upstream/bugs/ST-6.json));
-- a sort key's `UNSPECIFIED` direction leaves the NULL placement open, and
+  ([ST-4](upstream/bugs/ST-4.json)), and casts
+  ([ST-6](upstream/bugs/ST-6.json)).
+- A sort key's `UNSPECIFIED` direction leaves the NULL placement open, and
   `CLUSTERED` is the adjacency relation
   ([D6](decisions.md#d6-sort-keys-without-a-null-order)).
 
-`Profile.substrait_le_core` is proved by `decide` on the table, so
+`Profile.substrait_le_core` is proved by `decide` on the table. From it,
 `Rel.allowed_substrait_core` gives `Allowed_substrait ⊆ Allowed_core` by
-`Rel.AllowedP_mono`. Two `decide` checks show the two siblings apart: neither
-table is within the other.
+`Rel.AllowedP_mono`. Two `decide` checks show the two siblings apart:
+neither table is within the other.
 
-`verify(semantics="substrait")` checks an Ibis transformation under it.
-`substrait-check --contract` with `"profile": "substrait"` proves the
-contract under the reference, then runs the transfer check on the
-transformation (`transferB`, sound by `Rel.transfer_of_transferB`): the proof
-holds under Substrait when Substrait allows only behaviours the reference
-allows at every option the plan meets. Otherwise no postcondition is proved
-there, and the report's `transfer` names each option with both profiles'
-behaviours. An integer `+` already fails it, since Substrait leaves
+`verify(semantics="substrait")` checks an Ibis transformation under
+`Profile.substrait`. `substrait-check --contract` with
+`"profile": "substrait"` first proves the contract under the reference.
+It then runs the transfer check on the transformation (`transferB`, sound
+by `Rel.transfer_of_transferB`). The proof holds under Substrait when
+Substrait allows only behaviours the reference allows at every option the
+plan meets.
+
+When the transfer check fails, no postcondition is proved under Substrait.
+The report's `transfer` then names each failing option with both profiles'
+behaviours. An integer `+` already fails the check, since Substrait leaves
 `overflow` open where the reference raises. No route runs a plan on
 Substrait: the profile is one to check under.
 
-Where the two differ, generated from the tables by `substrait-check
---profile-diff` (`python -m sverify_dev.profile_diff --write`;
-`tests/test_substrait_profile.py` fails while it is stale). "Any preference"
+The table below lists where the two profiles differ. `substrait-check
+--profile-diff` generates it from the tables
+(`python -m sverify_dev.profile_diff --write`), and
+`tests/test_substrait_profile.py` fails while it is stale. "Any preference"
 is a choice that accepts every value the plan states.
 
 <!-- substrait-diff:start -->
@@ -783,59 +888,82 @@ is a choice that accepts every value the plan states.
 <!-- substrait-diff:end -->
 
 Three options are the same in the reference and in `Profile.substrait`, so
-the table omits them: `null_join_keys` (`NO_MATCH`: a `NULL` key matches
-nothing, SQL's `=`), `string_positions` (`ONE_BASED_CHARS`: characters from
-1, the YAML's) and `empty_group_aggregates` (`NULL`: a `SUM` or `array_agg` of no values is
-`NULL`, the YAML's `sum`; `sum0` is `0`). The reference's value for each is
-recorded in [D42](decisions.md#d42-the-references-value-of-the-options-no-earlier-decision-states).
+the table omits them:
+
+- `null_join_keys` is `NO_MATCH`: a `NULL` key matches nothing, as with
+  SQL's `=`.
+- `string_positions` is `ONE_BASED_CHARS`: characters count from 1, as in
+  the YAML.
+- `empty_group_aggregates` is `NULL`: a `SUM` or `array_agg` of no values
+  is `NULL`, as the YAML's `sum` gives. `sum0` is `0`.
+
+[D42](decisions.md#d42-the-references-value-of-the-options-no-earlier-decision-states)
+records the reference's value for each.
 
 ### Substrait's test cases
 
 Substrait keeps test cases for its extension functions in
-`tests/cases/<area>/*.test` of `substrait-io/substrait`: a call, the options
-it states and the expected result, an error, or anything but an error.
-`python -m sverify_dev.substrait_cases` runs every case at v0.106.0, the
-extensions `Profile.substrait` reads, through `substrait-check`: scalar
-calls with `--outcomes` (`Expr.evalP`), aggregates and windows over a
-`VALUES` with `Rel.eval`. A case that leaves an option of its YAML open runs
-once per value the YAML lists, and each run states every option. The parser
-accepts a preference only where the reference's behaviour is that value,
-so an accepted run gives Substrait's outcome; the two profiles differ beyond
-that only at sverify's own options (the table above).
+`tests/cases/<area>/*.test` of `substrait-io/substrait`. Each case gives a
+call, the options it states, and what it expects: a result, an error, or
+anything but an error.
 
-A case agrees when every accepted run gives its result, is refused when
-sverify accepts none (a function, an option value or a type it does not
-model), and disagrees otherwise. A case that states an option or a value its
-YAML does not list disagrees before it runs. The ledger
-[`upstream/substrait-cases.json`](upstream/substrait-cases.json) keeps the
-totals per area, the refusals' reasons with their counts, and each
-disagreement with its triage: `profile` (the two profiles differ at an
-option; counted as refused), `model` (a bug of sverify's, with its issue),
-`case` (a wrong test case) or `gap` (a spec gap), the last two with their
-`ST` entry. `tests/test_substrait_cases.py` fails on a disagreement the
-ledger does not triage and on a stale ledger.
+`python -m sverify_dev.substrait_cases` runs every case at v0.106.0, the
+extensions `Profile.substrait` reads, through `substrait-check`. Scalar
+calls run with `--outcomes` (`Expr.evalP`). Aggregates and windows run
+over a `VALUES` with `Rel.eval`. A case that leaves an option of its YAML
+open runs once per value the YAML lists, and each run states every option.
+
+The parser accepts a preference only where the reference's behaviour is
+that value. So an accepted run gives Substrait's outcome. Beyond that, the
+two profiles differ only at sverify's own options (the table above).
+
+Each case gets one of three results:
+
+- It agrees when every accepted run gives its result.
+- It is refused when sverify accepts no run, because sverify does not model
+  the function, an option value or a type.
+- It disagrees otherwise. A case that states an option or a value its YAML
+  does not list disagrees before it runs.
+
+The ledger [`upstream/substrait-cases.json`](upstream/substrait-cases.json)
+keeps the totals per area and the refusals' reasons with their counts. It
+also keeps each disagreement with its triage:
+
+- `profile`: the two profiles differ at an option. These count as refused.
+- `model`: a bug of sverify's, with its issue.
+- `case`: a wrong test case, with its `ST` entry.
+- `gap`: a spec gap, with its `ST` entry.
+
+`tests/test_substrait_cases.py` fails on a disagreement the ledger does not
+triage, and on a stale ledger.
 
 Of the 1,317 cases, 631 agree, 625 are refused and 61 disagree. Every
 disagreement is a test case at fault, and all are still on Substrait's
-`main`: wrong expected values for `variance`, `std_dev`, `multiply` and
-`shift_left` ([ST-13](upstream/bugs/ST-13.json)), `logb`'s arguments in
-the order opposite to its YAML ([ST-14](upstream/bugs/ST-14.json)), and
-options no YAML defines (`lookaround`, `spaces_only`, `full_unicode`) or
-values their option does not list ([ST-15](upstream/bugs/ST-15.json)).
-The replay found four bugs of sverify's parser, fixed with it: `negate` of
-the least integer of its width folded past the width, a list literal
-argument stopped constant folding with an error, `variance` and `std_dev`
-did not read the `distribution` enum argument of their current signatures,
-and a date minus an interval typed as a coarse timestamp returned a date.
+`main`:
+
+- wrong expected values for `variance`, `std_dev`, `multiply` and
+  `shift_left` ([ST-13](upstream/bugs/ST-13.json));
+- `logb`'s arguments in the order opposite to its YAML
+  ([ST-14](upstream/bugs/ST-14.json));
+- options no YAML defines (`lookaround`, `spaces_only`, `full_unicode`),
+  or values their option does not list ([ST-15](upstream/bugs/ST-15.json)).
+
+The replay found four bugs in sverify's parser, fixed along with it:
+
+- `negate` of the least integer of its width folded past the width.
+- A list literal argument stopped constant folding with an error.
+- `variance` and `std_dev` did not read the `distribution` enum argument of
+  their current signatures.
+- A date minus an interval, typed as a coarse timestamp, returned a date.
 
 ## Translations between profiles
 
-A plan means something only under a profile, so the unit sverify reasons
-about is the pair: a plan `r` under a profile `P`, which allows the results
-`Allowed_P(r)` and may raise on the rows of its raise set `Raises_P(r)`.
-Everything that moves a plan, from a source language to a profile, from the
-reference to an engine, or within one profile, is one relation on these
-pairs.
+A plan means something only under a profile. So the unit sverify reasons
+about is the pair of a plan `r` and a profile `P`. Under `P`, the plan
+allows the results `Allowed_P(r)` and may raise on the rows of its raise
+set `Raises_P(r)`. Everything that moves a plan is one relation on these
+pairs: from a source language to a profile, from the reference to an
+engine, or within one profile.
 
 ### Soundness
 
@@ -846,19 +974,22 @@ pairs.
 - `t` under `Q` raises only where `r` under `P` may:
   `Raises_Q(t) ⊆ Raises_P(r)`.
 
-Refinement up to an observation `o` asks the first only up to `o`: every
-result `Q` allows for `t` is, up to `o`, one `P` allows for `r`
-(`Rel.RefinesUpTo`, `Rel.RefinesPUpTo`, with `Relation.Equiv o` from
-[ObsEquiv.lean](../core/Sverify/Core/ObsEquiv.lean)). `o = Obs.exact` is the
-relation above (`Rel.Refines`); `o = {rows := .multiset}` forgets the order
-of rows (`Rel.RefinesBag`, `Rel.RefinesP`), which is all an unsorted plan
-gives against an `ORDER BY`.
+Refinement up to an observation `o` asks the first condition only up to
+`o`: every result `Q` allows for `t` is, up to `o`, one `P` allows for `r`.
+Lean states it as `Rel.RefinesUpTo` and `Rel.RefinesPUpTo`, with
+`Relation.Equiv o` from
+[ObsEquiv.lean](../core/Sverify/Core/ObsEquiv.lean).
 
-A translation `T : P → Q` maps plans to plans or refuses them, and it is
-sound when `(Q, T r) ⊑ (P, r)` for every plan `r` it does not refuse. A
-theorem about `Allowed_P(r)`, the kind `verify` proves, then holds of every
-result `Q` returns for `T r`, and a proof that `r` cannot raise under `P`
-carries over. A refusal is always sound.
+- `o = Obs.exact` is the relation above (`Rel.Refines`).
+- `o = {rows := .multiset}` forgets the order of rows (`Rel.RefinesBag`,
+  `Rel.RefinesP`). That is all an unsorted plan gives against an
+  `ORDER BY`.
+
+A translation `T : P → Q` maps plans to plans or refuses them. It is sound
+when `(Q, T r) ⊑ (P, r)` for every plan `r` it does not refuse. A theorem
+about `Allowed_P(r)`, the kind `verify` proves, then holds of every result
+`Q` returns for `T r`. A proof that `r` cannot raise under `P` carries over
+too. A refusal is always sound.
 
 The relation covers every move sverify makes:
 
@@ -870,65 +1001,89 @@ The relation covers every move sverify makes:
 | Lifting from a source language | `(X, s) ⊑ (P, L s)`: whatever `X` does with `s` is allowed for the lifted plan under `P` | the SQLGlot lift, trusted and tested; `LiftDuckDB`'s entries proved per rule (#242) |
 | A round trip | `(Substrait, s) ⊑ (core, read s)` and back | step 2 |
 
-A lift points the other way from a lowering: it over-approximates its source,
-so that a theorem about the lifted plan covers what the source language
-does. A query written in DuckDB's SQL, lifted, checked under the reference
-and lowered to Polars is the chain
-`(Polars, T_Polars (L s)) ⊑ (reference, L s) ⊒ (DuckDB, s)`: the proof is
-about the middle, and both ends are covered by it.
+A lift points the other way from a lowering. It over-approximates its
+source, so that a theorem about the lifted plan covers what the source
+language does. Take a query written in DuckDB's SQL, lifted, checked under
+the reference and lowered to Polars. It is the chain
+`(Polars, T_Polars (L s)) ⊑ (reference, L s) ⊒ (DuckDB, s)`. The proof is
+about the middle, and it covers both ends.
 
 ### Composition
 
 `⊑` is reflexive and transitive, because both of its parts are inclusions.
 So the identity is a sound translation, and sound translations compose, as
-CompCert's passes do ([Prior work](prior-work.md#refinement-of-programs)): if
-`T : P → Q` and `U : Q → R` are sound, so is `U ∘ T : P → R`. Sverify uses
-composition along one path, from the reference to an engine: a lift, the
-checked plan, then the engine's translation, each step sound on its own. The
-translation switch of #444 (step 5) then needs nothing new per query: the
-query's proof is about `(reference, r)`, and each engine's translation is
-proved once.
+CompCert's passes do ([Prior work](prior-work.md#refinement-of-programs)).
+If `T : P → Q` and `U : Q → R` are sound, so is `U ∘ T : P → R`.
+
+Sverify uses composition along one path, from the reference to an engine:
+a lift, the checked plan, then the engine's translation. Each step is sound
+on its own. The translation switch of #444 (step 5) then needs nothing new
+per query. The query's proof is about `(reference, r)`, and each engine's
+translation is proved once.
 
 ### Which plans run on an engine
 
-Profiles are siblings under the core, and sverify has no translations
-between them, so no shims for them either. A plan runs on the engine `E`
-in one of three ways:
+Profiles are siblings under the core. Sverify has no translations between
+them, and so no shims for them either. A plan runs on the engine `E` in one
+of three ways:
 
-1. Proved under `Profile.E`: it runs natively.
-2. Proved under the reference: it runs through the translation from the
-   reference to `E`, whose realizability row is proved once per engine, so
-   it costs a plan nothing.
+1. Proved under `Profile.E`: the plan runs natively.
+2. Proved under the reference: the plan runs through the translation from
+   the reference to `E`. That translation's realizability row is proved
+   once per engine, so it costs a plan nothing.
 3. Proved under another profile `P`, with a proof that transfers to
-   `Profile.E` by the option-wise check: for every option the proof depends
-   on (the option dependency report, step 3c), `E`'s choices are within
-   `P`'s. By monotonicity (`Rel.AllowedP_mono`, applied per option) the
-   proof then holds under `Profile.E` as it is. The check is a table lookup
-   and needs no new proof.
+   `Profile.E` by the option-wise check. The check asks that `E`'s choices
+   are within `P`'s for every option the proof depends on (the option
+   dependency report, step 3c). By monotonicity (`Rel.AllowedP_mono`,
+   applied per option), the proof then holds under `Profile.E` as it is.
+   The check is a table lookup and needs no new proof.
 
-Otherwise the checker runs again, under `Profile.E` or the reference. That is
-automatic and costs checker time, and where it fails the plan is refused on
-`E`. A proof under the core holds under every profile by monotonicity, but
-few plans verify there ([Terminology](#terminology)). Translations are linear
-in the number of engines: one per engine, from the reference.
+Otherwise the checker runs again, under `Profile.E` or the reference. The
+rerun is automatic and costs checker time. Where it fails, the plan is
+refused on `E`. A proof under the core holds under every profile by
+monotonicity, but few plans verify there ([Terminology](#terminology)).
+Translations are linear in the number of engines: one per engine, from the
+reference.
 
-For the second way, `Engine.contract_sound` (`engines/Sverify/Engines/Sound.lean`)
-is the theorem: under the engine's side condition (`Engine.NoRaiseSide` for DuckDB, `Engine.GuardFreeSide` for Polars and Spark, none for the reference), the rows the engine's
-model computes for the translated plan (DuckDB's, Polars's, Spark's or the reference's) are a
-result the reference allows (`Engine.Sound`), and the contract holds on them.
-The engine's actual output rests on D16's claim (`Engine.Runs`) and the
-transfer check from the engine's table to the reference's
-(`Engine.contract_sound_runs`); it fails today at `sum_order`, `stat_algo`, `quantile_interp` and `zero_sign` on every engine, `null_order` without a preference on Polars and Spark, and integer overflow on Polars ([#900](https://github.com/AlexanderNenninger/sverify/issues/900), PR 3). For those plans `Engine.contract_sound_runs_near` takes `Rel.FloatOpenSafeP` over the engine's table, which #929's bound owes for a double `SUM` and `AVG`.
+For the second way, the theorem is `Engine.contract_sound`
+(`engines/Sverify/Engines/Sound.lean`). It holds under the engine's side
+condition:
+
+- `Engine.NoRaiseSide` for DuckDB;
+- `Engine.GuardFreeSide` for Polars and Spark;
+- none for the reference.
+
+Under that condition, the rows the engine's model computes for the
+translated plan are a result the reference allows (`Engine.Sound`), and
+the contract holds on them. The model is DuckDB's, Polars's, Spark's or the
+reference's.
+
+The engine's actual output rests on two things: D16's claim
+(`Engine.Runs`), and the transfer check from the engine's table to the
+reference's (`Engine.contract_sound_runs`). The transfer check fails today
+in these places
+([#900](https://github.com/AlexanderNenninger/sverify/issues/900), PR 3):
+
+- `sum_order`, `stat_algo`, `quantile_interp` and `zero_sign`, on every
+  engine;
+- `null_order` without a preference, on Polars and Spark;
+- integer overflow, on Polars.
+
+For those plans, `Engine.contract_sound_runs_near` takes
+`Rel.FloatOpenSafeP` over the engine's table. #929's bound owes that
+condition for a double `SUM` and `AVG`.
 
 ### Obligations, option by option
 
-The core is compositional: replacing a call or an operator by one that
-refines it refines the plan (`Rel.AllowedP_congr`, step 1c, the profile
-form of today's `Rel.evalI_mapExprs` and `Expr.Exact`). A translation that
-keeps the plan's shape and changes calls and operators one at a time is then
-sound when each change is, and each change is about the options of one
-group. For two profiles `P` and `Q`, a group and one of its options, with
-`p = P.allows` and `q = Q.allows` for the plan's preferences:
+The core is compositional. Replacing a call or an operator by one that
+refines it refines the plan (`Rel.AllowedP_congr`, step 1c). That theorem
+is the profile form of today's `Rel.evalI_mapExprs` and `Expr.Exact`.
+
+Take a translation that keeps the plan's shape and changes calls and
+operators one at a time. It is sound when each change is, and each change
+is about the options of one group. The table below covers two profiles `P`
+and `Q`, a group and one of its options, with `p = P.allows` and
+`q = Q.allows` for the plan's preferences:
 
 | Case | Realization | Example |
 |---|---|---|
@@ -938,35 +1093,41 @@ group. For two profiles `P` and `Q`, a group and one of its options, with
 | none of these | refused | `FLOOR` modulus anywhere today |
 
 From the reference to an engine, the third case covers every error-side
-option ([What strictness buys](#what-strictness-buys)): the reference raises
-there, so its raise set is the precondition, and a plan proved to never
-raise discharges it. The guard that raises (`UnFn.raise`) is needed only
-where the precondition is checked on the data. The second case is left for
-the value choices.
+option ([What strictness buys](#what-strictness-buys)). The reference
+raises there, so its raise set is the precondition, and a plan proved to
+never raise discharges it. The guard that raises (`UnFn.raise`) is needed
+only where the precondition is checked on the data. The second case is left
+for the value choices.
 
 `obligations P Q` lists, for every group and option, which case holds and
 which shim or precondition discharges it. Sverify translates from the
 reference only ([Which plans run on an engine](#which-plans-run-on-an-engine)),
-so `P` is the reference wherever a shim is written; for other pairs only the
-first case, `q ⊆ p`, is used, as the option-wise transfer check. It is generated from `P`'s and
-`Q`'s choices rows and the shim table, so it stays current with the facts.
-Two of its rows are tables on this page:
-`obligations reference E` is the [realizability table](#the-realizability-table)
-for the engine `E`, and `obligations substrait reference` is step 2's diff
-between Substrait and the reference.
+so `P` is the reference wherever a shim is written. For other pairs, only
+the first case, `q ⊆ p`, is used, as the option-wise transfer check.
 
-Two limits of the per-option view:
+`obligations P Q` is generated from `P`'s and `Q`'s choices rows and the
+shim table, so it stays current with the facts. Two of its instances are
+tables on this page:
+
+- `obligations reference E` is the
+  [realizability table](#the-realizability-table) for the engine `E`.
+- `obligations substrait reference` is step 2's diff between Substrait and
+  the reference.
+
+The per-option view has two limits:
 
 - A shim's own calls must be native in `Q`, or be discharged in turn. The
-  generator checks this; a shim that needs a refused behaviour makes its row
-  refused.
-- Relational options act on whole operators: `null_order` is
-  discharged by writing the sort key's NULL placement, `tie_order` and
-  `tie_pick` natively (any engine's pick is one the reference allows), or,
-  for a plan that must be determined, by a total order or a refusal
-  ([D24](decisions.md#d24-tie-order-is-open-and-determinism-is-proved)), and `sum_order`
-  (any order in `P`, a fixed one in `Q`) is native, while the converse needs
-  an ordered aggregation (`Dialect.float_sum`), at the cost of a sort.
+  generator checks this, and a shim that needs a refused behaviour makes
+  its row refused.
+- Relational options act on whole operators:
+  - `null_order` is discharged by writing the sort key's NULL placement.
+  - `tie_order` and `tie_pick` are discharged natively, since any engine's
+    pick is one the reference allows. A plan that must be determined needs
+    a total order or a refusal instead
+    ([D24](decisions.md#d24-tie-order-is-open-and-determinism-is-proved)).
+  - `sum_order` is native when `P` allows any order and `Q` fixes one. The
+    converse needs an ordered aggregation (`Dialect.float_sum`), at the
+    cost of a sort.
 
 ### A worked example: NULL order
 
@@ -974,129 +1135,146 @@ A sort key's NULL placement shows each case of the table. Take a plan with
 `ORDER BY x` whose key's direction is `UNSPECIFIED`.
 
 - Under `Profile.substrait`, `null_order` is open: `p` is both placements.
-  Every engine fixes one, so `q ⊆ p`, and the plan translates to any engine
-  natively, with no shim and whatever its default.
+  Every engine fixes one, so `q ⊆ p`. The plan translates to any engine
+  natively, with no shim and whatever the engine's default.
 - Under the reference, `p` is `NULLS_LAST` (D8). DuckDB's default is the
   same (F2), so the key is native there. An engine whose default differs
   needs the shim: the SQL states `NULLS LAST`, which costs nothing at run
   time.
 - A key that states `NULLS_FIRST` has `p = {NULLS_FIRST}` under every
-  profile. On DuckDB, `q` is `NULLS_LAST` by default, so it needs the shim:
-  the written SQL says `NULLS FIRST`. The writers do this for every key
-  today, so DuckDB realizes every placement.
+  profile. On DuckDB, `q` is `NULLS_LAST` by default, so the key needs the
+  shim: the written SQL says `NULLS FIRST`. The writers do this for every
+  key today, so DuckDB realizes every placement.
 - A `CLUSTERED` key allows any order with equal keys adjacent, under the
   reference as under Substrait. An engine without clustering realizes it by
   sorting on the keys: a sorted order is clustered, at the cost of a sort.
 
-A window's sort and a measure's sort (`string_agg`, `first`, … with an `ORDER
-BY`) read `null_order` as an `ORDER BY` does, and `Rel.reads` lists it for them
-(`NullsSortedP`, ruling 289 N1); a clustered key keeps its direction there, as
-the reference has it. Every other relational option a plan reads (a key's
-`zero_sign` and `nan_equality`, a join's `null_join_keys`) takes the
-reference's behaviour in `Rel.AllowedP`, so an engine's table must be within
-the reference there. `ProfileTable.unmodelled` lists where it is not, and each
-engine's registry entry states that list (`--options`' `unmodelled`). The list
-is empty on DuckDB, Polars and Spark: Polars's `zero_sign` at keys left it once
-probed (`polars-join-float-keys`,
+A window's sort and a measure's sort (`string_agg`, `first`, … with an
+`ORDER BY`) read `null_order` as an `ORDER BY` does. `Rel.reads` lists
+`null_order` for them (`NullsSortedP`, ruling 289 N1). A clustered key
+keeps its direction there, as the reference has it.
+
+Every other relational option a plan reads takes the reference's behaviour
+in `Rel.AllowedP`. These options are a key's `zero_sign` and
+`nan_equality`, and a join's `null_join_keys`. So an engine's table must be
+within the reference for them. `ProfileTable.unmodelled` lists where an
+engine's table is not, and each engine's registry entry states that list
+(`--options`' `unmodelled`). The list is empty on DuckDB, Polars and Spark.
+Polars's `zero_sign` at keys left the list once probed
+(`polars-join-float-keys`,
 [#2539](https://github.com/AlexanderNenninger/sverify/issues/2539)).
 
-`obligations reference duckdb` holds the last three of these, generated from
-the `null_order` and `clustered` rows of the two profiles. The first is the
-option-wise transfer check from `Profile.substrait` to DuckDB's profile:
-`q ⊆ p`, so the proof holds there with no shim.
+`obligations reference duckdb` holds the last three cases of the example,
+generated from the `null_order` and `clustered` rows of the two profiles.
+The first case is the option-wise transfer check from `Profile.substrait`
+to DuckDB's profile: `q ⊆ p`, so the proof holds there with no shim.
 
 ### Proved once, or checked per plan
 
-Two ways to know a translation is sound:
+There are two ways to know a translation is sound:
 
-- Prove the translator once. Sverify does this per table entry: the lowering
-  search (`LoweringSearch.lean`, #241) finds a template for each function and
-  proves it, `Lowering.lower_correct` proves that a lowering with proved
-  entries is sound, and the generated modules are checked in CI. The lift
-  (`LiftDuckDB`) follows the same pattern. Composition is then a theorem
-  proved once, and no plan pays for a proof at run time.
-- Check each translated plan: given `r` and `T r`, prove `(Q, T r) ⊑ (P, r)`
-  for that plan alone. This covers translators sverify did not write, such
-  as another producer's Substrait plan of the same query, or an engine's own
-  optimized plan.
+- Prove the translator once. Sverify does this per table entry:
+  - The lowering search (`LoweringSearch.lean`, #241) finds a template for
+    each function and proves it.
+  - `Lowering.lower_correct` proves that a lowering with proved entries is
+    sound.
+  - CI checks the generated modules.
 
-Both are established ([Prior work](prior-work.md#translation-validation)): CompCert proves
-most passes and validates register allocation per run, and Alive2 validates
-LLVM per function. Sverify proves translators once, entry by entry, as today,
-and checks single plans only for translations it does not own
-([D7](decisions.md#d7-per-plan-checks)): such a plan is checked through the lift, by
-proving that `lift(write(T r))` refines `r` with the same refinement checker.
-`obligations P Q` is what both need: the entries to prove, or the conditions
-to check.
+  The lift (`LiftDuckDB`) follows the same pattern. Composition is then a
+  theorem proved once, and no plan pays for a proof at run time.
+- Check each translated plan: given `r` and `T r`, prove
+  `(Q, T r) ⊑ (P, r)` for that plan alone. This covers translators sverify
+  did not write, such as another producer's Substrait plan of the same
+  query, or an engine's own optimized plan.
+
+Both approaches are established
+([Prior work](prior-work.md#translation-validation)). CompCert proves most
+passes and validates register allocation per run, and Alive2 validates LLVM
+per function.
+
+Sverify proves translators once, entry by entry, as today. It checks single
+plans only for translations it does not own
+([D7](decisions.md#d7-per-plan-checks)). Such a plan is checked through the
+lift: the same refinement checker proves that `lift(write(T r))` refines
+`r`. Both approaches need `obligations P Q`, as the entries to prove or the
+conditions to check.
 
 ### What a proof under the reference guarantees
 
-A plan proved under the reference, `requires R ⇒ ensures E`, keeps `E` on
-every engine with a sound translation, along every chain of them, and for
-every choice the reference leaves open (ties, order-free `FIRST`, clustered
-groups). It does not carry to the core or to `Profile.substrait`, which
-allow results the reference does not; a Substrait consumer gets `E` only through a
-translation that shims the choices `E` needs. And refinement keeps
-properties of every outcome: that a plan returns some row is not one of them.
-[#444's comment on translations](https://github.com/AlexanderNenninger/sverify/issues/444#issuecomment-6630983452) sets this out.
+Take a plan proved under the reference, `requires R ⇒ ensures E`. The plan
+keeps `E` on every engine with a sound translation, and along every chain
+of them. It also keeps `E` for every choice the reference leaves open:
+ties, order-free `FIRST`, clustered groups.
+
+The proof does not carry to the core or to `Profile.substrait`, which
+allow results the reference does not. A Substrait consumer gets `E` only
+through a translation that shims the choices `E` needs. Refinement keeps
+properties of every outcome, and "the plan returns some row" is not such a
+property.
+[#444's comment on translations](https://github.com/AlexanderNenninger/sverify/issues/444#issuecomment-6630983452)
+sets this out.
 
 Beyond `E`, the proof has five goals:
 
-1. No error, given the checked preconditions. Where the inferred bounds prove
-   a precondition, the plan cannot raise. Where a precondition is checked on
-   the data, the error moves to the input boundary: a bad batch is refused
-   before anything runs, with the violated precondition as the message, and
-   no refresh fails halfway.
-2. No new non-finite values. A NaN or `±∞` from the inputs stays allowed, as
-   `semantics="duckdb"` models them; the plan creates none the inputs did
-   not hold. With #85's bounds, every floating result has a usable error
-   bound. The reference raises where an operation would create a NaN, on a
-   zero divisor ([No operation creates a NaN](reference-semantics.md#floating-point)),
-   and where an operation on finite doubles overflows to `±∞` (`exp(1000)`,
-   `1e308 * 10`, a `SUM` of large values;
-   [No operation creates `±∞`](reference-semantics.md#floating-point),
+1. No error, given the checked preconditions. Where the inferred bounds
+   prove a precondition, the plan cannot raise. Where a precondition is
+   checked on the data, the error moves to the input boundary. A bad batch
+   is refused before anything runs, with the violated precondition as the
+   message, and no refresh fails halfway.
+2. No new non-finite values. A NaN or `±∞` from the inputs stays allowed,
+   as `semantics="duckdb"` models them, and the plan creates none the
+   inputs did not hold. With #85's bounds, every floating result has a
+   usable error bound.
+
+   The reference raises in two places. One is where an operation would
+   create a NaN, on a zero divisor
+   ([No operation creates a NaN](reference-semantics.md#floating-point)).
+   The other is where an operation on finite doubles overflows to `±∞`:
+   `exp(1000)`, `1e308 * 10`, a `SUM` of large values
+   ([No operation creates `±∞`](reference-semantics.md#floating-point),
    [#575](https://github.com/AlexanderNenninger/sverify/issues/575)).
-   Verification rules the overflow out by an inferred precondition, as a
-   `SUM`'s overflow is: proved from the bounds where they do it (a `SUM` or
-   `AVG` of values within `2⁴⁰⁰` over at most `2³²` rows), otherwise listed
-   in `Report.assumed` and checked on the data (`Issue.infinite`,
-   `Rel.noIssue_of_assumedHold`). `Rel.eval` keeps the IEEE `±∞` on the rows
-   the precondition excludes, so the lift states DuckDB's result exactly.
-3. A result determined up to row order. Leaving an option open is the third
-   tool beside raising and choosing a value: it costs no shim, and the
-   contract must not tell the open choices apart (#568's invariance under an
-   observation `q`). A proof that the output is fixed up to row order makes
-   reruns, incremental refreshes and idempotent sink epochs reproducible,
-   and where it fails the proof names the place (a `LIMIT` without
-   `ORDER BY`).
+
+   Verification rules the overflow out by an inferred precondition, as it
+   does a `SUM`'s overflow. Where the bounds suffice, the precondition is
+   proved from them: a `SUM` or `AVG` of values within `2⁴⁰⁰` over at most
+   `2³²` rows. Otherwise it is listed in `Report.assumed` and checked on
+   the data (`Issue.infinite`, `Rel.noIssue_of_assumedHold`). `Rel.eval`
+   keeps the IEEE `±∞` on the rows the precondition excludes, so the lift
+   states DuckDB's result exactly.
+3. A result determined up to row order. Leaving an option open is the
+   third tool beside raising and choosing a value. It costs no shim, and
+   the contract must not tell the open choices apart (#568's invariance
+   under an observation `q`). A proof that the output is fixed up to row
+   order makes reruns, incremental refreshes and idempotent sink epochs
+   reproducible. Where the proof fails, it names the place, such as a
+   `LIMIT` without `ORDER BY`.
 4. Explicit intent overrides strictness. Options the plan states
    (`TRY_CAST`, `NULLS FIRST`, a rounding mode, flooring division) are
-   honoured at their shim cost; strictness applies to the defaults and to
+   honoured at their shim cost. Strictness applies to the defaults and to
    what Substrait leaves unspecified.
-5. Minimal shimming is a measure the proof does not carry: the
-   [realizability table](#the-realizability-table)'s shim count per engine,
-   so the cost of each new choice of the reference shows.
+5. Minimal shimming is a measure the proof does not carry. The measure is
+   the [realizability table](#the-realizability-table)'s shim count per
+   engine, which shows the cost of each new choice of the reference.
 
 The stricter the reference, the more preconditions a plan must prove or
 check on the data. For each strict choice, the test is whether its
-precondition is usually provable from the bounds or cheap to check; where
+precondition is usually provable from the bounds or cheap to check. Where
 it is neither, the reference picks a value or leaves the option open.
 
-What a plan needs from the reference is often less than all of it. The
-weakest set of constraints under which the plan still verifies names the
-choices its proof uses (say `nan_order = GREATEST` and
-`null_order = NULLS_LAST`), and the shims an engine's translation needs for
-that plan are the obligations of those options alone. A plan then pays for
-the choices it uses: the option dependency report (step 3c) computes the
-set, and guard elimination (#83) drops the shims the inferred bounds rule
-out.
+A plan often needs less than all of the reference. The weakest set of
+constraints under which the plan still verifies names the choices its
+proof uses, say `nan_order = GREATEST` and `null_order = NULLS_LAST`. The
+shims an engine's translation needs for that plan are the obligations of
+those options alone. So a plan pays for the choices it uses. The option
+dependency report (step 3c) computes the set, and guard elimination (#83)
+drops the shims the inferred bounds rule out.
 
 ### The default observation
 
 Where `ensures` names no observation, a result's consumer observes
-`PLAN_BOUND` (`sverify.observation`, `Report.lenses`): the rows of a
-bag, doubles within the plan's bound and everything else exactly. Each
-component, with its default and the reason (#1285):
+`PLAN_BOUND` (`sverify.observation`, `Report.lenses`). It reads the rows as
+a bag, doubles within the plan's bound, and everything else exactly. The
+table gives each component with its default and the reason (#1285):
 
 | Component | Default | Why |
 |---|---|---|
@@ -1109,14 +1287,14 @@ component, with its default and the reason (#1285):
 | `decimals` | `exact` | The scale of a decimal is part of its type, and `decimal_rescale` pins it on every engine ([`polars-decimal-arith`](../engines/polars/facts/polars-decimal-arith.json), [`spark-decimal-arith`](../engines/spark/facts/spark-decimal-arith.json)). |
 | `errors` | `exact` | A proved plan raises nowhere, and a plan proved with checks stops at the check that fails with its message, so no result compares errors. On an input where the reference raises, an unproved run does what its engine's facts record at the probed version, and no theorem covers it. |
 
-A contract that names an observation (`sv.equivalent`) leaves each component
-it does not name exact, and `floats` too.
-
+A contract that names an observation (`sv.equivalent`) leaves each
+component it does not name exact, and `floats` too.
 
 ### What the string levels hide
 
-`strings` takes four levels, each a key of the string alone, so each equality is an equivalence and
-each level coarsens the one before (`StringObs`, `ObsCtx.WF.str_mono`):
+`strings` takes four levels. Each level is a key of the string alone, so
+each equality is an equivalence, and each level coarsens the one before
+(`StringObs`, `ObsCtx.WF.str_mono`):
 
 | Level | Two strings are equal when their keys are | Hides |
 |---|---|---|
@@ -1125,20 +1303,27 @@ each level coarsens the one before (`StringObs`, `ObsCtx.WF.str_mono`):
 | `casefold` | `NFD(casefold(NFD(s)))`, Unicode's canonical caseless match (Unicode D145) | case, including `ß` and `SS` |
 | `ascii` | the code points below U+0080 of `NFKD(casefold(NFKD(casefold(NFD(s)))))`, the compatibility caseless match (Unicode D146) | case, width and ligature variants, and every code point without an ASCII decomposition |
 
-The last level drops what it cannot decompose: `søren` equals `sren`, and two strings in a
-non-Latin script equal each other. A contract names it for what it is, an opt-in lens for plans whose
-non-ASCII text engines treat differently (case mapping, [D51](decisions.md#d51-case-mapping-has-the-value-the-engines-agree-on)).
-The default stays `exact`. A postcondition that reads a string column (an equality, a length, an
-order) is marked as reading what the observation ignores. The level is not yet used to lift a
-refusal: the reference still raises where `UPPER` and `LOWER` differ on non-ASCII text. The keys
-follow the running Python's `unicodedata.unidata_version`; they can differ for code points assigned
-after Unicode 15.0. `tests/test_observation.py` checks that every engine's `UPPER` and `LOWER` value
-of the scalars D51 records as different has one `ascii` key.
+The `ascii` level drops what it cannot decompose: `søren` equals `sren`,
+and two strings in a non-Latin script equal each other. A contract names
+`ascii` as an opt-in lens for plans whose non-ASCII text engines treat
+differently (case mapping,
+[D51](decisions.md#d51-case-mapping-has-the-value-the-engines-agree-on)).
+The default stays `exact`.
 
-### The engines' profiles
+A postcondition that reads a string column (an equality, a length, an
+order) is marked as reading what the observation ignores. The level is not
+yet used to lift a refusal: the reference still raises where `UPPER` and
+`LOWER` differ on non-ASCII text.
 
-[The Polars example](engine-profiles.md#the-polars-example), which counts the
-shims for one engine, and Polars and Spark as profiles
+The keys follow the running Python's `unicodedata.unidata_version`, so
+they can differ for code points assigned after Unicode 15.0.
+`tests/test_observation.py` checks the scalars D51 records as different:
+every engine's `UPPER` and `LOWER` value of each has one `ascii` key.
+
+### Engine profiles and the Polars example
+
+[Engine profiles](engine-profiles.md) holds
+[the Polars example](engine-profiles.md#the-polars-example), which counts
+the shims for one engine. It also describes Polars and Spark as profiles
 ([Polars](engine-profiles.md#polars-as-a-profile),
-[Spark](engine-profiles.md#spark-as-a-profile)) are in
-[Engine profiles](engine-profiles.md).
+[Spark](engine-profiles.md#spark-as-a-profile)).

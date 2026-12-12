@@ -18,12 +18,13 @@ from typing import TYPE_CHECKING, Any, Literal, overload
 
 import pyarrow as pa
 
-from sverify import _duckdb
-from sverify._scan import Native, Resident
+from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
+from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
+from sverify.engines import Native
 from sverify.profiles import Finite
 from sverify.sql import to_sql
 from sverify_duckdb.dialect import DUCKDB
-from sverify_duckdb.scan import attach
+from sverify_duckdb.scan import _q, attach
 
 if TYPE_CHECKING:
     import duckdb
@@ -201,6 +202,30 @@ def _drop(db: duckdb.DuckDBPyConnection, name: str) -> None:
     db.execute(f"DROP TABLE IF EXISTS {DUCKDB.quote(name)}")
 
 
+def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> None:
+    """Refuse a view whose `columns` hold a date or timestamp outside the
+    reference's calendar, 0001-01-01 to 9999-12-31 (D32): one range predicate
+    per column."""
+    from sverify.errors import UnsupportedError
+
+    for column, what in columns:
+        if what == "dates":
+            lo, hi = "DATE '0001-01-01'", "DATE '9999-12-31'"
+        else:
+            lo, hi = "TIMESTAMP '0001-01-01 00:00:00'", "TIMESTAMP '9999-12-31 23:59:59.999999'"
+        q = _q(column)
+        bad = f"{q} < {lo} OR {q} > {hi}"
+        count, example = db.execute(
+            f"SELECT count(*), CAST(min({q}) FILTER (WHERE {bad}) AS VARCHAR) "
+            f"FROM {_q(name)} WHERE {bad}"
+        ).fetchall()[0]
+        if count:
+            raise UnsupportedError(
+                f"{column} holds {what} outside 0001–9999 ({count}, e.g. {example}); the "
+                "reference's calendar covers 0001–9999. Filter them, or read the column as text."
+            )
+
+
 class IbisTables:
     """A connection's tables in an Ibis DuckDB backend (`Runtime.ibis`): the
     backend its own Ibis queries and the pipelines' state tables run on, on a
@@ -214,6 +239,7 @@ class IbisTables:
     def __init__(self) -> None:
         self._backend: Any = None
         self._tables: dict[str, pa.Table | Native] = {}
+        self._calendar: dict[str, Sequence[tuple[str, str]]] = {}
         self._views: dict[str, Callable[[], None]] = {}
 
     @property
@@ -227,11 +253,16 @@ class IbisTables:
                 self._attach(name, table)
         return self._backend
 
-    def put(self, name: str, table: pa.Table | Native) -> None:
+    def put(
+        self, name: str, table: pa.Table | Native, calendar: Sequence[tuple[str, str]] = ()
+    ) -> None:
         """Add table `name` (no table of that name is held): registered if it
-        is Arrow, viewed where it is if it is a `Native`, whose rows are
-        checked for dates outside the calendar (D32)."""
+        is Arrow, viewed where it is if it is a `Native`. The `calendar`
+        columns' rows (`"dates"` or `"timestamps"`, which the files'
+        statistics leave open) are checked over the view for values outside
+        the reference's calendar (D32)."""
         self._tables[name] = table
+        self._calendar[name] = calendar
         if self._backend is not None:
             self._attach(name, table)
         elif isinstance(table, Native):
@@ -240,20 +271,19 @@ class IbisTables:
     def drop(self, name: str) -> None:
         """Remove table `name`; nothing happens if there is none."""
         table = self._tables.pop(name, None)
+        self._calendar.pop(name, None)
         if (drop := self._views.pop(name, None)) is not None:
             drop()
         elif isinstance(table, pa.Table) and self._backend is not None:
             self._backend.con.unregister(name)
 
     def _attach(self, name: str, table: pa.Table | Native) -> None:
-        from sverify.engine import _check_calendar_view
-
         db = self._backend.con
         if isinstance(table, Native):
             # A scan whose files were removed is held, but cannot be read.
             if table.readable():
                 self._views[name] = attach(table, db, name)
-                _check_calendar_view(db, name, table)
+                _check_calendar(db, name, self._calendar.get(name, ()))
         else:
             db.register(name, table)
 

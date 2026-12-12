@@ -230,15 +230,31 @@ class Scan(Native):
     partitions: pa.Table | None = None
     storage: Storage | None = None
 
-    def check_schema(self, expected: pa.Schema) -> list[Mismatch]:
-        """How the table's schema at this version differs from `expected`
-        (`schema_mismatches`): from metadata, before any file is opened."""
-        return schema_mismatches(expected, self.schema)
-
     def readable(self) -> bool:
         """Whether every local file is still there (a vacuum removes the files
         of old versions); a file in an object store is not looked up."""
         return all(os.path.exists(f) for f in self.files if local_path(f) is not None)
+
+    def local(self) -> bool:
+        """Whether every file the scan reads, data and equality-delete files
+        both, is a local path, with no object store's options."""
+        files = (*self.files, *(e.file for e in self.equality))
+        return self.storage is None and all(local_path(f) is not None for f in files)
+
+    @staticmethod
+    def local_path(uri: str) -> str | None:
+        """The local path a table location or file URI names, or None for
+        object stores (`file:` URIs on another host included, outside Windows)."""
+        return local_path(uri)
+
+    @staticmethod
+    def widens(actual: pa.DataType, expected: pa.DataType) -> bool:
+        """Whether a file's column of type `actual` is read as the schema's
+        `expected` by every engine without changing a value: the same type, a
+        signed integer to a wider one, `float32` to `float64`, a decimal to a
+        greater precision at the same scale, a list whose element widens, or
+        one string type to another."""
+        return widens(actual, expected)
 
     def to_arrow(self) -> pa.Table:
         """The rows as an Arrow table in the scan's schema: the reference reader,

@@ -24,8 +24,9 @@ Running plans:
   `run` and `run_sharded` take the plan as a value a node or report holds
   (`node.internal_plan`); its content is outside the 1.x promise.
   `con.get` gives a table as it is held: an Arrow table, or a `Native`
-  table an engine reads where it is, whose members are outside the 1.x
-  promise while the native scans move into the engine packages.
+  table an engine reads where it is (a `Scan`: Parquet files at one version
+  of a table, with Iceberg's `EqualityDelete`s), whose members are outside
+  the 1.x promise while the native scans move into the engine packages.
 * `sv.Report.run` runs the plan a `sv.verify` report checked.
 
 SQL:
@@ -39,23 +40,56 @@ SQL:
   and subclassing it are outside the 1.x promise.
 
 The plan layer (`to_sql` of any plan, `substrait_json`, `written_plan`,
-`delta_plans`) is `sverify.engines.plan`, outside the 1.x promise.
+`delta_plans`, and the helpers an engine's runtime takes a plan with) is
+`sverify.engines.plan`, and the parts store an engine's runtime builds on
+is `sverify.engines.parts`; both are outside the 1.x promise.
 """
 
 from __future__ import annotations
 
-from sverify._scan import Native
+import importlib as _importlib
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+from typing import Any as _Any
+
+from sverify._scan import EqualityDelete, Native, Scan
 from sverify._unsupported import UnsupportedError
-from sverify.engine import ENGINES, Connection
-from sverify.engine import run_plan as run
-from sverify.partition import Sharded, run_sharded
-from sverify.sql import Dialect
+
+if _TYPE_CHECKING:
+    from sverify.engine import ENGINES, Connection
+    from sverify.engine import run_plan as run
+    from sverify.partition import Sharded, run_sharded
+    from sverify.sql import Dialect
+
+# The names that load the engine registry, imported on first use (PEP 562):
+# an engine package imports `Native`, `Scan` and the submodules
+# (`sverify.engines.plan`, `sverify.engines.parts`) while sverify loads its
+# plugin, before the registry exists.
+_LAZY = {
+    "ENGINES": ("sverify.engine", "ENGINES"),
+    "Connection": ("sverify.engine", "Connection"),
+    "run": ("sverify.engine", "run_plan"),
+    "Sharded": ("sverify.partition", "Sharded"),
+    "run_sharded": ("sverify.partition", "run_sharded"),
+    "Dialect": ("sverify.sql", "Dialect"),
+}
+
+
+def __getattr__(name: str) -> _Any:
+    if name not in _LAZY:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module, attr = _LAZY[name]
+    value = getattr(_importlib.import_module(module), attr)
+    globals()[name] = value
+    return value
+
 
 __all__ = [
     "ENGINES",
     "Connection",
     "Dialect",
+    "EqualityDelete",
     "Native",
+    "Scan",
     "Sharded",
     "UnsupportedError",
     "run",

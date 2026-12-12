@@ -28,7 +28,7 @@ from sverify.ibis_substrait._base import _REFUSED
 from sverify.ibis_substrait._constructs import op_construct, op_label
 from sverify.plan_json import ProducerUnsupported
 from sverify.profiles import SQL_DIALECT, sql_front_end
-from sverify.sql_lift._base import CONTEXT, CONTEXT_WORDS, context_column
+from sverify.sql_lift._base import CONTEXT, CONTEXT_WORDS, context_column, context_schema
 
 __all__ = ["CONTEXT", "RECOMPUTES", "bind", "of_ibis", "of_sql", "schema"]
 
@@ -39,8 +39,8 @@ RECOMPUTES = "it reads CURRENT_TIMESTAMP or CURRENT_DATE, which change every run
 def schema(columns: Mapping[str, Any]) -> ibis.Schema:
     """The context's schema from its columns' types, each non-null: a run binds
     every column to a value (`bind`), and the engines' facts give one value per
-    query (ruling 391, M5)."""
-    return ibis.schema({c: ibis.dtype(t).copy(nullable=False) for c, t in columns.items()})
+    query (ruling 391, M5). The lift declares the same (`context_schema`)."""
+    return context_schema(columns)
 
 
 def of_sql(
@@ -158,7 +158,7 @@ def _of_sql_steps(steps: Sequence[Any]) -> ibis.Schema | None:
         if not CONTEXT_WORDS.search(op.query):
             continue
         tables = {n: i.schema for n, i in zip(op.names, op.inputs, strict=True)}
-        lifted = _lift(op.query, tables, op.semantics or "portable", op.dialect or "duckdb")
+        lifted = _lift(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
         context = getattr(lifted, "context", None)
         if context is None:
             continue

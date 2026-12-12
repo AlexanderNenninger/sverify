@@ -159,17 +159,20 @@ def test_date_part_matches_duckdb(values):
         assert canonical(rows) == canonical(expected), engine
 
 
-#: The units below a second, which the lift refuses in `date_trunc` (#240).
-SUBSECOND = pytest.mark.xfail(
-    raises=LiftRefused, strict=True, reason="#240: the lift refuses date_trunc below a second"
-)
+#: The units below a second, which the lift refuses in `date_trunc` (#3636).
+SUBSECOND = ("microsecond", "millisecond")
+
+
+@pytest.mark.parametrize("unit", SUBSECOND)
+def test_date_trunc_below_a_second_is_refused(unit):
+    con = connect()
+    put_table(con, "r", pa.table({"ts": pa.array([0], pa.timestamp("us"))}))
+    with pytest.raises(LiftRefused, match=f"date_trunc to {unit.upper()} is not supported"):
+        substrait_json(con, f"SELECT date_trunc('{unit}', ts) AS x FROM r", semantics="duckdb")
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(
-    "unit",
-    [pytest.param(u, marks=SUBSECOND) if u in ("microsecond", "millisecond") else u for u in UNITS],
-)
+@pytest.mark.parametrize("unit", [u for u in UNITS if u not in SUBSECOND])
 @settings(
     max_examples=30, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )
@@ -178,7 +181,7 @@ def test_date_trunc_matches_duckdb_where_no_issue(unit, values):
     sql = f"SELECT date_trunc('{unit}', ts) AS x FROM r"
     # Only where there is no issue.
     # DuckDB reads ±(2⁶³ - 1) as the timestamps ±infinity, which it does not
-    # truncate (#240).
+    # truncate.
     calendar = unit in ("week", "month", "quarter", "year")
     lo, hi = (TS_MIN, TS_MAX) if calendar else (MIN + DAY, MAX - 1)
     values = [v for v in values if v is None or lo <= v <= hi]
@@ -488,8 +491,7 @@ def test_parts_of_a_column_read_are_not_null():
 DAY_MIN, DAY_MAX = -719162, 2932896
 
 #: Date arithmetic and parts, in Ibis: Lean gets the Ibis producer's plan
-#: and the engines run the plan Lean writes. (DuckDB's SQL types `DATE + INTERVAL` as
-#: a TIMESTAMP, which the SQL lift cannot output yet, #240.)
+#: and the engines run the plan Lean writes.
 R_DATES = ibis.table({"d": "date"}, name="r")
 DATE_EXPR = R_DATES.select(
     a=R_DATES.d + ibis.interval(months=1),

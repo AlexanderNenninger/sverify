@@ -5,7 +5,9 @@ its own, with every engine behind its plugin (`sverify.profiles`). An engine
 package imports from the core only the public names: those in the `__all__`
 of the nine public modules (`docs/stability.md`), of the extension point,
 `sverify.profiles`, and of the toolkits an engine outside the tree uses too:
-the front-end's (`sverify.sql_lift`) and the writer's (`sverify.sql.core`).
+the front-end's (`sverify.sql_lift`), the writer's (`sverify.sql.core`), the
+plan layer (`sverify.engines.plan`) and the parts store
+(`sverify.engines.parts`).
 An engine in the tree uses no more of sverify than one outside it can
 (ruling 403, amendment G). `PRIVATE` lists the core's other names the
 engines import today, each as (module, name): a ratchet the slices of #3396
@@ -40,12 +42,24 @@ PUBLIC = (
     "sverify.odcs",
     "sverify.openlineage",
     "sverify.profiles",
-    *(TOOLKITS := ("sverify.sql_lift", "sverify.sql.core")),
+    *(
+        TOOLKITS := (
+            "sverify.sql_lift",
+            "sverify.sql.core",
+            "sverify.engines.plan",
+            "sverify.engines.parts",
+        )
+    ),
 )
 
 #: The distinct names the engine packages import from each toolkit (G-4):
 #: its `__all__` is the ceiling, this is the use.
-TOOLKIT_USE = {"sverify.sql_lift": 7, "sverify.sql.core": 11}
+TOOLKIT_USE = {
+    "sverify.sql_lift": 7,
+    "sverify.sql.core": 11,
+    "sverify.engines.plan": 3,
+    "sverify.engines.parts": 5,
+}
 
 #: The core's other names the engine packages import today: (module, name),
 #: `"*"` for a module imported whole.
@@ -53,33 +67,19 @@ PRIVATE = frozenset(
     {
         ("sverify", "_case_tables"),
         ("sverify", "_decimals"),
-        ("sverify", "_duckdb"),
-        ("sverify", "_meta"),
+        ("sverify", "_duckdb"),  # slice 5 moves it to sverify_duckdb (ruling 403, H-D)
         ("sverify", "_plan_read"),
         ("sverify", "_support"),
         ("sverify", "black_box"),
         ("sverify._checker", "decode_double"),
         ("sverify._lean_tables", "export"),
         ("sverify._lean_tables", "issue_name"),
-        ("sverify._parts", "Backend"),
-        ("sverify._parts", "Lazy"),
-        ("sverify._parts", "Part"),
-        ("sverify._parts", "PartsState"),
-        ("sverify._parts", "PartsStore"),
         ("sverify._plan_read", "REPEAT_MAX"),
         ("sverify._plan_read", "US_PER_DAY"),
         ("sverify._plan_read", "capture_groups"),
         ("sverify._plan_read", "quantile_fraction"),
         ("sverify._plan_read", "unicode_classes"),
-        ("sverify._scan", "Native"),
-        ("sverify._scan", "Resident"),
-        ("sverify._scan", "Scan"),
-        ("sverify._scan", "_q"),
-        ("sverify._scan", "local_path"),
-        ("sverify._scan", "widens"),
-        ("sverify._store", "MERGE_A"),
-        ("sverify._store", "MERGE_B"),
-        ("sverify._store", "State"),
+        ("sverify._scan", "Resident"),  # slice 5 moves it to sverify_duckdb (ruling 403, H-D)
         ("sverify._support", "DUCKDB_ONLY"),
         ("sverify._unsupported", "DECIMAL_38_38"),
         ("sverify._unsupported", "DECIMAL_MOD_38"),
@@ -88,29 +88,12 @@ PRIVATE = frozenset(
         ("sverify._unsupported", "ISSUE_2849"),
         ("sverify._unsupported", "MIN_MOD_GUARD"),
         ("sverify._unsupported", "RANGE_GUARD"),
-        ("sverify._unsupported", "Unsupported"),
         ("sverify._unsupported", "unstated_sort"),
-        ("sverify._weighted", "WEIGHT"),
-        ("sverify._weighted", "_ROW"),
-        ("sverify._weighted", "_call"),
-        ("sverify._weighted", "_indices"),
-        ("sverify._weighted", "_is_in"),
-        ("sverify._weighted", "_q"),
-        ("sverify._weighted", "concat"),
-        ("sverify._weighted", "negative"),
-        ("sverify._weighted", "rows_of"),
         ("sverify.black_box", "BlackBox"),
-        ("sverify.engine", "_check_calendar_view"),
-        ("sverify.engine", "_rename_tables"),
-        ("sverify.engine", "engine_plan"),
-        ("sverify.engine", "read_tables"),
-        ("sverify.engine", "writer_plan"),
         ("sverify.plan_json", "SqlUnsupported"),
         ("sverify.plan_json", "Unsupported"),
         ("sverify.plan_json", "decimal_dtype"),
         ("sverify.plan_json", "literal"),
-        ("sverify.profiles", "Finite"),
-        ("sverify.routes", "EngineSettingsError"),
         ("sverify.routes", "_options_json"),
         ("sverify.sql", "lowering"),
         ("sverify.sql", "to_sql"),
@@ -171,6 +154,8 @@ def test_the_core_imports_no_engine_package():
 
 
 def _public(module: str, name: str) -> bool:
+    if f"{module}.{name}" in PUBLIC:  # a public module, imported by name
+        return True
     if module not in PUBLIC or name.startswith("_"):
         return False
     return name in getattr(importlib.import_module(module), "__all__", ())

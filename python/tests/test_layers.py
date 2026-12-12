@@ -8,9 +8,11 @@ anywhere.
 """
 
 import ast
+import re
 from pathlib import Path
 
 import sverify
+from _repo import ROOT, needs_repo
 
 SRC = Path(sverify.__file__).resolve().parent
 
@@ -210,3 +212,18 @@ def test_no_cycles():
         if m not in state:
             visit(m)
     assert not cycles, "import cycles:\n" + "\n".join(cycles)
+
+
+@needs_repo
+def test_the_page_lists_the_layers():
+    """docs/layers.md's table names the modules of `LAYERS`, in its order (#3546)."""
+    page = (ROOT / "docs" / "layers.md").read_text(encoding="utf-8")
+    lines = page.splitlines()
+    start = lines.index("| Layer | Modules | Job |") + 2
+    rows = []
+    for line in lines[start:]:
+        if not line.startswith("|"):
+            break
+        rows.append(line.split("|"))
+    table = [(cells[1].strip(), re.findall(r"`([^`]+)`", cells[2])) for cells in rows]
+    assert table == LAYERS

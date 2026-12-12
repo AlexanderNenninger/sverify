@@ -8,7 +8,7 @@ id, by the table's physical names or by name), the partition values joined on
 the file path, the positions a file lost anti-joined from a scan of that file
 alone, equality deletes anti-joined with NULLs equal, and a cast of each column
 to the type the Arrow route gives it. A column a file lacks is NULL; a file column whose type
-does not widen to the schema's (`sverify._scan.widens`) raises.
+does not widen to the schema's (`Scan.widens`) raises.
 """
 
 from __future__ import annotations
@@ -19,11 +19,11 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from sverify._scan import widens
-from sverify._unsupported import Unsupported
+from sverify.engines import Scan
+from sverify.engines import UnsupportedError as Unsupported
 
 if TYPE_CHECKING:
-    from sverify._scan import EqualityDelete, Scan
+    from sverify.engines import EqualityDelete
 
 _FILE, _POS, _HIT = "__sverify_file", "__sverify_pos", "__sverify_hit"
 _FIELD_ID = b"PARQUET:field_id"
@@ -100,7 +100,7 @@ def _renaming(file: str, scan: Scan) -> dict[str, str]:
         if logical is None or logical in _constant(scan):
             continue
         want = scan.schema.field(logical).type
-        if not widens(f.type, want) and not _same_family(f.type, want):
+        if not Scan.widens(f.type, want) and not _same_family(f.type, want):
             raise Unsupported(
                 f"{file}: column {logical!r} is {f.type} in the file and {want} in the table; "
                 f"declare the table's column with the file's type ({f.type}), or rewrite the file"
@@ -132,7 +132,7 @@ def _partition_values(scan: Scan) -> dict[str, tuple[Any, ...]]:
 
 
 def _same_family(have: pa.DataType, want: pa.DataType) -> bool:
-    """The one conversion `widens` leaves out that Polars reads as the schema's:
+    """The one conversion `Scan.widens` leaves out that Polars reads as the schema's:
     between the string types (`string`, `large_string`, `string_view`, which
     delta-rs writes)."""
     t = pa.types

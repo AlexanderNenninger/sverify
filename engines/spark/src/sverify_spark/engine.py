@@ -27,7 +27,8 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from sverify._unsupported import DUCKDB_ONLY, Unsupported
+from sverify._unsupported import DUCKDB_ONLY
+from sverify.engines import UnsupportedError as Unsupported
 from sverify.profiles import Finite
 from sverify.sql import to_sql
 from sverify_spark.dialect import SPARK, SPARK_CONF
@@ -99,7 +100,7 @@ def check_pinned(spark: Any) -> None:
     Raises:
         EngineSettingsError: A setting of `SPARK_CONF` reads otherwise.
     """
-    from sverify.routes import EngineSettingsError
+    from sverify.errors import EngineSettingsError
 
     found = {k: spark.conf.get(k, None) for k in SPARK_CONF}
     off = [
@@ -199,7 +200,7 @@ def put_tables(tables: Mapping[str, Any], spark: SparkSession | None = None) -> 
         if own and held.get(name) is table:
             continue
         if not isinstance(table, pa.Table):
-            from sverify._scan import Scan
+            from sverify.engines import Scan
             from sverify_spark.scan import spark_scan
 
             if not isinstance(table, Scan):  # a state's files (`PartsState`)

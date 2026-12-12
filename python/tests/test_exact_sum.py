@@ -197,6 +197,7 @@ def test_limbs_are_the_exact_moments(engine, kind):
 doubles = st.one_of(st.none(), st.sampled_from(SPECIAL), st.floats(allow_nan=True))
 
 
+@pytest.mark.slow
 @settings(max_examples=100, deadline=None)
 @given(
     kind=st.sampled_from(["fsum", "favg", "var", "cov", "corr"]),
@@ -408,6 +409,7 @@ def _check(node, live, names=("s", "a")) -> None:
             assert _same(row[c], MEASURES[n][1](xs, ys)), (g, n, row[c])
 
 
+@pytest.mark.slow
 @pytest.mark.polars_uninspectable
 @pytest.mark.parametrize(
     ("engine", "seed", "batches"),
@@ -484,6 +486,7 @@ def test_deleting_a_row_a_group_does_not_hold_raises():
         view._linear_change({"t": weighted(table([(0, 2.0)]), -1)}, {})
 
 
+@pytest.mark.slow
 def test_no_drift_where_a_running_sum_drifts():
     """`1e16 + 1 − 1e16` in doubles is 0; the exact state keeps the 1."""
     src = StaticSource(table([(1, 1.0)]), name="t")
@@ -557,6 +560,7 @@ def stats(t):
     )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("engine", ["duckdb"])
 @pytest.mark.parametrize("seed", range(2))
 def test_maintained_statistics_are_exact(seed, engine):

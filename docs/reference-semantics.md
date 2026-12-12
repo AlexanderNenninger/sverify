@@ -339,7 +339,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 |---|---|---|
 | Logic | Three-valued (Kleene): `AND`, `OR`, `NOT`, comparisons. | ✓ |
 | Constants that raise | A constant subexpression that raises (`1 // 0 = 1`, in any branch of a `CASE`, in a `WHERE`) raises for the whole plan, on any data, an empty table included. Polars evaluates such a constant once for the query, so it raises in any `when` branch and on an empty frame ([polars-raising-constant](../engines/polars/facts/polars-raising-constant.json)), and a raise that depends on no data needs no precondition (D21). DuckDB 2.0.0 raised too, folding a `CASE`'s constant conditions when it planned the query ([DD-7](upstream/bugs/DD-7.json), fixed in 2.0.1). No precondition rules one out; the report names the constant (`Issue.constant`). | ✓ (`Rel.constIssues`) |
-| Errors under `AND`, `OR` | The core is eager (D19), and the SQL and Ibis frontends lift `p AND q` so an operation in `q` runs only where `p` is not FALSE (`OR`: not TRUE), D50. `x <> 0 AND 10 // x > 1` is proved, for the top three levels of a nest (interim, D50). `semantics="duckdb"` keeps the eager reading. | ✓ (`Expr.andLift`, `Expr.andG_false`) |
+| Errors under `AND`, `OR` | The core is eager (D19), and the SQL and Ibis frontends lift `p AND q` so an operation in `q` runs only where `p` is not FALSE (`OR`: not TRUE), D50. `x <> 0 AND 10 // x > 1` is proved, for the top three levels of a nest (interim, D50), and so is a range guard before a cast, `x BETWEEN 0 AND 100 AND CAST(x AS TINYINT) > 1` (D50-e). `semantics="duckdb"` keeps the eager reading. | ✓ (`Expr.andLift`, `Expr.andG_false`, `Expr.refineNF_sound`) |
 | `WHERE`, `ON`, `HAVING`-style conditions | Keep a row only when the condition `IS TRUE` (`Value.isTrue`). | ✓ |
 | Functions | Propagate NULL, unless Substrait says otherwise (`COALESCE`, `IS NULL`, `CASE`, `any_match`…). | ✓ |
 | Equality for grouping | `GROUP BY`, `DISTINCT`, `UNION`, `EXCEPT`, `INTERSECT`, a window's `PARTITION BY`, `IS NOT DISTINCT FROM` and list equality treat NULLs as equal (`[1, NULL] = [1, NULL]` is TRUE). In a predicate (`WHERE`, a join's `ON`, `IN`, a `CASE` condition) a NULL never matches. A key (`sv.unique`) uses the first: two rows with NULL in a key column collide, which is stricter than SQL's `UNIQUE`. | ✓ |
@@ -410,7 +410,7 @@ Design notes: [Nested values](nested-values.md).
 | Double to decimal | `round(x · 10ˢ)` computed in doubles, half away from zero (`-2.675` gives `-2.68`). NaN, `±∞` and a product that overflows raise. Monotone, so a double's bounds bound the decimal, and `verify` reports neither the failed cast nor the precision overflow where the casts of the bounds fit (`FloatCode.toDecimal?_between`). | ✓ |
 | Decimal to double | The nearest double, halves to even: within `2⁻⁵³` of the decimal, relatively (`FloatCode.ofDecimal_rel`), and monotone. | ✓ |
 | Integer to double | The nearest double, halves to even: exact up to `2⁵³` in magnitude (`FloatCode.ofInt_exact`), within `2⁻⁵³` relatively beyond (`FloatCode.ofInt_rel`), and monotone (`ofInt_mono`). An integer up to `2⁵³` survives the round trip to a double and back (`FloatCode.toInt?_ofInt`). | ✓ |
-| `typeof` | Of a column, a string constant: DuckDB's name of the column's type (`BIGINT`, `DECIMAL(10,2)`, `VARCHAR[]`; [`duckdb-typeof-names`](../engines/duckdb/facts/duckdb-typeof-names.json)), whichever engine runs the plan, so every engine gives the same string. The Ibis producer folds it before the plan is checked. Of an expression, or of a struct or map, it is refused: DuckDB infers that type its own way. | ✓ |
+| `typeof` | Of a column, a string constant: DuckDB's name of the column's type (`BIGINT`, `DECIMAL(10,2)`, `VARCHAR[]`; [`duckdb-typeof-names`](../engines/duckdb/facts/duckdb-typeof-names.json)), whichever engine runs the plan, so every engine gives the same string. The Ibis producer folds it before the plan is checked. Of an expression, or of a struct or map, it is refused: DuckDB infers that type its own way. Of a timestamp column of scale 0 or 3 (`timestamp(0)`, `timestamp(3)`) it is refused too: the run reads such a column as microseconds, so its type there is `TIMESTAMP`, which the declared type's name does not say ([D61](decisions.md#d61-timestamp-precisions)). The message's exit is to write the type's name as a constant. | ✓ |
 | `date` ↔ `timestamp` | A date is days since 1970-01-01, a timestamp microseconds. `date` to `timestamp` is midnight (`UnFn.dateTime`), an error outside the reference's dates; `timestamp` to `date` rounds down, before 1970 too. A date compared with a timestamp is cast to one, as DuckDB does. | ✓; other engines refuse the cast of a DATE column |
 | `timestamp` to `BIGINT` | `epoch_us(ts)`: the microseconds since 1970-01-01 (`UnFn.epochUs`), the same number. | ✓ on DuckDB |
 | A number to `timestamp`, in Ibis | Seconds since 1970-01-01, as Ibis reads them. An integer `x` is `as_timestamp("s")`, `x · 10⁶` microseconds. A double `x` is `x · 10⁶` computed as a double, rounded half to even, then cast to `BIGINT` microseconds: the double product rounds, not the exact `x · 10⁶`, so `2.5e-6` seconds is 2 microseconds and `1.5e-6` is 2. DuckDB's `to_timestamp` gives the same ([`duckdb-to-timestamp-double`](../engines/duckdb/facts/duckdb-to-timestamp-double.json)). Outside 64 bits, NaN and `±∞` raise. `try_cast` and a target with a time zone are refused ([#1922](https://github.com/AlexanderNenninger/sverify/issues/1922)). | ✓ |
@@ -458,6 +458,102 @@ The list leaves the verdict unchanged. The list is empty for an Ibis
 transformation. Under `semantics="duckdb"` it holds only `list_contains` and
 `list_null_order`.
 
+## What the SQL lift reads
+
+`sv.sql` reads DuckDB's SQL by default, and the lists below are DuckDB's.
+The sections above say what each construct computes and for which types.
+
+With sverify-spark, `dialect="spark"` reads Spark SQL. Each construct it
+reads is backed by a Spark fact (`RULES` in
+`engines/spark/src/sverify_spark/sql.py`), over the types that fact covers:
+
+- `SELECT`, `WHERE`, `GROUP BY`, `HAVING`, joins, `ORDER BY`, `LIMIT`,
+  `DISTINCT`, CTEs and the set operations;
+- logic, `IN` lists, arithmetic, `abs`, `CAST`, the elementary functions,
+  `power`, `sign` and `||`;
+- `count`, `sum`, `avg`, `min` and `max`.
+
+The Spark front end refuses the rest, naming
+[#3499](https://github.com/AlexanderNenninger/sverify/issues/3499).
+
+DuckDB's SQL:
+
+- Queries: `SELECT` (also FROM-first, `* EXCLUDE`, `* REPLACE`), `WHERE`,
+  `DISTINCT`, `ORDER BY` with `NULLS FIRST`/`LAST`, constant `LIMIT` and
+  `OFFSET`, non-recursive `WITH`, and `UNION`, `INTERSECT` and `EXCEPT`, with
+  or without `ALL`.
+- Sources: the input tables, subqueries, `VALUES`, `range` and
+  `generate_series` with constant bounds, `UNNEST` of one list (in `FROM` or
+  the select list) and `UNPIVOT` of one value column.
+- Joins: inner, left, right, full, cross, semi, anti and `ASOF`, with `ON`,
+  `USING` or `NATURAL`.
+- Subqueries: uncorrelated scalar, `IN` and `EXISTS`; correlated `[NOT] EXISTS`
+  and `[NOT] IN` as conjuncts of `WHERE`; correlated scalar subqueries of an
+  aggregate per key.
+- Grouping: `GROUP BY` of expressions or positions, `GROUP BY ALL`, `ROLLUP`,
+  `CUBE`, `GROUPING SETS`, `GROUPING()` and `HAVING`.
+- Aggregates: `count` (also `count(*)`), `sum`, `avg`, `min`, `max`,
+  `bool_and`, `bool_or`, `variance`, `var_samp`, `var_pop`, `stddev`,
+  `stddev_samp`, `stddev_pop`, `covar_samp`, `covar_pop`, `corr`, `median`,
+  `quantile_cont`, `quantile_disc` and `quantile` with a constant fraction,
+  `mode` with an `ORDER BY`, `arg_min`, `arg_max` (`min_by`, `max_by`),
+  `string_agg` (`group_concat`), `list` (`array_agg`), `first`, `last`,
+  `any_value` and `arbitrary`; `DISTINCT` of one value and `FILTER (WHERE …)`.
+- Windows: `PARTITION BY`, `ORDER BY`, `ROWS` and `RANGE` frames (an integer
+  offset, or an `INTERVAL` of days or less over a date or timestamp),
+  `WINDOW w AS (…)` and `QUALIFY`. The functions are `row_number`, `rank`,
+  `dense_rank`, `percent_rank`, `cume_dist`, `ntile(k)`, `lag` and `lead`
+  with a constant offset, `first_value`, `last_value` (also `IGNORE NULLS`),
+  `nth_value`, and `count`, `sum`, `avg`, `min`, `max` and the variance
+  family over a frame.
+- Logic and numbers: comparisons, `AND`, `OR`, `NOT`, `IS [NOT] NULL`,
+  `IS [NOT] DISTINCT FROM`, `BETWEEN`, `IN` lists, `CASE`, `IF`, `COALESCE`,
+  `NULLIF`, `+`, `-`, `*`, `/`, `//`, `%`, `power` (`**`), `abs`, `round`,
+  `floor`, `ceil`, `sign`, `isnan`, `greatest`, `least`, `sqrt`, `exp`, `ln`,
+  `log`, `log10`, `log2`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
+  `radians` and `degrees`.
+- Strings: `length` (`char_length`), `upper`, `lower`, `trim`, `ltrim`,
+  `rtrim`, `substring`, `strpos` (`instr`, `position`), `contains`,
+  `starts_with` (`prefix`), `ends_with` (`suffix`), `LIKE`, `ILIKE`, `||`,
+  `concat`, `concat_ws`, `replace`, `repeat`, `left`, `right`, `lpad`, `rpad`,
+  `split_part`, `ascii`, `levenshtein`, `md5`, `sha256`, `regexp_matches`,
+  `regexp_full_match`, `regexp_extract` and `regexp_replace`.
+- Dates and timestamps: `date_trunc`, `EXTRACT`, `date_part`, `year` to
+  `second`, `dayofweek`, `dayofyear`, `isodow`, `isoyear`, `weekday`,
+  `dayname`, `monthname`, `last_day`, `make_date`, a constant `INTERVAL` added
+  or subtracted, `DATE - DATE`, `datediff`, `epoch`, `epoch_ms`, `epoch_us`,
+  `strftime`, `time_bucket`, `AT TIME ZONE`, `CURRENT_DATE` and
+  `CURRENT_TIMESTAMP`.
+- Lists: `[a, b]` (`array_value`), `l[i]` (`list_extract`), `len`,
+  `list_contains`, `list_concat`, `list_append`, `list_prepend`, `flatten`,
+  `list_position`, `list_first` and `list_last`.
+- Casts and black boxes: `CAST` and `TRY_CAST` as [Casts](#casts) lists, and
+  the functions of [Black boxes](#black-boxes).
+
+Some refusals name what to write instead:
+
+| Refused | Write instead |
+|---|---|
+| `DISTINCT ON` | `ROW_NUMBER() OVER (PARTITION BY … ORDER BY …) = 1` in a subquery |
+| `LIMIT … PERCENT`, `WITH TIES` | `LIMIT n` |
+| `USING SAMPLE` | sample the input before sverify reads it |
+| Nested aggregates | the inner aggregate in a subquery |
+| `mode(x)` | `mode(x ORDER BY x)` |
+| `median` of a date or timestamp | `quantile_disc(x, 0.5)`, or a cast to `DOUBLE` |
+| `median`, `quantile_cont` of a `DECIMAL` | a cast to `DOUBLE` first |
+| `string_agg` of a non-string | a cast to `VARCHAR` |
+| A double cast to an integer narrower than `BIGINT` | `CAST(x AS BIGINT)`, or `CAST(round(x) AS …)` |
+| `CAST(DECIMAL(p, p) AS VARCHAR)` | a cast to `DECIMAL(p + 1, p)` first |
+| A cast to `TIMESTAMP_S`, `TIMESTAMP_MS` | `date_trunc` to the unit |
+| A cast to or from `TIMESTAMPTZ` | `x AT TIME ZONE 'UTC'` |
+| `CAST` inside an aggregate with `FILTER` | `TRY_CAST` |
+| The `~` operator | `regexp_matches(s, p)` |
+| A `RANGE` frame of months or years | an `INTERVAL` of days or less |
+| `random()`, `uuid()` and other per-run values | the value as a column or a constant |
+| Other correlated subqueries | a join |
+
+Anything else raises `Unsupported`, naming the construct.
+
 ## Aggregates
 
 ### Of integers
@@ -480,7 +576,7 @@ transformation. Under `semantics="duckdb"` it holds only `list_contains` and
 
 Engines compute `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR` with different
 algorithms, none documented. DuckDB 2.0 and Spark 4.3 use Welford's update
-with Chan's merge. Polars 2.1 uses a two-pass per block of 128 values when
+with Chan's merge. Polars 2.2 uses a two-pass per block of 128 values when
 ungrouped, and Welford when grouped. The facts are in `engines/*/facts/`,
 ids `duckdb-var-stddev`, `duckdb-covar`, `duckdb-corr`,
 `polars-var-std-streaming`, `polars-cov`, `polars-corr`, `spark-var-stddev`,
@@ -644,6 +740,7 @@ producer and checks Lean's evaluation against it.
 | `x.nunique()` | NULL is not a value | same | counts NULL |
 | `v.round()` | half away from zero: `2.5 → 3` | same | half to even |
 | `v.cast("int64")` (double) | truncates; NaN, ±inf and out-of-range values are an error | rounds half to even | truncates |
+| `ts.cast("timestamp(3)")`, `"timestamp(0)"` | floors to the unit: `00:00:00.0005` is `00:00:00` | rounds a timestamp or a string to the nearest unit, keeps a double's microseconds | floors, except to `timestamp(0)`: keeps a timestamp's microseconds, refuses a string |
 | `v == 0.0` with `v = -0.0` | true: one zero | true | true |
 | `x == ibis.null()` | `x IS NULL` (TRUE for NULL rows) | same | same |
 | `ibis.row_number()` | 0-based | same | same |
@@ -760,7 +857,7 @@ tables below use. The other columns are:
 | `agg_nulls` (sverify's: a NULL among the values of `FIRST`, `LAST` or a list aggregate) | `SKIP`, `KEEP` | not specified | `SKIP` | `KEEP`, shimmed to skip ([list-functions-nulls](../engines/duckdb/facts/duckdb-list-functions-nulls.json)) |
 | `stat_degenerate` (sverify's: `CORR` of one pair or a constant side) | `NULL`, `NAN`, raise | not specified | `NULL` for `CORR` (D30); a statistical aggregate of `±∞` is `nan_creation`'s (D37, `AggFn.nanCase`) | `NAN` for a constant side (duckdb-corr) |
 | `avg_int_result` (sverify's: `avg` of integers) | the declared output type: `fp64` or `i64` truncated | `avg` of `i64` returns `i64` | follows the declared type | `DOUBLE` natively, the exact sum divided in `double` or `long double` ([avg-int](../engines/duckdb/facts/duckdb-avg-int.json)); sverify's SQL writes the `HUGEINT` sum `//` the count for `i64` ([avg-int-rendering](../engines/duckdb/facts/duckdb-avg-int-rendering.json)) |
-| `quantile_interp` (sverify's: `QUANTILE_CONT` between neighbours) | any double between them | `quantile` has `rounding` | any double between them (`contAllowed`) | `lo·(1−d) + hi·d` at the neighbours of its double position `(n − 1)·q`, an ulp past them where the lower neighbour is first (`LINEAR`); the written plan takes `quantile_disc` at a whole exact position and bounds a first lower neighbour (`quantile_guard`, #900) ([quantile-cont-interpolation](../engines/duckdb/facts/duckdb-quantile-cont-interpolation.json)) |
+| `quantile_interp` (sverify's: `QUANTILE_CONT` between neighbours) | any double between them | `quantile` has `rounding` | any double between them (`contAllowed`) | `lo·(1−d) + hi·d` at the neighbours of its double position `(n − 1)·q`, an ulp past them where the lower neighbour is first (`LINEAR`); where the double can miss the exact neighbours the written plan takes `quantile_disc` at the nearest whole position, and it bounds a first lower neighbour (`quantile_guard`, #900) ([quantile-cont-interpolation](../engines/duckdb/facts/duckdb-quantile-cont-interpolation.json)) |
 | `tie_pick` (sverify's: `FIRST`, `LAST`, `ARG_MIN`, `ARG_MAX`, `any_value`, `MODE`, ranks over ties) | any row of the tie | `any_value` "selects an arbitrary value" | any row; each measure may take its own | the row it read first, which depends on parallelism ([mode-ties](../engines/duckdb/facts/duckdb-mode-ties.json), arg-min-nulls) |
 | `tie_order` (sverify's: `STRING_AGG`, `collect`, a sort, a window's order) | any order of the ties | not specified | any order | not stable (mode-ties) |
 | `null_order` (a sort key) | `NULLS_FIRST`, `NULLS_LAST` | stated by the key's direction; `UNSPECIFIED` leaves it open | as the key states; `NULLS_LAST` for `UNSPECIFIED` | `NULLS_LAST` by default ([F2](../engines/duckdb/facts/duckdb-F2.json)); either when the SQL states it |

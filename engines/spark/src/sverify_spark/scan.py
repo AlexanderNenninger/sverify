@@ -10,7 +10,7 @@ their partition values (constants from the log, `Scan.partitions`),
 `_metadata.row_index` for the positions a file lost, equality deletes
 as a null-safe left join, and a cast of each column to the type the Arrow route
 gives it. The session's settings stay the user's. A file column whose type does
-not widen to the schema's (`sverify._scan.widens`) raises `Unsupported`.
+not widen to the schema's (`Scan.widens`) raises `Unsupported`.
 
 Limit (an interim until N12, which maps field ids on the server): the driver
 opens each file's Parquet footer once, to name its columns and read their
@@ -27,14 +27,14 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from sverify._scan import local_path, widens
-from sverify._unsupported import Unsupported
+from sverify.engines import Scan
+from sverify.engines import UnsupportedError as Unsupported
 from sverify_spark.engine import spark_type
 
 if TYPE_CHECKING:
     from pyspark.sql import DataFrame, SparkSession
 
-    from sverify._scan import EqualityDelete, Scan
+    from sverify.engines import EqualityDelete
 
 _FILE, _POS, _HIT = "__sverify_file", "__sverify_pos", "__sverify_hit"
 _FIELD_ID = b"PARQUET:field_id"
@@ -63,7 +63,7 @@ def shares_filesystem(spark: Any) -> bool:
 def _footer(path: str, connect: bool) -> pa.Schema:
     """A Parquet file's schema, read in the driver: one open per file, for a
     local path only (decided from the path before any open)."""
-    if local_path(path) is None:
+    if Scan.local_path(path) is None:
         raise Unsupported(
             f"{path}: the driver reads Parquet footers of local files only; reading the "
             "footers on the server is N12 of #173; use a local copy of the file"
@@ -223,7 +223,7 @@ def _renaming(file: str, scan: Scan, connect: bool) -> tuple[dict[str, str], tup
         if logical is None or logical in constant:
             continue
         want = scan.schema.field(logical).type
-        if not widens(f.type, want) and not _strings(f.type, want):
+        if not Scan.widens(f.type, want) and not _strings(f.type, want):
             raise Unsupported(
                 f"{file}: column {logical!r} is {f.type} in the file and {want} in the table; "
                 f"declare the table's column with the file's type ({f.type}), or rewrite the file"

@@ -17,10 +17,9 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from sverify._parts import Backend, Lazy, Part, PartsStore
-from sverify._scan import Scan
-from sverify._store import MERGE_A, MERGE_B
-from sverify._weighted import WEIGHT
+from sverify.engines import Scan
+from sverify.engines.parts import Backend, Lazy, Part, PartsStore
+from sverify.profiles import MERGE_A, MERGE_B, WEIGHT
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -154,7 +153,11 @@ class PolarsBackend(Backend):
     def split(self, frame: pl.LazyFrame, column: str, cutoff: Any) -> tuple[int, pl.LazyFrame]:
         import polars as pl
 
-        gone = frame.filter(pl.col(column) <= cutoff).select(pl.col(column).n_unique()).collect()
+        from sverify_polars import engine
+
+        old = frame.filter(pl.col(column) <= cutoff)
+        with engine.raising_issues():
+            gone = old.select(pl.col(column).n_unique()).collect()
         return int(gone.item()), frame.filter(pl.col(column) > cutoff)
 
 

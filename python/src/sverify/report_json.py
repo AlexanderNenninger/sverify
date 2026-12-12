@@ -58,12 +58,6 @@ def _portable(semantics: str, before_1_0: bool) -> str:
     return "portable" if before_1_0 and semantics == "reference" else semantics
 
 
-def _sverify_version() -> str:
-    """The installed version, as `sverify` read it at import: reading the
-    package metadata again took 88 % of `to_json`'s time."""
-    return VERSION
-
-
 def _value(v: Any) -> Any:
     """A value of a counterexample as JSON: JSON's own values as they are,
     NaN and the infinities, decimals, dates, times and bytes as text."""
@@ -513,7 +507,7 @@ def to_json(report: Report) -> Json:
 
     return {
         "format": FORMAT,
-        "sverify": _sverify_version(),
+        "sverify": VERSION,
         "proved": report._proved,
         "verdict": str(report.verdict),
         "summary": report._summary,

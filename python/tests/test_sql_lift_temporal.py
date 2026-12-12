@@ -18,6 +18,20 @@ from sverify_duckdb.sql import lift_duckdb as lift
 
 pytestmark = pytest.mark.backend("duckdb")
 
+#: Months, and a DATE: from 2000-01 by default or the origin's month; a DATE
+#: stays a DATE unless the origin is a timestamp. Their eval takes 20 to 50 s
+#: in CI (#3558), so it is `slow`.
+BUCKETS = [
+    "SELECT time_bucket(INTERVAL 1 MONTH, placed) AS a,"
+    " time_bucket(INTERVAL 5 MONTHS, placed) AS b,"
+    " time_bucket(INTERVAL 3 MONTHS, placed, TIMESTAMP '2000-02-15 10:00:00') AS c,"
+    " time_bucket(INTERVAL 1 YEAR, placed, DATE '1999-07-01') AS d FROM orders",
+    "SELECT time_bucket(INTERVAL 2 MONTHS, day) AS a, time_bucket(INTERVAL 7 DAYS, day) AS b,"
+    " time_bucket(INTERVAL 1 MONTH, day, TIMESTAMP '2000-01-02 12:00:00') AS c,"
+    " time_bucket(INTERVAL 7 DAYS, day, DATE '2000-01-02') AS d,"
+    " time_bucket(INTERVAL 7 DAYS, day, INTERVAL 1 DAY) AS e FROM orders",
+]
+
 #: Queries of the subset, each through the eval and round-trip checks.
 QUERIES = [
     # A count of an interval (dbt's `dateadd`, dbt-real): days on a DATE are
@@ -43,16 +57,7 @@ QUERIES = [
     " AS d, time_bucket(INTERVAL 1 WEEK, placed) AS w FROM orders",
     "SELECT time_bucket(INTERVAL 2 DAYS, placed, INTERVAL 1 HOUR) AS a,"
     " time_bucket(INTERVAL 1 HOUR, placed, TIMESTAMP '1990-05-06 00:20:00') AS b FROM orders",
-    # Months, and a DATE: from 2000-01 by default or the origin's month; a DATE stays a DATE
-    # unless the origin is a timestamp.
-    "SELECT time_bucket(INTERVAL 1 MONTH, placed) AS a,"
-    " time_bucket(INTERVAL 5 MONTHS, placed) AS b,"
-    " time_bucket(INTERVAL 3 MONTHS, placed, TIMESTAMP '2000-02-15 10:00:00') AS c,"
-    " time_bucket(INTERVAL 1 YEAR, placed, DATE '1999-07-01') AS d FROM orders",
-    "SELECT time_bucket(INTERVAL 2 MONTHS, day) AS a, time_bucket(INTERVAL 7 DAYS, day) AS b,"
-    " time_bucket(INTERVAL 1 MONTH, day, TIMESTAMP '2000-01-02 12:00:00') AS c,"
-    " time_bucket(INTERVAL 7 DAYS, day, DATE '2000-01-02') AS d,"
-    " time_bucket(INTERVAL 7 DAYS, day, INTERVAL 1 DAY) AS e FROM orders",
+    *BUCKETS,
     "SELECT id FROM orders WHERE day >= DATE '2024-01-01' AND day < '2024-02-01'",
     "SELECT id, date_trunc('day', placed) AS d, date_trunc('week', placed) AS w,"
     " date_trunc('quarter', placed) AS q, date_trunc('hour', placed) AS h FROM orders",
@@ -112,7 +117,9 @@ QUERIES = [
 ]
 
 
-@pytest.mark.parametrize("query", QUERIES)
+@pytest.mark.parametrize(
+    "query", [pytest.param(q, marks=pytest.mark.slow) if q in BUCKETS else q for q in QUERIES]
+)
 def test_eval_and_round_trip(query):
     # A: DuckDB on the SQL, and Lean on the lifted plan. C: DuckDB on the
     # plan Lean writes back.

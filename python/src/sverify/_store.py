@@ -21,10 +21,6 @@ type State = Any
 runner."""
 
 
-MERGE_A, MERGE_B = "$merge_a", "$merge_b"
-"""The names of the two tables the merge plan reads (`sverify._state.Merger`)."""
-
-
 def _keeps_state(runtime: type[Runtime[Any]] | None) -> bool:
     """A runtime class that keeps a pipeline's state: one that implements
     every operation on it, those that group rows included (ruling 403,

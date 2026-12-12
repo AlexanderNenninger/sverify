@@ -192,6 +192,7 @@ def _cross_depth(plan: object) -> int:
     return deepest
 
 
+@pytest.mark.slow
 def test_the_check_of_a_thousand_sites_is_a_balanced_tree():
     """A thousand products of doubles, each a site where the product may
     overflow to `±∞`: the check crosses their one-row verdicts as a balanced

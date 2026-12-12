@@ -13,6 +13,15 @@ in a minor release (`docs/stability.md`).
   form `sverify.engines.run` and `to_sql` take.
 * `delta_plans` are the weighted delta plans the checker derives for
   incremental maintenance.
+
+For an engine's runtime (`sverify.profiles.Runtime`), which gets a plan in
+this form:
+
+* `read_tables` names the tables a plan reads, and `rename_tables` renames
+  them in place.
+* `engine_plan` is the plan with the engine's own shims written in, the form
+  the engine's translation takes (each route to a SQL writer already passes
+  through it).
 """
 
 from __future__ import annotations
@@ -21,7 +30,8 @@ import json
 from collections.abc import Sequence
 from typing import Any, Literal
 
-from sverify.engine import substrait_json, writer_plan, written_plan
+from sverify._plan_read import objects
+from sverify.engine import engine_plan, read_tables, substrait_json, writer_plan, written_plan
 from sverify.incremental import delta_plans
 from sverify.sql.core import to_sql as _to_sql
 
@@ -74,4 +84,21 @@ def to_sql(
     return _to_sql(plan, dialect, deterministic=deterministic, finite=finite, rows=rows, asof=asof)
 
 
-__all__ = ["delta_plans", "substrait_json", "to_sql", "written_plan"]
+def rename_tables(plan: dict, names: dict[str, str]) -> None:
+    """Rename the named tables a plan (parsed, `json.loads`) reads, in place:
+    a table named in `names` takes its value, others keep theirs."""
+    for o in objects(plan):
+        if "namedTable" in o:
+            name = ".".join(o["namedTable"]["names"])
+            o["namedTable"]["names"] = [names.get(name, name)]
+
+
+__all__ = [
+    "delta_plans",
+    "engine_plan",
+    "read_tables",
+    "rename_tables",
+    "substrait_json",
+    "to_sql",
+    "written_plan",
+]

@@ -1,7 +1,7 @@
 {
   "id": "polars-substring",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`str.slice`: 0-based, negative offsets from the end",
   "verdict": "`substring` with `negative_start: WRAP_FROM_END`, offset - 1",
   "area": "strings",

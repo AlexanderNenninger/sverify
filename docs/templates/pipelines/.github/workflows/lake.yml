@@ -58,7 +58,7 @@ jobs:
       # never holds its value (docs/for-enterprise.md, "Source tokens").
       # EXAMPLE_API_TOKEN: ${{ secrets.EXAMPLE_API_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/store
         with:
@@ -69,7 +69,7 @@ jobs:
       - run: echo "REPOSITORY_PUBLIC=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private | not')" >> "$GITHUB_ENV"
       - run: ${{ inputs.run }}
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lake-${{ inputs.environment }}
           path: |

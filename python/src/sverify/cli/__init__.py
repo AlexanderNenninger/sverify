@@ -55,13 +55,16 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from sverify.cli._common import ExitCode
 from sverify.cli._discover import Checked, Discovery, load
 from sverify.cli._formats import github, junit, sarif
 from sverify.cli._limits import budget
 from sverify.cli._main import main
-from sverify.report import Report
+
+if TYPE_CHECKING:
+    from sverify.report import Report
 
 
 def summary(report: Report, sources: Collection[str] | None = None) -> dict[str, list[str]]:

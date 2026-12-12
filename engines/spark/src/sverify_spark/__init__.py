@@ -27,12 +27,12 @@ from typing import Any
 
 from ibis.backends.sql.datatypes import PySparkType
 
-from sverify import _meta
+from sverify import profiles as _profiles
 
-if getattr(_meta, "PLUGIN_API", None) != 9:
+if getattr(_profiles, "PLUGIN_API", None) != 10:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
-        f"needs a sverify of its own build, found sverify {_meta.VERSION}: "
+        f"needs a sverify of its own build, found sverify {_version('sverify')}: "
         "install both from the same release (`pip install -U sverify sverify-spark`)"
     )
 
@@ -113,13 +113,13 @@ DEFAULTS: Mapping[str, str] = {
 def _run(
     con: Any, plan_json: str, session: Any, *, keep: bool, finite: Finite, tie_free: bool
 ) -> Any:
-    from sverify.engine import _rename_tables, read_tables
+    from sverify.engines.plan import read_tables, rename_tables
     from sverify_spark import engine as spark_engine
 
     plan = json.loads(plan_json)
     # Spark's temporary views take plain names, not the delta plans' `t$delta`.
     names = {t: f"__sverify_{i}" for i, t in enumerate(read_tables(plan))}
-    _rename_tables(plan, names)
+    rename_tables(plan, names)
     spark = session if session is not None else spark_engine.session()
     tables = {alias: _table(con, t, spark) for t, alias in names.items()}
     if keep:
@@ -137,9 +137,9 @@ def _table(con: Any, name: str, spark: Any) -> Any:
     DuckDB SQL, or files that are not local) reads through Arrow on a session that
     shares the driver's filesystem, and is refused on a Spark Connect or non-local-master session:
     the server-side read is N12 of #173."""
-    from sverify._parts import PartsState
-    from sverify._scan import Scan
-    from sverify._unsupported import Unsupported
+    from sverify.engines import Scan
+    from sverify.engines.parts import PartsState
+    from sverify.errors import UnsupportedError as Unsupported
     from sverify_spark.scan import shares_filesystem
 
     table = con.get(name)
@@ -147,11 +147,7 @@ def _table(con: Any, name: str, spark: Any) -> Any:
         return table
     if not isinstance(table, Scan) or not table.readable():
         return con._arrow[name]
-    from sverify._scan import local_path
-
-    files = [*table.files, *(e.file for e in table.equality)]
-    covered = table.where is None and all(local_path(f) is not None for f in files)
-    if covered:
+    if table.where is None and table.local():
         return table
     if shares_filesystem(spark):
         return con._arrow[name]
@@ -204,6 +200,12 @@ def _dialect() -> Any:
     return SPARK
 
 
+def _fired_check(error: BaseException) -> str | None:
+    from sverify_spark.dialect import fired_check
+
+    return fired_check(error)
+
+
 def _lift(query: str, schemas: Any, semantics: str) -> Any:
     """Spark's SQL lifted to a plan (`sverify_spark.sql`, no JVM), under the
     profile `semantics` names (`"spark"` or `"portable"`)."""
@@ -254,6 +256,7 @@ PLUGIN = ProfilePlugin(
         )
     },
     guards=(RANGE_GUARD, MIN_MOD_GUARD),
+    fired_check=_fired_check,
     # `collect()`, `group_concat` (spark-string-agg), `first` and `last`
     # (spark-first-last), and `QUANTILE_DISC` and `MODE` sorted by its value
     # (spark-quantile, spark-first-last).

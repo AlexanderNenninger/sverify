@@ -1,7 +1,7 @@
 {
   "id": "polars-sort-stability-streaming",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Streaming `sort` is unstable above the partition threshold without `maintain_order`",
   "verdict": "ties keep input order with `maintain_order=True`; without it, not above 32 MiB",
   "area": "relations",

@@ -26,7 +26,6 @@ from hypothesis import strategies as st
 from _repo import needs_repo
 from sverify._fired import fired_check
 from sverify.engine import connect, put_table, run_plan, substrait_json, written_plan
-from sverify.plan_json import Unsupported as LiftRefused
 from sverify.sql import Unsupported, to_sql
 from sverify.testing import canonical
 from sverify_duckdb.dialect import DUCKDB
@@ -42,7 +41,7 @@ from test_sql_snowflake import (
     fixture_plan,
     run_differential,
 )
-from test_time import D32_POINTS, DAY, MAX, MIN, PARTS, TS_MAX, TS_MIN, UNITS, anywhere
+from test_time import D32_POINTS, DAY, MAX, MIN, PARTS, SUBSECOND, TS_MAX, TS_MIN, UNITS, anywhere
 
 
 def spark_sql(plan: dict, tie_free: bool = False) -> str:
@@ -457,20 +456,21 @@ def test_d32_probe_points(spark):
     assert canonical(got) == canonical(polars_rows(sql, values))
 
 
-@pytest.mark.xfail(
-    raises=LiftRefused, strict=True, reason="#240: the lift refuses date_trunc below a second"
-)
 @settings(max_examples=15, deadline=None, suppress_health_check=list(HealthCheck))
 @given(values=st.lists(st.one_of(st.none(), anywhere), min_size=1, max_size=8))
 def test_date_trunc_matches_lean(spark, values):
-    # Where Lean reports no issue (as in `test_time`).
-    for unit in UNITS:
-        calendar = unit in ("week", "month", "quarter", "year")
-        lo, hi = (TS_MIN, TS_MAX) if calendar else (MIN + DAY, MAX)
+    # Where Lean reports no issue (as in `test_time`), at every unit the lift
+    # reads (`test_date_trunc_below_a_second_is_refused`): one query for the
+    # calendar units and one for the rest, which see different timestamps.
+    units = [u for u in UNITS if u not in SUBSECOND]
+    calendar = [u for u in units if u in ("week", "month", "quarter", "year")]
+    clock = [u for u in units if u not in calendar]
+    assert calendar and clock
+    for group, (lo, hi) in ((calendar, (TS_MIN, TS_MAX)), (clock, (MIN + DAY, MAX))):
         vs = [v for v in values if v is None or lo <= v <= hi] or [None]
-        sql = f"SELECT date_trunc('{unit}', ts) AS x FROM r"
-        got = spark_rows([as_micros(SPARK.date_trunc(unit, "ts"))], vs)
-        assert canonical(got) == canonical(polars_rows(sql, vs)), unit
+        sql = "SELECT " + ", ".join(f"date_trunc('{u}', ts) AS t_{u}" for u in group) + " FROM r"
+        got = spark_rows([as_micros(SPARK.date_trunc(u, "ts")) for u in group], vs)
+        assert canonical(got) == canonical(polars_rows(sql, vs)), group
 
 
 def test_nested_bound_operations_resolve_on_spark(spark):

@@ -8,6 +8,9 @@
   "issues": [
     241
   ],
+  "amended_by": [
+    "F227"
+  ],
   "source": "fable-ruling-185-241-duckdb-rows-decimals.md",
   "note": "No D-number. Option (a) engine function symbols is the future direction; (c) plan-level precision deferred (would need a D-number)."
 }

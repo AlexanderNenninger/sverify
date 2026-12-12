@@ -14,7 +14,9 @@ holds when:
 * its inputs meet
   [the size hypothesis](docs/reference-semantics.md#overrides) (`Rel.Small`);
 * on Polars and Spark, the report is guard-free and the engine's lowering
-  table is exact for the plan, and Spark's also asks for double constants;
+  table is exact for the plan, and Spark's also asks for double constants
+  and input data of doubles
+  ([`check_proved_on_spark`](SubstraitLean/ProvedOn.lean));
 * on DuckDB, the report is guard-free with no issues under the reference.
 
 Three parts rest on tests: the models' match to the engines, the writers, and
@@ -89,9 +91,10 @@ SQL string ─► SQLGlot lift ────────────────�
 |---|---|
 | `core/` | The Lean core, `Sverify.Core`: values, expressions, `Rel.eval` and the options; it imports only Lean |
 | `analysis/` | `Sverify.Analysis`: what the checker proves of a plan under the core, with no engine in it |
-| `engines/` | `Sverify.Engines`, what every engine shares in Lean; and one directory per engine package (`duckdb/`, `polars/`, `spark/`, released as `sverify-duckdb`, `sverify-polars` and `sverify-spark`), each a Python distribution with its plugin, facts and probes; [how engine facts are judged](engines/README.md), with the fact schema and the checklist of areas |
-| `SubstraitLean/`, `Main.lean` | The profiles, lowerings and lifts, the checker's modes and the `substrait-check` CLI ([the files](#the-lean-project)) |
-| `python/src/sverify/` | The package: `contracts`, `nodes`, `incremental`, `io/`, `sql/` (SQL per dialect), `sql_lift`, `ibis_substrait/` (vendored producer), `profiles` (the engine plugins), `duckdb_engine.py`, `testing`, `pytest_plugin`; Delta and Iceberg IO, sharding, the DuckDB runner and the Snowflake SQL ([the engines](docs/stability.md#engines)) |
+| `frontend/` | `Sverify.Frontend`: the parser that reads a Substrait plan into Lean, and the Substrait JSON writer |
+| `engines/` | `Sverify.Engines`, what every engine shares in Lean; and one directory per engine package (`duckdb/`, `polars/`, `spark/`, released as `sverify-duckdb`, `sverify-polars` and `sverify-spark`), each a Python distribution with its plugin, facts and probes, and a Lean package with its profile and lowering (`engines/<engine>/Sverify/<Engine>/Profile.lean`, `Lowering.lean`); `engines/substrait/`, Substrait's own profile; [how engine facts are judged](engines/README.md), with the fact schema and the checklist of areas |
+| `SubstraitLean/`, `Main.lean` | The checker's modes, the end-to-end statements (`ProvedOn.lean`) and the `substrait-check` CLI ([the files](#the-lean-project)) |
+| `python/src/sverify/` | The package: `contracts`, `nodes`, `incremental`, `io/`, `sql/` (SQL per dialect), `sql_lift`, `ibis_substrait/` (vendored producer), `profiles` (the engine plugins), `testing`, `pytest_plugin`; Delta and Iceberg IO, sharding and the Snowflake SQL. The DuckDB runner is in `engines/duckdb/src/sverify_duckdb/` ([the engines](docs/stability.md#engines)) |
 | `python/tools/sverify_dev/` | Development tools: the Ibis coverage harness, the catalogue runner, fuzzers, the sqllogictest replay |
 | `python/tests/` | The Python tests: differential tests against `Rel.eval`, golden SQL snapshots, README examples |
 | `tests/` | Golden files of the CLI (plans in `tests/fixtures`, run by `python/tests/test_golden.py`) and lowering expectations |
@@ -109,7 +112,7 @@ SQL string ─► SQLGlot lift ────────────────�
 [docs/README.md](docs/README.md) maps every page by its kind:
 
 * the tutorial, [docs/getting-started.md](docs/getting-started.md): ten steps
-  from a first contract to Substrait's own semantics;
+  from a first contract to a proved plan for any Substrait consumer;
 * the how-to pages, [docs/tasks.md](docs/tasks.md): one page per task;
 * the reference: [docs/reference-semantics.md](docs/reference-semantics.md)
   and [docs/stability.md](docs/stability.md), which says what stays stable in
@@ -141,13 +144,17 @@ relational plans in [Lean 4](https://lean-lang.org).
 lift entries, as CI does
 ([the `check_generated` option](engines/Sverify/Engines/Generated.lean)).
 
-The project has no dependencies beyond Lean itself. It is four Lake packages:
+The project has no dependencies beyond Lean itself. The root package
+(`SubstraitLean/`) holds the checker's modes and the CLI. It requires eight
+Lake packages ([`lakefile.lean`](lakefile.lean)):
 
 * the core (`core/`);
 * the analysis (`analysis/`);
+* the frontend (`frontend/`);
 * what the engines share (`engines/`);
-* the root (`SubstraitLean/`), which holds the profiles, lowerings and the
-  CLI.
+* Substrait's profile (`engines/substrait/`);
+* one per engine, with its profile and lowering (`engines/duckdb/`,
+  `engines/polars/`, `engines/spark/`).
 
 A cold build takes about four minutes on 12 threads, and a no-op build a
 second ([build-performance.md](docs/build-performance.md)). The plan model (`Rel`,
@@ -234,7 +241,7 @@ uvx marimo run --sandbox --include-code docs/notebooks # read-only apps
 `--sandbox` runs each notebook in its own environment, with `sverify` installed
 from `python/` as declared in the notebook's header. The first start takes a
 minute. Build the checker first (`lake build`). The project's own
-environment works too: `uv run --project python marimo edit notebooks`.
+environment works too: `uv run --project python marimo edit docs/notebooks`.
 
 | | Notebook | What it covers |
 |---:|:---|:---|

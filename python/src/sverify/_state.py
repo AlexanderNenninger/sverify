@@ -28,9 +28,9 @@ from __future__ import annotations
 
 import pyarrow as pa
 
-from sverify._store import MERGE_A, MERGE_B, State, store_for
+from sverify._store import State, store_for
 from sverify._weighted import WEIGHT, arrow_of, by_keys
-from sverify.profiles import Runtime
+from sverify.profiles import MERGE_A, MERGE_B, Runtime
 
 __all__ = ["Merger", "State", "arrow_of", "by_keys", "store_for"]
 

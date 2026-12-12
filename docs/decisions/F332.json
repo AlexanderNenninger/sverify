@@ -8,6 +8,10 @@
   "issues": [
     2900
   ],
+  "amends": [
+    "D70",
+    "U-2026-11-20-engine-versions"
+  ],
   "source": "fable-ruling-332-polars-2-2-profile.md",
   "note": "From the facts recorded in #2903."
 }

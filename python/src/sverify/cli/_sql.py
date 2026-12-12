@@ -7,13 +7,13 @@ from __future__ import annotations
 import inspect
 import json
 from pathlib import Path
-from typing import Any
-
-import ibis
+from typing import TYPE_CHECKING, Any
 
 from sverify.cli._common import UsageError
 from sverify.cli._discover import Checked, Discovery
-from sverify.errors import UnsupportedError
+
+if TYPE_CHECKING:
+    import ibis
 
 
 def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
@@ -48,6 +48,8 @@ def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
 
 def _schema(path: Path, cols: dict[Any, str], dialect: str) -> ibis.Schema:
     """One table's columns, their types read as `dialect` names them."""
+    import ibis
+
     from sverify.contracts import dialect_type, input_schema
     from sverify.profiles import sql_front_end
 
@@ -107,7 +109,10 @@ def load_sql(
 ) -> Discovery:
     """Prove the query of `path` over the schemas of `schema`, into `out`.
     `dialect` and `semantics` are `sverify.sql`'s, with its defaults."""
+    import ibis
+
     import sverify as sv
+    from sverify.errors import UnsupportedError
     from sverify.sql_model import NoInputTable
 
     # `sverify.sql`'s own defaults, and its own check of both names.

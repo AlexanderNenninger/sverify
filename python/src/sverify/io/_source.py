@@ -83,7 +83,7 @@ def as_arrow(data: Any) -> pa.Table:
     # Which library made the data, read from its type: a frame's own
     # conversion, not a branch on the engine that runs the plan.
     module = type(data).__module__.split(".")[0]
-    if module == "polars":
+    if module == "polars":  # the library that made `data`, not an engine
         if hasattr(data, "collect"):
             # Polars's streaming engine, whatever the settings say
             # (`polars_engine.collect_streaming`).

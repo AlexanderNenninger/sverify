@@ -64,8 +64,9 @@ profile as `Report.meaning`. The rest of the report is the portable route's,
 and the route to those engines is `translated`
 ([the engine's own report](engine-profiles.md#the-engines-own-report)).
 
-`sv.sql` is DuckDB-dialect SQL, and sverify verifies it under the reference
-like everything else. With `semantics="duckdb"`, sverify reads a `sv.sql`
+`sv.sql` reads SQL in the dialect its `dialect=` argument names, DuckDB's by
+default; sverify-spark adds Spark SQL. Sverify verifies it under the
+reference like everything else. With `semantics="duckdb"`, sverify reads a `sv.sql`
 node as DuckDB computes it.
 
 ## Choosing a path

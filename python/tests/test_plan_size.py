@@ -2,10 +2,13 @@
 plan it was given, for every verified coverage case and catalogue query, in
 every SQL dialect (#821)."""
 
+import pytest
+
 from _repo import needs_repo
 from sverify_dev.plan_size import BOUND, over, plan_nodes, plan_windows, sizes, sql_size, sql_sorts
 
 
+@pytest.mark.slow
 @needs_repo
 def test_written_sql_is_bounded():
     ss = sizes()

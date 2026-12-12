@@ -12,7 +12,9 @@
     "F223"
   ],
   "amended_by": [
-    "F228"
+    "F228",
+    "F322"
   ],
-  "source": "fable-ruling-226-1787-marks-shape-mismatch.md"
+  "source": "fable-ruling-226-1787-marks-shape-mismatch.md",
+  "note": "The plan layer's `to_sql` has no `unchecked=` since F322."
 }

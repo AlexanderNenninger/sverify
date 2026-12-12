@@ -688,3 +688,14 @@ def test_a_new_process_resumes_a_static_source_from_its_sink(tmp_path):
     again = job().refresh()["big"]
     assert again.started.startswith("resumed from")
     assert again.write is not None and again.write.mode == "skipped"
+
+
+def test_the_content_digest_hashes_every_column_whatever_their_names():
+    """#3753: a column named like the table the digest registers is not taken
+    for the whole row."""
+    from sverify.incremental import content_digest
+
+    for name in ("t", "u", "__sverify_digest"):
+        a, b = (pa.table({name: [1], "value": [v]}) for v in (10, 20))
+        assert content_digest(a) != content_digest(b)
+        assert content_digest(a) == content_digest(pa.table({name: [1], "value": [10]}))

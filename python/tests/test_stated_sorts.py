@@ -287,6 +287,7 @@ def test_read_tables_lists_each_table_once_in_the_plans_order():
     assert read_tables(plan) == ["s.b", "a"]
 
 
+@pytest.mark.slow
 def test_ibis_describe_of_a_wide_table_runs(con):
     """Ibis's `test_table_describe_large`, whose plan the recursive walk
     overflowed on (#2760): 129 columns, one union branch each."""

@@ -118,7 +118,16 @@ def test_the_plan_layer_is_its_own_module():
     import sverify.engines
     import sverify.engines.plan as plan
 
-    assert set(plan.__all__) == {"delta_plans", "substrait_json", "to_sql", "written_plan"}
+    assert set(plan.__all__) == {
+        "delta_plans",
+        "substrait_json",
+        "to_sql",
+        "written_plan",
+        # an engine runtime's helpers (ruling 403, H-P)
+        "engine_plan",
+        "read_tables",
+        "rename_tables",
+    }
     for name in [*plan.__all__, "create_table", "table_rows", "Unsupported"]:
         assert not hasattr(sverify.engines, name), name
 
