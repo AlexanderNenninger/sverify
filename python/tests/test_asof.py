@@ -7,7 +7,7 @@ import json
 
 import ibis
 import pytest
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from ibis import _
 
@@ -352,6 +352,15 @@ ROWS = st.lists(
 )
 
 
+#: Both sides with their times descending within a key, NULL times on both and
+#: repeated times: Polars's `join_asof` with `by` gives other rows for these
+#: unless its sides are sorted first (polars-join-asof).
+UNSORTED = (
+    [(1, 6), (1, 5), (2, 4), (1, 5), (1, None), (2, 1), (None, 3)],
+    [(1, 5), (2, 3), (1, 5), (1, 2), (1, None), (2, 0), (None, 3), (1, 0)],
+)
+
+
 def _check_allowed(engine, kind, how, left, right, tolerance=None):
     """Run the as-of join of the rows on `engine` and check each output row
     against `Rel.eval`'s: each left row, equal ones included, keeps one latest
@@ -386,9 +395,12 @@ def _same(row):
     max_examples=15, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )
 @given(left=ROWS, right=ROWS)
+@example(left=UNSORTED[0], right=UNSORTED[1])
 def test_an_engines_as_of_join_gives_a_row_the_plan_allows(engine, kind, how, left, right):
     """DuckDB's `ASOF JOIN` and Polars's `join_asof` (#1447 item 6, #3824), on
-    every kind of `on` column they are probed on."""
+    every kind of `on` column they are probed on. The rows come in any order:
+    with `by`, Polars checks no sortedness, so its rows rest on the
+    translation's sort (ruling 424 G8)."""
     _check_allowed(engine, kind, how, left, right)
 
 
@@ -399,6 +411,7 @@ def test_an_engines_as_of_join_gives_a_row_the_plan_allows(engine, kind, how, le
     max_examples=15, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )
 @given(left=ROWS, right=ROWS)
+@example(left=UNSORTED[0], right=UNSORTED[1])
 def test_a_tolerance_keeps_the_latest_match_or_none(engine, tolerance, how, left, right):
     """A tolerance runs as the engine's as-of join, then the tolerance's
     condition on each matched pair (ruling 424): the latest earlier row is
