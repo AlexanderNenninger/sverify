@@ -7,7 +7,7 @@ import ibis
 
 from sverify import counterexample, proposers
 from sverify.counterexample import Counterexample
-from sverify.proposers import INFER, SEARCH, Kind, Obligation, Proposal, Script, Step, Verdict
+from sverify.proposers import INFER, SEARCH, Confirmation, Kind, Obligation, Proposal, Script, Step
 
 ORDERS = {"orders": ibis.schema({"id": "!int64", "amount": "int64"})}
 
@@ -44,7 +44,9 @@ def test_search_proposals_come_confirmed(monkeypatch):
 
     monkeypatch.setattr(counterexample, "search", search)
     p = SEARCH.propose(Obligation("counterexample", ORDERS, {"ensures": {}, "budget": 3}))
-    assert p is not None and p.value is hit and p.verdict == Verdict("confirmed", ("Rel.eval",))
+    assert (
+        p is not None and p.value is hit and p.verdict == Confirmation("confirmed", ("Rel.eval",))
+    )
     assert seen == {"ensures": {}, "budget": 3, "schemas": ORDERS}
     monkeypatch.setattr(counterexample, "search", lambda schemas, **kw: None)
     assert SEARCH.propose(Obligation("counterexample", ORDERS, {})) is None
@@ -68,7 +70,7 @@ def _transform(report) -> dict:
     return report._contract["transform"]
 
 
-def _v(p: Proposal | None) -> Verdict:
+def _v(p: Proposal | None) -> Confirmation:
     """The proposal's verdict, which a rewrite always has."""
     assert p is not None and p.verdict is not None
     return p.verdict
@@ -106,8 +108,8 @@ def test_a_rule_at_its_node_is_confirmed_by_replay():
     report = _keyed()
     path = _distinct_path(report)
     seen: list[Obligation] = []
-    p = proposers.rewrite(report, _Fixed(Script((Step(path, DISTINCT_KEY),)), seen))
-    assert _v(p) == Verdict("confirmed", ("replay",))
+    p = proposers.propose_rewrite(report, _Fixed(Script((Step(path, DISTINCT_KEY),)), seen))
+    assert _v(p) == Confirmation("confirmed", ("replay",))
     assert p is not None and p.result != _transform(report)
     # What the proposer got: the plan as written, the rules, the request's keys.
     (ob,) = seen
@@ -116,7 +118,7 @@ def test_a_rule_at_its_node_is_confirmed_by_replay():
     assert ob.data["keys"]
     # The plan it gives, proposed with the script, is confirmed too.
     again = Script((Step(path, DISTINCT_KEY),), p.result)
-    assert _v(proposers.rewrite(report, _Fixed(again))).ok
+    assert _v(proposers.propose_rewrite(report, _Fixed(again))).ok
 
 
 def test_a_script_that_does_not_apply_is_refused_with_the_plan_as_written():
@@ -130,7 +132,7 @@ def test_a_script_that_does_not_apply_is_refused_with_the_plan_as_written():
         (Script((Step(path, DISTINCT_KEY),) * 300), "past the limit"),
         (Script((Step(path, DISTINCT_KEY),), _transform(report)), "another plan"),
     ]:
-        p = proposers.rewrite(report, _Fixed(script))
+        p = proposers.propose_rewrite(report, _Fixed(script))
         assert _v(p).code == "refused", script
         assert why in (_v(p).reason or ""), _v(p).reason
         assert _v(p).proved_by == ()
@@ -141,13 +143,13 @@ def test_without_the_key_the_rule_does_not_apply():
     import sverify as sv
 
     report = sv.verify(T.distinct())
-    p = proposers.rewrite(report, _Fixed(Script((Step((), DISTINCT_KEY),))))
+    p = proposers.propose_rewrite(report, _Fixed(Script((Step((), DISTINCT_KEY),))))
     assert _v(p).code == "refused"
 
 
 def test_a_bare_plan_is_refused_until_the_normal_form():
     report = _keyed()
-    p = proposers.rewrite(report, _Fixed(_transform(report)))
+    p = proposers.propose_rewrite(report, _Fixed(_transform(report)))
     assert _v(p).code == "refused" and "#958" in (_v(p).reason or "")
 
 
@@ -164,16 +166,16 @@ def test_a_proposer_that_fails_or_hangs_leaves_nothing():
             return None
 
     report = _keyed()
-    assert proposers.rewrite(report, Crash(None)) is None
-    assert proposers.rewrite(report, Slow(None), timeout=0.1) is None
-    assert proposers.rewrite(report, _Fixed(None)) is not None  # a value, refused
+    assert proposers.propose_rewrite(report, Crash(None)) is None
+    assert proposers.propose_rewrite(report, Slow(None), timeout=0.1) is None
+    assert proposers.propose_rewrite(report, _Fixed(None)) is not None  # a value, refused
 
 
 def test_a_proposer_of_another_kind_is_refused():
     import pytest
 
     with pytest.raises(ValueError, match="does not propose rewrites"):
-        proposers.rewrite(_keyed(), INFER)
+        proposers.propose_rewrite(_keyed(), INFER)
 
 
 def test_an_observation_that_keeps_the_order_refuses_a_script():
@@ -184,6 +186,6 @@ def test_an_observation_that_keeps_the_order_refuses_a_script():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         report = _keyed(ensures=[sv.equivalent(rows="sequence")])
-    p = proposers.rewrite(report, _Fixed(Script((Step((), DISTINCT_KEY),))))
+    p = proposers.propose_rewrite(report, _Fixed(Script((Step((), DISTINCT_KEY),))))
     assert _v(p).code == "refused"
     assert "order of rows" in (_v(p).reason or "")

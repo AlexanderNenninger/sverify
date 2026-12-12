@@ -33,9 +33,10 @@ A rewrite proposer (an optimizer: a join-order search, an e-graph, an agent)
 has the kind `"rewrite"`. It gets the transformation as Substrait JSON, the
 checker's rules, the request's keys, references and ranges, the caller's
 statistics and the target engine, and proposes a `Script`: steps of those
-rules, each at a position in the plan, and optionally the plan it expects. `rewrite` runs one by
-name and has the checker confirm its script; nothing runs one by default, and
-a confirmed script changes no plan sverify runs yet (rulings 428 and 429).
+rules, each at a position in the plan, and optionally the plan it expects.
+`propose_rewrite` runs one by name and has the checker confirm its script;
+nothing runs one by default, and a confirmed script changes no plan sverify
+runs yet (rulings 428 and 429).
 """
 
 from __future__ import annotations
@@ -64,9 +65,9 @@ Kind = Literal["precondition", "counterexample", "rewrite"]
 tables on which it fails, or a rewrite of the plan."""
 
 Code = Literal["confirmed", "refuted", "unconfirmed", "refused"]
-"""A proposal's verdict: confirmed (by `Verdict.proved_by`), refuted (shown
+"""A proposal's verdict: confirmed (by `Confirmation.proved_by`), refuted (shown
 wrong, by a counterexample), unconfirmed (neither), or refused (the
-confirmer would not take it, `Verdict.reason` says why)."""
+confirmer would not take it, `Confirmation.reason` says why)."""
 
 
 @dataclass(frozen=True)
@@ -88,7 +89,7 @@ class Obligation:
 
 
 @dataclass(frozen=True)
-class Verdict:
+class Confirmation:
     """Whether a proposal is confirmed, and by what, or why not.
 
     For a rewrite, `confirmed` is a refinement of the rows only: running the
@@ -149,7 +150,7 @@ class Proposal:
     value: Any
     """By kind: the conditions per table (`Inferred`), a `Counterexample`, or
     a `Script`."""
-    verdict: Verdict | None = None
+    verdict: Confirmation | None = None
     """None until something confirms or refuses it."""
     result: Any = None
     """What the confirmer returned: for a rewrite, the plan the checker
@@ -461,7 +462,7 @@ class Search:
         found = counterexample.search(obligation.schemas, **obligation.data)
         if found is None:
             return None
-        return Proposal(self.name, found, Verdict("confirmed", ("Rel.eval",)))
+        return Proposal(self.name, found, Confirmation("confirmed", ("Rel.eval",)))
 
 
 INFER = Infer()
@@ -482,7 +483,7 @@ _BARE_PLAN = (
     "a plan with no script is confirmed only by a normal form, which is not built yet (#958)"
 )
 
-#: How long `rewrite` waits for a proposer, in seconds.
+#: How long `propose_rewrite` waits for a proposer, in seconds.
 TIMEOUT = 60.0
 
 
@@ -516,7 +517,7 @@ def rewrite_obligation(
     return Obligation("rewrite", report.inputs, data)
 
 
-def confirm(report: Any, script: Script) -> tuple[Verdict, Any]:
+def confirm(report: Any, script: Script) -> tuple[Confirmation, Any]:
     """The checker's verdict on a rewrite script for a report's
     transformation, and the plan it returns: the one it accepted, or the
     transformation as written."""
@@ -527,13 +528,13 @@ def confirm(report: Any, script: Script) -> tuple[Verdict, Any]:
     if code != 0:
         raise checker_failed("--confirm", err)
     answer = json.loads(out)
-    verdict = Verdict(
+    verdict = Confirmation(
         answer["verdict"], tuple(answer["proved_by"]), answer["reason"], answer.get("bound")
     )
     return verdict, answer["plan"]
 
 
-def rewrite(
+def propose_rewrite(
     report: Any,
     proposer: str | Proposer,
     *,
@@ -567,6 +568,6 @@ def rewrite(
     if found is None:
         return None
     if not isinstance(found.value, Script):
-        return Proposal(found.proposer, found.value, Verdict("refused", reason=_BARE_PLAN))
+        return Proposal(found.proposer, found.value, Confirmation("refused", reason=_BARE_PLAN))
     verdict, plan = confirm(report, found.value)
     return Proposal(found.proposer, found.value, verdict, plan)
