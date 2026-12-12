@@ -16,8 +16,7 @@
     "F198"
   ],
   "amended_by": [
-    "U-2026-11-20-minor-range",
-    "F332"
+    "U-2026-11-20-minor-range"
   ],
   "source": "fable-ruling-198-engine-versions.md",
   "note": "User: 'We should fix all engine versions', 'we follow your suggestion on spark', and 'Do this' on the minor range. Closes ruling 198's Spark question; D70 text unchanged. Also recorded in ruling 199 Question 2."

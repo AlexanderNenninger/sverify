@@ -16,5 +16,5 @@
     "F94"
   ],
   "source": "fable-ruling-1681-depth-spark-unproved.md",
-  "note": "D50's text states the cap. Candidate B for D50-d would need a D-number (notes D53 is free); not assigned here. User may overrule to merge uncapped (on notice list)."
+  "note": "D50's text states the cap. Candidate B for D50-d would need a D-number (notes D53 is free); not assigned here. User may overrule to merge uncapped (on notice list). D50-e was not built: docs/decisions.md still names it as a step before 1.0. Under F243's rule it moves After 1.0, since a range guard before a cast runs correctly and is reported as an inferred precondition, a loss of precision and never a wrong verdict (F410)."
 }

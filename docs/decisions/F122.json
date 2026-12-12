@@ -9,5 +9,5 @@
     1777
   ],
   "source": "fable-ruling-1777-spark-decimal-compare.md",
-  "note": "Ruling number 122; builds on ruling 110 (native when p+k<=38). No D-number."
+  "note": "Ruling number 122; builds on ruling 110 (native when p+k<=38). No D-number. The refusal landed (536180fbf) and the exact FLOOR/CEIL shim did not. Under F243's rule the shim moves After 1.0: the refusal is sound and names the limit (F410)."
 }
