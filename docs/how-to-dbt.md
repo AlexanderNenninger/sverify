@@ -73,7 +73,13 @@ sverify-dbt check . --selectors
 dbt build --exclude selector:sverify_proved
 ```
 
-A proved test holds on every run whose inputs pass their tests, as long as DuckDB computes as its profile states ([what is trusted](trusted-base.md)). [The measurements](dbt-measurements.md) give the saving on two public projects: [jaffle_shop](dbt-measurements.md#jaffle_shop-with-source-assumptions) and Cal-ITP's warehouse.
+A proved test holds on every run whose inputs pass their tests, as long as DuckDB computes as its profile states ([what is trusted](trusted-base.md)).
+
+The selector holds for the SQL it was checked against, and only in a build that tests the inputs first. Write it in the same job as the build, right before it:
+
+- Check the compile of the same target and vars that `dbt build` uses. `dbt build` compiles again, and `var()`, `env_var()`, `target` and introspecting macros can give other SQL.
+- Build the upstream models and their tests too. In a partial build, select them with `+`: `dbt build --select +orders --exclude selector:sverify_proved`. Without them, a model may run on inputs that fail their tests.
+- Don't commit the `sverify_proved` selector. One written for an earlier compile can name tests that no longer hold. [The measurements](dbt-measurements.md) give the saving on two public projects: [jaffle_shop](dbt-measurements.md#jaffle_shop-with-source-assumptions) and Cal-ITP's warehouse.
 
 ## Add the tests that let it prove more
 
