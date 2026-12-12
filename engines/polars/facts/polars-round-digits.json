@@ -1,7 +1,7 @@
 {
   "id": "polars-round-digits",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`round(d)`: `op(x · 10ᵈ) / 10ᵈ`, no negative `d`",
   "verdict": "matches the reference for 0 ≤ d ≤ 22, where 10^d is exact, and d ≥ 326; between, it agrees where `powi(10, d)` is `pow(10, d)`, which depends on the platform (to 32 on macOS arm64, not at 23 on Linux x86-64); `d < 0` refused",
   "area": "doubles",
@@ -29,7 +29,7 @@
     "Past `d = 22`: Polars multiplies by `10.0.powi(d)`, a square-and-multiply product, where the reference takes C's `pow(10, d)`. On macOS arm64 the two agree for `d ≤ 32` and at a few larger `d` (35, 36, 38, 40–44, 46–48, 50–56, 60–63, 69, 93); on Linux x86-64 they differ already at `d = 23` (`round(-0.4, 23)`), and there Polars's `round` is the reference's on every input probed. Elsewhere below 300 they differ in the last bit, and so does the rounding of some inputs (`round(2.675, 33)` is 2.675, the reference's 2.6749999999999994). From 300 to 325 the split multiplier differs on small values, and from 326 both return the input."
   ],
   "reference": "`round` to `d` digits (#335), `TIE_AWAY_FROM_ZERO`, with negative digits. On the probe's edge cases at `d` = 1, 2, 16, 308, 309, 400 Polars and the reference agree; on the wider inputs of `round_digits_range.py` they agree for `0 ≤ d ≤ 32` and `d ≥ 326`, and differ at 308 and 309, among others.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

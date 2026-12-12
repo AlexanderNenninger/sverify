@@ -1,7 +1,7 @@
 {
   "id": "polars-scalar-divisor",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Double `/`, `//`, `%` by a scalar: a multiplication by the reciprocal",
   "verdict": "`divide` of doubles by a scalar rounds twice (2u, `approx`) and overflows below the smallest normal divisor; `//` and `%` give wrong results",
   "area": "doubles",

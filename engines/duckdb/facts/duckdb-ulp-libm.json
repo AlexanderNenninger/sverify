@@ -77,7 +77,7 @@
     "The docs are silent on the math functions' accuracy: a docs gap. No upstream test pins this, and none can, since DuckDB's sqllogictests compare floating results within 1 %; it may change between versions."
   ],
   "reference": "The reference computes these with Lean's `Float`, which calls the same platform libm, and fixes `rounding: TIE_TO_EVEN`; the core leaves the last bits to each engine (#54). sverify's ε for a function is the engine's bound on the platform it runs on (#85), so the ε table needs a column per platform.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

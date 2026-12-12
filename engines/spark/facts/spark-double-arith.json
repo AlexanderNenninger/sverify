@@ -73,7 +73,7 @@
     "Spark's docs state the infinity rules: `inf * 0` is NaN."
   ],
   "reference": "`add`, `subtract`, `multiply` round once (`TIE_TO_EVEN`) and raise a domain issue for `inf - inf` and `0 · inf` (`nan_creation`: raise, #257, ST-5); a finite result past the largest double raises (#575, ST-9). Spark is native for rounding and needs guards for the other two.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {
