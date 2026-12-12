@@ -1,7 +1,7 @@
 {
   "id": "polars-kleene",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Boolean logic is Kleene's; `all` and `any` skip NULLs by default",
   "verdict": "three-valued `&`, `|`, `~`; `all(ignore_nulls=False)` is Kleene's",
   "area": "nulls",

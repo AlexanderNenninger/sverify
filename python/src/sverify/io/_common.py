@@ -85,11 +85,43 @@ def public_uri(uri: str) -> str:
     the ODCS `physicalName` and the OpenLineage namespace."""
     if "://" not in uri:
         return uri
-    parts = urllib.parse.urlsplit(uri)
-    user, at, host = parts.netloc.rpartition("@")
-    if at and parts.scheme.lower() in _CONTAINER_SCHEMES:
+    scheme, user, rest = _userinfo(uri)
+    parts = urllib.parse.urlsplit(f"{scheme}://{rest}")
+    host = parts.netloc
+    if user is not None and parts.scheme.lower() in _CONTAINER_SCHEMES:
         host = f"{user.partition(':')[0]}@{host}"
     return f"{parts.scheme}://{host}{parts.path}"
+
+
+_STORE_SCHEMES = frozenset({"s3", "s3a", "gs", "gcs", "file"}) | _CONTAINER_SCHEMES
+"""Schemes of object stores and files. Their authority is a bucket or a
+container, which holds no `:`, and an `@` in their path is part of a table's
+name, so `public_uri` keeps it."""
+
+
+def _userinfo(uri: str) -> tuple[str, str | None, str]:
+    """`(scheme, userinfo, rest)` of a URI with `://`, the userinfo None
+    where it has none.
+
+    A URL parser ends the authority at the first `/`, `?` or `#`, so a
+    password that holds one unescaped would stay in the host or the path
+    (#3704). Outside the object stores the userinfo is therefore what stands
+    before the last `@`, which may drop part of a path that holds an `@`. An
+    object store's path is a table's identity and is kept: there the userinfo
+    is the authority's, as a URL parser reads it, and runs to the last `@`
+    only where the authority holds a `:` and no `@`, which no bucket does. A
+    `file://` URI has none."""
+    scheme, _, rest = uri.partition("://")
+    if scheme.lower() in _STORE_SCHEMES:
+        authority = re.split(r"[/?#]", rest, maxsplit=1)[0]
+        if "@" in authority:
+            user, _, host = authority.rpartition("@")
+            return scheme, user, host + rest[len(authority) :]
+        cut_short = ":" in authority and "@" in rest and scheme.lower() != "file"
+        if not cut_short:
+            return scheme, None, rest
+    user, at, rest = rest.rpartition("@")
+    return scheme, user if at else None, rest
 
 
 def has_userinfo(uri: str) -> bool:
@@ -97,9 +129,8 @@ def has_userinfo(uri: str) -> bool:
     or a bare `user@` outside the container schemes `public_uri` keeps."""
     if "://" not in uri:
         return False
-    parts = urllib.parse.urlsplit(uri)
-    user, at, _ = parts.netloc.rpartition("@")
-    return bool(at) and (":" in user or parts.scheme.lower() not in _CONTAINER_SCHEMES)
+    scheme, user, _ = _userinfo(uri)
+    return user is not None and (":" in user or scheme.lower() not in _CONTAINER_SCHEMES)
 
 
 def q(name: str) -> str:
@@ -497,6 +528,13 @@ class Contract:
     (`Source._fingerprint`: a Flight server and table). Two writers of one
     sink that read different sources under one name show it here; a record
     without it (written before it) names none."""
+    conditions: dict[str, dict[str, str]] | None = None
+    """The conditions that set rows aside (`on_violation="quarantine"`) on
+    each source table the state was computed from, by their text
+    (`sverify.conditions.condition_text`), with their policy, for the tables
+    with any: the state holds none of the rows they set aside. None where the
+    record does not say (written before it): a restarted job then computes
+    the node again, and a reader proves nothing from the record (#3688)."""
     engine: str | None = None
     """The engine that computed the state (`sverify.engines`), None where the
     record does not say: one written before these fields."""
@@ -732,6 +770,7 @@ def view_contract_record(view: IncrementalView) -> Contract:
         cursors=_cursors(view, versions),
         table_ids=_table_ids(view, versions),
         fingerprints=_fingerprints(view, versions),
+        conditions=view.set_aside()[0],
         semantics=view.semantics,
         engine=(rt := profiles.runtime(view.engine))["engine"],
         engine_version=rt["engine_version"],
@@ -927,6 +966,9 @@ class _TableSource(Pipeable, ABC):
 
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
         self.name, self.where = name, where
+        self._given = where
+        """The caller's `where`, without a view's implied predicate
+        (`_restricted`): the part of the source's identity a sink records."""
         self._declared = schema
         """The schema the caller declared: `schema()` answers with it, without
         opening the table; every read checks the table still has it."""
@@ -999,13 +1041,20 @@ class _TableSource(Pipeable, ABC):
     def _table_id(self, version: int | None = None) -> str | None:
         """The id of the table read at `version` (default: the latest), for
         a sink to record with the version (`Contract.table_ids`); None if
-        there is no table at `version`."""
+        there is no table at `version`. With the caller's `where`, the id
+        names it: the rows of another `where` are another source's (#3752).
+        A view's implied predicate (#81) is left out: the plan, which the
+        sink records too, determines it."""
         if version is not None and version in self._ids:
-            return self._ids[version]
-        try:
-            return self._id_at(version)
-        except Exception:  # noqa: BLE001 - no such table or version
-            return None
+            table_id: str | None = self._ids[version]
+        else:
+            try:
+                table_id = self._id_at(version)
+            except Exception:  # noqa: BLE001 - no such table or version
+                return None
+        if table_id is None or self._given is None:
+            return table_id
+        return f"{table_id} where {self._given}"
 
     def _other_table(self, since: int, now: str) -> str | None:
         """The id of the table read at `since`, if it is not `now`: the

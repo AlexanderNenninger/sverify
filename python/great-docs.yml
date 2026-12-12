@@ -311,6 +311,7 @@ reference:
       - profiles.PLUGIN_API
       - profiles.Finite
       - engines.parts.PartsStore
+      - engines.parts.PartsRows
       - engines.parts.Backend
       - engines.parts.PartsState
       - engines.parts.Part
@@ -356,6 +357,7 @@ reference:
       - errors.EngineVersionWarning
       - errors.EngineSettingsWarning
       - errors.ProfilePluginWarning
+      - errors.SverifyDeprecationWarning
 
 # Agent skills for sverify users, written by hand and shipped in the wheel
 # (`sverify/skills/<name>/SKILL.md`, with their `references/`). The site

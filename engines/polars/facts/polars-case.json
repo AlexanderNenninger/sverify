@@ -1,7 +1,7 @@
 {
   "id": "polars-case",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`to_uppercase`, `to_lowercase`: Rust's Unicode mappings",
   "verdict": "`char_set: UTF8`, Rust's `str::to_uppercase`",
   "area": "strings",

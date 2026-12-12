@@ -116,7 +116,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: AlexanderNenninger/sverify/distribution/github-action@main
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.10.1
     with:
       targets: pipelines/orders.py
 ```

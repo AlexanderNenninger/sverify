@@ -1,12 +1,14 @@
 """`SverifyError`, the base of every exception sverify raises on purpose,
 `UnsupportedError`, the class of every refusal of an input,
-and `SverifyWarning`, the base of every warning sverify issues.
+`SverifyWarning`, the base of every warning sverify issues, and
+`warn_deprecated`, the one place a deprecation warns.
 
 Internal module (a leaf, so that every module can import it); the public
 names are in `sverify.errors`. `Unsupported` is the internal modules' short
 name for `UnsupportedError`.
 """
 
+import warnings
 from collections.abc import Mapping
 from typing import ClassVar
 
@@ -117,6 +119,7 @@ class UnsupportedError(SverifyError, ValueError):
         construct: str | None = None,
         sql: str | None = None,
         issue: int | None = None,
+        hint: str | None = None,
     ):
         super().__init__(*args)
         self.construct = construct
@@ -130,6 +133,10 @@ class UnsupportedError(SverifyError, ValueError):
         self.issue = issue
         """The open issue whose work would lift the refusal, as its number (`866` for
         #866); None where none does. The message may name it too, for the reader."""
+        self.hint = hint
+        """What to do instead, as the end of the message says it (a rewrite sverify
+        reads, or the reason a construct stays refused); None where the refusal
+        gives none."""
 
 
 Unsupported = UnsupportedError
@@ -195,3 +202,27 @@ class SverifyWarning(UserWarning):
     `warnings.filterwarnings("error", category=SverifyWarning)` (or pytest's
     `-W error::sverify.errors.SverifyWarning`) turns each into a failure, and
     nothing else."""
+
+
+class SverifyDeprecationWarning(SverifyWarning, DeprecationWarning):
+    """A deprecated name, parameter or form is used. It keeps working for at
+    least two minor releases and six months after the release that
+    deprecated it, and the message names its replacement
+    ([Deprecations](https://github.com/AlexanderNenninger/sverify/blob/main/docs/stability.md#deprecations)).
+    A `DeprecationWarning`, so Python shows it in tests and in `__main__`,
+    and a scheduled job's log stays quiet."""
+
+
+def warn_deprecated(old: str, new: str, since: str, *, stacklevel: int = 2) -> None:
+    """Warn that `old`, deprecated in release `since` (`"1.3"`), is used;
+    `new` is what to write instead. The message names the earliest release
+    that may remove `old`: two minor releases on, six months after `since`.
+    `stacklevel` counts from the caller of this function, as `warnings.warn`'s
+    does from its own caller."""
+    major, minor = (int(part) for part in since.split(".")[:2])
+    message = (
+        f"{old} is deprecated since sverify {since}; use {new}. "
+        f"Sverify {major}.{minor + 2} at the earliest removes it, "
+        f"and no sooner than six months after {since}."
+    )
+    warnings.warn(SverifyDeprecationWarning(message), stacklevel=stacklevel + 1)

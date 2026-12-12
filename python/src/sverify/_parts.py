@@ -44,6 +44,7 @@ import contextlib
 import glob
 import os
 import shutil
+import socket
 import tempfile
 import uuid
 import weakref
@@ -53,6 +54,7 @@ from contextlib import AbstractContextManager, nullcontext
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from sverify._scan import Native, _q
@@ -68,20 +70,80 @@ MAX_PARTS = 16
 
 _DIR: str | None = None
 
+#: The file each run directory's process holds locked for its whole life.
+_LOCK = ".lock"
+
+#: The open, locked `_LOCK` of this process's run directory.
+_HELD: Any = None
+
+
+def _locked(path: str) -> Any:
+    """`path`'s `_LOCK`, opened and locked without waiting; None where
+    another process holds it, it is missing, or the system has no `flock`
+    (Windows). The kernel frees the lock when its process ends, however it
+    ends, and in every process-id namespace on the host."""
+    try:
+        import fcntl
+    except ImportError:
+        return None
+    try:
+        f = open(os.path.join(path, _LOCK), "rb")  # noqa: SIM115 - held while the lock is
+    except OSError:
+        return None
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
+def _sweep(parent: str, prefix: str) -> None:
+    """Removes the run directories in `parent` named `<prefix>...` whose
+    lock no process holds: what a process that crashed left behind."""
+    with contextlib.suppress(OSError):
+        for name in os.listdir(parent):
+            path = os.path.join(parent, name)
+            if name.startswith(prefix) and (lock := _locked(path)) is not None:
+                shutil.rmtree(path, ignore_errors=True)
+                lock.close()
+
+
+def _run_dir(parent: str, prefix: str) -> str:
+    """A new run directory `<prefix>...` in `parent`, its lock held by this
+    process. It is locked under a name no sweep matches and only then
+    renamed, so no sweep sees it unlocked."""
+    global _HELD
+    hidden = tempfile.mkdtemp(prefix=f".{prefix}", dir=parent)
+    with open(os.path.join(hidden, _LOCK), "wb"):
+        pass
+    _HELD = _locked(hidden)
+    path = os.path.join(parent, os.path.basename(hidden)[1:])
+    os.rename(hidden, path)
+    return path
+
 
 def state_dir() -> str:
-    """The state location: `SVERIFY_STATE_LOCATION`, else a directory of the
-    process removed at exit."""
+    """This process's run directory in the state location
+    (`SVERIFY_STATE_LOCATION`, else the system's temporary directory),
+    removed at exit. The process holds a lock in it while it runs, so the
+    next process on the host removes the run directories a crashed one
+    left, where the system has `flock` (#3748); a URI is the engine's to create, and what a
+    crash leaves there stays."""
     global _DIR
     if _DIR is None:
-        given = os.environ.get("SVERIFY_STATE_LOCATION", "").strip()
-        if given:
-            if "://" not in given:  # a local directory; a URI is the engine's to create
-                os.makedirs(given, exist_ok=True)
-            _DIR = given.rstrip("/")
-        else:
-            _DIR = tempfile.mkdtemp(prefix="sverify-state-")
-            atexit.register(shutil.rmtree, _DIR, ignore_errors=True)
+        host = socket.gethostname().replace("-", "_")
+        given = os.environ.get("SVERIFY_STATE_LOCATION", "").strip().rstrip("/")
+        if given and "://" in given:
+            _DIR = f"{given}/run-{host}-{os.getpid()}-{uuid.uuid4().hex}"
+            return _DIR
+        parent, prefix = (given, "run-") if given else (tempfile.gettempdir(), "sverify-state-")
+        os.makedirs(parent, exist_ok=True)
+        # This host's run directories only: on a location several hosts mount,
+        # a lock may be held only where it was taken (NFSv3, SMB, FUSE).
+        _sweep(parent, f"{prefix}{host}-")
+        _DIR = _run_dir(parent, f"{prefix}{host}-{os.getpid()}-")
+        atexit.register(shutil.rmtree, _DIR, ignore_errors=True)
     return _DIR
 
 
@@ -173,6 +235,15 @@ class Backend(ABC):
         """How many distinct values of `column` are at most `cutoff` in
         `frame`, and the rows above it."""
 
+    @abstractmethod
+    def duplicates(
+        self, frame: Any, schema: pa.Schema, cols: Sequence[str], limit: int
+    ) -> tuple[int, pa.Table]:
+        """How many copies beyond the first the keys `cols` of `frame` have,
+        and up to `limit` of its rows whose key occurs more than once, in
+        `schema`. Keys are equal as rows are: NULLs equal, one NaN, `-0.0`
+        is `0.0`."""
+
 
 def footers(files: list[str], weighted: bool) -> tuple[int, int | None, int | None]:
     """The rows and the weight range of Parquet files, from their footers."""
@@ -183,7 +254,9 @@ def footers(files: list[str], weighted: bool) -> tuple[int, int | None, int | No
         rows += meta.num_rows
         if not weighted or meta.num_rows == 0:
             continue
-        i = pf.schema_arrow.names.index(WEIGHT)
+        # Row groups hold leaves: a nested column before the weight has several (#3754).
+        leaves = pf.metadata.schema
+        i = next(j for j in range(len(leaves)) if leaves.column(j).path == WEIGHT)
         for g in range(meta.num_row_groups):
             s = meta.row_group(g).column(i).statistics
             if s is None or not s.has_min_max:
@@ -359,6 +432,76 @@ def _parts_of(z: Any, schema: pa.Schema, backend: Backend) -> tuple[Part, ...]:
     return (write_part(backend, _frame_of(z, backend), schema),)
 
 
+class PartsRows:
+    """`Runtime`'s operations that match whole rows or keys, where the
+    table is a state's parts: the engine filters the parts to the rows the
+    small side names, and only those come back to the process, for the
+    store's own operations on Arrow tables to finish (#3747). The parts are
+    never read by the driver, so a state location only the executors reach
+    serves too. A store mixes it in before those operations."""
+
+    def _near(
+        self, z: PartsState, rows: pa.Table, cols: Sequence[str], *, added: bool = True
+    ) -> pa.Table:
+        """The rows of `z` whose `cols` equal those of some row of `rows`:
+        the parts filtered as they lie, then, with `added`, the few rows
+        found added up (a filter of the sum is the sum of the filters)."""
+        b = z.backend
+        if not rows.num_rows:
+            return z.schema.empty_table()
+        keys = b.frame(rows.select(list(cols)))
+        near = b.arrow(b.filtered(z.raw(), z.schema, cols, keys, anti=False), z.schema)
+        if added and not z.consolidated:
+            return self.consolidated(near)  # type: ignore[attr-defined]
+        return near
+
+    @staticmethod
+    def _row_columns(z: PartsState) -> list[str]:
+        return [c for c in z.schema.names if c != WEIGHT]
+
+    def matching(self, z: Any, rows: pa.Table) -> pa.Table:
+        if not isinstance(z, PartsState):
+            return super().matching(z, rows)  # type: ignore[misc]
+        return self._near(z, rows, self._row_columns(z))
+
+    def weights_in(self, z: Any, rows: pa.Table) -> pa.Array:
+        if not isinstance(z, PartsState):
+            return super().weights_in(z, rows)  # type: ignore[misc]
+        near = self._near(z, rows, self._row_columns(z), added=False)  # weights_in adds them
+        return super().weights_in(near, rows)  # type: ignore[misc]
+
+    def missing(self, table: Any, change: pa.Table) -> pa.Table:
+        if not isinstance(table, PartsState):
+            return super().missing(table, change)  # type: ignore[misc]
+        deletes = change.filter(pc.call_function("less", [change.column(WEIGHT), 0]))
+        cols = [c for c in change.schema.names if c != WEIGHT]
+        return super().missing(self._near(table, deletes, cols), change)  # type: ignore[misc]
+
+    def duplicate_keys(self, table: Any, cols: Sequence[str], among: pa.Table | None = None) -> int:
+        if not isinstance(table, PartsState):
+            return super().duplicate_keys(table, cols, among)  # type: ignore[misc]
+        if among is None:
+            return table.backend.duplicates(table.consolidate().raw(), table.schema, cols, 0)[0]
+        return super().duplicate_keys(self._near(table, among, cols), cols, among)  # type: ignore[misc]
+
+    def duplicate_key_rows(
+        self, table: Any, cols: Sequence[str], among: pa.Table | None, limit: int
+    ) -> pa.Table:
+        if not isinstance(table, PartsState):
+            return super().duplicate_key_rows(table, cols, among, limit)  # type: ignore[misc]
+        if among is None:
+            z = table.consolidate()
+            return z.backend.duplicates(z.raw(), z.schema, cols, limit)[1]
+        near = self._near(table, among, cols)
+        return super().duplicate_key_rows(near, cols, among, limit)  # type: ignore[misc]
+
+    def row_count(self, table: Any) -> int:
+        if not isinstance(table, PartsState):
+            return super().row_count(table)  # type: ignore[misc]
+        # Each part's footers count its rows; a weighted state is added up first.
+        return sum(p.rows for p in table.consolidate().parts)
+
+
 class PartsStore(Runtime[Any]):
     """A view's state as parts of Parquet files that the engine writes
     (`PartsState`). A weighted table that is an Arrow table (a change, the
@@ -383,8 +526,8 @@ class PartsStore(Runtime[Any]):
     ) -> State | pa.Table:
         backend = self._backend_of(a, b)
         if keep:
-            parts = (*_parts_of(a, schema, backend), *_parts_of(b, schema, backend))
-            parts = tuple(p for p in parts if p.rows)
+            added = _parts_of(b, schema, backend)
+            parts = tuple(p for p in (*_parts_of(a, schema, backend), *added) if p.rows)
             held = a if isinstance(a, PartsState) else None
             out = PartsState(
                 parts,
@@ -394,11 +537,16 @@ class PartsStore(Runtime[Any]):
                 consolidated=held is not None and held.consolidated and parts == held.parts,
                 base=held is not None and held.base and bool(parts) and parts[0] is held.parts[0],
             )
-            return out.consolidate() if out.needs_compaction() else out
+            # A table that is no state, merged alone, is added up now (a sealed input,
+            # ruling 324 J1, #3757).
+            fresh = held is None and not any(p.rows for p in added)
+            return out.consolidate() if fresh or out.needs_compaction() else out
         frame = backend.run(plan, schema, _frame_of(a, backend), _frame_of(b, backend))
         return backend.arrow(frame, schema, merged=True)
 
     def kept(self, table: pa.Table) -> State:
+        """`table` as one part, taken as added up already; a table that may
+        repeat a row goes through a merge instead."""
         backend = self.default_backend()
         parts = tuple(p for p in _parts_of(table, table.schema, backend) if p.rows)
         return PartsState(parts, table.schema, backend, consolidated=True, base=bool(parts))

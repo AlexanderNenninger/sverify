@@ -10,7 +10,8 @@
     1787
   ],
   "amends": [
-    "F152"
+    "F152",
+    "F150"
   ],
   "amended_by": [
     "F-optimize-name-final"

@@ -181,6 +181,12 @@ print(big(orders).write(JsonLines("big.jsonl")).refresh().writes[0])  # a restar
   Store `change.contract.checks` as constraints where the target has them.
 * Nodes reading a stored node read what this process wrote, with its exact
   changes; override `source()` to have them read the sink instead.
+* A restarted job computes a custom sink's node again, and `contract()` only
+  decides whether the write is skipped. To resume from the sink instead,
+  implement `contract()` and `source()` and set `writes_atomically = True` on
+  the class. That promises two things: each write commits its rows and its
+  contract together, and nothing else writes the table. If either is false,
+  the node's state is wrong and no error says so.
 * `write` may return a `sverify.io.SinkWrite` to report its own mode and
   version; None reports `"overwrite"` or `"update"`.
 
@@ -210,10 +216,12 @@ errors show names only. Never write a secret's value into a pipeline.
   `~/.pyiceberg.yaml` or `PYICEBERG_*` variables.
 * Files (`from_files`): the filesystem `path`'s URI names, with its
   default chain, or `filesystem=` a `pyarrow.fs.FileSystem`.
-* Your own source or sink: pass `credentials="name"` to `from_query`,
-  `from_frame`, `from_files` or `sink_from`, and read the value inside the
-  function with `Secret("name").value()`. `node.credentials()` lists each
-  table's credential by name, for reading or writing.
+* Your own source or sink: pass `credentials=` to `Source`, `Sink`,
+  `from_query`, `from_frame`, `from_files` or `sink_from`, as secret names
+  or a `Storage` with its `reads=` and `writes=` scope, and read a value
+  inside your code with `Secret("name").value()`. `node.credentials()` lists
+  what each table declares, by name, for reading or writing; sverify can't
+  see what your code opens.
 
 ```python
 from sverify.io import DeltaSink, DeltaSource, Storage
