@@ -1,7 +1,7 @@
 {
   "id": "polars-join-asof",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`join_asof(strategy=\"backward\")` on sides sorted by `on` matches the shape of sverify.asof_join",
   "verdict": "no-finding: on sides sorted by `on` the join returns a result the as-of shape allows; with `by` it checks no sortedness, and `tolerance=` differs for a negative tolerance",
   "area": "relations",
