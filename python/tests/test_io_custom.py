@@ -90,10 +90,13 @@ def test_audit_catches_a_row_the_cursor_missed():
     f.add({"id": 3, "ts": 5, "amount": 70})  # late: below the cursor
     node.refresh()
     assert rows(node) == [(1, 10, 30)]  # missed, as the report warned
-    with pytest.raises(AuditError, match="read again in full"):
+    # The error names the source and the assumption that broke, not sverify.
+    named = "'payments'.*assumption broke: rows only arrive with a greater ts"
+    with pytest.raises(AuditError, match=f"payments@v1: .*{named}") as e:
         node.refresh(audit=True)
+    assert "issues" not in str(e.value)
     f.add({"id": 4, "ts": 40, "amount": 80})
-    with pytest.raises(AuditError, match="does not turn the state"):
+    with pytest.raises(AuditError, match=f"payments@v1→v2: .*{named}"):
         node.refresh(audit=True)
     # Rows arriving after the cursor are not a mismatch.
     g = feed()
@@ -230,6 +233,18 @@ def test_from_files_reads_new_files(tmp_path):
     pq.write_table(pa.table({"id": [1], "ts": [1], "amount": [31]}), drop / "a.parquet")
     with pytest.raises(AuditError):
         node.refresh(audit=True)
+
+
+def test_from_files_reads_a_relative_path(tmp_path, monkeypatch):
+    drop = tmp_path / "drop"
+    drop.mkdir()
+    pq.write_table(pa.table({"id": [1], "ts": [1], "amount": [30]}), drop / "a.parquet")
+    monkeypatch.chdir(tmp_path)
+    src = from_files("drop", name="payments")
+    monkeypatch.chdir(drop)  # read from the directory named when built
+    node = big(src)
+    node.refresh()
+    assert rows(node) == [(1, 1, 30)]
 
 
 class Versioned:
