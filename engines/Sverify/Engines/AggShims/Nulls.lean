@@ -184,7 +184,7 @@ theorem WinFn.nulls_sound_kind {t : ProfileTable} {I : Impl} {m : Measure} {sort
   | [b], .cons hb .nil, hh =>
     have hr : row.getD c .null = b := by simpa using hh 0 (by simp)
     simp only [Expr.eval, hr]
-    have hl : Impl.lean.Within t := ⟨fun _ _ => .inl rfl, fun _ _ _ => .inl rfl⟩
+    have hl := Impl.lean_within t
     have ho : m.skipNulls.orderFree = m.orderFree := rfl
     simp only [WinFn.AllowedP, ho] at hb ⊢
     split at hb
