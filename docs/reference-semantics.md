@@ -798,11 +798,21 @@ report is then about the expression with that value, and says so in
 
 An unbound parameter is refused by `to_sql`, by a transform, a pipeline or
 a sink, and in a type the context cannot hold (`time`, a timestamp with a
-time zone, `binary`, arrays, intervals). A precondition sverify infers on a
-parameter, such as an overflow bound, cannot be stated in `requires` yet:
-bind the parameter at `verify`, or take `on_inferred="warn"` and each run
-checks it on the binding
+time zone, `binary`, arrays, intervals).
+
+`requires` keys a parameter's conditions by the parameter, as it keys a
+table's by the table's name: `requires={threshold: [_ > 0]}`, where `_` is
+the parameter. A condition there is an Ibis boolean expression that reads
+parameters only, the key's and others (`lo <= hi`). The report lists it
+under `parameters`, and each run checks it on the binding before anything
+runs. `requires` refuses there a SQL string, `unique`, `references` and
+`max_rows`, and a key that `verify` binds with `params=`. A condition on a
+table, or a postcondition, that reads an unbound parameter relates two
+inputs, and `verify` refuses it
 ([issue #354](https://github.com/AlexanderNenninger/sverify/issues/354)).
+A precondition sverify infers on a parameter, such as an overflow bound,
+is stated in that form in `Report.needs`, keyed by the name the report
+shows the parameter by: `requires={param1: [(_ < 9 * 10**18)]}`.
 
 ## Options
 

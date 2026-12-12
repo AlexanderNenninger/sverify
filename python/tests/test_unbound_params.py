@@ -171,9 +171,82 @@ def test_an_inferred_bound_on_a_parameter_is_checked_on_the_binding(con):
     assert needs.verdict == sv.Verdict.UNPROVED
     (n,) = needs.needs
     assert (n.table, n.column) == ("sverify_context", "param1")
-    assert "bind it at verify (params=), or take on_inferred='warn'" in n.text
+    assert "state requires={param1: [(_ < " in n.text
+    assert "or bind it at verify (params=), or take on_inferred='warn'" in n.text
     assert "sverify_context" not in needs.suggested_requires
     warned = sv.verify(expr, requires=requires, on_inferred="warn")
     assert rows(warned.run(con, params={p: 5}))[0] == {"id": 1, "y": 6}
     with pytest.raises(PreconditionError, match=r"param1 \(!int64\) = 9223372036854775807"):
         warned.run(con, params={p: 2**63 - 1})
+
+
+# T3: a condition keyed by the parameter proves what needs it (C1), the
+# report lists it (C5), and a run checks it on the binding.
+def test_a_condition_keyed_by_the_parameter_is_assumed_and_checked(con):
+    t = con.table("u")
+    p = param("!int64")
+    expr = t.select("id", y=t.x * 0 + p)
+    assert sv.verify(expr, ensures=[_.y > 0]).verdict == sv.Verdict.UNPROVED
+    report = sv.verify(expr, requires={"u": [_.x.notnull()], p: [_ > 0]}, ensures=[_.y > 0])
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+    assert report.requires["sverify_context"] == ["param1 > 0"]
+    assert "parameters: param1 > 0" in str(report)
+    assert {r["y"] for r in report.run(con, params={p: 3}).to_pylist()} == {3}
+    broken = re.escape("param1 (!int64) = -1 breaks param1 > 0")
+    with pytest.raises(PreconditionError, match=broken):
+        report.run(con, params={p: -1})
+
+
+# C1: a condition may read the other parameters; each run checks it.
+def test_a_condition_across_parameters_is_checked_on_the_binding(con):
+    t = con.table("u")
+    lo, hi = param("!int64"), param("!int64")
+    d = hi - lo  # pyrefly: ignore[unsupported-operation]
+    expr = t.filter((t.x >= lo) & (t.x <= hi)).select("id", d=d)
+    report = sv.verify(
+        expr, requires={lo: [_ >= 0, lo <= hi], hi: [_ >= 0, _ <= 100]}, ensures=[_.d <= 100]
+    )
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+    assert report.requires["sverify_context"] == [
+        "param1 >= 0",
+        "param1 <= param2",
+        "param2 >= 0",
+        "param2 <= 100",
+    ]
+    assert rows(report.run(con, params={lo: 2, hi: 6})) == [{"id": 2, "d": 4}]
+    with pytest.raises(PreconditionError, match=re.escape("breaks param1 <= param2")):
+        report.run(con, params={lo: 6, hi: 2})
+
+
+# T4: the refusals of C1, C3 and C7, each by name.
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        (lambda t, p, q: {p: ["param1 > 0"]}, "under param1 (int64) is a SQL string"),
+        (lambda t, p, q: {p: [sv.unique("id")]}, "unique(id) under param1 (int64) is not"),
+        (lambda t, p, q: {p: [sv.max_rows(1)]}, "under param1 (int64) is not supported"),
+        (lambda t, p, q: {p: [t.x > p]}, "a condition under param1 (int64) reads a table"),
+        (lambda t, p, q: {q: [_ > 0]}, "a key is an ibis.param(int64) the plan does not read"),
+        (lambda t, p, q: {p: [_ > q]}, "reads an ibis.param(int64) the plan does not read"),
+        (
+            lambda t, p, q: {"u": [_.x > p]},
+            "a condition in the requires of 'u' reads the unbound parameter param1 (int64)",
+        ),
+        (lambda t, p, q: [_.x > p], "a condition in requires reads the unbound parameter"),
+    ],
+)
+def test_a_parameter_condition_is_refused_by_name(con, make, message):
+    t = con.table("u")
+    p, q = param("int64"), param("int64")
+    with pytest.raises(ValueError, match=re.escape(message)):
+        sv.verify(t.select("id", y=t.x + p), requires=make(t, p, q))
+
+
+def test_a_postcondition_on_a_parameter_and_a_bound_key_are_refused(con):
+    t = con.table("u")
+    p = param("int64")
+    expr = t.select("id", y=t.x + p)
+    with pytest.raises(ValueError, match=re.escape("a postcondition reads the unbound parameter")):
+        sv.verify(expr, ensures=[_.y > p])
+    with pytest.raises(ValueError, match=re.escape("is bound at verify (params=)")):
+        sv.verify(expr, params={p: 1}, requires={p: [_ > 0]})
