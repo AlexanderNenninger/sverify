@@ -11,7 +11,8 @@
   ],
   "amended_by": [
     "F297",
-    "F294"
+    "F294",
+    "F421"
   ],
   "source": "docs/decisions.md",
   "note": "Rulings 293 (2026-11-28), 294 and 297 (2026-11-29), on the lift audit's Ibis fuzz. Ruling 297 adds the third exception, an input where Ibis on DuckDB raises and the reference gives a value: decimal +, - and * past Ibis's type (IB-6) or past DuckDB's 18-digit product. Related: D54 and D73, the same rule for a dialect's SQL text."

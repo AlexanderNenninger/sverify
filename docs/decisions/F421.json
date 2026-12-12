@@ -1,0 +1,17 @@
+{
+  "id": "F421",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "The Ibis frontend's cast to timestamp(0) or timestamp(3) stays accepted and floors on the timeline (D61), as D74's fourth listed exception: Ibis on DuckDB keeps a double's microseconds and rounds a timestamp or a string to the nearest unit. Refusing the cast is declined; the SQL lift's refusal of the same cast stays (D54, D73). Ruling 294's H3 reaches every test of the frontend: a test that leaves the Ibis oracle out names its row of D74.",
+  "issues": [
+    3827
+  ],
+  "amends": [
+    "D74",
+    "F294"
+  ],
+  "source": "fable-ruling-421-d74-timestamp-precision-exception.md",
+  "note": "Found by the second audit of 2026-12-12 (section 6.4). Conditions X1 to X5: the row, a test of Ibis on DuckDB per source kind, the bypass citing the row, a line in the user docs, and H3's reach. A timestamp(9) target stays refused (#2318). No D-number: D74's text gains a row and a dated note."
+}
