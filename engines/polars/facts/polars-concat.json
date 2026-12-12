@@ -1,7 +1,7 @@
 {
   "id": "polars-concat",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`concat_str`: NULL in, NULL out; `ignore_nulls=True` skips them",
   "verdict": "`null_handling: ACCEPT_NULLS` by default; `IGNORE_NULLS` with the flag",
   "area": "strings",

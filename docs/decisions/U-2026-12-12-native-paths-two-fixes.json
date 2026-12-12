@@ -1,0 +1,17 @@
+{
+  "id": "U-2026-12-12-native-paths-two-fixes",
+  "date": "2026-12-12",
+  "decided_by": "user",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "Two exceptions to the rules on native operations, which no entry had recorded, are fixed for 1.0. An as-of join runs as each engine's native sorted as-of join at n log n, with the same semantics proved or checked, in place of the pairwise fallback (#3824). Polars raises a failed run-time check with no Python callback per batch (#3825).",
+  "issues": [
+    3824,
+    3825
+  ],
+  "amends": [
+    "F162"
+  ],
+  "source": "The maintainer's answer of 2026-12-12 on a question card the coordinator wrote, as the coordinator relayed it to the theory advisor.",
+  "note": "The maintainer chose \"Fix for 1.0\" for each. The second audit of 2026-12-12 found both: the as-of join's pair cap, which F162 kept as an interim, against U-2026-11-08-no-quadratic-algorithms, and Polars's `map_batches` raise against U-2026-11-08-no-python-in-engine-paths. Both rules stand unchanged. Where an engine's native join cannot match the reference's semantics, the theory advisor rules on it."
+}

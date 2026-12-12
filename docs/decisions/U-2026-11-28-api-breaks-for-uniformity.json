@@ -5,6 +5,9 @@
   "scope": "api",
   "status": "in-force",
   "summary": "Public APIs may break where that makes them more uniform or easier to use. The user's words: \"We can break apis where necessary for uniformity and ease of use\". A break needs no deprecation period; it carries a changelog fragment and an entry in docs/upgrading.md.",
+  "amended_by": [
+    "U-2026-12-12-api-breaks-until-1-0"
+  ],
   "source": "https://github.com/AlexanderNenninger/substrait-lean/issues/757",
   "note": "Given to the coordinator, 2026-11-28. Consistent with the 1.0 API design's removal of deprecation aliases (#1288)."
 }

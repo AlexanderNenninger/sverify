@@ -1,7 +1,7 @@
 {
   "id": "polars-exec-engine",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Engine choice: a lazy `collect()` runs on the streaming engine by default",
   "verdict": "`auto` is streaming for lazy queries, in memory for eager ones; four switches change it",
   "area": "execution",

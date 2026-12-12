@@ -10,7 +10,8 @@
   "summary": "Spark's atan2(-0.0, x > 0) = +0.0 is round_zero_sign's axis (which zero a zero result is), not zero_sign's: fp.atan2 reads round_zero_sign, Spark's row there is POSITIVE and its zero_sign row the reference's ONE_ZERO. array_agg moves to a group of its own, agg.list (tie_order, empty_group_aggregates), with ZERO the empty fold's value ([] for a list); each engine's row for collect of no values follows its fact, and Spark's [] is compensated in Rel.aggShims through a count.",
   "source": "fable-ruling-316-spark-atan2-member-and-empty-collect.md",
   "amended_by": [
-    "F317"
+    "F317",
+    "F414"
   ],
-  "note": "No D-number: Rel.eval, Rel.Allowed and Profile.reference's rows are unchanged. Q2's group move lands first; Q1 and the aggShims kind follow."
+  "note": "No D-number: Rel.eval, Rel.Allowed and Profile.reference's rows are unchanged. Q2's group move lands first; Q1 and the aggShims kind follow. F414 narrows `empty_group_aggregates`'s reads to `sum`, `fsum`, `collect` and `iavg` (#3741)."
 }
