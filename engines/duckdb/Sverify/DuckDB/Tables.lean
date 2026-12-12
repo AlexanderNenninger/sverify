@@ -128,7 +128,7 @@ def Profile.duckdb.obs : ObsTable := [
   (some "int.pow", "overflow", (ObsRow.shimmed "integer power as checked products"
       "integer power as checked products"
     ["duckdb-int-pow"]).tracking 1985),
-  (some "dec.arith", "overflow", (ObsRow.native ["duckdb-decimal-arith"]).tracking 1985),
+  (some "dec.arith", "overflow", (ObsRow.native ["duckdb-decimal-arith", "duckdb-decimal-compare-scale"]).tracking 1985),
   -- Rescaling rounds half away from zero, the reference's (duckdb-decimal-arith):
   -- native, tested as every decimal row is (#1985).
   (some "dec.arith", "decimal_rescale", (ObsRow.native ["duckdb-decimal-arith"]).tracking 1985),
@@ -145,7 +145,7 @@ def Profile.duckdb.obs : ObsTable := [
   (some "fp.div", "on_division_by_zero", (ObsRow.native ["duckdb-R5", "duckdb-R15-double-arith"]).proved
     "Lowering.duckdb_exact"),
   (none, "on_domain_error", (ObsRow.native ["duckdb-R15-double-arith", "duckdb-int-div-domain",
-    "duckdb-R15-math-domain", "duckdb-R15-atan2"]).proved "Lowering.duckdb_exact"),
+    "duckdb-R15-math-domain", "duckdb-R15-atan2", "duckdb-float-math-double"]).proved "Lowering.duckdb_exact"),
   (some "int.pow", "on_domain_error", (ObsRow.shimmed "integer power as checked products"
       "integer power as checked products"
     ["duckdb-int-pow"]).tracking 1985),
@@ -156,32 +156,32 @@ def Profile.duckdb.obs : ObsTable := [
   -- DuckDB's quotient in the profile and generates the guard.
   (some "fp.log", "on_domain_error", (ObsRow.shimmed "log(b, x) domain guard"
       "log(b, x) domain guard"
-    ["duckdb-R15-math-domain"]).tracking 1985),
+    ["duckdb-R15-math-domain", "duckdb-float-math-double"]).tracking 1985),
   -- `//`, `%` and `%` of doubles truncate (duckdb-R2, duckdb-int-div-domain,
   -- duckdb-R3, duckdb-R15-double-modulus), as `Profile.duckdb` states them.
   (none, "division_type", (ObsRow.native ["duckdb-R2", "duckdb-int-div-domain", "duckdb-R3",
-    "duckdb-R15-double-modulus"]).proved "Lowering.duckdb_exact"),
+    "duckdb-R15-double-modulus", "duckdb-R15-int-divide", "duckdb-R15-int-modulus"]).proved "Lowering.duckdb_exact"),
   (none, "min_mod_neg_one", (ObsRow.shimmed "MIN % -1 written out"
-      "MIN % -1 written out" ["duckdb-R15-int-modulus"]).proved "Lowering.duckdb_exact"),
-  (none, "rounding", (ObsRow.native ["duckdb-float-ieee", "duckdb-ieee-arith-macos-arm64", "duckdb-ieee-arith-linux-x86-64"]).tracking 1985),
+      "MIN % -1 written out" ["duckdb-R15-int-modulus", "duckdb-int-modulus-min-neg-one"]).proved "Lowering.duckdb_exact"),
+  (none, "rounding", (ObsRow.native ["duckdb-float-ieee", "duckdb-ieee-arith-macos-arm64", "duckdb-ieee-arith-linux-x86-64", "duckdb-R15-elementary", "duckdb-float-math-double", "duckdb-stat-arg-types", "duckdb-ulp-arith", "duckdb-ulp-libm"]).tracking 1985),
   (none, "nan_creation", (ObsRow.native ["duckdb-R15-double-arith", "duckdb-R15-double-modulus",
-    "duckdb-nonfinite-aggregates"]).proved "Rel.duckdb_shim_sound"),
+    "duckdb-nonfinite-aggregates", "duckdb-R4", "duckdb-float-sum-order"]).proved "Rel.duckdb_shim_sound"),
   -- Values are raw (D31), and the zeros are one at `=`, `<`, keys and
   -- partitions, as the reference has them. MIN, MAX and QUANTILE_DISC return a
   -- member of the class (D31, D45), and so do keys (`IsReps`): DuckDB's pick among
   -- equal zeros depends on row order (duckdb-minmax-zero-sign), so a rerun gives the
   -- same zero up to its sign there (`Profile.duckdb.reruns`). Arithmetic is IEEE's per
   -- row, on every run.
-  (none, "zero_sign", ({ ObsRow.native ["duckdb-R14", "duckdb-float-signs", "duckdb-minmax-zero-sign"] with
+  (none, "zero_sign", ({ ObsRow.native ["duckdb-R14", "duckdb-float-signs", "duckdb-minmax-zero-sign", "duckdb-float-round-floor-fp32", "duckdb-signbit"] with
     rerun := some Obs.exact,
     rerunEvidence := .probed ["duckdb-minmax-zero-sign", "duckdb-R14", "duckdb-float-signs"] }).tracking 1985),
   -- `round` and `ceil` emit IEEE's `-0.0`, the reference's (D75).
-  (none, "round_zero_sign", (ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-2"]).proved
+  (none, "round_zero_sign", (ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-2", "duckdb-R15-atan2", "duckdb-float-round-floor-fp32"]).proved
     "Lowering.duckdb_exact"),
-  (none, "pow_one_inf", (ObsRow.native ["duckdb-pow-one-inf"]).proved "Lowering.duckdb_exact"),
-  (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["duckdb-signbit"]).tracking 1985),
-  (none, "nan_order", (ObsRow.native ["duckdb-arg-min-nulls"]).tracking 1985),
-  (none, "nan_equality", (ObsRow.native ["duckdb-nan-equality"]).proved "Lowering.duckdb_exact"),
+  (none, "pow_one_inf", (ObsRow.native ["duckdb-pow-one-inf", "duckdb-float-round-floor-fp32"]).proved "Lowering.duckdb_exact"),
+  (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["duckdb-signbit", "duckdb-float-signs"]).tracking 1985),
+  (none, "nan_order", (ObsRow.native ["duckdb-arg-min-nulls", "duckdb-nan-order", "duckdb-quantile-disc"]).tracking 1985),
+  (none, "nan_equality", (ObsRow.native ["duckdb-nan-equality", "duckdb-nan-is-null"]).proved "Lowering.duckdb_exact"),
   -- `<` of lists is NULL where a NULL element decides it, which DuckDB gives as FALSE or TRUE:
   -- the written `list_lt` finds the first distinct position (`Dialect.list_lt`). MIN and MAX
   -- of lists order a NULL element greatest, as the reference does at `agg.order`.
@@ -194,27 +194,27 @@ def Profile.duckdb.obs : ObsTable := [
   -- Which order depends on the parallel plan, so at two threads or more runs
   -- vary (3 to 4 values in 5 runs), each within the bound. `fsum` (Kahan)
   -- does not vary.
-  (none, "sum_order", ObsRow.fsumOrder ["duckdb-sum-double", "duckdb-avg-double"]
+  (none, "sum_order", ObsRow.fsumOrder ["duckdb-sum-double", "duckdb-avg-double", "duckdb-R7", "duckdb-float-sum-order", "duckdb-window-sum-order"]
     ["duckdb-sum-double", "duckdb-avg-double", "duckdb-exec-row-order"]
     "Sequential only at one thread; partials merged in finishing order at more threads or when spilled (ANY); a constant vector, or a constant-compressed segment, is added as one fl(k · x), which is not known to be a tree sum (#633). Every one of them is within the plan's bound of the reference's correctly rounded sum (StdModel.epsilon_sum_cr, D25)."),
   (some "agg.fsum", "rounding", ObsRow.fsumRounding
-    ["duckdb-float-ieee", "duckdb-sum-double", "duckdb-avg-double"]
+    ["duckdb-float-ieee", "duckdb-sum-double", "duckdb-avg-double", "duckdb-float-sum-order", "duckdb-window-sum-order"]
     "Each addition rounds to nearest, ties to even (duckdb-float-ieee); the sum is sequential runs merged in any tree, with a constant run as one fl(k · x) (duckdb-sum-double), and AVG divides it once by the count (duckdb-avg-double): StdModel.TreeSum (its const case) and fl(s / n), which epsilon_sum_cr and epsilon_avg_cr bound for any rounding to nearest."),
   -- The writer's `int_avg`, `SUM // COUNT` over a HUGEINT sum (ruling 329, R3'):
   -- DuckDB's own `avg` of integers is a `DOUBLE` (duckdb-avg-int).
   (none, "avg_int_result",
     (ObsRow.shimmed "int_avg"
         "the mean of integers written as an exact sum divided by the count" ["duckdb-avg-int",
-      "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references"]).proved
+      "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references", "duckdb-avg-int-rendering"]).proved
       "Shim.avg_trunc"),
   (none, "empty_group_aggregates", (ObsRow.native ["duckdb-sum-double", "duckdb-avg-int"]).tracking 1985),
   -- The printer writes every key's placement (`NULLS FIRST`/`LAST`).
   (none, "null_order", (ObsRow.shimmed "null_order"
-      "NULLs sorted as the reference sorts them" ["duckdb-F2"]).proved "Shim.null_order"),
+      "NULLs sorted as the reference sorts them" ["duckdb-F2", "duckdb-window-frame"]).proved "Shim.null_order"),
   -- The written `ORDER BY` is the model's sort, which `SortAllowed` allows for
   -- a clustered key (`Rel.duckdb_refines`; `test_realizability.py` runs it).
   (none, "clustered", (ObsRow.shimmed "ORDER BY the keys"
-      "ORDER BY the keys" []).proved "Rel.duckdb_refines"),
+      "ORDER BY the keys" ["duckdb-clustered"]).proved "Rel.duckdb_refines"),
   -- Ties come in the order threads read the rows.
   -- `ORDER BY`, `row_number`, `ntile`, `lag` and `list` without a total order:
   -- ties, and a list's elements, come in a different order run to run.
@@ -230,7 +230,7 @@ def Profile.duckdb.obs : ObsTable := [
     (ObsRow.shimmed "agg_nulls"
         "FIRST and LAST written to skip NULLs" ["duckdb-list-functions-nulls",
       "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
-      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls"]).proved
+      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls", "duckdb-first-last-rendering"]).proved
       "Rel.AllowedI.aggShims"),
   -- `array_agg` without its NULLs and NULL for none (`AggShimKind.collect`, ruling 330),
   -- through the SQL path `list(…) FILTER (WHERE …)`: the writer writes the plan's
@@ -240,7 +240,7 @@ def Profile.duckdb.obs : ObsTable := [
   (some "agg.list", "agg_nulls",
     (ObsRow.shimmed "collect_nulls_empty"
         "an array_agg written without NULLs, and NULL for no values" ["duckdb-list-functions-nulls",
-      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls"]).proved
+      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls", "duckdb-collect-empty"]).proved
       "Rel.AllowedI.aggShims"),
   (none, "tie_pick", ({ ObsRow.native ["duckdb-mode-ties", "duckdb-arg-min-nulls"] with
     rerun := some { rows := .tiesPermuted },
@@ -249,14 +249,14 @@ def Profile.duckdb.obs : ObsTable := [
   -- exact product decides a midpoint (duckdb-round-digits-3, #2825), which the profile
   -- does not state yet: the writer writes the formula there (a rendering,
   -- `Lowering.duckdbRenderings`), and `semantics="duckdb"` refuses those digits.
-  (some "fp.round", "rounding", ({ ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-3"] with
+  (some "fp.round", "rounding", ({ ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-3", "duckdb-float-math-double", "duckdb-ulp-round"] with
     note := "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the reference (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825)." }).proved "Lowering.duckdb_exact"),
   -- A double or decimal to integer cast: DuckDB's `CAST` rounds, so the
   -- lowering writes `trunc` first (duckdb-R9, ruling 273).
   (some "cast.num", "float_to_int", (ObsRow.shimmed "trunc before the cast"
-      "trunc before the cast" ["duckdb-R9"]).proved
+      "trunc before the cast" ["duckdb-R9", "duckdb-decimal-trunc"]).proved
     "Lowering.duckdb_exact"),
-  (none, "float_overflow", (ObsRow.native ["duckdb-R15-double-arith"]).tracking 1985),
+  (none, "float_overflow", (ObsRow.native ["duckdb-R15-double-arith", "duckdb-double-overflow"]).tracking 1985),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (duckdb-double-overflow, #1601).
   (some "agg.var", "float_overflow", (ObsRow.native ["duckdb-double-overflow"]).tracking 1985),
@@ -279,13 +279,13 @@ def Profile.duckdb.obs : ObsTable := [
   -- by `core_stddev` of the variance), for IEEE rounding (`Mono`, `Grid`).
   -- D30: the reference's statistics are the exact moments rounded once, so
   -- DuckDB's are within the plan's bound of them (`Epsilon.statEps`).
-  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-covar", "duckdb-corr"] with
+  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-covar", "duckdb-corr", "duckdb-stat-arg-types"] with
     rerun := some { floats := .within "plan" } }).proved "FloatBounds.StdModel.core_var_chan"),
   -- `VAR_POP` and `STDDEV_POP` of one value are 0 on DuckDB, NaN included
   -- (DD-3), where the reference gives NaN; sverify's SQL returns NaN for a
   -- NaN among the values. `core_var_chan` covers finite values, the guard
   -- the rest (`Stat.nanGuard_varStat`).
-  (some "agg.var", "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-var-pop-one-value"] with
+  (some "agg.var", "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-var-pop-one-value", "duckdb-stat-arg-types"] with
     shim := some "nan_through", shimText := "nan through",
     rerun := some { floats := .within "plan" },
     note := "Welford with Chan's merge meets StatProps on finite values (FloatBounds.StdModel.core_var_chan); DuckDB's VAR_POP and STDDEV_POP of one value are 0 even for NaN (DD-3), so the written plan returns NaN where a value is NaN (nan_through), which meets StatProps everywhere without an infinity (Stat.nanGuard_varStat); an infinity raises first (#257)." }).proved

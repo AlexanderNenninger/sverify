@@ -1,7 +1,7 @@
 {
   "id": "polars-ts-us-to-ns-range",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Widening a timestamp to nanoseconds raises outside 64 bits",
   "verdict": "raises, as the reference",
   "area": "temporal",

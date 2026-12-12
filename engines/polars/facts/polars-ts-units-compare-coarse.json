@@ -1,7 +1,7 @@
 {
   "id": "polars-ts-units-compare-coarse",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "A comparison of two Datetime units casts to the coarser",
   "verdict": "truncates the finer side",
   "area": "temporal",
