@@ -3138,11 +3138,10 @@ def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: in
     the assumption it states; a table format's feed points to sverify's tracker."""
     if not difference.num_rows:
         return
-    from sverify.io import Source
-
     at = f"{t}@v{start}" if start == end else f"{t}@v{start}→v{end}"
-    if isinstance(src, Source):
-        broke = f", so its assumption broke: {src.assumes}" if src.assumes else ""
+    if hasattr(src, "reread"):  # a `Source`: its batches are its author's
+        assumes = getattr(src, "assumes", None)
+        broke = f", so its assumption broke: {assumes}" if assumes else ""
         raise AuditError(
             f"{at}: the batches of source {t!r} do not match its table read again in "
             f"full{broke}; nothing was applied. Fix the source's batches, or the "
