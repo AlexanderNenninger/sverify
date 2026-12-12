@@ -15,7 +15,8 @@
   "amended_by": [
     "F198.addendum",
     "F200",
-    "U-2026-11-20-engine-versions"
+    "U-2026-11-20-engine-versions",
+    "F332"
   ],
   "note": "Signed in ruling 198, amended by its addendum, with ruling 200's clarification; the maintainer chose one probed minor per engine. Its section is in #2063; the guard is tracked in #2052."
 }

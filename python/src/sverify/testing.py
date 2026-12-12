@@ -460,7 +460,7 @@ def _diff(got: pa.Table, expected: Rows) -> list[str]:
 
 @overload
 def assert_contract(
-    node: Node | ir.Table, data: None = None, *, expected: None = None, engine: str = "duckdb"
+    node: Node | ir.Table, data: None = None, *, expected: None = None, engine: str | None = None
 ) -> None: ...
 
 

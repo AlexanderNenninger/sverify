@@ -58,7 +58,7 @@ preconditions ([contracts theorems](proved-theorems.md#contracts)).
 - Its proofs and code need a human audit before anyone relies on them
   ([README](../python/README.md)).
 - It reads a subset of SQL and a subset of Ibis. It refuses the rest and
-  names the construct ([what the SQL lift reads](reference-semantics.md)).
+  names the construct ([what the SQL lift reads](reference-semantics.md#what-the-sql-lift-reads)).
 - It reads DuckDB and Spark projects in dbt. It lists singular and unit tests
   as not checked ([sverify-dbt's limits](dbt-reference.md#limits)).
 
