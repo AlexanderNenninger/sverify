@@ -5,6 +5,7 @@ the most frequent values the smallest (polars-mode; Spark's `mode(v, true)`,
 spark-first-last), against DuckDB's."""
 
 import datetime as dt
+import json
 import random
 
 import ibis
@@ -12,6 +13,7 @@ import pyarrow as pa
 import pytest
 
 from _oracle import engine_rows
+from sverify._lean_eval import inline_tables, lean_values
 from sverify._unsupported import Unsupported
 from sverify.engine import connect, plan_json, put_table, run_plan, written_plan
 
@@ -71,6 +73,20 @@ def test_quantile_disc_is_the_value_at_n_q(target, q):
     )
     duck, got = both(target, sql)
     assert got == duck
+
+
+@ENGINES
+@pytest.mark.parametrize(("q", "want"), [("0.5", 10), ("0.500000000000000001", 20)])
+def test_quantile_disc_reads_its_fraction_exactly(target, q, want):
+    """`⌈2·q⌉` is 1 at q = 0.5 and 2 just above it, where a double reads
+    both as 0.5 (#3736): Lean and the engine take rank 1 and 2."""
+    con = connect()
+    put_table(con, "t", pa.table({"i": pa.array([10, 20], pa.int64())}))
+    plan = plan_json(con, f"SELECT quantile_disc(i, {q}) AS q FROM t")
+    assert lean_values(json.dumps(inline_tables(json.loads(plan), {"t": [(10,), (20,)]}))) == [
+        (want,)
+    ]
+    assert run_plan(con, written_plan(plan), target).column("q").to_pylist() == [want]
 
 
 @ENGINES
