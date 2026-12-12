@@ -17,6 +17,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import testing
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.testing import (
     assert_contract,
     assert_engines_agree,
@@ -427,8 +428,8 @@ def test_inline_tables_types_nested_values_from_the_columns():
     ]
 
     def lean(expr):
-        return testing.lean_values(
-            json.dumps(testing.inline_tables(json.loads(to_substrait_json(expr)), {"t": rows}))
+        return lean_values(
+            json.dumps(inline_tables(json.loads(to_substrait_json(expr)), {"t": rows}))
         )
 
     assert sorted(lean(t.select("id", n=t.ss.length(), c=t.ss.contains("a")))) == [
@@ -440,7 +441,7 @@ def test_inline_tables_types_nested_values_from_the_columns():
     # Tuples are the read's columns, in order: here the struct is not read.
     plan = json.loads(to_substrait_json(t.select("id", n=t.ss.length())))
     with pytest.raises(ValueError, match="reads 2 columns"):
-        testing.inline_tables(plan, {"t": [(1, ["a"], {"a": 1, "b": "x"})]})
+        inline_tables(plan, {"t": [(1, ["a"], {"a": 1, "b": "x"})]})
 
 
 def test_inline_tables_reads_rows_and_structs_by_name():
@@ -464,7 +465,7 @@ def test_inline_tables_reads_rows_and_structs_by_name():
         {"k": 2, "l": [], "s": None},
     ]
     expr = t.select("k", n=t.l.length(), w=t.l[0].w, b=t.s.b, c=t.s.a.c, d=t.s.a.d)
-    plan = testing.inline_tables(json.loads(to_substrait_json(expr)), {"t": rows})
-    assert sorted(testing.lean_values(json.dumps(plan))) == [
+    plan = inline_tables(json.loads(to_substrait_json(expr)), {"t": rows})
+    assert sorted(lean_values(json.dumps(plan))) == [
         (1, 1, 7, "y", 3, 4), (2, 0, None, None, None, None)
     ]  # fmt: skip

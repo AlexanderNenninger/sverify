@@ -224,8 +224,8 @@ def test_covariance_of_a_double_constant_is_of_that_double():
     # is its code, which only the plan's literal calls a double (#341).
     import pyarrow as pa
 
+    from sverify._lean_eval import inline_tables, lean_values
     from sverify.engine import connect, plan_json, run_plan, written_plan
-    from sverify.testing import inline_tables, lean_values
 
     con = connect()
     con._arrow["t"] = pa.table({"f": [1.0, 2.0, 4.0], "g": [2.5, 2.5, 2.5]})
@@ -263,7 +263,7 @@ def test_corr_of_one_pair_is_nan_with_duckdbs_semantics_and_null_with_the_refere
     # `duckdb-corr`: DuckDB's CORR of one pair is NaN, the reference's NULL.
     import math
 
-    from sverify.testing import lean_values
+    from sverify._lean_eval import lean_values
     from sverify_dev import slt
 
     query = "SELECT corr(price, qty) AS r FROM orders WHERE id = 1"
