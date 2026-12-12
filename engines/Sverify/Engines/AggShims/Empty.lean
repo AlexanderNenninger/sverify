@@ -45,7 +45,7 @@ variable {t : ProfileTable}
 other cases. -/
 theorem optionScope_empty (c : Ctor) (args : List Value) (q : Option Nat) :
     optionScope "empty_group_aggregates" c args q =
-      ((match c with | .agg _ => true | _ => false) && args.isEmpty) := rfl
+      (emptyReads c && args.isEmpty) := rfl
 
 omit [Boxes.Ambient] in
 theorem not_mem_emptyOptions_of_interpreted {o : String} (ho : o ∈ aggInterpreted) :
