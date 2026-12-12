@@ -427,7 +427,7 @@ integers the kind compares (a double's canonical code: one zero, one NaN). -/
 theorem Value.notBelow_val (k : NumKind) (j i : Int) :
     (k.val j).notBelow (k.val i) = decide (k.norm j ≤ k.norm i) := by
   have hlt : BinFn.apply .lt (k.val i) (k.val j) = .bool (decide (k.norm i < k.norm j)) := by
-    cases k <;> first | rfl | simp [BinFn.apply, NumKind.val, Value.numPair, NumKind.norm]
+    cases k <;> first | rfl | simp [BinFn.apply, NumKind.val, Value.numPair, NumKind.norm] <;> rfl
   unfold Value.notBelow
   rw [hlt]
   by_cases h : k.norm i < k.norm j
@@ -439,6 +439,15 @@ theorem Value.notBelow_val (k : NumKind) (j i : Int) :
 /-- The order the ranking sorts the numbers of one kind by (`Value.le`), on
 their integers. -/
 def NumKind.leB (k : NumKind) (a b : Int) : Bool := (k.val a).le (k.val b)
+
+omit [Boxes.Ambient] in
+theorem NumKind.leB_trans (k : NumKind) (a b c : Int) :
+    k.leB a b = true → k.leB b c = true → k.leB a c = true :=
+  Value.le_trans (k.val a) (k.val b) (k.val c)
+
+omit [Boxes.Ambient] in
+theorem NumKind.leB_total (k : NumKind) (a b : Int) : k.leB a b = true ∨ k.leB b a = true :=
+  Value.le_total (k.val a) (k.val b)
 
 /-- **The bound holds for every later value once it holds for one**: the
 reference's `NOT (x < e)` against the order its ranking sorts by, on numbers
@@ -458,15 +467,15 @@ occurs. -/
 theorem latest_notBelow (k : NumKind) (j : Int) {xs : List Int} {m : Int}
     (hm : m ∈ latest k.leB xs) (hp : (k.val j).notBelow (k.val m) = true) :
     latest k.leB (xs.filter fun a => (k.val j).notBelow (k.val a)) = latest k.leB xs :=
-  latest_filter_of_pass (fun _ _ _ => Value.le_trans _ _ _)
-    (fun _ _ h hab => Value.notBelow_mono k j h hab) hm hp
+  latest_filter_of_pass (le := k.leB) (pass := fun a => (k.val j).notBelow (k.val a))
+    k.leB_trans (fun _ _ h hab => Value.notBelow_mono k j h hab) hm hp
 
 /-- **No candidate is within the tolerance when no latest one is** (ruling 424
 L2). -/
 theorem notBelow_nil (k : NumKind) (j : Int) {xs : List Int}
     (h : ∀ m ∈ latest k.leB xs, (k.val j).notBelow (k.val m) = false) :
     (xs.filter fun a => (k.val j).notBelow (k.val a)) = [] :=
-  filter_pass_nil (fun _ _ _ => Value.le_trans _ _ _) (fun _ _ => Value.le_total _ _)
-    (fun _ _ h hab => Value.notBelow_mono k j h hab) h
+  filter_pass_nil (le := k.leB) (pass := fun a => (k.val j).notBelow (k.val a))
+    k.leB_trans k.leB_total (fun _ _ h hab => Value.notBelow_mono k j h hab) h
 
 end Substrait

@@ -232,7 +232,7 @@ theorem filter_filter_eq {α : Type} (p q r : α → Bool) :
   | x :: l, h => by
     have ih := filter_filter_eq p q r l fun y hy => h y (List.mem_cons_of_mem _ hy)
     have hx := h x List.mem_cons_self
-    cases hp : p x <;> cases hq : q x <;> simp_all [List.filter_cons]
+    cases hp : p x <;> cases hq : q x <;> simp_all
 
 /-- A list with a member has a latest one, under a total preorder. -/
 theorem exists_latest {α : Type} {le : α → α → Bool}
