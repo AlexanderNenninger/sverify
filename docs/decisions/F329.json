@@ -9,8 +9,9 @@
     2824
   ],
   "source": "fable-ruling-329-f3-f4-kinds.md",
-  "note": "Asked by parity-2539 through the coordinator. D78 lands with the implementing PR.",
+  "note": "Asked by parity-2539 through the coordinator. D78 lands with the implementing PR. F414: the row that says rendered is the observation row, and DuckDB's choices row for `avg_int_result` is `FP64` (#3739).",
   "amended_by": [
-    "F330"
+    "F330",
+    "F414"
   ]
 }

@@ -1,0 +1,16 @@
+{
+  "id": "F416",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "`PLUGIN_API` is bumped only on an incompatible change: an optional, additive member of `Runtime` or `ProfilePlugin` keeps the version. A member is additive only if a plugin without it behaves as before and nothing is claimed for it, its default being the conservative reading. A member whose absence would weaken a check, or that changes what an existing member means, bumps.",
+  "issues": [
+    1585
+  ],
+  "prs": [
+    3781
+  ],
+  "source": "fable-ruling-416-plugin-api-bump-rule.md",
+  "note": "The rule is the coordinator's, decided for PR #3781; this ruling confirms it and adds the condition on what additive means (P1). What #1585 wanted survives: an incompatible pair of core and engine package is caught by the engine's import check, and an additive member either works with the other side's older build or fails loudly. A plugin that needs a new member states the core it needs in its package requirement. A reading under F403, whose amendment J bumped 9 to 10 for renamed imports. No D-number."
+}

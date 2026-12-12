@@ -9,5 +9,9 @@
     173,
     1329
   ],
-  "source": "fable-ruling-173-n7-sinks-order.md"
+  "amended_by": [
+    "F415"
+  ],
+  "source": "fable-ruling-173-n7-sinks-order.md",
+  "note": "F415 gives the sink protocol's shape: stated on states and schemas, one for every engine (#3746)."
 }

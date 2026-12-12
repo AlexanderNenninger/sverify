@@ -1,0 +1,16 @@
+{
+  "id": "F417",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#3802: the reference's double SUM of `1.7e308, 1.7e308, -inf` stays `-inf` (D25, D37, D38), and the defect is the engine-side check. `agg_finite` returns the engine's sum only where the inputs explain it: a NaN where an input is NaN or both infinities are present, an infinity where an input is that infinity. Anywhere else it raises `infinite`. Where an engine may raise though the reference has a value is one Lean predicate, `Measure.finiteMayOverflow`, which the checker reports apart from `--assumed`.",
+  "issues": [
+    3802
+  ],
+  "amends": [
+    "F200"
+  ],
+  "source": "fable-ruling-417-3802-sum-partial-overflow.md",
+  "note": "Asked by the coordinator for the test-oracle session. This replaces the rule of ruling 200's A4(3), \"every input is finite and the value is not\". Amendment A, the same day: point 4 (a sign asymmetry) is withdrawn, since the issue's text conflated two inputs; the sum models already allow the NaN, so no model widens; the check is one guard, `Shim.sumUnexplained`, whose lemma must cover every value the model allows (G1); `--assumed` stays the reference's own issue on the data (`makesInf`). The oracle's claim has three parts: where `--assumed` reports, the run refuses; a refusal with `infinite` is covered by `--assumed` or the may-raise predicate; where neither reports, the run returns the reference's value. A fact per engine records the case from a probe (DuckDB, Polars under streaming, Spark). Tests T1-T3. An engine raising where the reference has a value is the one-sided form of F249. No theorem is weakened and `#print axioms` stays as it was. No D-number."
+}

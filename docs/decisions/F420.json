@@ -1,0 +1,19 @@
+{
+  "id": "F420",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#3684, W2 of F413: Spark does not raise on the pairs of file type and table type that `Scan.widens` refuses (122 of 517 read another value without a raise, 52 of them in every reader mode probed). So an engine's read of a `Scan` is claimed only where each file stores each column at the schema's type or at one that `widens` to it. That is a precondition of `Scan`, met by Delta's and Iceberg's `_native` from the format's protocol, and the trusted base's entry on the table formats' metadata gains the files' column types. Spark's route stays one route, with no footer check.",
+  "issues": [
+    3684
+  ],
+  "prs": [
+    3767
+  ],
+  "amends": [
+    "F413"
+  ],
+  "source": "fable-ruling-420-3684-w2-file-types.md",
+  "note": "Asked by the #3684 session, with the matrix of 2,200 reads on Spark 4.3.0. Declined: Spark reading every footer (the per-file cost N12 removes, and no per-file schema for field ids) and refusing hand-built scans (it needs a field on `Scan` to tell who built one). Conditions T1-T7: the fact records the matrix; the type promotions each format allows are listed with links and tested against the fact, pinning `_NATIVE_FEATURES` and the format versions; the F27 differential reads tables written by sverify's own sinks with every column type they accept; `uint64` is read as `DECIMAL(20,0)` and cast under ANSI, and probed again; `time64[us]` and files written by Spark's own writer are probed; the PR's header, `Scan`'s docstring, the user docs and the changelog state the precondition; W2 stays in force for later Spark versions. Not required: a footer check under `refresh(audit=True)`. The trusted base gains a clause, which the advisor reported to the maintainer on 2026-12-12 with the offer of that check; no answer is recorded yet. No D-number."
+}
