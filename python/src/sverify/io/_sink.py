@@ -401,20 +401,7 @@ class Sink:
             at = record
         if at != record or self.contract() != record:
             return None  # written between the reads
-        return Stored(
-            location=f"{self.location}@v{version}",
-            location_key=self.location,
-            plan=record.plan,
-            sources=record.sources,
-            digests=record.digests,
-            table=rows,
-            table_ids=record.table_ids,
-            engine=record.engine,
-            engine_version=record.engine_version,
-            sverify=record.sverify,
-            semantics=record.semantics,
-            package=record.package,
-        )
+        return Stored.of(f"{self.location}@v{version}", self.location, record, rows)
 
     def _source(self) -> VersionedSource:
         source = self.source()
