@@ -441,6 +441,18 @@ def test_polars_checks_a_tolerance_on_the_pair_its_join_matched(tolerance, how):
     _check_allowed("polars", "int", how, left, UNSORTED[1], TOLERANCES[tolerance], BOUNDED)
 
 
+def test_a_tolerance_runs_on_polars_under_the_inferred_bound():
+    """The default path: with no range stated, `verify` infers the bound that
+    keeps `on - tolerance` from overflowing, and the run checks it on the
+    tables. The plan then carries no check of the tolerance, and Polars runs
+    its `join_asof` with the tolerance on the matched pair."""
+    con, left, right = _bound(50, 50, 2)
+    report = sv.verify(sv.asof_join(left, right, on="ts", by="device", tolerance=5))
+    out = report.run(con, "polars")
+    assert out.num_rows == 50
+    assert out.column("ts").to_pylist() == out.column("ts_right").to_pylist()
+
+
 def test_a_tolerance_with_a_check_left_is_refused_on_polars_with_its_exits_named():
     """Where the plan keeps a runtime check (here the overflow of
     `on - tolerance`, with no range stated), Polars refuses a tolerance: it
