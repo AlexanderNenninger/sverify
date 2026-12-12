@@ -79,14 +79,14 @@ html.quarto-dark body .navbar :is(.navbar-title, .nav-link, .nav-link:hover, .dr
   --gd-active-link: var(--sv-cobalt);
   --gd-citation-color: var(--sv-cobalt);
   --bs-link-color: var(--sv-cobalt);
-  --bs-link-color-rgb: 29, 78, 216;
+  --bs-link-color-rgb: 29, 78, 216; /* --sv-cobalt in decimal: keep the two equal */
 }
 html.quarto-dark, body.quarto-dark {
   --gd-link-color: var(--sv-cobalt-dark);
   --gd-active-link: var(--sv-cobalt-dark);
   --gd-citation-color: var(--sv-cobalt-dark);
   --bs-link-color: var(--sv-cobalt-dark);
-  --bs-link-color-rgb: 96, 165, 250;
+  --bs-link-color-rgb: 96, 165, 250; /* --sv-cobalt-dark in decimal: keep the two equal */
 }
 p a, li a { color: var(--gd-link-color); }
 #quarto-sidebar a.sidebar-item-text.sidebar-link.active { color: var(--gd-active-link); }
