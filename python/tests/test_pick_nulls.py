@@ -10,8 +10,8 @@ import ibis
 import pytest
 
 from sverify.engine import connect, run_plan, written_plan
-from sverify.plan_json import ProducerUnsupported
 from sverify.ibis_substrait import to_substrait_json
+from sverify.plan_json import ProducerUnsupported
 from sverify.testing import inline_tables, lean_values
 
 T = ibis.table({"k": "int64", "x": "int64", "o": "int64"}, name="t")
