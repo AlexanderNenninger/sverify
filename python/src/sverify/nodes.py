@@ -456,6 +456,17 @@ class Node:
             sverify.errors.RouteError: A stored node's result is not
                 determined up to row order, or no route takes a node's proof
                 to `engine`; nothing was refreshed.
+            sverify.errors.ConcurrentWriteError: Another writer committed
+                to a sink during this refresh; the node's state moved on and
+                the sink kept the other writer's rows. The next refresh
+                replaces them with the node's state, or skips if the sink
+                holds it already.
+            sverify.errors.PostconditionError: Rows the node would write
+                break a constraint the sink's table promises; nothing was
+                committed.
+            ValueError: A sink's table is out of step with the node, such as
+                a delete of a row the table does not hold; nothing was
+                committed.
 
         Examples:
             With `r` from the `Node` example:
@@ -835,18 +846,26 @@ class _Stage:
             or (sink is not None and _recreated(sink, leaves, stored))
         ):
             stored = None
+        failed: str | None = None
         if stored is not None:
             try:
                 stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
             except Held:
                 raise
-            except Exception:  # noqa: BLE001 - e.g. the stored versions were vacuumed
-                stored = None
+            except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
+                # Computed again, and the report says why (#3750).
+                first = (str(e).strip().splitlines() or [""])[0]
+                failed = (
+                    f"computed: could not resume from {stored.location}: {type(e).__name__}"
+                    + (f": {first}" if first else "")
+                )
             else:
                 if sink is not None:
                     sink._attach(stage.view, stored)
                 return stage
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
+        if failed is not None:
+            stage.view.resumed = failed
         if sink is not None:
             sink._attach(stage.view)
         return stage
@@ -1424,6 +1443,17 @@ class Group:
             sverify.errors.RouteError: A stored node is not determined up to
                 row order, or no route takes a node's proof to `engine`;
                 nothing was refreshed.
+            sverify.errors.ConcurrentWriteError: Another writer committed
+                to a sink during this refresh; the node's state moved on and
+                the sink kept the other writer's rows. The next refresh
+                replaces them with the node's state, or skips if the sink
+                holds it already.
+            sverify.errors.PostconditionError: Rows the node would write
+                break a constraint the sink's table promises; nothing was
+                committed.
+            ValueError: A sink's table is out of step with the node, such as
+                a delete of a row the table does not hold; nothing was
+                committed.
         """
         from sverify._hooks import PLANNED, is_collecting
 

@@ -425,16 +425,19 @@ class Sink:
             # that state, as a restarted job finds it. Write on from there.
             self._written, self._last = pending
             self._synced = _state_key(pending[1])
-        if done is not None and done.plan == contract.plan and not other_tables(done, contract):
+        other = done is not None and bool(other_tables(done, contract))
+        if done is not None and done.plan == contract.plan and not other:
             contract = _align(view, done, contract)
         if done is not None and (
-            done.plan != contract.plan or other_tables(done, contract) or self._foreign()
+            done.plan != contract.plan or other or self._foreign() or view.context is not None
         ):
             # Another plan's rows, rows computed from other tables (a
-            # source dropped and created again, #516), or rows another
-            # writer changed since (#966): neither skip this epoch, which
-            # says nothing about these rows, nor write a change on top of
-            # them; replace them.
+            # source dropped and created again, #516, or read with another
+            # `where`, #3752), rows another writer changed since (#966), or
+            # rows of a view that reads the context, which recomputes on
+            # every run (D80, #3752): neither skip this epoch, which says
+            # nothing about these rows, nor write a change on top of them;
+            # replace them.
             self._written = None
         elif done is not None and (
             done.epoch >= contract.epoch or _same_contents(view, done, contract)

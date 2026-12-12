@@ -53,7 +53,7 @@
       "type": "object"
     },
     "table_ids": {
-      "description": "The id of each source table that has one (a Delta table's metaData.id), at its version in `sources`.",
+      "description": "The id of each source table that has one (a Delta table's metaData.id), at its version in `sources`; for a source read with a `where`, the id, then \" where \" and the condition.",
       "type": "object",
       "additionalProperties": {"type": "string"}
     },

@@ -999,13 +999,18 @@ class _TableSource(Pipeable, ABC):
     def _table_id(self, version: int | None = None) -> str | None:
         """The id of the table read at `version` (default: the latest), for
         a sink to record with the version (`Contract.table_ids`); None if
-        there is no table at `version`."""
+        there is no table at `version`. With a `where`, the id names it: the
+        rows of another `where` are another source's (#3752)."""
         if version is not None and version in self._ids:
-            return self._ids[version]
-        try:
-            return self._id_at(version)
-        except Exception:  # noqa: BLE001 - no such table or version
-            return None
+            table_id: str | None = self._ids[version]
+        else:
+            try:
+                table_id = self._id_at(version)
+            except Exception:  # noqa: BLE001 - no such table or version
+                return None
+        if table_id is None or self.where is None:
+            return table_id
+        return f"{table_id} where {self.where}"
 
     def _other_table(self, since: int, now: str) -> str | None:
         """The id of the table read at `since`, if it is not `now`: the
