@@ -5,6 +5,9 @@
   "scope": "reference-semantics",
   "status": "in-force",
   "summary": "D50's step D50-e is 1.0 work: a range guard before a cast (`x BETWEEN a AND b AND CAST(x AS BIGINT) > 1`) is proved, not reported as an inferred precondition. The exact shim for a Spark decimal comparison past 38 digits stays After 1.0, with today's refusal.",
+  "issues": [
+    3686
+  ],
   "amends": [
     "F89",
     "F122"

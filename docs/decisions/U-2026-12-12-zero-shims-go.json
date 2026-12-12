@@ -5,6 +5,10 @@
   "scope": "reference-semantics",
   "status": "in-force",
   "summary": "The two shims that force a zero's sign are removed for 1.0: `shims.reference_zero` on Polars's double `SUM` and `AVG`, and `Dialect.zero_rep` on DuckDB's `QUANTILE_CONT`. Under `zeros=\"exact\"` the report names those places as open and suggests the tie-down, as decided on 2026-11-29.",
+  "issues": [
+    3029,
+    3683
+  ],
   "supersedes": [
     "F367"
   ],

@@ -6,7 +6,8 @@
   "status": "in-force",
   "summary": "The shape of removing the zero-sign shims: `shims.reference_zero` and `Dialect.zero_rep` go, and at the exact level (`Rel.detPlan`) the result of a double `SUM` or `AVG` and of a continuous quantile of doubles is an open place unless a tie-down fixes its member. The rule is the same under every profile, names no engine and adds no option. The class level, and so every verdict at the default lens, is unchanged, and one predicate decides the open places for `deterministic`, the exact rerun and a `zeros=\"exact\"` postcondition.",
   "issues": [
-    3029
+    3029,
+    3683
   ],
   "amends": [
     "F301"
