@@ -89,7 +89,11 @@ class Obligation:
 
 @dataclass(frozen=True)
 class Verdict:
-    """Whether a proposal is confirmed, and by what, or why not."""
+    """Whether a proposal is confirmed, and by what, or why not.
+
+    For a rewrite, `confirmed` is a refinement of the rows only: running the
+    confirmed plan still needs the checker's run gate, which decides where it
+    may raise."""
 
     code: Code
     proved_by: tuple[str, ...] = ()
@@ -482,11 +486,15 @@ _BARE_PLAN = (
 TIMEOUT = 60.0
 
 
-@functools.cache
 def _table(flag: str) -> Any:
-    """A checker table that takes no input (`--rules`)."""
+    """A checker table that takes no input (`--rules`), cached per checker."""
+    return _checker_table(str(checker_path()), flag)
+
+
+@functools.cache
+def _checker_table(checker: str, flag: str) -> Any:
     out = subprocess.run(
-        [str(checker_path()), flag], capture_output=True, text=True, check=True, timeout=60
+        [checker, flag], capture_output=True, text=True, check=True, timeout=60
     ).stdout
     return json.loads(out)
 
@@ -538,8 +546,10 @@ def rewrite(
 
     None where the proposer proposes nothing, fails or takes longer than
     `timeout` seconds: a proposer is outside the trusted base, and the report
-    stays as it was. A proposal that is not a `Script` is refused: a bare plan
-    is confirmed only by #958's normal form, which is not built yet.
+    stays as it was. A thread cannot be stopped, so a proposer past its
+    timeout runs on in the background and its result is dropped. A proposal
+    that is not a `Script` is refused: a bare plan is confirmed only by #958's
+    normal form, which is not built yet.
     """
     p = proposers()[proposer] if isinstance(proposer, str) else proposer
     if "rewrite" not in p.kinds:

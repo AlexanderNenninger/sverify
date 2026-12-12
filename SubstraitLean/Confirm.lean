@@ -29,7 +29,11 @@ The answer is JSON: `kind`, `verdict` (`confirmed` or `refused` here; the
 proposal kinds share `confirmed`, `refuted`, `unconfirmed` and `refused`),
 `proved_by` (what confirmed it: `["replay"]`, or empty), `reason` (words, or
 null), `plan` (the plan it accepted or the transformation as written, written
-as `--contract` writes its plan to run) and `steps`.
+as `--contract` writes its plan to run), `steps` and `bound` (null here).
+
+`confirmed` is a refinement of the rows only. `Rel.replay_sound` says nothing
+about where the plan raises (#2006), so running the confirmed plan still
+needs the run gate (`Request.gateOf`, `check_run_plan_sound`).
 -/
 
 namespace Substrait
