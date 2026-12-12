@@ -198,6 +198,12 @@ class Dialect:
     (`to_sql(..., guards=False)`) the SQL is only right for plans whose
     contract report is `guard_free` (`Rel.guardFree_sound` in
     `analysis/Sverify/Analysis/Guards.lean`). Integer `SUM` keeps its check."""
+    issue_free: bool = False
+    """The run's report found no runtime error in the plan, and its
+    preconditions were checked on the run's tables: the checks are written as
+    ever, and none can fire (`sverify.profiles.Runtime.issue_free`). The
+    writer then takes the form of an as-of join with a tolerance that it
+    writes only for such a plan (`_Parser.native_asof`)."""
     finite: Finite = True
     """Write the check that an operation on finite doubles does not give
     `±∞` (`Issue.infinite`, #575), with or without `guards`: the reference's
@@ -3620,11 +3626,11 @@ class _Parser:
         whose engine runs the plan's range join without comparing most pairs
         (`Dialect.asof_range`) keeps the plan as it is stated: None. Any
         other writes the engine's join and checks the tolerance on the pair
-        it matched (`NativeAsof.bound`), on a run that carries no checks
-        only (`Dialect.guards` off: the checker found no issue in the plan,
-        `Rel.guardFree_sound`), so that nothing in that form can raise
-        (ruling 424, amendment E). The bound and the `on` column are numbers
-        of one kind there (G7).
+        it matched (`NativeAsof.bound`), only for a plan in which the checker
+        finds no runtime error (`Dialect.issue_free`, or a run without checks,
+        `Dialect.guards` off), so that nothing in that form can raise (ruling
+        424, amendments E and G). The bound and the `on` column are numbers of
+        one kind there (G7).
 
         Raises:
             WriterUnsupported: The dialect does not write the join as its own
@@ -3641,12 +3647,14 @@ class _Parser:
         lk, rk = kinds(left), kinds(join.right)
         match shape.bound:
             case Un(arg=Bin(right=e)):
-                if d.guards:
+                if d.guards and not d.issue_free:
                     raise d.to_duckdb(
-                        f"the {d.name} writer writes an as-of join with a tolerance only on "
-                        "a run that carries no runtime check, since it checks the tolerance "
-                        "on the matched pair",
+                        f"the {d.name} writer writes an as-of join with a tolerance only for "
+                        "a plan in which the checker finds no runtime error, until it knows "
+                        "per join that the tolerance needs no check",
                         ISSUE_3833,
+                        "state a `requires` that bounds the `on` column, so that "
+                        "`on - tolerance` cannot overflow, and any other the report asks for",
                     )
                 on_kind = rk[shape.ron]
                 if expr_kind(e, lk) != on_kind or not (
@@ -5085,8 +5093,9 @@ class _Writer:
         A tolerance (`site.bound`) is checked on the pair the join matched
         (ruling 424): an inner join keeps the rows where it is TRUE, and a
         left join sets the right columns to NULL where it is not, the match
-        tested first. The run carries no checks (`native_asof`), so the
-        condition raises nothing."""
+        tested first. The checker found no runtime error in the plan
+        (`native_asof`), so the condition's checks, where written, cannot
+        fire."""
         d = self.d
         la, ra = self.alias(), self.alias()
         lsub = d.subquery(self.rel(site.left, ordered), la)

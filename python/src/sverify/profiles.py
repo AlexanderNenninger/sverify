@@ -264,6 +264,13 @@ class Runtime[S](ABC):
     modules: ClassVar[tuple[str, ...]] = ()
     credentials: ClassVar[Mapping[str, str]] = {}
     run: ClassVar[Callable[..., Any] | None] = None
+    issue_free: ClassVar[bool] = False
+    """`run` takes the keyword `issue_free`: True where the report found no
+    runtime error in the plan and its preconditions were checked on the run's
+    tables, so that no check the runner writes can fire. A writer may then
+    take a form it writes only for such a plan: an as-of join with a
+    tolerance as the engine's own join and a condition on the matched pair
+    (ruling 424, amendment G)."""
     run_tables: ClassVar[Callable[..., Any] | None] = None
     fallbacks: ClassVar[Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None] = (
         None

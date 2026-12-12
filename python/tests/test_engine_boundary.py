@@ -12,7 +12,7 @@ An engine in the tree uses no more of sverify than one outside it can
 (ruling 403, amendment G). `PRIVATE` lists the core's other names the
 engines import today, each as (module, name): a ratchet the slices of #3396
 shrink to none. `TOOLKIT_USE` counts the distinct toolkit names the engines
-import, which may only fall. Imports under `if TYPE_CHECKING:` are for
+import: a measure a PR states before and after. Imports under `if TYPE_CHECKING:` are for
 annotations only and are not counted.
 """
 
@@ -197,6 +197,7 @@ def test_the_engines_use_no_more_of_the_toolkits():
                 if module in used and _public(module, name):
                     used[module].add(name)
     assert {t: len(n) for t, n in used.items()} == TOOLKIT_USE, (
-        "update TOOLKIT_USE, which may only fall: "
+        "update TOOLKIT_USE, a measure the PR body states before and after (it may "
+        "rise where an engine imports a published name, ruling 403 G-2(3)): "
         + "; ".join(f"{t}: {sorted(n)}" for t, n in used.items())
     )

@@ -13,17 +13,17 @@
   refuses a join for their number. Remove the argument
   ([Upgrading](upgrading.md#after-010)).
 - A join with a `tolerance` runs on DuckDB as the plan's range join, which
-  skips most pairs. Polars runs its as-of join, then the tolerance's condition
-  on each matched pair.
-- Breaking: on Polars a join with a `tolerance` runs only where the run
-  carries no check of `on - tolerance`. The bound `verify` infers on the `on`
+  skips most pairs. Polars and Spark run their as-of join, then the
+  tolerance's condition on each matched pair.
+- Breaking: on Polars and Spark a join with a `tolerance` runs only where
+  `on - tolerance` needs no check. The bound `verify` infers on the `on`
   column gives that, and so does one stated in `requires`. A run that ignores
   the inferred bound (`on_inferred="ignore"`) or is `unverified` is refused
   there. Before, it ran pairwise.
-- Breaking: Spark refuses a join with a `tolerance` and names DuckDB, until
-  the checker says per join that its tolerance needs no check
-  ([#3833](https://github.com/AlexanderNenninger/sverify/issues/3833)).
-  Before, it ran pairwise.
+- On Spark the plan of a join with a `tolerance` must have no runtime check
+  left at all, until the checker says per join that its tolerance needs none
+  ([#3833](https://github.com/AlexanderNenninger/sverify/issues/3833)). The
+  refusal names the `requires` line.
 - An engine refuses a join on a column type its as-of join is not probed on,
   such as a time of day: cast the column, or run on another engine. Before,
   such a join ran pairwise.

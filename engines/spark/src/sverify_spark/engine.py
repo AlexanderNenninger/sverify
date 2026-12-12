@@ -23,6 +23,7 @@ import re
 import sys
 import weakref
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
@@ -233,6 +234,7 @@ def run(
     *,
     deterministic: bool = False,
     finite: Finite = True,
+    issue_free: bool = False,
 ) -> pa.Table:
     """Run a Substrait JSON plan on Spark over `tables` (temporary views).
 
@@ -254,6 +256,11 @@ def run(
         finite: Check that no operation on finite doubles gives `±∞`, the
             reference's precondition (#575); False for a plan verified
             under a profile that allows `±∞`, as Spark's does. Default True.
+        issue_free: The plan's report found no runtime error in it, and
+            its preconditions were checked on these tables: an as-of
+            join with a tolerance is then written as `ASOF JOIN` and a
+            condition on the matched pair (`Dialect.issue_free`).
+            Default False.
 
     Returns:
         The plan's result, as an Arrow table.
@@ -264,7 +271,9 @@ def run(
         TypeError: A column has a type Spark cannot hold here, such as a
             timestamp with a time zone.
     """
-    return run_df(plan, tables, spark, deterministic=deterministic, finite=finite).toArrow()
+    return run_df(
+        plan, tables, spark, deterministic=deterministic, finite=finite, issue_free=issue_free
+    ).toArrow()
 
 
 def run_df(
@@ -274,12 +283,14 @@ def run_df(
     *,
     deterministic: bool = False,
     finite: Finite = True,
+    issue_free: bool = False,
 ) -> Any:
     """`run`, but the result stays a Spark `DataFrame`: nothing is collected.
     A table is an Arrow table or a handle on files (`sverify_spark.store`)."""
     spark = spark or session()
     check_time_type(plan, spark)
-    sql = to_sql(plan, SPARK, deterministic=deterministic, finite=finite)
+    dialect = replace(SPARK, issue_free=True) if issue_free else SPARK
+    sql = to_sql(plan, dialect, deterministic=deterministic, finite=finite)
     put_tables(tables, spark)
     return parse_sql(spark, sql)
 

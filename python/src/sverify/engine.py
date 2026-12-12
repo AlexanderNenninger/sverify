@@ -917,6 +917,7 @@ def _run_plan(
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] | None = None,
     credentials: Mapping[str, Any] | None = None,
+    issue_free: bool = False,
 ) -> pa.Table | Resident:
     """`run_plan`, and with `unchecked` the plan's marks (`Rel.marks`):
     `Report.run` passes them on a checked run, to an engine the checker names
@@ -949,6 +950,9 @@ def _run_plan(
     plan_json = written
     if rows is not None and _engines.rows(plugin) == "sequence":
         extra["rows"] = rows
+    if issue_free and runtime.issue_free:
+        # The report's word that no check of the plan can fire (`Runtime.issue_free`).
+        extra["issue_free"] = True
     if runtime.credentials or credentials:
         extra["credentials"] = _credentials(plugin.engine, runtime.credentials, credentials or {})
     out = runtime.run(con, plan_json, session, keep=keep, finite=finite, tie_free=tie_free, **extra)

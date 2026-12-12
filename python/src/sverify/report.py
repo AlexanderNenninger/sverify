@@ -1950,6 +1950,9 @@ class Report:
                 tie_free=self._exact and kind != "unverified",
                 unchecked=self._marks_of(plan) if marked else None,
                 rows=rows,
+                # No runtime error is left in the plan, and its preconditions
+                # were checked on these tables: no check of the run can fire.
+                issue_free=checked and not self.issues,
             )
 
         try:

@@ -1,8 +1,9 @@
 """An as-of join on Spark (#3824, ruling 424): Spark runs it as its own
 `ASOF JOIN` (spark-asof-join), with `spark.sql.join.asofJoin.enabled`, which
 sverify's session sets; on a session without the setting the plan is refused
-with the setting named; and a join with a tolerance is refused on a run that
-carries checks, which Spark's runs of these plans do today (#3833)."""
+with the setting named; a join with a tolerance runs as that join and a
+condition on the matched pair for a plan without runtime errors, and is
+refused otherwise (#3833)."""
 
 import json
 
@@ -73,25 +74,39 @@ def test_a_session_without_the_setting_refuses_the_plan(spark):
     assert run_plan(con, plan, spark).num_rows == len(LEFT)
 
 
-@pytest.mark.parametrize(
-    "requires", [None, {"l": [_.t >= 0, _.t <= 100]}], ids=["no range", "range"]
-)
-def test_a_tolerance_is_refused_on_a_run_with_checks_with_its_exit_named(spark, requires):
-    """Spark's `ASOF JOIN` takes no tolerance: a further condition in its `ON`
-    makes it look back past the latest row (spark-asof-join), and its range
-    join would compare every pair. The writer checks a tolerance on the
-    matched pair only on a run that carries no runtime check, and Spark's runs
-    of these plans carry theirs today, a stated range or not, so the plan is
-    refused with DuckDB named (#3833)."""
+def _bounded(con):
+    """The grid without its NULL left times, which a stated range excludes."""
     left = [r for r in LEFT if r[1] is not None]
-    con = connect()
     con.create("l", ibis.schema({"k": "int64", "t": "int64", "id": "int64"}), left)
     con.create("r", ibis.schema({"k": "int64", "t": "int64", "v": "int64"}), RIGHT)
-    expr = sv.asof_join(con.table("l"), con.table("r"), on="t", by="k", tolerance=2)
-    report = (
-        sv.verify(expr, on_inferred="ignore")
-        if requires is None
-        else sv.verify(expr, requires=requires)
-    )
-    with pytest.raises(UnsupportedError, match=r"tolerance.*engine='duckdb'.*#3833"):
+    return left, con.table("l"), con.table("r")
+
+
+@pytest.mark.parametrize("how", ["left", "inner"])
+@pytest.mark.parametrize("tolerance", [2, 0, -1])
+def test_spark_checks_a_tolerance_on_the_pair_its_join_matched(spark, how, tolerance):
+    """For a plan in which the checker finds no runtime error (the left times
+    are in a stated range), Spark runs a tolerance as its `ASOF JOIN`, then
+    the tolerance's condition on each matched pair, and the rows are
+    `Rel.eval`'s (ruling 424, amendment G). Its checks are written as ever."""
+    con = connect()
+    left, lt, rt = _bounded(con)
+    expr = sv.asof_join(lt, rt, on="t", by="k", how=how, tolerance=tolerance)
+    report = sv.verify(expr, requires={"l": [_.t >= 0, _.t <= 100]})
+    assert not report.issues
+    plan = inline_tables(json.loads(to_substrait_json(expr)), {"l": left, "r": RIGHT})
+    rows = report.run(con, "spark").to_pylist()
+    assert canonical(tuple(r.values()) for r in rows) == canonical(lean_rows(json.dumps(plan)))
+
+
+def test_a_tolerance_in_a_plan_with_a_check_left_is_refused_with_its_exits_named(spark):
+    """Where the plan keeps a runtime check (the overflow of `on - tolerance`,
+    with the inferred bound ignored), Spark refuses a tolerance: a further
+    condition in `ASOF JOIN`'s `ON` makes it look back past the latest row
+    (spark-asof-join), and its range join would compare every pair. The
+    refusal leads with the `requires` line and names #3833."""
+    con = connect()
+    _, lt, rt = _bounded(con)
+    report = sv.verify(sv.asof_join(lt, rt, on="t", by="k", tolerance=2), on_inferred="ignore")
+    with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*engine='duckdb'.*#3833"):
         report.run(con, "spark")
