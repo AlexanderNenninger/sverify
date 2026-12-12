@@ -91,6 +91,10 @@ Warnings:
   (`on_inferred="warn"`); `.report` has the details.
 * `ProfilePluginWarning`: an entry point of `sverify.profiles` did not load
   a `ProfilePlugin`, and is skipped.
+* `SverifyDeprecationWarning`: a deprecated name or form is used; the
+  message names its replacement and the earliest release that may remove it
+  (docs/stability.md, "Deprecations"). Also a `DeprecationWarning`, so
+  Python hides it outside tests and `__main__`.
 """
 
 import importlib as _importlib
@@ -101,6 +105,7 @@ from sverify._unsupported import (
     ConditionError,
     EngineMissingError,
     MemoryLimitError,
+    SverifyDeprecationWarning,
     SverifyError,
     SverifyWarning,
     UnsupportedError,
@@ -190,6 +195,7 @@ __all__ = [
     "SchemaError",
     "SecretError",
     "SQLError",
+    "SverifyDeprecationWarning",
     "SverifyError",
     "ProfilePluginWarning",
     "SverifyWarning",

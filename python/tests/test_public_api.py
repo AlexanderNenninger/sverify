@@ -387,3 +387,38 @@ def test_every_public_member_is_documented():
             if inspect.isclass(obj) and name not in UNPROMISED and (u := _undocumented(obj)):
                 missing[name] = u
     assert missing == {}
+
+
+def test_deprecation_warning_is_quiet_outside_tests_and_named_by_the_base():
+    """A deprecation is a `DeprecationWarning`, which Python hides outside
+    tests and `__main__`, and a `SverifyWarning`, which a CI job's filter
+    turns into a failure (docs/stability.md, "Deprecations")."""
+    import sverify.errors
+
+    cls = sverify.errors.SverifyDeprecationWarning
+    assert issubclass(cls, DeprecationWarning)
+    assert issubclass(cls, sverify.errors.SverifyWarning)
+
+
+def test_warn_deprecated_names_the_replacement_and_the_earliest_removal():
+    """One helper words every deprecation: the old form, the release that
+    deprecated it, the replacement, and the earliest release that may
+    remove it, two minor releases and six months on. The warning points at
+    the caller's line."""
+    import warnings
+
+    from sverify._unsupported import warn_deprecated
+
+    def old_api() -> None:
+        warn_deprecated("`sv.old`", "`sv.new`", "1.3")
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        old_api()
+    (warning,) = caught
+    assert str(warning.message) == (
+        "`sv.old` is deprecated since sverify 1.3; use `sv.new`. "
+        "Sverify 1.5 at the earliest removes it, "
+        "and no sooner than six months after 1.3."
+    )
+    assert warning.filename == __file__
