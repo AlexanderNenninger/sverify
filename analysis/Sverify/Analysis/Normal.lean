@@ -545,6 +545,68 @@ theorem Rel.samePlan_refinesBag {cat : Catalog} (hcat : cat.WF) {A : String → 
     (hd : s.detPlan cat A F K = true) (h : s.samePlan cat p = .ok ()) : s.RefinesBag cat p :=
   Rel.refines_of_perm hcat hA hF hK hs hd (samePlan_perm hcat hs hp h)
 
+/-! ## The catalog's arities only
+
+`substrait-check` computes `samePlan` at the request's catalog, which has the
+tables' arities and no rows; `Rel.samePlan_perm` speaks of the catalog it was
+computed at. `Rel.samePlan_congr` carries the answer to the data's catalog,
+as `Sverify.Analysis.AnalysisCongr` does for the other analyses (ruling 433,
+P1). -/
+
+section Congr
+variable {c cat : Catalog}
+
+omit [Boxes.Ambient] in
+theorem scansWidth_congr (h : ∀ t, (c t).arity = (cat t).arity) (ss : List Rel) :
+    scansWidth c ss = scansWidth cat ss := by
+  simp only [scansWidth, Rel.arity_congr h]
+
+omit [Boxes.Ambient] in
+theorem Rel.normal_congr (h : ∀ t, (c t).arity = (cat t).arity) :
+    ∀ r : Rel, r.normal c = r.normal cat
+  | .cross a b => by
+    simp only [Rel.normal, Normal.cross, Normal.width, scansWidth_congr h, normal_congr h a,
+      normal_congr h b]
+  | .join a b .inner _ => by
+    simp only [Rel.normal, Normal.cross, Normal.width, scansWidth_congr h, normal_congr h a,
+      normal_congr h b]
+  | .filter r _ | .project r _ | .emit r _ => by simp only [Rel.normal, normal_congr h r]
+  | .join _ _ .left _ | .read _ | .values _ _ | .fetch _ _ _ | .unionAll _ _ | .window _ _ _ _
+  | .semi _ _ _ _ | .orderBy _ _ | .distinct _ | .aggregate _ _ _ | .unnest _ _ => by
+    simp only [Rel.normal, Normal.leaf, Rel.arity_congr h]
+
+omit [Boxes.Ambient] in
+theorem Rel.regionNodes_congr (h : ∀ t, (c t).arity = (cat t).arity) :
+    ∀ r : Rel, r.regionNodes c = r.regionNodes cat
+  | .cross a b | .join a b .inner _ => by
+    simp only [Rel.regionNodes, regionNodes_congr h a, regionNodes_congr h b]
+  | .filter r _ | .project r _ | .emit r _ => by simp only [Rel.regionNodes, regionNodes_congr h r]
+  | .join _ _ .left _ | .read _ | .values _ _ | .fetch _ _ _ | .unionAll _ _ | .window _ _ _ _
+  | .semi _ _ _ _ | .orderBy _ _ | .distinct _ | .aggregate _ _ _ | .unnest _ _ => by
+    simp only [Rel.regionNodes, Rel.arity_congr h]
+
+omit [Boxes.Ambient] in
+theorem Normal.swap_congr (h : ∀ t, (c t).arity = (cat t).arity) (n : Normal) (i : Nat) :
+    n.swap c i = n.swap cat i := by
+  unfold Normal.swap
+  split <;> simp only [Normal.swapAt, scansWidth_congr h, Rel.arity_congr h]
+
+omit [Boxes.Ambient] in
+theorem Normal.applySwaps_congr (h : ∀ t, (c t).arity = (cat t).arity) :
+    ∀ (n : Normal) (sw : List Nat), n.applySwaps c sw = n.applySwaps cat sw
+  | _, [] => rfl
+  | n, i :: sw => by
+    simp only [Normal.applySwaps, Normal.swap_congr h n i, applySwaps_congr h _ sw]
+
+omit [Boxes.Ambient] in
+/-- **`samePlan` reads the catalog's arities only.** -/
+theorem Rel.samePlan_congr (h : ∀ t, (c t).arity = (cat t).arity) (s p : Rel) :
+    s.samePlan c p = s.samePlan cat p := by
+  simp only [Rel.samePlan, Normal.matchSwaps, Normal.applySwaps_congr h, Rel.normal_congr h,
+    Rel.regionNodes_congr h]
+
+end Congr
+
 /-! ## Examples
 
 Three tables, `a` with two columns and `b` and `c` with one. -/
