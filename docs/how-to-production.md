@@ -170,17 +170,10 @@ Each kind of plan combines its own way:
 
 Anything else raises `NotShardable` with the reason.
 
-The checker also proves where the per-row overflow checks can go. It
-rewrites the transformation with what the preconditions establish:
-
-- a `DISTINCT` over a key goes;
-- a filter the preconditions imply goes;
-- a left join on a NOT NULL foreign key becomes an inner join;
-- an unread join to a dimension goes.
-
-The report keeps both the original and the rewritten transformation
-internally. [Optimizations](optimizations.md) describes the rewrites and
-compares them with what the engines already do.
+The checker also rewrites the transformation with what the preconditions
+establish, such as dropping a `DISTINCT` over a key.
+[Proved rewrites](how-to-rewrites.md) shows which rules applied and how to
+turn them on or off per run.
 
 ## Testing with pytest
 
