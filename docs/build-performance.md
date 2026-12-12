@@ -137,6 +137,43 @@ split of the contract check
 ([#1330](https://github.com/AlexanderNenninger/sverify/pull/1330)),
 made the set 2.0 times as slow and tpcds-q27 5.6 times.
 
+## Verify time
+
+The build budget and the checker's speed cover the proofs and the binary.
+CI's `bench` job covers what a user waits for when sverify verifies a plan
+([#745](https://github.com/AlexanderNenninger/sverify/issues/745),
+[#825](https://github.com/AlexanderNenninger/sverify/issues/825)). It runs on
+every pull request that changes code.
+
+`python -m sverify_dev.bench` times every catalogue transform and the
+tour's notebooks, cold and warm, by stage (lift, checker, counterexamples,
+plan). It writes the times to the job's summary and to the `bench` artifact
+(`bench.json`). With `--budgets` it fails past one of four budgets,
+`BUDGETS` in [`bench.py`](../python/tools/sverify_dev/bench.py):
+
+| measure | budget | slowest of five runs, 2026-12-12 |
+|---|---:|---:|
+| `typical_cold`: the median transform, cold | 0.3 s | 0.11 s |
+| `slowest_cold`: the slowest transform, cold | 1.8 s | 0.60 s |
+| `slowest_warm`: the slowest transform, warm | 0.45 s | 0.15 s |
+| `cli_warm`: `sverify check`, warm, end to end | 3.0 s | 1.19 s |
+
+The runs are CI's merge batches 48965089209 to 48974607855 on
+`ubuntu-latest`. Each budget is about three times the slowest run, so the
+runner's noise stays under it and a regression of a few times shows
+([#3591](https://github.com/AlexanderNenninger/sverify/issues/3591)).
+`sverify check` counts its fastest of three runs. Most of its time is
+Python's imports.
+
+A PR that fails the job makes the slow stage cheaper, or says in its body
+why the time goes up and raises the budget.
+
+```bash
+# skip: builds or tests the repository, which needs elan and takes minutes
+cd python
+uv run python -m sverify_dev.bench --notebooks --budgets --json ../bench.json
+```
+
 ## CI's shards
 
 CI splits the `core` tests three ways and the `spark` tests two
