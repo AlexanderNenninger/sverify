@@ -1,0 +1,15 @@
+{
+  "id": "F428",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#2245's rewrite half starts as a sound base for optimizers written against sverify's own rules: the registry kind `rewrite`, one `--confirm` entry with a kind, and replay of a script of the rules that rest on facts of the data, `Rel.replay_sound` giving a refinement up to the order of rows; a step applies where `Rel.rule` returns it; a proposal is `confirmed`, `refuted`, `unconfirmed` or `refused`, never \"checked\"; a bare plan is refused until #958's normal form; nothing runs until a measured gain on Polars.",
+  "issues": [
+    2245,
+    1787,
+    958
+  ],
+  "source": "fable-ruling-428-2245-optimizer-plugins.md",
+  "note": "Applies ruling 125 and carries out #2245's step 5 after 1.0, which it reopens. As amended by ruling 429 (2026-12-12, #958 beside this slice): join commutation and association are not script moves; #958's normal form for join regions covers join order, and the association issue gate (#2006) applies there. One confirm path: replay the script first, then compare the result with a proposed plan by the normal form. Q3: multiset observations only; refused under rows=\"sequence\". Conditions O1-O7: no new axiom, the checker returns the accepted plan or the original, no public result changes, a failing proposer leaves the report as it was and a script past its limit is refused, `sverify.proposers` outside the 1.x promise, the Polars measurement before anything runs, no build slot from 1.0 work."
+}
