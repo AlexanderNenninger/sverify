@@ -34,7 +34,7 @@
     "`sum_order`: the reference's `SUM` is `floatSumCR`, the exact sum rounded once (D25); DuckDB's order-dependent sum is within the plan's bound (`StdModel.epsilon_sum_cr`).",
     "`nan_creation`: the reference raises on a `SUM` of `+inf` and `-inf` (#257); an error-side option, so DuckDB's NaN is never reached on a plan verified not to raise."
   ],
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

@@ -103,7 +103,7 @@
     "Otherwise IEEE: `inf / inf` is NaN, `1e308 / 1e-308` +inf, the quotient rounded once."
   ],
   "reference": "`divide` with `on_division_by_zero: ERROR` when omitted; `IEEE`, `NULL`, `LIMIT` when asked. `±inf / ±inf` is a domain issue (#257); a finite quotient past the largest double raises (#575). Spark under ANSI gives `ERROR` natively; without ANSI, `NULL`. `IEEE` is written as Spark's `/`, which raises at a zero divisor of either sign, as `sparkBin .fdivIeee` states; the `CASE` written before returned the opposite infinity at a `-0.0` divisor (ruling 161).",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

@@ -63,7 +63,7 @@
     "Probed: `CORR(x, 2x)` is 1.0 for {4, 7, 13, 16} shifted by up to 1e12; a constant side or one pair is NULL, a NaN input NaN."
   ],
   "reference": "`AggFn.corr` (`corrOf`): NULL for fewer than two pairs, or for a side whose values are all equal; else the co-deviation sum by the square root of the product of the two squared-deviation sums. It is not clamped to [-1, 1]. Engines may differ in the last bits (#54) until #85 bounds the error.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

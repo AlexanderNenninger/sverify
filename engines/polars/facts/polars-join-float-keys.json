@@ -1,7 +1,7 @@
 {
   "id": "polars-join-float-keys",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Double keys at joins, `group_by`, `unique` and `over`: one zero and one NaN",
   "verdict": "`-0.0` and `0.0` are one key, and every NaN is one key, at every relational boundary probed, in memory and streaming",
   "area": "doubles",

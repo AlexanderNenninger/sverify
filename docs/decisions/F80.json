@@ -5,7 +5,7 @@
   "scope": "architecture",
   "status": "in-force",
   "summary": "D51 Lean/Python pre-build statements accepted: Text.upper/lower as definitions over the generated table; issue caseDiffers and option case_mapping; facts renamed upperAgreed/lowerAgreed with one per-column kinds list; ILIKE stays under D43's ASCII raise until fold facts exist.",
-  "issues": [
+  "prs": [
     1631
   ],
   "amends": [

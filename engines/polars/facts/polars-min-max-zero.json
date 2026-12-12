@@ -1,7 +1,7 @@
 {
   "id": "polars-min-max-zero",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`min` and `max` of ±0: the sign is the platform's",
   "verdict": "`f64::min`/`simd_min` pick the zero; -0.0 for `min` on arm64",
   "area": "aggregates",
@@ -27,7 +27,7 @@
     "No upstream test pins this; it may change between versions."
   ],
   "reference": "One zero (`zero_sign: ONE_ZERO`, #89): `-0.0` is `0.0` everywhere, so `MIN` and `MAX` over zeros are `0.0`.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

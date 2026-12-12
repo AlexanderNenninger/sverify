@@ -1,7 +1,7 @@
 {
   "id": "polars-avg-int-rendering",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`avg_int_declared`: an integer `AVG` as the Int128 sum truncated toward zero by the count",
   "verdict": "The rendering gives `AggFn.iavg`'s exact mean, truncated toward zero, on every case probed, with sums past 2^63 in both directions, a negative sum with a remainder and a group without values (NULL)",
   "area": "aggregates",
