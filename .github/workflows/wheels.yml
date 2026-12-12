@@ -175,7 +175,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           uvx --with patchelf auditwheel show dist/*.whl
-          uvx --with patchelf auditwheel repair dist/*.whl --wheel-dir wheelhouse
+          # The glibc floor `python/hatch_build.py` checks (`MANYLINUX`): a
+          # binary that needs a newer glibc fails here.
+          uvx --with patchelf auditwheel repair dist/*.whl --wheel-dir wheelhouse \
+            --plat "manylinux_2_17_$(uname -m)"
       - name: Collect macOS wheel
         if: runner.os == 'macOS'
         run: mkdir wheelhouse && cp dist/*.whl wheelhouse/
