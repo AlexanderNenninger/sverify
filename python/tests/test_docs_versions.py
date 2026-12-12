@@ -39,6 +39,15 @@ def test_releases_newest_patch_per_minor(dv):
     assert dv.releases(tags, first=(0, 9))[1].tag == "0.10"
 
 
+def test_on_pypi_drops_a_tag_pypi_lacks(dv, tmp_path):
+    """A tag whose upload failed, or whose files are all yanked, is no release (#3719)."""
+    files = {"0.9.0": [{"yanked": False}], "0.10.0": [{"yanked": True}], "0.10.1": []}
+    index = tmp_path / "sverify.json"
+    index.write_text(json.dumps({"releases": files}), encoding="utf-8")
+    tags = ["v0.9.0", "v0.10.0", "v0.10.1", "v0.11.0"]
+    assert dv.on_pypi(tags, index.as_uri()) == ["v0.9.0"]
+
+
 def test_versions_config_and_slots(dv):
     rels = dv.releases(["v0.9.0", "v0.10.1"])
     config = dv.versions_config(rels)

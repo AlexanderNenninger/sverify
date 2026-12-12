@@ -6,7 +6,9 @@
   "status": "in-force",
   "summary": "#271: the lowering theorems read the two-sided form with one induction per direction. `lowerWith_correct` concludes `AgreeOrRaises` for any table. The raise direction (`lowerE_raises`, `lowerRel_raises`) takes `L.ExactOn` of the expression or plan. `ExactOn` is defined once on `Expr`, and `L.allExact → L.ExactOn p` is one lemma, which DuckDB discharges once. `GuardsAt.one` takes the entry's exactness flag, and a non-exact entry keeps its guards.",
   "issues": [
-    271,
+    271
+  ],
+  "prs": [
     2256
   ],
   "amended_by": [

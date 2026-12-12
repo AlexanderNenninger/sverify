@@ -1,7 +1,7 @@
 {
   "id": "polars-join-where",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`join_where`: the rows of a cross join and a filter, and slower than them on the streaming engine",
   "verdict": "the pairs a cross join and a filter keep; one or two inequalities run as a streaming range join, an equality with an inequality as a hash join with a fused predicate; keyless, slower and larger than cross join plus filter",
   "area": "relations",

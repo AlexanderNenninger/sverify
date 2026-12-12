@@ -24,4 +24,4 @@ PROTOCOL = 3
 #: without it behaves as before, nothing is claimed for it, and its default is
 #: the conservative reading. A member whose absence would weaken a check, or a
 #: change to what an existing member means, bumps it.
-PLUGIN_API = 9
+PLUGIN_API = 10

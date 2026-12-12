@@ -38,11 +38,11 @@
       "design": "an approximation is each engine's own estimate; median() and quantile() are exact"
     },
     {
-      "match": "RandomScalar is not supported",
+      "match": "each run gives another value, so no contract",
       "design": "each run gives another value"
     },
     {
-      "match": "RowID is not supported",
+      "match": "the row id is the engine's own",
       "design": "the row id is the engine's own"
     },
     {
