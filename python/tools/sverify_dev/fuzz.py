@@ -13,10 +13,11 @@ is DuckDB's SQL and goes through the real producer (sverify's lift,
 
 1. `rows`: if the checker accepts the plan, Lean's rows (`Rel.eval` on the
    plan with the tables inlined) equal DuckDB's on the SQL as bags, and those of the
-   engines (`ENGINES`) on the plan Lean writes back out, run as `Report.run`
-   runs it (without an ORDER BY, as a bag); integers and timestamps
-   exactly, doubles approximately (Lean prints six decimals). An engine
-   refusing the plan is skipped (`check(refusals=True)` makes it a finding). An `ORDER BY` over every output column also fixes
+   engines (`ENGINES`, or `--engine spark`) on the plan Lean writes back out,
+   run as `Report.run` runs it (without an ORDER BY, as a bag); integers and
+   timestamps exactly, doubles approximately (Lean prints six decimals). An
+   engine refusing the plan is skipped (`check(refusals=True)` makes it a
+   finding). An `ORDER BY` over every output column also fixes
    the order.
 2. `runtime`: where DuckDB or Lean raises, `verify` reports a possible
    runtime error of the raise's kind.
@@ -547,8 +548,9 @@ def check(
     tables: Mapping[str, list[tuple]],
     oracles: Sequence[str] = ("rows", "engines", "runtime", "tlp"),
     refusals: bool = False,
+    engines: Sequence[str] = ENGINES,
 ) -> list[Finding]:
-    """Disagreements between Lean and the engines on one query and input.
+    """Disagreements between Lean and the `engines` on one query and input.
     An engine refusing the written plan (`REFUSALS`) is skipped, or with
     `refusals` a finding: a hand-written regression must run on the engines.
 
@@ -585,7 +587,7 @@ def check(
         found("rows", f"Lean:   {lean!r}\nDuckDB: {df!r}")
     if "engines" in oracles and df_error is None:
         written = written_plan(plan)
-        for engine in ENGINES:
+        for engine in engines:
             try:
                 # As `Report.run` runs it: a result whose order no ORDER BY
                 # fixes is a bag, which the engine may build in any order
@@ -698,11 +700,11 @@ def checker_memory(case: tuple, e: CheckerMemoryError) -> Finding:
     return Finding("checker", query.sql, dict(tables), f"memory cap: {e}", {"plan": plan}, case)
 
 
-def _findings(case: tuple) -> list[Finding]:
-    """The findings on a case."""
+def _findings(case: tuple, engines: Sequence[str] = ENGINES) -> list[Finding]:
+    """The findings on a case, the written plans run on `engines`."""
     note(case)
     try:
-        found = check_contract(*case) if len(case) == 4 else check(*case)
+        found = check_contract(*case) if len(case) == 4 else check(*case, engines=engines)
     except Refused:
         return []
     except CheckerMemoryError as e:
@@ -714,10 +716,15 @@ def _findings(case: tuple) -> list[Finding]:
 
 
 def search(
-    budget: float, seed: int = 0, contracts: bool = True, strategy: Any = None
+    budget: float,
+    seed: int = 0,
+    contracts: bool = True,
+    strategy: Any = None,
+    engines: Sequence[str] = ENGINES,
 ) -> list[Finding]:
     """Distinct, shrunk findings within `budget` seconds, of `cases` (or of
-    `strategy`'s cases) and, with `contracts`, of `contract_cases`."""
+    `strategy`'s cases) and, with `contracts`, of `contract_cases`; the
+    written plans run on `engines`."""
     rng = random.Random(seed)
     deadline = time.monotonic() + budget
     found: dict[tuple[str, str], Finding] = {}
@@ -734,7 +741,7 @@ def search(
         def new(case: tuple) -> bool:
             # A checker over its memory cap is kept as found, unshrunk:
             # shrinking would run the runaway again and again.
-            fs = _findings(case)
+            fs = _findings(case, engines)
             for f in fs:
                 if f.oracle == "checker" and f.signature() not in found:
                     found[f.signature()] = f
@@ -750,7 +757,7 @@ def search(
             )
         except NoSuchExample:
             continue
-        for f in _findings(case):
+        for f in _findings(case, engines):
             f.case = case
             found.setdefault(f.signature(), f)
             print(f, end="\n\n", flush=True)
@@ -844,6 +851,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--target",
         help="draw the values of one of `sverify_dev.duckdb_fuzz`'s targets (`int_overflow`, …)",
     )
+    parser.add_argument(
+        "--engine",
+        action="append",
+        help="run the written plans on this engine (repeatable; default: the local ones, "
+        "`spark` needs a JVM)",
+    )
     args = parser.parse_args(argv)
     if args.replay:
         record = json.loads(args.replay.read_text())
@@ -852,13 +865,14 @@ def main(argv: Sequence[str] | None = None) -> None:
             print(f, end="\n\n")
         print("reproduces" if again else "does not reproduce")
         raise SystemExit(1 if again else 0)
+    engines = tuple(args.engine or ENGINES)
     if args.target:
         from sverify_dev import duckdb_fuzz
 
         with duckdb_fuzz.aimed(duckdb_fuzz.TARGETS[args.target]) as aimed:
-            findings = search(args.budget, args.seed, contracts=False, strategy=aimed)
+            findings = search(args.budget, args.seed, False, aimed, engines)
     else:
-        findings = search(args.budget, args.seed)
+        findings = search(args.budget, args.seed, engines=engines)
     if args.json:
         args.json.write_text(json.dumps([to_json(f, args.seed) for f in findings], indent=1))
     print(f"{len(findings)} distinct finding(s)")

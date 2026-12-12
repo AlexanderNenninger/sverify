@@ -312,3 +312,6 @@ def test_an_aimed_core_batch_draws_its_targets_values(tmp_path):
     cmd, _ = nightly.command("core:int_overflow", 3, 60, tmp_path)
     assert cmd[cmd.index("--target") + 1] == "int_overflow"
     assert "--target" not in nightly.command("core", 3, 60, tmp_path)[0]
+    # #3727: `core:spark` runs the written plans on Spark.
+    cmd, _ = nightly.command("core:spark", 3, 60, tmp_path)
+    assert cmd[cmd.index("--engine") + 1] == "spark" and "--target" not in cmd

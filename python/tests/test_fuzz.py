@@ -41,6 +41,19 @@ def test_random_queries_agree_with_lean(case):
     assert not unexplained(findings)
 
 
+@pytest.mark.parametrize("engine", ["spark"])
+@settings(CHEAP, max_examples=20)
+@given(case=fuzz.cases)
+def test_random_queries_agree_with_lean_on_spark(engine, case):
+    """The written plans on Spark meet Lean on random queries (#3727)."""
+    query, tables = case
+    try:
+        findings = check(query, tables, oracles=("engines",), engines=(engine,))
+    except Refused:
+        return
+    assert not unexplained(findings)
+
+
 @pytest.mark.slow
 @CHEAP
 @given(case=fuzz.contract_cases())

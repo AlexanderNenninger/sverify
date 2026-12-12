@@ -65,7 +65,7 @@ jobs:
       matrix:
         suite:
           - core
-          - core
+          - core:spark
           - core:int_overflow
           - core:int_division
           - core:float_arith
