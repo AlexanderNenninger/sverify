@@ -520,9 +520,7 @@ def test_an_incremental_models_tests_are_never_skippable(make_project, config: s
     res = _incremental(make_project, config)
     assert statuses(res["p"]) == {"unique(id)": "proved", "not_null(id)": "proved"}
     assert [t.skippable for t in res["p"].tests] == [False, False]
-    names = {t.name for t in res.proved_tests}
-    selected = {n["value"] for n in res.selector()["definition"].get("union", [])}
-    assert not (selected & names)
+    assert not res.skippable
     assert "dbt build may skip them" not in str(res)
     assert "proved of its SELECT, not of the built table (dbt build still runs them)" in str(res)
 
