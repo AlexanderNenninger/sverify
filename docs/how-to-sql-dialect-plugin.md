@@ -104,10 +104,15 @@ except UnsupportedError as e:
 Check the interface before anything else, as [Register the plugin](how-to-engine-from-outside.md#register-the-plugin) explains, and state the plugin:
 
 ```python
-from sverify.profiles import PLUGIN_API, ProfilePlugin, SQLFrontEnd
+# skip: the value changes with each release; your package names the one it was built for
+from sverify.profiles import PLUGIN_API
 
 if PLUGIN_API != 9:
     raise ImportError("sverify-toysql needs the sverify it was built for")
+```
+
+```python
+from sverify.profiles import ProfilePlugin, SQLFrontEnd
 
 PLUGIN = ProfilePlugin(
     "toysql",
@@ -168,11 +173,9 @@ with installed():
     report = sv.verify(step, tables=schemas)
     print(report.verdict)
     # proved
-    print([n for n in str(report).splitlines() if "sql read by" in n])
-    # ['  sql read by ... (toysql), reading Toy SQL 1.0']
 ```
 
-The report names the package that read the SQL and what its reading assumes, since the front-end decides what the SQL means. A query outside the dialect fails with the lift's own error:
+The printed report names the package that read the SQL and what its reading assumes (`sql read by sverify-toysql 0.1.0 (toysql), reading Toy SQL 1.0`), since the front-end decides what the SQL means. A query outside the dialect fails with the lift's own error:
 
 ```python
 with installed():
