@@ -16,11 +16,11 @@ import pyarrow as pa
 import pytest
 from ibis import _
 
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.contracts import decode_double
 from sverify.engine import connect, put_table, run_plan, written_plan
 from sverify.ibis_substrait import exact, to_substrait
 from sverify.plan_json import Unsupported
-from sverify.testing import inline_tables, lean_values
 
 li = ibis.table(
     {

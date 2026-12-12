@@ -17,9 +17,10 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_rows, lean_values
 from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import canonical, inline_tables, lean_rows, lean_values
+from sverify.testing import canonical
 from sverify_polars import engine as polars_engine
 
 NAN, INF = float("nan"), float("inf")

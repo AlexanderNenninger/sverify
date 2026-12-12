@@ -13,11 +13,12 @@ import pytest
 from ibis import _
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_rows
 from sverify.engine import connect, run_plan, written_plan
 from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import to_sql
-from sverify.testing import canonical, inline_tables, lean_rows
+from sverify.testing import canonical
 from sverify_spark.engine import ASOF_JOIN
 
 # The grid of spark-asof-join, without its tie on the right: NULL keys and
