@@ -1,7 +1,7 @@
 {
   "id": "polars-var-std",
   "engine": "polars",
-  "engine_version": "py-2.1.0",
+  "engine_version": "2.1.0",
   "title": "`var` and `std`: two-pass blocks of 128, or Welford, by path",
   "verdict": "two-pass per 128-block with Chan merge (ungrouped); Welford (grouped); clamps below 0",
   "area": "aggregates",

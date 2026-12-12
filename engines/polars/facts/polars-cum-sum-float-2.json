@@ -1,7 +1,7 @@
 {
   "id": "polars-cum-sum-float-2",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`cum_sum` of doubles: in row order in memory and per partition under `over`; in blocks on the streaming engine without a partition",
   "verdict": "row order in memory and under `over`; streaming without a partition, each block's running sum from 0.0 plus the earlier blocks' total, a block per thread or morsel",
   "area": "windows",
@@ -27,7 +27,7 @@
     "sverify's translation reads `cum_sum().over(partition)` for a window frame that starts at the partition's first row (polars-window-agg), which stays sequential; a window without `PARTITION BY` is a bare `cum_sum()`, which on the streaming engine is the block sum above. Each value is still a sum of exactly the frame's values, in another association than row order."
   ],
   "reference": "A window `SUM` of doubles is a sum of the frame's values in an order the profile's `sum_order` allows (`WinFn.AllowedP`); `Profile.polars` allows `window_sum_algo` `RUNNING_ADD` and `TREE`, and `sum_order` `SEQUENTIAL` and `ANY`. Whether the block sum is read under them is the profile's to state (#2900).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "supersedes": [
     "polars-cum-sum-float"

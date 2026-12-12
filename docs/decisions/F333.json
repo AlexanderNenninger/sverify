@@ -9,7 +9,8 @@
     1329
   ],
   "amends": [
-    "F328"
+    "F328",
+    "F176"
   ],
   "source": "fable-ruling-333-io-source-in-place.md",
   "note": "From templates-opus's reading of sverify/io/_source.py, through the coordinator.",

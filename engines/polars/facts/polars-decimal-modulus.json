@@ -1,7 +1,7 @@
 {
   "id": "polars-decimal-modulus",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Decimal `%`: floored (the divisor's sign), `Decimal(38, max(s₁, s₂))`, exact past 38 digits; raises by zero",
   "verdict": "the remainder takes the divisor's sign: shimmed as `imod`'s; result type 38 digits",
   "area": "decimals",

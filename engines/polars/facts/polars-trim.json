@@ -1,7 +1,7 @@
 {
   "id": "polars-trim",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`strip_chars()` trims Unicode whitespace; with characters, those",
   "verdict": "`btrim(s, ' ')` natively; the default trims all whitespace",
   "area": "strings",
