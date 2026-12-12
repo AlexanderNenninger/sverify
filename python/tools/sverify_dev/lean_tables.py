@@ -13,8 +13,10 @@ a checker call (`sverify._lean_tables`).
 
 `python -m sverify_dev.lean_tables` (or `--check`) compares the snapshot with the
 checker's exports and exits 1 when it is stale; `--write` rewrites it. Rewrite it
-after a change to one of the tables. `tests/test_functions.py` runs the same
-comparison against the checker the tests use.
+after a change to one of the tables. Both go through the registry of generated
+text (`sverify_dev.generated`, its `lean-tables` group), where
+`python -m sverify_dev.generated --check lean-tables` does the same.
+`tests/test_functions.py` runs the comparison against the checker the tests use.
 """
 
 from __future__ import annotations
@@ -27,9 +29,6 @@ from pathlib import Path
 from typing import Any
 
 from sverify._checker import checker_path
-from sverify._lean_tables import EXPORTS
-
-SNAPSHOT = Path(__file__).resolve().parents[2] / "src" / "sverify" / "_lean_tables"
 
 
 def export(flag: str, checker: Path | None = None) -> Any:
@@ -48,29 +47,15 @@ def render(table: Any) -> str:
     return json.dumps(table, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
 
 
-def files(checker: Path | None = None) -> dict[Path, str]:
-    """The snapshot's files and their text, from the checker's exports."""
-    return {SNAPSHOT / f"{flag}.json": render(export(flag, checker)) for flag in EXPORTS}
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="rewrite the snapshot")
     mode.add_argument("--check", action="store_true", help="exit 1 when it is stale (the default)")
     args = parser.parse_args(argv)
-    want = files()
-    if args.write:
-        for path, text in want.items():
-            path.write_text(text, encoding="utf-8")
-        print(f"wrote {SNAPSHOT}")
-        return 0
-    stale = [p.name for p, t in want.items() if not p.exists() or p.read_text("utf-8") != t]
-    if stale:
-        print(f"{', '.join(stale)} in {SNAPSHOT} stale: python -m sverify_dev.lean_tables --write")
-        return 1
-    print("up to date")
-    return 0
+    from sverify_dev import generated
+
+    return generated.main(["--write" if args.write else "--check", "lean-tables"])
 
 
 if __name__ == "__main__":
