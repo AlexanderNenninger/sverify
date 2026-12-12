@@ -11,9 +11,12 @@ files do: by Parquet field id for Iceberg and Delta's column mapping by id
 (`parquet.field.id`, which Spark follows on a session with `FIELD_IDS` on, as
 `SPARK_CONF` has it), by the table's physical names for Delta's mapping by name,
 else by name. A column a file lacks is NULL. Each column is read at the table's
-own width and cast to the type the Arrow route gives it afterwards, so Spark's
-reader widens a narrower file column and refuses, when the plan runs, one that
-does not widen.
+own width and cast to the type the Arrow route gives it afterwards. Spark reads
+the files at those types and does not compare them with each file's own: a
+file column `Scan.widens` refuses can read as other values without raising
+(`spark-parquet-read-widths`). The read rests on `Scan`'s precondition, that
+each file stores each column at its type or one that widens to it, which Delta's
+and Iceberg's protocols meet (ruling 420).
 
 Partition values are constants from the log (`Scan.partitions`), the positions
 a file lost are dropped by `_metadata.row_index`, and equality deletes are a

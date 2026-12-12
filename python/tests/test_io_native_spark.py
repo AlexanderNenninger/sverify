@@ -3,11 +3,14 @@
 Property 5.1 of the design note: the engine's scan of a descriptor equals the
 engine's ingestion of the descriptor's `to_arrow()`, as a multiset, over
 generated table histories, and for position deletes, equality deletes and
-renamed Iceberg columns. Files whose column types do not widen must raise, in
-Spark's reader when the plan runs: the driver opens no data file (N12, #3684)."""
+renamed Iceberg columns, with the driver opening no data file (N12, #3684).
+Files outside `Scan`'s precondition are not claimed (ruling 420); what Spark
+reads from them is the fact `spark-parquet-read-widths`."""
 
 import warnings
 from collections import Counter
+from datetime import date, datetime
+from decimal import Decimal
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -112,30 +115,6 @@ def test_equality_deletes_and_a_rename(tmp_path):
     assert sorted(got.column("id").to_pylist()) == [2, 3, 4]
 
 
-def refused(scan: Scan) -> None:
-    """Spark's reader refuses the scan's files when it reads them."""
-    df = spark_scan(session(), scan)  # builds the read; no file opened in the driver
-    with pytest.raises(Exception, match="(?i)parquet"):
-        df.toArrow()
-
-
-def test_a_type_that_does_not_widen_raises(tmp_path):
-    f = tmp_path / "a.parquet"
-    pq.write_table(pa.table({"id": pa.array(["x"], pa.string())}), f)
-    refused(Scan((str(f),), pa.schema([("id", pa.int64())])))
-
-
-def test_a_wider_file_column_than_the_table_s_raises(tmp_path):
-    """Spark reads at the table's width, so an `int64` file column of an `int32`
-    table is refused, as `Scan.widens` refuses it, though the plan reads both
-    as BIGINT."""
-    f = tmp_path / "a.parquet"
-    pq.write_table(pa.table({"id": pa.array([2**40], pa.int64())}), f)
-    refused(Scan((str(f),), pa.schema([("id", pa.int32())])))
-    pq.write_table(pa.table({"x": pa.array([1e300], pa.float64())}), f)
-    refused(Scan((str(f),), pa.schema([("x", pa.float32())])))
-
-
 def test_an_unsigned_64_bit_column_raises_past_bigint(tmp_path):
     """W1 (ruling 413): read as BIGINT, Spark wraps 2^64-1 to -1; read as
     DECIMAL(20,0) and cast, it raises, as the Arrow route does."""
@@ -153,13 +132,6 @@ def test_a_narrower_integer_widens(tmp_path):
     pq.write_table(pa.table({"id": pa.array([1, 2], pa.int32())}), f)
     df = spark_scan(session(), Scan((str(f),), pa.schema([("id", pa.int64())])))
     assert sorted(df.toArrow().column("id").to_pylist()) == [1, 2]
-
-
-def test_a_string_column_is_not_read_as_a_date(tmp_path):
-    f = tmp_path / "a.parquet"
-    pq.write_table(pa.table({"d": pa.array(["2024-01-01"], pa.string())}), f)
-    for want in (pa.date32(), pa.timestamp("us"), pa.bool_()):
-        refused(Scan((str(f),), pa.schema([("d", want)])))
 
 
 def test_the_driver_opens_no_data_file(tmp_path, monkeypatch):
@@ -536,3 +508,58 @@ def test_the_view_s_own_session_decides(tmp_path):
         assert not store.reads(scan, remote)
         assert store.reads(in_s3, remote)
         assert not store.reads(replace(in_s3, where="id > 0"), remote)
+
+
+SINK_TYPES = {
+    "i8": (pa.int8(), [-128, 127, None]),
+    "i16": (pa.int16(), [-(2**15), 2**15 - 1, None]),
+    "i32": (pa.int32(), [-(2**31), 2**31 - 1, None]),
+    "i64": (pa.int64(), [-(2**63), 2**63 - 1, None]),
+    "f32": (pa.float32(), [-0.0, 3.4e38, None]),
+    "f64": (pa.float64(), [float("nan"), float("-inf"), None]),
+    "d8": (pa.decimal128(8, 2), [Decimal("999999.99"), Decimal("-0.01"), None]),
+    "d18": (pa.decimal128(18, 0), [Decimal("999999999999999999"), Decimal(-1), None]),
+    "d38": (pa.decimal128(38, 6), [Decimal("12345678901234567890.123456"), Decimal(0), None]),
+    "s": (pa.string(), ["", "é", None]),
+    "b": (pa.binary(), [b"", b"\x00\xff", None]),
+    "ok": (pa.bool_(), [True, False, None]),
+    "day": (pa.date32(), [date(1, 1, 1), date(2024, 2, 29), None]),
+    "ts": (pa.timestamp("us"), [datetime(1970, 1, 1), datetime(2024, 1, 1, 12), None]),
+    "tags": (pa.list_(pa.int64()), [[1, None], [], None]),
+}
+
+
+def meets_precondition(scan: Scan) -> None:
+    """Each file stores each column at its type or one that widens to it (ruling 420)."""
+    for f in scan.files:
+        stored = pq.read_schema(f)
+        for field in scan.schema:
+            assert Scan.widens(stored.field(field.name).type, field.type), (f, field)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+def test_tables_sverify_s_sinks_write_meet_the_scan_s_precondition(engine, tmp_path):
+    """Ruling 420 T3: tables `DeltaSink` and `IcebergSink` wrote, with every
+    column type a view's output has, store each column at the table's type,
+    and Spark's read of them is the reference reader's. A view's output has no
+    unsigned column (Substrait has none), so no sink writes one."""
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource
+
+    warnings.filterwarnings("ignore", module="pyiceberg")
+    table = pa.table({c: pa.array(v, t) for c, (t, v) in SINK_TYPES.items()})
+    write_deltalake(str(tmp_path / "src"), table)
+    cat = SqlCatalog("test", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}")
+    cat.create_namespace("db")
+    sinks = {
+        "delta": (DeltaSink(str(tmp_path / "out")), lambda: DeltaSource(str(tmp_path / "out"))),
+        "iceberg": (IcebergSink(cat, "db.out"), lambda: IcebergSource(cat, "db.out")),
+    }
+    for sink, source in sinks.values():
+        src = DeltaSource(str(tmp_path / "src"))
+        src.pipe(lambda o: o.select(*SINK_TYPES)).write(sink).refresh(engine=engine)
+        snap = source()._native()
+        assert snap is not None and snap.scan.files
+        meets_precondition(snap.scan)
+        agree(snap.scan)
