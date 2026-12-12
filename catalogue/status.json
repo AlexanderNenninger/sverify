@@ -5517,9 +5517,9 @@
   "incremental": false,
   "native": "runs",
   "engines": {
-   "duckdb": "runs",
-   "polars": "runs",
-   "snowflake": "sql"
+   "duckdb": "differs",
+   "polars": "differs",
+   "snowflake": "refused: the snowflake writer does not write an as-of join (`sverify.asof_join`, `ASOF JOIN`) yet: run it with engine='duckdb' (Snowflake is out of tree (private profile))"
   },
   "sql": {
    "source": "ibis",
@@ -5579,8 +5579,8 @@
   "native": "runs",
   "engines": {
    "duckdb": "runs",
-   "polars": "runs",
-   "snowflake": "sql"
+   "polars": "refused: asof_join with a tolerance runs on Polars only for a plan the checker found free of runtime errors, since the tolerance is checked on the matched pair: state a `requires` that bounds the `on` column, ",
+   "snowflake": "refused: the snowflake writer does not write an as-of join (`sverify.asof_join`, `ASOF JOIN`) yet: run it with engine='duckdb' (Snowflake is out of tree (private profile))"
   },
   "sql": {
    "source": "ibis",
