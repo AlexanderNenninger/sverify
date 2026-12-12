@@ -562,47 +562,6 @@ def test_a_merge_keeps_only_the_key_and_row_level_tests_skippable(make_project) 
     }
 
 
-def test_a_test_dbt_runs_another_macro_or_jinja_for_is_not_checked(make_project) -> None:
-    """A project's own `test_not_null` overrides dbt's, and checks more
-    (#3700); an `accepted_values` list written as Jinja stays unrendered in
-    the manifest (#3699). Neither is proved."""
-    root = make_project(
-        {
-            "dbt_project.yml": (
-                "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\n"
-                "vars: {statuses: [paid]}\n"
-            ),
-            "macros/not_null.sql": """\
-            {% test not_null(model, column_name) %}
-            select * from {{ model }}
-            where {{ column_name }} is null or {{ column_name }} = 'a'
-            {% endtest %}
-            """,
-            "models/m.sql": "select 'a' as status, 'b' as other\n",
-            "models/_models.yml": """\
-            version: 2
-            models:
-              - name: m
-                columns:
-                  - name: status
-                    data_tests: [not_null]
-                  - name: other
-                    data_tests:
-                      - accepted_values:
-                          arguments: {values: "{{ var('statuses') }}"}
-        """,
-        }
-    )
-    res = sverify_dbt.check(root, counterexamples=0)["m"]
-    why = {t.label: (t.status, t.why or "") for t in res.tests}
-    assert why["not_null(status)"] == (
-        "not_checked",
-        "dbt runs macro.tiny.test_not_null for it, not a test sverify-dbt reads; " + _RUNS,
-    )
-    status, reason = why["accepted_values(other)"]
-    assert status == "not_checked" and "is Jinja" in reason
-
-
 def test_no_manifest(tmp_path: Path) -> None:
     """An adapter no profile reads: `test_adapters.py`."""
     with pytest.raises(sverify_dbt.ProjectError, match="dbt compile"):
@@ -1162,3 +1121,55 @@ def test_a_model_that_reads_its_input_three_times_costs_nothing_per_level(make_p
     }
     assert kinds == {"BASE TABLE"}
     assert checker.results["model.tiny.m12"].refused is None
+
+
+def test_a_test_dbt_runs_another_macro_or_jinja_for_is_not_checked(make_project) -> None:
+    """A project's own `test_not_null` overrides dbt's, and checks more
+    (#3700); an `accepted_values` list written as Jinja stays unrendered in
+    the manifest (#3699). Neither is proved."""
+    root = make_project(
+        {
+            "dbt_project.yml": (
+                "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\n"
+                "vars: {statuses: [paid]}\n"
+            ),
+            "macros/not_null.sql": """\
+            {% test not_null(model, column_name) %}
+            select * from {{ model }}
+            where {{ column_name }} is null or {{ column_name }} = 'a'
+            {% endtest %}
+            """,
+            # Dispatch looks in the root project first.
+            "macros/unique.sql": """\
+            {% macro default__test_unique(model, column_name) %}
+            select 1 from {{ model }} where {{ column_name }} = 'b'
+            {% endmacro %}
+            """,
+            "models/m.sql": "select 'a' as status, 'b' as other\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - name: status
+                    data_tests: [not_null]
+                  - name: other
+                    data_tests:
+                      - unique
+                      - accepted_values:
+                          arguments: {values: "{{ var('statuses') }}"}
+        """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)["m"]
+    why = {t.label: (t.status, t.why or "") for t in res.tests}
+    assert why["not_null(status)"] == (
+        "not_checked",
+        "dbt runs macro.tiny.test_not_null for it, not a test sverify-dbt reads; " + _RUNS,
+    )
+    assert why["unique(other)"] == (
+        "not_checked",
+        "dbt runs macro.tiny.default__test_unique for it, not a test sverify-dbt reads; " + _RUNS,
+    )
+    status, reason = why["accepted_values(other)"]
+    assert status == "not_checked" and "is Jinja" in reason
