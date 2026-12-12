@@ -133,7 +133,9 @@ Sverify reads the entry points once per process and finds the front-end by its `
 
 ## Reading SQL with the plugin
 
-Install your package, and sverify finds the plugin. In a test, install the plugin without packaging it, as sverify's own tests do ([`test_profile_plugins.py`](../python/tests/test_profile_plugins.py)): add an entry point to the ones `sverify.profiles` reads, and clear the cache of installed plugins. Use `installed()` around each example that follows:
+Install your package, editable or not (`pip install -e .`), and sverify finds the plugin by its entry point. Run the plugin's tests in that environment.
+
+This page has no package to install, so its examples stand in for one: `installed()` adds the toy's entry point to the ones `sverify.profiles` reads and clears the cache of installed plugins. Your tests need none of it.
 
 ```python
 import contextlib
