@@ -68,3 +68,28 @@ def test_a_session_without_the_setting_refuses_the_plan(spark):
     finally:
         spark.conf.set(ASOF_JOIN, old)
     assert run_plan(con, plan, spark).num_rows == len(LEFT)
+
+
+@pytest.mark.parametrize("how", ["left", "inner"])
+def test_a_tolerance_that_overflows_raises_on_a_matched_pair_only(spark, how):
+    """`on - tolerance` overflows at the smallest integer. Spark checks the
+    tolerance on the pair its as-of join matched: it raises there, and a left
+    row without a match is returned unmatched, with an empty right side too,
+    where the reference cannot raise (ruling 424 T3 and amendment D)."""
+    import pyarrow as pa
+
+    low = -(2**63)
+    schema = pa.schema([("k", pa.int64()), ("t", pa.int64())])
+
+    def run(right_rows):
+        con = connect()
+        con.put("l", pa.table({"k": [1], "t": [low + 1]}, schema=schema))
+        right = {"k": [r[0] for r in right_rows], "t": [r[1] for r in right_rows]}
+        con.put("r", pa.table(right, schema=schema))
+        j = sv.asof_join(con.table("l"), con.table("r"), on="t", by="k", tolerance=5, how=how)
+        return sv.verify(j, on_inferred="ignore").run(con, "spark", check_requires=False)
+
+    for unmatched in ([], [(2, low)], [(1, 7)]):
+        assert run(unmatched).num_rows == (1 if how == "left" else 0)
+    with pytest.raises(Exception, match="(?i)overflow|out of range|fit"):
+        run([(1, low)])
