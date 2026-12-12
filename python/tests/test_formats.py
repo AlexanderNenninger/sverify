@@ -436,8 +436,9 @@ def _as_format_6(doc: dict) -> dict:
 
     out = {k: v for k, v in doc.items() if k != "run_gate"}
     if "rewrites" in doc or "run_gate" in doc:
+        gate = doc.get("run_gate")
         out["rewrites"] = {
-            "rules": _rule_ids(doc.get("rewrites") or []),
+            "rules": [] if gate is not None else _rule_ids(doc.get("rewrites") or []),
             "gate": doc.get("run_gate"),
             "runs": {},
         }
@@ -449,10 +450,13 @@ def test_a_format_5_report_reads_its_rewrites_as_ids() -> None:
     a stored report of it reads back with the rules by id (#3837)."""
     doc = json.loads((FORMATS / "0.10.0" / "report" / "proved.json").read_text())
     assert doc["format"] == 5 and "run_gate" in doc
-    doc = {**doc, "rewrites": ["DISTINCT on a key", "GROUP BY a key"], "run_gate": "profile"}
-    rewrites = sv.Report.from_json(doc).rewrites
+    taken = {**doc, "rewrites": ["DISTINCT on a key", "GROUP BY a key"], "run_gate": None}
+    rewrites = sv.Report.from_json(taken).rewrites
     assert rewrites.rules == ("distinct_key", "group_by_key")
-    assert rewrites.gate == "profile" and rewrites.runs == {}
+    assert rewrites.gate is None and rewrites.runs == {}
+    # Where a gate kept the plan as written, no rule fired in a plan to run.
+    kept = {**taken, "run_gate": "profile"}
+    assert sv.Report.from_json(kept).rewrites.rules == ()
 
 
 def _portable(doc: dict) -> dict:

@@ -131,7 +131,7 @@ def test_optimize_false_runs_the_plan_as_written(rules):
 def test_rule_off_keeps_the_plan_as_written(rules):
     rules()
     report = sv.verify(T.distinct(), requires=KEY)
-    assert report._rewrite_rules == ["distinct_key"]
+    assert report._optimized_rules == ["distinct_key"] and report.rewrites.rules == ()
     assert report._run_plan is None and report._run_gate == "no_rewrite"
 
 
@@ -162,7 +162,7 @@ def test_an_issue_in_the_rewrite_keeps_the_plan_as_written(rules):
     report = sv.verify(
         (d := T.distinct()).aggregate(s=d.a.sum()), requires={"t": [sv.unique("id")]}
     )
-    assert "distinct_key" in report._rewrite_rules
+    assert "distinct_key" in report._optimized_rules and report.rewrites.rules == ()
     assert report._run_gate == "issues"
 
 
@@ -175,7 +175,7 @@ def test_an_issue_the_rewrite_drops_keeps_the_plan_as_written():
     sums = u.group_by("k").aggregate(total=u.v.sum())
     expr = T.left_join(sums, T.g == sums.k).select(T.id, T.g)
     report = sv.verify(expr, requires=KEY, ensures=[sv.equivalent(floats="exact")])
-    assert "left_key_unused" in report._rewrite_rules
+    assert "left_key_unused" in report._optimized_rules and report.rewrites.rules == ()
     assert any(i for i in report.assumed), report.assumed
     assert report._run_gate == "issues" and report._run_plan is None
     # An overflowing SUM stops the run, as the reference does.
@@ -189,7 +189,7 @@ def test_doubles_within_a_bound_keep_the_plan_as_written(rules):
     rules(DISTINCT)
     d = ibis.table({"id": "int64", "x": "float64"}, name="d")
     report = sv.verify(d.distinct(), requires={"d": [sv.unique("id")]})
-    assert "distinct_key" in report._rewrite_rules
+    assert "distinct_key" in report._optimized_rules and report.rewrites.rules == ()
     assert report._run_gate == "near"
 
 
@@ -203,7 +203,7 @@ def test_a_stated_tolerance_keeps_the_plan_as_written(rules):
         requires={"d": [sv.unique("id")]},
         ensures=[sv.equivalent(floats=sv.within(abs=1e-6))],
     )
-    assert "distinct_key" in report._rewrite_rules
+    assert "distinct_key" in report._optimized_rules and report.rewrites.rules == ()
     assert report._run_gate == "near"
 
 
@@ -225,7 +225,7 @@ def test_a_function_the_plan_does_not_call_keeps_the_plan_as_written(rules):
     orders = ibis.table({"ok": "int64", "d": "int64"}, name="ord")
     expr = line.join(orders, line.k == orders.ok).group_by([line.k, orders.d]).agg(n=line.p.count())
     report = sv.verify(expr, requires={"ord": [sv.unique("ok")]})
-    assert "group_by_determined" in report._rewrite_rules
+    assert "group_by_determined" in report._optimized_rules and report.rewrites.rules == ()
     # The rewrite's MIN reads `list_null_order`, where every engine's table
     # leaves the reference, so the `near` gate, which comes first, keeps the
     # plan too (ruling 154).

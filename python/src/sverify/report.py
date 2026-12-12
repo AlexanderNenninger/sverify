@@ -580,9 +580,10 @@ class Rewrites:
     """
 
     rules: tuple[str, ...]
-    """The rules the checker applied to this plan, by id such as
-    `"distinct_key"`, in the order it first applied them. Empty where it
-    rewrote nothing."""
+    """The rules of the rewrite the checker gives a run, by id such as
+    `"distinct_key"`, in the order they first fired. Empty where `gate` keeps
+    the plan as written. `rules` describes the rewrite, and `runs` which runs
+    took it."""
     gate: RewriteGate | None
     """Why the plan stays as written where the checker gave no rewrite to run
     (`"no_rewrite"`, `"profile"`, `"rows"`, `"issues"`, `"guard_free"`, `"near"`,
@@ -706,9 +707,14 @@ class Report:
     (`Rel.optimize_sound`); pass it to `sverify.engines.plan.to_sql`, or as JSON
     to `sverify.engines.run`, instead of the transformation. None if Lean
     did not return one."""
+    _optimized_rules: list[str] = field(default_factory=list, repr=False, compare=False)
+    """The rules of the rewrite in `optimized`, with every rule on, by id
+    (`_rule_ids` of the checker's `rewrites`): what `Rel.optimize` does, which
+    the tests of the rules and the bench read. A run reads `_rewrite_rules`."""
     _rewrite_rules: list[str] = field(default_factory=list, repr=False)
-    """The rules of the rewrite in `optimized`, by id such as `"distinct_key"`
-    (`_rule_ids` of the checker's `rewrites`)."""
+    """The rules that fired in the plan to run (`_run_plan`), by id such as
+    `"distinct_key"`, in the order they first fired (the checker's
+    `run_rules`); empty where a gate keeps the plan as written."""
     _fk_joins: list[tuple[str, str, str, str, bool]] = field(default_factory=list, repr=False)
     """The transformation's left joins on a foreign key, as (table, column,
     referenced table, column, declared): the proofs read the declared ones as

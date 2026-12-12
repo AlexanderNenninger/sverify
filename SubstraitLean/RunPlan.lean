@@ -480,8 +480,11 @@ def gateOf (K : KnowledgeEnv) (r s part : Rel) (log : List Rule) : Option RunGat
     (!s.reads.all r.reads.contains, .reads),
     (!s.functions.all r.functions.contains, .functions)].find? (·.1)).map (·.2)
 
-/-- **The plan to run**, or the gate that keeps the plan as written. -/
-def runPlanIn (K : KnowledgeEnv) : Except RunGate Rel :=
+/-- **The plan to run** with the rules that fired in it, in the order they
+fired, or the gate that keeps the plan as written. The rules come out of the
+call that builds the plan (`Request.rewriteOf`'s log), so the report's
+`run_rules` names exactly the rules of the plan a run takes (ruling 426). -/
+def runPlanLogIn (K : KnowledgeEnv) : Except RunGate (Rel × List Rule) :=
   if !R.underReference then .error .profile
   else match R.transform with
     | none => .error .noRewrite
@@ -495,7 +498,23 @@ def runPlanIn (K : KnowledgeEnv) : Except RunGate Rel :=
         | none => .error .rows
         | some (s, part, log) => match R.gateOf K T.root s part log with
           | some g => .error g
-          | none => .ok s
+          | none => .ok (s, log)
+
+/-- **The plan to run**, or the gate that keeps the plan as written
+(`runPlanLogIn` without its rules). -/
+def runPlanIn (K : KnowledgeEnv) : Except RunGate Rel :=
+  (R.runPlanLogIn K).map Prod.fst
+
+/-- A plan to run came with its rules from `runPlanLogIn`. -/
+theorem runPlanIn_ok {K : KnowledgeEnv} {s : Rel} (h : R.runPlanIn K = .ok s) :
+    ∃ log, R.runPlanLogIn K = .ok (s, log) := by
+  unfold runPlanIn at h
+  cases hl : R.runPlanLogIn K with
+  | error g => simp [hl, Except.map] at h
+  | ok p =>
+    simp only [hl, Except.map, Except.ok.injEq] at h
+    subst h
+    exact ⟨p.2, rfl⟩
 
 /-- Per engine whose generated table has a one-sided entry, whether `r`'s
 expressions are lowered by exact entries (`Rel.ExactOnB`, ruling 277 Q2 and
@@ -511,14 +530,15 @@ def _root_.Substrait.Rel.exactLoweringJson (r : Rel) (cat : Catalog) (A : String
     ("spark", Lean.toJson (r.ExactOnB Lowering.spark))]
 
 /-- The report's `run_plan` (the plan in the writer's JSON, or null),
+`run_rules` (the names of the rules that fired in it, empty where it is null),
 `run_gate` (the gate that kept the plan as written, or null),
 `run_unchecked` (the plan's per-expression marks, as `unchecked`) and
 `run_exact_lowering` (`Rel.exactLoweringJson`). -/
 def runPlanJson : Except String (List (String × Json)) :=
   -- Each table's knowledge once: `R.kenv` would compute it again at each read (#2873).
   let K := memoKnowledge R.knowsTable R.know
-  match R.transform, R.runPlanIn K with
-  | some p, .ok s =>
+  match R.transform, R.runPlanLogIn K with
+  | some p, .ok (s, log) =>
     -- The plan to run's double constants are doubles' codes (`Rel.constsDblB`),
     -- which `verified_holds_run_plan_spark` reads (ruling 277 Q2). M4's parser
     -- lemma replaces this check (#2516).
@@ -531,13 +551,15 @@ def runPlanJson : Except String (List (String × Json)) :=
     -- Every sort key states its placement (`Rel.writeSorts`): the rows are `s`'s
     -- (`Rel.eval_writeSorts`).
     .ok [("run_plan", Write.writePlan (Write.planSchemas p) R.cat s.writeSorts p.names),
+      ("run_rules", Lean.toJson (log.map (·.name))),
       ("run_gate", .null),
       ("run_unchecked", if s.looseSub then s.marksJson (s.marks R.cat A F W R.caps false) else .null),
       ("run_exact_lowering", s.exactLoweringJson R.cat A F W)]
-  | _, .error g => .ok [("run_plan", .null), ("run_gate", g.name), ("run_unchecked", .null),
-      ("run_exact_lowering", .null)]
-  | none, .ok _ => .ok [("run_plan", .null), ("run_gate", RunGate.noRewrite.name),
+  | _, .error g => .ok [("run_plan", .null), ("run_rules", Json.arr #[]), ("run_gate", g.name),
       ("run_unchecked", .null), ("run_exact_lowering", .null)]
+  | none, .ok _ => .ok [("run_plan", .null), ("run_rules", Json.arr #[]),
+      ("run_gate", RunGate.noRewrite.name), ("run_unchecked", .null),
+      ("run_exact_lowering", .null)]
 
 end Request
 
@@ -571,7 +593,8 @@ theorem check_run_plan_sound {input : Json} {R : Request} {rep : Report}
       (R.guardFreeIn R.kenv = true → (R.withRoot s).guardFreeIn R.kenv = true) := by
   have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
   have hwf := check_transform_wf hR hc hD hT
-  unfold Request.runPlanIn at hs
+  obtain ⟨log0, hs⟩ := R.runPlanIn_ok hs
+  unfold Request.runPlanLogIn at hs
   rw [hT] at hs
   split at hs
   · simp at hs
@@ -588,8 +611,8 @@ theorem check_run_plan_sound {input : Json} {R : Request} {rep : Report}
   split at hs
   · simp at hs
   rename_i hg
-  simp only [Except.ok.injEq] at hs
-  subst hs
+  simp only [Except.ok.injEq, Prod.mk.injEq] at hs
+  obtain ⟨rfl, -⟩ := hs
   simp only [Request.gateOf, Option.map_eq_none_iff, List.find?_eq_none, List.mem_cons,
     List.mem_nil_iff, or_false, forall_eq_or_imp, forall_eq] at hg
   obtain ⟨-, hdet, his, hgf, -, -, hreads, hfns⟩ := hg

@@ -349,7 +349,7 @@
           "required": ["rules", "gate", "runs"],
           "properties": {
             "rules": {
-              "description": "The rules the checker applied to this plan, by id, such as distinct_key.",
+              "description": "The rules of the rewrite the checker gives a run, by id, such as distinct_key; empty where gate is set.",
               "type": "array",
               "items": {"type": "string"}
             },

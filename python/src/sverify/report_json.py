@@ -665,13 +665,16 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
 
 def _rewrites(d: Mapping[str, Any], fmt: int) -> Json:
     """The report's `rewrites` as format 6 writes it. Before format 6 it was
-    the list of the checker's rule sentences, beside a top-level `run_gate`,
-    and no run's reason was written."""
+    the list of the checker's rule sentences with every rule on, beside a
+    top-level `run_gate`, and no run's reason was written: where a gate kept
+    the plan as written, no rule fired in a plan to run."""
     from sverify.report import _rule_ids
 
     if fmt >= 6:
         return d.get("rewrites") or {"rules": [], "gate": None, "runs": {}}
-    return {"rules": _rule_ids(d.get("rewrites") or []), "gate": d.get("run_gate"), "runs": {}}
+    gate = d.get("run_gate")
+    rules = [] if gate is not None else _rule_ids(d.get("rewrites") or [])
+    return {"rules": rules, "gate": gate, "runs": {}}
 
 
 def _plan_bound() -> Lenses:
