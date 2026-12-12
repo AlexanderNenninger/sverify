@@ -66,8 +66,11 @@ jobs:
         suite:
           - core
           - core
-          - core
-          - core
+          - core:int_overflow
+          - core:int_division
+          - core:float_arith
+          - core:eval_order
+          - core:float_special
           - duckdb:int_overflow
           - duckdb:int_division
           - duckdb:float_arith

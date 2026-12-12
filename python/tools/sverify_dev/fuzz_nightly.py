@@ -8,7 +8,8 @@ A batch is one fuzzer for a time budget with one seed, in a process of its
 own (`batch`):
 
 - `core`: `sverify_dev.fuzz`, random queries against Lean on DuckDB and the
-  engines of `sverify.engine.ENGINES`;
+  engines of `sverify.engine.ENGINES`; `core:<target>` draws the values of
+  one of `duckdb:<target>`'s targets, so they meet the engines too;
 - `duckdb:<target>`: `sverify_dev.duckdb_fuzz`, DuckDB's own SQL against
   `Rel.eval`, one of its targets;
 - `hypothesis:<i>/<n>`: the Hypothesis tests of `python/tests` (the
@@ -73,7 +74,8 @@ EXAMPLES = "3"
 def command(suite: str, seed: int, seconds: float, out: Path) -> tuple[list[str], dict[str, str]]:
     """The process a batch runs, and the environment it adds."""
     py = sys.executable
-    if suite == "core":
+    if suite == "core" or suite.startswith("core:"):
+        target = ["--target", suite.split(":", 1)[1]] if ":" in suite else []
         return [
             py,
             "-m",
@@ -84,6 +86,7 @@ def command(suite: str, seed: int, seconds: float, out: Path) -> tuple[list[str]
             str(seed),
             "--json",
             str(out / "core.json"),
+            *target,
         ], {}
     if suite.startswith("duckdb:"):
         target = suite.split(":", 1)[1]

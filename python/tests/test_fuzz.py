@@ -9,12 +9,13 @@ runs a long, random budget and prints the shrunk findings.
 import datetime as dt
 import json
 import math
+from types import SimpleNamespace
 
 import pytest
 from hypothesis import HealthCheck, given, settings
 
 from sverify_dev import fuzz
-from sverify_dev.fuzz import Finding, Query, Refused, check, check_contract, known, same_rows
+from sverify_dev.fuzz import Finding, Query, Refused, check, check_contract, same_rows
 
 # The same examples on every run, so that CI is not flaky; `poe fuzz-queries` explores.
 CHEAP = settings(
@@ -26,7 +27,7 @@ CHEAP = settings(
 
 
 def unexplained(findings: list[Finding]) -> list[str]:
-    return [str(f) for f in findings if known(f) is None]
+    return [str(f) for f in findings]
 
 
 @CHEAP
@@ -90,7 +91,20 @@ def test_the_cases_reach_chained_joins_and_wide_tables():
 def test_proved_postconditions_are_checked_on_the_output():
     q = Query("SELECT i AS c0 FROM t AS q WHERE i > 0", {"c0": fuzz.INT})
     rows = {"t": [(1, None, None, None, None, None), (-1, None, None, None, None, None)]}
+    report = fuzz.verify(q.sql, ensures=["c0 > 0"], tables=fuzz.SCHEMAS)
+    assert report.ensures[0].proved
     assert check_contract(q, rows, None, "c0 > 0") == []
+
+
+def test_a_proved_postcondition_broken_on_the_output_is_a_finding(monkeypatch):
+    # #3731: the oracle must fail when DuckDB's output breaks a postcondition
+    # `verify` proved. Plant a wrong proof: the report claims `c0 > 5`.
+    q = Query("SELECT i AS c0 FROM t AS q WHERE i > 0", {"c0": fuzz.INT})
+    rows = {"t": [(1, None, None, None, None, None)]}
+    proved = SimpleNamespace(ensures=[SimpleNamespace(proved=True)])
+    monkeypatch.setattr(fuzz, "verify", lambda *args, **kwargs: proved)
+    [f] = check_contract(q, rows, None, "c0 > 5")
+    assert f.oracle == "ensures"
 
 
 def test_a_recorded_case_round_trips_and_replays():
@@ -140,7 +154,28 @@ def test_an_assumed_issue_does_not_cover_an_unrelated_raise():
     # The report assumes the `SUM` fits 64 bits: an assumption is no cover for
     # a raise, which `checked` ties to its own issue (#2162).
     s = fuzz.Session({"t": [(2**62, None, None, None, None, None)] * 3, "u": []})
-    assert not fuzz.reports_runtime_error(s, "SELECT SUM(i) AS c0 FROM t")
+    assert not fuzz.reports_runtime_error(s, "SELECT SUM(i) AS c0 FROM t", frozenset({"overflow"}))
+
+
+def test_a_reported_issue_covers_only_a_raise_of_its_kind():
+    # The report lists a division by zero only (`%` cannot overflow): that
+    # explains DuckDB's or Lean's division error, not an overflow (#3731).
+    s = fuzz.Session({"u": [(1, "a")]})
+    sql = "SELECT (k % 0) AS c0 FROM u"
+    assert fuzz.reports_runtime_error(s, sql, fuzz.duckdb_kinds(ValueError("Division by zero")))
+    overflow = ValueError("Out of Range Error: Overflow in multiplication of INT64")
+    assert not fuzz.reports_runtime_error(s, sql, fuzz.duckdb_kinds(overflow))
+    assert not fuzz.reports_runtime_error(s, sql, fuzz.duckdb_kinds(ValueError("Parser Error")))
+
+
+def test_integers_and_timestamps_compare_exactly():
+    # #3731: one second, or one unit past 2**53, is a different value.
+    assert not same_rows([(dt.datetime(2024, 1, 1),)], [(1704067201000000,)])
+    assert same_rows([(dt.datetime(2024, 1, 1, 0, 0, 1),)], [(1704067201000000,)])
+    assert not same_rows([(2**63 - 1,)], [(2**63 - 2,)])
+    assert not same_rows([(10**15,)], [(10**15 + 1,)])
+    assert same_rows([(2**63 - 1, 1), (2**63 - 2, 2)], [(2**63 - 2, 2), (2**63 - 1, 1)])
+    assert same_rows([(1.0000001,)], [(1.0,)])
 
 
 def test_a_tagged_raise_of_a_reported_assumption_is_not_a_finding():
@@ -170,7 +205,7 @@ T_ROW = (1, 2, 0.5, "a", True, None)
 
 
 def finding(sql: str, oracle: str, tables: dict) -> list[Finding]:
-    return check(Query(sql, {}), tables, oracles=(oracle,))
+    return check(Query(sql, {}), tables, oracles=(oracle,), refusals=True)
 
 
 @pytest.mark.parametrize("value", ["1.5::DOUBLE", "-2.0::DOUBLE", "0.25::DOUBLE"])
@@ -322,15 +357,6 @@ def test_null_divided_by_zero_on_duckdb():
 def test_boolean_ordering():
     row = (1, 2, 0.5, "a", False, None)
     assert not finding("SELECT (b <= b) AS c0 FROM t AS q", "rows", {"t": [row]})
-
-
-def test_known_findings_name_their_issue():
-    f = Finding("types:polars", "q", {}, "DataFusion's SQL: ['int64']\npolars: ['int32']")
-    assert known(f) == 18
-
-
-def test_known_findings_need_the_symptom():
-    assert known(Finding("rows", "q", {}, "Lean: [] DataFusion: [(1,)]")) is None
 
 
 def test_findings_print_a_reproduction():

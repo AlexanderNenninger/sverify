@@ -6,19 +6,20 @@ API.
 A Hypothesis strategy draws well-typed SQL queries over two tables (`t`
 with integer, double, string, boolean and timestamp columns, `u` with an
 integer and a string), joins among them chained up to three deep, and random
-rows for them, NULLs included: a few rows, or one time in four 64 to 256 of
-`t` over a few keys. Each query
+rows for them, NULLs, the integer bounds and the double specials included:
+a few rows, or one time in four 64 to 256 of `t` over a few keys. Each query
 is DuckDB's SQL and goes through the real producer (sverify's lift,
 `sverify.sql_lift`), and `check` compares:
 
 1. `rows`: if the checker accepts the plan, Lean's rows (`Rel.eval` on the
    plan with the tables inlined) equal DuckDB's on the SQL as bags, and those of the
    engines (`ENGINES`) on the plan Lean writes back out, run as `Report.run`
-   runs it (without an ORDER BY, as a bag); doubles approximately (Lean
-   prints six decimals). An `ORDER BY` over every output column also fixes
+   runs it (without an ORDER BY, as a bag); integers and timestamps
+   exactly, doubles approximately (Lean prints six decimals). An engine
+   refusing the plan is skipped (`check(refusals=True)` makes it a finding). An `ORDER BY` over every output column also fixes
    the order.
-2. `runtime`: if `verify` reports no possible runtime error, DuckDB does
-   not raise.
+2. `runtime`: where DuckDB or Lean raises, `verify` reports a possible
+   runtime error of the raise's kind.
 3. `ensures`: a postcondition `verify` proves (from a precondition the
    generated input meets) holds on every output row of DuckDB.
 4. `tlp`: ternary logic partitioning against Lean: the rows of a query are
@@ -53,6 +54,7 @@ from hypothesis.errors import NoSuchExample
 
 from sverify._checker import CheckerMemoryError
 from sverify._lean_eval import LeanRaised
+from sverify._lean_tables import issue_name
 from sverify.contracts import verify
 from sverify.engine import (
     ENGINES,
@@ -86,25 +88,34 @@ Scope = dict[str, str]
 
 # --- data ------------------------------------------------------------------
 
-# Small integers only: past 64 bits the model's unbounded integers and the
-# engines' wrap-around differ, a known gap (#72, #19).
+#: The 64-bit integer bounds and the 32-bit ones, where an operation leaves its
+#: type and the reference raises (`wraps`, `overflow`, `SUM overflow`).
+INT_EDGES = [2**63 - 1, -(2**63), 2**31 - 1, -(2**31)]
+
 POOLS: dict[str, list[Any]] = {
-    INT: list(range(-3, 4)),
-    DOUBLE: [0.0, -0.5, 1.5, 2.0, -3.25, math.inf, -math.inf, math.nan],
+    INT: [*range(-3, 4), *INT_EDGES],
+    # Both zeros, the specials, the largest double and a subnormal.
+    DOUBLE: [0.0, -0.0, -0.5, 1.5, 2.0, -3.25, 1.7e308, -1.7e308, 5e-324]
+    + [math.inf, -math.inf, math.nan],
     STRING: ["", "a", "b", "ab", "B", "a b"],
     BOOL: [False, True],
     TS: [dt.datetime(2024, 1, 1), dt.datetime(2024, 1, 1, 12), EPOCH],
 }
 """Each type's values, NULL besides."""
 VALUES = {
-    INT: st.one_of(st.none(), st.integers(min(POOLS[INT]), max(POOLS[INT]))),
+    INT: st.one_of(st.none(), st.integers(-3, 3), st.sampled_from(INT_EDGES)),
     BOOL: st.one_of(st.none(), st.booleans()),
     **{ty: st.one_of(st.none(), st.sampled_from(POOLS[ty])) for ty in (DOUBLE, STRING, TS)},
 }
 
 
-def rows_of(name: str) -> st.SearchStrategy[list[tuple]]:
-    return st.lists(st.tuples(*(VALUES[ty] for ty in TABLES[name].values())), max_size=6)
+@st.composite
+def rows_of(draw: st.DrawFn, name: str) -> list[tuple]:
+    """Up to six rows of table `name`; empty one time in eight, so most
+    cases read rows. Shrinks to the empty table."""
+    least = 0 if draw(st.integers(0, 7)) == 0 else 1
+    row = st.tuples(*(VALUES[ty] for ty in TABLES[name].values()))
+    return draw(st.lists(row, min_size=least, max_size=6))
 
 
 #: The rows of `t` and `u` in a wide case: many rows over a few keys, so a
@@ -374,29 +385,6 @@ class Refused(Exception):
 #: An engine translation refusing a plan on purpose: not a finding.
 REFUSALS = (polars_engine.Unsupported, sql_core.Unsupported)
 
-KNOWN: list[tuple[int, Callable[[Finding], bool]]] = [
-    # One integer kind in the model: a widening cast of an `int32` is
-    # dropped, and an `int32` literal (DuckDB's `0`) comes back as an `int64`
-    # from an engine.
-    (
-        18,
-        lambda f: (
-            f.oracle.startswith("types:")
-            and {"int32", "int64"}
-            <= {t for line in f.detail.splitlines()[-2:] for t in ("int32", "int64") if t in line}
-            and f.detail.splitlines()[-1].replace("int64", "int32").split(": ", 1)[-1]
-            == f.detail.splitlines()[-2].replace("int64", "int32").split(": ", 1)[-1]
-        ),
-    ),
-]
-"""Open issues, by the findings they explain."""
-
-
-def known(f: Finding) -> int | None:
-    """The open issue a finding is an instance of, if any."""
-    return next((n for n, matches in KNOWN if matches(f)), None)
-
-
 def _norm(v: object) -> object:
     """A value as Lean prints it: timestamps are microseconds, doubles floats."""
     if isinstance(v, dt.datetime):
@@ -414,7 +402,8 @@ def _key(v: object) -> tuple:
     if isinstance(v, int | float):
         if isinstance(v, float) and math.isnan(v):
             return (3,)
-        return (2, round(float(v), 4))
+        # Integers that round to one double still sort apart.
+        return (2, round(float(v), 4), v if isinstance(v, int) else 0)
     return (4, str(v))
 
 
@@ -423,6 +412,9 @@ def _same(a: object, b: object) -> bool:
         return a is b
     if isinstance(a, bool) or isinstance(b, bool):
         return a is b
+    if isinstance(a, int) and isinstance(b, int):
+        # Integers, and timestamps as microseconds (`_norm`), exactly.
+        return a == b
     if isinstance(a, int | float) and isinstance(b, int | float):
         if isinstance(a, float) and math.isnan(a) or isinstance(b, float) and math.isnan(b):
             return isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b)
@@ -434,7 +426,8 @@ def _same(a: object, b: object) -> bool:
 
 
 def same_rows(got: Sequence[tuple], expected: Sequence[tuple], ordered: bool = False) -> bool:
-    """Equal as bags (or as lists if `ordered`), doubles approximately."""
+    """Equal as bags (or as lists if `ordered`): integers and timestamps
+    exactly, doubles approximately."""
     got = [tuple(map(_norm, r)) for r in got]
     expected = [tuple(map(_norm, r)) for r in expected]
     if len(got) != len(expected):
@@ -510,16 +503,42 @@ def listed_issues(sql: str) -> list[str]:
     return [str(i) for i in report.issues + report.assumed]
 
 
-def reports_runtime_error(s: Session, sql: str) -> bool:
-    """Whether `verify` reports the possible runtime error on this input: it
-    names one, or the input breaks a precondition it needs (`x IS NULL OR x <> 0`), which the proof
-    rests on (#638, #2101)."""
+#: The kinds of `Issue` a DuckDB error stands for, by a phrase of its message.
+DUCKDB_RAISES: tuple[tuple[str, frozenset[str]], ...] = (
+    ("division by zero", frozenset({"division by zero"})),
+    (
+        "overflow",
+        frozenset({"overflow", "SUM overflow", "overflow to infinity", "cast out of range"}),
+    ),
+    ("out of range", frozenset({"overflow", "SUM overflow", "cast out of range"})),
+)
+
+
+def duckdb_kinds(error: BaseException) -> frozenset[str]:
+    """The kinds of `Issue` DuckDB's `error` may stand for; empty for one no
+    issue explains (a malformed query, an internal error)."""
+    text = str(error).lower()
+    return frozenset().union(*(kinds for phrase, kinds in DUCKDB_RAISES if phrase in text))
+
+
+def lean_kind(error: LeanRaised) -> frozenset[str]:
+    """The kind of `Issue` the reference raised (`--raises` names its
+    constructor)."""
+    return frozenset({issue_name(str(error).strip().rsplit(".", 1)[-1])})
+
+
+def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
+    """Whether `verify` reports a runtime error of one of `kinds` on this
+    input: it names one, or the input breaks a precondition that rules one
+    out (`x IS NULL OR x <> 0`), which the proof rests on (#638, #2101). An
+    issue of another kind does not explain the raise."""
     report = verify(sql, tables=SCHEMAS)
-    if report.errors:
+    if any(i.kind in kinds for i in report.errors):
         return True
     return any(
         duckdb_sql(s.con, f"SELECT 1 FROM {n.table} WHERE ({n.sql}) IS FALSE LIMIT 1").num_rows
         for n in report.needs
+        if n.issue is None or n.issue.kind in kinds
     )
 
 
@@ -527,8 +546,11 @@ def check(
     query: Query,
     tables: Mapping[str, list[tuple]],
     oracles: Sequence[str] = ("rows", "engines", "runtime", "tlp"),
+    refusals: bool = False,
 ) -> list[Finding]:
     """Disagreements between Lean and the engines on one query and input.
+    An engine refusing the written plan (`REFUSALS`) is skipped, or with
+    `refusals` a finding: a hand-written regression must run on the engines.
 
     Raises `Refused` when the query is outside the model."""
     s = Session(tables)
@@ -544,8 +566,8 @@ def check(
     except LeanRaised as e:
         # The reference raises (a zero divisor, an overflow): `verify` must
         # report the possible runtime error, as for an engine that raises.
-        if not reports_runtime_error(s, query.sql):
-            found("runtime", f"Lean raises {e}; verify reports no runtime error")
+        if not reports_runtime_error(s, query.sql, lean_kind(e)):
+            found("runtime", f"Lean raises {e}; verify reports no runtime error of its kind")
         return findings
     try:
         df_table = duckdb_sql(s.con, query.sql)
@@ -553,8 +575,12 @@ def check(
     except Exception as e:  # noqa: BLE001 - recorded below
         df_table, df, df_error = None, None, e
 
-    if "runtime" in oracles and df_error is not None and not reports_runtime_error(s, query.sql):
-        found("runtime", f"DuckDB raises {df_error!r}; verify reports no runtime error")
+    if (
+        "runtime" in oracles
+        and df_error is not None
+        and not reports_runtime_error(s, query.sql, duckdb_kinds(df_error))
+    ):
+        found("runtime", f"DuckDB raises {df_error!r}; verify reports no runtime error of its kind")
     if "rows" in oracles and df is not None and not same_rows(lean, df, query.ordered):
         found("rows", f"Lean:   {lean!r}\nDuckDB: {df!r}")
     if "engines" in oracles and df_error is None:
@@ -566,7 +592,9 @@ def check(
                 # (`rows="multiset"`, #3072).
                 rows = None if query.ordered else "multiset"
                 out = _run_plan(s.con, written, engine, rows=rows)
-            except REFUSALS:
+            except REFUSALS as e:
+                if refusals:
+                    found(f"rows:{engine}", f"{engine} refuses the written plan: {e}")
                 continue
             except Exception as e:  # noqa: BLE001 - recorded
                 # The written plan's own check of a reported assumption: the
@@ -671,7 +699,7 @@ def checker_memory(case: tuple, e: CheckerMemoryError) -> Finding:
 
 
 def _findings(case: tuple) -> list[Finding]:
-    """The findings on a case that no open issue explains."""
+    """The findings on a case."""
     note(case)
     try:
         found = check_contract(*case) if len(case) == 4 else check(*case)
@@ -682,16 +710,20 @@ def _findings(case: tuple) -> list[Finding]:
     except Exception as e:  # noqa: BLE001 - a harness error is a finding; it must not end the run
         query, tables = case[0], case[1]
         return [Finding("harness", query.sql, dict(tables), f"{type(e).__name__}: {e}", {}, case)]
-    return [f for f in found if known(f) is None]
+    return found
 
 
-def search(budget: float, seed: int = 0, contracts: bool = True) -> list[Finding]:
-    """Distinct, shrunk findings within `budget` seconds."""
+def search(
+    budget: float, seed: int = 0, contracts: bool = True, strategy: Any = None
+) -> list[Finding]:
+    """Distinct, shrunk findings within `budget` seconds, of `cases` (or of
+    `strategy`'s cases) and, with `contracts`, of `contract_cases`."""
     rng = random.Random(seed)
     deadline = time.monotonic() + budget
     found: dict[tuple[str, str], Finding] = {}
+    drawn = cases if strategy is None else strategy
     while time.monotonic() < deadline:
-        strategy = contract_cases() if contracts and rng.random() < 0.3 else cases
+        strategy = contract_cases() if contracts and rng.random() < 0.3 else drawn
         cfg = settings(
             max_examples=200,
             database=None,
@@ -808,6 +840,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--replay", type=Path, help="check a recorded finding (`--json`) again; 1 if it reproduces"
     )
+    parser.add_argument(
+        "--target",
+        help="draw the values of one of `sverify_dev.duckdb_fuzz`'s targets (`int_overflow`, …)",
+    )
     args = parser.parse_args(argv)
     if args.replay:
         record = json.loads(args.replay.read_text())
@@ -816,7 +852,13 @@ def main(argv: Sequence[str] | None = None) -> None:
             print(f, end="\n\n")
         print("reproduces" if again else "does not reproduce")
         raise SystemExit(1 if again else 0)
-    findings = search(args.budget, args.seed)
+    if args.target:
+        from sverify_dev import duckdb_fuzz
+
+        with duckdb_fuzz.aimed(duckdb_fuzz.TARGETS[args.target]) as aimed:
+            findings = search(args.budget, args.seed, contracts=False, strategy=aimed)
+    else:
+        findings = search(args.budget, args.seed)
     if args.json:
         args.json.write_text(json.dumps([to_json(f, args.seed) for f in findings], indent=1))
     print(f"{len(findings)} distinct finding(s)")

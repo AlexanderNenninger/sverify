@@ -305,3 +305,10 @@ def test_rule_problems_name_bad_rules(tmp_path):
 @needs_repo
 def test_the_explanations_file_is_well_formed():
     assert nightly.rule_problems(nightly.load_rules()) == []
+
+
+def test_an_aimed_core_batch_draws_its_targets_values(tmp_path):
+    # #3730: `core:<target>` runs the core fuzz on a DuckDB fuzz target's values.
+    cmd, _ = nightly.command("core:int_overflow", 3, 60, tmp_path)
+    assert cmd[cmd.index("--target") + 1] == "int_overflow"
+    assert "--target" not in nightly.command("core", 3, 60, tmp_path)[0]
