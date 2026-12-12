@@ -77,7 +77,11 @@ class _Checker:
         self.dialect = self.engine.dialect
         self.results: dict[str, ModelResult] = {}
         self.proved: set[str] = set()
-        """Unique ids of the tests proved so far, upstream first."""
+        """Unique ids of the tests proved of the built table so far, upstream
+        first: proved, and skippable (`_settle`)."""
+        self.select_only: set[str] = set()
+        """Unique ids of the tests proved of a model's SELECT only, not of
+        the table dbt builds from it (an incremental run, a post-hook)."""
         self.created: dict[str, str | None] = {}
         """Per relation, None once it is a table or view of the scratch
         database, else why not."""
@@ -255,7 +259,12 @@ class _Checker:
             for t in self.p.tests_on(r.unique_id):
                 if not self._holds(t):
                     sev = t.severity.lower()
-                    skipped.append(f"{r.ref}: {t.short} (severity {sev}, not proved)")
+                    why = (
+                        "proved of its SELECT only, not of the built table"
+                        if t.unique_id in self.select_only
+                        else "not proved"
+                    )
+                    skipped.append(f"{r.ref}: {t.short} (severity {sev}, {why})")
                     continue
                 got = mapping.test_conditions(
                     t, side="requires", table_of=table_of, not_null=nn, siblings=held
@@ -340,11 +349,55 @@ class _Checker:
         requires, res.not_assumed = self._requires(m, inputs)
         ensures = self._ensures(m, res)
         report = self._verify(res, tables, requires, ensures)
-        if report is None:
-            return res
-        self._read(report, m, res, ensures)
-        self._blame_nulls(res, inputs, tables, requires, ensures)
+        if report is not None:
+            self._read(report, m, res, ensures)
+            self._blame_nulls(res, inputs, tables, requires, ensures)
+        self._settle(m, res)
         return res
+
+    def _settle(self, m: Relation, res: ModelResult) -> None:
+        """Mark `m`'s tests not skippable where the table dbt builds is not
+        its SELECT, then record the tests proved of the built table: readers
+        downstream assume those, and only those, when they do not block
+        `dbt build` (#3693)."""
+        why = self._not_the_select(m)
+        if why:
+            for t in res.tests:
+                t.skippable = False
+            res.notes.append(why)
+        for t in res.tests:
+            if t.status == "proved" and t.test:
+                (self.proved if t.skippable else self.select_only).add(t.test)
+
+    @staticmethod
+    def _not_the_select(m: Relation) -> str | None:
+        """Why the table dbt builds for `m` may hold rows its SELECT does not
+        give, so a test proved of the SELECT stays in `dbt build`; None for a
+        table or view with no post-hook."""
+        keeps = "so dbt build keeps running them"
+        if m.materialized == "incremental":
+            key = m.unique_key or []
+            return (
+                "an incremental model, checked as its full refresh (its "
+                "`is_incremental()` block only filters it): its tests hold for the full "
+                f"refresh; an incremental run ({m.incremental_strategy or 'default strategy'}"
+                + (f" on {', '.join(sorted(key))}" if key else "")
+                + f") can still break them, {keeps} (proving the incremental branch is a "
+                "follow-up)"
+            )
+        if m.post_hook:
+            hook = " ".join(m.post_hook[0].split())
+            hook = hook if len(hook) <= 60 else hook[:57] + "..."
+            return (
+                f"a post-hook (`{hook}`) runs on the built table before its tests and may "
+                f"change it: its tests hold for its SELECT, {keeps}"
+            )
+        if m.materialized not in ("table", "view", None):  # None: dbt's default, a view
+            return (
+                f"materialized as {m.materialized}, which may write rows its SELECT does not "
+                f"give: its tests hold for its SELECT, {keeps}"
+            )
+        return None
 
     def _refuse(self, res: ModelResult, m: Relation, why: str) -> ModelResult:
         """Refuse `m` before its tests are read: they are listed as not
@@ -361,11 +414,12 @@ class _Checker:
         none for a NULL that comes through an expression. Tries every input
         column no test covers at once, then drops each that the proof does not
         need (`would_hold`)."""
+        covered = {r.unique_id: self._not_null(r) for r in inputs}
         candidates = [
             (r, c)
             for r in inputs
             for c in tables[self.names[r.unique_id]]
-            if c not in self._not_null(r)
+            if c not in covered[r.unique_id]
         ]
         budget = [_BLAME_CALLS]
         for tr, cs in ensures:
@@ -428,8 +482,6 @@ class _Checker:
             if got.schema:
                 bad = got.schema(list(res.types))
                 tr.status, tr.why = ("proved", None) if bad is None else ("not_proved", bad)
-                if bad is None:
-                    self.proved.add(t.unique_id)
             elif missing:
                 tr.skip(f"the model has no column {', '.join(missing)}")
             elif not got.conditions:
@@ -583,60 +635,8 @@ class _Checker:
                 for n in c.needs:
                     tests = tr.would_hold.setdefault(_user_table(n.table, self), [])
                     tests.append(mapping.needed_test(n))
-            if tr.status == "proved" and tr.test:
-                self.proved.add(tr.test)
-        if m.materialized == "incremental":
-            self._incremental(m, res)
         if m.contract:
             res.contract = self._contract(report, m, res)
-
-    def _incremental(self, m: Relation, res: ModelResult) -> None:
-        """An incremental model is checked as its full refresh, as compiled; its
-        `is_incremental()` block is taken to only filter that query. An
-        incremental run writes rows the full-refresh proof does not cover, so a
-        proved test stays out of the skippable set unless the strategy keeps
-        the model's key unique: `merge` or `delete+insert` on a `unique_key`
-        that a proved `unique` test of the model names (the batch is unique on
-        it, and each key is replaced). Then only the tests the old rows plus the
-        batch still satisfy stay skippable: a row-level test (each row is
-        checked alone) and a `unique` over a superset of the key."""
-        key = set(m.unique_key or [])
-        by_key = m.incremental_strategy in ("merge", "delete+insert") and key
-        unique = by_key and any(
-            t.status == "proved" and _unique_on(self.p.tests.get(t.test or "")) == key
-            for t in res.tests
-        )
-        head = (
-            "an incremental model, checked as its full refresh "
-            "(its `is_incremental()` block only filters it)"
-        )
-        if unique:
-            for t in res.tests:
-                test = self.p.tests.get(t.test or "")
-                cols = _unique_on(test)
-                t.skippable = (cols is not None and key <= cols) or (
-                    cols is None and _row_level(test)
-                )
-            kept = [t.name for t in res.tests if t.status == "proved" and not t.skippable]
-            res.notes.append(
-                f"{head}: {m.incremental_strategy} on {', '.join(sorted(key))} keeps that key "
-                "unique, so its row-level tests and `unique` over that key may be skipped"
-                + (
-                    f"; dbt build still runs {', '.join(sorted(n for n in kept if n))}"
-                    if kept
-                    else ""
-                )
-            )
-            return
-        for t in res.tests:
-            t.skippable = False
-        res.notes.append(
-            f"{head}: its tests hold for the full refresh; an incremental run "
-            f"({m.incremental_strategy or 'default strategy'}"
-            + (f" on {', '.join(sorted(key))}" if key else "")
-            + ") can still break them, so dbt build keeps running them (proving the "
-            "incremental branch is a follow-up)"
-        )
 
     def _contract(self, report: Any, m: Relation, res: ModelResult) -> list[ContractIssue]:
         """The declared columns and types against the proved output schema
@@ -844,46 +844,6 @@ def _user_table(name: str, checker: _Checker) -> str:
         if n == name:
             return checker.p.relations[uid].ref
     return name
-
-
-#: Tests that judge each row alone: the old rows and a batch satisfy them
-#: whatever the strategy, as the batch's rows do.
-_ROW_LEVEL = frozenset(
-    {
-        "not_null",
-        "expect_column_values_to_not_be_null",
-        "expect_column_values_to_be_null",
-        "accepted_values",
-        "expect_column_values_to_be_in_set",
-        "expect_column_values_to_not_be_in_set",
-        "accepted_range",
-        "expect_column_values_to_be_between",
-        "expression_is_true",
-        "not_accepted_values",
-        "not_empty_string",
-        "expect_column_values_to_match_regex",
-        "expect_column_values_to_not_match_regex",
-        "expect_column_values_to_match_regex_list",
-        "expect_column_values_to_not_match_regex_list",
-        "expect_column_values_to_match_like_pattern",
-        "expect_column_values_to_not_match_like_pattern",
-        "expect_column_values_to_match_like_pattern_list",
-        "expect_column_values_to_not_match_like_pattern_list",
-        "expect_column_value_lengths_to_equal",
-        "expect_column_value_lengths_to_be_between",
-        "expect_column_pair_values_A_to_be_greater_than_B",
-        "expect_column_pair_values_to_be_equal",
-    }
-)
-
-
-def _row_level(t: Any) -> bool:
-    return t is not None and bool(t.kind) and t.kind.split(".")[-1] in _ROW_LEVEL
-
-
-def _unique_on(t: Any) -> set[str] | None:
-    """The columns a test (`unique`, a primary key) says are a key."""
-    return None if t is None else mapping.key_columns(t)
 
 
 def _needed(report: Any, checker: _Checker, m: Relation) -> list[NeededTest]:

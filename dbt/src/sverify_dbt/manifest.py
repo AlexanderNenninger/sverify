@@ -47,6 +47,9 @@ class Relation:
     unique_key: list[str] | None = None
     """An incremental model's `unique_key`, as a list."""
     incremental_strategy: str | None = None
+    post_hook: list[str] = field(default_factory=list)
+    """The model's post-hooks, as written: SQL dbt runs on the built table
+    before its tests."""
     depends_on: list[str] = field(default_factory=list)
     contract: bool = False
     constraints: list[dict[str, Any]] = field(default_factory=list)
@@ -262,6 +265,11 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
                 else None
             ),
             incremental_strategy=config.get("incremental_strategy"),
+            post_hook=[
+                h["sql"] if isinstance(h, dict) else str(h)
+                for h in config.get("post-hook") or []
+                if (h.get("sql") if isinstance(h, dict) else h)
+            ],
             depends_on=list((n.get("depends_on") or {}).get("nodes") or []),
             contract=bool(contract),
             constraints=list(n.get("constraints") or []),

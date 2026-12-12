@@ -37,7 +37,8 @@ class TestResult:
     """Inputs meeting every test upstream on which the model breaks it."""
     skippable: bool = True
     """Whether `dbt build` may skip the test once it is proved: False for a
-    test of an incremental model whose runs the proof does not cover."""
+    test of a model whose built table is not its SELECT's rows alone: an
+    incremental model, one with a post-hook, or another materialization."""
     would_hold: dict[str, list[tuple[str | None, str]]] = field(default_factory=dict)
     """Tests on the inputs under which it would be proved: per input, the
     column and the test's YAML."""
@@ -348,7 +349,7 @@ def _model_lines(m: ModelResult) -> list[str]:
         out += [f"    {t.label}" for t in proved]
     kept = [t for t in m.tests if t.status == "proved" and not t.skippable]
     if kept:
-        out.append("  proved for the full refresh (dbt build still runs them):")
+        out.append("  proved of its SELECT, not of the built table (dbt build still runs them):")
         out += [f"    {t.label}" for t in kept]
     unproved = [t for t in m.tests if t.status == "not_proved"]
     if unproved:
