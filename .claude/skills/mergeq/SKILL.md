@@ -38,7 +38,7 @@ A push to a queued PR sends it back to `reviewed` until the new head is green, t
 
 ## How a batch runs
 
-1. Once enough PRs are queued, or the oldest has waited long enough, mergeq merges their heads onto main in a branch `batch/<stamp>-<members>` and opens a batch PR. It comments on each member and cancels the members' own runs, since the batch tests them.
+1. Once enough PRs are queued, or the oldest has waited long enough, mergeq merges their heads onto main in a branch `batch/<stamp>-<members>` and opens a batch PR. It comments on each member and cancels the members' own runs, since the batch tests them. The batch's run is the first to run every gate: a PR's own run leaves the slower jobs (the replays, `notebooks`, `bench`, `template`, `dbt`, `outside-repo`, `evidence`) to the batch unless it changes their files (the header of `ci.yml`), so a failure in one of them first shows here.
 2. A member that conflicts at build time stays `queued`, with a comment, and is left out.
 3. Green, and main hasn't moved: mergeq merges the batch with a merge commit, which marks every member merged. If main moved, or a member was pushed to while the batch ran, it closes the batch and builds it again on the new base.
 4. Red: one PR alone is dropped. Several are bisected serially: the first half is tested on the current base. A green half merges, and its sibling is then the suspect; a red half is split again. One culprit in eight costs three runs. A PR dropped after a half merged may only clash with that half (two PRs re-recording `route_pins.json` or the census, say); the drop comment names the pair.
