@@ -1,8 +1,8 @@
 # Verifying: the two paths
 
-Will a plan give the same answer on every engine? Sverify asks that in one
-of two ways. Under the reference, the default, it proves the plan once and
-carries the proof to each engine through a translation
+Sverify proves a plan in one of two ways. Under the reference, the
+default, it proves the plan once and carries the proof to each engine
+through a translation
 ([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)). Under an
 engine's own profile, it proves what that one engine computes. The
 `semantics` argument of `verify` picks the path, and the report says which
@@ -15,8 +15,8 @@ By default, sverify proves the plan under the reference profile
 `sv.verify(plan)` and `@sv.transform(...)` do, and what
 `semantics="portable"` asks for:
 
-- The proof is strict. Engines disagree on some edge cases: overflow,
-  division by zero, a NaN or `±∞` an operation creates. There the reference
+- The proof is strict. Where engines disagree on an edge case (overflow,
+  division by zero, a NaN or `±∞` an operation creates), the reference
   raises, and the plan is proved only where its preconditions rule that
   case out ([the raise set](rejections.md)).
 - One proof carries to every engine. A run on DuckDB, Polars or Spark takes
@@ -46,7 +46,7 @@ may move between engines later.
   `_.odd >= 0` holds. The reference does not prove it.
 - The run takes the route `native`: the engine runs its own operations, with
   no shim.
-- The proof holds for that engine. A run on another engine takes one of two
+- A run on an engine other than the one the proof is for takes one of two
   routes:
   - `transfer`, where the other engine's choices are within this profile's
     at every option the plan reads. The checker decides this, and a Lean
@@ -58,10 +58,10 @@ may move between engines later.
   open wherever they say nothing. The report names the options where
   Substrait allows more than the reference.
 
-Spark's and Polars's profiles are their own. Under `semantics="spark"` or
-`semantics="polars"`, the report gives the verdict under the engine's
-profile as `Report.meaning`. The rest of the report is the portable route's,
-and the route to those engines is `translated`
+Under `semantics="spark"` or `semantics="polars"`, the report gives the
+verdict under the engine's own profile as `Report.meaning`. The rest of
+the report is the portable route's, and the route to those engines is
+`translated`
 ([the engine's own report](engine-profiles.md#the-engines-own-report)).
 
 `sv.sql` reads SQL in the dialect its `dialect=` argument names, DuckDB's by
