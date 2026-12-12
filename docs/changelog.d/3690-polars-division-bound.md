@@ -12,7 +12,7 @@ reciprocal's bound ([polars-scalar-divisor](../engines/polars/facts/polars-scala
   exact float lens or a postcondition on it is unproved on Polars.
 - `%` and `//` of doubles under `semantics="polars"` are refused, as they
   were by a literal: their `floor` jumps on a quotient an ulp off. They run
-  with `unverified=True`.
+  on DuckDB and Spark.
 - The mean of integers keeps its bound on every engine; on Polars the bound
   adds the division's error.
 

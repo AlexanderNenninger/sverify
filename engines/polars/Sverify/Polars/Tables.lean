@@ -295,7 +295,7 @@ def Profile.polars.obs : ObsTable := [
   -- (polars-scalar-divisor).
   (some "fp.mod", "division_type", ({ ObsRow.native ["polars-double-modulus", "polars-scalar-divisor", "polars-double-scalar-divisor"] with
     cls := .refused
-    note := "`%` of doubles floors the quotient, so the reference's truncating `fmod` has no exact form on Polars: refused under the reference, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), and its `/` may take the reciprocal, which the plan does not show (#3690): refused there too (ruling 432), and runs only with `unverified=True`." }).tracking 2544),
+    note := "`%` of doubles floors the quotient, so the reference's truncating `fmod` has no exact form on Polars: refused under the reference, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), and its `/` may take the reciprocal, which the plan does not show (#3690): refused there too (ruling 432)." }).tracking 2544),
   -- `x + 0.0`, `x - 0.0` and `0.0 - x` take the literal kernel's shortcut in a morsel of two
   -- rows or more (polars-zero-sign-streaming, polars-zero-add): a zero result is a member of
   -- the class of IEEE's, which morsels pick, so not a function of the inputs (ruling 300),

@@ -198,14 +198,14 @@ def _double_report(con: sv.Connection, semantics: str, divisor) -> sv.Report:
 def test_double_modulus_floors() -> None:
     """Under `semantics="polars"`, `%` of doubles by a column is refused: Polars's
     `x - y * floor(x / y)` floors a quotient that may take the reciprocal, and the plan
-    does not show the divisor's length (#3690, ruling 432). With `unverified=True` it
-    runs and gives the rows of polars-double-modulus (`Profile.polars_fmod`), zeros +0.0."""
+    does not show the divisor's length (#3690, ruling 432). Run as written, it gives the
+    rows of polars-double-modulus (`Profile.polars_fmod`), zeros +0.0."""
     con = sv.connect()
     con.put("t", _double_table())
     report = _double_report(con, "polars", None)
     with pytest.raises(sv.errors.RouteError, match="rounds, casts or compares"):
         report.run(con, "polars")
-    out = report.run(con, "polars", unverified=True).column("m").to_pylist()
+    out = run_plan(con, written_plan(report.internal_plan or ""), "polars").column("m").to_pylist()
     assert out == [r[2] for r in DOUBLE_ROWS]
     assert all(str(v) == str(float(r[2])) for v, r in zip(out, DOUBLE_ROWS, strict=True))
 
