@@ -147,9 +147,9 @@ class SQLFrontEnd:
     schemas `schemas` (by table name), under the profile `semantics` names,
     as what `sverify.sql_lift.Lifted` is. Sverify reads its `.plan` (protobuf
     JSON), `.schema` (Ibis), `.differences` (where the reading differs from
-    DuckDB's) and `.context` (the Ibis types of the context columns the plan
-    reads, None for none), and `.partial_sums` (the partial sums the plan
-    states, which a report names) where it has one. It reads the semantics
+    DuckDB's), `.context` (the Ibis types of the context columns the plan
+    reads, None for none) and, where it has one, `.partial_sums` (the partial
+    sums the plan states, which a report names). It reads the semantics
     its dialect has and refuses any other by name (`Unsupported`, or
     `ValueError` for a name it does not know), never by reading the query as
     another dialect."""
