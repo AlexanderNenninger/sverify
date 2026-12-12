@@ -351,4 +351,5 @@ give wins over the variable, and the variable wins over the default.
 | `SVERIFY_CACHE` | | | on | `off`, `0`, `false` or `no` turns the proof cache off ([Checking without running](#checking-without-running)) |
 | `SVERIFY_CACHE_DIR` | | | `$XDG_CACHE_HOME/sverify`, else `~/.cache/sverify` | where the proof cache lives |
 | `SVERIFY_SECRETS` | | `Resolver.from_config(path)` | the nearest `pyproject.toml` | the TOML file whose `[tool.sverify.secrets]` table configures named secrets ([Credentials](how-to-credentials.md#credentials)) |
+| `SVERIFY_ALLOW_CLEARTEXT` | | | off | `1` or `true` lets a token go over `http://` or `grpc://` to another host, for a network that is private itself: the secrets backend's token, a Flight source's and the lineage API key ([Credentials](how-to-credentials.md#credentials)) |
 | `SVERIFY_PREBUILT_CHECKER` | | | | for contributors: an editable install links this checker and skips `lake build` |

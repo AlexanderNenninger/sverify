@@ -1049,3 +1049,35 @@ def test_only_the_latest_completed_run_of_a_job_gives_queries():
     (query,) = ol.Events(old + new).queries()
     assert query.run == "r2" and "id > 2" in query.sql
     assert sv.verify(query).verdict == "proved"
+
+
+@pytest.mark.parametrize(
+    "url, refused",
+    [
+        ("http://marquez.example.test:5000", True),
+        ("https://marquez.example.test:5000", False),
+        ("http://127.0.0.1:5000", False),
+    ],
+)
+def test_an_api_key_goes_over_http_to_this_machine_only(monkeypatch, url, refused):
+    """A bearer token over `http://` to another host crosses the network in
+    clear: refused when the target is built or read (#3708)."""
+    from sverify.errors import SecretError
+    from sverify.openlineage import Lineage, read
+
+    monkeypatch.delenv("SVERIFY_ALLOW_CLEARTEXT", raising=False)
+    monkeypatch.delenv("OPENLINEAGE_API_KEY", raising=False)
+    monkeypatch.delenv("OPENLINEAGE_DISABLED", raising=False)
+    assert Lineage(url).target == url  # no key, no refusal
+    if not refused:
+        assert Lineage(url, api_key="sv-test-key").target == url
+        return
+    with pytest.raises(SecretError, match="SVERIFY_ALLOW_CLEARTEXT"):
+        Lineage(url, api_key="sv-test-key")
+    with pytest.raises(SecretError, match="SVERIFY_ALLOW_CLEARTEXT"):
+        read(url, api_key="sv-test-key")
+    monkeypatch.setenv("OPENLINEAGE_API_KEY", "sv-test-key")
+    with pytest.raises(SecretError, match="SVERIFY_ALLOW_CLEARTEXT"):
+        Lineage(url)
+    monkeypatch.setenv("SVERIFY_ALLOW_CLEARTEXT", "1")
+    assert Lineage(url, api_key="sv-test-key").target == url
