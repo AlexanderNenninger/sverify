@@ -1,9 +1,12 @@
 """The table of which engines run each function (`sverify._support`, #271)."""
 
 import re
+import subprocess
+from pathlib import Path
 
 import pytest
 
+from _repo import needs_repo
 from sverify import _lean_tables, _support, _unsupported, black_box
 from sverify.sql import Unsupported
 
@@ -17,8 +20,74 @@ def test_rows_are_functions_lean_writes() -> None:
     known = {r["name"] for r in _lean_tables.export("functions")} | black_box.NAMES
     listed = {n for p in profiles.plugins().values() for n in (*p.functions, *p.refuses)}
     assert listed <= known, listed - known
-    for name in _support._restricted("functions"):
+    for name in _support.EXTRAS | black_box.NAMES:
         assert _support.supported(name, "duckdb"), name
+
+
+def _in_tree() -> dict:
+    """The engines in the tree and the built-in Snowflake record."""
+    from sverify import profiles
+
+    keep = ("duckdb", "polars", "spark", "snowflake")
+    return {e: p for e, p in profiles.plugins().items() if e in keep}
+
+
+def test_each_extra_is_one_an_engine_lists() -> None:
+    """The extras are standard functions, and each is listed by an engine in the
+    tree (ruling 409 R1), so none is refused everywhere."""
+    plugins = _in_tree().values()
+    assert _support.standard_names() >= _support.EXTRAS
+    assert all(any(n in p.functions for p in plugins) for n in _support.EXTRAS)
+    assert all(any(n in p.window_functions for p in plugins) for n in _support.WINDOW_EXTRAS)
+
+
+def test_the_extras_give_the_lists_verdicts() -> None:
+    """Parity (ruling 409 R1-3, R1-4): for every engine in the tree and Snowflake, and
+    every standard function, black box or listed name, `supported` and
+    `window_supported` are what the union of the engines' lists gave before #3653."""
+    plugins = _in_tree()
+
+    def old(name: str, engine: str, field: str) -> bool:
+        p = plugins[engine]
+        restricted = frozenset().union(*(getattr(q, field) for q in plugins.values()))
+        return name not in p.refuses and (name not in restricted or name in getattr(p, field))
+
+    names = _support.standard_names() | black_box.NAMES
+    names |= {n for p in plugins.values() for n in (*p.functions, *p.window_functions)}
+    for engine in plugins:
+        for name in names:
+            was = old(name, engine, "functions")
+            assert _support.supported(name, engine) == was, (name, engine)
+            win = was and old(name, engine, "window_functions")
+            assert _support.window_supported(name, engine) == win, (name, engine)
+
+
+@pytest.mark.parametrize("listed", ["add", "median", "variance"])
+def test_a_plugins_list_changes_no_other_engine(
+    monkeypatch: pytest.MonkeyPatch, listed: str
+) -> None:
+    """Isolation (ruling 409, #3653): a plugin that lists a function, a portable one
+    or an extra, grants it to its own engine and changes nothing for the others."""
+    import dataclasses
+
+    from sverify import profiles
+
+    found = profiles.plugins()
+    names = _support.standard_names() | black_box.NAMES
+    before = {(n, e): (_support.supported(n, e), _support.window_supported(n, e))
+              for e in found for n in names}  # fmt: skip
+    fake = dataclasses.replace(
+        found["duckdb"],
+        engine="fake",
+        functions=frozenset({listed}),
+        window_functions=frozenset({listed}),
+        refuses={},
+    )
+    monkeypatch.setattr(profiles, "plugins", lambda: {**found, "fake": fake})
+    after = {(n, e): (_support.supported(n, e), _support.window_supported(n, e))
+             for e in found for n in names}  # fmt: skip
+    assert after == before
+    assert _support.supported(listed, "fake")
 
 
 def plan(name: str, key: str = "scalarFunction", anchor: int = 7) -> dict:
@@ -180,3 +249,19 @@ def test_argmin_and_argmax_run_where_their_written_first_does(name: str) -> None
         _support.check(plan(name, "measure"), engine, Unsupported)
     with pytest.raises(Unsupported, match="runs on duckdb, polars and spark only"):
         _support.check(plan(name, "measure"), "snowflake", Unsupported)
+
+
+@needs_repo
+def test_every_name_the_model_writes_is_standard() -> None:
+    """Each `sverify_` function the Lean sources name, a guard included, is a
+    standard function or a black box, so no engine refuses it for being
+    unlisted (#3653: `sverify_and` and `sverify_or` were)."""
+    root = Path(__file__).resolve().parents[2]
+    out = subprocess.run(
+        ["git", "grep", "-ohE", '"sverify_[a-z_0-9]+"', "--", "*.lean"],
+        cwd=root, capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    names = {n.strip('"') for n in out.stdout.split()}
+    known = _support.standard_names() | black_box.NAMES
+    assert names, "the Lean sources name no sverify_ function"
+    assert names <= known, names - known

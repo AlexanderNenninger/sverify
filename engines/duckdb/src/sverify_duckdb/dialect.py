@@ -39,7 +39,6 @@ from dataclasses import dataclass, fields, is_dataclass
 from fractions import Fraction
 from typing import Any, ClassVar
 
-from sverify._unsupported import DECIMAL_38_38
 from sverify.black_box import BlackBox
 from sverify.sql.core import (
     I64_MAX,
@@ -51,8 +50,10 @@ from sverify.sql.core import (
     Lst,
     Un,
     Unsupported,
+    entry,
     parse_plan,
     raised_issue,
+    render,
 )
 
 
@@ -67,6 +68,13 @@ def _order_by(order: Sequence[str]) -> str:
 #: values, and there is no proved table for them (#241).
 TABLE = "on"
 
+#: Why DuckDB refuses the text of a `DECIMAL(38, 38)` (D72, ruling 245): it prints a
+#: `DECIMAL(p, p)` without its integer part, and has no wider type to print this one from.
+DECIMAL_38_38 = (
+    "a DECIMAL(38, 38) cast to VARCHAR is not supported on DuckDB: DuckDB prints it without its "
+    "integer part and has no wider decimal to print it from; cast it to DECIMAL(38, 37) first"
+)
+
 
 def _no_raise(message: str, dep: str) -> str:
     raise ValueError(f"lowering table: an entry raises where none should ({message})")
@@ -78,9 +86,7 @@ def _no_float(v: float) -> str:
 
 @functools.cache
 def _dtrunc_entry() -> Any:
-    from sverify.sql import lowering
-
-    tmpl = lowering.entry("duckdb", "Substrait.UnFn.dtrunc", k=0)
+    tmpl = entry("duckdb", "Substrait.UnFn.dtrunc", k=0)
     assert tmpl is not None, "DuckDB's table has a dtrunc entry at every scale"
     return tmpl
 
@@ -119,6 +125,17 @@ def _decimal_text_38(node: Any) -> bool:
 
 @dataclass(frozen=True)
 class DuckDBDialect(Dialect):
+    # The functions DuckDB spells its own way (`sverify._functions`). Its `<<` is
+    # its lowering's (`Dialect.lowered`): it raises where bits are shifted out.
+    spellings: ClassVar[Mapping[str, str]] = {
+        "bitwise_and": "({0} & {1})",
+        "bitwise_or": "({0} | {1})",
+        "bitwise_xor": "xor({0}, {1})",
+        "bitwise_shift_right": "({0} >> {1})",
+        "character_length": "length({0})",
+        "strpos": "strpos({0}, {1})",
+        "ends_with": "suffix({0}, {1})",
+    }
     # DuckDB computes decimals exactly (#27): `+`, `-` and `×` at the types the
     # reference gives them, casts rounding half away from zero.
     decimals: bool = True
@@ -144,6 +161,8 @@ class DuckDBDialect(Dialect):
         return "DOUBLE" if kind == "float" else super().type_name(kind)
 
     def cte_hint(self, materialized: bool) -> str:
+        # DuckDB materializes a CTE once by default, and evaluates a NOT MATERIALIZED
+        # one per reference (duckdb-exec-cte-shared): the writer says which.
         return "MATERIALIZED " if materialized else "NOT MATERIALIZED "
 
     def interval_lit(self, micros: int) -> str:
@@ -222,9 +241,7 @@ class DuckDBDialect(Dialect):
         self, fn: str, args: list[str], kind: Kind, consts: Sequence[float | int | None] = ()
     ) -> str | None:
         # The generated, proved templates (`engines/duckdb/Sverify/DuckDB/Lowering.lean`).
-        from sverify.sql import lowering
-
-        sql = lowering.render(
+        sql = render(
             fn,
             args,
             lambda message, dep: self.raise_(message, dep, kind, raised_issue(message)),

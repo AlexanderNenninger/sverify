@@ -128,16 +128,29 @@ class Profile:
 
 #: The reference's choices: `Profile`'s defaults.
 PORTABLE = Profile("portable")
-#: DuckDB's own value where its table leaves several (`log_zero`,
-#: `corr_degenerate`, `loose`) or reads another than the reference's. Its `/` by
-#: zero keeps the reference's: D76 asks for a nonzero divisor.
-DUCKDB = Profile(
-    "duckdb",
-    min_mod_neg_one="ERROR",
-    domain_error="NAN",
-    log_zero="MINUS_INFINITY",
-    corr_degenerate="NAN",
-)
+#: DuckDB's own value where its table leaves several (`loose`): its facts
+#: (`test_duckdbs_log_of_zero_is_its_fact`).
+_DUCKDB_LOOSE = {"log_zero": "MINUS_INFINITY", "corr_degenerate": "NAN"}
+
+
+def _duckdb(field: str) -> str:
+    """DuckDB's behaviour at `field`'s option: its table's one value
+    (`Profile.duckdb`, through the snapshot), or its fact where the table
+    leaves several. Its `/` by zero keeps the reference's: D76 asks for a
+    nonzero divisor."""
+    if field == "float_division_by_zero":
+        return _reference(field)
+    c = _functions.choice("duckdb", *_OPTIONS[field])
+    if c.kind == "loose":
+        behaviour = _DUCKDB_LOOSE[field]
+        assert behaviour in c.behaviours, (field, c)
+        return behaviour
+    (behaviour,) = c.default or c.behaviours
+    return behaviour
+
+
+#: DuckDB's choices, read from its table.
+DUCKDB = Profile("duckdb", **{f: _duckdb(f) for f in _OPTIONS})
 
 
 #: The `IS` predicates (`IS [NOT] NULL`, `IS [NOT] TRUE`, `ISNULL`, `IS [NOT]
@@ -205,8 +218,8 @@ class Surface:
             `DECIMAL(p, s)`, as `(precision, scale)` of `(p, s)`, or None for a
             `DOUBLE`. DuckDB's `sum` is `(38, s)` and its `avg` a `DOUBLE`;
             Spark's are the reference's, `(min(38, p + 10), s)` and
-            `(min(38, p + 4), s + 4)` (`_decimals.sum_of`, `Measure.sumDigits`;
-            `_decimals.avg_of`). Either way the plan's `sum` raises past
+            `(min(38, p + 4), s + 4)` (`_decimals.sum_digits`, `Measure.sumDigits`;
+            `_decimals.avg_digits`). Either way the plan's `sum` raises past
             `min(38, p + 10)` digits.
         partial_sums: The type a dialect's `sum` or `avg` of a value of the
             given type accumulates at, where a partial sum past it raises in
@@ -1463,7 +1476,7 @@ def _partial_sums(lf: _Lift, a: E, acc: Any, invocation: str) -> list[Json]:
     value = cast_json(a.json, acc)
     out = []
     for cmp in ("gt", "lt"):
-        part = if_then([(_fn(cmp, [a.json, zero], dt.boolean), value)], literal(None, acc))
+        part = if_then([(fn(cmp, [a.json, zero], dt.boolean), value)], literal(None, acc))
         out.append(
             {
                 "functionReference": anchor("sum"),
@@ -1476,7 +1489,7 @@ def _partial_sums(lf: _Lift, a: E, acc: Any, invocation: str) -> list[Json]:
     return out
 
 
-def _fn(name: str, args: list[Json], out: Any, options: Sequence[Json] = ()) -> Json:
+def fn(name: str, args: list[Json], out: Any, options: Sequence[Json] = ()) -> Json:
     """A call of `name` with its output type and options written out."""
     c = call(name, args)
     c["scalarFunction"]["outputType"] = type_json(out)
@@ -1870,12 +1883,12 @@ class _Lift:
             if not distinct:
                 left, right = _numbered(left, n), _numbered(right, n)
             same = [
-                _fn("is_not_distinct_from", [field_ref(i), field_ref(width + i)], dt.boolean)
+                fn("is_not_distinct_from", [field_ref(i), field_ref(width + i)], dt.boolean)
                 for i in range(width)
             ]
             cond = same[0]
             for c in same[1:]:
-                cond = _fn("and", [cond, c], dt.boolean)
+                cond = fn("and", [cond, c], dt.boolean)
             how = (
                 "JOIN_TYPE_LEFT_SEMI" if isinstance(node, sge.Intersect) else "JOIN_TYPE_LEFT_ANTI"
             )
@@ -2075,10 +2088,10 @@ class _Lift:
                 # The value in THEN, whose kind the CASE has (`Expr.kind`);
                 # a NULL key computes no bound.
                 msg = literal("Overflow in a RANGE frame bound", dt.string)
-                fail = _fn("sverify_raise", [guard, msg], v.type)
-                ok = _fn(
+                fail = fn("sverify_raise", [guard, msg], v.type)
+                ok = fn(
                     "or",
-                    [_fn("not", [guard], dt.boolean), _fn("is_null", [guard], dt.boolean)],
+                    [fn("not", [guard], dt.boolean), fn("is_null", [guard], dt.boolean)],
                     dt.boolean,
                 )
                 v = E(if_then([(ok, v.json)], fail), v.type)
@@ -2809,11 +2822,11 @@ class _Lift:
             one = dt.Array(value_type=t)
             # `[x]`: a list, never NULL, so the measure keeps the rows where
             # `x` is NULL, as DuckDB does.
-            args = [_fn("list_prepend", [a.json, literal([], one)], one)]
+            args = [fn("list_prepend", [a.json, literal([], one)], one)]
             if name == "array_agg":
                 out = dt.Array(value_type=one)
                 flat = dt.Array(value_type=t)
-                finish = lambda refs: E(_fn("flatten", [refs[0]], flat), flat)  # noqa: E731
+                finish = lambda refs: E(fn("flatten", [refs[0]], flat), flat)  # noqa: E731
             else:
                 out = one
                 finish = lambda refs: E(  # noqa: E731
@@ -2837,8 +2850,8 @@ class _Lift:
         if name == "array_agg":
             # The model's `array_agg` is of the rows its filter keeps, which
             # must skip NULLs; `[x]` is never NULL.
-            keep = _fn("is_not_null", [args[0]], dt.boolean)
-            where = keep if where is None else _fn("and", [where, keep], dt.boolean)
+            keep = fn("is_not_null", [args[0]], dt.boolean)
+            where = keep if where is None else fn("and", [where, keep], dt.boolean)
         filt = {"filter": where} if where is not None else {}
         return [({"measure": measure, **filt}, out)], finish
 
@@ -3036,7 +3049,7 @@ class _Lift:
             inner = node.copy()
             inner.set("negate", None)
             e = self.expr(inner, scope, bound)
-            return E(_fn("not", [_bool_json(self, e)], dt.boolean), dt.boolean)
+            return E(fn("not", [_bool_json(self, e)], dt.boolean), dt.boolean)
         rule = self.surface.translations.get(type(node)) or RULES.get(type(node))
         if rule is None:
             raise SqlUnsupported(
@@ -3365,9 +3378,9 @@ def _nan_corr(
     """DuckDB's `CORR` (`duckdb-corr`): the reference's, but NaN where that
     is NULL and some pair has no NULL (one pair, or a side whose values are
     all equal). Two measures: the correlation, and a count of those pairs."""
-    pair = _fn(
+    pair = fn(
         "and",
-        [_fn("not", [_fn("is_null", [a.json], dt.boolean)], dt.boolean) for a in args],
+        [fn("not", [fn("is_null", [a.json], dt.boolean)], dt.boolean) for a in args],
         dt.boolean,
     )
     corr = {
@@ -3382,7 +3395,7 @@ def _nan_corr(
         "outputType": type_json(dt.int64),
         "invocation": "AGGREGATION_INVOCATION_ALL",
     }
-    both = pair if where is None else _fn("and", [where, pair], dt.boolean)
+    both = pair if where is None else fn("and", [where, pair], dt.boolean)
     measures = [
         ({"measure": corr, **({"filter": where} if where is not None else {})}, out),
         ({"measure": pairs, "filter": both}, dt.int64),
@@ -3390,11 +3403,11 @@ def _nan_corr(
 
     def finish(refs: list[Json]) -> E:
         r, n = refs
-        degenerate = _fn(
+        degenerate = fn(
             "and",
             [
-                _fn("is_null", [r], dt.boolean),
-                _fn("gt", [n, literal(0, dt.int64)], dt.boolean),
+                fn("is_null", [r], dt.boolean),
+                fn("gt", [n, literal(0, dt.int64)], dt.boolean),
             ],
             dt.boolean,
         )
@@ -3543,14 +3556,14 @@ def _bound_guard(fr: Json, key: Json, t: Any) -> Json | None:
         else:
             edge, op = hi - n, "gt"
         if lo <= edge <= hi:
-            conds.append(_fn(op, [k, literal(edge, t)], dt.boolean))
+            conds.append(fn(op, [k, literal(edge, t)], dt.boolean))
         else:
-            conds.append(_fn("is_not_null", [k], dt.boolean))
+            conds.append(fn("is_not_null", [k], dt.boolean))
     if not conds:
         return None
     out = conds[0]
     for c in conds[1:]:
-        out = _fn("or", [out, c], dt.boolean)
+        out = fn("or", [out, c], dt.boolean)
     return out
 
 

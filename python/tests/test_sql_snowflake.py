@@ -274,7 +274,7 @@ def test_zero_sign_readers_are_refused_or_guarded():
     operation that tells the zeros apart (`ZERO_SIGN_READERS`) is refused, or
     raises before a result that would tell them apart. A name added to the
     list needs a check here."""
-    from sverify._functions import BY_NAME, ZERO_SIGN_READERS, No
+    from sverify._functions import ZERO_SIGN_READERS
     from sverify.engine import connect, put_table, written_plan
 
     con = connect()
@@ -285,8 +285,8 @@ def test_zero_sign_readers_are_refused_or_guarded():
         return to_sql(json.loads(plan), SNOWFLAKE)
 
     def atan2() -> None:
-        # Refused: the function table has no Snowflake SQL for it.
-        assert isinstance(BY_NAME["atan2"].sql["snowflake"], No)
+        # Refused: Snowflake's dialect does not write it.
+        assert "atan2" in SNOWFLAKE.refusals
 
     def fdiv_ieee() -> None:
         # The plain `/`, which raises at a zero divisor of either sign.

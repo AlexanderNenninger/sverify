@@ -43,15 +43,16 @@ import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 from ibis.backends.sql.datatypes import MSSQLType
 
-from sverify.plan_json import SqlUnsupported, literal
 from sverify.sql_lift import (
     IS_PREDICATES,
     PORTABLE,
     E,
     Lifted,
+    SqlUnsupported,
     Surface,
-    _fn,
+    fn,
     lift,
+    literal,
     modulus,
     read_once,
 )
@@ -125,7 +126,7 @@ def _bit_constant(node: sge.Expression) -> int | None:
 
 def _rtrim(lf: Any, e: E) -> Any:
     """`rtrim(e, ' ')`: the string key F370 K1 sets for `=` and `<>`."""
-    return _fn("rtrim", [lf.to(e, dt.string).json, literal(" ", dt.string)], dt.string)
+    return fn("rtrim", [lf.to(e, dt.string).json, literal(" ", dt.string)], dt.string)
 
 
 def _equality(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
@@ -145,7 +146,7 @@ def _equality(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
         for x, other in ((a, node.expression), (b, node.this)):
             if x.type.is_boolean() and (one := _bit_constant(other)) is not None:
                 negate = ne == (one == 1)
-                return E(_fn("not", [x.json], dt.boolean), dt.boolean) if negate else x
+                return E(fn("not", [x.json], dt.boolean), dt.boolean) if negate else x
         if not all(x.type.is_boolean() or x.type.is_null() for x in (a, b)):
             raise _refused(
                 f"{node.sql('tsql')} compares a bit with a value other than 0 or 1, which "
@@ -157,7 +158,7 @@ def _equality(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
         x.type.is_null() for x in (a, b)
     ):
         name = "not_equal" if ne else "equal"
-        return E(_fn(name, [_rtrim(lf, a), _rtrim(lf, b)], dt.boolean), dt.boolean)
+        return E(fn(name, [_rtrim(lf, a), _rtrim(lf, b)], dt.boolean), dt.boolean)
     return SHARED[type(node)](lf, node, sub, scope)
 
 

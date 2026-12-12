@@ -25,11 +25,10 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify._keys import canonical_key
+from sverify._meta import WEIGHT
 
 if TYPE_CHECKING:
     from sverify._scan import Native
-
-WEIGHT = "__weight"
 
 
 def _q(name: str) -> str:

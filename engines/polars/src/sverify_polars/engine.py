@@ -80,9 +80,15 @@ import pyarrow as pa
 from sverify import _case_tables, _decimals, _plan_read, _support
 from sverify._lean_tables import export, issue_name
 from sverify._plan_read import REPEAT_MAX, US_PER_DAY, unicode_classes
-from sverify._support import DUCKDB_ONLY
-from sverify._unsupported import DECIMAL_MOD_38
 from sverify.engines import UnsupportedError as _Unsupported
+from sverify.engines.plan import (
+    avg_digits,
+    function_names,
+    mod_digits,
+    quantile_fraction,
+    sum_digits,
+)
+from sverify.profiles import DECIMAL_MOD_38
 
 try:
     import polars as pl
@@ -90,6 +96,13 @@ except ImportError as e:
     raise ImportError("the Polars engine needs polars: pip install 'sverify[polars]'") from e
 
 from sverify_polars import lowering, shims
+
+#: The end of a refusal of what only DuckDB runs: its exit (the core's
+#: `DUCKDB_ONLY`, written here as the engine's own text).
+DUCKDB_ONLY = (
+    "run it with engine='duckdb' (see the open coverage issues, "
+    "https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
+)
 
 
 def lowered(fn: str, *xs: pl.Expr, raise_: Callable[[str, pl.Expr], None] | None = None) -> pl.Expr:
@@ -530,8 +543,9 @@ def arith_type(name: str, a: DType, b: DType) -> DType:
 # A `DECIMAL(p, s)` is its unscaled integer (`UnFn.decimal`), and a value has
 # the plan's type, `pl.Decimal(p, s)`. Polars computes every result of `+`,
 # `-`, `*` and `/` as a `Decimal(38, max(s₁, s₂))`, rounding half to even
-# (polars-decimal-arith); the reference's product has scale `s₁ + s₂`, exactly,
-# a rescale rounds half away from zero, and a result of more than `p` digits
+# (polars-decimal-arith, polars-decimal-int-literal-digits); the reference's
+# product has scale `s₁ + s₂`, exactly, a rescale rounds half away from zero,
+# and a result of more than `p` digits
 # is an overflow. So `+` and `-` (exact at the larger scale) run natively and
 # are checked against `p`; a product, a rescale and a division run on the
 # unscaled values (`to_physical`, an `Int128`), with the reference's rounding
@@ -652,7 +666,7 @@ def decimal_mod(a: Val, b: Val, p: int, s: int, floor: bool = False) -> Val:
     takes the divisor's (polars-decimal-modulus, polars-int128-remainder): the
     generated table's template (`Polars.dmodTemplate`), or Polars's own with `floor`
     (`division_type` FLOOR, `Profile.polars`). The types bound both operands to 38 digits at scale
-    `s` (`_decimals.mod`), so they fit 128 bits. Polars raises for a zero
+    `s` (`mod_digits`), so they fit 128 bits. Polars raises for a zero
     divisor, which the issue raises as the reference does, for a dividend
     that is not NULL (`shims.zero_divisor`): `NULL % 0` is NULL."""
     (_, s1), (_, s2) = decimal_of(a.dtype, "modulus"), decimal_of(b.dtype, "modulus")
@@ -1084,7 +1098,7 @@ def ts_only(v: Val, value: pl.Expr, dtype: DType, what: str) -> Val:
 
 
 def strftime(fmt: str, v: Val) -> Val:
-    """`Time.strftime`: chrono's formatting, which Polars uses."""
+    """`Time.strftime`: chrono's formatting, which Polars uses (polars-strftime)."""
     inside = (wide(v) >= TS_MIN) & (wide(v) <= TS_MAX)
     safe = pl.when(inside).then(v.expr)
     return ts_only(v, safe.dt.strftime(fmt), pl.String, "strftime")
@@ -1097,6 +1111,8 @@ def ftoi(v: Val) -> Val:
     double is the check on its truncation."""
     x = v.expr.cast(pl.Float64)
     bad = v.expr.is_nan() | v.expr.is_infinite() | (x < -(2.0**63)) | (x >= 2.0**63)
+    # The bad rows are NULL first; `strict=False` gives NULL rather than raising
+    # for the rest of an invalid cast (polars-exec-strict-false).
     value = pl.when(bad).then(None).otherwise(x).cast(pl.Int64, strict=False)
     return Val(value, pl.Int64, (*v.issues, issue(bad, BadCast, "CAST to BIGINT out of range")))
 
@@ -1403,7 +1419,7 @@ class Exprs:
                 p = dp if dp is not None else _decimals.mul((p1, s1), (p2, s2))[0]
                 return decimal_mul(a, b, p, sc, self.bind)
             case "modulus", [a, b], [d1, d2]:
-                if (t := _decimals.mod(d1, d2)) is None:
+                if (t := mod_digits(d1, d2)) is None:
                     raise Unsupported(DECIMAL_MOD_38)
                 return decimal_mod(a, b, dp if dp is not None else t[0], scale(t[1]))
             case (("negate" | "subtract"), [a], _):
@@ -1689,7 +1705,7 @@ class Exprs:
         guards check them."""
         if name == "modulus" and (is_decimal(a.dtype) or is_decimal(b.dtype)):
             d1, d2 = decimal_of(a.dtype, name), decimal_of(b.dtype, name)
-            if (t := _decimals.mod(d1, d2)) is None:
+            if (t := mod_digits(d1, d2)) is None:
                 raise Unsupported(DECIMAL_MOD_38)
             return decimal_mod(a, b, *t, floor=True)
         if unify(a.dtype, b.dtype, name) not in (pl.Int64, pl.Null):
@@ -2331,7 +2347,7 @@ def _fraction(j: dict) -> tuple[int, int]:
         f = Fraction(v[1])
     else:
         raise Unsupported("a quantile needs a constant decimal fraction")
-    return _plan_read.quantile_fraction(f, "Polars", Unsupported)
+    return quantile_fraction(f, "Polars", Unsupported)
 
 
 def _by_value(m: dict, arg: dict) -> bool:
@@ -2381,7 +2397,7 @@ class Measure:
             return pl.Float64
         if self.fn in ("dsum", "davg"):
             p, s = self.arg.dtype.precision, self.arg.dtype.scale  # pyrefly: ignore
-            rule = _decimals.sum_of if self.fn == "dsum" else _decimals.avg_of
+            rule = sum_digits if self.fn == "dsum" else avg_digits
             return pl.Decimal(*rule((p, s)))
         if self.fn in ("fsum", "avg", "fmin", "fmax", "qcont"):
             return pl.Float64
@@ -2507,7 +2523,7 @@ class Measure:
             # (`Measure.sumDigits`, #316), for `AVG` too.
             out = self.dtype
             p, s = self.arg.dtype.precision, self.arg.dtype.scale  # pyrefly: ignore
-            digits = _decimals.sum_of((p, s))[0]
+            digits = sum_digits((p, s))[0]
             total, n = f"{name}_sum", f"{name}_n"
             aggs = {total: v.sum(), n: v.count().cast(pl.Int64)}
             u = pl.col(total).to_physical()
@@ -3110,7 +3126,7 @@ class Translator:
         Q4): no stable sort, no `maintain_order`, no sort to restore an order."""
         self.join_order: Literal["left_right", "none"] = "left_right" if self.sequence else "none"
         _support.check(plan, "Polars", Unsupported)
-        self.functions = _plan_read.function_names(plan, Unsupported)
+        self.functions = function_names(plan, Unsupported)
         self.tables = tables
         self.checks = checks_of(guards)
 
@@ -3163,6 +3179,8 @@ class Translator:
         t = dtypes[c] if c < len(dtypes) else None
         if not isinstance(t, pl.List):
             raise Unsupported(f"UNNEST of column {c} of type {t}")
+        # `explode` gives a NULL row for a NULL list and none for `[]`
+        # (polars-explode): the filter drops both, as UNNEST does.
         lf = lf.filter(pl.col(col(c)).list.len() > 0).explode(col(c))
         inner: Any = t.inner
         return lf, [*dtypes[:c], materialize(inner), *dtypes[c + 1 :]]
@@ -3409,7 +3427,7 @@ class Translator:
                 # A decimal `SUM` has ten more digits (#27); Lean writes a
                 # windowed `AVG` as `sverify_decimal_div` of `SUM` and `COUNT`.
                 if name == "sum":
-                    dsum = pl.Decimal(*_decimals.sum_of((t.precision, t.scale)))  # pyrefly: ignore
+                    dsum = pl.Decimal(*sum_digits((t.precision, t.scale)))  # pyrefly: ignore
                     return WindowSpec("agg", dsum, agg="dsum", col=idx, frame=frame)
                 if name not in ("count", "min", "max"):
                     raise Unsupported(f"{name} of a DECIMAL over a window is not supported")
@@ -3755,7 +3773,8 @@ class Translator:
         if how != "inner" and not native:
             # `left` is read twice below, and `_LEFT` must name the same row in
             # both: without the cache each read numbers the rows in the order the
-            # joins under it give that time (`maintain_order="none"`, #3072).
+            # joins under it give that time (`maintain_order="none"`, #3072), and
+            # each read computes the subplan again (polars-exec-shared-subplan).
             left = left.cache()
         if keys_l:
             matches = left.join(
@@ -3945,7 +3964,8 @@ def collect_streaming(lf: pl.LazyFrame, **kwargs: Any) -> pl.DataFrame:
     """`lf.collect` on Polars's streaming engine, named explicitly: with
     `engine="streaming"`, Polars 2.2.0 ignores `pl.Config.set_engine_affinity`,
     `POLARS_ENGINE_AFFINITY`, `POLARS_FORCE_STREAMING` and
-    `POLARS_AUTO_STREAMING` (`LazyFrame::collect_with_engine`). Operators the
+    `POLARS_AUTO_STREAMING` (`LazyFrame::collect_with_engine`; `auto` would pick
+    by the query's laziness and those switches, polars-exec-engine). Operators the
     streaming engine lacks still run on the in-memory engine inside the
     streaming plan (`fallback_nodes`)."""
     return lf.collect(engine="streaming", **kwargs)
@@ -3961,7 +3981,7 @@ _NODE = re.compile(r'^\d+ \[label="(.*)",style=filled,fillcolor=(".*")\];$')
 #: evaluates there. Common-subexpression elimination hoists an expression two
 #: `when/then` branches share into a column computed on every row, so a
 #: guarded cast or division would run on the rows its `CASE` excludes and
-#: raise (PL-6, polars-exec-cse-hoist).
+#: raise (PL-6, polars-exec-cse-hoist, polars-exec-predicate-pushdown-3).
 _OPTIMIZATIONS = pl.QueryOptFlags(predicate_pushdown=False, comm_subexpr_elim=False)
 
 

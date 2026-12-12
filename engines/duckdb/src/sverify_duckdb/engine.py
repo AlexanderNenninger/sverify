@@ -22,7 +22,7 @@ from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
 from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Native
 from sverify.profiles import Finite
-from sverify.sql import to_sql
+from sverify.sql.core import to_sql
 from sverify_duckdb.dialect import DUCKDB
 from sverify_duckdb.scan import _q, attach
 

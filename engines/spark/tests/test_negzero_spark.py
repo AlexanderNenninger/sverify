@@ -70,11 +70,11 @@ def _one_zero(v: Any) -> Any:
 
 
 def test_atan2_is_refused_where_spark_differs_from_the_reference() -> None:
-    """Spark's `atan2` is `StrictMath`'s, and it adds `0.0` to its arguments:
-    `atan2(-0.0, -1)` is `π`, where the reference raises (D76, spark-zero-sign).
-    The writer refuses it."""
+    """Spark's `atan2` adds `0.0` to its arguments: `atan2(-0.0, -1)` is `π`,
+    where the reference gives `-π` (spark-zero-sign). The writer refuses it,
+    naming the zero sign (#3613)."""
     expr = T.select(T.k, v=(X * -1.0).atan2(-1.0))
-    with pytest.raises(Unsupported, match="StrictMath"):
+    with pytest.raises(Unsupported, match="adds 0.0 to its arguments.*zero_sign"):
         to_sql(written_plan(json.dumps(to_substrait(expr))), SPARK)
 
 

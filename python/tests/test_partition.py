@@ -626,3 +626,14 @@ def test_run_sharded_refuses_a_table_that_differs_from_the_plans_schema() -> Non
     shard = {"t": pa.table({"a": pa.array([1, 2**40], pa.int64())})}
     with pytest.raises(ValueError, match=r"column 'a' is declared int32"):
         run_sharded(plan, [shard], sharded=["t"])
+
+
+def test_not_shardable_is_a_coded_sverify_error():
+    """`run_sharded`'s refusal is `sverify.errors.NotShardable`, with its own
+    code, and still a `ValueError` (#3623)."""
+    from sverify import errors
+
+    assert errors.NotShardable is NotShardable
+    assert issubclass(NotShardable, errors.SverifyError)
+    assert issubclass(NotShardable, ValueError)
+    assert NotShardable.code == "not_shardable"

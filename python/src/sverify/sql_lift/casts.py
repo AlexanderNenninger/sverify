@@ -22,12 +22,12 @@ from sverify.sql_lift._base import (
     E,
     Sub,
     _fits,
-    _fn,
     _generated,
     _Lift,
     _numeric,
     _same,
     _sql,
+    fn,
     register,
 )
 from sverify.sql_lift.temporal import _temporal
@@ -62,7 +62,7 @@ def _from_varchar(lf: _Lift, a: E, t: Any, try_: bool) -> E | None:
     for accepts, name, via in _FROM_VARCHAR:
         if accepts(t):
             row = f"{'try_' if try_ else ''}varchar_{name}"
-            e = E(_fn(row, [a.json], via), via)
+            e = E(fn(row, [a.json], via), via)
             if _same(via, t):
                 return e
             return E(cast_json(e.json, t, or_null=try_), t)
@@ -201,7 +201,7 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
     if t.is_boolean() and a.type.is_integer():
         # DuckDB's cast of an integer to BOOLEAN is `x <> 0`, NULL for NULL.
         zero = literal(0, a.type)
-        return E(_fn("not_equal", [a.json, zero], dt.boolean), dt.boolean)
+        return E(fn("not_equal", [a.json, zero], dt.boolean), dt.boolean)
     if a.constant and a.type.is_string() and (t.is_date() or t.is_timestamp() or t.is_time()):
         return _temporal(a, t, lf.surface.issue)
     if a.constant and a.type.is_string() and t.is_decimal():

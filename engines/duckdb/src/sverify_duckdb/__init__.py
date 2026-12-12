@@ -5,8 +5,8 @@ and the table store (`DuckDBStore`),
 registered as the `ProfilePlugin` `PLUGIN` under the entry-point group
 `sverify.profiles`. DuckDB is sverify's default engine.
 
-DuckDB's settings: sverify runs each plan on a cursor of its own on the
-process's database (`sverify_duckdb.engine`), so a session's `SET` on another
+DuckDB's settings (duckdb-exec-settings): sverify runs each plan on a cursor
+of its own on the process's database (`sverify_duckdb.engine`), so a session's `SET` on another
 cursor leaves it alone; `SET GLOBAL` reaches it, and that is what the check
 sees. Not checked, since no choice depends on them: display settings, threads
 (the order of a double `SUM`, `sum_order`, which every route allows within
@@ -34,7 +34,7 @@ from ibis.backends.sql.datatypes import DuckDBType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 9:
+if getattr(_profiles, "PLUGIN_API", None) != 10:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -46,10 +46,11 @@ from sverify import (
     black_box,
 )
 from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
-from sverify._unsupported import MIN_MOD_GUARD, RANGE_GUARD
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.profiles import (
+    MIN_MOD_GUARD,
+    RANGE_GUARD,
     WEIGHT,
     Finite,
     Profile,
@@ -69,9 +70,10 @@ def _refuse_round_digits(plan: Any) -> None:
     states 2.0.0's formula (duckdb-round-digits-3, #2825). Any frontend's plan:
     DuckDB's `Profile.refuse`."""
     from sverify import _plan_read
+    from sverify.engines.plan import function_names
     from sverify.sql.lowering import rendered
 
-    fns = _plan_read.function_names(plan, Unsupported)
+    fns = function_names(plan, Unsupported)
     # The first `round` in plan order names the refusal.
     for node in _plan_read.objects(plan.get("relations", []), ordered=True):
         call = node.get("scalarFunction")
@@ -143,7 +145,8 @@ SETTINGS: tuple[Setting, ...] = (
         ("",),
         "refuse",
         affects="how strings compare; NOCASE changes `=`, sorting and grouping, and from "
-        "2.0.1 `LIKE`, `contains`, `starts_with` and `strpos` too (`replace` is unchanged)",
+        "2.0.1 `LIKE`, `contains`, `starts_with` and `strpos` too (`replace` is unchanged; "
+        "duckdb-default-collation-matching)",
     ),
     Setting(
         "scalar_subquery_error_on_multiple_rows",
