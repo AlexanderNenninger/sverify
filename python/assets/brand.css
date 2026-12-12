@@ -61,12 +61,12 @@ body :not(pre) > code:not(.sourceCode) {
 body a > code:not(.sourceCode) { color: var(--gd-link-color); }
 /* Great Docs sets the navbar's colours in a `<style>` after this file, so these go a step deeper.
    They include the items of the navbar's menus (`scripts/ci/docs_navbar.py`). */
-html.quarto-light body .navbar :is(.navbar-title, .nav-link, .nav-link:hover, .dropdown-item),
-:root[data-bs-theme="light"] body .navbar :is(.navbar-title, .nav-link, .nav-link:hover, .dropdown-item) {
+html.quarto-light body .navbar :is(.navbar-title, .nav-link, .dropdown-item),
+:root[data-bs-theme="light"] body .navbar :is(.navbar-title, .nav-link, .dropdown-item) {
   color: var(--sv-ink) !important;
 }
-html.quarto-dark body .navbar :is(.navbar-title, .nav-link, .nav-link:hover, .dropdown-item),
-:root[data-bs-theme="dark"] body .navbar :is(.navbar-title, .nav-link, .nav-link:hover, .dropdown-item) {
+html.quarto-dark body .navbar :is(.navbar-title, .nav-link, .dropdown-item),
+:root[data-bs-theme="dark"] body .navbar :is(.navbar-title, .nav-link, .dropdown-item) {
   color: var(--sv-ink-dark) !important;
 }
 
@@ -100,8 +100,8 @@ p a, li a { color: var(--gd-link-color); }
    layout then squeezes its width to about 13px. A fixed square keeps it legible beside the
    wordmark, in both modes (`.light-content` and `.dark-content`), and within the navbar's height. */
 .navbar-brand .navbar-logo {
-  height: 32px;
-  width: 32px;
+  height: 40px;
+  width: 40px;
   max-height: none;
   max-width: none;
   flex-shrink: 0;
@@ -124,12 +124,58 @@ p a, li a { color: var(--gd-link-color); }
   /* Great Docs lets the links scroll sideways instead, and that scroll box clipped the menus. */
   .navbar #navbarCollapse > ul.navbar-nav.navbar-nav-scroll.me-auto { overflow: visible !important; }
 }
-/* The menus on Ground, the item under the pointer and the current page marked by its ground. */
+/* The navbar's links and menus in the accent. Great Docs paints a link under the pointer orange
+   (white on grey in dark mode), Bootstrap rings a focused link in a heavy dark box, and a menu
+   was a grey-bordered box on the page's ground. Here a link or entry under the pointer, and an
+   open menu's title, are in the accent on its tint, the title underlined; the focus ring is the
+   accent's; and a menu is a card on the landing page's panel fill (`landing.css`), rounded as its
+   boxes are, each entry with a line under its name (`scripts/ci/docs_navbar.py`). */
+:root {
+  --sv-surface: #FFFFFF;
+  --sv-muted: #555A64;
+  --sv-shadow: 0 10px 28px rgba(22, 24, 29, 0.14);
+}
+html.quarto-dark, body.quarto-dark {
+  --sv-surface: #1C1F25;
+  --sv-muted: #A3A9B4;
+  --sv-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+:root { --sv-tint: color-mix(in srgb, var(--gd-link-color) 13%, transparent); }
+html body .navbar .navbar-nav .nav-item .nav-link:is(:hover, .show) {
+  color: var(--gd-link-color) !important;
+  background-color: var(--sv-tint) !important;
+  border-radius: 6px;
+}
+.navbar .navbar-nav .nav-link.show { box-shadow: inset 0 -2px 0 var(--gd-link-color); }
+.navbar :is(.nav-link, .navbar-brand, .dropdown-item):focus-visible {
+  outline: 2px solid var(--gd-link-color);
+  outline-offset: 2px;
+  border-radius: 6px;
+  box-shadow: none;
+}
 .navbar .dropdown-menu {
-  --bs-dropdown-bg: var(--gd-bg-primary);
-  --bs-dropdown-border-color: var(--bs-border-color);
-  --bs-dropdown-link-hover-bg: var(--gd-code-bg);
-  --bs-dropdown-link-active-bg: var(--gd-code-bg);
+  --bs-dropdown-bg: var(--sv-surface);
+  --bs-dropdown-border-color: color-mix(in srgb, var(--gd-text-primary) 16%, transparent);
+  --bs-dropdown-border-radius: 0.5rem;
+  --bs-dropdown-link-hover-bg: var(--sv-tint);
+  --bs-dropdown-link-active-bg: var(--sv-tint);
+  min-width: 17rem;
+  padding: 6px;
+  box-shadow: var(--sv-shadow);
+}
+.navbar .dropdown-menu .dropdown-item {
+  padding: 0.45rem 0.75rem;
+  border-radius: 6px;
+  white-space: normal;
+}
+html body .navbar .dropdown-menu .dropdown-item:is(:hover, :focus-visible, .active) {
+  color: var(--gd-link-color) !important;
+}
+.navbar .dropdown-item .nav-about {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.8125rem;
+  color: var(--sv-muted);
 }
 @media (min-width: 992px) and (max-width: 1399.98px) {
   #github-widget .gh-stats { display: none; }
@@ -160,6 +206,9 @@ a.sidebar-item-text.sidebar-link.text-start > span {
 .gd-ref-sidebar #quarto-sidebar a.sidebar-item-text[href$="/"] {
   font-family: "Inter", system-ui, sans-serif !important;
 }
+
+/* The site's name beside the mark, without the box Great Docs draws round it. */
+.navbar .navbar-title { border: 0; padding: 0; font-size: 1.4rem; }
 
 /* The narrow layout's breadcrumb bar on the page's ground, where Quarto paints it white. */
 nav.quarto-secondary-nav { background-color: var(--gd-bg-primary); }
