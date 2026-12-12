@@ -126,6 +126,9 @@ def test_only_doubles_compare_approximately():
     assert slt._same_value("0.100", "0.1")
     assert slt._same_value("-1000.000", "-1000")
     assert not slt._same_value("a1", "a01")
+    # A column declared `T` compares as text, also where it reads as a number.
+    assert not slt.matches(_query("T", ["1.0"]), [["1"]], ordered=True)
+    assert slt.matches(_query("T", ["1.0"]), [["1.0"]], ordered=True)
     assert slt._same_value(slt.Double("0.1"), "0.100000")
     assert slt._same_value("nan", slt.Double("NaN"))
 

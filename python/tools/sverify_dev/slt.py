@@ -409,16 +409,25 @@ class Double(str):
     __slots__ = ()
 
 
+class Text(str):
+    """A value of a column the record declares `T` (`matches`): it compares
+    as text, also where it reads as a number."""
+
+    __slots__ = ()
+
+
 def _same_value(a: str, b: str) -> bool:
     """Whether two formatted values are the same: exactly, a boolean as its
-    `0`/`1` too, and approximately where either is a `Double`. Integers and
-    decimals compare by their exact value (`0.100` is `0.1`, as DuckDB's
-    runner compares them in the column's type), and text exactly (#3732)."""
+    `0`/`1` too, approximately where either is a `Double` and exactly where
+    either is `Text`. Other numbers compare by their exact value (`0.100` is
+    `0.1`, as DuckDB's runner compares them in the column's type) (#3732)."""
     if a == b:
         return True
     bools = {"true": "1", "false": "0"}
     if bools.get(a.lower(), a) == bools.get(b.lower(), b):
         return True
+    if isinstance(a, Text) or isinstance(b, Text):
+        return False
     if not isinstance(a, Double) and not isinstance(b, Double):
         try:
             x, y = Decimal(a), Decimal(b)
@@ -453,10 +462,10 @@ def matches(rec: Record, got: list[list[str]], ordered: bool) -> bool:
         return False
     # A column the record declares `R` compares as a double, as DuckDB's runner
     # does, whatever the result's type (`SUM` of integers under `R`: `12` is
-    # `12.000000`).
-    real = [t == "R" for t in rec.types] or [False]
-    cells = [(r, v) for row in got for r, v in zip(real, row, strict=True)]
-    values = _sorted([Double(v) if r and v != "NULL" else v for r, v in cells], ncols, sort)
+    # `12.000000`), and one it declares `T` as text.
+    kinds = [{"R": Double, "T": Text}.get(t, str) for t in rec.types] or [str]
+    cells = [(k, v) for row in got for k, v in zip(kinds, row, strict=True)]
+    values = _sorted([v if v == "NULL" else k(v) for k, v in cells], ncols, sort)
     expected = _expected_values(rec)
     if isinstance(expected, str):
         digest = hashlib.md5("".join(v + "\n" for v in values).encode()).hexdigest()
