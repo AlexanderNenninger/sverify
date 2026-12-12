@@ -5,7 +5,7 @@
   "scope": "reference-semantics",
   "status": "in-force",
   "summary": "D74 gains one row, by cause: a decimal `+`, `-` or `*` where Ibis on DuckDB raises (Ibis's own result cast, or DuckDB's `Overflow in multiplication of DECIMAL(18)`) and the reference gives the exact value; a listed exception may also be an input where Ibis on DuckDB raises and the reference gives a value.",
-  "issues": [
+  "prs": [
     2730,
     2738
   ],

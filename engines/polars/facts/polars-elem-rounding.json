@@ -1,7 +1,7 @@
 {
   "id": "polars-elem-rounding",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Elementary functions: Rust's libm calls, in the column's float type",
   "verdict": "`sqrt` correctly rounded; the rest is the platform's libm; `x ** n` for a literal n from 2 to 9 multiplies",
   "area": "doubles",
@@ -38,7 +38,7 @@
     "No upstream test pins their last bits or `Float32`'s precision; they may change between versions."
   ],
   "reference": "The reference computes these with Lean's `Float` (the platform's libm); only NULL, the sign and the domain are exact, the last bits are each engine's (#54).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

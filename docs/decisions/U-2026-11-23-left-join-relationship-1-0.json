@@ -6,7 +6,9 @@
   "status": "in-force",
   "summary": "In 1.0: sverify proves that a LEFT JOIN keeps no NULLs in its right-side columns where a declared relationship gives every left row a match. The relationship comes from a dbt relationships test or `sv.references`, and a join analysis with its Lean lemma uses it.",
   "issues": [
-    2512,
+    2512
+  ],
+  "prs": [
     2418
   ],
   "source": "https://github.com/AlexanderNenninger/substrait-lean/issues/2512",

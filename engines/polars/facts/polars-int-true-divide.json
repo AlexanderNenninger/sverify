@@ -1,7 +1,7 @@
 {
   "id": "polars-int-true-divide",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer `/`: a division of doubles",
   "verdict": "`Int64 / Int64` is `Float64`; `/ 0` is ±inf or NaN; a literal divisor multiplies by its reciprocal",
   "area": "integers",
