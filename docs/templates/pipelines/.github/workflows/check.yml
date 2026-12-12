@@ -29,7 +29,7 @@ jobs:
       # `lake.py` puts the findings on the lines as annotations.
       UPLOAD: ${{ !github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       # `sverify check` on every pipeline (not the `_` helpers), with the
       # sverify the setup installed: `python-version` and `extras` match
@@ -48,7 +48,7 @@ jobs:
         run: python scripts/lake.py check --require-proved --out check.json --comment comment.md --plans plans ${{ env.UPLOAD != 'true' && '--annotate' || '' }}
       # The Substrait plans, for a consumer that runs them itself.
       - if: success() || failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: substrait-plans
           path: plans/
