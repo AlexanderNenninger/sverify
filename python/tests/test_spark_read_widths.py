@@ -37,11 +37,11 @@ PROMOTIONS: dict[str, list[tuple[str, str]]] = {
 }
 
 
-def outcomes(file: str, table: str) -> set[str]:
+def probed(file: str, table: str) -> list[dict]:
     pairs = json.loads(MATRIX.read_text(encoding="utf-8"))["pairs"]
     found = [p for p in pairs if (p["file"], p["table"]) == (file, table)]
     assert len(found) == 4, f"{file} -> {table}: probed {len(found)} ways of 4"
-    return {p["outcome"] for p in found}
+    return found
 
 
 def test_delta_native_reads_no_type_widening():
@@ -64,5 +64,11 @@ ALLOWED = [p for pairs in PROMOTIONS.values() for p in pairs]
 
 
 @pytest.mark.parametrize("file, table", ALLOWED, ids=[f"{f}->{t}" for f, t in ALLOWED])
-def test_each_promotion_reads_the_reference_s_values(file, table):
-    assert outcomes(file, table) <= {"same", "same-not-widened"}
+def test_each_promotion_reads_the_reference_s_values_or_spark_refuses_the_type(file, table):
+    """Spark has no nanosecond timestamp, so the route refuses a `timestamp[ns]`
+    table before it reads a file (`spark-timestamp-precision`)."""
+    found = probed(file, table)
+    if table == "timestamp[ns]":
+        assert all("nanosecond timestamps are not supported" in p.get("error", "") for p in found)
+    else:
+        assert {p["outcome"] for p in found} <= {"same", "same-not-widened"}

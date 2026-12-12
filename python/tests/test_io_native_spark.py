@@ -31,11 +31,14 @@ from test_io_native import FIXTURE_DV
 pytestmark = pytest.mark.backend("spark")
 
 
+def key(v):
+    if isinstance(v, float) and v != v:
+        return "nan"
+    return tuple(map(key, v)) if isinstance(v, list) else v
+
+
 def bag(t: pa.Table) -> Counter:
-    return Counter(
-        tuple("nan" if isinstance(v, float) and v != v else v for v in r.values())
-        for r in t.to_pylist()
-    )
+    return Counter(tuple(map(key, r.values())) for r in t.to_pylist())
 
 
 def agree(scan: Scan) -> None:
@@ -529,12 +532,20 @@ SINK_TYPES = {
 }
 
 
+def in_parquet(t: pa.DataType) -> pa.DataType:
+    """The type without Arrow's offset width, which a Parquet file does not store."""
+    if pa.types.is_large_list(t) or pa.types.is_list(t):
+        return pa.list_(in_parquet(t.value_type))
+    return {pa.large_string(): pa.string(), pa.large_binary(): pa.binary()}.get(t, t)
+
+
 def meets_precondition(scan: Scan) -> None:
     """Each file stores each column at its type or one that widens to it (ruling 420)."""
     for f in scan.files:
         stored = pq.read_schema(f)
         for field in scan.schema:
-            assert Scan.widens(stored.field(field.name).type, field.type), (f, field)
+            have, want = in_parquet(stored.field(field.name).type), in_parquet(field.type)
+            assert Scan.widens(have, want), (f, field)
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "spark"])
