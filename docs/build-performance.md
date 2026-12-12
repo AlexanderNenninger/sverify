@@ -144,14 +144,16 @@ made the set 2.0 times as slow and tpcds-q27 5.6 times.
 The build budget and the checker's speed cover the proofs and the binary.
 CI's `bench` job covers what a user waits for when sverify verifies a plan
 ([#745](https://github.com/AlexanderNenninger/sverify/issues/745),
-[#825](https://github.com/AlexanderNenninger/sverify/issues/825)). It runs on
-every pull request that changes code.
+[#825](https://github.com/AlexanderNenninger/sverify/issues/825)). It runs in
+every merge batch, and on a pull request only when `bench.py` changes
+([`changes.py`](../python/scripts/ci/changes.py)).
 
 `python -m sverify_dev.bench` times every catalogue transform and the
 tour's notebooks, cold and warm, by stage (lift, checker, counterexamples,
 plan). It writes the times to the job's summary and to the `bench` artifact
-(`bench.json`). With `--budgets` it fails past one of four budgets,
-`BUDGETS` in [`bench.py`](../python/tools/sverify_dev/bench.py):
+(`bench.json`). With `--budgets` it warns past one of four budgets,
+`BUDGETS` in [`bench.py`](../python/tools/sverify_dev/bench.py), and the job
+passes either way, as the build budget and the checker's speed do:
 
 | measure | budget | slowest of five runs, 2026-12-12 |
 |---|---:|---:|
@@ -167,8 +169,8 @@ runner's noise stays under it and a regression of a few times shows
 `sverify check` counts its fastest of three runs. Most of its time is
 Python's imports.
 
-A PR that fails the job makes the slow stage cheaper, or says in its body
-why the time goes up and raises the budget.
+A PR whose changes take a measure over its budget makes the slow stage
+cheaper, or says in its body why the time goes up and raises the budget.
 
 ```bash
 # skip: builds or tests the repository, which needs elan and takes minutes
