@@ -14,13 +14,13 @@ join as a plan the checker checks like any other, a range join plus
    that share their `by` and `on` values, or have a NULL `on`, each keep
    their own match.
 
-That plan is what sverify proves. No engine runs its range join, which would
-compare each left row with every right row of its `by` group. The checker
-reads the as-of join off the plan (`Rel.asofSite`), and each engine's writer
-runs it as the engine's own sorted as-of join (#3824): DuckDB's and Spark's
-`ASOF JOIN` and Polars's `join_asof` (`duckdb-asof-join`, `spark-asof-join`,
-`polars-join-asof`). A `tolerance` runs as that join, then the tolerance's
-condition on each matched pair: a left row's latest earlier row is within the
+That plan is what sverify proves. The checker reads the as-of join off the
+plan (`Rel.asofSite`), and each engine's writer runs it as the engine's own
+sorted as-of join (#3824): DuckDB's and Spark's `ASOF JOIN` and Polars's
+`join_asof` (`duckdb-asof-join`, `spark-asof-join`, `polars-join-asof`). The
+range join's pairs, each left row with every right row of its `by` group, are
+never formed. A `tolerance` runs as that join, then the tolerance's condition
+on each matched pair: a left row's latest earlier row is within the
 tolerance, or none is. At a tie on the right an engine picks one of the tied
 rows; the report already says `deterministic` is false there.
 

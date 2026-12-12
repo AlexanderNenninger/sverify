@@ -15,7 +15,7 @@
 - A `tolerance` runs as that join, then the tolerance's condition on each
   matched pair: a left row's latest earlier row is within the tolerance or
   none is. Where `on - tolerance` overflows, the run raises for a left row
-  with a match and returns a left row without one unmatched; before, it could
+  with a match and returns a left row without one unmatched. Before, it could
   raise for either.
 - An engine refuses a join on a column type its as-of join is not probed on,
   such as a time of day: cast the column, or run on another engine. Before,
@@ -24,7 +24,9 @@
   be another one than before. The report already says `deterministic` is
   false there.
 - On Spark the join needs `spark.sql.join.asofJoin.enabled`, which is off by
-  default in 4.3. Sverify's own session sets it; on your session, set it with
+  default in 4.3
+  ([spark-asof-join](../engines/spark/facts/spark-asof-join.json)). Sverify's
+  own session sets it. On your session, set it with
   `spark.conf.set("spark.sql.join.asofJoin.enabled", "true")`.
 - A report's JSON keeps the key `run_checks.asof_max_pairs`, which is always
   null now.

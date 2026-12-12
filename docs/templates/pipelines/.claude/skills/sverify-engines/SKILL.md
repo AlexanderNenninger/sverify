@@ -104,10 +104,10 @@ print(numbered(orders).to_sql("snowflake")[:6])  # ties are open: the report is 
 `sv.asof_join(left, right, on="ts", by="device", tolerance=...)` matches each
 left row with the latest right row at or before it, at most `tolerance`
 earlier, built from a range join and `ROW_NUMBER` that Lean checks like any
-plan. No engine runs the range join: DuckDB and Spark run the join as their `ASOF JOIN` and
-Polars as `join_asof`, each sorting the two sides, so the cost grows with the rows and not with
-the pairs. An engine refuses a join on a column type its as-of join is not probed on (a time of
-day, a list): cast the column, or run on another engine. Without a key on `(by, on)` on the right side, two right rows may tie
+plan. Each engine runs the join as its own sorted as-of join: DuckDB and Spark as their
+`ASOF JOIN`, Polars as `join_asof`. Its cost is a sort of each side. An engine refuses a join on
+a column type its as-of join is not probed on, such as a time of day or a list. Cast the
+column, or run on another engine. Without a key on `(by, on)` on the right side, two right rows may tie
 for "latest": the guarantees hold for either pick, and the result is not
 deterministic. With keys on both sides it is:
 
