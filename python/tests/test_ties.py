@@ -490,8 +490,12 @@ def test_the_suggested_tie_down_makes_a_double_sum_exact(inner):
         return [p for p in problems if "class of doubles" in p]
 
     for engine in ("duckdb", "polars", "spark"):
-        assert refusals(bare, engine), engine
-        assert not refusals(tied, engine), engine
+        # The window's open row order refuses it first, for a reason of its own.
+        if not others:
+            assert refusals(bare, engine), engine
+            assert not refusals(tied, engine), engine
+        else:
+            assert routes.reproducibility(bare, engine, sv.equivalent(zeros="exact"))[0], engine
         problems, _ = routes.reproducibility(bare, engine, PLAN_BOUND)
         assert not [p for p in problems if "class of doubles" in p], engine
 
