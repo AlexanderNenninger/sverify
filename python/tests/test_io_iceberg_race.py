@@ -174,3 +174,25 @@ def test_another_plans_commit_at_the_same_epoch_fails_the_write(catalog, jobs, m
     with pytest.raises(ConcurrentWriteError):
         a.refresh(engine=engine)
     assert ids(catalog) == [7, 8]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_another_apps_commit_after_the_read_fails_the_write(catalog, jobs, monkeypatch, engine):
+    """Another application appends to the sink between `contract()` and the
+    commit (#3687): pyiceberg's retry on top of it is refused, so the
+    sink's snapshot and contract never cover the foreign row, and the next
+    refresh replaces the table."""
+    a, _b = jobs
+    a.refresh(engine=engine)
+    append(catalog, [3])
+
+    def foreign():
+        t = catalog.load_table(SINK)
+        t.append(pa.table({"id": [99], "amount": [-1]}, schema=t.schema().as_arrow()))
+
+    hold(monkeypatch, a, "contract", foreign)
+    with pytest.raises(ConcurrentWriteError):
+        a.refresh(engine=engine)
+    assert ids(catalog) == [1, 2, 99]
+    assert a.refresh(engine=engine).writes[0].mode == "overwrite"
+    assert ids(catalog) == [1, 2, 3]

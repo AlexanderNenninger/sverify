@@ -257,3 +257,20 @@ def test_a_writer_behind_the_record_does_not_write_over_it(jobs, monkeypatch, en
     assert w.mode == "skipped"
     assert ids(sink) == [1, 2, 3, 4]
     assert DeltaTable(sink).transaction_version("sverify:paid") == 3
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_another_apps_commit_after_the_read_fails_the_write(jobs, monkeypatch, engine):
+    """Another application appends to the sink between `contract()` and the
+    commit (#3687): the commit is conditional on the version read, so it
+    fails rather than land on the foreign row, and the next refresh
+    replaces the table."""
+    src, sink, a, _b = jobs
+    a.refresh(engine=engine)
+    append(src, [3])
+    hold(monkeypatch, a, "contract", lambda: append(sink, [99]))
+    with pytest.raises(ConcurrentWriteError):
+        a.refresh(engine=engine)
+    assert ids(sink) == [1, 2, 99]
+    assert a.refresh(engine=engine).writes[0].mode == "overwrite"
+    assert ids(sink) == [1, 2, 3]

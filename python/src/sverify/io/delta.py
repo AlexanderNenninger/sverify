@@ -873,6 +873,14 @@ def _same_sql(a: str | None, b: str, not_null: Sequence[str] = ()) -> bool:
 OP = "__sverify_op"
 
 
+_ONCE = CommitProperties(max_commit_retries=0)
+"""The commit properties of a `DeltaSink` write's commits without a record:
+delta-rs commits each only on the version the table was at, never on top of
+another writer's commit. Each write runs on the table `contract()` read, which
+moves only with the write's own commits, so the write lands only while no
+other writer committed since that read (#3687)."""
+
+
 class DeltaSink(_TableSink[DeltaTable]):
     """Stores a node in a Delta table, exactly once per state:
     `node.write(DeltaSink(uri))`, written by every `refresh`.
@@ -1177,8 +1185,8 @@ class DeltaSink(_TableSink[DeltaTable]):
         missing = {k: v for k, v in self._properties.items() if have.get(k) != v}
         if not missing:
             return dt
-        dt.alter.set_table_properties(missing)
-        return DeltaTable(self.uri, storage_options=resolve(self.storage_options))
+        dt.alter.set_table_properties(missing, commit_properties=_ONCE)
+        return dt
 
     def _commit_error(self, e: Exception) -> str:
         return f"delta-rs: {first_line(e)}"
@@ -1203,10 +1211,11 @@ class DeltaSink(_TableSink[DeltaTable]):
     def _commit_properties(self, contract: Contract) -> CommitProperties:
         """What a commit records: the contract and the transaction
         `(app_id, epoch)`; delta-rs's conflict check covers the latter
-        (#517)."""
+        (#517). Like every commit of a write, it is never retried (`_ONCE`)."""
         return CommitProperties(
             custom_metadata={METADATA_KEY: contract.to_json()},
             app_transactions=[Transaction(self.app_id, contract.epoch)],
+            max_commit_retries=0,
         )
 
     def _write_native(
@@ -1241,7 +1250,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         if not created and not change.replace:
             mode = "merge"
             if missing:
-                dt.alter.add_constraint(missing)
+                dt.alter.add_constraint(missing, commit_properties=_ONCE)
             self._check(dt, contract, read)
             inserted, deleted = self._merge(
                 dt, schema, change.change, self._view.state, commit, self._view.store
@@ -1270,14 +1279,15 @@ class DeltaSink(_TableSink[DeltaTable]):
                 mode="overwrite",
                 schema_mode="overwrite",
                 commit_properties=(
-                    CommitProperties(app_transactions=[Transaction(self.app_id, kept)])
+                    CommitProperties(
+                        app_transactions=[Transaction(self.app_id, kept)], max_commit_retries=0
+                    )
                     if missing
                     else commit
                 ),
                 storage_options=options,
             )
             if missing:
-                dt = DeltaTable(self.uri, storage_options=options)
                 self._check(dt, contract, kept)
                 dt.alter.add_constraint(missing, commit_properties=commit)
             inserted, deleted = rows.num_rows, 0
@@ -1351,7 +1361,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         if mode == "created":
             # An empty table: adding its constraints reads no rows.
             if missing:
-                dt.alter.add_constraint(missing)
+                dt.alter.add_constraint(missing, commit_properties=_ONCE)
             inserted, deleted = add(writer.rows_sql(rows, schema)), 0
         else:
             inserted, deleted = writer.counts(delta)
@@ -1367,8 +1377,7 @@ class DeltaSink(_TableSink[DeltaTable]):
                     return None
                 gone = found
             if missing:
-                dt.alter.add_constraint(missing)
-                dt = DeltaTable(self.uri, storage_options=resolve(self.storage_options))
+                dt.alter.add_constraint(missing, commit_properties=_ONCE)
             if gone:
                 logged = _file_uris(root, file_stats(dt)) or {}
                 by_local = {v: k for k, v in logged.items()}
@@ -1403,7 +1412,9 @@ class DeltaSink(_TableSink[DeltaTable]):
             mode="append",
             schema=dt.schema(),
             commit_properties=CommitProperties(
-                custom_metadata=logged, app_transactions=commit.app_transactions
+                custom_metadata=logged,
+                app_transactions=commit.app_transactions,
+                max_commit_retries=0,
             ),
         )
         return inserted, deleted
@@ -1427,7 +1438,7 @@ class DeltaSink(_TableSink[DeltaTable]):
                 "add them to the view's `ensures`, or drop them from the table"
             )
         for k in stale:
-            dt.alter.drop_constraint(k)
+            dt.alter.drop_constraint(k, commit_properties=_ONCE)
             del have[k]
         return {k: v for k, v in contract.checks.items() if k not in have}
 

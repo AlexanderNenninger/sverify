@@ -633,8 +633,9 @@ class _TableSink[T](Sink, ABC):
         """Create the table, overwrite it, or write the change, in a commit
         that records the contract and the epoch.
 
-        The commit is conditional: it is made only while the epoch of
-        `app_id` in the table is still the one `contract` read. Otherwise
+        The commit is conditional: it is made only on the table version
+        `contract` read, with no commit of any writer since but the write's
+        own, through the format's optimistic concurrency (#3687). Otherwise
         the losing writer raises `ConcurrentWriteError`."""
         try:
             return self._write(change)
