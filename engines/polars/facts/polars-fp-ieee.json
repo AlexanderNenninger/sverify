@@ -1,7 +1,7 @@
 {
   "id": "polars-fp-ieee",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`Float32` and `Float64` arithmetic: IEEE 754 between columns",
   "verdict": "IEEE 754 rounding for `+ - *`, and for `/` between two columns",
   "area": "doubles",

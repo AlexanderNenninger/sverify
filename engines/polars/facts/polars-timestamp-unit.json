@@ -1,7 +1,7 @@
 {
   "id": "polars-timestamp-unit",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Timestamps are microseconds by default; nanoseconds reach 2262",
   "verdict": "`Datetime('us')`; `ns` casts fail past 2262-04-11",
   "area": "temporal",

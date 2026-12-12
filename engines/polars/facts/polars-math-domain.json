@@ -1,7 +1,7 @@
 {
   "id": "polars-math-domain",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Elementary functions: NaN outside the domain, -inf for `log(0)`",
   "verdict": "`on_domain_error: NAN`; `on_log_zero: MINUS_INFINITY`",
   "area": "doubles",
@@ -42,7 +42,7 @@
     "No upstream test pins `log(0)`, `log(-1)`, `(-1) ** 0.5` or `sin(±inf)`; they may change between versions."
   ],
   "reference": "`on_domain_error: ERROR` and `on_log_zero: ERROR` (#215); `sin(±inf)` is a domain issue.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

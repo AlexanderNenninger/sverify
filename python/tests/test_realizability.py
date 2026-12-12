@@ -114,26 +114,14 @@ def test_every_unproved_row_names_a_fact(table):
 def test_every_tested_row_names_its_issue_and_version(table):
     """A row that rests on no theorem names the issue tracking its proof
     (#1131, `EngineProfile.tracked`) and the engine version its facts were
-    checked at, which is the profile's (#1166). Each cited fact is at a version
-    the profile was probed at: its `version` or an `alsoProbed` one, where a fact
-    records a later release's behaviour (duckdb-round-digits-3, #2825)."""
-    from sverify_dev import canary
-
+    checked at, which is the profile's (#1166). Each fact is at a version the
+    profile was probed at, which `sverify_dev.facts` checks of every fact
+    (`tests/test_facts.py`)."""
     for engine, e in table.items():
-        probed = canary.probed(engine)
         for r in e["rows"]:
-            if r["case"] == "uncharacterized" or r["evidence"] is None:
-                continue
-            if r["evidence"] != "proved":
+            if r["case"] != "uncharacterized" and r["evidence"] not in (None, "proved"):
                 assert isinstance(r["issue"], int), (engine, r["option"])
                 assert r["version"] == e["version"], (engine, r["option"])
-            for i in r["facts"]:
-                if "::" in i:
-                    continue
-                fact = _facts().facts_dir(engine) / f"{i}.json"
-                if fact.exists():
-                    v = json.loads(fact.read_text())["engine_version"]
-                    assert v.removeprefix("py-") in probed, (engine, i, v)
 
 
 @needs_repo

@@ -1,7 +1,7 @@
 {
   "id": "polars-substring-range",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`str.slice` takes any 64-bit offset",
   "verdict": "computes for offsets past 32 bits; a negative length raises",
   "area": "strings",
@@ -26,7 +26,7 @@
     "No upstream test pins offsets as large as 2⁴⁰; it may change between versions."
   ],
   "reference": "`substring_range`: offsets outside `[-2³², 2³²)` raise (#336), as DuckDB does (duckdb-substring-range).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

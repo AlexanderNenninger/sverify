@@ -1,7 +1,7 @@
 {
   "id": "polars-guarded-chain-no-inlining",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Stacked guarded levels are not inlined into a 2^k tree",
   "verdict": "plan and run stay small at 40 levels",
   "area": "execution",

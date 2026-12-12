@@ -45,6 +45,13 @@ semantics do (`reference`), the settings it holds under, and its `status`:
   profile has not decided how to bridge it;
 - `workaround`: (io) the engine needs settings or a usage the fact gives.
 
+A fact's `rows` name the rows of its engine's profile it settles. The profile's rows
+are the record: each row the observation table holds cites every fact at its table's version that names it,
+and a fact that names rows is `open` exactly when none of its rows cites it
+(`no-finding` and `fixed` facts may go either way). `engine_version` is one of the
+versions the profile was probed at, spelled as the profile spells it (`2.2.0`).
+`python -m sverify_dev.facts` checks all three.
+
 Facts are written by hand from the evidence. A fact's `provenance` lists each
 check: when, by which method and tool, and its evidence (a test at the
 engine's commit, a ledger, a probe construct, a SQL repro with its output).

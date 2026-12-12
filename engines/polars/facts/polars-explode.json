@@ -1,7 +1,7 @@
 {
   "id": "polars-explode",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`explode` keeps a row for a NULL list and drops an empty list",
   "verdict": "a NULL list gives a NULL row, `[]` no row; `keep_nulls=False` drops the NULL row too",
   "area": "nested",

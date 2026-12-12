@@ -1,7 +1,7 @@
 {
   "id": "polars-window-agg",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Windowed `SUM`/`AVG` of doubles: a running sum or blocks of the frame's own values, never Polars's sliding `rolling_sum`",
   "verdict": "a running sum from the partition's first row, read at the frame's last row; else blocks of 2ᵏ rows, each a balanced tree, added in frame order",
   "area": "windows",

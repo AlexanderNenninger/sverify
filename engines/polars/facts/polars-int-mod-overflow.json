@@ -1,7 +1,7 @@
 {
   "id": "polars-int-mod-overflow",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer `%` never overflows",
   "verdict": "no overflow at any width; `MIN % -1` is 0",
   "area": "integers",

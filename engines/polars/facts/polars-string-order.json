@@ -1,7 +1,7 @@
 {
   "id": "polars-string-order",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Strings sort by UTF-8 bytes; `False` before `True`",
   "verdict": "code point order, no collation",
   "area": "strings",

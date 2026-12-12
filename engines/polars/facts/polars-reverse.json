@@ -1,7 +1,7 @@
 {
   "id": "polars-reverse",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`str.reverse` reverses grapheme clusters",
   "verdict": "graphemes, where the reference reverses code points",
   "area": "strings",
@@ -32,7 +32,7 @@
     "Rendering of `reverse` (#2824 P8, ruling 314): by code points, as the reference, through `str.split('')` (code points), `list.reverse` and `list.join('')`, not `str.reverse`'s graphemes. Text that is not ASCII raises (`Issue.nonAscii`: engines reverse it differently), as the writers do."
   ],
   "reference": "`reverse` reverses the code points (`String.toList.reverse`), so a combining accent moves to the other side of its letter.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

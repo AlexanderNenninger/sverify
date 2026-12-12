@@ -50,7 +50,7 @@
   "Polars's `fp.div` precondition is text only today; see ruling 157."
  ],
  "reference": "The reference's value is the platform's libm (`FMath.apply`); the bound is the sum of both distances, tested and not proved (ruling 132, #271).",
- "status": "open",
+ "status": "decided",
  "evidence": "probe",
  "issues": [
   271

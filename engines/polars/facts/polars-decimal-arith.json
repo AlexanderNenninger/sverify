@@ -1,7 +1,7 @@
 {
   "id": "polars-decimal-arith",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Decimals: 38 digits, the larger scale, half to even",
   "verdict": "`Decimal(38, max(s₁, s₂))`; rounds half to even; raises on overflow and on `/ 0`",
   "area": "decimals",

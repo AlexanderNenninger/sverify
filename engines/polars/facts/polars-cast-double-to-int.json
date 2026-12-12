@@ -1,7 +1,7 @@
 {
   "id": "polars-cast-double-to-int",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Double to integer: truncates; out of range raises or is NULL",
   "verdict": "`float_to_int: TRUNCATE`; `strict` raises, `strict=False` NULL; `wrap_numerical` saturates",
   "area": "casts",

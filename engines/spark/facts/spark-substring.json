@@ -41,7 +41,7 @@
     "The writer's rendering of the reference's substring (`Writer.substring`) calls `substring` with starts of at least 1 only: from a start below 1 it takes the characters from 1 to `a + n - 1`, and without a length the whole string."
   ],
   "reference": "`substring(s, start, length)`, 1-based, `negative_start: WRAP_FROM_END` (#209), the window cut at the string's ends. A start of 0 covers positions 0 and 1 of a length-2 window, so `substring('héllo', 0, 2)` is `h`. Spark agrees but at a start of 0, where it returns one character more; a writer maps a start of 0 (and a negative start that reaches before the string) to the reference's window.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

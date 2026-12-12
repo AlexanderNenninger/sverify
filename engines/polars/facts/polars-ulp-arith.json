@@ -1,7 +1,7 @@
 {
   "id": "polars-ulp-arith",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`+ - * /` round once; `/` by a literal and `x ** n` round more",
   "verdict": "column ops ≤ 0.5 ulp; `x / c` < 1.5 ulp (1.2 seen); `x ** n` for literal n in 3..9 up to n − 1 ulp (3.8 seen)",
   "area": "doubles",
@@ -53,7 +53,7 @@
     "No upstream test pins this; it may change between versions."
   ],
   "reference": "`add`, `subtract`, `multiply` and `divide` round once (`rounding: TIE_TO_EVEN`); `power` is one libm `pow` call in Lean's `Float`. sverify's ε (#85) for Polars has to take 1.5 ulp for a division by a literal and n − 1 ulp for `x ** n`, or shim them (divide by a column, `pow` with a non-literal exponent).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

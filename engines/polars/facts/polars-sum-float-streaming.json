@@ -1,7 +1,7 @@
 {
   "id": "polars-sum-float-streaming",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`sum` of floats on the streaming engine: in turn per group, scheduling-dependent",
   "verdict": "grouped: plain left-to-right; ungrouped: pairwise per morsel, grouping varies between runs",
   "area": "aggregates",
@@ -60,7 +60,7 @@
     "No upstream test pins the streaming summation order; it may change between versions."
   ],
   "reference": "`AggFn.fsum` is `floatSumCR` (D25): the exact sum of the doubles, rounded once to nearest with ties to even; a NaN, or `+∞` with `-∞`, gives NaN, and one kind of infinity gives it. NULL without values. An engine's own order of additions is within the plan's bound (`sum_order`, `StdModel.epsilon_sum_cr`).",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

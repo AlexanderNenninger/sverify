@@ -1,7 +1,7 @@
 {
   "id": "polars-exec-predicate-pushdown-2",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "superseded_by": "polars-exec-predicate-pushdown-3",
   "title": "Strict casts raise on the rows left after predicate pushdown",
   "verdict": "which rows a raising expression sees depends on the optimizer; sverify turns predicate pushdown off",

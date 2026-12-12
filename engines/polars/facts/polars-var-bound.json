@@ -1,7 +1,7 @@
 {
   "id": "polars-var-bound",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`var` is within about 1.03 · n·u·√(Q'S) of the exact moments, by fuzz",
   "verdict": "the co-moment error stays under 1.03 · n·u·√(Q'S) over 3,000 fuzzed columns; varTol's leading constant is 160",
   "area": "aggregates",
@@ -32,7 +32,7 @@
     "The fuzz covers shifts up to 1e12, and the bound is claimed inside `Stat.fits` only (at most 2^32 values, each at most 2^398 in magnitude)."
   ],
   "reference": "D30: the reference's `VAR_*` is `S / d` rounded once (`varOf`). Polars's `agg.var` `stat_algo` row is proved (`core_var_polars`, within `StatProps`' `varTol`, leading constant 160), and the fuzz stays two orders of magnitude inside it; the `agg.stat` row (`cov`, `corr`) is proved too (`core_cov_polars`, `core_corr_polars`, ruling 271).",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

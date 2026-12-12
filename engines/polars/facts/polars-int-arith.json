@@ -1,7 +1,7 @@
 {
   "id": "polars-int-arith",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer `+ - *`, unary `-` and `**`: wrap at the column's width",
   "verdict": "matches `overflow: SILENT` at every width",
   "area": "integers",
@@ -57,7 +57,7 @@
     "`Int128` is the same: `*`, `+` and `-` wrap past `2¹²⁷` and are exact below it, so a product whose size is at most `2¹²⁶ - 1` is the exact one (ruling 282's T1; `Polars.dmul_bound` proves it of `Polars.dmulTemplate`)."
   ],
   "reference": "`add`, `subtract`, `multiply`, `negate` with `overflow: ERROR` when the plan omits it (#202); `SILENT` when the plan asks. Polars gives `SILENT` natively; `ERROR` needs a guard, at each width.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

@@ -1,7 +1,7 @@
 {
   "id": "polars-rolling-var",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`rolling_var` is an algorithm of its own, not the grouped `var` of each window",
   "verdict": "a sliding state over the window; differs from the grouped `var` of the same values in a quarter of the windows, with a larger error",
   "area": "windows",

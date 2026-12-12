@@ -1,7 +1,7 @@
 {
   "id": "polars-mean-float",
   "engine": "polars",
-  "engine_version": "py-2.1.0",
+  "engine_version": "2.1.0",
   "title": "`mean` of floats: the sum by the count",
   "verdict": "sum / n",
   "area": "aggregates",

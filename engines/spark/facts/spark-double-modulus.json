@@ -90,7 +90,7 @@
     "Spark's SQL query tests at tag v4.3.0 hold no case that settles this: its `%`, `mod` and `pmod` cases are on integers and decimals only."
   ],
   "reference": "`modulus` on doubles (sverify's `sverify_fmod`): the truncated remainder (`fmod`), with a zero divisor an error as on integers, and `fmod(x, ±inf) = x`; `inf % y` is a domain issue (`nan_creation`), and the zero is `ONE_ZERO`. Spark's `%` under ANSI is native but for the sign of a zero remainder.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

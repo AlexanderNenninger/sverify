@@ -28,7 +28,7 @@
     "`CAST(trunc(x) AS HUGEINT)` is the truncated integer, exactly, at ±0.5, ±1.5, ±2.5, -0.0 and each type's largest and smallest values, and NULL for NULL: 38 digits fit a HUGEINT, so the cast never raises."
   ],
   "reference": "`dtrunc k` (`UnFn.dtrunc`) is the unscaled value divided by 10^k, truncating toward zero. The lowering's template `dtrunc k (dsub x (dmod x 10^k))` (ruling 284, as amended) is rendered as `CAST(trunc(x) AS HUGEINT)`: `trunc(x)` is `x - x tmod 1` at every scale, and DuckDB's own cast of a decimal to an integer rounds half away from zero (duckdb-R9), which keeps an integer.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

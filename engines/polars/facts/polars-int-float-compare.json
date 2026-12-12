@@ -1,7 +1,7 @@
 {
   "id": "polars-int-float-compare",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "An integer compared with a double: both as doubles",
   "verdict": "`Int64 == Float64` compares in `Float64`",
   "area": "doubles",

@@ -1,7 +1,7 @@
 {
   "id": "polars-abs-zero",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`abs` of a double gives +0.0 for -0.0 and clears a NaN's sign",
   "verdict": "IEEE `fabs`: the sign bit cleared, where the reference's `abs` keeps `-0.0`",
   "area": "doubles",

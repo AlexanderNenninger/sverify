@@ -1,7 +1,7 @@
 {
   "id": "polars-nan-equality",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "NaN equals NaN: in `==`, grouping, `unique` and joins",
   "verdict": "`nan_equality: NAN_IS_NAN` natively",
   "area": "doubles",

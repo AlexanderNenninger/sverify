@@ -1,7 +1,7 @@
 {
   "id": "polars-atan2",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`arctan2(0, 0)` is 0",
   "verdict": "0, where the reference raises",
   "area": "doubles",
@@ -30,7 +30,7 @@
     "No upstream test pins this; it may change between versions."
   ],
   "reference": "`atan2` with `on_domain_error: ERROR`, which raises at `(0, 0)`; Substrait leaves its domain open (ST-2).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {
