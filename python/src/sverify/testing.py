@@ -39,6 +39,7 @@ timestamps, dates, doubles, decimals and NULLs); `lean_rows` evaluates the plan 
 
 from __future__ import annotations
 
+import datetime as dt
 import importlib.util
 import json
 import math
@@ -328,17 +329,20 @@ def _requirements(node: Node, leaves: Sequence[Node]) -> dict[str, list[Conditio
     return out
 
 
-def _norm(v: object) -> object:
-    """A value compared as a bag element: doubles approximately, with one
-    zero and one NaN."""
+def _key(v: object, *, approx: bool = False) -> object:
+    """A value compared as a bag element or key: one zero and one NaN, and
+    doubles exactly, or to 12 significant digits when `approx` (output rows,
+    whose last digits engines may rightly differ in)."""
     if isinstance(v, bool):
         return ("bool", v)
     if isinstance(v, float):
-        return "NaN" if math.isnan(v) else float(f"{v + 0.0:.12g}")
+        if math.isnan(v):
+            return "NaN"
+        return float(f"{v + 0.0:.12g}") if approx else v + 0.0
     if isinstance(v, list | tuple):
-        return tuple(map(_norm, v))
+        return tuple(_key(x, approx=approx) for x in v)
     if isinstance(v, dict):
-        return tuple((k, _norm(x)) for k, x in v.items())
+        return tuple((k, _key(x, approx=approx)) for k, x in v.items())
     return v
 
 
@@ -364,7 +368,7 @@ def _violations(
     out = []
     for i, c in enumerate(conds):
         if isinstance(c, TableCondition):
-            bad = c.violating(rows, _norm, lambda t: con._arrow[t].to_pylist())
+            bad = c.violating(rows, _key, lambda t: con._arrow[t].to_pylist())
         elif isinstance(c, str):
             sql = f"SELECT * FROM {quote(name)} WHERE NOT coalesce(({c}), FALSE)"
             cur = con._ibis.raw_sql(sql)
@@ -424,8 +428,11 @@ def _output(con: Connection, target: _Target, engine: str) -> tuple[pa.Table, li
 
 
 def _diff(got: pa.Table, expected: Rows) -> list[str]:
-    """The rows that differ between `got` and `expected`, as bags."""
+    """The rows that differ between `got` and `expected`, as bags, or the
+    columns when an expected table has other ones."""
     names = got.column_names
+    if isinstance(expected, pa.Table) and expected.column_names != names:
+        return [f"  columns {names}, expected {expected.column_names}"]
     want = (
         expected.to_pylist()
         if isinstance(expected, pa.Table)
@@ -437,7 +444,7 @@ def _diff(got: pa.Table, expected: Rows) -> list[str]:
     have = got.to_pylist()
 
     def key(r: Mapping[str, Any]) -> object:
-        return _norm(tuple(r.get(n) for n in names))
+        return _key(tuple(r.get(n) for n in names), approx=True)
 
     def minus(rows: list[dict], other: list[dict]) -> list[dict]:
         left = Counter(map(key, other))
@@ -580,10 +587,10 @@ def assert_engines_agree(
 ) -> pa.Table:
     """Assert that every engine gives the same rows for a node on `data`.
 
-    The rows are compared as bags (doubles to 12 significant digits). The
-    data must meet the node's preconditions: outside them the engines may
-    rightly disagree. Each output is also checked against the node's
-    postconditions.
+    The outputs must have the same columns, and their rows are compared as
+    bags (doubles to 12 significant digits). The data must meet the node's
+    preconditions: outside them the engines may rightly disagree. Each output
+    is also checked against the node's postconditions.
 
     Args:
         node: A node, or an Ibis table a contracted transform returned (see
@@ -599,8 +606,8 @@ def assert_engines_agree(
         AssertionError: The data violates a precondition, an engine fails or
             violates a postcondition, or two engines give different rows
             (the message lists the rows that differ from the first engine's).
-        ValueError: Fewer than two engines, or `data` does not match the
-            tables the node reads.
+        ValueError: Fewer than two engines, a repeated engine, or `data`
+            does not match the tables the node reads.
 
     Examples:
         With `doubled` and `orders` from `assert_contract`'s example:
@@ -614,8 +621,8 @@ def assert_engines_agree(
     __tracebackhide__ = True
     target = _target(node)
     engines = list(engines if engines is not None else installed_engines())
-    if len(engines) < 2:
-        raise ValueError(f"comparing engines needs at least two, got {engines}")
+    if len(set(engines)) < 2 or len(set(engines)) < len(engines):
+        raise ValueError(f"comparing engines needs at least two distinct ones, got {engines}")
     con = _connection(target, data)
     outputs: dict[str, pa.Table] = {}
     problems = []
@@ -648,6 +655,11 @@ def _values(dtype: Any, dom: list[object]) -> Any:
         return st.one_of(simple, st.integers(max(lo, -1000), min(hi, 1000)))
     if dtype.is_string():
         return st.one_of(simple, st.text("abcxyz", max_size=4))
+    if dtype.is_timestamp():
+        # Minutes around 2024-01-01, so keyed rows can follow one another.
+        start = dt.datetime(2024, 1, 1, tzinfo=dt.UTC if dtype.timezone else None)
+        minutes = st.integers(-1000, 1000).map(lambda m: start + dt.timedelta(minutes=m))
+        return st.one_of(simple, minutes)
     return simple
 
 
@@ -658,10 +670,12 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
     `assert_contract`'s `data`) to an Arrow table of at most `max_rows` rows.
     Values are drawn from small ranges, the boundaries of the constants in
     the node's plans (`sverify.counterexample`) and NULL for nullable
-    columns; then the rows that violate a precondition (evaluated by Lean,
-    `Rel.eval`) are dropped, repeated keys keep their first row, and a
-    foreign key that matches nothing takes a value of the referenced column
-    (or its row goes). So every example meets the
+    columns, and timestamps also from minutes around 2024-01-01; then the
+    rows that violate a precondition (evaluated by Lean, `Rel.eval`) are
+    dropped, a row goes when it breaks a table condition beside the rows
+    kept before it (a repeated key, an overlapping range, a row past
+    `max_rows`), and a foreign key that matches nothing takes a value of the
+    referenced column (or its row goes). So every example meets the
     preconditions, and the node's guarantees hold on its output.
 
     Needs Hypothesis (`pip install 'sverify[testing]'`). Integers, doubles,
@@ -676,7 +690,8 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         A strategy of `{table name: pyarrow.Table}`.
 
     Raises:
-        TypeError: A column has a type `cases` cannot generate.
+        TypeError: A column has a type `cases` cannot generate, or a table
+            condition is one it cannot meet.
         ImportError: Hypothesis is not installed.
 
     Examples:
@@ -716,15 +731,16 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         ]
         for t, cs in requirements.items()
     }
-    keys = {
-        t: [
-            ([schemas[t].names.index(col) for col in cols], n)
-            for c in cs
-            if isinstance(c, TableCondition) and (k := c.per_key()) is not None
-            for cols, n in [k]
-        ]
+    # The table conditions met row by row: a row is kept when the rows kept
+    # before it and it break none (foreign keys are repaired below).
+    whole = {
+        t: [c for c in cs if isinstance(c, TableCondition) and not isinstance(c, References)]
         for t, cs in requirements.items()
     }
+    for t, cs in whole.items():
+        for c in cs:
+            if type(c).violating is TableCondition.violating:
+                raise TypeError(f"cases() cannot meet {label(c)} on {t}")
     foreign: list[tuple[str, list[int], str, list[int]]] = [
         (t, *c.plan_entry(t, lambda n: schemas[n].names))
         for t, cs in requirements.items()
@@ -751,21 +767,20 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         tables[name] = st.lists(st.tuples(*cols), max_size=max_rows)
 
     def repair(t: str, rows: list[tuple]) -> list[tuple]:
-        """`rows` without those that break a row condition or repeat a key."""
+        """`rows` without those that break a row condition, and then each
+        row that breaks a table condition beside the rows kept before it (a
+        repeated key, an overlapping range, a row past `max_rows`)."""
         for plan in row_plans[t]:
             if rows:
                 held = counterexample.evaluate(plan, {t: rows})
                 rows = [r for r, (v,) in zip(rows, held, strict=True) if v is True]
-        for cols, n in keys[t]:
-            seen: Counter[object] = Counter()
-            kept = []
-            for r in rows:
-                k = _norm(tuple(r[i] for i in cols))
-                if seen[k] < n:
-                    seen[k] += 1
-                    kept.append(r)
-            rows = kept
-        return rows
+        names = schemas[t].names
+        kept: list[dict] = []
+        for r in rows:
+            row = dict(zip(names, r, strict=True))
+            if not any(c.violating([*kept, row], _key, lambda _: []) for c in whole[t]):
+                kept.append(row)
+        return [tuple(r.values()) for r in kept]
 
     @st.composite
     def admissible(draw: st.DrawFn) -> dict[str, pa.Table]:
@@ -777,11 +792,11 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         # is repaired again, and what still matches nothing is dropped.
         for t, cols, other, other_cols in foreign:
             present = [tuple(r[i] for i in other_cols) for r in drawn[other]]
-            known = {_norm(p) for p in present}
+            known = {_key(p) for p in present}
             fixed = []
             for r in raw[t]:
                 p = parts(r, cols)
-                if p is not None and _norm(p) not in known and present:
+                if p is not None and _key(p) not in known and present:
                     row = list(r)
                     for i, v in zip(cols, draw(st.sampled_from(present)), strict=True):
                         row[i] = v
@@ -793,8 +808,8 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         while changed:
             changed = False
             for t, cols, other, other_cols in foreign:
-                known = {_norm(tuple(r[i] for i in other_cols)) for r in drawn[other]}
-                kept = [r for r in drawn[t] if (p := parts(r, cols)) is None or _norm(p) in known]
+                known = {_key(tuple(r[i] for i in other_cols)) for r in drawn[other]}
+                kept = [r for r in drawn[t] if (p := parts(r, cols)) is None or _key(p) in known]
                 changed |= len(kept) < len(drawn[t])
                 drawn[t] = kept
         return {
