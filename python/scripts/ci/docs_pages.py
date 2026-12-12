@@ -1056,6 +1056,7 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
             "Add an engine from outside",
             "Register a profile, runner or dialect from your own package",
         ),
+        ("docs/how-to-sql-dialect-plugin.md", "Add a SQL dialect", "Read its SQL from a package"),
     ],
     "dbt": [
         (

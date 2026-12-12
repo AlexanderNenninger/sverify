@@ -61,6 +61,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [how-to-table-formats.md](how-to-table-formats.md) | A complete job in outline, and Delta Lake and Iceberg sources and sinks | Getting started |
 | [how-to-dbt.md](how-to-dbt.md) | Checking a dbt project's tests and contracts with sverify-dbt, and skipping the proved tests | dbt |
 | [how-to-engine-from-outside.md](how-to-engine-from-outside.md) | Adding an engine from a package outside the repository: the entry point, the plugin, the profile and the checks | Design |
+| [how-to-sql-dialect-plugin.md](how-to-sql-dialect-plugin.md) | Adding a SQL dialect from a package outside the repository: the front-end, its lift, its contract and its tests | Design |
 | [how-to-credentials.md](how-to-credentials.md) | Named secrets and what each node uses | Getting started |
 | [how-to-openlineage.md](how-to-openlineage.md) | Lineage events with the contract | Getting started |
 | [how-to-time-buckets.md](how-to-time-buckets.md) | Bounded state for late-arriving streams | Getting started |
