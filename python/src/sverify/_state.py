@@ -84,9 +84,7 @@ class Merger:
                 return self.store.merge(plan, self.schema, a, b, keep=keep)
             except Unsupported as e:
                 self.refused = f"{type(e).__name__}: {e}"
-        merged = self.store.consolidated(
-            _arrow(a).cast(self.schema), _arrow(b).cast(self.schema)
-        )
+        merged = self.store.consolidated(_arrow(a).cast(self.schema), _arrow(b).cast(self.schema))
         if keep:
             return self.store.kept(merged)
         return merged
