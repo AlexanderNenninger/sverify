@@ -1,0 +1,17 @@
+{
+  "id": "F412",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#3688: a resumed sink state runs its checked ensures every time, and the sink's record gains an optional `conditions` field. It holds only the conditions whose policy sets rows aside (quarantine), each by a stable text that is never its `label`. A record without the field is a mismatch, so every sink recomputes once after the upgrade, and a downstream node proves a requires from a sink's metadata only where the record carries the field.",
+  "issues": [
+    3688,
+    3087
+  ],
+  "amends": [
+    "F96"
+  ],
+  "source": "fable-ruling-412-3688-resume-conditions.md",
+  "note": "Asked by the store-soundness session. R1-R7: conditions under the error and hold policies and the guarantees stay out of what is digested, since they never change the stored rows; one function beside `condition_key` gives a condition's stable text or None, with the tested property that equal texts mean equal conditions (#3087's cases); a node whose quarantining condition has no stable text never resumes and says so; no format bump (F261's rule for 1.x, F214); `plan_digest` is unchanged (F72, F189). Tests T1-T6. No D-number: the reference does not change."
+}

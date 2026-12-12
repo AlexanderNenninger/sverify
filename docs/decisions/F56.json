@@ -12,8 +12,9 @@
     1639
   ],
   "amended_by": [
-    "U-2026-12-12-spark-remote-reads-1-0"
+    "U-2026-12-12-spark-remote-reads-1-0",
+    "F413"
   ],
   "source": "fable-ruling-1639-driver-footers.md",
-  "note": "N12 is still open on main at 2026-12-12: Spark's scan reads local Parquet footers in the driver and refuses remote ones, while #173 is closed (F410). The maintainer made N12 1.0 work on 2026-12-12 (U-2026-12-12-spark-remote-reads-1-0)."
+  "note": "N12 is still open on main at 2026-12-12: Spark's scan reads local Parquet footers in the driver and refuses remote ones, while #173 is closed (F410). The maintainer made N12 1.0 work on 2026-12-12 (U-2026-12-12-spark-remote-reads-1-0). F413 and F420 give N12's shape and conditions."
 }
