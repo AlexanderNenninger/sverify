@@ -1,0 +1,17 @@
+{
+  "id": "F430",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#3858, custom sources and sinks. `Sink` takes `credentials=` as `Source` does, and the parameter also takes a `Storage`, as a declaration with a scope; the duck typing on unknown objects goes. A custom sink resumes a restarted job only where its class opts in with one attribute, which asserts that a write commits the rows and the record together and that nothing else writes the table; the base then builds the stored state from `contract()` and `source()`. Implicit resume for every sink, and a public `stored()` with `Stored` exported, are both declined.",
+  "issues": [
+    3858
+  ],
+  "prs": [
+    3857,
+    3860
+  ],
+  "source": "fable-ruling-430-3858-custom-sources-sinks.md",
+  "note": "Asked by the coordinator for the incremental-store session; 1.0 work, since custom sources and sinks are in the 1.x promise. Credentials (C1-C4): the base never opens anything with the declaration and a `CredentialUse` holds names only (F27); an object that relied on an attribute named `storage_options` being read now raises and names `credentials=`. Resume (S1-S7): today a custom sink's `contract()` decides only whether a write is skipped, and with resume a wrong row in the sink becomes the node's state; the table formats back that trust with one commit for rows and record and a check that the last commit is the sink's, which the base cannot do for a sink it does not know. The base reads the record before and after the rows and resumes only if they agree; the resumed state passes the same checks as a table format's, F412's `conditions` among them. The trusted base gains a sentence for sinks that opt in, reported to the maintainer on 2026-12-12. The order with #3687 is agreed with the store-soundness session. No D-number."
+}
