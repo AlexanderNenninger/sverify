@@ -9,6 +9,9 @@
     933,
     1362
   ],
+  "amended_by": [
+    "F403"
+  ],
   "source": "fable-ruling-240-1362-sql-file-and-933.md",
-  "note": "#1362's PR A goes with U1-U3 and C1, PR B with S1, S2 and U4. #933 is After 1.0, for the maintainer to confirm. No D-number."
+  "note": "#1362's PR A goes with U1-U3 and C1, PR B with S1, S2 and U4. #933 is After 1.0, for the maintainer to confirm. No D-number. The front end is named `SQLFrontEnd` since F263's naming sweep and is one of F403's four parts; #933 was done in 1.0."
 }

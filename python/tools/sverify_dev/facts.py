@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -306,6 +307,142 @@ def validate(docs: dict[Path, Fact], root: Path = ROOT, functions: Path = FUNCTI
     return problems
 
 
+#: Each issue a row of an engine's profile names as tracking its proof, with its state on
+#: GitHub. The `Generated files` workflow rewrites it on main after every merge
+#: (`--tracking`, the one step that calls GitHub); the tests read it offline.
+TRACKING = ROOT / "tracking-issues.json"
+
+
+def cited_issues() -> set[int]:
+    """The issues the profiles' rows name as tracking the proof of their evidence
+    (`issue`) or of their reruns (`rerun_issue`), from the snapshot of Lean's tables."""
+    from sverify import _lean_tables
+
+    def walk(x: Any) -> set[int]:
+        if isinstance(x, dict):
+            own = {v for k, v in x.items() if k in ("issue", "rerun_issue") and isinstance(v, int)}
+            return own.union(*map(walk, x.values()))
+        if isinstance(x, list):
+            return set().union(*map(walk, x))
+        return set()
+
+    return walk(_lean_tables.export("options"))
+
+
+def tracking(issues: set[int]) -> dict[str, dict[str, str]]:
+    """Each issue's state (`open`, `closed`) and title, from GitHub through `gh`."""
+    out = {}
+    for n in sorted(issues):
+        view = subprocess.run(
+            ["gh", "issue", "view", str(n), "--json", "state,title"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        )
+        d = json.loads(view.stdout)
+        out[str(n)] = {"state": d["state"].lower(), "title": d["title"]}
+    return out
+
+
+Key = tuple[str | None, str]
+# The statuses that ask nothing of a row: the engine gives the reference, or did not.
+SETTLED = ("no-finding", "fixed")
+
+# A rerun table's entry (`Profile.<engine>.reruns`): its group, its option and its facts,
+# written `rerunExactOn (some "g") "o" [ids]` or `(some "g", "o", stmt, .proved "T" [ids])`.
+_RERUN = re.compile(
+    r'(?:\(?none\)?|\(?some "(?P<group>[^"]+)"\)?),?\s*"(?P<option>[a-z0-9_]+)"[^\[]*'
+    r"\[(?P<ids>[^\]]*)\]"
+)
+
+
+def citations(engine: str, root: Path = ROOT) -> tuple[dict[Key, set[str]], dict[Key, set[str]]]:
+    """The facts each row of `engine`'s profile cites: its observation rows', with their
+    reruns' (the snapshot of Lean's tables, `sverify._lean_tables`), and its rerun table's
+    (`Profile.<engine>.reruns` in its `Tables.lean`, which no export carries). Empty for an
+    engine without a profile."""
+    from sverify import _lean_tables
+
+    def ids(row: dict[str, Any]) -> set[str]:
+        ev = row.get("evidence") or {}
+        return {*row.get("rerun_facts", []), *ev.get("facts", []), *ev.get("tested", []),
+                *ev.get("probed", [])}  # fmt: skip
+
+    obs = {
+        (r["group"], r["option"]): ids(r["row"])
+        for r in _lean_tables.export("options")["observations"].get(engine, [])
+    }
+    reruns: dict[Key, set[str]] = {}
+    for tables in (root / engine / "Sverify").glob("*/Tables.lean"):
+        text = tables.read_text()
+        start = text.find(f"def Profile.{engine}.reruns")
+        block = text[start : text.find("\n\n", start)] if start >= 0 else ""
+        for m in _RERUN.finditer(block):
+            reruns.setdefault((m["group"], m["option"]), set()).update(
+                re.findall(r'"([^"]+)"', m["ids"])
+            )
+    return obs, reruns
+
+
+def row_of(table: dict[Key, set[str]], group: str | None, option: str) -> Key | None:
+    """The row that holds at `group` and `option`: the group's own, else the option's."""
+    return next((k for k in ((group, option), (None, option)) if k in table), None)
+
+
+def profile_problems(docs: dict[Path, Fact], root: Path = ROOT) -> list[str]:
+    """Where a fact's `rows` and its profile's rows disagree. The profile's rows are the
+    record (#3608): a fact at the table's version that names a row the observation table
+    holds is one that row cites. Each fact was checked at a version its profile was
+    probed at (#3619). Of the facts that name rows, one is `open` exactly when none of
+    them cites it (#3609, #3610): `no-finding` and `fixed` claim nothing a row must act
+    on, and are either."""
+    from sverify import _lean_tables
+
+    repo = root.parent
+    profiles = _lean_tables.export("options")["profiles"]
+    problems: list[str] = []
+    tables = {}
+    for path, f in sorted(docs.items()):
+        engine = path.parent.parent.name
+        versions = profiles.get(engine, {}).get("versions", [])
+        if "superseded_by" in f:
+            continue
+        if versions and f["engine_version"] not in versions:
+            problems.append(
+                f"{path.relative_to(repo).as_posix()}: engine_version {f['engine_version']!r}; "
+                f"the profile was probed at {', '.join(versions)}"
+            )
+        if not f.get("rows"):
+            continue
+        if engine not in tables:
+            tables[engine] = citations(engine, root)
+        obs, reruns = tables[engine]
+        if not obs:
+            continue
+        where = path.relative_to(repo).as_posix()
+        cited = False
+        for row in f["rows"]:
+            group, option = row.get("group"), row["option"]
+            o, r = row_of(obs, group, option), row_of(reruns, group, option)
+            # A tested row cites facts at its table's version only (`tests/test_functions.py`):
+            # a fact of a later release it was also probed at need not be cited.
+            if o is not None and f["id"] not in obs[o] and f["engine_version"] == versions[0]:
+                problems.append(
+                    f"{where}: names {group or NO_GROUP} × {option}, whose row cites it not"
+                )
+            cited = (
+                cited
+                or (o is not None and f["id"] in obs[o])
+                or (r is not None and f["id"] in reruns[r])
+            )
+        if cited and f["status"] == "open":
+            problems.append(f"{where}: open, but a row of its profile cites it")
+        if not cited and f["status"] not in ("open", *SETTLED):
+            problems.append(f"{where}: {f['status']}, and none of its rows cites it")
+    return problems
+
+
 Coverage = dict[str, dict[str, list[str]]]
 
 
@@ -416,9 +553,17 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="exit non-zero when an engine has a missing row or an uncovered item",
     )
+    parser.add_argument(
+        "--tracking", action="store_true", help=f"rewrite {TRACKING.name} from GitHub"
+    )
     args = parser.parse_args(argv)
+    if args.tracking:
+        text = json.dumps(tracking(cited_issues()), indent=1, sort_keys=True, ensure_ascii=False)
+        TRACKING.write_text(text + "\n", encoding="utf-8")
+        print(f"wrote {TRACKING}")
+        return
     docs = load()
-    problems = validate(docs)
+    problems = validate(docs) + profile_problems(docs)
     if problems:
         sys.exit("\n".join(problems))
     if args.strict:

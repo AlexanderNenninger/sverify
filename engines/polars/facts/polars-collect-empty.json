@@ -1,7 +1,7 @@
 {
   "id": "polars-collect-empty",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "A list aggregate of no values is `[]` on the streaming engine",
   "verdict": "`implode` and a `group_by` list of no values (no rows, NULLs dropped, a filter that keeps none): `[]`, `ZERO`; NULLs are kept (`KEEP`) unless dropped",
   "area": "aggregates",

@@ -1,7 +1,7 @@
 {
   "id": "polars-cast-decimal-timestamp-text",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Casts of a decimal and a datetime to a string",
   "verdict": "the scale's digits with a leading zero; datetimes always print six fraction digits",
   "settings": {

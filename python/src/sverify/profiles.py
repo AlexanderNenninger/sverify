@@ -108,9 +108,12 @@ class Setting:
 #: The entry-point group a package registers its profile under.
 GROUP = "sverify.profiles"
 
-#: The names of the two weighted tables a merge plan adds up
-#: (`Runtime.merge`): the state and the change.
-MERGE_A, MERGE_B = "$merge_a", "$merge_b"
+#: The name of the state, the first of the two weighted tables a merge plan
+#: adds up (`Runtime.merge`).
+MERGE_A = "$merge_a"
+#: The name of the change, the second of the two weighted tables a merge plan
+#: adds up (`Runtime.merge`).
+MERGE_B = "$merge_b"
 
 #: The dialect of a SQL string: `verify`'s, a SQL condition's and `sv.sql`'s
 #: default. A SQL string is DuckDB's SQL (#3396 Q1, ruling 405), read through

@@ -62,7 +62,7 @@
     "`sum` of no rows, or of NULLs only, is NULL; `count(x)` skips NULLs and is 0 there. `try_sum` gives NULL on overflow."
   ],
   "reference": "`sum` of integers returns the input type, with `overflow: ERROR` on the true total (an inferred precondition checked on the data, #316, #437), and NULL for no values. Spark widens `i8`…`i32` (a cast back to the width raises where the reference does), and for `i64` raises on partial sums: `sverify_spark.dialect` adds `DECIMAL(38,0)` values instead and checks the total.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "fuzz",
   "provenance": [
     {

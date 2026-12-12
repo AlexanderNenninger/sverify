@@ -1,7 +1,7 @@
 {
   "id": "polars-struct-cast-by-name-2",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "A cast between struct types needs the same field names in the same order; any other target raises",
   "area": "casts",
   "constructs": [
