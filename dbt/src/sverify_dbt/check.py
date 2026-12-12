@@ -798,20 +798,14 @@ _CLOCKS = frozenset(
 )
 
 
-def _field(e: BaseException, name: str) -> Any:
-    """A refusal's field (`construct`, `hint`), from the refusal or, where
-    `sv.sql` raised it again with its message only, from its cause."""
-    return getattr(e, name, None) or getattr(e.__cause__, name, None)
-
-
 def _refusal(e: BaseException) -> str:
     """sverify's refusal of a model, in the user's terms: all of its message,
     so the exit sverify names at its end stays."""
     msg = " ".join(str(e).split()) or type(e).__name__
-    construct = _field(e, "construct")
+    construct, hint = (e.construct, e.hint) if isinstance(e, UnsupportedError) else (None, None)
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
-    if (hint := _field(e, "hint")) and construct in _CLOCKS:
+    if hint and construct in _CLOCKS:
         msg = msg.removesuffix(" ".join(hint.split())) + _CLOCK_HINT
     head, sep, tail = msg.partition(" is not supported")
     if sep:
