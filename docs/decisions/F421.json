@@ -13,6 +13,9 @@
     "D74",
     "F294"
   ],
+  "amended_by": [
+    "F425"
+  ],
   "source": "fable-ruling-421-d74-timestamp-precision-exception.md",
-  "note": "From the second audit of 2026-12-12 (its section 6.4), checked on main: `ibis_substrait/casts.py` floors with `date_trunc` (D61), D74's table had no row for it, and `test_ibis_integer_timestamp.py` left the Ibis oracle out with a comment. Ibis was not run for the ruling. Conditions X1-X5: the row in `docs/decisions.md`; a test that runs Ibis on DuckDB at the pinned versions and asserts both values for each source kind the frontend accepts, a kind where the two agree leaving the row; the test's bypass cites the row; one line where the user docs list the frontend's differences; and ruling 294's H3 reaches every test of the frontend, so a test that leaves the oracle out names its row of D74. A `timestamp(9)` target stays refused (#2318). No D-number."
+  "note": "From the second audit of 2026-12-12 (its section 6.4), checked on main: `ibis_substrait/casts.py` floors with `date_trunc` (D61), D74's table had no row for it, and `test_ibis_integer_timestamp.py` left the Ibis oracle out with a comment. Ibis was not run for the ruling. Conditions X1-X5: the row in `docs/decisions.md`; a test that runs Ibis on DuckDB at the pinned versions and asserts both values for each source kind the frontend accepts, a kind where the two agree leaving the row; the test's bypass cites the row; one line where the user docs list the frontend's differences; and ruling 294's H3 reaches every test of the frontend, so a test that leaves the oracle out names its row of D74. A `timestamp(9)` target stays refused (#2318). No D-number. F425 applies X5 to the sixteen skips of `NO_DUCKDB_SQL` and decides a row or a refusal for each."
 }
