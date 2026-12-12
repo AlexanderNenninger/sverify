@@ -266,8 +266,10 @@ default lenses read one zero and one NaN, so the member matters only where
 a consumer asks for the bits: `zeros="exact"` in `sv.equivalent`, as
 `reproducible=` of `run` or of a sink. There a plan whose result is one of
 its input doubles is refused. Such a result comes from `MIN`, `MAX`,
-`QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles. The reason
-gives the projection that fixes the member:
+`QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles. So is a double
+`SUM`, `AVG` or `QUANTILE_CONT`, whose zero comes from the engine's order of
+additions ([#3683](https://github.com/AlexanderNenninger/sverify/issues/3683)).
+The reason gives the projection that fixes the member:
 
 ```python
 from sverify.errors import RouteError

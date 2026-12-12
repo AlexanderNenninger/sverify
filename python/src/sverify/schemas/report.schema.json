@@ -120,11 +120,12 @@
             "type": "string"
           },
           "kind": {
-            "description": "tie: the order of ties is open; class: a pick among the members of a class of doubles (D48); open: what the class level leaves open.",
+            "description": "tie: the order of ties is open; class: a pick among the members of a class of doubles (D48); zero: a double SUM or AVG whose zero the engine's order of additions picks (ruling 411); open: what the class level leaves open.",
             "type": "string",
             "examples": [
               "tie",
               "class",
+              "zero",
               "open"
             ]
           }
@@ -286,11 +287,12 @@
                 "type": "string"
               },
               "kind": {
-                "description": "tie: the order of ties is open; class: a pick among the members of a class of doubles (D48); open: what the class level leaves open.",
+                "description": "tie: the order of ties is open; class: a pick among the members of a class of doubles (D48); zero: a double SUM or AVG whose zero the engine's order of additions picks (ruling 411); open: what the class level leaves open.",
                 "type": "string",
                 "examples": [
                   "tie",
                   "class",
+                  "zero",
                   "open"
                 ]
               }

@@ -1133,7 +1133,7 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
             + ", so no rerun is sure to reproduce it"
         )
     if code == "class_picks":
-        picks = [t for t in report._tie_places if t.kind == "class"]
+        picks = [t for t in report._tie_places if t.kind in ("class", "zero")]
         return (
             f"{required} reads the members of a class of doubles, and the plan picks one at "
             + ("; ".join(map(str, picks)) or "a place the report does not name")

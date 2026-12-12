@@ -17,7 +17,7 @@
     "`-0.0 + 0.0` is `-0.0` and `0.0 - 0.0` (as `0.0 - x`) is `-0.0`, where IEEE 754 gives `+0.0` for both under round-to-nearest; `-0.0 - 0.0` is `-0.0`, as IEEE gives. The sign of a zero result of `+` and `-` is therefore Polars's own (polars-zero-sign).",
     "The same finding as polars-zero-sign-streaming (which supersedes polars-zero-sign): the literal shortcuts `x + 0.0 → x` and `0.0 - x → -x` run on both engines once a morsel holds more than one row (PL-15); on streaming frames under about 100 rows (one-row morsels) the IEEE zero comes back (`s-zero-sign-literal`). This fact keeps its id for the engine tables that cite it."
   ],
-  "reference": "Values stay raw (D31), and a zero result is promised up to its class (D47 rule 1, as amended; ruling 301): Polars's member is within it (`Polars.arithOwn`, ruling 300), and the translation leaves it as Polars gives it.",
+  "reference": "Values stay raw (D31), and a zero result is promised up to its class (D47 rule 1, as amended; ruling 301): Polars's member is within it (`Polars.arithOwn`, ruling 300), and the translation leaves it as Polars gives it, also in a double SUM's or AVG's fold (ruling 411).",
   "status": "shimmed",
   "evidence": "probe",
   "provenance": [
@@ -80,7 +80,7 @@
           "observed": "-0.0 in 50 of 50 runs at POLARS_MAX_THREADS=4; +0.0 in every run at 1, 2, 8 and 12, and on macOS arm64"
         }
       ],
-      "notes": "#3029: the Wheels job of the 0.10.0 release PR (ubuntu-latest, four vCPUs) failed on the window oracle with this zero. Ruling 367 gives every double SUM and AVG the reference's +0.0 (`shims.reference_zero`); the arithmetic zeros stay Polars's."
+      "notes": "#3029: the Wheels job of the 0.10.0 release PR (ubuntu-latest, four vCPUs) failed on the window oracle with this zero. Ruling 367 gave every double SUM and AVG the reference's +0.0 (`shims.reference_zero`); ruling 411 (#3683) removed it, so their zeros are Polars's again, like the arithmetic zeros, and the exact level names them open."
     }
   ]
 }

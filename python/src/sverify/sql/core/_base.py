@@ -164,10 +164,6 @@ class Dialect:
         name: The engine's name, used in `Unsupported` messages.
     """
 
-    quantile_zero_rep: ClassVar[bool] = False
-    """Whether the engine's `QUANTILE_CONT` of equal zeros depends on row order, so the
-    writer prints the class's canonical value (`Dialect.zero_rep`)."""
-
     smallest_modes: ClassVar[bool] = False
     """The engine has a `MODE` that keeps the smallest of the tied values
     (`smallest_mode`): a measure sorted by its own value ascending first needs
@@ -501,15 +497,6 @@ class Dialect:
     def float_neg(self, a: str) -> str:
         """IEEE negation; NaN stays NaN, and `-0.0` is the reference's too (D31)."""
         return f"(- {a})"
-
-    def zero_rep(self, x: str) -> str:
-        """`x`, a `QUANTILE_CONT` of doubles, as the class's canonical value where
-        the engine's interpolation between equal zeros depends on row order
-        (`quantile_zero_rep`): `QUANTILE_CONT` picks no member (`AggFn.classPick`),
-        so the reference's value is exact and a rerun gives the same sign. A
-        `MIN`, `MAX`, `QUANTILE_DISC` or key gives the engine's member (D47 rule 1,
-        as amended; ruling 301)."""
-        return f"({x} + {self.float_lit(0.0)})" if self.quantile_zero_rep else x
 
     def int_to_float(self, a: str) -> str:
         return self.cast(a, "float")
@@ -5502,11 +5489,9 @@ class _Writer:
                 num, scale = m.q
                 digits = str(num).rjust(scale + 1, "0")
                 q = f"{digits[: len(digits) - scale]}.{digits[len(digits) - scale :] or '0'}"
-                cont = m.fn == "quantile_cont"
-                sql = d.quantile(cont, v, q)
-                # A `QUANTILE_CONT` of equal zeros interpolates between them by row
-                # order and threads; `QUANTILE_DISC` picks a member (D45).
-                return d.zero_rep(sql) if kind == "float" and cont else sql
+                # The engine's own member of a zero (ruling 411): the exact level
+                # names a `QUANTILE_CONT` open, and `QUANTILE_DISC` picks one (D45).
+                return d.quantile(m.fn == "quantile_cont", v, q)
             case "covar_samp" | "covar_pop" | "corr":
                 x, y = d.pair_item(v, 1), d.pair_item(v, 2)
                 n = f"COUNT({v})"
