@@ -127,10 +127,6 @@ def Profile.spark.obs : ObsTable := [
   -- writer guards its domain and raises where the reference does.
   (some "fp.log", "on_domain_error", (ObsRow.shimmed "log(b, x) domain guard"
       "log(b, x) domain guard" ["spark-math-domain"]).tracking 2544),
-  -- `<<` and `>>` take the count modulo 64 (spark-int-shift): the lowering's
-  -- `Spark.shiftTemplate` raises outside `[0, 64)`, as the reference does.
-  (some "int.shift", "shift_range", (ObsRow.shimmed "shift count range check"
-      "shifts raise outside [0, 64)" ["spark-int-shift"]).proved "Spark.shift_agree"),
   (none, "division_type", (ObsRow.native ["spark-int-modulus", "spark-double-modulus"]).proved "Rel.spark_sound"),
   (some "int.div", "division_type", (ObsRow.native ["spark-int-divide"]).proved "Rel.spark_sound"),
   (some "int.mod", "division_type", (ObsRow.native ["spark-int-modulus"]).proved "Rel.spark_sound"),
@@ -302,6 +298,9 @@ def Profile.spark.reruns : RerunTable := [
   rerunExactOn (some "agg.stat") "stat_degenerate" ["spark-corr"],
   rerunExactOn (some "fp.floor") "float_to_int" ["spark-floor-ceil-bigint"],
   rerunExactOn (some "fp.round") "float_to_int" ["spark-float-round-floor", "spark-cast-double-to-int"],
+  -- `<<` and `>>` take the count modulo 64 (spark-int-shift): the lowering's
+  -- `Spark.shiftTemplate` raises outside `[0, 64)`, as the reference does
+  -- (`Spark.shift_agree`).
   rerunExactOn (some "int.shift") "shift_range" ["spark-int-shift"],
   rerunExactOn (some "str.case") "case_mapping" ["spark-case"],
   rerunExactOn (some "str.case") "char_set" ["spark-case"],
