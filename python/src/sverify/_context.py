@@ -212,8 +212,9 @@ def of_ibis(
     if params and sql is not None:
         raise Unsupported(
             "an unbound ibis.param beside a sverify.sql step that reads CURRENT_TIMESTAMP or "
-            "CURRENT_DATE is not supported yet: both are read from the context, one input",
+            "CURRENT_DATE is not supported yet: both are read from the context, one input; "
             "bind the parameter: pass params={param: value} to verify",
+            issue=354,
         )
     found_schema = schema(columns)
     if sql is not None:
