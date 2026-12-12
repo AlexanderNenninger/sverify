@@ -1,7 +1,7 @@
 {
   "id": "polars-ieee-arith-linux-x86-64",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Double `+ - * /` are binary64, round to nearest even, on Linux x86_64 (D31)",
   "verdict": "binary64, round to nearest even, no contraction, no flush to zero: native for D31",
   "area": "doubles",

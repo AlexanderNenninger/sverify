@@ -1627,12 +1627,13 @@ def Request.analyses (R : Request) (envs : List (List AVal)) (kenv : KnowledgeEn
   -- The marks of the root the checker writes (`--write`), the plan a run
   -- sends (ruling 228, `Rel.duckdb_marks_written`): given where the theorem's
   -- decidable hypotheses hold on that root and on the transform (B2), and where
-  -- the root is the transform or the transform bound at this catalog (B3).
+  -- the root is the transform or the transform bound at this catalog (B3),
+  -- which is well formed with it (`Rel.WF_bindArgs`).
   let unchecked := match transform with
     | some p =>
       if p.root.checkWF cat then
         let w := p.writtenRoot
-        if w.checkWF cat && w.looseSub && (w == p.root || w == p.root.bindArgs cat) then
+        if w.looseSub && (w == p.root || w == p.root.bindArgs cat) then
           w.marksJson (w.marks cat A F T caps false)
         else .null
       else .null

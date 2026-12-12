@@ -1,7 +1,7 @@
 {
   "id": "polars-fp32",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`Float32` arithmetic stays in `Float32`, and pulls in a double literal",
   "verdict": "native single precision; `Float32 + 0.1` is `Float32`",
   "area": "doubles",

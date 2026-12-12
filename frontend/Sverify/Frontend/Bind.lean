@@ -962,6 +962,199 @@ theorem Rel.raises_bindArgs {p : Profile} {cat : Catalog} (hcat : cat.WF) :
     simp only [bindArgs, Raises, raises_bindArgs hcat hwf.1, raises_bindArgs hcat hwf.2.1,
       evalI_bindArgs hcat hwf.1, evalI_bindArgs hcat hwf.2.1]
 
+/-! ### The pass keeps the plan well formed -/
+
+omit [Boxes.Ambient] in
+/-- What evaluating `e` always evaluates reads only columns `e` reads. -/
+theorem Expr.refsLt_of_eager {n : Nat} : ∀ {e d : Expr}, d ∈ e.eager → e.refsLt n → d.refsLt n
+  | .lit _, _, hd, _ | .field _, _, hd, _ => by simp [Expr.eager] at hd
+  | .un _ a, _, hd, he => by
+    simp only [Expr.eager, List.mem_cons] at hd
+    rcases hd with rfl | hd
+    · exact he
+    · exact refsLt_of_eager hd he
+  | .bin _ a b, _, hd, he => by
+    simp only [Expr.eager, List.mem_cons, List.mem_append] at hd
+    rcases hd with rfl | rfl | hd | hd
+    · exact he.1
+    · exact he.2
+    · exact refsLt_of_eager hd he.1
+    · exact refsLt_of_eager hd he.2
+  | .ifThen c _ _, _, hd, he => by
+    simp only [Expr.eager, List.mem_cons] at hd
+    rcases hd with rfl | hd
+    · exact he.1
+    · exact refsLt_of_eager hd he.1
+  | .hof _ l _, _, hd, he => by
+    simp only [Expr.eager, List.mem_cons] at hd
+    rcases hd with rfl | hd
+    · exact he.1
+    · exact refsLt_of_eager hd he.1
+
+omit [Boxes.Ambient] in
+/-- A bound expression reads the row's `base` columns and the bound ones after them. -/
+theorem Expr.refsLt_bindTo {ss : List Expr} {base : Nat} :
+    ∀ (e : Expr) (free : Bool), e.refsLt base → (e.bindTo ss base free).refsLt (base + ss.length)
+  | .lit _, _, _ => trivial
+  | .field _, _, h => Nat.lt_of_lt_of_le h (Nat.le_add_right _ _)
+  | .un _ a, free, h => by
+    simp only [Expr.bindTo]
+    split
+    next j hj =>
+      have : j < ss.length := by
+        split at hj
+        · exact (List.idxOf?_eq_some_iff.mp hj).1
+        · cases hj
+      simp only [Expr.refsLt]; omega
+    next => exact refsLt_bindTo a _ h
+  | .bin _ a b, free, h => by
+    simp only [Expr.bindTo]
+    split
+    next j hj =>
+      have : j < ss.length := by
+        split at hj
+        · exact (List.idxOf?_eq_some_iff.mp hj).1
+        · cases hj
+      simp only [Expr.refsLt]; omega
+    next => exact And.intro (refsLt_bindTo a _ h.1) (refsLt_bindTo b _ h.2)
+  | .ifThen c t x, free, h => by
+    simp only [Expr.bindTo]
+    split
+    next j hj =>
+      have : j < ss.length := by
+        split at hj
+        · exact (List.idxOf?_eq_some_iff.mp hj).1
+        · cases hj
+      simp only [Expr.refsLt]; omega
+    next =>
+      exact And.intro (refsLt_bindTo c _ h.1)
+        (And.intro (refsLt_bindTo t _ h.2.1) (refsLt_bindTo x _ h.2.2))
+  | .hof _ l b, free, h => by
+    simp only [Expr.bindTo]
+    split
+    next j hj =>
+      have : j < ss.length := by
+        split at hj
+        · exact (List.idxOf?_eq_some_iff.mp hj).1
+        · cases hj
+      simp only [Expr.refsLt]; omega
+    next =>
+      exact And.intro (refsLt_bindTo l _ h.1)
+        (Expr.refsLt_mono b (by omega) h.2)
+
+omit [Boxes.Ambient] in
+/-- A step's expressions are the projection's, bound (`Expr.bindTo`). -/
+theorem Rel.bindStep_bound {n : Nat} {es ss es' : List Expr} (h : Rel.bindStep n es = some (ss, es')) :
+    es' = es.map (·.bindTo ss n) := by
+  unfold Rel.bindStep at h
+  simp only at h
+  split at h
+  · cases h
+  · split at h
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      rfl
+    · cases h
+
+omit [Boxes.Ambient] in
+theorem Rel.WF_fuseEmit {cat : Catalog} {r : Rel} {m : List Nat} (hr : r.WF cat)
+    (hm : ∀ i ∈ m, i < r.arity cat) : (Rel.fuseEmit r m).WF cat := by
+  cases r
+  case emit r' m₁ =>
+    simp only [fuseEmit]
+    split
+    next h =>
+      refine And.intro hr.1 fun j hj => ?_
+      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hj
+      have hi' : i < m₁.length := by simpa using List.all_eq_true.mp h i hi
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi', Option.getD_some]
+      exact hr.2 _ (List.getElem_mem hi')
+    next => exact And.intro hr hm
+  all_goals exact And.intro hr hm
+
+omit [Boxes.Ambient] in
+theorem Rel.WF_bindProject {cat : Catalog} :
+    ∀ (fuel : Nat) {n : Nat} {r : Rel} {es : List Expr}, r.WF cat → r.arity cat = n →
+      (∀ e ∈ es, e.refsLt n) → (Rel.bindProject n fuel r es).WF cat
+  | 0, _, _, _, hr, h, hes => And.intro hr (by rw [h]; exact hes)
+  | fuel + 1, n, r, es, hr, h, hes => by
+    unfold bindProject
+    split
+    · exact And.intro hr (by rw [h]; exact hes)
+    · rename_i ss es' hs
+      have hss : ∀ s ∈ ss, s.refsLt n := fun s hs' => by
+        obtain ⟨e, he, hse⟩ := (bindStep_spec hs).2 s hs'
+        exact Expr.refsLt_of_eager hse (hes e he)
+      have hes' : ∀ e ∈ es', e.refsLt (n + ss.length) := by
+        rw [bindStep_bound hs]
+        intro e he
+        obtain ⟨e₀, he₀, rfl⟩ := List.mem_map.mp he
+        exact Expr.refsLt_bindTo e₀ true (hes e₀ he₀)
+      have hp : (Rel.project r ss).arity cat = n + ss.length := by simp [arity, h]
+      refine WF_fuseEmit (WF_bindProject fuel (And.intro hr (by rw [h]; exact hss)) hp hes') ?_
+      have hlen : es'.length = es.length := by rw [bindStep_bound hs, List.length_map]
+      rw [arity_bindProject fuel hp]
+      intro i hi
+      simp only [bindEmit, List.mem_append, List.mem_range, List.mem_map] at hi
+      rcases hi with hi | ⟨a, ha, rfl⟩ <;> omega
+
+omit [Boxes.Ambient] in
+theorem pullMeasures_refsLt {N : Nat} : ∀ {base : Nat} {ms : List Measure}, base + ms.length ≤ N →
+    (∀ m ∈ ms, ∀ c ∈ m.filter, c.refsLt N) → ∀ m' ∈ pullMeasures base ms, m'.refsLt N
+  | _, [], _, _, _, h => by simp [pullMeasures] at h
+  | base, m :: ms, hl, hf, m', h => by
+    simp only [pullMeasures, List.mem_cons] at h
+    simp only [List.length_cons] at hl
+    rcases h with rfl | h
+    · exact And.intro (show base < N by omega) (hf m (List.mem_cons_self ..))
+    · exact pullMeasures_refsLt (by omega) (fun m hm => hf m (List.mem_cons_of_mem _ hm)) m' h
+
+omit [Boxes.Ambient] in
+theorem Rel.WF_pullArgs {cat : Catalog} {n fuel : Nat} {r : Rel} {gs : List Expr} {ms : List Measure}
+    (hr : r.WF cat) (h : r.arity cat = n) (hgs : ∀ e ∈ gs, e.refsLt n) (hms : ∀ m ∈ ms, m.refsLt n) :
+    (Rel.pullArgs n fuel r gs ms).WF cat := by
+  unfold pullArgs
+  split
+  · have hb := WF_bindProject fuel (es := ms.map (·.arg)) hr h fun e he => by
+      obtain ⟨m, hm, rfl⟩ := List.mem_map.mp he
+      exact (hms m hm).1
+    have ha : (Rel.bindProject n fuel r (ms.map (·.arg))).arity cat = n + ms.length := by
+      rw [arity_bindProject fuel h, List.length_map]
+    refine And.intro hb (And.intro ?_ ?_) <;> rw [ha]
+    · exact fun g hg => Expr.refsLt_mono g (Nat.le_add_right n _) (hgs g hg)
+    · exact pullMeasures_refsLt (Nat.le_refl _) fun m hm c hc =>
+        Expr.refsLt_mono c (Nat.le_add_right n _) ((hms m hm).2 c hc)
+  · exact And.intro hr (And.intro (by rw [h]; exact hgs) (by rw [h]; exact hms))
+
+omit [Boxes.Ambient] in
+/-- **The pass keeps the plan well formed.** -/
+theorem Rel.WF_bindArgs {cat : Catalog} : ∀ {r : Rel}, r.WF cat → (r.bindArgs cat).WF cat
+  | .read _, h | .values _ _, h => h
+  | .project r es, h => by
+    simp only [bindArgs]
+    exact WF_bindProject bindFuel (WF_bindArgs h.1) (arity_bindArgs r) h.2
+  | .aggregate r gs ms, h => by
+    simp only [bindArgs]
+    exact WF_pullArgs (WF_bindArgs h.1) (arity_bindArgs r) h.2.1 h.2.2
+  | .emit r m, h => by
+    simp only [bindArgs]
+    exact WF_fuseEmit (WF_bindArgs h.1) (by rw [arity_bindArgs]; exact h.2)
+  | .filter r _, h | .orderBy r _, h | .unnest r _, h => by
+    simp only [bindArgs, WF, arity_bindArgs]
+    exact ⟨WF_bindArgs h.1, h.2⟩
+  | .fetch r _ _, h | .distinct r, h => by
+    simp only [bindArgs, WF]
+    exact WF_bindArgs (r := r) h
+  | .window r _ _ _, h => by
+    simp only [bindArgs, WF, arity_bindArgs]
+    exact ⟨WF_bindArgs h.1, h.2⟩
+  | .cross a b, h => by
+    simp only [bindArgs, WF]
+    exact ⟨WF_bindArgs h.1, WF_bindArgs h.2⟩
+  | .unionAll a b, h | .join a b _ _, h | .semi a b _ _, h => by
+    simp only [bindArgs, WF, arity_bindArgs]
+    exact ⟨WF_bindArgs h.1, WF_bindArgs h.2.1, h.2.2⟩
+
 omit [Boxes.Ambient] in
 /-- The pass reads the catalog's arities only (`Rel.arity_congr`). -/
 theorem Rel.bindArgs_congr {c₁ c₂ : Catalog} (h : ∀ t, (c₁ t).arity = (c₂ t).arity) :

@@ -4,6 +4,10 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
+  "amends": [
+    "F240",
+    "F262"
+  ],
   "summary": "A profile plugin has four parts: `Profile` (verification under the engine's semantics), `SQLFrontEnd` (the SQL it reads), its SQL writer, and `Runtime` (running plans and holding pipeline state, a superset of the state store). A field goes to the part that reads it. Installing an engine never changes a reference verdict, and the core stands without any engine installed.",
   "issues": [
     3396,
