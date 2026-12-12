@@ -1688,12 +1688,17 @@ Interim limits, until step D50-d (a gate for 1.0):
   depth 4 took 5,171 s in the checker. Since the lift has the eager value
   wherever the eager reading returns (`Expr.andLift_refines`), a plan proved
   under the cap stays proved when D50-d lifts the lower levels.
-- The analysis proves zero and null guards (`x <> c`, `0 <= c < x`). A range
-  guard before a cast (`x BETWEEN a AND b AND CAST(x AS BIGINT) > 1`) and a
-  pattern guard before a string cast run correctly on the engines, but are
-  reported as inferred preconditions; step D50-e (before 1.0) adds a
-  refinement through `p IS NOT FALSE` for the range guard. A pattern guard stays
-  unproved.
+- The analysis proves zero and null guards (`x <> c`, `0 <= c < x`). A pattern
+  guard before a string cast (`s LIKE '1%' AND CAST(s AS BIGINT) > 1`) runs
+  correctly on the engines, but stays an inferred precondition.
+
+Step D50-e (#3686, 2026-12-12) proves a range guard before a cast,
+`x BETWEEN a AND b AND CAST(x AS BIGINT) > 1`. The analysis reads the chain's
+`p IS NULL OR p` through `Expr.refineNF` (`Contracts/Refine.lean`): where `p` is
+not FALSE, both operands of an `AND` in it are not FALSE, and a comparison of a
+column with a number is TRUE, or NULL, which leaves the column NULL or no number
+of that kind. So the column is NULL or in the range where the cast runs.
+`Expr.refine_sound` covers it; the reference does not change.
 
 Why: the eager reading made the commonest guard in SQL unprovable, and the
 engines that short-circuit give the value the user meant.
