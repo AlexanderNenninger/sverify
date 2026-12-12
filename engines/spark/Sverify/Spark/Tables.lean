@@ -189,7 +189,7 @@ def Profile.spark.obs : ObsTable := [
   (none, "avg_int_result", (ObsRow.shimmed "int_avg_decimal"
       "the mean of integers written over exact decimals" ["spark-avg-int"]).proved
       "Shim.avg_trunc"),
-  (none, "empty_group_aggregates", (ObsRow.native ["spark-sum-int", "spark-sum-double"]).tracking 2539),
+  (none, "empty_group_aggregates", (ObsRow.native ["spark-sum-int", "spark-sum-double"]).tracking 2544),
   -- `[]` for no values: the checker writes NULL through a `COUNT` (`AggShimKind.collect`,
   -- ruling 316).
   (some "agg.list", "empty_group_aggregates", (ObsRow.shimmed "collect_nulls_empty"
@@ -200,11 +200,11 @@ def Profile.spark.obs : ObsTable := [
   (none, "null_order", (ObsRow.shimmed "null_order"
       "NULLs sorted as the reference sorts them" ["spark-null-order"]).proved "Shim.null_order"),
   (none, "clustered", (ObsRow.shimmed "sort on the keys"
-      "sort on the keys" ["spark-clustered"]).tracking 2539),
+      "sort on the keys" ["spark-clustered"]).tracking 2544),
   -- After a shuffle, ties come in the order the partitions' rows arrive.
   (none, "tie_order", ({ ObsRow.native ["spark-sort-stability", "spark-window-values", "spark-rank"] with
     rerun := some { rows := .tiesPermuted, elements := .multiset },
-    rerunEvidence := .probed ["spark-sort-stability", "spark-exec-parallel"] }).tracking 2539),
+    rerunEvidence := .probed ["spark-sort-stability", "spark-exec-parallel"] }).tracking 2544),
   -- The checker writes the measure again with `AND NOT v IS NULL` in its filter
   -- (`Rel.aggShims`, `AggShimKind.nulls`), and the SQL path carries it: `first(v)
   -- FILTER (WHERE …)`, or the end of `collect_list(…) FILTER (WHERE …)` sorted
@@ -216,7 +216,7 @@ def Profile.spark.obs : ObsTable := [
       "Rel.AllowedI.aggShims"),
   (none, "tie_pick", ({ ObsRow.native ["spark-first-last"] with
     rerun := some { rows := .tiesPermuted },
-    rerunEvidence := .probed ["spark-first-last", "spark-exec-parallel"] }).tracking 2539),
+    rerunEvidence := .probed ["spark-first-last", "spark-exec-parallel"] }).tracking 2544),
   -- With an order, `first`, `last` and `array_agg` take the ends or the values of the
   -- group's rows sorted by `array_sort` with the writer's comparator (`_sorted`), which
   -- no lowering entry covers: a named exception (ruling 358, #2824). The ties stay open.
@@ -225,19 +225,19 @@ def Profile.spark.obs : ObsTable := [
       ["spark-first-last", "spark-sorted-pick-rendering"] with
     rerun := some { rows := .tiesPermuted },
     rerunEvidence := .probed ["spark-first-last", "spark-exec-parallel"],
-    note := ObsRow.writerSortNote }).tracking 2539),
+    note := ObsRow.writerSortNote }).tracking 2544),
   (some "agg.list", "tie_order", ({ ObsRow.shimmed "writer_sort"
       "the group's rows sorted by the writer"
       ["spark-sort-stability", "spark-window-values", "spark-sorted-pick-rendering"] with
     rerun := some { rows := .tiesPermuted, elements := .multiset },
     rerunEvidence := .probed ["spark-sort-stability", "spark-exec-parallel"],
-    note := ObsRow.writerSortNote }).tracking 2539),
+    note := ObsRow.writerSortNote }).tracking 2544),
   -- Only starts from 1 reach Spark's `substring`, whose start 0 reads as 1
   -- (`Dialect.substring` of the writer).
   (none, "negative_start", (ObsRow.native ["spark-substring"]).proved "Rel.spark_sound"),
   (none, "case_sensitivity", (ObsRow.native ["spark-match-functions"]).proved "Rel.spark_sound"),
   (none, "string_positions", (ObsRow.native ["spark-strpos", "spark-substring"]).proved "Rel.spark_sound"),
-  (none, "null_join_keys", (ObsRow.native ["spark-null-keys"]).tracking 2539),
+  (none, "null_join_keys", (ObsRow.native ["spark-null-keys"]).tracking 2544),
   -- Each frame's values are added in some order, which no fact fixes between runs: within
   -- the plan's bound of each other (ruling 291).
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["spark-window-agg"] with

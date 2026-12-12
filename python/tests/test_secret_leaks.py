@@ -29,6 +29,7 @@ import json
 import logging
 import pickle
 import runpy
+import sys
 import threading
 import traceback
 import uuid
@@ -259,7 +260,7 @@ def test_no_secret_reaches_any_output(lake, capsys, caplog):
     # The command line, in every format.
     for fmt in ("text", "json", "sarif", "github", "junit"):
         main(["check", str(path), "--format", fmt, "--full"])
-        outputs[f"check {fmt}"] = capsys.readouterr().out
+        outputs[f"check {fmt}"], outputs[f"check {fmt} stderr"] = _streams(capsys)
     doc = json.loads(outputs["check json"])
     # The credentials are listed by name, with the scope warning (#778).
     assert doc["credentials"], (doc["error"], doc["findings"])
@@ -328,7 +329,7 @@ def test_no_secret_reaches_any_output(lake, capsys, caplog):
     # in the object a user built, so a writer that serialised it would leak.
     assert _found(pickle.dumps(g["orders_c"])) == ["inline"]
 
-    outputs["printed"] = capsys.readouterr().out + capsys.readouterr().err
+    outputs["printed"] = "".join(_streams(capsys))
     outputs["logs"] = caplog.text
     leaks = {where: found for where, text in outputs.items() if (found := _found(text))}
     assert not leaks, f"secret values reached: {leaks}"
@@ -343,6 +344,20 @@ def test_no_secret_reaches_any_output(lake, capsys, caplog):
 class _Leaky:
     def get(self, path):
         raise RuntimeError(f"backend echoed {SENTINELS['lake-key']}")
+
+
+def _streams(capsys) -> tuple[str, str]:
+    """What was printed since the last read: stdout and stderr, from one
+    `readouterr()`. A second call finds both streams empty (#3710)."""
+    got = capsys.readouterr()
+    return got.out, got.err
+
+
+def test_the_gate_reads_stderr(capsys):
+    """A value printed to stderr, where warnings and errors go, is found (#3710)."""
+    print("fine")
+    print(f"warning: {SENTINELS['api']}", file=sys.stderr)
+    assert _found("".join(_streams(capsys))) == ["api"]
 
 
 def test_the_gate_finds_a_planted_leak():

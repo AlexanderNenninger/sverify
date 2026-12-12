@@ -12,8 +12,9 @@
     1791
   ],
   "amended_by": [
-    "F136"
+    "F136",
+    "F152"
   ],
   "source": "fable-ruling-129-1787-step2.md",
-  "note": "G2.5 (near gate) amended by ruling 136. No D-number."
+  "note": "G2.5 (near gate) amended by ruling 136. No D-number. Its \"reference profile only\" condition is lifted by F152: rewrites apply wherever their verification holds."
 }

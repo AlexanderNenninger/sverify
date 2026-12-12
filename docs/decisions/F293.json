@@ -1,0 +1,10 @@
+{
+  "id": "F293",
+  "date": "2026-11-28",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "The Ibis frontend writes the reference's `is_nan` and nothing else, so `isnan` of NULL is NULL in plans and in contracts. The frontend's meaning gets a decision of its own, D74, because D54 and D73 speak only of SQL text in a dialect.",
+  "source": "fable-ruling-293-ibis-frontend-meaning-isnan.md",
+  "note": "Recorded as D74. This entry was added by the audit of 2026-12-12 (F410)."
+}

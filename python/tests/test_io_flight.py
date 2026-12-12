@@ -666,3 +666,38 @@ def test_a_batch_the_source_never_held_is_never_a_delete(server):
     pipe = node._stage.pipe
     assert "samples" not in pipe.inputs
     assert pipe.con.get("samples") is src.snapshot(pipe.versions["samples"]).table
+
+
+@pytest.mark.parametrize(
+    "uri, refused",
+    [
+        ("grpc://flight.example.test:8815", True),
+        ("grpc+tcp://flight.example.test:8815", True),
+        ("grpc+tls://flight.example.test:8815", False),
+        ("grpc://127.0.0.1:8815", False),
+        ("grpc://localhost:8815", False),
+    ],
+)
+def test_a_token_goes_over_plain_grpc_to_this_machine_only(monkeypatch, uri, refused):
+    """A bearer token over `grpc://` to another host crosses the network in
+    clear: refused when the source is built (#3708)."""
+    from sverify.errors import SecretError
+
+    monkeypatch.delenv("SVERIFY_ALLOW_CLEARTEXT", raising=False)
+    assert FlightSource(uri, "samples").location == uri  # no token, no refusal
+    if not refused:
+        assert FlightSource(uri, "samples", credentials="env:SV_TEST_FLIGHT")
+        return
+    with pytest.raises(SecretError, match="SVERIFY_ALLOW_CLEARTEXT"):
+        FlightSource(uri, "samples", credentials="env:SV_TEST_FLIGHT")
+    monkeypatch.setenv("SVERIFY_ALLOW_CLEARTEXT", "1")
+    assert FlightSource(uri, "samples", credentials="env:SV_TEST_FLIGHT")
+
+
+def test_a_flight_source_shows_its_location_without_userinfo():
+    """`repr` and the log-mismatch error print the location as records do (#3704)."""
+    source = FlightSource("grpc://user:sv-test-pw@127.0.0.1:8815", "samples")
+    assert "sv-test-pw" not in repr(source) and "127.0.0.1:8815" in repr(source)
+    with pytest.raises(ValueError, match="now serves the log") as e:
+        source._same_log({"seq": 3, "log": "a"}, "b")
+    assert "sv-test-pw" not in str(e.value) and "127.0.0.1:8815" in str(e.value)

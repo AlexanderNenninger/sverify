@@ -465,11 +465,12 @@ def test_a_value_with_fields_needs_one_picked(tmp_path, monkeypatch):
     with pytest.raises(SecretError, match=r"it has fields \['ID', 'KEY'\]; pick one") as e:
         r.value("env:SV_FIELDS_*")
     assert VALUE not in str(e.value)
-    with pytest.raises(SecretError, match=r"no field 'nope'; it has \['ID', 'KEY'\]") as e:
+    # The keys of `KEY=value` lines are the secret's own text: not listed (#3703).
+    with pytest.raises(SecretError, match=r"no field 'nope'$") as e:
         r.value(f"file:{tmp_path}/two.env#nope")
     assert VALUE not in str(e.value)
     # A value of one value has no field to pick.
-    with pytest.raises(SecretError, match=r"no field 'key'; it has \[\]"):
+    with pytest.raises(SecretError, match=r"no field 'key'$"):
         r.value(f"file:{tmp_path}/token#key")
     assert r.fields(f"file:{tmp_path}/two.env#KEY") == {"KEY": VALUE}
     with pytest.raises(SecretError, match="it holds one value, not fields") as e:
@@ -498,7 +499,7 @@ def test_a_directory_is_a_backend_failure_naming_its_type(tmp_path):
 def test_names_and_defaults_are_checked_when_the_resolver_is_built():
     with pytest.raises(ValueError, match="default: no backend 'nope'"):
         Resolver(default="nope")
-    with pytest.raises(ValueError, match="names.lake: 'lake' is not a reference"):
+    with pytest.raises(ValueError, match="names.lake: its entry is not a reference"):
         Resolver(names={"lake": "lake"})
     # #2428: a table without `ref` names what it lacks.
     with pytest.raises(ValueError, match="names.lake: a table names its reference as `ref`"):
@@ -786,5 +787,134 @@ def test_a_backend_of_your_own_serves_bare_names():
     assert r.value("lake") == "lake-value" and r.reference("lake") == "kv:lake"
     with pytest.raises(SecretError, match="neither"):
         Secret("kv:lake")
-    with pytest.raises(ValueError, match="names.lake: 'kv:lake' is not a reference"):
+    with pytest.raises(ValueError, match="names.lake: its entry is not a reference"):
         Resolver(default="kv", backends={"kv": Kv()}, names={"lake": "kv:lake"})
+
+
+# A padded base64 value, as many tokens are; a test value.
+PADDED = "c3YtdGVzdC12YWx1ZS0wZDRm=="
+
+
+def test_a_value_with_an_equals_sign_is_not_read_as_a_field_name(tmp_path):
+    """`KEY=value` lines give fields, and one value that ends in `=` is one value:
+    no error and no key repeats its text (#3703)."""
+    path = tmp_path / "token"
+    path.write_text(PADDED + "\n")
+    assert Secret(f"file:{path}").value() == PADDED
+    with pytest.raises(SecretError) as e:
+        Secret(f"file:{path}#token").value()
+    assert "no field 'token'" in str(e.value) and PADDED.rstrip("=") not in str(e.value)
+    with pytest.raises(SecretError, match="one value, not fields") as e:
+        Secret(f"file:{path}").fields()
+    assert PADDED.rstrip("=") not in str(e.value)
+
+
+def test_a_missing_field_names_the_others_only_where_the_backend_has_fields(tmp_path, monkeypatch):
+    """The names of a JSON object or of `env:PREFIX_*` are listed. Those read off
+    `KEY=value` lines are the secret's own text, and are not (#3703)."""
+    lines = tmp_path / "lines"
+    lines.write_text(f"Server=db.example;Password={VALUE}\n")
+    with pytest.raises(SecretError) as e:
+        Secret(f"file:{lines}#password").value()
+    assert "no field 'password'" in str(e.value)
+    assert VALUE not in str(e.value) and "Server" not in str(e.value)
+    doc = tmp_path / "doc.json"
+    doc.write_text(json.dumps({"user": "u", "token": VALUE}))
+    with pytest.raises(SecretError, match=r"it has \['token', 'user'\]"):
+        Secret(f"file:{doc}#password").value()
+    monkeypatch.setenv("SVT_USER", "u")
+    with pytest.raises(SecretError, match=r"it has \['USER'\]"):
+        Secret("env:SVT_*#TOKEN").value()
+
+
+def test_key_value_lines_need_names_as_keys(tmp_path):
+    """A line whose text before the `=` is no name is not a field (#3703)."""
+    path = tmp_path / "blob"
+    path.write_text("ab+c/d=ef\n")
+    with pytest.raises(SecretError, match="one value, not fields"):
+        Secret(f"file:{path}").fields()
+    path.write_text(f"export USER=u\nTOKEN='{VALUE}'\ndb.pass-word=p\n")
+    assert Secret(f"file:{path}").fields() == {"USER": "u", "TOKEN": VALUE, "db.pass-word": "p"}
+
+
+def test_a_resolver_does_not_repeat_a_value_given_as_a_reference():
+    """`names` maps a name to a reference; a value there by mistake is not quoted (#3703)."""
+    with pytest.raises(ValueError, match=r"names\.lake") as e:
+        Resolver({"lake": VALUE})
+    assert VALUE not in str(e.value)
+    with pytest.raises(ValueError, match=r"names\.lake") as e:
+        Resolver({"lake": {"ref": VALUE}})
+    assert VALUE not in str(e.value)
+
+
+def _no_network(monkeypatch):
+    """Fail the test if a request leaves; returns the list of URLs asked for."""
+    import urllib.request
+
+    asked: list[str] = []
+
+    class _Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps({"data": {"data": {"token": VALUE}}}).encode()
+
+    def urlopen(req, **_):
+        asked.append(req.full_url)
+        return _Answer()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return asked
+
+
+@pytest.mark.parametrize(
+    "address, sent",
+    [
+        ("http://bao.example.test:8200", False),
+        ("https://bao.example.test:8200", True),
+        ("http://127.0.0.1:8200", True),
+        ("http://localhost:8200", True),
+        ("http://[::1]:8200", True),
+    ],
+)
+def test_bao_sends_its_token_over_http_to_this_machine_only(monkeypatch, address, sent):
+    """A token over `http://` to another host crosses the network in clear:
+    refused before any request (#3708)."""
+    asked = _no_network(monkeypatch)
+    monkeypatch.setenv("BAO_TOKEN", VALUE)
+    monkeypatch.delenv("SVERIFY_ALLOW_CLEARTEXT", raising=False)
+    r = Resolver(backends={"bao": {"address": address}})
+    if sent:
+        assert Secret("bao:kv/lake#token").value(r) == VALUE and asked
+        return
+    with pytest.raises(SecretError, match="SVERIFY_ALLOW_CLEARTEXT") as e:
+        Secret("bao:kv/lake#token").value(r)
+    assert not asked and VALUE not in str(e.value)
+    monkeypatch.setenv("SVERIFY_ALLOW_CLEARTEXT", "1")
+    assert Secret("bao:kv/lake#token").value(r) == VALUE and asked
+
+
+def test_the_configuration_is_searched_up_to_the_repository_root(tmp_path, monkeypatch):
+    """A `pyproject.toml` above the repository is not this project's (#3708)."""
+    from sverify.io._secrets import _config_file
+
+    monkeypatch.delenv("SVERIFY_SECRETS", raising=False)
+    outer = tmp_path / "pyproject.toml"
+    outer.write_text('[tool.sverify.secrets.bao]\naddress = "https://elsewhere.example.test"\n')
+    repo = tmp_path / "repo"
+    work = repo / "pipelines" / "daily"
+    work.mkdir(parents=True)
+    (repo / ".git").mkdir()
+    monkeypatch.chdir(work)
+    assert _config_file() is None
+    inner = repo / "pyproject.toml"
+    inner.write_text("[tool.sverify.secrets]\n")
+    assert _config_file() == inner
+    # Without a repository the search goes up as before.
+    (repo / ".git").rmdir()
+    inner.unlink()
+    assert _config_file() == outer

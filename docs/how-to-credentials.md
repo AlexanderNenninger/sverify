@@ -55,6 +55,13 @@ Sources, sinks and catalogs take the names:
 - An Iceberg catalog, as
   `load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`.
 
+A token crosses the network encrypted. Sverify refuses to send the secrets
+backend's token or `Lineage`'s API key over `http://`, and a `FlightSource`'s
+token over `grpc://`, to a host other than this machine
+(`sverify.errors.SecretError`); `https://` and `grpc+tls://` carry them. Inside
+a private network, `SVERIFY_ALLOW_CLEARTEXT=1` lifts the refusal
+([Environment variables](how-to-command-line.md#environment-variables)).
+
 Sverify stores the name and reads the value when a table is opened.
 `repr`, reports, contract records, exports, logs and errors show the name.
 [A test](../python/tests/test_secret_leaks.py) plants sentinel values in
