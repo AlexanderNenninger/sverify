@@ -25,6 +25,7 @@ import sverify as sv
 from _engines import PROFILED
 from _pipelines import rows
 from sverify import _exact_sum
+from sverify._state import arrow_of
 from sverify.counterexample import evaluate
 from sverify.engine import plan_json
 from sverify.io import Changes, StaticSource
@@ -442,7 +443,7 @@ def test_a_maintained_double_sum_is_exact(engine, seed, batches):
     node.refresh(engine=engine)
     assert rows(node) == []
     groups = node._stage.view.groups
-    assert groups is not None and groups.num_rows == 0
+    assert groups is not None and arrow_of(groups).num_rows == 0
 
 
 @pytest.mark.backend("spark")

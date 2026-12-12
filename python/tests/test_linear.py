@@ -93,6 +93,36 @@ def test_distinct_matches_a_full_recompute(seed, engine):
         assert rows(node) == recomputed(node, src)
 
 
+def test_the_state_per_group_stays_on_the_engine(monkeypatch):
+    """#3746, ruling 415 G1/G2: on Polars the state per group is a state of
+    the store's parts, and a batch reads only the groups it touches; the
+    whole state never comes back to the process."""
+    pytest.importorskip("sverify_polars")
+    from sverify._parts import PartsState
+
+    first, batches = random_batches(0, steps=5)
+    src = StaticSource(samples(first), name="samples")
+    node = src.pipe(per_minute)
+    node.refresh(engine="polars")
+    assert isinstance(view(node).groups, PartsState)
+    whole = []
+    real = PartsState.to_arrow
+
+    def spy(self):
+        if self is view(node).groups:
+            whole.append(self)
+        return real(self)
+
+    monkeypatch.setattr(PartsState, "to_arrow", spy)
+    for ins, dels in batches:
+        src.apply(Changes(inserts=samples(ins), deletes=samples(dels)))
+        node.refresh(engine="polars")
+        assert isinstance(view(node).groups, PartsState)
+    monkeypatch.undo()
+    assert not whole
+    assert rows(node) == recomputed(node, src)
+
+
 def test_groups_appear_and_disappear():
     src = StaticSource(samples([("a", 1, 5)]), name="samples")
     node = src.pipe(per_minute)
@@ -107,7 +137,7 @@ def test_groups_appear_and_disappear():
     src.apply(Changes(deletes=samples([("b", 2, None)])))
     node.refresh(audit=True)
     assert rows(node) == []
-    assert view(node).groups.num_rows == 0
+    assert arrow_of(view(node).groups).num_rows == 0
 
 
 def keys(samples):
@@ -238,7 +268,7 @@ def test_retention_drops_the_retired_groups_from_the_state(seed, expire, measure
         retired += node.refresh()[node.name].retention[0].retired
         assert sink.sorted() == tr.full(node, history)
         # The state per group holds the open buckets only, like the view.
-        assert view(node).groups.num_rows == arrow_of(view(node).state).num_rows
+        assert arrow_of(view(node).groups).num_rows == arrow_of(view(node).state).num_rows
     assert retired > 0
 
 
@@ -333,7 +363,7 @@ def test_inserts_merge_and_deletes_recompute_only_their_groups(monkeypatch):
     src.apply(Changes(deletes=samples([("c", 2, None)])))
     node.refresh(audit=True)
     assert [r[0] for r in rows(node)] == ["a", "b"]
-    assert view(node).groups.num_rows == 2
+    assert arrow_of(view(node).groups).num_rows == 2
 
 
 def test_a_filter_over_min_and_max():

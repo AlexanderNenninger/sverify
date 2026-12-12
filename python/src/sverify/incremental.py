@@ -1114,9 +1114,12 @@ class IncrementalView:
                 self.resumed = f"computed: {reason} (stored at {resume.location})"
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)
-        self.groups: pa.Table | None = self._groups_on({})
-        """With a state per group (`linear`): one row per group, the keys
-        `k0, …`, the number of input rows and each measure's count and sum."""
+        self.groups: State | None = self._groups_on({})
+        """With a state per group (`linear`, or the count per key of
+        `semi`): one row per group, the keys `k0, …`, the number of input
+        rows and each measure's count and sum, as a weighted table of the
+        store, each row of weight 1. The engine holds it; a batch reads the
+        groups it touches only (#3746, ruling 415)."""
         """The view's rows, each once with its number of copies (a weighted
         table, `sverify._weighted`): an Arrow table, or one DuckDB holds."""
         if resume is not None and reason is None:
@@ -1535,24 +1538,49 @@ class IncrementalView:
         assert keys is not None
         return arrow_of(change), keys.num_rows, "groups"
 
-    def _groups_on(self, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table | None:
+    def _groups_on(self, new_tables: Mapping[str, pa.Table | Native]) -> State | None:
         """The state per group (`groups`, or the count per key of `semi`)
         computed from the inputs, at their new contents where `new_tables`
-        has them; None without either."""
+        has them, held by the store; None without either. The engine keeps
+        the result (`keep`), so no group comes back to the process. An
+        exact measure's `__s` is finished from its limbs where a batch
+        touches its group (`_linear_change`): nothing reads it before."""
         spec = self.linear or self.semi
         if spec is None:
             return None
         init = run_plan_on(
-            self.con, spec.init, self.engine, new_tables, self.tables, rows=self.lens_rows
+            self.con,
+            spec.init,
+            self.engine,
+            new_tables,
+            self.tables,
+            rows=self.lens_rows,
+            keep=self.store.keep,
         )
-        if self.linear is None or not self.linear.exact:
-            return init
-        # SUMs and AVGs of doubles: finished from their limbs.
-        return _exact_sum.attach(init, self.linear.keys, self.linear.exact, check=False)
+        self._group_schema = schema = init.schema
+        self._group_merge = Merger(
+            self.con, pa.schema([*schema, pa.field(WEIGHT, pa.int64())]), self.store
+        )
+        return self._group_merge(self.store.weighted(init), keep=self.store.keep)
+
+    def _groups_of(self, full: State, keys: pa.Table) -> pa.Table:
+        """The rows of the state per group whose keys are among `keys`, from
+        the engine: the groups a batch touches."""
+        spec = self.linear or self.semi
+        assert spec is not None
+        found = self.store.with_keys(full, spec.keys, keys)
+        return rows_of(self.store.consolidated(arrow_of(found))).cast(self._group_schema)
+
+    def _groups_after(self, full: State, old: pa.Table, new: pa.Table) -> State:
+        """The state per group with the touched groups' rows `old` replaced
+        by `new`: a change of weight -1 and 1, added by the merge plan on
+        the engine (`Runtime.merge`)."""
+        change = pa.concat_tables([negated(weighted(old, 1)), weighted(new, 1)])
+        return self._group_merge(full, change, keep=self.store.keep)
 
     def _linear_change(
         self, deltas: Mapping[str, pa.Table], new_tables: Mapping[str, pa.Table | Native]
-    ) -> tuple[pa.Table, pa.Table | None]:
+    ) -> tuple[pa.Table, State | None]:
         """The view's change from its state per group (`sverify._linear`), as
         a weighted table, and the new state per group (None: unchanged). The
         input's change comes from its delta plans; each changed row's
@@ -1564,7 +1592,7 @@ class IncrementalView:
         (`ExtremeAgg.extreme_maintained`)."""
         spec, full = self.linear, self.groups
         assert spec is not None and full is not None
-        groups = full
+        schema = self._group_schema
         con = self.con
         parts = [r for r in self._run_deltas(spec.deltas, deltas) if r.num_rows]
         if not parts:
@@ -1575,15 +1603,16 @@ class IncrementalView:
         try:
             put_table(con, tables["in"], rows)
             contrib = _run(con, spec.contrib, self.engine, rows=self.lens_rows)
-            contrib = contrib.rename_columns(groups.schema.names).cast(groups.schema)
+            contrib = contrib.rename_columns(schema.names).cast(schema)
             # With retention, the final buckets stay as they are: a source's
             # expiry deletes only their rows (`Retention.expiry_sound`).
             contrib = self._kept_groups(contrib)
             keys = contrib.select(spec.keys)
-            put_table(con, tables["old"], arrow_of(self.store.with_keys(full, spec.keys, keys)))
+            before = self._groups_of(full, keys)
+            put_table(con, tables["old"], before)
             put_table(con, tables["contrib"], contrib)
             new = _run(con, spec.merge, self.engine, rows=self.lens_rows)
-            new = new.rename_columns(groups.schema.names).cast(groups.schema)
+            new = new.rename_columns(schema.names).cast(schema)
             least = _call("min", new.column(_linear.COUNT)).as_py()
             if least is not None and least < 0:
                 raise ValueError(f"changes delete rows that are not in the inputs of {self.name}")
@@ -1596,7 +1625,7 @@ class IncrementalView:
                     again = run_plan_on(
                         con, spec.regroup, self.engine, new_tables, self.tables, rows=self.lens_rows
                     )
-                    again = again.rename_columns(groups.schema.names).cast(groups.schema)
+                    again = again.rename_columns(schema.names).cast(schema)
                     kept = by_keys(new, spec.keys, gone, keep=False)
                     new = pa.concat_tables([kept, self._kept_groups(again)])
             new = _exact_sum.attach(new, spec.keys, spec.exact, check=True)
@@ -1612,11 +1641,9 @@ class IncrementalView:
         if spec.exact:
             # A group's limb rows stay while it has rows; a gone group's are 0.
             live = _call("or", live, _call("is_valid", new.column(_exact_sum.CODE)))
-        live = new.filter(live)
-        kept = self.store.without_keys(full, spec.keys, keys)
-        return arrow_of(change), pa.concat_tables([kept, live])
+        return arrow_of(change), self._groups_after(full, before, new.filter(live))
 
-    def _semi_change(self, deltas: Mapping[str, pa.Table]) -> tuple[pa.Table, pa.Table | None]:
+    def _semi_change(self, deltas: Mapping[str, pa.Table]) -> tuple[pa.Table, State | None]:
         """The view's change from its count per key (`sverify._semi`), as a
         weighted table, and the new counts (None: unchanged). The right
         input's change updates the counts; the left input's change is kept
@@ -1646,13 +1673,14 @@ class IncrementalView:
                     con, tables["rin"], pa.concat_tables([r.rename_columns(names) for r in rights])
                 )
                 contrib = _run(con, spec.contrib, self.engine, rows=self.lens_rows)
-                contrib = contrib.rename_columns(counts.schema.names).cast(counts.schema)
+                schema = self._group_schema
+                contrib = contrib.rename_columns(schema.names).cast(schema)
                 keys = contrib.select(spec.keys)
-                before = by_keys(counts, spec.keys, keys)
+                before = self._groups_of(counts, keys)
                 put_table(con, tables["old"], before)
                 put_table(con, tables["contrib"], contrib)
                 after = _run(con, spec.merge, self.engine, rows=self.lens_rows)
-                after = after.rename_columns(counts.schema.names).cast(counts.schema)
+                after = after.rename_columns(schema.names).cast(schema)
                 least = _call("min", after.column(_semi.COUNT)).as_py()
                 if least is not None and least < 0:
                     raise ValueError(
@@ -1660,13 +1688,14 @@ class IncrementalView:
                     )
                 flip = _flips(before, after, spec.keys, spec.anti)
                 live = after.filter(_call("greater", after.column(_semi.COUNT), pa.scalar(0)))
-                new_counts = pa.concat_tables([by_keys(counts, spec.keys, keys, keep=False), live])
+                new_counts = self._groups_after(counts, before, live)
             if lefts:
                 names = [*spec.left_names, w]
                 put_table(
                     con, tables["lin"], pa.concat_tables([r.rename_columns(names) for r in lefts])
                 )
-                put_table(con, tables["state"], new_counts)
+                # The counts as rows, on the engine: the plan joins them to the left change.
+                put_table(con, tables["state"], self.store.expanded(new_counts))
                 parts.append(_run(con, spec.kept, self.engine, rows=self.lens_rows))
             if flip is not None and flip.num_rows:
                 # The old left rows of the keys whose count left or returned to 0.
@@ -1806,17 +1835,27 @@ def run_plan_on(
     tables: Sequence[str],
     *,
     rows: SqlRows,
-) -> pa.Table:
+    keep: bool = False,
+) -> Any:
     """`plan` run with each of `tables` that `new_tables` has at its new
-    contents, as `_run` runs it; nothing is replaced."""
+    contents, as `_run` runs it (with `keep`, left on the engine); nothing
+    is replaced."""
     old = {t: con.get(t) for t in tables if t in new_tables}
     try:
         for t in old:
             put_table(con, t, new_tables[t])
-        return _run(con, plan, engine, rows=rows)
+        return _run(con, plan, engine, rows=rows, keep=keep)
     finally:
         for t, table in old.items():
             put_table(con, t, table)
+
+
+@dataclass
+class _Held:
+    """A state the store retires rows of (`Runtime.retire` reads and sets
+    `state`): a view's state per group."""
+
+    state: State
 
 
 def _load_delta_table(con: Connection, t: str, change: pa.Table | None) -> None:
@@ -2349,7 +2388,9 @@ class Pipeline:
                 lin = v.linear
                 if lin is not None and v.groups is not None and spec.column in lin.columns:
                     key = lin.keys[lin.columns.index(spec.column)]
-                    v.groups = _retention.after(v.groups, key, cutoff)
+                    held = _Held(v.groups)
+                    v.store.retire(held, key, cutoff)
+                    v.groups = held.state
                 v.retired_through = cutoff
                 v._publish()
             state = arrow_of(v.state)
@@ -2845,7 +2886,7 @@ class Pipeline:
         touched: dict[str, int] = {}
         framed: dict[str, int] = {}
         diffed: dict[str, str] = {}
-        groups: dict[str, pa.Table] = {}
+        groups: dict[str, State] = {}
         for v in self._views:
             if v.recomputed or rerun & set(v.tables):
                 rerun.add(v.name)
@@ -3065,7 +3106,7 @@ class _Commit:
     """The output rows each framed window view recomputed (tested only)."""
     diffed: dict[str, str] = field(default_factory=dict)
     """The views recomputed and diffed, each with why."""
-    groups: dict[str, pa.Table] = field(default_factory=dict)
+    groups: dict[str, State] = field(default_factory=dict)
     """The new state per group of each view kept from one (`sverify._linear`)."""
     inputs: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     """The new rows of each sealed source, in the store (`Pipeline.seal`)."""

@@ -2,7 +2,8 @@
 representative pipelines keeps, against the data it has read.
 
     python scripts/bench/bench_store_bar.py [ROWS ...] [--engines duckdb,polars,spark]
-        [--pipelines aggregate,join,windowed,distinct] [--source static|delta]
+        [--pipelines aggregate,join,windowed,distinct,distinct_n,aggregate_n]
+        [--source static|delta]
 
 Per pipeline, engine and size N: four inserts of N/4 rows through a node
 (`StaticSource.pipe`, or a Delta table with its Change Data Feed under
@@ -44,6 +45,10 @@ The pipelines (#1329, "The bar for 1.0"):
   time order; O(open window), flat in N;
 * `distinct`: the distinct values of a column with 50,000 of them;
   O(distinct output);
+* `distinct_n` and `aggregate_n`: `distinct` over `id` and a `SUM` and
+  `COUNT` per `id // 2`, whose number of keys grows with N: the state per
+  group stays on the engine, so the driver's peak is flat in N (#3746,
+  ruling 415);
 * `join_aggregate`: orders joined to their customer, then a double `SUM` and
   a `COUNT` per city (ruling 324, J3): the join's sides are what the pipeline
   stores, O(distinct (key, read) tuples), and the state O(cities).
@@ -148,11 +153,23 @@ def distinct(orders):
     return orders.select("v").distinct()
 
 
+@sv.transform()
+def distinct_n(orders):
+    return orders.select("id").distinct()
+
+
+@sv.transform(requires={"orders": BOUNDS})
+def aggregate_n(orders):
+    return orders.group_by(k=orders.id // 2).aggregate(s=orders.amount.sum(), n=orders.count())
+
+
 PIPELINES = {
     "aggregate": aggregate,
     "join": join,
     "windowed": windowed,
     "distinct": distinct,
+    "distinct_n": distinct_n,
+    "aggregate_n": aggregate_n,
     "join_aggregate": join_aggregate,
 }
 
@@ -219,9 +236,10 @@ def per_group(node) -> tuple[int, int, int] | None:
     """A view's state per group (`IncrementalView.groups`): its groups (own
     rows), its rows, and how many are limb rows of exact double moments
     (`_exact_sum.CODE` not NULL). None for a view without one."""
-    groups = node._stage.view.groups
-    if groups is None:
+    held = node._stage.view.groups
+    if held is None:
         return None
+    groups = arrow_of(held)
     limbs = 0
     if _exact_sum.CODE in groups.schema.names:
         limbs = groups.num_rows - groups.column(_exact_sum.CODE).null_count
