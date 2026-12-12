@@ -12,10 +12,12 @@ import datetime as dt
 import decimal
 import json
 import math
+from collections import Counter
 from typing import cast
 
 import ibis
 import ibis.expr.datatypes as idt
+import ibis.expr.operations as ops
 import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
@@ -44,10 +46,12 @@ UNORDERED = {"limit", "limit with offset", "order_by + limit"}
 #: Functions that raise outside their domains (`Issue.domain`, Lean: NULL),
 #: where DuckDB returns NaN, ±inf or a wrapped shift instead, which an
 #: error allows: compared row by row, a row where Lean raises is skipped.
-DOMAIN_ERRORS = {"sqrt", "ln", "log10, log2", "log(base)", "trigonometry", "shifts"}
+DOMAIN_ERRORS = {"sqrt", "ln", "log10, log2", "log(base)", "trigonometry", "atan2", "shifts"}
 
 names = st.sampled_from(["ada", "bob", "cy", None])
-amounts = st.one_of(st.none(), st.sampled_from([0.5, -1.5, 2.25, 3.0, 10.0]))
+#: Both zeros, ±∞, NaN and a large value besides ordinary doubles (#3728).
+SPECIAL_DOUBLES = [0.0, -0.0, math.inf, -math.inf, math.nan, 1e300]
+amounts = st.one_of(st.none(), st.sampled_from([0.5, -1.5, 2.25, 3.0, 10.0, *SPECIAL_DOUBLES]))
 small = st.one_of(st.none(), st.integers(-3, 6))
 
 
@@ -125,13 +129,17 @@ def test_plans_mean_what_ibis_means(case, t, u, lr):
     if case.label in DOMAIN_ERRORS:
         for row in t:
             try:
-                got, expected = lean_and_duckdb(case, [row], u, lr)
+                got, expected = lean_and_duckdb(case.build(), [row], u, lr)
             except LeanRaised:
                 continue
             for g, e in zip(got, expected, strict=True):
-                assert all(a is None or a == b for a, b in zip(g, e, strict=True)), (g, e)
+                assert all(map(same_or_domain_null, g, e)), (g, e)
         return
-    got, expected = lean_and_duckdb(case, t, u, lr)
+    if case.label in APPROXIMATE:
+        # DuckDB's statistics of NaN and ±∞ are its own (duckdb-nonfinite-aggregates,
+        # duckdb-var-pop-one-value), which test_engines_agree holds to its facts.
+        t = [(*r[:2], r[2] if r[2] is None or math.isfinite(r[2]) else None, *r[3:]) for r in t]
+    got, expected = lean_and_duckdb(case.build(), t, u, lr)
     if case.label in UNORDERED_LISTS:
         # The order inside each list is the engine's: compare them as bags.
         def bags(rs: list[tuple]) -> list[tuple]:
@@ -143,25 +151,86 @@ def test_plans_mean_what_ibis_means(case, t, u, lr):
         # decimals above: a last-bit difference may round either way, so
         # doubles agree within 1e-4 (rows matched by their other values).
         def key(r: tuple) -> str:
-            return repr(tuple(round(v) if isinstance(v, float) else v for v in r))
+            rounded = (round(v) if isinstance(v, float) and math.isfinite(v) else v for v in r)
+            return repr(tuple(rounded))
 
         assert len(got) == len(expected)
         for g, e in zip(sorted(got, key=key), sorted(expected, key=key), strict=True):
             for a, b in zip(g, e, strict=True):
-                if isinstance(a, float) and isinstance(b, float):
+                if isinstance(a, float) and isinstance(b, float) and math.isinf(b):
+                    # DuckDB's algorithm overflows on a step where the exact
+                    # value is finite: duckdb-double-overflow (agg.stat).
+                    assert a == b or abs(a) > STEP_OVERFLOWS, (g, e)
+                elif isinstance(a, float) and isinstance(b, float):
                     assert math.isclose(a, b, rel_tol=1e-4, abs_tol=1.5e-4), (g, e)
                 else:
                     assert a == b, (g, e)
         return
     if case.label in UNORDERED:
-        assert len(got) == len(expected)
+        some_of_the_rows(case.build(), got, expected, t, u, lr)
     else:
         assert canonical(got) == canonical(expected)
 
 
+def same_or_domain_null(lean: object, duck: object) -> bool:
+    """Lean's value is DuckDB's, or NULL where DuckDB gives NULL, NaN or ±∞
+    outside the function's domain (#3728)."""
+    if lean is None:
+        return duck is None or duck == "nan" or (isinstance(duck, float) and math.isinf(duck))
+    return lean == duck
+
+
+def some_of_the_rows(expr, got, expected, t, u, lr) -> None:
+    """A `LIMIT` without a total order: as many rows on each side, each a row
+    of the whole (Lean's and DuckDB's whole agreeing), and under an `ORDER BY`
+    the same sort keys in the same order, rows that tie on them in any (#3728)."""
+    whole = expr.op().parent.to_expr()
+    whole_got, whole_expected = lean_and_duckdb(whole, t, u, lr)
+    assert canonical(whole_got) == canonical(whole_expected)
+    assert len(got) == len(expected)
+    bag = Counter(canonical(whole_expected))
+    assert Counter(canonical(got)) <= bag and Counter(canonical(expected)) <= bag
+    if isinstance(whole.op(), ops.Sort):
+        at = [whole.columns.index(k.arg.name) for k in whole.op().keys]
+
+        def keys(rows: list[tuple]) -> list[str]:
+            return [repr(tuple(r[i] for i in at)) for r in rows]
+
+        assert keys(got) == keys(expected)
+
+
+def test_isinf_is_true_on_the_infinities_only():
+    # The coverage case `isinf` meets every special double (#3728).
+    rows = [(1, "ada", x, 0, EPOCH, None) for x in [*SPECIAL_DOUBLES, None, 2.5]]
+    got, expected = lean_and_duckdb(T.filter(T.amount.isinf()), rows, [], [])
+    assert canonical(got) == canonical(expected)
+    assert sorted(r[2] for r in got) == [-math.inf, math.inf]
+
+
+def test_a_limit_takes_rows_of_the_whole_in_the_sort_order():
+    # A planted wrong top three (#3728): the right count, the wrong rows.
+    rows = [(1, "ada", None, q, EPOCH + dt.timedelta(microseconds=q), None) for q in range(6)]
+    expr = T.order_by(ibis.desc("qty")).limit(3)
+    got, expected = lean_and_duckdb(expr, rows, [], [])
+    some_of_the_rows(expr, got, expected, rows, [], [])
+    with pytest.raises(AssertionError):
+        some_of_the_rows(expr, list(reversed(got)), expected, rows, [], [])
+    with pytest.raises(AssertionError):
+        some_of_the_rows(expr, [(*r[:3], 9, *r[4:]) for r in got], expected, rows, [], [])
+
+
+#: Past this magnitude a statistical aggregate's exact value may come from a
+#: sum of squares beyond the largest double, which DuckDB's algorithm keeps.
+STEP_OVERFLOWS = 1e150
+
 #: What DuckDB's message says where the reference raises the issue: both
 #: raising it is an agreement.
-RAISES = {"divByZero": "division by zero", "wraps": "overflow", "overflow": "overflow"}
+RAISES = {
+    "divByZero": "division by zero",
+    "wraps": "overflow",
+    "overflow": "overflow",
+    "badCast": "out of range for the destination type",
+}
 RAISED = [("<raised>",)]
 
 
@@ -178,14 +247,13 @@ def test_only_a_listed_issue_matches_duckdbs_error():
     assert not same_raise("nonAscii", ValueError(""))
 
 
-def lean_and_duckdb(case, t, u, lr) -> tuple[list[tuple], list[tuple]]:
-    """Lean's rows of the case's plan, and DuckDB's of Ibis's SQL.
+def lean_and_duckdb(expr, t, u, lr) -> tuple[list[tuple], list[tuple]]:
+    """Lean's rows of the expression's plan, and DuckDB's of Ibis's SQL.
 
     Where the reference raises, the case agrees (each side is `RAISED`) if
     DuckDB raises the same error, or for a zero divisor gives ±inf or NaN, which
     an error allows (`duckdb-R15-math-domain`). Where only one side raises
     otherwise, its error propagates."""
-    expr = case.build()
     con = connect()
     con.create("t", T.schema(), t)
     con.create("u", U.schema(), u)
