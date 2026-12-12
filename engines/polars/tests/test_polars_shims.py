@@ -747,6 +747,21 @@ def test_fallback_nodes_are_found():
     assert polars_engine.disallowed_fallbacks(q) == polars_engine.fallback_nodes(q) != []
 
 
+def test_the_streaming_check_fails_where_it_cannot_inspect_the_plan(monkeypatch):
+    """#3735: `_suite._polars_plans_stream` wraps `collect`. Where inspecting
+    the plan breaks (here `show_graph`), a plan that runs fails the test, and
+    a plan that fails keeps its own error."""
+    monkeypatch.setattr(pl.LazyFrame, "show_graph", _raise_runtime_error)
+    with pytest.raises(AssertionError, match="not checked"):
+        polars_engine.collect(pl.LazyFrame({"x": [42]}))
+    with pytest.raises(pl.exceptions.ColumnNotFoundError):
+        polars_engine.collect(pl.LazyFrame({"x": [42]}).select("y"))
+
+
+def _raise_runtime_error(*args, **kwargs):
+    raise RuntimeError("show_graph broke")
+
+
 # --- CASE: Polars computes every branch -----------------------------------------
 
 CASES = ibis.schema({"a": "int64", "b": "int64", "x": "float64", "s": "string"})
