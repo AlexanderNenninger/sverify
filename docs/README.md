@@ -66,6 +66,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [how-to-time-buckets.md](how-to-time-buckets.md) | Bounded state for late-arriving streams | Getting started |
 | [how-to-engines-and-sql.md](how-to-engines-and-sql.md) | Running a proved plan on an engine, its SQL, routes, classes and profiles | Getting started |
 | [how-to-export.md](how-to-export.md) | Exporting a contract to Substrait and ODCS | Getting started |
+| [how-to-rewrites.md](how-to-rewrites.md) | Proved rewrites: which rules applied, turning them on or off, the defaults on each route | Getting started |
 | [how-to-production.md](how-to-production.md) | Reproducible sinks, engine settings and versions, sharding, testing with pytest | Getting started |
 | [how-to-install.md](how-to-install.md) | The extras, the wheels and the nightly builds | Getting started |
 | [examples.md](examples.md) | Moved: a list of links to the steps of getting-started.md | |

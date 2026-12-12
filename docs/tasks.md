@@ -135,4 +135,5 @@ every page by its kind.
 | [Time buckets: bounded state](how-to-time-buckets.md) | Keep the state of a late-arriving stream bounded |
 | [Engines, SQL and routes](how-to-engines-and-sql.md) | Run a proved plan on an engine, write its SQL, and read a route |
 | [Exporting to Substrait and ODCS](how-to-export.md) | Hand the contract to other tools |
+| [Proved rewrites](how-to-rewrites.md) | See which rewrites the checker applied, and turn them on or off per run |
 | [Reproducible sinks, engine settings, sharding and pytest](how-to-production.md) | Run it in production and test it |

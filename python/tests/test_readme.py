@@ -40,6 +40,7 @@ READMES = [
     ROOT / "docs" / "how-to-time-buckets.md",
     ROOT / "docs" / "how-to-engines-and-sql.md",
     ROOT / "docs" / "how-to-export.md",
+    ROOT / "docs" / "how-to-rewrites.md",
     ROOT / "docs" / "how-to-production.md",
     ROOT / "docs" / "how-to-install.md",
     ROOT / "docs" / "getting-started.md",
