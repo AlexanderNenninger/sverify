@@ -67,7 +67,7 @@ jobs:
           - core
           - core
           - core
-          - core
+          - core:spark
           - duckdb:int_overflow
           - duckdb:int_division
           - duckdb:float_arith
