@@ -41,6 +41,7 @@ from sverify.plan_json import (
     project_rel,
     read_rel,
     select,
+    semantics,
     values_rel,
 )
 from sverify.plan_json import anchor as _anchor
@@ -469,10 +470,12 @@ def _dummy_table(op: Any) -> Json:
     return project_rel(values_rel(ibis.schema({}), [[]]), 0, exprs)
 
 
-# SQL strings (`sv.sql`, `Table.sql`, `Backend.sql`) are DuckDB's SQL, lifted
-# by `sverify.sql_lift` over tables of the right schemas, and the lifted plan
-# is spliced in: reads of the inputs (a view's alias) become their plans, and
-# function anchors are renumbered into this plan's.
+# SQL strings (`sv.sql`, `Table.sql`, `Backend.sql`) are lifted by the SQL
+# front-end of their dialect over tables of the right schemas, and the lifted
+# plan is spliced in: reads of the inputs (a view's alias) become their plans,
+# and function anchors are renumbered into this plan's. `sv.sql` names its
+# dialect and semantics; `Table.sql` and `Backend.sql` are read in their
+# backend's dialect under the plan's semantics (`_backend_sql`).
 
 
 def _physical_tables(op: Any) -> dict[str, Any]:
@@ -508,10 +511,72 @@ def _lifted(lift: Callable[..., Any], query: str, tables: tuple, semantics: str)
     return lift(query, dict(tables), semantics)
 
 
+def _backend_sql(backends: Iterable[Any]) -> tuple[str, str]:
+    """The semantics and the dialect a SQL string bound to `backends`
+    (`Table.sql`, `Backend.sql`) is lifted with. The dialect is the SQL
+    front-end of the backend's engine, found by the engine's name or a module
+    it runs on (`_engines.MODULES`: Spark's backend is `pyspark`). Ibis stores
+    the backend's SQL only (`Table.sql(dialect=X)` keeps Ibis's transpilation
+    of the query into it), and that is the SQL the backend runs. With no
+    backend (tables built without one), `SQL_DIALECT`, as for `sverify.sql`.
+    The semantics is the plan's (`semantics()`), which a front-end reads
+    under `"portable"` or its own engine's.
+
+    Raises:
+        ProducerUnsupported: The tables are bound to two backends, the
+            backend's engine has no installed SQL front-end, or the plan's
+            semantics is another engine's.
+    """
+    from sverify import _engines, profiles
+
+    names = sorted({b.name for b in backends if getattr(b, "name", None)})
+    if len(names) > 1:
+        raise ProducerUnsupported(
+            f"SQL over tables of two Ibis backends ({', '.join(names)}) is not supported",
+            "bind its tables to one backend",
+            construct="function sql",
+        )
+    if not names:
+        plugin, _ = profiles.sql_front_end(profiles.SQL_DIALECT)
+        where = "on tables bound to no backend"
+    else:
+        (name,) = names
+        where = f"on the Ibis backend {name}"
+        found = [
+            p
+            for e, p in profiles.plugins().items()
+            if p.sql is not None and name in (e, *_engines.MODULES.get(e, ()))
+        ]
+        if not found:
+            reads = ", ".join(sorted(profiles.sql_front_ends())) or "none"
+            raise ProducerUnsupported(
+                f"SQL {where} is not supported: no installed SQL front-end reads its "
+                f"dialect (installed: {reads})",
+                "write the step with Ibis expressions",
+                construct="function sql",
+            )
+        (plugin,) = found
+    assert plugin.sql is not None
+    dialect, wanted = plugin.sql.read, semantics()
+    if wanted not in ("portable", plugin.engine):
+        raise ProducerUnsupported(
+            f"SQL {where} is {dialect} SQL, which sverify reads under semantics "
+            f"'portable' or {plugin.engine!r}, not {wanted!r}",
+            "verify under one of those, or write the step with Ibis expressions",
+            construct="function sql",
+        )
+    return wanted, dialect
+
+
+def _view_sql(parent: Any) -> tuple[str, str]:
+    """`_backend_sql` of the tables below `parent`."""
+    return _backend_sql(t.source for t in parent.find((ops.DatabaseTable,)))
+
+
 def sql_view_schema(parent: Any, query: str) -> Any:
     """The schema of `query` over `parent` (an aliased relation)."""
     tables = {**_physical_tables(parent), parent.name: parent.schema}
-    return _lift(query, tables).schema
+    return _lift(query, tables, *_view_sql(parent)).schema
 
 
 def _splice(plan: Json, views: Mapping[str, Any]) -> Json:
@@ -600,20 +665,22 @@ def _sql_string_view(op: Any) -> Json:
         )
     parent = op.parent
     tables = {**_physical_tables(parent), parent.name: parent.schema}
-    return _splice(_lift(op.query, tables).plan, {parent.name: parent.parent})
+    lifted = _lift(op.query, tables, *_view_sql(parent))
+    return _splice(lifted.plan, {parent.name: parent.parent})
 
 
 def _sql_query_result(op: Any) -> Json:
     import sqlglot as sg
     import sqlglot.expressions as sge
 
+    wanted, dialect = _backend_sql([op.source])
     tables = {}
-    for t in sg.parse_one(op.query, read="duckdb").find_all(sge.Table):
+    for t in sg.parse_one(op.query, read=dialect).find_all(sge.Table):
         try:
             tables[t.name] = op.source.get_schema(t.name)
         except Exception:  # noqa: BLE001 - a CTE's name, say
             continue
-    return _splice(_lift(op.query, tables).plan, {})
+    return _splice(_lift(op.query, tables, wanted, dialect).plan, {})
 
 
 register(

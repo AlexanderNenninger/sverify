@@ -1,0 +1,5 @@
+### `Table.sql` and `Backend.sql` are read in the backend's dialect
+
+An Ibis expression built with `Table.sql` or `Backend.sql` is read in the SQL dialect of the engine its tables are bound to, under the semantics `verify` is called with. Before, sverify read every such string as DuckDB's SQL under `"portable"`. A backend whose engine has no SQL front-end, such as Polars, is refused with construct `function sql`, as are tables bound to two backends and a step verified under another engine's semantics than the backend's. Tables bound to no backend are read as DuckDB's SQL, as `sv.sql` reads them, and are refused the same way under semantics other than `"portable"` or `"duckdb"` ([#3577](https://github.com/AlexanderNenninger/sverify/issues/3577)).
+
+The Ibis producer's refusals now fill `construct` for every operation, set `issue` to 60 where the operation is not mapped yet, and set `hint` where the refusal suggests a rewrite. They name the call you write (`host()`, `ibis.random()`) and end with a single suggested next step ([#3580](https://github.com/AlexanderNenninger/sverify/issues/3580)).
