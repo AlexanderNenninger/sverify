@@ -251,7 +251,8 @@ SPARK_CONF: dict[str, str] = {
     # Overflow, division by zero and bad casts raise instead of wrapping or
     # giving NULL.
     "spark.sql.ansi.enabled": "true",
-    # Only LTZ values (none here) depend on it; pinned so nothing does.
+    # An instant is a TIMESTAMP_LTZ: pinned to UTC, so a cast to or from
+    # TIMESTAMP_NTZ keeps the microseconds (spark-time-zones).
     "spark.sql.session.timeZone": "UTC",
     "spark.sql.timestampType": "TIMESTAMP_NTZ",
     "spark.sql.caseSensitive": "true",
