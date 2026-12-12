@@ -1,7 +1,7 @@
 {
   "id": "polars-ieee-arith-macos-arm64",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Double `+ - * /` are binary64, round to nearest even, on macOS arm64 (D31)",
   "verdict": "binary64, round to nearest even, no contraction, no flush to zero: native for D31",
   "area": "doubles",

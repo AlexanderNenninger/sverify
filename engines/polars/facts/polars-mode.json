@@ -1,7 +1,7 @@
 {
   "id": "polars-mode",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`mode` returns every most frequent value",
   "verdict": "a list of all modes, in no stated order",
   "area": "aggregates",

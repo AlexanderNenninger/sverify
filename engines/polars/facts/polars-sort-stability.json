@@ -1,7 +1,7 @@
 {
   "id": "polars-sort-stability",
   "engine": "polars",
-  "engine_version": "py-2.1.0",
+  "engine_version": "2.1.0",
   "title": "`sort` is stable on the probe, guaranteed only with `maintain_order`",
   "verdict": "ties keep input order (guaranteed with `maintain_order=True`)",
   "area": "relations",
