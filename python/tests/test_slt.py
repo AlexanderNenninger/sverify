@@ -98,16 +98,36 @@ def _query(types: str, expected: list[str], sort: str = "nosort") -> slt.Record:
 
 def test_matches():
     rec = _query("IR", ["1\t0.5", "NULL\t2"])
-    assert slt.matches(rec, [["1", "0.5"], ["NULL", "2.0"]], ordered=True)
+    d = slt.Double
+    assert slt.matches(rec, [["1", d("0.5")], ["NULL", d("2.0")]], ordered=True)
     # Lean prints six decimals.
-    assert slt.matches(rec, [["1", "0.500000"], ["NULL", "2"]], ordered=True)
-    assert not slt.matches(rec, [["NULL", "2"], ["1", "0.5"]], ordered=True)
+    assert slt.matches(rec, [["1", d("0.500000")], ["NULL", d("2")]], ordered=True)
+    assert not slt.matches(rec, [["NULL", d("2")], ["1", d("0.5")]], ordered=True)
     # Without ORDER BY, rows compare as a bag even under nosort.
-    assert slt.matches(rec, [["NULL", "2"], ["1", "0.5"]], ordered=False)
-    assert not slt.matches(rec, [["1", "0.6"], ["NULL", "2"]], ordered=False)
+    assert slt.matches(rec, [["NULL", d("2")], ["1", d("0.5")]], ordered=False)
+    assert not slt.matches(rec, [["1", d("0.6")], ["NULL", d("2")]], ordered=False)
+    # Only a double compares approximately (#3732).
+    assert not slt.matches(rec, [["1", "0.500000"], ["NULL", "2"]], ordered=True)
     # One value per line, and booleans as 1/0 or true/false.
     assert slt.matches(_query("IT", ["1", "a", "2", "b"]), [["1", "a"], ["2", "b"]], True)
     assert slt.matches(_query("T", ["true", "0"]), [["1"], ["false"]], True)
+
+
+def test_only_doubles_compare_approximately():
+    # #3732: integers, decimals and text that read as one double are distinct.
+    assert not slt._same_value("9007199254740993.01", "9007199254740993.03")
+    assert not slt._same_value("001", "1")
+    assert not slt._same_value(str(2**63 - 1), str(2**63 - 2))
+    assert slt._same_value(slt.Double("0.1"), "0.100000")
+    assert slt._same_value("nan", slt.Double("NaN"))
+
+
+def test_the_formatter_marks_the_doubles():
+    import pyarrow as pa
+
+    table = pa.table({"i": [1], "d": [0.5], "s": ["a"], "n": pa.array([None], pa.float64())})
+    [row] = slt.Formatter().rows(table)
+    assert [type(v) for v in row] == [str, slt.Double, str, str]
 
 
 def test_matches_hash():

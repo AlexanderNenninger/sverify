@@ -400,12 +400,24 @@ def _sorted(values: list[str], ncols: int, sort: str) -> list[str]:
     return values
 
 
+class Double(str):
+    """A formatted value of a floating-point column (`Formatter.rows`), which
+    compares approximately: Lean prints doubles with six decimals."""
+
+    __slots__ = ()
+
+
 def _same_value(a: str, b: str) -> bool:
+    """Whether two formatted values are the same: exactly, a boolean as its
+    `0`/`1` too, and approximately where either is a `Double`. Integers,
+    decimals and text compare exactly (#3732)."""
     if a == b:
         return True
     bools = {"true": "1", "false": "0"}
     if bools.get(a.lower(), a) == bools.get(b.lower(), b):
         return True
+    if not isinstance(a, Double) and not isinstance(b, Double):
+        return False
     try:
         x, y = float(a), float(b)
     except ValueError:
@@ -443,7 +455,8 @@ def matches(rec: Record, got: list[list[str]], ordered: bool) -> bool:
 
 class Formatter:
     """Values as DuckDB's sqllogictest runner prints them: cast to VARCHAR,
-    NULL as `NULL`, the empty string as `(empty)`."""
+    NULL as `NULL`, the empty string as `(empty)`. A floating-point column's
+    values are `Double`s, which compare approximately."""
 
     def __init__(self) -> None:
         self.con = duckdb.connect()
@@ -459,8 +472,13 @@ class Formatter:
             out = self.con.sql(f"SELECT {cols} FROM __r").fetchall()
         finally:
             self.con.unregister("__r")
+        cell = [Double if pa.types.is_floating(t) else str for t in table.schema.types]
         return [
-            ["NULL" if v is None else (v or "(empty)").replace("\0", "\\0") for v in r] for r in out
+            [
+                "NULL" if v is None else make((v or "(empty)").replace("\0", "\\0"))
+                for make, v in zip(cell, r, strict=True)
+            ]
+            for r in out
         ]
 
 
