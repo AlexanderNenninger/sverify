@@ -316,6 +316,14 @@ def test_a_scan_of_remote_files_goes_to_a_remote_session_as_it_is():
         assert _table(con, "t", spark) is remote
 
 
+def test_a_session_without_the_scheme_s_filesystem_is_told_the_setting():
+    """Ruling 413: where the session has no filesystem for `s3://`, sverify
+    names the setting that gives it one instead of Hadoop's error."""
+    remote = Scan(("s3://bucket/a.parquet",), pa.schema([("id", pa.int64())]), origin="o@v1")
+    with pytest.raises(Unsupported, match=r"o@v1: .*`spark\.hadoop\.fs\.s3\.impl`"):
+        spark_scan(session(), remote)
+
+
 def test_a_local_session_reads_remote_files_where_it_has_their_filesystem():
     """A local session without a Hadoop filesystem for `s3` reads the table
     through Arrow, as before (no file is opened to decide); with one, it reads

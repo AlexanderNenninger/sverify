@@ -25,6 +25,7 @@ credentials, as for any of its reads).
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -92,7 +93,32 @@ def _has_filesystems(spark: Any, scan: Scan) -> bool:
 
 def spark_scan(spark: Any, scan: Scan) -> DataFrame:
     """The scan's rows as a DataFrame of `spark_type` columns. A scan with a
-    `where` is refused: a source's `where` is DuckDB SQL, not Spark's."""
+    `where` is refused: a source's `where` is DuckDB SQL, not Spark's. A
+    session with no Hadoop filesystem for the files' scheme raises
+    `Unsupported` naming the setting that gives it one (ruling 413)."""
+    try:
+        df = _scan(spark, scan)
+        if is_connect(spark):
+            df.schema  # noqa: B018  # Connect resolves the files only when asked
+    except Exception as e:
+        if (scheme := _missing_filesystem(e)) is None:
+            raise
+        raise Unsupported(
+            f"{scan.origin}: the Spark session has no filesystem for `{scheme}://`; give it one "
+            f"with `spark.hadoop.fs.{scheme}.impl` (for S3, "
+            "`org.apache.hadoop.fs.s3a.S3AFileSystem` from hadoop-aws), with the store's "
+            "endpoint and credentials"
+        ) from e
+    return df
+
+
+def _missing_filesystem(e: BaseException) -> str | None:
+    """The scheme Hadoop has no filesystem for, if that is what `e` says."""
+    m = re.search(r'No FileSystem for scheme "?([A-Za-z][\w+.-]*)', str(e))
+    return m.group(1) if m else None
+
+
+def _scan(spark: Any, scan: Scan) -> DataFrame:
     from pyspark.sql import functions as F
 
     if scan.where is not None:
