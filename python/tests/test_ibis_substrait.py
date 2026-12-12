@@ -361,6 +361,18 @@ def test_a_correlated_mean_and_min_read_each_rows_key():
             lambda p: t.filter(t.qty > p.filter(p.name == t.name).name.first().length()),
             "count, sum, mean, min and max",
         ),
+        (
+            lambda p: t.select(
+                "id", w=(t.qty + p.filter(p.name == t.name).qty.max().as_scalar()).cumsum()
+            ),
+            "inside an aggregate or a window",
+        ),
+        (
+            lambda p: t.filter(
+                (U.name == t.name).any(), t.qty > p.filter(p.name == t.name).qty.max()
+            ),
+            "beside a correlated EXISTS",
+        ),
     ],
 )
 def test_a_correlated_scalar_subquery_of_another_shape_is_refused(build, message):
