@@ -69,7 +69,7 @@ import itertools
 import json
 import math
 import re
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -425,6 +425,10 @@ INTEGRAL = (pl.Int64, US, INSTANT, INTERVAL)
 #: The types `<`, `GREATEST` and `LEAST` order, as the model does (`Value.ltB`): strings by
 #: code point (UTF-8 byte order) and booleans `FALSE < TRUE` among them.
 ORDERED = (*INTEGRAL, NS, pl.Date, pl.Time, pl.Float64, pl.String, pl.Boolean)
+#: The types of an as-of join's `on` column and keys that `join_asof` is probed on
+#: (polars-join-asof), beside decimals; a key may be a boolean too.
+ASOF = (pl.Int64, pl.Float64, pl.String, pl.Date, US, INSTANT)
+_ASOF_LEFT, _ASOF_RIGHT = "__sv_asof_l", "__sv_asof_r"
 
 
 @dataclass(frozen=True)
@@ -2222,6 +2226,15 @@ def guard(lf: pl.LazyFrame, vals: list[Val], checks: frozenset[str] = ALL_GUARDS
 Frame = tuple[pl.LazyFrame, list[DType]]
 
 
+def asof_refused(why: str) -> Unsupported:
+    """The refusal of an as-of join Polars does not run as its own `join_asof`
+    (ruling 424 Q2)."""
+    return Unsupported(
+        f"asof_join is not run on Polars: {why}; cast the column to an integer, a double, a "
+        "decimal, a date, a timestamp or a string, or run the plan on another engine"
+    )
+
+
 def named_type(t: Any, names: Iterator[str]) -> DType:
     """`t` with its structs' fields named from `names`, a schema's flattened
     names below a column, in `_plan_read.nested_names`'s order."""
@@ -3113,6 +3126,22 @@ class Translator:
         self.functions = _plan_read.function_names(plan, Unsupported)
         self.tables = tables
         self.checks = checks_of(guards)
+        self.asof: dict[int, dict] = {}
+        """The plan's as-of join sites (`sverify._checker.asof_sites`), by `id`
+        of their join's node: `join` runs each as `join_asof`."""
+
+    def read_asof(self, top: dict, sites: Sequence[dict]) -> None:
+        """Note the joins of the plan's as-of join sites, below its root's
+        input `top`.
+
+        Raises:
+            Unsupported: A site's join is not in the plan as read here.
+        """
+        for site in sites:
+            node = _plan_read.rel_at(top, site.get("join_json_path") or [])
+            if node is None or "join" not in node:
+                raise asof_refused("the translation does not find the as-of join in the plan")
+            self.asof[id(node)] = site
 
     def guard(self, lf: pl.LazyFrame, vals: list[Val]) -> pl.LazyFrame:
         return guard(lf, vals, self.checks)
@@ -3138,7 +3167,10 @@ class Translator:
             raise Unsupported(f"unsupported relation {json.dumps(j)[:80]}")
         kind = found[0]
         r = j[kind]
-        lf, dtypes = getattr(self, kind)(r)
+        if (site := self.asof.get(id(j))) is not None:
+            lf, dtypes = self.asof_join(r, site)
+        else:
+            lf, dtypes = getattr(self, kind)(r)
         emit = r.get("common", {}).get("emit")
         if emit is not None:
             mapping = [int(i) for i in emit.get("outputMapping", [])]
@@ -3817,6 +3849,127 @@ class Translator:
         ordered_rows = matches.sort([_LEFT, _RIGHT], nulls_last=True, maintain_order=True)
         return ordered_rows.select(cols), dtypes
 
+    def asof_join(self, r: dict, site: dict) -> Frame:
+        """The join of an as-of join site (`Rel.asofSite`, `AsofSite.written`) as
+        Polars's own `join_asof` (#3824, ruling 424; polars-join-asof): each
+        left row with the right row of its keys that has the greatest `on` at
+        or before its own, where the plan's range join would pair it with
+        every earlier row of its keys. The site's ranking above then finds one
+        match per left row.
+
+        Both sides are sorted by `on` here, and Polars's sortedness check stays
+        on. Keys and `on` compare as the model's values do (`ordered`: one
+        zero, one NaN). A right row with a NULL `on` matches nothing and is
+        filtered first; a NULL key or a NULL left `on` matches nothing in
+        `join_asof` itself. A marker column on the right says which left rows
+        have a match, since a matched row's own columns may all be NULL: an
+        inner join keeps those rows.
+
+        A tolerance (`site["tolerance"]`, `AsofSite.tolerance`) is the rest of
+        the condition, checked on the matched pair: the latest earlier row is
+        within the tolerance or none is. A left join sets the right columns to
+        NULL where it is not TRUE. Its checks run on matched pairs only, the
+        pairs the reference's join reads.
+
+        Raises:
+            Unsupported: A key or the `on` column has a type `join_asof` is not
+                probed on. Sverify runs no as-of join it built as a pairwise join.
+        """
+        unread = asof_refused("the translation does not read the plan as the as-of join it is")
+        outer = r.get("type") == "JOIN_TYPE_LEFT"
+        if (
+            r.get("type") not in ("JOIN_TYPE_INNER", "JOIN_TYPE_LEFT")
+            or outer != bool(site.get("outer"))
+            or "postJoinFilter" in r
+        ):
+            raise unread
+        left, right, dtypes, n = self.pair(r)
+        try:
+            keys = [(int(a), n + int(b)) for a, b in site["keys"]]
+            pairs = [*keys, (int(site["lon"]), n + int(site["ron"]))]
+        except (KeyError, TypeError, ValueError):
+            raise unread from None
+        if any(not 0 <= a < n <= b < len(dtypes) for a, b in pairs):
+            raise unread
+        for k, (a, b) in enumerate(pairs):
+            key = k < len(keys)
+            t = dtypes[a]
+            if t != dtypes[b] or not (t in ASOF or is_decimal(t) or (key and t == pl.Boolean)):
+                what = "a key" if key else "the `on` column"
+                raise asof_refused(
+                    f"{what} is {t} on the left and {dtypes[b]} on the right, and Polars's "
+                    "`join_asof` is probed on neither pair (polars-join-asof)"
+                )
+        lon, ron = pairs[-1]
+        # Copies of the keys and of `on`, each side's under its own names:
+        # `join_asof` drops the right side's `by` columns from its output.
+        names = [(f"{_ASOF_LEFT}{k}", f"{_ASOF_RIGHT}{k}") for k in range(len(keys))]
+        if self.sequence:
+            left = left.with_row_index(_LEFT)
+        left = left.with_columns(
+            *(
+                ordered(pl.col(col(a)), dtypes[a]).alias(x)
+                for (x, _), (a, _) in zip(names, keys, strict=True)
+            ),
+            ordered(pl.col(col(lon)), dtypes[lon]).alias(_ASOF_LEFT),
+        ).sort(_ASOF_LEFT)
+        right = (
+            right.filter(pl.col(col(ron)).is_not_null())
+            .with_columns(
+                *(
+                    ordered(pl.col(col(b)), dtypes[b]).alias(y)
+                    for (_, y), (_, b) in zip(names, keys, strict=True)
+                ),
+                ordered(pl.col(col(ron)), dtypes[ron]).alias(_ASOF_RIGHT),
+                pl.lit(True).alias(_RIGHT),
+            )
+            .sort(_ASOF_RIGHT)
+        )
+        matches = left.join_asof(
+            right,
+            left_on=_ASOF_LEFT,
+            right_on=_ASOF_RIGHT,
+            by_left=[x for x, _ in names] or None,
+            by_right=[y for _, y in names] or None,
+            strategy="backward",
+            coalesce=False,
+        )
+        matched = pl.col(_RIGHT).is_not_null()
+        if site.get("tolerance"):
+            ex = self.exprs(dtypes)
+            cond = r.get("expression", {"literal": {"boolean": True}})
+            conds = [
+                ex(c) for c in self.conjuncts(cond, ex) if self.equi_key(c, ex, dtypes, n) is None
+            ]
+            for c in conds:
+                if c.dtype not in (pl.Boolean, pl.Null):
+                    raise Unsupported(f"join condition of type {c.dtype}")
+            on = conds[0].expr
+            for c in conds[1:]:
+                on = and3(on, c.expr)
+            within = matched & is_true(on)
+            on_matches = [
+                Val(
+                    c.expr,
+                    c.dtype,
+                    tuple(Issue(matched & i.flag, i.kind, i.message) for i in c.issues),
+                )
+                for c in conds
+            ]
+            matches = self.guard(matches, on_matches)
+            if outer:
+                matches = matches.with_columns(
+                    pl.when(within).then(pl.col(col(i))).alias(col(i))
+                    for i in range(n, len(dtypes))
+                )
+            else:
+                matches = matches.filter(within)
+        elif not outer:
+            matches = matches.filter(matched)
+        if self.sequence:
+            matches = matches.sort(_LEFT, maintain_order=True)
+        return matches.select([col(i) for i in range(len(dtypes))]), dtypes
+
     def conjuncts(self, j: dict, ex: Exprs) -> list[dict]:
         f = j.get("scalarFunction")
         if f is not None and ex.function(f.get("functionReference")) == "and":
@@ -3897,14 +4050,18 @@ def _translate(
     here, with the aggregate shims Polars's profile needs written into it by
     the checker (`sverify.engines.plan.engine_plan`, `Rel.aggShims`), so the
     translation renders the native aggregates and no path runs without them."""
+    from sverify._checker import asof_sites
     from sverify.engines.plan import engine_plan
 
-    text = plan if isinstance(plan, str) else json.dumps(plan)
-    p = json.loads(engine_plan(text, "polars"))
+    text = engine_plan(plan if isinstance(plan, str) else json.dumps(plan), "polars")
+    p = json.loads(text)
     roots = [r["root"] for r in p.get("relations", []) if "root" in r]
     if len(roots) != 1:
         raise Unsupported("plan must have exactly one root relation")
-    lf, dtypes = Translator(p, tables, guards, rows).rel(roots[0]["input"])
+    translator = Translator(p, tables, guards, rows)
+    # The as-of joins of the plan as it is translated, each run as `join_asof`.
+    translator.read_asof(roots[0]["input"], asof_sites(text))
+    lf, dtypes = translator.rel(roots[0]["input"])
     names = roots[0].get("names") or [col(i) for i in range(len(dtypes))]
     if len(names) != len(dtypes):
         raise Unsupported(f"root names {names} do not match arity {len(dtypes)}")
@@ -3991,6 +4148,10 @@ ALLOWED_FALLBACKS: tuple[Fallback, ...] = (
              "`search_sorted` over the whole sorted key, which Polars 2.2.0 runs on the "
              "in-memory engine unless it runs per partition (`over`)",
              "polars-exec-streaming-fallback"),
+    Fallback("as-of join with keys", "in-memory-join", rf"left_on: {_ASOF_LEFT}\b",
+             "an as-of join with `by` columns: Polars 2.2.0 streams `join_asof` only "
+             "without them, and runs it over the two sorted sides in memory otherwise",
+             "polars-join-asof"),
 )  # fmt: skip
 
 

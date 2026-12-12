@@ -16,7 +16,7 @@ import base64
 import json
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
@@ -70,6 +70,25 @@ def objects(plan: object, ordered: bool = False) -> list[dict[str, Any]]:
             if type(v) is dict or type(v) is list:
                 todo.append(v)
     return out
+
+
+def rel_at(node: dict, path: Sequence[Any]) -> dict | None:
+    """The relation at `path` below `node`: steps `input`, `left`, `right`, or
+    `inputs` with an index (`Rel.jsonPath`, as the checker gives an as-of
+    join's place); None where the plan has no such relation."""
+    steps = iter(path)
+    for step in steps:
+        body = next(iter(node.values()), None) if len(node) == 1 else None
+        if not isinstance(body, dict):
+            return None
+        child = body.get(step)
+        if step == "inputs":
+            i = next(steps, None)
+            child = child[i] if isinstance(child, list) and isinstance(i, int) else None
+        if not isinstance(child, dict):
+            return None
+        node = child
+    return node
 
 
 def union_inputs(r: Mapping[str, Any]) -> list[Any]:

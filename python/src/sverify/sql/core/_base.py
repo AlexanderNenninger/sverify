@@ -4515,7 +4515,7 @@ def parse_plan(plan: dict, dialect: Dialect | None = None) -> Plan:
     p = _Parser(plan, dialect)
     top = _req(root, "input")
     for site in asof_sites(json.dumps(plan)) if dialect is not None else ():
-        node = _walk_json(top, site.get("json_path") or [])
+        node = _plan_read.rel_at(top, site.get("json_path") or [])
         if node is None:
             raise _asof_refused(dialect, "the writer does not find the as-of join in the plan")
         p.sites[id(node)] = site
@@ -4524,25 +4524,6 @@ def parse_plan(plan: dict, dialect: Dialect | None = None) -> Plan:
     if not all(isinstance(n, str) for n in names):
         raise WriterUnsupported("root names must be strings")
     return Plan(rel, names, p.native)
-
-
-def _walk_json(node: dict, path: Sequence[Any]) -> dict | None:
-    """The relation at `path` below `node`: steps `input`, `left`, `right`, or
-    `inputs` with an index (`Rel.jsonPath`); None where the plan has no such
-    relation."""
-    steps = iter(path)
-    for step in steps:
-        body = next(iter(node.values()), None) if len(node) == 1 else None
-        if not isinstance(body, dict):
-            return None
-        child = body.get(step)
-        if step == "inputs":
-            i = next(steps, None)
-            child = child[i] if isinstance(child, list) and isinstance(i, int) else None
-        if not isinstance(child, dict):
-            return None
-        node = child
-    return node
 
 
 # --------------------------------------------------------------------------
