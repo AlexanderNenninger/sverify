@@ -33,16 +33,22 @@ def _engines() -> dict[str, Any]:
     return {e: p for e, p in profiles.plugins().items() if p.runtime or p.dialect}
 
 
+#: The guards the checker's parser reads beside the model's functions: `AND` and
+#: `OR` that run each operand only where the earlier ones leave the result open
+#: (`Expr.andG`, `Guard.lean`; `plan_json.logical` writes them).
+_GUARDS = frozenset({"sverify_and", "sverify_or"})
+
+
 @functools.cache
 def standard_names() -> frozenset[str]:
     """The standard functions (ruling 409 R1-4): the model's (`Functions.lean`,
-    through the snapshot) and Substrait's extensions' (`_substrait_extensions.json`),
-    less the black boxes. Each runs on every engine unless it is an extra or its
-    engine refuses it; any other name runs only where an engine lists it."""
+    through the snapshot, and its guards), and Substrait's extensions'
+    (`_substrait_extensions.json`), less the black boxes. Each runs on every
+    engine unless it is an extra or its engine refuses it; any other name runs
+    only where an engine lists it."""
     text = resources.files("sverify").joinpath("_substrait_extensions.json").read_text("utf-8")
-    names = {r["name"] for r in _lean_tables.export("functions")} | set(
-        json.loads(text)["functions"]
-    )
+    model = {r["name"] for r in _lean_tables.export("functions")} | _GUARDS
+    names = model | set(json.loads(text)["functions"])
     return frozenset(names - black_box.NAMES)
 
 
