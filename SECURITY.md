@@ -24,10 +24,10 @@ it.
 
 ## Reporting a vulnerability
 
-Write to SECURITY-CONTACT (placeholder: the maintainer fills in the address),
-or open a private report under the repository's `Security` tab,
+Open a private report under the repository's `Security` tab,
 `Report a vulnerability`
 ([GitHub's guide to private reports](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)).
+Private reports are the only channel: sverify has no security email address.
 Keep the vulnerability out of public issues and pull requests until a fix is
 released.
 
@@ -42,8 +42,11 @@ Use made-up values in the example. Never send a real credential.
 
 ## After you report
 
-RESPONSE (placeholder: the maintainer says when a reporter hears back and how
-a fix is announced).
+The maintainer answers in the private report as soon as they can. There is no
+fixed deadline.
 
 Fixes go into the next release. The latest release on
-[PyPI](https://pypi.org/project/sverify/) is the supported one.
+[PyPI](https://pypi.org/project/sverify/) is the supported one. The
+[changelog](docs/CHANGELOG.md) and a
+[GitHub security advisory](https://github.com/AlexanderNenninger/sverify/security/advisories)
+announce each fix.
