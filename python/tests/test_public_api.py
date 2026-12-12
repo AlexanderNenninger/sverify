@@ -414,6 +414,7 @@ def test_warn_deprecated_names_the_replacement_and_the_earliest_removal():
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
+        line = sys._getframe().f_lineno + 1
         old_api()
     (warning,) = caught
     assert str(warning.message) == (
@@ -421,4 +422,4 @@ def test_warn_deprecated_names_the_replacement_and_the_earliest_removal():
         "Sverify 1.5 at the earliest removes it, "
         "and no sooner than six months after 1.3."
     )
-    assert warning.filename == __file__
+    assert (warning.filename, warning.lineno) == (__file__, line)
