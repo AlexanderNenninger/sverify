@@ -5,6 +5,10 @@
   "scope": "api",
   "status": "in-force",
   "summary": "A sink records engine, engine version, sverify version and profile outside the digest; across an engine change deterministic delta views resume with a note and open-valued delta views recompute once; a changed profile recomputes via its own plan_digest component.",
+  "amended_by": [
+    "F412",
+    "F263"
+  ],
   "source": "fable-ruling-record-engine-versions.md",
-  "note": "CONTRACT_FORMAT stays 2; profile stays out of MEANING_CHANGES."
+  "note": "CONTRACT_FORMAT stays 2; profile stays out of MEANING_CHANGES. F412 adds the optional `conditions` field to the record (#3688). F263 renames the record's `profile` to `semantics` and bumps the sink record to format 3, with a reader for format 2."
 }

@@ -64,8 +64,10 @@ SECONDS = [1699109238.5, 2.5e-6, 1.5e-6, -1.5e-6, 0.1234567, -0.0, None]
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
-@pytest.mark.parametrize("to", ["timestamp", "timestamp(3)", "timestamp(6)"])
+@pytest.mark.parametrize("to", ["timestamp", "timestamp(6)"])
 def test_a_double_cast_to_a_timestamp_rounds_its_microseconds_half_to_even(engine, to) -> None:
+    """To `timestamp(3)` the frontend floors, D74's listed exception: in
+    `test_timestamp_precisions.py`, with Ibis on DuckDB's value."""
     con = sv.connect()
     con.put("t", pa.table({"x": pa.array(SECONDS, pa.float64())}))
     t = con.table("t")
@@ -76,18 +78,6 @@ def test_a_double_cast_to_a_timestamp_rounds_its_microseconds_half_to_even(engin
     assert report.verdict == sv.Verdict.PROVED
     ours = report.run(con, engine).column("ts").to_pylist()
     epoch = dt.datetime(1970, 1, 1)
-    if to == "timestamp(3)":
-        # Floored to the millisecond, as every cast to one (D61). Ibis's DuckDB backend
-        # keeps the microseconds of `to_timestamp`, so it is not the oracle here.
-        assert ours[0] == dt.datetime(2023, 11, 4, 14, 47, 18, 500000)
-        assert ours[1:6] == [
-            epoch,
-            epoch,
-            epoch - dt.timedelta(milliseconds=1),
-            epoch.replace(microsecond=123000),
-            epoch,
-        ]
-        return
     theirs = ibis.duckdb.connect().execute(ibis.memtable(con.get("t")).x.cast(to).name("ts"))
     assert ours == [None if v is pd.NaT else v.to_pydatetime() for v in theirs]
     micros = [2, 2, -2, 123457, 0]  # 2.5 and 1.5 round to 2, -1.5 to -2
