@@ -14,10 +14,11 @@
   "settings": {},
   "description": [
     "Per left row, the right row of its equality group with the greatest `r.t` at or before `l.t` (`l.t >= r.t`, equal values match). A NULL key or a NULL `t` on either side never matches. LEFT keeps the unmatched left rows with NULLs, INNER drops them. Equal left rows each keep their match: the join returns one row per matched left row. At a tie on `r.t` the result is one of the tied rows, whole (every right column comes from the same row). With no equality there is one group. An empty right side matches nothing; an empty left side gives no rows.",
-    "Probed on DATE, TIMESTAMP, INTEGER, BIGINT and VARCHAR `t` and on INTEGER and VARCHAR keys. Doubles are not covered (NaN and the zeros): the writer keeps the range join for them (ruling 162 A3). The strict and mirrored comparisons (`>`, `<=`, `<`) are not covered either: the writer emits `>=` only."
+    "Probed on DATE, TIMESTAMP, TIMESTAMPTZ, INTEGER, BIGINT (its bounds included), DOUBLE, DECIMAL and VARCHAR `t` and on INTEGER, DOUBLE, VARCHAR and BOOLEAN keys. Doubles compare as the reference's do: NaN equals NaN and is the greatest value, and the two zeros are equal, in the key and in `t`. The strict and mirrored comparisons (`>`, `<=`, `<`) are not covered: the writer emits `>=` only.",
+    "`ON` takes one inequality: a second one (`r.t >= l.t - 1`) is a binder error, `Multiple ASOF JOIN inequalities`. The join's latest row filtered by such a bound gives what the range join with the bound in its condition gives."
   ],
   "reference": [
-    "`sverify.asof_join` and the lift of DuckDB's `ASOF JOIN` (`sverify.sql_lift`, #805) write the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. The DuckDB writer emits `ASOF JOIN` for that shape (#1447 item 6); at a tie on `r.t` the pick may differ from the range join's, and the report says `deterministic` is false there."
+    "`sverify.asof_join` and the lift of DuckDB's `ASOF JOIN` (`sverify.sql_lift`, #805) write the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. The DuckDB writer emits `ASOF JOIN` for that shape (#1447 item 6, #3824); at a tie on `r.t` the pick may differ from the range join's, and the report says `deterministic` is false there. A tolerance, the further conjunct `r.t >= l.t - tolerance`, is written as the join and the conjunct on the matched pair (ruling 424)."
   ],
   "status": "no-finding",
   "evidence": "probe",
@@ -145,5 +146,8 @@
       ],
       "notes": "Doubles (NaN, both zeros, both infinities, in the key and in `t`), DECIMAL and TIMESTAMPTZ `t`, a BOOLEAN key, the bounds of BIGINT, and a tolerance: the join's latest row filtered by `r.t >= l.t - 2` gives the `r.t` of the range join that holds the conjunct, and a second inequality in `ON` is a binder error."
     }
+  ],
+  "issues": [
+    3824
   ]
 }

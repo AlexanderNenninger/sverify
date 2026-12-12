@@ -1,0 +1,17 @@
+{
+  "id": "F424",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "As-of joins run as each engine's own sorted as-of join (#3824): DuckDB's and Spark's `ASOF JOIN` and Polars's `join_asof`, each on a fact. A tolerance runs as the plain join, then the plan's conjunct on the matched pair, on all three, with the conjunct recognised in Lean (L1), the order argument proved (L2) and the plan-level step listed as trusted (L3). A builder's site an engine cannot write is refused; any other shape is the user's own range join. `AsofSite.pairs`, `max_pairs` and `_asof_cap.py` go. Spark's join is behind `spark.sql.join.asofJoin.enabled`, which joins `SPARK_CONF`. Doubles go native per engine once its fact holds the double grid.",
+  "issues": [
+    3824,
+    1447
+  ],
+  "amends": [
+    "F162"
+  ],
+  "source": "fable-ruling-424-3824-asof-native.md",
+  "note": "Carries out the maintainer's decision of 2026-12-12 that the pairwise lowering is fixed for 1.0. Amends ruling 162's A3 (doubles, per engine) and A4 (the tolerance), withdraws A7 (the count at the run) and its sentence that Spark has no native as-of join, which predates 4.3.0. Conditions T1-T4, L1-L3, S1-S4, G1-G5. No D-number."
+}

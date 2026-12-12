@@ -281,8 +281,8 @@ as the guard. Engines-common and the modules below import it as
 | `FunctionalDeps.lean` | Functional dependencies (`FDOn`), their rules through each operator, `fdClosure` and the keys it adds (`closeKeys`), one node's dependencies (`Rel.fdsNode`) |
 | `Partition.lean` | Sharded evaluation and two-phase aggregates |
 | `Guards.lean` | Guard elimination for the SQL writers |
-| `AsofExact.lean` | A LEFT as-of join of `sv.asof_join`'s shape keeps one row per left row (`AsofSite.leftExact`, `AsofSite.left_exactly_one`, #1992) |
-| `AsofSite.lean` | As-of joins read off a plan (`Rel.asofSite`, `Rel.asofSite_sound`: the site rebuilds its plan) and the count of the pairs their range join compares (`AsofSite.pairs`, #1447) |
+| `AsofExact.lean` | A LEFT as-of join of `sv.asof_join`'s shape keeps one row per left row (`AsofSite.leftExact`, `AsofSite.left_exactly_one`, #1992). A tolerance's order argument under the reference's comparison: the latest candidates within the bound are the latest candidates when one of those is within it, and none are otherwise (`latest_notBelow`, `notBelow_nil`, #3824) |
+| `AsofSite.lean` | As-of joins read off a plan (`Rel.asofSite`, `Rel.asofSite_sound`: the site rebuilds its plan), a tolerance recognised on a site (`AsofSite.tolerance`) and the sites a builder writes (`AsofSite.written`), which an engine runs as its own as-of join (#1447, #3824). The order argument of a tolerance, for any order (`latest_filter_of_pass`, `filter_pass_nil`) |
 | `Knowledge.lean` | `Knowledge`, what the analysis knows of a relation, `Rel.analyse` and its one soundness theorem, the consumers on one hypothesis |
 | `ProfileImpl.lean` | The reference's values are a faithful implementation (`Profile.reference_faithful`); a reference raise is an issue that is not assumed (`Rel.hasIssue_of_raises`, `Rel.not_raises_of_assumed`) |
 | `AllowedAnalysis.lean` | What the analysis proves of the allowed results: plans without choices, row caps, postconditions on every allowed result |

@@ -214,7 +214,7 @@ Where several ranges would do, the report shows one of them. For
 * ASOF joins: `sv.asof_join(left, right, on="ts", by="device",
   tolerance=...)` matches each row with the latest earlier row of the other
   table. It is built from a range join and `ROW_NUMBER`, and the checker
-  checks it like any plan.
+  checks it like any plan. Each engine runs it as its own sorted as-of join.
 * Doubles and time: comparisons with constants are exact, including
   sentinels like `-9999.0`, `isnan()` and intervals; doubles compare as SQL
   engines compare them, with one zero and one NaN above every number

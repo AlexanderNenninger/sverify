@@ -985,10 +985,11 @@ def _(mo):
     An accelerometer samples at 100 Hz and a gyroscope at 130 Hz, so their
     timestamps rarely line up. To train a model on both, each accelerometer
     sample needs the latest gyroscope sample at or before it, and only if
-    that one is recent enough. This pairing is an ASOF join. Not every
-    engine has one, and Ibis's `asof_join` compiles to DuckDB syntax. So
-    `sv.asof_join` builds it from parts Lean understands: a range join, then
-    `ROW_NUMBER` to keep the latest match.
+    that one is recent enough. This pairing is an ASOF join. Each engine
+    spells it its own way, and Ibis's `asof_join` compiles to DuckDB syntax. So
+    `sv.asof_join` states it in parts Lean understands: a range join, then
+    `ROW_NUMBER` to keep the latest match. Each engine then runs it as its own
+    as-of join.
 
     A gyroscope reading from the future would leak information the model
     cannot have in production. The contract states what an ASOF join

@@ -27,7 +27,7 @@
     "The strict and mirrored comparisons (`>`, `<=`, `<`) are not covered: the writer emits `>=` only."
   ],
   "reference": [
-    "`sverify.asof_join` writes the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. At a tie on `r.t` any tied row is allowed, and the report says `deterministic` is false there."
+    "`sverify.asof_join` writes the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. At a tie on `r.t` any tied row is allowed, and the report says `deterministic` is false there. The writer runs the shape as this join (#3824); a tolerance is the join and the conjunct `r.t >= l.t - tolerance` on the matched pair (ruling 424)."
   ],
   "status": "no-finding",
   "evidence": "probe",

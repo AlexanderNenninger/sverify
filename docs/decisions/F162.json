@@ -12,7 +12,8 @@
   ],
   "amended_by": [
     "F164",
-    "F170"
+    "F170",
+    "F424"
   ],
   "source": "fable-ruling-162-1447-asof-join.md",
   "note": "The Polars keyless join_where part (verdict 3, P1-P7) is split out as F162.P and was later dropped."
