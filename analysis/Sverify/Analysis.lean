@@ -16,6 +16,7 @@ import Sverify.Analysis.Contracts.Refine
 import Sverify.Analysis.Contracts.Sound
 import Sverify.Analysis.Contracts.Transfer
 import Sverify.Analysis.Contracts.TransferSound
+import Sverify.Analysis.CrossRows
 import Sverify.Analysis.FiniteSum
 import Sverify.Analysis.FixedMembers
 import Sverify.Analysis.FunctionalDeps
@@ -35,6 +36,7 @@ import Sverify.Analysis.Lipschitz.Basic
 import Sverify.Analysis.Lipschitz.Measures
 import Sverify.Analysis.LipschitzL1
 import Sverify.Analysis.MarginSound
+import Sverify.Analysis.Normal
 import Sverify.Analysis.Partition
 import Sverify.Analysis.ProfileImpl
 import Sverify.Analysis.Pruning
