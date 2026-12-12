@@ -3,17 +3,18 @@
   "engine": "duckdb",
   "engine_version": "2.0.1",
   "title": "`sign` of NaN",
-  "verdict": "no option matches",
+  "verdict": "not written: sverify's plans reach DuckDB with no `sign`",
   "area": "doubles",
   "constructs": [
     "sign"
   ],
   "description": [
     "`sign` of a DOUBLE or FLOAT NaN is 0, of either sign of NaN. Of ±inf it is ±1, of both zeros 0, of NULL NULL.",
-    "Ibis's DuckDB SQL writes `sign(x)`, so Ibis on DuckDB gives 0.0 for NaN where the reference gives NaN (D74, ruling 425)."
+    "Ibis's DuckDB SQL writes `sign(x)`, so Ibis on DuckDB gives 0.0 for NaN where the reference gives NaN (D74, ruling 425).",
+    "sverify writes no `sign` for DuckDB: the Ibis producer writes it as `is_nan`, `<` and `>` (`ibis_substrait.core._sign`), so a plan gives NaN for NaN on DuckDB too. The fact backs D74's row for Ibis's own SQL only."
   ],
   "reference": "`sign` of NaN is NaN, of ±inf ±1, of both zeros 0, of NULL NULL.",
-  "status": "shimmed",
+  "status": "no-finding",
   "evidence": "probe",
   "provenance": [
     {
