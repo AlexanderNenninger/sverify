@@ -268,7 +268,7 @@ class Node:
         return to_sql(
             plan,
             d,
-            deterministic=report._exact,
+            deterministic=report._tie_free,
             rows=report._rows,
         )
 
@@ -894,7 +894,7 @@ class _Stage:
         # `con` is DuckDB's.
         view = pipe.view(view_name, bound, resume=resume, engine=engine)
         report = node.report
-        view.tie_free = report is not None and report._proved and report._exact
+        view.tie_free = report is not None and report._proved and report._tie_free
         prunable = {t for t, src in pipe.sources.items() if isinstance(src, _TableSource)}
         if implied is None and prunable:
             found = {t: p for t, p in _implied(pipe, bound).items() if t in prunable}

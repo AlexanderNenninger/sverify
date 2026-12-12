@@ -113,8 +113,10 @@ def test_the_relative_bound_between_runs_is_the_references(con) -> None:
     per_engine = raw["epsilon_by_engine"]["polars"]["total"]["rel"]
     assert per_engine > 1e3 * reference, "the two sources differ here"
     problems = routes.reproducibility(report, "polars", sv.equivalent())[0]
-    assert f"rel={reference:g}" in problems[0]
-    assert f"rel={per_engine:g}" not in problems[0]
+    # The double SUM's zero is a refusal of its own here (ruling 411).
+    (bound,) = [p for p in problems if "rel=" in p]
+    assert f"rel={reference:g}" in bound
+    assert f"rel={per_engine:g}" not in bound
 
 
 def test_a_stated_lens_asks_the_checker_once(monkeypatch, con) -> None:

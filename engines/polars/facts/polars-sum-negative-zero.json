@@ -16,10 +16,10 @@
   },
   "description": [
     "A grouped `sum`/`mean` (in memory and streaming) and an in-memory `.over` window of a group whose only value is `-0.0` return `-0.0`: a one-row group's sum is its value. Ungrouped `sum`/`mean`, `cum_sum`, a streaming `.over`, and every group of two `-0.0` give `+0.0`, as the accumulator starts at `+0.0`.",
-    "sverify's translation gives the reference's `+0.0` for every double SUM and AVG whose sum is a zero, grouped, ungrouped and windowed: `shims.reference_zero`, `pl.when(s == 0.0).then(pl.lit(0.0)).otherwise(s)` (ruling 367, #3029), where `==` reads -0.0 as 0.0 (polars-zero-order) and `when/then` returns its branch's bits (polars-literal-sign). An AVG keeps Polars's mean where the sum is not a zero. Ruling 285 F1's `s + 0.0` would meet the literal shortcut of polars-zero-add, and from ruling 301 to ruling 367 the translation gave Polars's own zero."
+    "sverify's translation gives Polars's own zero for every double SUM and AVG, grouped, ungrouped and windowed (ruling 411, #3683): the member is within the class (D47 rule 1, as amended), and the exact level (`zeros=\"exact\"`) names each such place open until a tie-down above it fixes the zero (`CASE WHEN x = 0.0 THEN 0.0 WHEN isnan(x) THEN …`, ruling 301). From ruling 367 (#3029) to ruling 411 the translation gave the reference's +0.0 through `shims.reference_zero`, `pl.when(s == 0.0).then(pl.lit(0.0)).otherwise(s)`; ruling 285 F1's `s + 0.0` would meet the literal shortcut of polars-zero-add."
   ],
-  "reference": "The reference's SUM is D25's exact sum rounded once (`floatSumCR`), so a sum of only -0.0 is the exact zero, +0.0; AVG divides it, +0.0 (ruling 285, F285). `agg.fsum` reads no `zero_sign`.",
-  "status": "shimmed",
+  "reference": "The reference's SUM is D25's exact sum rounded once (`floatSumCR`), so a sum of only -0.0 is the exact zero, +0.0; AVG divides it, +0.0 (ruling 285, F285). The promise is up to the class: Polars's zero is a member of it, and the exact level names the place open on every profile (`AggFn.zeroOpen`, ruling 411).",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {
@@ -50,6 +50,7 @@
   ],
   "issues": [
     2587,
-    3029
+    3029,
+    3683
   ]
 }

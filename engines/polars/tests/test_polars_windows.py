@@ -268,8 +268,7 @@ def same(got: Any, want: Any, bound: float, zero_sign: bool = True) -> bool:
         if math.isinf(want):
             return got == want
         # Values stay raw (D31, #1794): a zero has the oracle's sign, except
-        # where the engine picks one of two equal zeros (ruling 301,
-        # polars-min-max-zero).
+        # where the engine picks it (`zero_sign`).
         return abs(got - want) <= bound and (
             not zero_sign or got != 0.0 or math.copysign(1, got) == math.copysign(1, want)
         )
@@ -279,7 +278,9 @@ def same(got: Any, want: Any, bound: float, zero_sign: bool = True) -> bool:
 def check(types: list[str], rows: list[tuple], part: list[int], sort: list, fn: dict) -> None:
     want = oracle(rows, part, sort, fn)
     got = run(types, rows, part, sort, fn)
-    zero_sign = fn.get("agg") not in ("fmin", "fmax")
+    # A pick's zero, and a double `SUM`'s or `AVG`'s, is Polars's member
+    # (ruling 301, ruling 411): compared up to its class.
+    zero_sign = fn.get("agg") not in ("fmin", "fmax", "fsum", "avg")
     for r, (g, (v, b)) in enumerate(zip(got, want, strict=True)):
         assert same(g, v, b, zero_sign), (r, g, v, b, fn)
 
@@ -370,35 +371,6 @@ def test_a_moving_sum_of_doubles_sums_each_frames_own_values():
     assert run(["int", "int", "int", "float"], rows, [], [(1, False, False)], fn) == [
         1e16, 1e16, 2.0, 2.0, 2.0
     ]  # fmt: skip
-
-
-@pytest.mark.parametrize("agg", ["fsum", "avg"])
-def test_a_frame_of_only_negative_zero_sums_to_a_zero(agg, monkeypatch):
-    """A frame whose only value is `-0.0` sums to the reference's correctly
-    rounded exact zero, `+0.0` (ruling 285, #2587, ruling 367). Polars's fold
-    gives `-0.0` on some threads and paths (#3029: a partition on two columns,
-    a frame from the current row to the end, four threads), so the fold is
-    made to give `-0.0` here, and `shims.reference_zero` must give `+0.0`."""
-    from sverify_polars import engine
-
-    fold = engine.Windows.fold
-
-    def negative_zero_fold(self, x, fr, op):
-        out = fold(self, x, fr, op)
-        return (
-            pl.when(out == 0.0).then(pl.lit(-0.0, pl.Float64)).otherwise(out)
-            if op == "sum"
-            else out
-        )
-
-    monkeypatch.setattr(engine.Windows, "fold", negative_zero_fold)
-    rows = [(None, None, None, None), (None, None, None, None), (0, None, None, None),
-            (1, None, None, None), (None, None, None, None), (None, None, None, None),
-            (None, None, 0, -0.0)]  # fmt: skip
-    fn = {"fn": "agg", "name": "sum" if agg == "fsum" else "avg", "agg": agg, "col": 3,
-          "frame": (False, ("preceding", 0), ("unbounded", 0))}  # fmt: skip
-    out = run(["int", "int", "int", "float"], rows, [0, 2], [], fn)
-    assert out[6] == 0.0 and math.copysign(1.0, out[6]) == 1.0, out
 
 
 @pytest.mark.parametrize("width", [1, 2, 3, 7, 8, 9, 40])

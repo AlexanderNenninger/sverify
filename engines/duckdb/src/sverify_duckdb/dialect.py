@@ -122,9 +122,6 @@ class DuckDBDialect(Dialect):
     # DuckDB computes decimals exactly (#27): `+`, `-` and `×` at the types the
     # reference gives them, casts rounding half away from zero.
     decimals: bool = True
-    # DuckDB keeps the zero it read last (duckdb-minmax-zero-sign), also between a
-    # `QUANTILE_CONT`'s neighbours.
-    quantile_zero_rep: ClassVar[bool] = True
     # NaN equals NaN and sorts above `+inf` (duckdb-nan-order).
     nan_orders: ClassVar[bool] = True
     # Never NULL too, by duckdb-current-timestamp-per-statement's probe (ruling

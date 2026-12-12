@@ -223,7 +223,9 @@ def test_a_key_through_a_join_breaks_the_ties_of_a_window() -> None:
     JOIN customers c ON c.customer_id = p.customer_id
     """
     report = sv.verify(q, tables=SQL_TABLES, requires=SQL_REQUIRES, ensures=["rn >= 1"])
-    assert report.deterministic and report._tie_places == []
+    # No ties left; the double SUM's zero is open at the exact level only (ruling 411).
+    assert report.deterministic and report._tie_free
+    assert [t.kind for t in report._tie_places] == ["zero"]
 
 
 def _checker_reports(monkeypatch):
@@ -429,6 +431,66 @@ def test_a_class_pick_reruns_under_the_default_and_not_under_exact_zeros(expr):
     assert r.refused and "reads the members of a class of doubles" in r.why
     assert "picks one at the aggregate" in r.why and routes.CLASS_PICKS in r.why
     assert "unique(" not in r.why
+
+
+# -- Ruling 411: a double SUM's or AVG's zero is the engine's ------------------
+
+_SUMMED = "(SELECT k, SUM(x) AS m FROM t GROUP BY k)"
+#: #3029's window: a frame from the current row to the end of its partition.
+_WINDOWED = (
+    "(SELECT k, SUM(x) OVER (PARTITION BY k, n ROWS BETWEEN CURRENT ROW AND "
+    "UNBOUNDED FOLLOWING) AS m FROM t)"
+)
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        _T.group_by("k").aggregate(m=_T.x.sum()),
+        _T.group_by("k").aggregate(m=_T.x.mean()),
+        _T.mutate(m=_T.x.sum().over(ibis.window(group_by="k"))),
+    ],
+    ids=["sum", "avg", "window sum"],
+)
+def test_a_double_sum_is_open_at_the_exact_level_only(expr):
+    """Ruling 411 Z3, Z4: a double `SUM` or `AVG`, grouped or windowed, leaves
+    its zero to the engine's order of additions, so the exact level names it
+    open with the tie-down; the class level, and the writers' and runs'
+    tie-free sorts, do not move."""
+    report = sv.verify(expr)
+    assert report.deterministic and not report._exact and report._tie_free
+    assert [p.kind for p in report._tie_places] == ["zero"]
+    assert "order of additions" in report._tie_places[0].what
+    assert "isnan(c)" in report._tie_places[0].what and report._class_places == []
+
+
+@pytest.mark.parametrize("inner", [_SUMMED, _WINDOWED], ids=["sum", "window sum"])
+def test_the_suggested_tie_down_makes_a_double_sum_exact(inner):
+    """Ruling 411 Z5, Z6, C2 (#3029): the report's tie-down, written over the
+    sum's column, makes the plan determined exactly, and a rerun that reads the
+    members (`zeros="exact"`) is then not refused for it on any engine; the bare
+    sum is refused there, and reruns under the sinks' default (`PLAN_BOUND`)."""
+    import re
+
+    bare = sv.verify(f"SELECT k, m FROM {inner} AS s", tables={"t": _T}, on_inferred="off")
+    # The window's ROWS frame without an ORDER BY also leaves its row order open.
+    (place,) = [p for p in bare._tie_places if p.kind == "zero"]
+    others = [(p.kind, p.what) for p in bare._tie_places if p.kind != "zero"]
+    suggestion = place.what.split("fixes the zero: ")[1].split(", with c")[0]
+    tie = re.sub(r"\bc\b", "m", suggestion)
+    tied = sv.verify(f"SELECT k, {tie} AS m FROM {inner} AS s", tables={"t": _T}, on_inferred="off")
+    assert tied.deterministic == bare.deterministic and tied._exact == (others == [])
+    assert [(p.kind, p.what) for p in tied._tie_places] == others
+
+    def refusals(report, engine: str) -> list[str]:
+        problems = routes.reproducibility(report, engine, sv.equivalent(zeros="exact"))[0]
+        return [p for p in problems if "class of doubles" in p]
+
+    for engine in ("duckdb", "polars", "spark"):
+        assert refusals(bare, engine), engine
+        assert not refusals(tied, engine), engine
+        problems, _ = routes.reproducibility(bare, engine, PLAN_BOUND)
+        assert not [p for p in problems if "class of doubles" in p], engine
 
 
 def test_a_refresh_of_a_max_of_doubles(tmp_path):

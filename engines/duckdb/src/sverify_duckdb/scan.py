@@ -230,6 +230,9 @@ def scan_sql(
             if f.name not in constant
         )
         options = f"schema = map {{{fields}}}"
+    # Parquet writers leave NaN out of a double's min/max, which DuckDB trusts by
+    # default (docs/upstream/bugs/DD-4.json): `can_have_nan` makes it not.
+    options += ", can_have_nan = true"
     if scan.deleted is not None or scan.equality or positions or constant:
         options += ", filename = true, file_row_number = true"
     source = f"read_parquet({files}, {options})"
@@ -276,20 +279,17 @@ def _equality(e: EqualityDelete, schema: pa.Schema, types: list[str]) -> str:
     files = ", ".join(map(lit, e.applies_to))
     return (
         f"NOT (s.filename IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(e.file)}, "
-        f"schema = map {{{fields}}}) d WHERE {same}))"
+        f"schema = map {{{fields}}}, can_have_nan = true) d WHERE {same}))"
     )
 
 
 def _column(f: pa.Field, t: str, ref: str, present: bool) -> str:
     """Column `f` as type `t` from the SQL reference `ref`, NULL where no file has
-    it. Doubles as `sverify.engine.canonical` makes them: `-0.0` as `0.0`, and
-    every NaN the positive one (files may hold others, which DuckDB orders apart)."""
+    it. Doubles are read raw, a zero's sign and a NaN's bits as the file holds
+    them: canon applies only where values meet as keys (D31, ruling 411)."""
     if not present:
         return f"CAST(NULL AS {t})"
-    col = f"CAST({ref} AS {t})"
-    if pa.types.is_floating(f.type):
-        col = f"CAST(CASE WHEN isnan({col}) THEN 'NaN' ELSE {col} + 0.0 END AS {t})"
-    return col
+    return f"CAST({ref} AS {t})"
 
 
 def duckdb_types(db: duckdb.DuckDBPyConnection, schema: pa.Schema) -> list[str]:
