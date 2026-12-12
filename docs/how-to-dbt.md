@@ -79,7 +79,9 @@ The selector holds for the SQL it was checked against, and only in a build that 
 
 - Check the compile of the same target and vars that `dbt build` uses. `dbt build` compiles again, and `var()`, `env_var()`, `target` and introspecting macros can give other SQL.
 - Build the upstream models and their tests too. In a partial build, select them with `+`: `dbt build --select +orders --exclude selector:sverify_proved`. Without them, a model may run on inputs that fail their tests.
-- Don't commit the `sverify_proved` selector. One written for an earlier compile can name tests that no longer hold. [The measurements](dbt-measurements.md) give the saving on two public projects: [jaffle_shop](dbt-measurements.md#jaffle_shop-with-source-assumptions) and Cal-ITP's warehouse.
+- Don't commit the `sverify_proved` selector. One written for an earlier compile can name tests that no longer hold.
+
+[The measurements](dbt-measurements.md) give the saving on two public projects: [jaffle_shop](dbt-measurements.md#jaffle_shop-with-source-assumptions) and Cal-ITP's warehouse.
 
 ## Add the tests that let it prove more
 
