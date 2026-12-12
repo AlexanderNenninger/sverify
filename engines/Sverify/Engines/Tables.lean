@@ -208,8 +208,9 @@ structure EngineProfile where
   executes : String := ""
   /-- Do the engine's doubles call the reference's `libm`? Then every
   elementary function without an entry in `elemUlps` is the reference's value,
-  bit for bit; otherwise it has no bound (`Epsilon.opExtra`). -/
-  sameLibm : Bool := true
+  bit for bit; otherwise it has no bound (`Epsilon.opExtra`). No default: every
+  engine's rows state it, from a fact (ruling 409). -/
+  sameLibm : Bool
   /-- The engine's elementary functions that are not the reference's: for
   `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
   `acos` and `atan`, S + R in ulps, the engine's distance from the exact value

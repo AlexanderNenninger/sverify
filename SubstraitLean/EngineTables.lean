@@ -31,6 +31,8 @@ namespace Substrait
 def duckdbRows : EngineProfile :=
   { table := Profile.duckdb.table {}, obs := withReruns Profile.duckdb.obs, reruns := Profile.duckdb.reruns,
     shims := Profile.duckdb.shimCosts,
+    -- DuckDB calls the platform's `libm`, the reference's (`duckdb-ulp-libm`).
+    sameLibm := true,
     -- `log(b, x)` is two libm calls and a division: the reference's own formula is 2.5 ulp
     -- from exact, DuckDB's 2 (`duckdb-ulp-libm`).
     elemUlps := [("logb", 2.0 + 2.5)] }
@@ -39,6 +41,8 @@ def duckdbRows : EngineProfile :=
 def polarsRows : EngineProfile :=
   { table := Profile.polars.table, obs := withReruns Profile.polars.obs, reruns := Profile.polars.reruns,
     shims := Profile.polars.shimCosts, executes := "streaming",
+    -- Polars calls the platform's `libm` but for `log10` and `log2` (`polars-ulp-libm`).
+    sameLibm := true,
     -- `ln x / ln b`: within 2.1 ulp for `log10` and `log2` of the exact `ln x / ln b`
     -- (`polars-ulp-libm`), plus the reference's 2; `log(b, x)` is the reference's formula twice.
     elemUlps := [("log10", 2.1 + 2.0), ("log2", 2.1 + 2.0), ("logb", 2.5 + 2.5)] }
