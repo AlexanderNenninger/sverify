@@ -1,0 +1,18 @@
+{
+  "id": "F425",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#3831: every test that leaves the Ibis-on-DuckDB oracle out is sorted by D74's four outcomes. Eight of the ten undecided skips get a row of D74: `time truncate` (IB-2), `date - date` (IB-15), `shifts`, `find_in_set`, `cov, corr`, `sign`, the NULL cases of `argmin` and `argmax`, and `epoch_seconds`. `levenshtein` needs none, since the reference raises on non-ASCII text (D43). `find` from a negative literal start is refused. The seven tie cases name D47 with their class, `tie_pick` or `tie_order`.",
+  "issues": [
+    3831,
+    3827
+  ],
+  "amends": [
+    "D74",
+    "F421"
+  ],
+  "source": "fable-ruling-425-3831-ibis-oracle-skips.md",
+  "note": "Asked by the review lane for the Ibis producer under F421's X5; Ibis was not run for the ruling, and the issue says the differences were not checked at the pinned versions. So each row waits for a test that runs Ibis on DuckDB and asserts both sides, and a case that no longer differs leaves `NO_DUCKDB_SQL` (Y2). The frontend reads Ibis's `argmin` as the reference's `ARG_MIN`, over the rows where neither argument is NULL, where Ibis's DuckDB SQL writes `FIRST(x ORDER BY y)`; IB-3 records that form's defect. `epoch_seconds` gives the integer Ibis declares, where Ibis's DuckDB SQL is a double; the row states the rounding and is checked against Ibis's `execute`. A `find` whose start is an expression comes back if its plan differs from Ibis on DuckDB only at a negative start. Conditions Y1-Y5: each skip's reason names its row, class or decision, and a test fails on one that names none; the oracle still runs on the inputs that agree where a case splits cheaply; a row names only a fact that exists; the user docs list each row. No D-number."
+}
