@@ -127,7 +127,7 @@ theorem WinFn.collect_sound {t : ProfileTable} {I : Impl} {m : Measure} {sort : 
     have hn : row.getD (c + 1) .null = .int (m.inputs s' Impl.lean).length := by
       simpa using hh 1 (by simp)
     rw [emptyGuard_eval hI hn, hr]
-    have hl : Impl.lean.Within t := ⟨fun _ _ => .inl rfl, fun _ _ _ => .inl rfl⟩
+    have hl := Impl.lean_within t
     have hof' : m.skipNulls.orderFree = false := hof
     simp only [WinFn.AllowedP, hof, hof', Bool.false_eq_true, ↓reduceIte, WinFn.Allowed,
       show m.skipNulls.fn = m.fn from rfl, hc, AggFn.classPick] at hb ⊢
