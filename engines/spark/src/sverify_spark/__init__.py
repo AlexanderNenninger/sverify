@@ -156,7 +156,7 @@ def _table(con: Any, name: str, spark: Any) -> Any:
         if (lacks := why_not(spark, table)) is not None:
             import warnings
 
-            from sverify.routes import EngineSettingsWarning
+            from sverify.errors import EngineSettingsWarning
 
             warnings.warn(  # once per process: the text names no table
                 "Spark reads a table through Arrow in the driver where its session lacks "
