@@ -1,0 +1,36 @@
+import Sverify.Engines.LoweringSearch
+import Sverify.Snowflake.LoweringSchemas
+
+/-!
+# Regenerating Snowflake's lowering
+
+Runs the public lowering generator's search (`Sverify/Engines/LoweringSearch.lean`)
+for Snowflake's profile and writes what it finds, entries and proofs, to
+`Sverify/Snowflake/LoweringOn`, which a build checks without searching. Run it
+from `profile/` (`scripts/homelab-regen.sh`) when `Profile.snowflake`, the
+schemas or the generator change. Not part of the library.
+-/
+
+namespace Substrait
+
+attribute [local instance] Boxes.Ambient.none in
+generate_lowering snowflakeOn : Profile.snowflake
+  unfolding [Profile.snowflake, snowflakeBin, snowflakeUn, Snowflake.number38, FMath.snowflakeNan,
+    Spark.wrap32, BinFn.snowflakeOnFloats, nanCase, isInfCode, FMath.inDomain, FMath.lo?, FMath.hi?,
+    FMath.apply, domainIssue, nanIssue, atan2?, logb?, inI64, between]
+  using [Snowflake.snowflake_bin_nondouble_l, Snowflake.snowflake_bin_nondouble_r,
+    Snowflake.ref_bin_nondouble_l, Snowflake.ref_bin_nondouble_r,
+    BinFn.apply_eq_nondouble_l, BinFn.apply_eq_nondouble_r, BinFn.apply_lt_nondouble_l,
+    BinFn.apply_lt_nondouble_r, Value.isNum_float_nondouble]
+  -- `sverify_split_first` is internal (ruling 286). The functions
+  -- `Profile.snowflake` keeps as the reference's where they are not reached
+  -- (ruling 290 P2) are excluded too, so they get no native entry: `refusing`
+  -- alone applies only after the native search.
+  excluding [BinFn.splitFirst, BinFn.fmod, BinFn.bit, UnFn.ftoi, UnFn.ftoiOrNull, UnFn.ftod,
+    BinFn.idiv, BinFn.ipow]
+  hand_written LoweringSearch.snowflakeSchemas
+  writing "Sverify/Snowflake/LoweringOn"
+  refusing [BinFn.fmod, BinFn.bit, UnFn.ftoi, UnFn.ftoiOrNull, UnFn.ftod, BinFn.dateAdd,
+    BinFn.fatan2, BinFn.idiv, BinFn.ipow, BinFn.splitFirst]
+
+end Substrait
