@@ -48,21 +48,23 @@ import sqlglot.expressions as sge
 from ibis.backends.sql.datatypes import PySparkType
 
 from sverify import _decimals
-from sverify._unsupported import DECIMAL_MOD_38
-from sverify.plan_json import SqlUnsupported, literal
+from sverify.engines.plan import avg_digits, mod_digits, sum_digits
 from sverify.plan_json import decimal_dtype as _decimal
+from sverify.profiles import DECIMAL_MOD_38
 from sverify.sql_lift import (
     IS_PREDICATES,
     E,
     Lifted,
     Profile,
+    SqlUnsupported,
     Surface,
-    _fn,
     _number,
     _option,
     _overflow,
+    fn,
     generated_elementary,
     lift,
+    literal,
     read_once,
 )
 from sverify.sql_lift import RULES as SHARED
@@ -589,13 +591,13 @@ _DECIMAL_ARITHMETIC: dict[type, str] = {
 def _result_digits(name: str, a: Digits, b: Digits) -> Digits | None:
     """Spark's type of `a + b`, `a - b`, `a * b` (Hive's, `DecimalPrecision`:
     the reference's, `_decimals.add` and `_decimals.mul` before their cap) and
-    `a % b` (the reference's, `_decimals.mod`; spark-decimal-modulus). Past 38
+    `a % b` (the reference's, `mod_digits`; spark-decimal-modulus). Past 38
     digits Spark keeps 38 and cuts the scale to `max(38 - integer digits,
     min(s, 6))` (`allowPrecisionLoss`, spark-decimal-arith): a scale of at most
     6 stays, the reference's capped type; a larger one rounds, and is None."""
     (p1, s1), (p2, s2) = a, b
     if name == "modulus":
-        return _decimals.mod(a, b)
+        return mod_digits(a, b)
     if name == "multiply":
         p, s = p1 + p2 + 1, s1 + s2
     else:
@@ -639,7 +641,7 @@ def _arithmetic(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
             construct=name.upper(),
         )
     p, s = out
-    if name == "modulus" and _decimals.mod(*(_model_digits(x) for x in (a, b))) is None:
+    if name == "modulus" and mod_digits(*(_model_digits(x) for x in (a, b))) is None:
         # The reference counts an integer column as 19 digits, more than an `INT`'s 10.
         raise SqlUnsupported(DECIMAL_MOD_38, construct="MODULO")
     if name in ("add", "subtract") and operand_checked([_model_digits(x) for x in (a, b)]):
@@ -658,7 +660,7 @@ def _arithmetic(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
         ]
     else:
         opts = _overflow(lf, t)
-    return E(_fn(name, [a.json, b.json], t, opts), t)
+    return E(fn(name, [a.json, b.json], t, opts), t)
 
 
 def _division(lf: Any, node: sge.Div, sub: Any, scope: Any) -> E:
@@ -739,7 +741,7 @@ def _decimal_measure(name: str, d: Digits) -> Digits:
     half away from zero at its scale (`DecimalDivideWithOverflowCheck`), the
     reference's `decimalAvgs`, with the partial sums of its buffer
     (`_partial_sums`)."""
-    return _decimals.sum_of(d) if name == "sum" else _decimals.avg_of(d)
+    return sum_digits(d) if name == "sum" else avg_digits(d)
 
 
 def _partial_sums(name: str, t: Any) -> tuple[Any, str] | None:
@@ -755,7 +757,7 @@ def _partial_sums(name: str, t: Any) -> tuple[Any, str] | None:
         return None
     if name == "sum":
         return _decimal(38, t.scale), "spark-sum-decimal"
-    return _decimal(*_decimals.sum_of((t.precision, t.scale))), "spark-decimal-arith"
+    return _decimal(*sum_digits((t.precision, t.scale))), "spark-decimal-arith"
 
 
 def coerces(source: Any, target: Any) -> bool:

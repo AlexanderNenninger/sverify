@@ -44,7 +44,10 @@ reference and the other engines work as before.
 `PLUGIN_API` is the revision of this interface, which an engine package
 checks against the one it was built for. A runtime's weighted tables carry
 each row's copies in the column `WEIGHT`, and a merge plan reads the two
-tables it adds up as `MERGE_A` and `MERGE_B`.
+tables it adds up as `MERGE_A` and `MERGE_B`. `MIN_MOD_GUARD` and
+`RANGE_GUARD` are the messages of the guards an engine lists
+(`ProfilePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
+decimal `%` past 38 digits, which an engine's own refusal repeats.
 """
 
 from __future__ import annotations
@@ -58,9 +61,14 @@ from importlib.metadata import PackageNotFoundError, entry_points, packages_dist
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
-from sverify._meta import PLUGIN_API
-from sverify._unsupported import EngineMissingError, SverifyWarning
-from sverify._weighted import WEIGHT
+from sverify._meta import PLUGIN_API, WEIGHT
+from sverify._unsupported import (
+    DECIMAL_MOD_38,
+    MIN_MOD_GUARD,
+    RANGE_GUARD,
+    EngineMissingError,
+    SverifyWarning,
+)
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -69,10 +77,13 @@ Finite = Literal[True, False, "aggregates"]
 """Which overflows to ±∞ a run checks: all, none, or only an aggregate's."""
 
 __all__ = [
+    "DECIMAL_MOD_38",
     "Finite",
     "MERGE_A",
     "MERGE_B",
+    "MIN_MOD_GUARD",
     "PLUGIN_API",
+    "RANGE_GUARD",
     "WEIGHT",
     "Profile",
     "ProfilePlugin",
@@ -366,8 +377,6 @@ class Runtime[S](ABC):
         (#1329, reduction 2): here, the others NULL, which Parquet stores at
         almost no cost. `WEIGHT` stays."""
         import pyarrow as pa
-
-        from sverify._weighted import WEIGHT
 
         return pa.table(
             [

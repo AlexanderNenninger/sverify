@@ -439,7 +439,7 @@ def _sum_assumed(issue: Issue) -> str:
     `DECIMAL(min(38, p + 10), s)` for a decimal one (`Measure.sumOk`, #316)."""
     if m := _DECIMAL_ARG.match(issue.expr):
         p, s = int(m[1]), int(m[2])
-        sp, ss = _decimals.sum_of((p, s))
+        sp, ss = _decimals.sum_digits((p, s))
         return SUM_ASSUMED.format(f"DECIMAL({sp}, {ss})")
     return SUM_ASSUMED.format("64 bits")
 

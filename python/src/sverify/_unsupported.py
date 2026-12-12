@@ -16,9 +16,6 @@ COVERAGE_ISSUES = (
 )
 #: Where a refusal points when an engine's writer does not run something yet.
 OPEN_COVERAGE = f"see the open coverage issues, {COVERAGE_ISSUES}"
-#: Where #2849 is: native `make_date` and month addition, which Polars's and Spark's date
-#: guards wait for.
-ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
 #: Snowflake's, for the same: its profile is out of tree, with no public issue.
 SNOWFLAKE_OUT_OF_TREE = "Snowflake is out of tree (private profile)"
 
@@ -36,12 +33,6 @@ ISSUE_1725 = "see #1725, https://github.com/AlexanderNenninger/sverify/issues/17
 QUANTILE_OF_DECIMAL = (
     "is not supported: no engine gives one value for it (DuckDB truncates a double "
     "interpolation, Spark and Polars return doubles)"
-)
-#: Why DuckDB refuses the text of a `DECIMAL(38, 38)` (D72, ruling 245): it prints a
-#: `DECIMAL(p, p)` without its integer part, and has no wider type to print this one from.
-DECIMAL_38_38 = (
-    "a DECIMAL(38, 38) cast to VARCHAR is not supported on DuckDB: DuckDB prints it without its "
-    "integer part and has no wider decimal to print it from; cast it to DECIMAL(38, 37) first"
 )
 #: Why `%` of decimals past 38 digits is refused (D62, ruling 188): an operand at the larger
 #: scale would need more than 38 digits, where DuckDB computes a DOUBLE. The parser's message

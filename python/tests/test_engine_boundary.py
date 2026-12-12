@@ -10,9 +10,11 @@ plan layer (`sverify.engines.plan`) and the parts store
 (`sverify.engines.parts`).
 An engine in the tree uses no more of sverify than one outside it can
 (ruling 403, amendment G). `PRIVATE` lists the core's other names the
-engines import today, each as (module, name): a ratchet the slices of #3396
-shrink to none. `TOOLKIT_USE` counts the distinct toolkit names the engines
-import, which may only fall. Imports under `if TYPE_CHECKING:` are for
+engines import today, each as (module, name): a ratchet. A name two engine
+packages import is published in a toolkit; a name one engine imports may
+stay here, as the engines in the tree pin sverify's version (amendment J).
+`TOOLKIT_USE` counts the distinct toolkit names the engines import, which
+may only fall. Imports under `if TYPE_CHECKING:` are for
 annotations only and are not counted.
 """
 
@@ -55,13 +57,14 @@ PUBLIC = (
 #: The distinct names the engine packages import from each toolkit (G-4):
 #: its `__all__` is the ceiling, this is the use.
 TOOLKIT_USE = {
-    "sverify.sql_lift": 7,
-    "sverify.sql.core": 11,
-    "sverify.engines.plan": 3,
+    "sverify.sql_lift": 14,
+    "sverify.sql.core": 14,
+    "sverify.engines.plan": 8,
     "sverify.engines.parts": 5,
 }
 
-#: The core's other names the engine packages import today: (module, name),
+#: The core's other names the engine packages import today, each used by one
+#: engine or where no public name hands it over: (module, name),
 #: `"*"` for a module imported whole.
 PRIVATE = frozenset(
     {
@@ -77,39 +80,22 @@ PRIVATE = frozenset(
         ("sverify._plan_read", "REPEAT_MAX"),
         ("sverify._plan_read", "US_PER_DAY"),
         ("sverify._plan_read", "capture_groups"),
-        ("sverify._plan_read", "quantile_fraction"),
         ("sverify._plan_read", "unicode_classes"),
         ("sverify._scan", "Resident"),  # slice 5 moves it to sverify_duckdb (ruling 403, H-D)
-        ("sverify._support", "DUCKDB_ONLY"),
-        ("sverify._unsupported", "DECIMAL_38_38"),
-        ("sverify._unsupported", "DECIMAL_MOD_38"),
-        ("sverify._unsupported", "DUCKDB_ONLY"),
-        ("sverify._unsupported", "ISSUE_1725"),
-        ("sverify._unsupported", "ISSUE_2849"),
-        ("sverify._unsupported", "MIN_MOD_GUARD"),
-        ("sverify._unsupported", "RANGE_GUARD"),
         ("sverify._unsupported", "unstated_sort"),
         ("sverify.black_box", "BlackBox"),
-        ("sverify.plan_json", "SqlUnsupported"),
         ("sverify.plan_json", "Unsupported"),
         ("sverify.plan_json", "decimal_dtype"),
-        ("sverify.plan_json", "literal"),
         ("sverify.routes", "_options_json"),
         ("sverify.sql", "lowering"),
-        ("sverify.sql", "to_sql"),
         ("sverify.sql.core", "_timestamp_text"),
         ("sverify.sql.lowering", "round_digits"),
         ("sverify.sql.lowering", "rendered"),
-        ("sverify.sql_lift", "E"),
-        ("sverify.sql_lift", "IS_PREDICATES"),
-        ("sverify.sql_lift", "RULES"),
-        ("sverify.sql_lift", "_fn"),
         ("sverify.sql_lift", "_number"),
         ("sverify.sql_lift", "_option"),
         ("sverify.sql_lift", "_overflow"),
         ("sverify.sql_lift", "generated_elementary"),
         ("sverify.sql_lift", "modulus"),
-        ("sverify.sql_lift", "read_once"),
         ("sverify.sql_lift._base", "CONTEXT_WORDS"),
         ("sverify.sql_lift._base", "_KNOWN"),
         ("sverify.sql_lift._base", "context_column"),

@@ -75,8 +75,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
-from sverify._plan_read import capture_groups, quantile_fraction
-from sverify._unsupported import DUCKDB_ONLY, ISSUE_1725
+from sverify._plan_read import capture_groups
+from sverify.engines.plan import quantile_fraction
 from sverify.sql.core import (
     I64_MAX,
     I64_MIN,
@@ -88,7 +88,18 @@ from sverify.sql.core import (
     Unsupported,
     _timestamp_text,
     raised_issue,
+    render,
 )
+
+#: The end of a refusal of what only DuckDB runs: its exit (the core's
+#: `DUCKDB_ONLY`, written here as the engine's own text).
+DUCKDB_ONLY = (
+    "run it with engine='duckdb' (see the open coverage issues, "
+    "https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
+)
+
+#: Where #1725 is: Spark's map for a UTC-zoned timestamp (an instant).
+ISSUE_1725 = "see #1725, https://github.com/AlexanderNenninger/sverify/issues/1725"
 
 #: RE2's `\s` (`Regex.perl`): Java's adds `\x0B`.
 _SPACE = "\\t\\n\\f\\r "
@@ -493,9 +504,7 @@ class SparkDialect(Dialect):
     def lowered(
         self, fn: str, args: list[str], kind: Kind, consts: Sequence[float | int | None] = ()
     ) -> str | None:
-        from sverify.sql import lowering
-
-        return lowering.render(
+        return render(
             fn,
             args,
             lambda message, dep: self.raise_(message, dep, kind, raised_issue(message)),

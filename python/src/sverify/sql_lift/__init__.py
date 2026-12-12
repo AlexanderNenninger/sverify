@@ -66,6 +66,8 @@ functions (`Anonymous`) included, raises `Unsupported` saying what.
 
 import importlib
 
+from sverify.plan_json import SqlUnsupported, literal
+
 # Re-exported: what other modules, tests and tools import from `sverify.sql_lift`.
 from sverify.sql_lift._base import (  # noqa: F401
     DUCKDB,
@@ -77,17 +79,39 @@ from sverify.sql_lift._base import (  # noqa: F401
     LiftTable,
     Profile,
     Surface,
-    _fn,
     expand_table_shorthand,
+    fn,
     full_name,
     lift,
     lift_table,
     parse,
+    read_once,
     reading,
     register,
 )
 
-__all__ = ["DUCKDB", "PORTABLE", "Lifted", "Profile", "Surface", "lift", "parse", "reading"]
+# The front-end's toolkit beside the lift itself: what a dialect's
+# translations (`Surface.translations`) build with. `E` is a lifted
+# expression, `fn` a call, `literal` a constant, `RULES` the rule of each
+# SQLGlot node type, `IS_PREDICATES` the `IS` predicates, `read_once` a
+# rule's operands read once, and `SqlUnsupported` a refusal with its hint.
+__all__ = [
+    "DUCKDB",
+    "IS_PREDICATES",
+    "PORTABLE",
+    "RULES",
+    "E",
+    "Lifted",
+    "Profile",
+    "SqlUnsupported",
+    "Surface",
+    "fn",
+    "lift",
+    "literal",
+    "parse",
+    "read_once",
+    "reading",
+]
 
 #: The areas, each a module that registers its rules in `RULES`, imported in
 #: this order.
@@ -100,5 +124,5 @@ for _area in AREAS:
 # or without the raise at `MIN % -1`, a number as DuckDB types it, and the
 # options of exact arithmetic and an elementary function as the generated
 # table lifts it.
-from sverify.sql_lift._base import _option, _overflow, read_once  # noqa: E402, F401
+from sverify.sql_lift._base import _option, _overflow  # noqa: E402, F401
 from sverify.sql_lift.core import _number, generated_elementary, modulus  # noqa: E402, F401
