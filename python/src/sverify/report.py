@@ -2203,9 +2203,8 @@ class Report:
         check of `assumed` fails on the data) or `UNPROVED`. With an
         observation (`sv.equivalent`), proved also means that no postcondition
         depends on what it ignores and that some engine's doubles meet it
-        (`floats_unmet`). Under `semantics="substrait"`, proved also means that
-        Substrait allows nothing more than the reference at any option the plan
-        reads; `report.details()` lists each option where it allows more."""
+        (`floats_unmet`). Under `semantics="substrait"`, the reference's proof
+        also carries over (`transfer` is empty)."""
         if not self._proved:
             return Verdict.UNPROVED
         return Verdict.PROVED_WITH_CHECKS if self.assumed else Verdict.PROVED
