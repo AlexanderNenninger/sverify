@@ -27,6 +27,7 @@ def Profile.spark.table : ProfileTable where
     -- `sqrt(-1)`, `asin(2)` are NaN; the logarithms of `x ≤ 0` are NULL
     -- (spark-math-domain, ST-16).
     (none, "on_domain_error", .oneOf ["NAN", "NULL"]),
+    (none, "on_log_zero", .oneOf ["NULL"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
@@ -115,6 +116,7 @@ def Profile.spark.obs : ObsTable := [
   (some "fp.div", "on_division_by_zero", (ObsRow.native ["spark-double-divide"]).proved
     "Rel.spark_sound_or_raises"),
   (none, "on_domain_error", (ObsRow.native ["spark-math-domain"]).proved "Rel.spark_sound"),
+  (none, "on_log_zero", (ObsRow.native ["spark-math-domain"]).proved "Rel.spark_sound"),
   -- Spark's `power` casts both arguments to `DOUBLE`, and neither an overflow nor a
   -- negative exponent raises (spark-int-pow): the writer writes an integer power as
   -- checked products, a shim, as DuckDB's does.

@@ -93,39 +93,39 @@ theorem dateDiff_date (a b : Int) : BinFn.apply .dateDiff (.date a) (.date b) = 
 
 /-! ## `<<` and `>>` -/
 
+/-- `#0 IS INT AND (#1 < 0 OR NOT #1 < 64)`: an integer shifted by a count outside
+`0`–`63`, where the reference raises. -/
+def shiftGuard : Expr :=
+  .bin .and (.un (.isNum .int) (.field 0))
+    (.bin .or (.bin .lt (.field 1) (.lit (.int 0)))
+      (.un .not (.bin .lt (.field 1) (.lit (.int 64)))))
+
 /-- `CASE WHEN #0 IS INT AND (#1 < 0 OR NOT #1 < 64) THEN error ELSE op(#0, #1)
 END`: the reference's shift, which raises outside `0`–`63`, on Spark, which
 takes the count modulo 64. -/
 def shiftTemplate (op : BitOp) : Expr :=
-  .ifThen (.bin .and (.un (.isNum .int) (.field 0))
-      (.bin .or (.bin .lt (.field 1) (.lit (.int 0)))
-        (.un .not (.bin .lt (.field 1) (.lit (.int 64))))))
-    (.un (.raise "domain error") (.field 1)) (.bin (.bit op) (.field 0) (.field 1))
+  .ifThen shiftGuard (.un (.raise "domain error") (.field 1)) (.bin (.bit op) (.field 0) (.field 1))
 
 omit [Boxes.Ambient] in
 theorem shiftTemplate_must (op : BitOp) :
     0 ∈ (shiftTemplate op).must ∧ 1 ∈ (shiftTemplate op).must := by
   simp [Expr.must, shiftTemplate]
 
-/-- Spark's bitwise functions are the reference's but for a shift of an
-integer by a count outside `0`–`63`. -/
-theorem spark_bit {op : BitOp} {x y : Value}
-    (h : ∀ a b, x = .int a → y = .int b → 0 ≤ b ∧ b < 64) :
+/-- Spark's bitwise functions in its profile are the reference's: at a shift
+count outside `0`–`63` the profile keeps the reference's value
+(`Spark.shiftExcepted`). -/
+theorem spark_bit {op : BitOp} {x y : Value} :
     Profile.spark.bin (.bit op) x y = Profile.reference.bin (.bit op) x y := by
   show (sparkBin _ x y).getD _ = _
-  cases op <;> cases x <;> cases y <;> try rfl
-  all_goals
-    rename_i a b
-    have := h a b rfl rfl
-    simp [sparkBin, this]
+  cases op <;> cases x <;> cases y <;> rfl
 
 /-- **Spark's lowering of `<<` and `>>`** (`shiftTemplate`) agrees with the
 reference on every value. -/
 theorem shift_agree {op : BitOp} (hop : op = .shl ∨ op = .shr) (x y : Value) :
     ((shiftTemplate op).evalP Profile.spark [x, y]).Agree
       (Profile.reference.bin (.bit op) x y) := by
-  simp only [shiftTemplate, Expr.evalP, List.getD_cons_zero, List.getD_cons_succ, Outcome.ok_bind,
-    spark_isNum, spark_lt, spark_or, spark_not, spark_and, spark_raise]
+  simp only [shiftTemplate, shiftGuard, Expr.evalP, List.getD_cons_zero, List.getD_cons_succ,
+    Outcome.ok_bind, spark_isNum, spark_lt, spark_or, spark_not, spark_and, spark_raise]
   cases x
   case int a =>
     cases y
@@ -134,7 +134,7 @@ theorem shift_agree {op : BitOp} (hop : op = .shl ∨ op = .shr) (x y : Value) :
       by_cases hb : 0 ≤ b ∧ b < 64
       · have h1 : ¬ b < 0 := by omega
         have h2 : b < 64 := hb.2
-        rw [spark_bit (fun _ _ h h' => by cases h; cases h'; exact hb)]
+        rw [spark_bit]
         simp [h1, h2, Outcome.agree_refl]
       · have hr : Profile.reference.bin (.bit op) (.int a) (.int b) = .error .domain := by
           rcases hop with rfl | rfl <;>
@@ -145,10 +145,10 @@ theorem shift_agree {op : BitOp} (hop : op = .shl ∨ op = .shr) (x y : Value) :
           omega
         simp [hc, hr, Outcome.Agree]
     all_goals
-      rw [spark_bit (fun _ _ h h' => by cases h' )]
+      rw [spark_bit]
       simp [Value.isNum, BinFn.apply, and3, or3, Value.isTrue, Outcome.agree_refl]
   all_goals
-    rw [spark_bit (fun _ _ h _ => by cases h)]
+    rw [spark_bit]
     simp [Value.isNum, and3, Value.isTrue, Outcome.agree_refl]
 
 /-! ## `date_add` -/
@@ -482,6 +482,24 @@ theorem spark_un_nondouble (f : UnFn) {x : Value} (hx : x.isDouble = false) :
   cases x <;> simp only [Value.isDouble, Bool.true_eq_false] at hx <;> cases f <;> rfl
 
 /-! ## The names the generator reads (`Schemas.proofs := Substrait.Spark`) -/
+
+/-- **P1 (ruling 290's form, ruling 414): Spark's shift is reached only where it is the
+reference's.** Where `shiftGuard` does not hold of two integers, the count is not
+`Spark.shiftExcepted`, so `shiftTemplate` never runs Spark's shift at a count it takes modulo 64. -/
+theorem shift_native_not_excepted {a b : Int}
+    (h : shiftGuard.evalP Profile.spark [.int a, .int b] ≠ .ok (.bool true)) :
+    Spark.shiftExcepted b = false := by
+  unfold Spark.shiftExcepted
+  by_cases hb : 0 ≤ b ∧ b < 64
+  · simp [hb]
+  · exfalso
+    have hc : (decide (b < 0) || !decide (b < 64)) = true := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
+      omega
+    simp only [shiftGuard, Expr.evalP, List.getD_cons_zero, List.getD_cons_succ, Outcome.ok_bind,
+      spark_isNum, spark_lt, spark_or, spark_not, spark_and, Value.isNum, lt_int, or3_bool,
+      and3_bool, Bool.true_and] at h
+    simp [hc] at h
 
 /-- `<<`'s template, named for the generator (`shlTemplate_must`). -/
 def shlTemplate : Expr := shiftTemplate .shl

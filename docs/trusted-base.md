@@ -639,6 +639,7 @@ Sverify's words claim no more than these theorems give
   | Polars's `Int128` `*` of decimals' unscaled values (`dmul`) | a product at or past `2¹²⁷` in size (`Polars.dmulExcepted`) | wraps around, where the reference's product is exact | polars-int-arith | `Polars.dmul_native_not_excepted` (the template raises first) | none: `dec.arith`'s `overflow` is the result's 38 digits, not the 128 bits |
   | Spark's `CAST(x AS BIGINT)` (`ftoi`) | the double 2⁶³ (`Spark.ftoiExcepted`) | 2⁶³ − 1, where the reference raises | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
   | Spark's `TRY_CAST(x AS BIGINT)` (`ftoiOrNull`) | the double 2⁶³ | 2⁶³ − 1, where the reference gives NULL | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
+  | Spark's `<<` and `>>` of a `BIGINT` | a count outside `0`–`63` (`Spark.shiftExcepted`) | takes the count modulo 64 (`Spark.shiftOwn`), where the reference raises | spark-int-shift | `Spark.shift_native_not_excepted` (the template raises first) | none: `shift_range` has no masking behaviour (ruling 414) |
   | DuckDB's `CAST` of a decimal to an integer (`dtrunc k`) | a decimal that is not an integer at scale `k` (`DuckDB.dtruncExcepted`) | rounds half away from zero, where the reference truncates | duckdb-R9, duckdb-decimal-trunc | `Lowering.dtrunc_native_not_excepted` | covered by `cast.num`'s `float_to_int`; the profile statement deferred for proof cost |
 
   The `dtrunc` entry's `x − x % 10ᵏ` is written `trunc(x)`. duckdb-decimal-trunc

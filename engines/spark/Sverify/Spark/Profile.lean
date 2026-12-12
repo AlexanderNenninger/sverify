@@ -27,7 +27,9 @@ Where Spark differs, by its facts:
   where the reference's `eval` gives IEEE's `-0.0` (D75): the profile keeps the
   reference's member, and `Spark.roundOwn` states Spark's own.
 * `<<` and `>>` take the count modulo 64 (spark-int-shift), where the
-  reference raises outside `[0, 64)`.
+  reference raises outside `[0, 64)`. The profile keeps the reference's value
+  there, for inputs the lowering never reaches (`Spark.shiftExcepted`, ruling
+  290's form, ruling 414).
 * `power(±1, ±∞)` and `power(1, NaN)` are NaN (`StrictMath.pow`), where C's
   `pow` gives `1` (`pow_one_inf`, D40); `floor` and `ceil` of NaN are `0`, a
   `BIGINT` (`float_to_int`). The lowering refuses double `power` and passes NaN
@@ -75,8 +77,7 @@ def sparkPow (a b : Int) : Option Outcome :=
 
 /-- **Spark's binary functions** on non-NULL arguments where they differ from
 the reference (`none`: as the reference). Doubles: IEEE's NaN where the
-reference raises on a created NaN, and no IEEE division. Integers: the
-shifts take the count modulo 64. -/
+reference raises on a created NaN, and no IEEE division. -/
 def sparkBin : BinFn → Value → Value → Option Outcome
   | .fadd, .float a, .float b => if nanCase .fadd a b then some (.ok (.float FloatCode.nan)) else none
   | .fsub, .float a, .float b => if nanCase .fsub a b then some (.ok (.float FloatCode.nan)) else none
@@ -102,18 +103,31 @@ def sparkBin : BinFn → Value → Value → Option Outcome
     else if a = FloatCode.negZero ∨ (FloatCode.canon a = 0 ∧ FloatCode.canon b < 0) then
       some (.ok (.float (FloatCode.lift₂ Float.atan2 (FloatCode.canon a) (FloatCode.canon b))))
     else none
-  -- Java's `<<` and `>>` on a `BIGINT` read the count's low six bits.
-  | .bit .shl, .int a, .int b =>
-    if 0 ≤ b ∧ b < 64 then none else some (.ok (.int ((BitVec.ofInt 64 a) <<< (b % 64).toNat).toInt))
-  | .bit .shr, .int a, .int b =>
-    if 0 ≤ b ∧ b < 64 then none
-    else some (.ok (.int ((BitVec.ofInt 64 a).sshiftRight (b % 64).toNat).toInt))
   -- `date_add` counts days as a 32-bit `int` (spark-date-range, SP-2): the
   -- sum wraps, where the reference raises past its date range. A count past
   -- `int` fails the cast, which is no value of its own.
   | .dateAdd, .date a, .int b =>
     if -2 ^ 31 ≤ b ∧ b < 2 ^ 31 then some (.ok (.date (Spark.wrap32 (a + b)))) else none
   | _, _, _ => none
+
+/-- **Ruling 290's form (ruling 414)**: the shift counts at which `Profile.spark`
+keeps the reference's value though Spark computes another. Java's `<<` and `>>`
+on a `BIGINT` read the count's low six bits (`Spark.shiftOwn`, spark-int-shift),
+where the reference raises outside `[0, 64)`. The lowering never runs Spark's
+shift at such a count: `Spark.shiftTemplate` raises first (`Spark.shift_agree`). -/
+def Spark.shiftExcepted (b : Int) : Bool := !decide (0 ≤ b ∧ b < 64)
+
+/-- Spark's own `<<` and `>>` of a `BIGINT`: the count modulo 64 (spark-int-shift). -/
+def Spark.shiftOwn : BitOp → Int → Int → Option Int
+  | .shl, a, b => some ((BitVec.ofInt 64 a) <<< (b % 64).toNat).toInt
+  | .shr, a, b => some ((BitVec.ofInt 64 a).sshiftRight (b % 64).toNat).toInt
+  | _, _, _ => none
+
+-- spark-int-shift's probe: `1 << 64` is `1`, `1 << -1` is `MIN`, `-8 >> 65` is `-4`;
+-- inside `[0, 64)` the count is the reference's.
+#guard Spark.shiftOwn .shl 1 64 == some 1 && Spark.shiftOwn .shl 1 (-1) == some (-2 ^ 63) &&
+  Spark.shiftOwn .shr (-8) 65 == some (-4) && Spark.shiftExcepted 64 && Spark.shiftExcepted (-1) &&
+  !Spark.shiftExcepted 0 && !Spark.shiftExcepted 63
 
 /-- A cast of doubles to decimals within one unit at its scale of the
 reference's (`FloatCode.toDecimal?`), with a value wherever the reference has
