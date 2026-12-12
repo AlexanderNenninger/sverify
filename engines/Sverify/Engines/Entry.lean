@@ -59,11 +59,13 @@ structure EngineEntry where
   /-- Where the engine executes, as `--options` reports it (`"streaming"`,
   `"batch"`), or empty. -/
   executes : String := ""
-  /-- Do the engine's doubles call the reference's `libm`? (`EngineProfile.sameLibm`) -/
-  sameLibm : Bool := true
+  /-- Do the engine's doubles call the reference's `libm`? (`EngineProfile.sameLibm`)
+  No default: `engine_entry%` writes `false`, so an entry that states nothing has no bound
+  on an elementary function (ruling 409). -/
+  sameLibm : Bool
   /-- The engine's elementary functions that are not the reference's, S + R in ulps
-  (`EngineProfile.elemUlps`). -/
-  elemUlps : List (String × Rat) := []
+  (`EngineProfile.elemUlps`). No default, as for `sameLibm`. -/
+  elemUlps : List (String × Rat)
   /-- What reruns give at options without an observation row (`EngineProfile.reruns`,
   ruling 291). An engine's entry states what two runs give at every option a plan may
   read: where neither a row's `rerun` nor this list says, the rerun check refuses the plan
@@ -82,7 +84,7 @@ def elabEngineEntry (thm : Ident) (ps : TSyntax `term) : TermElabM Lean.Expr := 
   let some side := side? | throwError
     "engine_entry%: the side condition of {n} is no named predicate; state it as a definition"
   let stx ← `(EngineEntry.mk _ _ @$(mkCIdent n) $(quote n) $(quote side) $ps
-    (by decide +kernel) [] "" true [] [])
+    (by decide +kernel) [] "" false [] [])
   elabTermEnsuringType stx (some (mkConst ``EngineEntry))
 
 /-- `engine_entry% thm`: the entry whose proof is `thm`, with `soundName` the
@@ -113,5 +115,12 @@ def EngineEntry.rows (e : EngineEntry) : EngineProfile :=
     executes := e.executes, sameLibm := e.sameLibm, elemUlps := e.elemUlps, reruns := e.reruns }
 
 def EngineEntry.name (e : EngineEntry) : String := e.rows.name
+
+/-- The entry with the parts of `r` the engine's proof does not fix: its shims, where it
+executes, its elementary functions' bounds and what reruns give. An engine's rows are
+written once, and its entry takes them from there. -/
+def EngineEntry.withRows (e : EngineEntry) (r : EngineProfile) : EngineEntry :=
+  { e with shims := r.shims, executes := r.executes, sameLibm := r.sameLibm,
+           elemUlps := r.elemUlps, reruns := r.reruns }
 
 end Substrait

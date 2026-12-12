@@ -81,12 +81,14 @@ engine's rows are written once here; the registry (`builtinEntries`,
 `builtinEntries_rows` proves the tables are its own. -/
 def builtinEngines : List EngineProfile := [duckdbRows, polarsRows, sparkRows]
 
-/-- Every elementary function has a bound on every engine: `sqrt` is correctly rounded and `exp`
-has `rule_exp` (one ulp on each side), so each other one has an `elemUlps` entry on an engine
-whose doubles are not the reference's (`Epsilon.opExtra` gives a function without one no bound). -/
-example : builtinEngines.all fun e => e.sameLibm ||
-    FMath.all.all fun f => f == .sqrt || f == .exp || (e.elemUlps.lookup f.name).isSome := by
-  decide +kernel
+/-- Every elementary function has a bound on the engine: `sqrt` is correctly rounded and `exp`
+has `rule_exp` (one ulp on each side), so each other one is the reference's (`sameLibm`) or has
+an `elemUlps` entry (`Epsilon.opExtra` gives a function with neither no bound, ruling 409). -/
+def EngineProfile.elemBounded (e : EngineProfile) : Bool :=
+  e.sameLibm || FMath.all.all fun f => f == .sqrt || f == .exp || (e.elemUlps.lookup f.name).isSome
+
+/-- Every elementary function has a bound on every engine (`EngineProfile.elemBounded`). -/
+example : builtinEngines.all (·.elemBounded) := by decide +kernel
 
 variable [Boxes.Ambient]
 example : builtinEngines.all (·.rowsWf) := by decide +kernel
