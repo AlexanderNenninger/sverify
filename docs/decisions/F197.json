@@ -7,8 +7,7 @@
   "summary": "An integer or decimal SUM that fits its type on a proved row bound is proved exact in colEps, via the single check Measure.sumFits (intSumExact removed); window sums and iavg stay unproved.",
   "issues": [
     1484,
-    1735,
-    2003
+    1735
   ],
   "prs": [
     2003

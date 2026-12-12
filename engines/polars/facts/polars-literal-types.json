@@ -1,7 +1,7 @@
 {
   "id": "polars-literal-types",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Literal types: `Int32` up to 2³¹, then `Int64`, `UInt64`, `Int128`",
   "verdict": "the narrowest of `Int32`, `Int64`, `UInt64`, `Int128`",
   "area": "frontend",

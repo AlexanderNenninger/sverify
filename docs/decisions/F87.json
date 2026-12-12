@@ -6,11 +6,11 @@
   "status": "in-force",
   "summary": "#1680 merges under (a) of ruling 75 with a line on #1329's 1.0 list (Spark refresh cost measured and stated, closes in N6c); the 2x gate was mis-set. N14 decided: the Polars store takes the parts form via one shared module.",
   "issues": [
-    1329,
-    1660
+    1329
   ],
   "prs": [
-    1680
+    1680,
+    1660
   ],
   "amends": [
     "F75"

@@ -18,6 +18,17 @@ rows. `Rel.asofSite` recognises the shape; it names no engine.
   states (`max_pairs`), whatever the rows come from. It is `asof.pairs` as a
   plan (`python/src/sverify/asof.py`).
 
+* `AsofSite.tolerance` recognises a tolerance (ruling 424 L1): the one other
+  conjunct of the condition, a lower bound on the right `on` column by an
+  expression over the left columns. `AsofSite.written` holds of the sites a
+  builder writes: the builder's or the lift's numbering, and no other conjunct
+  or a tolerance.
+* `latest_filter_of_pass` and `filter_pass_nil` are the order argument of a
+  tolerance (ruling 424 L2): among the candidates of one left row, the latest
+  that pass a bound are the latest candidates when one of those passes, and
+  none pass otherwise. `AsofExact.lean` states it for the reference's
+  comparison.
+
 The recognition is a test of the shape, not a statement about engines. An
 engine that runs a site natively (DuckDB's `ASOF JOIN`, ruling 162 A) builds
 on it with a fact of its own.
@@ -186,6 +197,113 @@ def Rel.asofSites (cat : Catalog) (r : Rel) : List (List Nat × AsofSite) :=
   (r.asofSitesAt cat []).foldl (fun acc (p, s) =>
     if acc.any fun (_, t) => t.numbered == s.numbered && t.right == s.right && t.on == s.on
     then acc else acc ++ [(p, s)]) []
+
+/-- A lower bound on the right `on` column `ron` (`n` the left side's arity):
+`NOT (right on < e)`, as `right.on >= e` and `e <= right.on` parse, with `e`
+over the left columns only; and `e`. -/
+def Expr.asofBound (n ron : Nat) : Expr → Option Expr
+  | .un .not (.bin .lt (.field r) e) => if r == n + ron && e.refsLtB n then some e else none
+  | _ => none
+
+/-- **The site's tolerance** (ruling 424 L1): its condition has exactly one
+conjunct beside the keys and the `on` conjunct, and that one is a lower bound
+on the right `on` column by an expression over the left columns
+(`right.on >= left.on - tolerance`); the bound. -/
+def AsofSite.tolerance (cat : Catalog) (s : AsofSite) : Option Expr :=
+  match s.rest with
+  | [c] => c.asofBound (s.numbered.arity cat) s.ron
+  | _ => none
+
+/-- A site a builder writes (ruling 424 Q2): the builder's or the lift's
+numbering, and no other conjunct or a tolerance. An engine writes it as its
+own as-of join or refuses it; any other site is the user's own range join. -/
+def AsofSite.written (cat : Catalog) (s : AsofSite) : Bool :=
+  s.form != .other && (s.rest.isEmpty || (s.tolerance cat).isSome)
+
+/-! ## The order argument of a tolerance (ruling 424 L2)
+
+An engine runs a tolerance site as the plain site (the latest candidate of
+each left row) and then the bound on the matched pair. The candidates of a
+left row that pass the bound are an upper part of them by `on`, so the latest
+candidates that pass are the latest candidates when one of those passes, and
+none pass otherwise. Rows tied for the latest pass or fail together. -/
+
+/-- The latest of `xs` under the order `le`: the members no member is after,
+ties included, as often as `xs` holds them. -/
+def latest {α : Type} (le : α → α → Bool) (xs : List α) : List α :=
+  xs.filter fun x => xs.all fun y => le y x
+
+theorem filter_filter_eq {α : Type} (p q r : α → Bool) :
+    ∀ l : List α, (∀ x ∈ l, (p x && q x) = r x) → (l.filter p).filter q = l.filter r
+  | [], _ => rfl
+  | x :: l, h => by
+    have ih := filter_filter_eq p q r l fun y hy => h y (List.mem_cons_of_mem _ hy)
+    have hx := h x List.mem_cons_self
+    cases hp : p x <;> cases hq : q x <;> simp_all
+
+/-- A list with a member has a latest one, under a total preorder. -/
+theorem exists_latest {α : Type} {le : α → α → Bool}
+    (htrans : ∀ a b c, le a b = true → le b c = true → le a c = true)
+    (htotal : ∀ a b, le a b = true ∨ le b a = true) :
+    ∀ xs : List α, xs ≠ [] → ∃ m ∈ xs, ∀ y ∈ xs, le y m = true
+  | [], h => absurd rfl h
+  | [x], _ => ⟨x, List.mem_cons_self, fun y hy => by
+      rw [List.mem_singleton.mp hy]; exact (htotal x x).elim id id⟩
+  | x :: y :: l, _ => by
+    obtain ⟨m, hm, hmax⟩ := exists_latest htrans htotal (y :: l) (List.cons_ne_nil _ _)
+    rcases htotal x m with h | h
+    · refine ⟨m, List.mem_cons_of_mem _ hm, fun z hz => ?_⟩
+      rcases List.mem_cons.mp hz with hzx | hz
+      · rw [hzx]; exact h
+      · exact hmax z hz
+    · refine ⟨x, List.mem_cons_self, fun z hz => ?_⟩
+      rcases List.mem_cons.mp hz with hzx | hz
+      · rw [hzx]; exact (htotal x x).elim id id
+      · exact htrans z m x (hmax z hz) h
+
+/-- **The latest candidates that pass are the latest candidates, when one of
+those passes** (ruling 424 L2), ties included: `pass` holds for every later
+candidate once it holds for one (`hmono`), so filtering by it first changes
+nothing of the latest. -/
+theorem latest_filter_of_pass {α : Type} {le : α → α → Bool} {pass : α → Bool}
+    (htrans : ∀ a b c, le a b = true → le b c = true → le a c = true)
+    (hmono : ∀ a b, pass a = true → le a b = true → pass b = true)
+    {xs : List α} {m : α} (hm : m ∈ latest le xs) (hp : pass m = true) :
+    latest le (xs.filter pass) = latest le xs := by
+  obtain ⟨hmx, hmax⟩ := List.mem_filter.mp hm
+  have hmax' : ∀ y ∈ xs, le y m = true := List.all_eq_true.mp hmax
+  unfold latest
+  refine filter_filter_eq _ _ _ xs fun x _ => ?_
+  show (pass x && (xs.filter pass).all fun y => le y x) = xs.all fun y => le y x
+  cases hall : xs.all fun y => le y x
+  · cases hpx : pass x
+    · rfl
+    · rw [Bool.true_and]
+      cases hf : (xs.filter pass).all fun y => le y x
+      · rfl
+      · have hmx' : le m x = true :=
+          List.all_eq_true.mp hf m (List.mem_filter.mpr ⟨hmx, hp⟩)
+        have : (xs.all fun y => le y x) = true :=
+          List.all_eq_true.mpr fun y hy => htrans y m x (hmax' y hy) hmx'
+        rw [hall] at this; exact absurd this (by decide)
+  · have hpx : pass x = true := hmono m x hp (List.all_eq_true.mp hall m hmx)
+    have hf : ((xs.filter pass).all fun y => le y x) = true :=
+      List.all_eq_true.mpr fun y hy => List.all_eq_true.mp hall y (List.mem_filter.mp hy).1
+    rw [hpx, hf]; rfl
+
+/-- **No candidate passes when no latest one does** (ruling 424 L2). -/
+theorem filter_pass_nil {α : Type} {le : α → α → Bool} {pass : α → Bool}
+    (htrans : ∀ a b c, le a b = true → le b c = true → le a c = true)
+    (htotal : ∀ a b, le a b = true ∨ le b a = true)
+    (hmono : ∀ a b, pass a = true → le a b = true → pass b = true)
+    {xs : List α} (h : ∀ m ∈ latest le xs, pass m = false) : xs.filter pass = [] := by
+  rw [List.filter_eq_nil_iff]
+  intro p hp hpp
+  obtain ⟨m, hm, hmax⟩ := exists_latest htrans htotal xs (List.ne_nil_of_mem hp)
+  have hml : m ∈ latest le xs := List.mem_filter.mpr ⟨hm, List.all_eq_true.mpr hmax⟩
+  have hpm := hmono p m hpp (hmax p hp)
+  rw [h m hml] at hpm
+  exact absurd hpm (by decide)
 
 /-- The rows of `r` per value of its columns `cols`: those columns, then the
 count. -/

@@ -1,7 +1,7 @@
 {
   "id": "polars-sum-int",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`sum` of integers: widened below 32 bits, wraps at 32 and 64; 0 for no values",
   "verdict": "`Int8`/`Int16` sum to `Int64`; `Int32`/`Int64` wrap; empty is 0",
   "area": "aggregates",
@@ -31,7 +31,7 @@
     "No upstream test pins the wrap; it may change between versions."
   ],
   "reference": "`sum` of integers returns the input type, with `overflow: ERROR` (an inferred precondition checked on the data, #316, #437), and NULL for no values (`functions_arithmetic.yaml`: \"The sum of zero elements yields null\").",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

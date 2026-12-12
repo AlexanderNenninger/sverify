@@ -1,7 +1,7 @@
 {
   "id": "polars-log-base",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`log10` and `log(base)` divide natural logarithms",
   "verdict": "`ln(x) / ln(base)`: last-bit differences from `log10`, `log2`",
   "area": "doubles",
@@ -29,7 +29,7 @@
     "No upstream test pins this; it may change between versions."
   ],
   "reference": "`log10` and `log2` are the platform's `log10` and `log2`; only NULL, the sign and the domain are exact in the reference, the last bits are each engine's (#54).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {
