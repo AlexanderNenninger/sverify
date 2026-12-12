@@ -493,6 +493,15 @@ def test_refused(query: str) -> None:
         lift_tsql(query, SCHEMAS)
 
 
+def test_division_of_a_smallint_is_refused() -> None:
+    """fabric-int-divide covers `int` and `bigint`; no probe pins `smallint` or
+    `tinyint`, as operand or result."""
+    schemas = {"q": ibis.schema({"h": "int16", "i": "int32"})}
+    for query in ("SELECT h / i AS r FROM q", "SELECT i / h AS r FROM q"):
+        with pytest.raises(Unsupported, match="int and bigint"):
+            lift_tsql(query, schemas)
+
+
 def test_a_construct_without_a_fact_names_the_epic() -> None:
     with pytest.raises(Unsupported, match="3016"):
         lift_tsql("SELECT a FROM t ORDER BY a", SCHEMAS)

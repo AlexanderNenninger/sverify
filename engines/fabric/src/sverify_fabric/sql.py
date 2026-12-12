@@ -168,16 +168,16 @@ def _modulus(lf: Any, node: sge.Mod, sub: Any, scope: Any) -> E:
 
 
 def _divide(lf: Any, node: sge.Div, sub: Any, scope: Any) -> E:
-    """Integer `/`: the reference's `divide`, which truncates toward zero and
+    """`/` of `int` and `bigint`: the reference's `divide`, which truncates toward zero and
     raises by zero and at `MIN / -1`, as the Warehouse does
     (fabric-int-divide). SQLGlot marks T-SQL's `/` typed, its operands'
     type, which the shared `/` refuses as another dialect's."""
     sub = read_once(sub)
     a, b = sub(node.this), sub(node.expression)
-    if not all(x.type.is_integer() or x.type.is_null() for x in (a, b)):
+    if not all(x.type.is_int32() or x.type.is_int64() or x.type.is_null() for x in (a, b)):
         raise _refused(
             f"{node.sql('tsql')} divides {a.type} by {b.type}, which is not read: "
-            "the lift reads / of integers (fabric-int-divide)",
+            "the lift reads / of int and bigint (fabric-int-divide)",
             "DIVISION",
         )
     return SHARED[sge.IntDiv](lf, node, sub, scope)
