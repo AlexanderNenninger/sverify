@@ -1,7 +1,7 @@
 {
   "id": "polars-list-any-null",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`list.any` and `list.all` skip NULL elements",
   "verdict": "two-valued: `any([false, NULL])` is false and `all([NULL])` true, where Kleene logic gives NULL",
   "area": "nested",

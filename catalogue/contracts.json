@@ -636,7 +636,7 @@
       "polars": {
         "causes": [
           "row tested: agg.quant's nan_order (#2544)",
-          "row tested: agg.quant's quantile_interp (#2824)"
+          "row tested: agg.quant's quantile_interp (#2544)"
         ],
         "class": "shim",
         "outcome": "tested"
@@ -648,7 +648,7 @@
       "spark": {
         "causes": [
           "row tested: agg.quant's nan_order (#2544)",
-          "row tested: agg.quant's quantile_interp (#2824)"
+          "row tested: agg.quant's quantile_interp (#2544)"
         ],
         "class": "shim",
         "outcome": "tested"
@@ -812,7 +812,7 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.fsum's empty_group_aggregates (#2539)",
+          "row tested: agg.fsum's empty_group_aggregates (#2544)",
           "row tested: win.agg's window_sum_algo (#2544)"
         ],
         "class": "observed",

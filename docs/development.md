@@ -83,8 +83,11 @@ directories. For development:
 ## How CI picks jobs
 
 On a pull request, the `changes` job of [ci.yml](../.github/workflows/ci.yml)
-runs the jobs the changed files can affect; a merge batch (`batch/*`), main
-and the release branches run everything. A pull request that changes only
+runs `static`, the Lean build when a Lean input changes and the tests the
+changed files can affect; the slower jobs (the replays, the notebooks,
+`bench`, `template`, `dbt`, `outside-repo`, `evidence`) run there only when
+their own files change. A merge batch (`batch/*`), main and the release
+branches run everything, so the batch is where the slower jobs gate. A pull request that changes only
 docs runs `static`, unless a page's examples run in `tests/test_readme.py`;
 one that changes only the ledgers (facts, probes,
 `docs/upstream/`) runs `static` and `ledger`, and one into a branch other
@@ -268,9 +271,11 @@ would build every version from the current tree
 
 The built versions are kept on the `docs-versions` branch, so a run builds
 only what the branch lacks: "dev" on a pull request or a push to `main`, the
-new release on a `v*` tag. Only the workflow's deploy job writes the branch,
-one commit per deploy (a tag, or a run started by hand), and never
-force-pushes it. Never edit it by hand. A run started by hand with
+new release once the Wheels run of its `v*` tag ends. A deploy lists only
+the releases PyPI serves, so a tag whose upload failed never becomes the
+site's latest version. Only the workflow's deploy job writes the branch,
+one commit per deploy (after a tag's Wheels run, or a run started by hand),
+and never force-pushes it. Never edit it by hand. A run started by hand with
 `rebuild: true` builds every version again, for a change to the brand or to
 the build itself:
 

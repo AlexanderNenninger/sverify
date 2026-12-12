@@ -264,9 +264,9 @@ def _(mo):
     You can now prove a dbt project's tests before its models run, and read
     what sverify-dbt couldn't prove and why. You can fix a model until it
     holds, and let `dbt build` skip the tests that can't fail. That is the
-    end of the tour. The [sverify-dbt
-    README](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md)
-    lists the tests sverify-dbt reads. The
+    end of the tour. [What sverify-dbt
+    reads](https://github.com/AlexanderNenninger/sverify/blob/main/docs/dbt-reference.md)
+    lists the tests it reads. The
     [guide](https://github.com/AlexanderNenninger/sverify/blob/main/docs/tasks.md)
     covers every feature in more detail.
     """)

@@ -850,7 +850,7 @@ def _(mo):
       the rows the batch keeps.
 
     Theorem `Spec.update` in
-    [`Compose.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/Compose.lean)
+    [`Compose.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Compose.lean)
     says a table's contract survives a batch under exactly these checks.
     `Triple.maintained` says a contracted view's guarantees then hold in
     the new state. So `base` satisfies `doubled ≥ 0` and is non-NULL after

@@ -187,10 +187,6 @@ theorem raiseIf_ok {k : Option Issue} {v w : Value} (h : raiseIf k v = .ok w) : 
   · split at h <;> simp_all
   · simp_all
 
-/-- Lean's functions are within every table. -/
-theorem Impl.lean_within (t : ProfileTable) : Impl.lean.Within t :=
-  ⟨fun _ _ => .inl rfl, fun _ _ _ => .inl rfl⟩
-
 /-! ## `okImpl` computes the engine's run where nothing raises -/
 
 /-- Where `p` does not raise on `e`, `okImplOr` gives its value (as `impl` does,
