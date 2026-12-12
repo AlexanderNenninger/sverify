@@ -108,6 +108,7 @@ from sverify.io._common import (
     last_record,
     q,
 )
+from sverify.io._credentials import Access, CredentialUse, use
 from sverify.io._sink import _UNREAD, SinkChange, _TableSink
 from sverify.observation import Lenses
 
@@ -393,6 +394,10 @@ class IcebergSource(_TableSource):
         self.catalog, self.identifier = catalog, identifier
         self.on_violation = _quarantine.check_policy(on_violation)
         super().__init__(name or identifier.rsplit(".", 1)[-1], where, schema)
+
+    def _credential_uses(self, access: Access) -> list[CredentialUse]:
+        catalog = getattr(self.catalog, "name", type(self.catalog).__name__)
+        return [use(self, f"catalog {catalog}", access)]
 
     def table(self) -> Table:
         """The table as the catalog loads it now (a `pyiceberg.table.Table`)."""
@@ -1343,6 +1348,10 @@ class IcebergSink(_TableSink[Table]):
             else duration(snapshot_retention, "snapshot_retention")
         )
         self.min_snapshots = min_snapshots
+
+    def _credential_uses(self, access: Access) -> list[CredentialUse]:
+        catalog = getattr(self.catalog, "name", type(self.catalog).__name__)
+        return [use(self, f"catalog {catalog}", access)]
 
     def source(self) -> IcebergSource:
         """The table as a source, for the nodes that read the stored node."""

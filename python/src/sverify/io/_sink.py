@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
@@ -34,8 +34,9 @@ from sverify.io._common import (
     sink_schema,
     view_contract_record,
 )
-from sverify.io._credentials import declared
+from sverify.io._credentials import Credentials, declared
 from sverify.io._secrets import Secret
+from sverify.io._storage import Storage
 from sverify.observation import PLAN_BOUND, Lenses
 
 if TYPE_CHECKING:
@@ -216,12 +217,17 @@ class Sink:
             exact (`sverify.observation.PLAN_BOUND`). A sink whose consumers need the same bits
             on a rerun states `sv.equivalent()`; one with a fixed tolerance
             states it, for example `sv.equivalent(floats=sv.within(rel=1e-12))`.
+        credentials: The credentials `write` uses, so reports list them:
+            secrets by name or reference (`sverify.io.Secret`), or a
+            `Storage`, whose scope says whether `location` is inside.
+            sverify never opens anything with them. Default: none.
 
     Attributes:
         name: The stored table's name in the plans that read it.
         app_id: Identifies the writer.
         location: Where the table is.
         reproducible: What a rerun must reproduce.
+        credentials: The credentials declared, as secrets and `Storage`s.
 
     Examples:
         A sink that writes each state as a Parquet file, and keeps the
@@ -272,6 +278,8 @@ class Sink:
     reproducible: Lenses = PLAN_BOUND
     _view: IncrementalView | None = None
     _written: int | None = None
+    credentials: tuple[Secret | Storage, ...] = ()
+    """The credentials the sink writes with, by name (#778)."""
     writes_atomically: ClassVar[bool] = False
     """Whether every write commits its rows and its contract together, so
     the table never holds one state's rows beside another's record. A
@@ -314,8 +322,10 @@ class Sink:
         app_id: str | None = None,
         location: str | None = None,
         reproducible: Lenses | None = None,
+        credentials: Credentials = None,
     ):
         self.name = name
+        self.credentials = declared(credentials)
         self.app_id = app_id or f"sverify:{name}"
         self.location = public_uri(location) if location else name
         if reproducible is not None:
@@ -911,10 +921,9 @@ class _Kept:
 
 
 class _FnSink(Sink):
-    def __init__(self, fn: Callable[[pa.Table], Any], name: str):
-        super().__init__(name)
+    def __init__(self, fn: Callable[[pa.Table], Any], name: str, credentials: Credentials):
+        super().__init__(name, credentials=credentials)
         self.fn = fn
-        self.credentials: tuple[Secret, ...] = ()
 
     def write(self, change: SinkChange) -> SinkWrite:
         self.fn(change.table)
@@ -931,7 +940,7 @@ def sink_from(
     fn: Callable[[pa.Table], Any],
     *,
     name: str,
-    credentials: str | Secret | Sequence[str | Secret] | None = None,
+    credentials: Credentials = None,
 ) -> Sink:
     """A sink that hands the node's whole table to `fn` whenever it
     changes: `node.write(sink_from(save, name="paid"))`.
@@ -944,8 +953,8 @@ def sink_from(
         fn: Called with the table (an Arrow table) to store; what it returns
             is ignored.
         name: The stored table's name in the plans that read it.
-        credentials: The secrets `fn` writes with, by name or reference
-            (`sverify.io.Secret`), so reports list them. Read one
+        credentials: The credentials `fn` writes with, as for `Sink`:
+            secrets by name or reference, or a `Storage`. Read a secret
             inside `fn` with `Secret(name).value()`. Default: none.
 
     Returns:
@@ -970,6 +979,4 @@ def sink_from(
         )
         ```
     """
-    out = _FnSink(fn, name)
-    out.credentials = declared(credentials)
-    return out
+    return _FnSink(fn, name, credentials)
