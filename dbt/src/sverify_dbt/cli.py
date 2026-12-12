@@ -229,10 +229,14 @@ def _exit_code(result: CheckResult, fail_on: str) -> int:
         return 0
     failed = bool(result.contract_errors or result.unproved_constraints or result.refused_contracts)
     if fail_on in ("unproved", "refused"):
-        failed = failed or any(
-            m.by_status("not_proved") or (not m.refused and m.by_status("not_checked"))
-            for m in result.models
-        )
+        failed = (
+            failed
+            or any(
+                m.by_status("not_proved") or (not m.refused and m.by_status("not_checked"))
+                for m in result.models
+            )
+            or bool(result.project_tests)
+        )  # never checked (#3723)
     if failed:
         return NOT_PROVED
     if fail_on == "refused" and any(m.refused for m in result.models):

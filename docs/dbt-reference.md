@@ -19,7 +19,7 @@ Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults 
 
 ## How a project becomes contracts
 
-Each model is checked on its own, the way dbt builds it. Its compiled SQL is `sverify.verify`'s query over its `ref`s and `source`s, under the engine's profile ([adapters](#adapters)). The column types of a `ref` or `source` come from `target/catalog.json` when `dbt docs generate` wrote one. Without it they come from the `data_type`s in the YAML, a seed's `column_types` among them. A model's own types are the engine's types for its SQL.
+Each model is checked on its own, the way dbt builds it. Its compiled SQL is `sverify.verify`'s query over its `ref`s and `source`s, under the engine's profile ([adapters](#adapters)). The column types of a `ref` or `source` come from `target/catalog.json` when `dbt docs generate` wrote one. Without it they come from the `data_type`s in the YAML, a seed's `column_types` among them. A seed's columns are those of its CSV, so it needs a type for each of them. Each version of a versioned model is an input of its own. A model's own types are the engine's types for its SQL.
 
 - The tests on what a model reads are its preconditions (`requires`). `dbt build` runs them first and skips the models downstream of a failure, so they hold whenever the model runs. A test with severity `warn`, or with thresholds (`error_if`, `fail_calc`), lets the build go on, and counts only once it is proved.
 - The model's own tests are its postconditions (`ensures`). A proved test holds on every run whose inputs pass their tests, as long as the engine computes as its profile states ([what is trusted](trusted-base.md)).
@@ -68,7 +68,7 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 
 ## Limits
 
-- Generic data tests only. Singular tests and unit tests (`given`/`expect`) are listed as not checked.
+- Generic data tests only. Singular tests and unit tests (`given`/`expect`) are listed as not checked. A singular test that reads several models is listed once, under the project.
 - A model is refused, with the reason named, where:
   - sverify cannot read its SQL, such as `WITH RECURSIVE`;
   - it reads a table that is no `ref` or `source`;
