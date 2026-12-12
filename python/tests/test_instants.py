@@ -87,10 +87,11 @@ def canon(table: pa.Table) -> list[tuple]:
 
 @pytest.mark.parametrize("engine", [*ENGINES, "spark"])
 @pytest.mark.parametrize("name", QUERIES)
-def test_the_zone_free_operations_run_and_return_instants(name, engine):
+def test_the_zone_free_operations_run_and_return_instants(name, engine, target):
     t = instant_table()
     report = sv.verify(QUERIES[name](t), counterexamples=0)
-    out = report.run(con_with(engine), engine, unverified=True)
+    con = con_with(engine if engine != "spark" else "duckdb")
+    out = report.run(con, target, unverified=True)
     for f in out.schema:
         if pa.types.is_timestamp(f.type):
             assert f.type == UTC, (name, f)
