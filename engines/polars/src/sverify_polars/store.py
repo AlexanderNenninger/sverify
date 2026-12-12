@@ -153,7 +153,11 @@ class PolarsBackend(Backend):
     def split(self, frame: pl.LazyFrame, column: str, cutoff: Any) -> tuple[int, pl.LazyFrame]:
         import polars as pl
 
-        gone = frame.filter(pl.col(column) <= cutoff).select(pl.col(column).n_unique()).collect()
+        from sverify_polars import engine
+
+        old = frame.filter(pl.col(column) <= cutoff)
+        with engine.raising_issues():
+            gone = old.select(pl.col(column).n_unique()).collect()
         return int(gone.item()), frame.filter(pl.col(column) > cutoff)
 
 

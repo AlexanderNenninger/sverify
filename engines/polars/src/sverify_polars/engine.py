@@ -64,11 +64,13 @@ Semantics are pinned to `Rel.eval` rather than left to Polars:
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import itertools
 import json
 import math
 import re
+import threading
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
@@ -2170,19 +2172,39 @@ class Exprs:
 _FLAG_IDS = itertools.count()
 
 
-def _raise_issues(issues: tuple[Issue, ...]):
-    """The one callback left in the engine path: Polars has no expression that
-    raises (#1270). It runs once per batch and reads the flags natively; the
-    rows it keeps are a native constant column, with no Python per row."""
+#: The code of each issue a guard raises (`guard`), by kind and message, and
+#: back. A code is above 127, so a guard's strict cast to `Int8` fails on it.
+_CODES: dict[tuple[type[RuntimeIssue], str], int] = {}
+_BY_CODE: dict[int, tuple[type[RuntimeIssue], str]] = {}
+_CODE_BASE = 0x5F00_0000
+_CODES_LOCK = threading.Lock()
+#: Polars's message for a failed strict cast: the failed rows and the first value.
+_FAILED_CAST = re.compile(
+    r"conversion from `i64` to `i8` failed in column '[^']*' for (\d+) out of \d+ values: \[(\d+)"
+)
 
-    def check(s: pl.Series) -> pl.Series:
-        for k, i in enumerate(issues):
-            hits = s.struct.field(f"i{k}")
-            if hits.any():
-                raise i.kind(f"{i.message} ({hits.sum()} row(s))")
-        return pl.repeat(True, len(s), dtype=pl.Boolean, eager=True)
 
-    return check
+def _code(i: Issue) -> int:
+    with _CODES_LOCK:
+        key = (i.kind, i.message)
+        if key not in _CODES:
+            _CODES[key] = code = _CODE_BASE + len(_CODES)
+            _BY_CODE[code] = key
+        return _CODES[key]
+
+
+@contextlib.contextmanager
+def raising_issues() -> Iterator[None]:
+    """Raise a guard's failed cast (`guard`) as the `RuntimeIssue` it stands
+    for, with its message and the rows Polars counted in the failing batch."""
+    try:
+        yield
+    except pl.exceptions.InvalidOperationError as e:
+        m = _FAILED_CAST.search(str(e))
+        if m is None or int(m[2]) not in _BY_CODE:
+            raise
+        kind, message = _BY_CODE[int(m[2])]
+        raise kind(f"{message} ({m[1]} row(s))") from None
 
 
 def distinct_issues(found: Iterable[Issue]) -> tuple[Issue, ...]:
@@ -2203,7 +2225,10 @@ def distinct_issues(found: Iterable[Issue]) -> tuple[Issue, ...]:
 def guard(lf: pl.LazyFrame, vals: list[Val], checks: frozenset[str] = ALL_GUARDS) -> pl.LazyFrame:
     """Raise if any row of `lf` runs into an issue of `vals`, which an operator
     evaluates on exactly these rows. A filter is never pruned, and `collect`
-    keeps it in place (no predicate pushdown), so it sees the same rows."""
+    keeps it in place (no predicate pushdown), so it sees the same rows. The
+    raise is a native cast failure: `collect` and `sink_parquet` turn it into
+    the issue (`raising_issues`), and anything else that runs the frame wraps
+    itself in `raising_issues`."""
     found = distinct_issues(i for i in issues(*vals) if i.kind.issue in checks)
     if not found:
         return lf
@@ -2213,10 +2238,13 @@ def guard(lf: pl.LazyFrame, vals: list[Val], checks: frozenset[str] = ALL_GUARDS
     # can outgrow what Polars's plan formatter takes (`fallback_nodes`).
     names = [f"__sv_flag{next(_FLAG_IDS)}" for _ in found]
     lf = lf.with_columns([i.flag.alias(n) for i, n in zip(found, names, strict=True)])
-    flags = pl.struct([pl.col(n).alias(f"i{k}") for k, n in enumerate(names)])
-    return lf.filter(
-        flags.map_batches(_raise_issues(found), return_dtype=pl.Boolean, is_elementwise=True)
-    ).drop(names)
+    # Polars has no expression that raises (#1270, #3825): each row gets the
+    # code of its first issue, or 0, and a strict cast to `Int8` fails natively
+    # on a code, which `raising_issues` turns back into the issue.
+    code = pl.lit(0, pl.Int64)
+    for i, n in reversed(list(zip(found, names, strict=True))):
+        code = pl.when(pl.col(n)).then(pl.lit(_code(i), pl.Int64)).otherwise(code)
+    return lf.filter(code.cast(pl.Int8, strict=True).is_not_null()).drop(names)
 
 
 Frame = tuple[pl.LazyFrame, list[DType]]
@@ -3948,7 +3976,8 @@ def collect_streaming(lf: pl.LazyFrame, **kwargs: Any) -> pl.DataFrame:
     `POLARS_AUTO_STREAMING` (`LazyFrame::collect_with_engine`). Operators the
     streaming engine lacks still run on the in-memory engine inside the
     streaming plan (`fallback_nodes`)."""
-    return lf.collect(engine="streaming", **kwargs)
+    with raising_issues():
+        return lf.collect(engine="streaming", **kwargs)
 
 
 #: The colour Polars's physical plan gives a node the streaming engine runs
@@ -4052,7 +4081,8 @@ def collect(lf: pl.LazyFrame) -> pl.DataFrame:
 def sink_parquet(lf: pl.LazyFrame, path: str) -> None:
     """Stream a translated plan into a Parquet file on the streaming engine,
     with `collect`'s optimizations: the result never sits in memory whole."""
-    lf.sink_parquet(path, engine="streaming", optimizations=_OPTIMIZATIONS)
+    with raising_issues():
+        lf.sink_parquet(path, engine="streaming", optimizations=_OPTIMIZATIONS)
 
 
 def run(
