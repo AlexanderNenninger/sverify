@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import sqlglot as sg
+from sqlglot.optimizer.scope import Scope, traverse_scope
 from sverify.errors import ConditionError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
@@ -72,6 +73,8 @@ class _Checker:
         self.p = project
         self.counterexamples = counterexamples
         self.names = _input_names(project.relations.values())
+        self.by_input = {n: uid for uid, n in self.names.items()}
+        """The relation of each input table name (`names` inverted)."""
         self.engine = adapters.engine(project.adapter)
         self.dialect = self.engine.dialect
         self.results: dict[str, ModelResult] = {}
@@ -146,7 +149,7 @@ class _Checker:
             add(d)
         return list(out.values())
 
-    def _read_by_name(self, sql: str, inputs: list[Relation]) -> list[Relation]:
+    def _read_by_name(self, tree: sg.exp.Expr, inputs: list[Relation]) -> list[Relation]:
         """The sources `sql` reads by their relation name without `source()`,
         as a package macro writes them (Fivetran's `union_data`, #3170). dbt
         builds no source, so its tests hold of the table read, and it is an
@@ -154,10 +157,6 @@ class _Checker:
         refused: dbt builds those in order, and without `ref()` the model may
         read one before its refresh while its tests check the new table. A
         name no relation has (a view a macro points at) stays refused too."""
-        try:
-            tree = sg.parse_one(sql, read=self.dialect)
-        except sg.errors.SqlglotError:
-            return []  # `_rewrite` refuses it
         # A name an input already has is that input, whichever relation
         # `by_name` holds for it.
         have = {
@@ -306,8 +305,12 @@ class _Checker:
                 "no compiled SQL in the manifest: run `dbt compile` (or `dbt build`) first; "
                 "`dbt parse`, `dbt ls` and a `dbt test` without the model leave it out",
             )
+        try:
+            tree = _parse(m.compiled_code, self.dialect)
+        except _Unreadable as e:
+            return self._refuse(res, m, str(e))
         inputs = self._inputs(m)
-        inputs += self._read_by_name(m.compiled_code, inputs)
+        inputs += self._read_by_name(tree, inputs)
         for r in inputs:
             why = self._ensure_relation(r)
             if why:
@@ -319,7 +322,7 @@ class _Checker:
                 )
         try:
             res.sql = _rewrite(
-                m.compiled_code,
+                tree,
                 {r.relation_name: self.names[r.unique_id] for r in inputs if r.relation_name},
                 own=m.relation_name,
                 dialect=self.dialect,
@@ -413,7 +416,34 @@ class _Checker:
                 )
         except UnsupportedError:
             return None
-        return extra if all(c.portable for c in report.ensures) and not report.needs else None
+        proved = all(c.portable for c in report.ensures) and not report.needs
+        return extra if proved and self._engine_open(report) is None else None
+
+    def _engine_open(self, report: Any) -> str | None:
+        """Why the engine's own profile leaves the model's tests unproved,
+        though the portable route proves them; None when it does not. A test
+        is proved only from the verdict on its adapter's engine (F375, #3696).
+        Under `semantics="duckdb"` the report's verdict is the engine's own,
+        per condition. Under Spark's it is the portable route's, and the
+        engine's own is `Report.meaning`: where it leaves no option open,
+        every option the plan reads has a basis, and the portable verdict of
+        each condition is the engine's (the checker's `profileMeaning`).
+        Where it leaves one open, no test is proved."""
+        if report.semantics == self.engine.semantics:
+            return None
+        m = report.meaning
+        if m is None or m.semantics != self.engine.semantics:
+            return (
+                f"it holds in sverify's portable semantics, but sverify gave no verdict under "
+                f"{self.engine.title}'s own profile"
+            )
+        if not m.open:
+            return None
+        opts = f" ({', '.join(m.open)})"
+        return (
+            f"it holds in sverify's portable semantics, but {self.engine.title}'s own profile "
+            f"leaves options open{opts} that the proof does not cover yet"
+        )
 
     def _ensures(self, m: Relation, res: ModelResult) -> list[tuple[Any, list]]:
         """The conditions to prove, each with its test or constraint result."""
@@ -553,6 +583,7 @@ class _Checker:
                 f"{self.engine.title} picks the order: a test that depends on it is not proved"
             )
         res.assumed = [i.shown or i.expr for i in report.assumed]
+        engine_open = self._engine_open(report)
         for tr, cs in ensures:
             if tr.status == "not_checked":
                 continue
@@ -564,7 +595,9 @@ class _Checker:
             # model may fail first. One whose proof used an inferred bound
             # says so (#701).
             bad = [c for c in checked if not c.portable]
-            if not bad and not needed:
+            if not bad and engine_open:
+                tr.status, tr.why, tr.reason = "not_proved", engine_open, "profile_open"
+            elif not bad and not needed:
                 tr.status = "proved"
             elif not bad:
                 tr.status = "not_proved"
@@ -704,19 +737,27 @@ def _parts(t: sg.exp.Table) -> tuple[str, ...]:
     return tuple(p.lower() for p in (t.catalog, t.db, t.name) if p)
 
 
-def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None = None) -> str:
-    """`sql`, in `dialect`, with each relation of `inputs` (dbt's
-    `relation_name`) read by its input name, keeping what the query calls it
-    (its alias, else its table name)."""
+def _parse(sql: str, dialect: str) -> sg.exp.Expr:
+    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse."""
     try:
-        tree = sg.parse_one(sql, read=dialect)
+        return sg.parse_one(sql, read=dialect)
     except sg.errors.SqlglotError as e:  # a ParseError, or a TokenError
         raise _Unreadable(f"the compiled SQL does not parse: {_first_line(e)}") from e
+
+
+def _rewrite(
+    tree: sg.exp.Expr, inputs: dict[str, str], *, dialect: str, own: str | None = None
+) -> str:
+    """`tree`, a query in `dialect`, as SQL with each relation of `inputs`
+    (dbt's `relation_name`) read by its input name, keeping what the query
+    calls it (its alias with its column names, else its table name). A CTE
+    named like an input is renamed, so the input's bare name reads the input
+    and not the CTE (#3697). Changes `tree`."""
     wanted = {}
     for rel, name in inputs.items():
         t = sg.exp.to_table(rel, dialect=dialect)
         wanted[_parts(t)] = name
-    ctes = {c.alias_or_name.lower() for c in tree.find_all(sg.exp.CTE)}
+    ctes = _cte_reads(tree)
 
     def find(t: sg.exp.Table) -> str | None:
         parts = _parts(t)
@@ -738,7 +779,7 @@ def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None 
                 "the refs and sources of the model, never a file or URL: load it as a "
                 "seed or a source and read it with {{ ref() }} or {{ source() }}"
             )
-        if not t.db and not t.catalog and t.name.lower() in ctes:
+        if id(t) in ctes:
             continue
         name = find(t)
         if name is None and own_parts and _parts(t) == own_parts:
@@ -750,10 +791,17 @@ def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None 
         if name is None:
             unknown.append(t.sql(dialect))
             continue
-        alias = t.alias or t.name
-        new = sg.exp.Table(this=sg.exp.to_identifier(name, quoted=True))
-        if alias != name:
-            new.set("alias", sg.exp.TableAlias(this=sg.exp.to_identifier(alias)))
+        alias = t.args.get("alias")
+        alias = alias.copy() if alias else sg.exp.TableAlias()
+        if not alias.this and (alias.columns or t.name != name):
+            alias.set("this", sg.exp.to_identifier(t.name))
+        new: sg.exp.Expr = sg.exp.Table(this=sg.exp.to_identifier(name, quoted=True))
+        if alias.columns:
+            # sverify reads a column list on a table by the table's own column
+            # names, and on a subquery by position as the engines do (#3773).
+            new = sg.exp.select("*").from_(new).subquery()
+        if alias.this:
+            new.set("alias", alias)
         t.replace(new)
     if unknown:
         raise _Unreadable(
@@ -761,7 +809,50 @@ def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None 
             "model (a hard-coded table name, or one a macro wrote); read it with "
             "{{ ref() }} or {{ source() }}"
         )
+    _rename_ctes(tree, ctes, {n.lower() for n in inputs.values()})
     return tree.sql(dialect)
+
+
+def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]:
+    """The tables of `tree` that read a CTE, by `id`, each with the CTE it
+    reads: sqlglot's scopes resolve its name to the CTE. A CTE's own body
+    reads the table of that name."""
+    out: dict[int, tuple[sg.exp.Table, sg.exp.Expr]] = {}
+    try:
+        scopes = traverse_scope(tree)
+    except sg.errors.SqlglotError as e:
+        raise _Unreadable(f"sverify-dbt cannot tell its CTEs apart: {_first_line(e)}") from e
+    for scope in scopes:
+        for t in scope.tables:
+            src = scope.sources.get(t.alias_or_name)
+            if isinstance(src, Scope) and (cte := src.expression.parent) is not None:
+                out[id(t)] = (t, cte)
+    return out
+
+
+def _rename_ctes(tree: sg.exp.Expr, reads: dict, taken: set[str]) -> None:
+    """Rename each CTE of `tree` whose name is in `taken` (an input's), and the
+    tables in `reads` that read it, keeping what the query calls them."""
+    ctes = list(tree.find_all(sg.exp.CTE))
+    names = {c.alias_or_name.lower() for c in ctes} | taken
+    renamed: dict[int, str] = {}
+    for c in ctes:
+        old = c.alias_or_name
+        if old.lower() not in taken:
+            continue
+        new = f"{old}__cte"
+        while new.lower() in names:
+            new += "_"
+        names.add(new.lower())
+        renamed[id(c)] = new
+        c.args["alias"].set("this", sg.exp.to_identifier(new))
+    for t, cte in reads.values():
+        new = renamed.get(id(cte))
+        if new is None:
+            continue
+        if not t.alias:
+            t.set("alias", sg.exp.TableAlias(this=sg.exp.to_identifier(t.name)))
+        t.set("this", sg.exp.to_identifier(new))
 
 
 def _checked(ensures: list) -> list:
@@ -798,20 +889,14 @@ _CLOCKS = frozenset(
 )
 
 
-def _field(e: BaseException, name: str) -> Any:
-    """A refusal's field (`construct`, `hint`), from the refusal or, where
-    `sv.sql` raised it again with its message only, from its cause."""
-    return getattr(e, name, None) or getattr(e.__cause__, name, None)
-
-
 def _refusal(e: BaseException) -> str:
     """sverify's refusal of a model, in the user's terms: all of its message,
     so the exit sverify names at its end stays."""
     msg = " ".join(str(e).split()) or type(e).__name__
-    construct = _field(e, "construct")
+    construct, hint = (e.construct, e.hint) if isinstance(e, UnsupportedError) else (None, None)
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
-    if (hint := _field(e, "hint")) and construct in _CLOCKS:
+    if hint and construct in _CLOCKS:
         msg = msg.removesuffix(" ".join(hint.split())) + _CLOCK_HINT
     head, sep, tail = msg.partition(" is not supported")
     if sep:
@@ -836,11 +921,6 @@ _WHY = {
     "may_be_false": "sverify cannot rule out a row that fails it, from the tests upstream",
     "may_be_null": "sverify cannot rule out a row that fails it, from the tests upstream",
     "not_proved_kind": "sverify checks this kind of condition on data only",
-    "profile_open": (
-        "it holds in sverify's portable semantics, and {engine} sets an option the model "
-        "reads differently, which the proof does not cover yet, or may compute other "
-        "values there"
-    ),
 }
 
 
@@ -861,10 +941,8 @@ def _label(c: Any) -> str:
 
 
 def _user_table(name: str, checker: _Checker) -> str:
-    for uid, n in checker.names.items():
-        if n == name:
-            return checker.p.relations[uid].ref
-    return name
+    uid = checker.by_input.get(name)
+    return checker.p.relations[uid].ref if uid else name
 
 
 #: Tests that judge each row alone: the old rows and a batch satisfy them

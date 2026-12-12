@@ -1,7 +1,7 @@
 {
   "id": "polars-regex",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Regexes are Rust's `regex` crate: no backreferences or lookaround, Unicode classes",
   "verdict": "`regex` crate syntax; `extract` is NULL without a match; `$1` in replacements",
   "area": "strings",
@@ -39,7 +39,7 @@
     "Rendering of `regexp_extract` and `regexp_replace` (#2824 P4, P5, ruling 314): `str.extract(p, g).fill_null('')`, the reference's `''` where nothing matches or the group took no part; the replacement's `\\0`…`\\9` as `${0}`…`${9}`, `\\\\` as a backslash and `$` as `$$` (`rust_replacement`); NULL text gives NULL. A pattern with `\\d`, `\\w`, `\\s` or `\\b` raises on text that is not ASCII or holds a vertical tab (`Issue.nonAscii`), as the writers do. The reference's value on every probe text (ASCII, accents, combining marks, an emoji sequence, CJK, `$` and backslashes), for optional groups, empty matches and `g`."
   ],
   "reference": "`regexp_extract`, `regexp_replace` with a constant pattern (#50), RE2's syntax, which has no backreferences or lookaround either; a pattern that does not match extracts `''`. Lean evaluates the classes on ASCII only (`Text.classesDiffer`).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

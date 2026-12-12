@@ -10,8 +10,10 @@ producer or the checker must refuse.
 
 import json
 import math
+from typing import cast
 
 import ibis
+import ibis.expr.types as ir
 import pyarrow as pa
 import pytest
 
@@ -197,6 +199,16 @@ def test_day_of_week_index_starts_on_monday(con):
     sunday, monday = ibis.timestamp("2024-05-05 00:00:00"), ibis.timestamp("2024-05-06 00:00:00")
     expr = t.select(s=sunday.day_of_week.index(), m=monday.day_of_week.index())
     assert lean(con, expr) == [(6, 0)] * 3
+
+
+def test_a_cast_to_a_millisecond_or_second_timestamp_floors(con):
+    """D61; Ibis on DuckDB rounds or keeps the finer part (`test_timestamp_precisions.py`)."""
+    t = con.table("t")
+    x = ibis.timestamp("1969-12-31 23:59:59.9985")
+    # Ibis's stubs type a scalar's `cast` as a string.
+    ms, s = (cast("ir.TimestampValue", x.cast(f"timestamp({p})")) for p in (3, 0))
+    expr = t.select(a=ms.second(), b=ms.millisecond(), c=s.second(), d=s.millisecond())
+    assert lean(con, expr) == [(59, 998, 59, 0)] * 3  # 23:59:59.998 and 23:59:59
 
 
 # #58: `ibis.param`s are bound at verification time, as Ibis's

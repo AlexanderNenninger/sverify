@@ -6,8 +6,7 @@
   "status": "in-force",
   "summary": "Following the user's lenses choice, Python (Report/Route.lenses), report JSON (format 4), Substrait manifest (format 3) and OpenLineage facet (format 2) rename to lenses with readers for earlier formats; theory names stay.",
   "issues": [
-    1285,
-    1961
+    1285
   ],
   "prs": [
     1961

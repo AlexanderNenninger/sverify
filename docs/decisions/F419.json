@@ -1,0 +1,17 @@
+{
+  "id": "F419",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#3811: a native Polars run is the plan the checker writes for Polars's table, run on Polars, for a plan on D77's branch (i); a plan that reaches an entry where sverify corrects Polars's value stays on the portable route. Three steps, the proof first. One theorem: on branch (i), a contract proved under the engine's profile holds of every result the engine runs, with `Engine.RunsWritten` the only trusted claim. The branch is decided on request and read as an explicit true, and each engine states on its own entry whether it takes the route. `routes.recheck` reads `meaning` and runs the written plan in its checked form, so every assumed issue is checked in the run.",
+  "issues": [
+    3811
+  ],
+  "amends": [
+    "F308",
+    "F418"
+  ],
+  "source": "fable-ruling-419-3811-native-polars-runs.md",
+  "note": "Lifts F308's V1 for Polars under these conditions, on U-2026-12-12-native-polars-runs-1-0. Step 2 (2a-2d): the theorem composes branch (i)'s claim with `contract_sound_profile_assumed` through a bridge from `AllowedI` of the approximate table to `AllowedP` of the engine's table; if the bridge needs a hypothesis the checker does not decide, it comes back before steps 1 and 3 are built. `meaning` licenses the run only where every ensure and key is proved, `with_checks` is false or every assumed issue is one the run checks, no other issue that may raise remains, and the observation's rows are a multiset. Step 1 (1a-1d): `\"d77_branch\": true` goes with the re-check request (F366), a missing key is no, the entry's Boolean has no default (F409), and a census counts the catalogue plans on branch (i). Step 3 (3a-3g): no guard-free variant in 1.0, a fired check holds the node (F258), the route cites the engine's profile, a plan outside branch (i) is refused for this route with the checker's reason, and the tests include F14's case. No D-number."
+}

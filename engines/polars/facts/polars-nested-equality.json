@@ -1,7 +1,7 @@
 {
   "id": "polars-nested-equality",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Lists and structs: NULL elements and fields compare equal",
   "verdict": "structural equality, NULL inside equals NULL",
   "area": "nested",

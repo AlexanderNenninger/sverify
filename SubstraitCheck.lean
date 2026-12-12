@@ -644,6 +644,13 @@ def shard (input : String) : IO UInt32 := do
     | .error e => IO.eprintln e; return 5
     | .ok out => IO.println out.compress; return 0
 
+/-- `--confirm`: whether the checker confirms a proposal for a contract
+request (`SubstraitLean/Confirm.lean`, #2245). -/
+def confirm (input : String) : IO UInt32 := do
+  match Lean.Json.parse input >>= ContractCheck.confirmJson with
+  | .error e => IO.eprintln s!"error: {e}"; return 1
+  | .ok out => IO.println out.compress; return 0
+
 /-- `mode` on the plan the input parses to. -/
 def onPlan (mode : Plan → IO UInt32) (input : String) : IO UInt32 :=
   match parsePlan input with
@@ -752,6 +759,9 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
   { flag := "--contract", group := .check, arg := "<contract.json>",
     help := "prove a contract's postconditions; a JSON report, exit 4 if one fails",
     run := contract es },
+  { flag := "--confirm", group := .check, arg := "<request.json>",
+    help := "confirm a proposal for a contract request: a rewrite script, replayed (#2245)",
+    run := confirm },
   { flag := "--shard", group := .check, arg := "<request.json>",
     help := "split a plan for evaluation on shards, or say why not (exit 5)", run := shard },
   planMode "--dependencies" .check "the options the plan meets and the transfer check (#444)"

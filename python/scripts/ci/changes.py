@@ -4,7 +4,9 @@ Two tables decide it. `AREAS` names groups of paths, each a regular
 expression over a path relative to the repository's root. `JOBS` says which
 areas each job reads: a job runs when a changed file is in an area it reads,
 or, for the jobs `Skips` describes, when a changed file is outside the docs,
-the ledgers and the areas it skips.
+the ledgers and the areas it skips. The jobs `Reads(..., batch=True)`
+describes run in full in a merge batch (`batch/*`) and, on another pull
+request, only when it changes their own inputs: the batch is where they gate.
 
     git diff --name-only "$BASE"...HEAD | python3 python/scripts/ci/changes.py \
         --event pull_request --base-ref main --head-ref my-branch >> "$GITHUB_OUTPUT"
@@ -61,6 +63,18 @@ AREAS: dict[str, str] = {
     ),
     # Under a ledger folder, but read by `duckdb-replay` as its baseline.
     "replay-inputs": r"^engines/duckdb/replay/benchmarks\.json$",
+    # What each replay tests, the lift or the Polars translation, and what it
+    # runs from: its tools and ledgers.
+    "duckdb-replay": (
+        rf"^({_SRC}/sql_lift/|engines/duckdb/replay/"
+        r"|python/tools/sverify_dev/(slt\.py|duckdb_replay\.py|replay_ledger\.py"
+        r"|duckdb_replay_shards\.json)$)"
+    ),
+    "polars-replay": (
+        r"^(engines/polars/(src|replay)/"
+        r"|python/tools/sverify_dev/(polars_tests|replay_ledger)\.py$)"
+    ),
+    "bench": r"^python/tools/sverify_dev/bench\.py$",
     # The areas only one job, or no job but `test (core)` and `test (duckdb)`,
     # can read.
     "snowflake": rf"^({_SRC}/sql/snowflake\.py$|{_TESTS}/test_sql_snowflake\.py$)",
@@ -73,9 +87,6 @@ AREAS: dict[str, str] = {
         r"^(engines/polars/(?!(src|Sverify)/|pyproject\.toml$|lake|lean-toolchain$)"
         r"|python/tools/sverify_dev/probe_polars\.py$)"
     ),
-    "io": rf"^({_SRC}/io/|{_TESTS}/test_io_)",
-    "pytests": rf"^{_TESTS}/",
-    "tools": r"^python/tools/",
     "notebooks": r"^docs/notebooks/",
     # sverify-dbt, a package of its own.
     "dbt": r"^dbt/",
@@ -105,29 +116,25 @@ AREAS: dict[str, str] = {
     "ci-actions": r"^\.github/actions/(checker|setup-uv)/",
     "ci": r"^\.github/workflows/ci\.yml$",
     "lock": r"^(uv\.lock|pyproject\.toml)$",
-    # What the wheel's tests read differently from the source's: the
-    # packaging, the tests (one may read a repository file) and the
-    # package's data files.
+    # What makes the wheels differ from the source: the packaging, the
+    # package's data files and the engine packages' code, which the base
+    # install must import without them (#3396). A test that reads a repository
+    # file without `needs_repo` fails `outside-repo` in its merge batch.
     "packaging": (
         r"^(\.python-version$|python/(pyproject\.toml|hatch_build\.py"
-        r"|scripts/release/wheel_tests\.sh|tests/|tools/)"
+        r"|scripts/release/wheel_tests\.sh)"
         r"|python/src/.*\.(json|proto|md|toml|txt|ya?ml)$"
-        r"|engines/[^/]+/(pyproject\.toml$|tests/|src/))"
+        r"|engines/[^/]+/(pyproject\.toml$|src/))"
     ),
     # The `sverify check` action and the pre-commit hook, and the CLI they run.
     "action": r"^(distribution/github-action/|\.pre-commit-hooks\.yaml$|python/src/sverify/cli/)",
-    # sverify-dbt reads sverify and what the checker proves; the tour's dbt
-    # notebook runs there too, and a test compares the dbt guide's sample output
-    # with a check.
-    "dbt-inputs": (
-        r"^(docs/notebooks/08_dbt\.py$|docs/how-to-dbt\.md$|python/|core/|analysis/|engines/)"
-    ),
-    # Both replays call `verify`: any change to the package's own code can
-    # move them, its I/O, CLI, skills and schemas cannot.
-    "sverify-code": r"^python/src/sverify/(?!(io|cli|skills|schemas)/)",
-    "engine-code": r"^engines/[^/]+/src/",
-    # Every module of the package, which `no-duckdb` imports.
-    "sverify-src": rf"^{_SRC}/",
+    # The tour's dbt notebook runs in `dbt`, and a test there compares the dbt
+    # guide's sample output with a check. sverify-dbt also reads sverify and
+    # what the checker proves: the merge batch runs it on those.
+    "dbt-inputs": r"^(docs/notebooks/08_dbt\.py|docs/how-to-dbt\.md)$",
+    # Every module of the package and the engine packages, which `no-duckdb`
+    # imports, and its test.
+    "no-duckdb": rf"^({_SRC}/|engines/[^/]+/src/|{_TESTS}/test_no_duckdb\.py$)",
     "evidence-inputs": (
         r"^(python/tools/sverify_dev/(ibis_replay|substrait_validator|spark_replay)\.py$"
         r"|python/tests/(ibis_replay/|substrait_validator\.json$)|engines/spark/replay/)"
@@ -143,8 +150,8 @@ def area_of(path: str, area: str) -> bool:
 
 @dataclass(frozen=True)
 class Reads:
-    """A job that runs when a changed file is in one of `areas` (always in a
-    merge batch when `batch`)."""
+    """A job that runs when a changed file is in one of `areas`, and always in
+    a merge batch when `batch`."""
 
     areas: tuple[str, ...]
     batch: bool = False
@@ -160,31 +167,32 @@ class Skips:
 
 _UNREAD = ("notebooks", "dbt", "template")
 
+#: What every batch-gated job reads on a pull request beside its own inputs:
+#: the dependencies and CI itself.
+_SETUP = ("lock", "ci", "ci-actions")
+
 #: Job flag -> the areas it reads. `floats` also reads the core modules
 #: float-bounds imports (`float_deps`).
 JOBS: dict[str, Reads | Skips] = {
     "proofs": Reads(("lean", "lean-checks", "lean-setup", "trust")),
     "floats": Reads(("float-bounds", "float-bounds-build", "ci")),
-    # `duckdb-replay` runs the lift and DuckDB, no pytest.
-    "replay": Skips(("spark", "snowflake", "io", "pytests", *_UNREAD)),
-    # The notebooks run sverify, neither tests nor `sverify_dev`.
-    "notebooks": Skips(("pytests", "tools", "dbt", "template")),
-    # The `test` matrix's engines. Spark reads `io`: `test_io_native_spark.py`
-    # runs the scans it builds.
+    # The `test` matrix's engines.
     "polars": Skips(("spark", *_UNREAD)),
     "spark": Skips(("polars", "snowflake", *_UNREAD)),
-    "python": Reads(("packaging", "lock", "ci", "ci-actions"), batch=True),
     # The base install imports every module of sverify without DuckDB (#3396).
-    "noduckdb": Reads(
-        ("sverify-src", "engine-code", "packaging", "lock", "ci", "ci-actions"), batch=True
-    ),
-    "action": Reads(("action", "ci", "ci-actions"), batch=True),
-    "dbt": Reads(("dbt", "dbt-inputs", "lean", "lock", "ci", "ci-actions")),
-    "evidence": Reads(
-        ("sverify-code", "engine-code", "evidence-inputs", "lock", "ci", "lean", "ci-actions"),
-        batch=True,
-    ),
-    "dbtreplay": Reads(("sverify-code", "engine-code", "dbt", "lock", "ci", "lean"), batch=True),
+    "noduckdb": Reads(("no-duckdb", "packaging", *_SETUP), batch=True),
+    # Gated in the merge batch: on a pull request they run only on their own
+    # inputs, since they rarely fail where `test` passes.
+    "replay": Reads(("duckdb-replay", *_SETUP), batch=True),
+    "polarsreplay": Reads(("polars-replay", *_SETUP), batch=True),
+    "notebooks": Reads(("notebooks", *_SETUP), batch=True),
+    "bench": Reads(("bench", *_SETUP), batch=True),
+    "template": Reads(("template", *_SETUP), batch=True),
+    "python": Reads(("packaging", *_SETUP), batch=True),
+    "action": Reads(("action", *_SETUP), batch=True),
+    "dbt": Reads(("dbt", "dbt-inputs", *_SETUP), batch=True),
+    "evidence": Reads(("evidence-inputs", *_SETUP), batch=True),
+    "dbtreplay": Reads(("dbt", *_SETUP), batch=True),
 }
 
 #: The outputs a run outside a pull request sets true, everything else false.
@@ -193,7 +201,10 @@ FLAGS = (
     "floats",
     "proofs",
     "replay",
+    "polarsreplay",
     "notebooks",
+    "bench",
+    "template",
     "dbt",
     "dbtreplay",
     "evidence",
