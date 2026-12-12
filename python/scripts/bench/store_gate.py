@@ -71,6 +71,9 @@ K_TESTS = {
         "tests/test_direct_source.py::test_a_delete_of_a_missing_row_is_refused_and_changes_nothing",
     ],
     "a fresh and a resumed build agree (G3)": [
+        "tests/test_exact_sum.py::test_a_fresh_and_a_resumed_build_agree",
+    ],
+    "a resumed job and one that never stopped agree": [
         "tests/test_exact_sum.py::test_a_job_resumed_from_a_delta_sink_stays_exact",
     ],
     "the direct source's assertions (P5)": ["tests/test_direct_source.py"],
@@ -137,13 +140,14 @@ def protocol_b(engines: list[str]) -> list[dict]:
 
 
 def tests(engines: list[str]) -> list[dict]:
-    """K: each group of tests on each engine, by its `engine` parameter."""
+    """K: each group of tests on each engine, by its `engine` parameter. An
+    expected failure counts as a failure: the gate passes only on a fix."""
     out = []
     for name, ids in K_TESTS.items():
         for engine in engines:
             r = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-k", engine]
-                + ids,
+                [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--runxfail"]
+                + ["-k", engine, *ids],
                 cwd=Path(__file__).resolve().parents[2],
                 capture_output=True,
                 text=True,

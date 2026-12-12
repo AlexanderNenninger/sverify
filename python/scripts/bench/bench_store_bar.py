@@ -390,7 +390,8 @@ def measure(name: str, engine: str, n: int, source: str, sink: bool = False) -> 
     times, peak, _, mem, _, _ = timed
     rec |= {
         "seconds": times,
-        "peak": peak * (1 if sys.platform == "darwin" else 1024),  # bytes, or KB
+        # Bytes: `ru_maxrss` is bytes on macOS and KB on Linux.
+        "peak": peak * (1 if sys.platform == "darwin" else 1024),
         **mem,
         "state_rows": sized[2][-1][0],
         "ratios": [b / d for _, b, d in sized[2]],
