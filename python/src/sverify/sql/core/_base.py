@@ -991,7 +991,8 @@ class Dialect:
     ) -> str:
         """`a = b` or `a < b` (`op` is `eq` or `lt`) of decimals or integers, exactly, at
         any scales (#27). The engine's own comparison casts both sides to one
-        type, which raises where a value does not fit it (#1498); a dialect
+        type, which raises where a value does not fit it (#1498; DuckDB's
+        `DECIMAL(38, s)`, duckdb-coerce-int-decimal); a dialect
         that does so writes the comparison without the cast. `lits` says which
         side is a constant, as its unscaled value and scale (`_literal`)."""
         self.decimal_pair("comparison", ka, kb)
@@ -3116,6 +3117,8 @@ class _Parser:
                 if target == "tod" and k == "time":
                     return Un("time_of_day", e)
                 # The conversion at UTC (D53): the same microseconds, the other kind.
+                # Written out, so no comparison mixes the two kinds, which DuckDB
+                # decides in its session's TimeZone (duckdb-coerce-date-timestamptz).
                 if target == "instant" and k == "time":
                     return Un("to_instant", e)
                 if target == "time" and k == "instant":
@@ -3458,6 +3461,8 @@ class _Parser:
         st = _field(schema, "struct")
         arity = len(_arr(st, "types")) if st is not None else len(_arr(schema, "names"))
         types = _schema_types(schema)
+        # A struct compares as DuckDB's own equality and order
+        # (duckdb-struct-equality), which no profile states yet.
         if any(isinstance(t, dict) and "struct" in t for t in types):
             raise Unsupported("struct columns have no SQL form yet (#94)")
         sql_kinds = tuple(_type_kinds(t)[1] for t in types) + (None,) * (arity - len(types))
