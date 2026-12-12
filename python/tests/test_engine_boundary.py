@@ -57,8 +57,9 @@ PUBLIC = (
 TOOLKIT_USE = {
     "sverify.sql_lift": 7,
     "sverify.sql.core": 11,
-    # 4 since #3824: `asof_joins`, which an engine that translates a plan itself
-    # needs to run an as-of join as its own (ruling 424).
+    # 4 since #3824: `asof_joins`, a public name an engine that translates a plan
+    # itself needs to run an as-of join as its own, as an outside engine of that
+    # kind would (ruling 403 G-2(3); ruling 424).
     "sverify.engines.plan": 4,
     "sverify.engines.parts": 5,
 }
