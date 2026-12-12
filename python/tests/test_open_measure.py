@@ -15,6 +15,7 @@ from sverify.cli._explain import CODES
 
 _T = {"t": {"g": "INTEGER NOT NULL", "x": "DOUBLE NOT NULL"}}
 _REQ = {"t": ["x >= 0", "x <= 0.1"]}
+_ENSURES = ["q <= 0.1 OR q IS NULL", "unique(g)"]
 
 
 def _quantile() -> sv.Report:
@@ -24,14 +25,21 @@ def _quantile() -> sv.Report:
         "SELECT g, quantile_cont(x, 0.3) AS q FROM t GROUP BY g",
         tables=_T,
         requires=_REQ,
-        ensures=["q <= 0.1 OR q IS NULL", sv.unique("g")],
+        ensures=[_ENSURES[0], sv.unique("g")],
         counterexamples=0,
     )
+
+
+def _labels(r: sv.Report) -> list[str]:
+    """The report's postconditions: one per requested condition, in order,
+    so a check over them cannot pass on none."""
+    return [c.label for c in r.ensures]
 
 
 def test_a_postcondition_and_a_key_on_a_quantile_are_proved() -> None:
     r = _quantile()
     assert r.verdict != sv.Verdict.UNPROVED
+    assert _labels(r) == _ENSURES
     assert all(c.proved and c.allowed for c in r.ensures)
 
 
@@ -52,6 +60,7 @@ def test_an_answer_that_does_not_say_fails_closed(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(contracts, "run_checker", old)
     r = _quantile()
     assert r.verdict == sv.Verdict.UNPROVED
+    assert _labels(r) == _ENSURES
     for c in r.ensures:
         assert not c.proved and c.reason == "open_measure"
         assert "`quantile_cont(x)`" in c.why
@@ -68,6 +77,7 @@ def test_a_plan_without_an_open_measure_keeps_its_proof() -> None:
         counterexamples=0,
     )
     assert r.verdict != sv.Verdict.UNPROVED
+    assert _labels(r) == ["s >= 0", "unique(g)"]
     assert all(c.proved for c in r.ensures)
 
 

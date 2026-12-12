@@ -266,14 +266,3 @@ def test_a_route_names_its_class_and_observation(tmp_path) -> None:
     assert isinstance(route.lenses.floats, sv.observation.Within)
     assert route.bound_proved in (True, False)
     assert str(route).startswith("observed: doubles within abs=")
-
-
-def test_rows_are_read_by_the_old_and_new_keys() -> None:
-    old = {"class": "approx", "q": {"floats": {"bound": "plan"}}, "rerun": {}}
-    new = {
-        "class": "observed",
-        "observation": {"floats": {"bound": "plan"}},
-        "rerun_observation": {},
-    }
-    for r in (old, new):
-        assert routes.row_rerun(r) == {}

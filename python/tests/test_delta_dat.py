@@ -73,6 +73,9 @@ def _cases() -> Path:
         try:
             urllib.request.urlretrieve(URL, part)  # noqa: S310 - a pinned https URL
         except OSError as e:
+            # In CI a failed download fails the run, as in test_substrait_cases.
+            if os.environ.get("CI"):
+                raise
             pytest.skip(f"cannot download DAT {RELEASE}: {e}")
         os.replace(part, archive)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
