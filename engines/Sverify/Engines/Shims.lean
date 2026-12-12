@@ -17,6 +17,8 @@ where its shim is one of them.
 * `avg_trunc`: an `AVG` of integers as the exact sum truncated by the count
   (Polars's `avg_int_declared`, Spark's `int_avg_decimal`).
 * `makes_infinite`: the guard on an overflow to `±∞` (A4).
+* `sum_unexplained`: the guard on a double `SUM` or `AVG` its values do not
+  explain (ruling 417).
 * `quant_diff_guard`: the correction of `LINEAR_DIFF`'s continuous quantile
   (Spark's and Polars's `lo + (hi − lo)·w`, #2540), and `quant_diff_nan_of`,
   `quant_diff_posInf_of`: what it detects comes from those cases only.
@@ -211,6 +213,45 @@ theorem makes_infinite (f : BinFn) (hf : f.makesInf = true) (a b : Int) :
   rcases hf' with rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp [BinFn.infIssue, makesInfinite, BinFn.apply, BinFn.makesInf, Bool.and_assoc] <;>
     split <;> simp_all
+
+/-! ## Guards: `sum_unexplained` -/
+
+/-- `sum_unexplained` (ruling 417): a double `SUM` or `AVG` `c` of `vs` other
+than what IEEE's addition of `vs`'s non-finite values gives (`nonFinite`: NaN
+for a NaN or both infinities, else the one infinity), or not finite though
+every value is. A finite partial sum that overflowed made it, beside whatever
+infinity `vs` holds: `[1.7e308, 1.7e308, -∞]` summed in that order is
+`+∞ + -∞`, NaN. A finite `c` beside a non-finite value is flagged too
+(ruling 417, G1), so the lemma below holds of any `c`. -/
+def sumUnexplained (c : Int) (vs : List Value) : Bool :=
+  match nonFinite vs with
+  | some r => decide (canon c ≠ r)
+  | none => !isFiniteCode (canon c)
+
+/-- **`Shim.sum_unexplained`** (ruling 417): where the guard does not flag an
+engine's `SUM` or `AVG`, it is the reference's where the values hold a
+non-finite one, and finite where they do not, whatever order or algorithm the
+engine summed in: so for every value an engine's `sum_order` allows, the
+checked form gives the reference's non-finite value, or a finite value of
+finite values (which `SumBound` bounds), or raises. -/
+theorem sum_unexplained {c : Int} {vs : List Value} (h : sumUnexplained c vs = false) :
+    (canon c = floatSumCR vs ∧ canon c = floatAvgCR vs) ∨
+      (nonFinite vs = none ∧ isFiniteCode (canon c) = true) := by
+  unfold sumUnexplained at h
+  split at h
+  next r hr =>
+    simp only [decide_eq_false_iff_not, Classical.not_not] at h
+    exact .inl (by simp [floatSumCR, floatAvgCR, hr, h])
+  next hr => exact .inr ⟨hr, by simpa using h⟩
+
+-- The issue's group: NaN after a partial sum overflows is flagged, and so is a
+-- finite value beside the infinity; the reference's `-∞` is not.
+#guard let big := Value.float (ofFloat 1.7e308)
+  let vs := [big, big, .float negInf]
+  sumUnexplained nan vs && !sumUnexplained negInf vs && sumUnexplained posInf vs &&
+    sumUnexplained (ofFloat 2.0) vs && sumUnexplained posInf [big, big] &&
+    !sumUnexplained (ofFloat 2.0) [big, .float (ofFloat 1.0)] &&
+    !sumUnexplained nan [big, .float nan] && !sumUnexplained nan [.float posInf, .float negInf]
 
 /-! ## Continuous quantiles: `quantile_interp` = `LINEAR_DIFF` -/
 

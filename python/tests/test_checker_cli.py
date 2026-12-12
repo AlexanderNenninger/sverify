@@ -13,7 +13,7 @@ from sverify.engine import checker_path
 # The flags `sverify` and its tools call the checker with: their names stay.
 CALLED = [
     "--assumed", "--build", "--contract", "--delta", "--dependencies", "--eval-choices",
-    "--functions", "--lift-table", "--lowering-table", "--options", "--outcomes",
+    "--functions", "--lift-table", "--lowering-table", "--may-raise", "--options", "--outcomes",
     "--outcomes-duckdb-stopgap", "--profile-diff", "--raises", "--realizability", "--rows",
     "--serve", "--shard", "--transfer", "--version", "--write", "--write-sorts",
 ]  # fmt: skip

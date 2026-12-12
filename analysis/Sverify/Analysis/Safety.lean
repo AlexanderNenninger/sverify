@@ -2056,6 +2056,29 @@ def finiteValue : Value → Bool
 def Measure.makesInf (m : Measure) (grp : Relation) : Bool :=
   m.fn.infAgg && (m.inputs grp).all finiteValue && Value.isInf (m.eval grp)
 
+/-- **May some order of the aggregate's finite double values overflow?**
+(ruling 417, amendment A): for a `SUM` or `AVG`, where its positive finite
+values, or its negative ones, fail `SumOrder.near`'s bound
+`2 · (Σ|xᵢ| + n · 2⁻¹⁰²²) ≤` the largest double. Any order's partial sums lie
+between the two sides' sums, so where both hold no order overflows. An
+infinity or a NaN among the values does not count: an engine may add the
+finite ones first, so it may raise `infinite` there (`Shim.sum_unexplained`)
+though the reference has a value. For the statistical aggregates it is
+`makesInf`, whose infinite inputs raise a domain error. Where `makesInf`
+holds this does too; the checker reports it apart from `--assumed`
+(`--may-raise`), for the fuzz oracle, and no theorem reads it. -/
+def Measure.finiteMayOverflow (m : Measure) (grp : Relation) : Bool :=
+  match m.fn with
+  | .fsum | .avg =>
+    let side (pos : Bool) : List Value := (m.inputs grp).filter fun
+      | .float c => isFiniteCode (FloatCode.canon c) &&
+          decide (0 < FloatCode.scaled (FloatCode.canon c)) == pos
+      | _ => false
+    let over (vs : List Value) : Bool :=
+      decide (FloatCode.maxMag < 2 * (scaledAbsSum vs + vs.length * 2 ^ 52))
+    over (side true) || over (side false)
+  | _ => m.makesInf grp
+
 /-- May the aggregate, whose result `r` describes (`Measure.abs`), overflow?
 Ruled out where `r` excludes `±∞`: a `SUM` or `AVG` of bounded values over at
 most `2³²` rows (`floatBound`, from #85's error bounds). -/

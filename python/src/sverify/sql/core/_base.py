@@ -5448,7 +5448,7 @@ class _Writer:
         match = " AND ".join([bad and f"({bad})", *(nd(at(one, c), at(b, c)) for c in g_cols)])
         items = [f"{at(b, c)} AS {c}" for c in g_cols]
         for k in sums:
-            for name, sql in zip("uvwz", self.sum_checks(at(b, m_cols[k])), strict=True):
+            for name, sql in zip("vwz", self.sum_checks(at(b, m_cols[k])), strict=True):
                 items.append(f"{sql} AS {d.quote(f'{name}{k}')}")
         keys = [at(b, c) for c in g_cols]
         rest = f"WHERE EXISTS (SELECT 1 FROM {one} WHERE {match})"
@@ -5460,7 +5460,7 @@ class _Writer:
         out = [f"{at(one, c)} AS {self.c(j)}" for j, c in enumerate(g_cols)]
         for k in range(len(measures)):
             if k in sums:
-                checks = [at(two, d.quote(f"{name}{k}")) for name in "uvwz"]
+                checks = [at(two, d.quote(f"{name}{k}")) for name in "vwz"]
                 total, count = at(one, d.quote(f"s{k}")), at(one, d.quote(f"n{k}"))
                 sql = self.float_total(measures[k].fn, total, count, checks)
             else:
@@ -5932,13 +5932,14 @@ class _Writer:
                 if m.fn == "avg":
                     total = d.float_div(total, d.int_to_float(f"COUNT({v}) {w}"))
                 total = d.case_when(f"COUNT({v}) {w} = {d.int_lit(0)}", d.null("float"), total)
-                # Finite values whose sum overflows (#575), kept without guards.
-                top = f"MAX({d.case_when(d.is_nan(v), d.null('float'), f'ABS({v})')}) {w}"
-                return self.agg_finite(
-                    total,
-                    f"NOT {d.float_eq(top, d.float_lit(math.inf))}",
-                    nan_free=self.no_nan(v, w),
+                # A sum its inputs do not explain (#575, ruling 417), kept
+                # without guards.
+                top = f"MAX({d.case_when(d.is_nan(v), d.null('float'), v)}) {w}"
+                infs = (
+                    d.float_eq(top, d.float_lit(math.inf)),
+                    d.float_eq(f"MIN({v}) {w}", d.float_lit(-math.inf)),
                 )
+                return self.agg_finite(total, infs, nan_free=self.no_nan(v, w))
             case "first" | "last":
                 return d.window_pick(m.fn, v, w, ignore_nulls=skip)
             case "string_agg":
@@ -6540,61 +6541,68 @@ class _Writer:
         flag = d.case_when(d.is_nan(v), d.int_lit(1), d.int_lit(0))
         return f"MAX({flag}){' ' + over if over else ''} = {d.int_lit(0)}"
 
-    def sum_checks(self, v: str) -> tuple[str, str, str, str]:
+    def sum_checks(self, v: str) -> tuple[str, str, str]:
         """The aggregates a double `SUM` or `AVG` of `v` checks its value
-        with (`float_total`): the largest magnitude and the largest value
-        that are not NaN, the smallest value, and that no value is NaN."""
+        with (`float_total`): the largest value that is not NaN, the
+        smallest value, and that no value is NaN."""
         d = self.d
-        top_abs = f"MAX({d.case_when(d.is_nan(v), d.null('float'), f'ABS({v})')})"
         top = f"MAX({d.case_when(d.is_nan(v), d.null('float'), v)})"
-        return top_abs, top, f"MIN({v})", self.no_nan(v)
+        return top, f"MIN({v})", self.no_nan(v)
 
     def float_total(self, fn: str, total: str, count: str, checks: Sequence[str]) -> str:
         """A double `SUM` (`fn` `fsum`) or `AVG` from its engine sum `total`
         and its count, checked by `checks` (`sum_checks`): NULL without
-        values, the overflow of finite values (#575) and both infinities among
-        them. In the two-stage form (`aggregate`) the checks are columns of
+        values, a value its inputs do not explain (`agg_finite`) and both
+        infinities among them. In the two-stage form (`aggregate`) the checks are columns of
         the second stage, NULL for a group whose sum is finite, where neither
         check can fire (`SumOrder.isFinCode`)."""
         d = self.d
-        top_abs, top, low, nan_free = checks
+        top, low, nan_free = checks
         if fn == "avg":
             total = d.float_div(total, d.int_to_float(count))
         total = d.case_when(f"{count} = {d.int_lit(0)}", d.null("float"), total)
-        # Finite values whose sum overflows (#575), kept without guards.
-        total = self.agg_finite(
-            total, f"NOT {d.float_eq(top_abs, d.float_lit(math.inf))}", low, nan_free
-        )
+        # A sum its inputs do not explain (#575, ruling 417), kept without guards.
+        infs = (d.float_eq(top, d.float_lit(math.inf)), d.float_eq(low, d.float_lit(-math.inf)))
+        total = self.agg_finite(total, infs, low, nan_free)
         if not d.guards:
             return total
         # `+∞` and `-∞` would sum to NaN, which no operation creates (#257).
         # NaN sorts above `+∞`, so the largest number leaves NaN out.
-        both = (
-            f"({d.float_eq(top, d.float_lit(math.inf))} AND "
-            f"{d.float_eq(low, d.float_lit(-math.inf))})"
-        )
+        both = f"({infs[0]} AND {infs[1]})"
         return d.case_when(both, d.raise_("domain error", low, "float", "domain"), total)
 
     def agg_finite(
         self,
         value: str,
-        finite: str | None = None,
+        infs: tuple[str, str] | None = None,
         dep: str | None = None,
         nan_free: str | None = None,
     ) -> str:
-        """An aggregate's `value`, raising where it is `±∞` though its values
-        are finite (`finite`, if the caller has not ruled them out:
-        `Measure.makesInf`, #575). A sum whose partial sums overflow in
-        both directions is NaN, which the inputs do not explain: with
-        `nan_free`, the condition that no input is NaN, a NaN `value` raises
-        too (ruling 200 A4(3))."""
+        """An aggregate's `value`, raising "overflow to infinity" where its
+        inputs do not explain it (`Shim.sumUnexplained`, #575, ruling 417):
+        where an input is not finite, unless the value is what IEEE adds
+        them to (`±∞` for that infinity alone, NaN for a NaN or both
+        infinities), and where every input is finite, unless the value is.
+        `infs` are the conditions that an input is `+∞` and that one is `-∞`
+        (None where the caller has ruled infinite inputs out), and `nan_free`
+        that none is NaN (None: NaN is not checked). So a finite partial sum
+        that overflows raises, whatever infinity the inputs hold beside it;
+        an engine that adds the infinity first gives the reference's value
+        (one-sided, as F249)."""
         d = self.d
         if not d.finite:
             return value
-        bad = d.is_inf(value) if nan_free is None else d.not_finite(value)
-        cond = bad if finite is None else f"({finite} AND {bad})"
+        pos, neg = infs or (d.bool_lit(False), d.bool_lit(False))
+        clean = nan_free or d.bool_lit(True)
+        inf, ninf = d.float_lit(math.inf), d.float_lit(-math.inf)
+        # The value IEEE gives where an input is not finite, and finite elsewhere.
+        cond = (
+            f"(({d.float_eq(value, inf)} AND NOT ({pos} AND NOT {neg} AND {clean})) OR "
+            f"({d.float_eq(value, ninf)} AND NOT ({neg} AND NOT {pos} AND {clean})) OR "
+            f"(NOT {d.not_finite(value)} AND ({pos} OR {neg} OR NOT {clean})))"
+        )
         if nan_free is not None:
-            cond = f"({nan_free} AND {cond})"
+            cond = f"({cond} OR ({d.is_nan(value)} AND {nan_free} AND NOT ({pos} AND {neg})))"
         return d.case_when(
             cond, d.raise_("overflow to infinity", dep or value, "float", "infinite"), value
         )
