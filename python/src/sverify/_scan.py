@@ -194,6 +194,13 @@ class EqualityDelete:
 class Scan(Native):
     """The rows of a table at one version, as files to read.
 
+    Whoever builds a scan meets its precondition: each file stores each column
+    of `schema` at the column's type or at a type `widens` to it. An engine's
+    read is claimed only for files that meet it. Delta's and Iceberg's sources
+    meet it from the format's protocol, which sverify trusts
+    (docs/trusted-base.md); Spark reads the files at `schema`'s types without
+    comparing each file's own.
+
     Attributes:
         files: The Parquet files, as local paths.
         schema: The table's schema.

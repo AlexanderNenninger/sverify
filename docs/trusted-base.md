@@ -679,10 +679,16 @@ Sverify's words claim no more than these theorems give
   computed from two snapshots.
 - The table formats' metadata: Delta's schema nullability, CHECK
   constraints and add-action statistics, and Iceberg's required fields and
-  manifest statistics. Sverify trusts that every writer of the table followed
-  the format's protocol. For the statistics this is `ColStats.Correct`
+  manifest statistics, and the column types of the table's data files.
+  Sverify trusts that every writer of the table followed the format's
+  protocol. For the statistics this is `ColStats.Correct`
   (`TableFormat.lean`). It is a hypothesis of `stats_table`, from which
-  `stats_facts` reads its facts.
+  `stats_facts` reads its facts. For the column types it is `Scan`'s
+  precondition, that each file stores each column at the table's type or one
+  the format lets it widen from (`sverify._scan.Scan`). Spark's read rests on
+  it: Spark reads the files at the table's types without comparing each file's
+  own, and reads a narrower or other type as other values without raising
+  ([spark-parquet-read-widths](../engines/spark/facts/spark-parquet-read-widths.json)).
 
   The schema and CHECK facts are taken as written. They become
   preconditions of `contract_sound` (`Contracts/Sound.lean`) on the table.
