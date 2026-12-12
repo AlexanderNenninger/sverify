@@ -469,10 +469,10 @@ def sink_rows(uri) -> list[tuple]:
     return sorted(tuple(r.values()) for r in DeltaTable(uri).to_pyarrow_table().to_pylist())
 
 
-def restart(uri, fn, rows=((1, 30), (2, -5))) -> str:
-    """Run `fn` over the orders `rows` at version 0 into the sink at `uri`,
+def restart(uri, fn, rows=((1, 30), (2, -5)), version=0) -> str:
+    """Run `fn` over the orders `rows` at `version` into the sink at `uri`,
     as a restarted job does; how its node started."""
-    node = StaticSource(table(list(rows)), name="orders", version=0).pipe(fn)
+    node = StaticSource(table(list(rows)), name="orders", version=version).pipe(fn)
     node = node.write(DeltaSink(uri))
     started = node.refresh()[node.name].started
     assert started is not None
@@ -502,8 +502,8 @@ def test_another_rule_or_policy_computes_the_node_again(tmp_path):
     assert sink_rows(uri) == [(1, 30)]
     # The same condition under the error policy sets nothing aside.
     rows = ((1, 30), (2, 15))
-    restart(uri, ruled(_.amount >= 10), rows)
-    started = restart(uri, ruled(_.amount >= 10, policy="error"), rows)
+    restart(uri, ruled(_.amount >= 10), rows, version=1)
+    started = restart(uri, ruled(_.amount >= 10, policy="error"), rows, version=1)
     assert started.startswith("computed: the conditions that set rows aside changed")
 
 
@@ -519,7 +519,7 @@ def test_a_rule_without_a_stable_text_never_resumes(tmp_path):
     restart(uri, rule)
     for _run in range(2):
         started = restart(uri, rule)
-        assert "<lambda> set(s) rows aside and has no stable text" in started
+        assert "sets rows aside has no stable text (<lambda>)" in started
         assert sink_rows(uri) == [(1, 30)]
 
 
@@ -556,7 +556,7 @@ def test_a_reader_proves_nothing_from_a_record_without_the_conditions(tmp_path, 
 
     cat = SqlCatalog("q", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}")
     cat.create_namespace("db")
-    promised = sv.transform(ensures=[_.amount >= 0])(body)
+    promised = sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.amount >= 0])(body)
     orders = StaticSource(table([(1, 30)]), name="orders", version=0)
     orders.pipe(promised).write(IcebergSink(cat, "db.new")).refresh()
     assert contract_facts(cat.load_table("db.new"))

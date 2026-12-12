@@ -1307,8 +1307,8 @@ class IncrementalView:
         now, opaque = self.set_aside()
         if opaque:
             return (
-                f"{', '.join(opaque)} set(s) rows aside and has no stable text, so a "
-                "restart cannot tell it from another condition; state it as an Ibis "
+                f"a condition that sets rows aside has no stable text ({', '.join(opaque)}), "
+                "so a restart cannot tell it from another condition; state it as an Ibis "
                 "deferred (`_.amount >= 0`) or SQL to resume"
             )
         if stored.conditions != now:
