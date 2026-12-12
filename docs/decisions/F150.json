@@ -14,6 +14,9 @@
   "amends": [
     "F136"
   ],
+  "amended_by": [
+    "F217"
+  ],
   "source": "fable-ruling-150-1787-default-rules.md",
-  "note": "'Ruling 136 said only DuckDB's existed; that line of 136 is superseded.' Builds on ruling 129. API keyword (optimize) held for the user. No D-number."
+  "note": "'Ruling 136 said only DuckDB's existed; that line of 136 is superseded.' Builds on ruling 129. API keyword (optimize) held for the user. No D-number. F217 follows this ruling and closes its U2: the seven rules stay on for checked translated and transfer runs and are off on native routes."
 }

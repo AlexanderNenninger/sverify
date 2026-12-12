@@ -7,7 +7,9 @@
   "summary": "ASOF join (#1447 item 6): no new core node (C rejected); the pair cap stays as interim; native DuckDB ASOF JOIN admitted under A1-A8 (one fact, Lean shape recognition, cap moved to the run); item stays open until A and the run-time count land.",
   "issues": [
     805,
-    1447,
+    1447
+  ],
+  "prs": [
     1463
   ],
   "amended_by": [

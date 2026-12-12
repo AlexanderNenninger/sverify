@@ -7,13 +7,12 @@
   "summary": "#1935 (public API closure) is signed after R1-R6: hints not dropped silently, walk covers MRO, sverify candidate wins, MACHINERY set in tests, CLIENT_VERSION unlisted, nodes.Sink protocol deleted; 12 TableCondition names get underscores later.",
   "issues": [
     886,
-    1288,
-    1795,
-    1873,
-    1935
+    1288
   ],
   "prs": [
-    1935
+    1935,
+    1795,
+    1873
   ],
   "amends": [
     "F175"

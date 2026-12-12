@@ -6,7 +6,6 @@
   "status": "in-force",
   "summary": "#2335 meets F258's E2. On a fired run-time check the stage is dropped, dependents wait and the next refresh resumes from the sink. That is the held state users and the pipeline see: `held`, exit 8, nothing committed, the same batch next time. A fired check holds whatever `on_violation` says, because there are no rows to quarantine.",
   "issues": [
-    2335,
     2331
   ],
   "prs": [

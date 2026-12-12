@@ -6,9 +6,7 @@
   "status": "in-force",
   "summary": "Spark FETCH and windows over a named table: neither refusal option A nor --ties mode B; to_sql's rows default follows the dialect plugin's ProfilePlugin.rows (multiset for Spark); rows='sequence' on Spark stays refused where it needs an ordinal.",
   "issues": [
-    1484
-  ],
-  "prs": [
+    1484,
     1608
   ],
   "amended_by": [

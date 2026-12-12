@@ -6,7 +6,9 @@
   "status": "in-force",
   "summary": "#1329's bar is met on every benched source kind (the join stores only its output, no sides); J2 moves after 1.0 because it still has readers for copied source kinds (pipeline-owned tables, versioned sources without an `io.Source`, Spark's #2940 fallback); the report names stored join sides per view (P2); if #2940's Spark fallback proves a common path, J2 returns for 1.0 (P3).",
   "issues": [
-    1329,
+    1329
+  ],
+  "prs": [
     2941
   ],
   "amends": [

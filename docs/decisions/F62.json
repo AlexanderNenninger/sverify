@@ -5,11 +5,9 @@
   "scope": "reference-semantics",
   "status": "in-force",
   "summary": "D51 raise sets: UPPER raises on strings holding one of 157 scalars, LOWER on 56 scalars plus every Σ (57); one set per function, no context sets; Spark's writer refuses non-ASCII UPPER/LOWER until its library and locale facts exist; generated Lean/Python table.",
-  "issues": [
-    1631
-  ],
   "prs": [
-    1649
+    1649,
+    1631
   ],
   "amends": [
     "D51"

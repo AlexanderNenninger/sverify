@@ -15,7 +15,8 @@
     2352
   ],
   "amends": [
-    "U-2026-11-09-one-verb-verify"
+    "U-2026-11-09-one-verb-verify",
+    "F175"
   ],
   "amended_by": [
     "U-2026-11-22-evidence-gate-bars",

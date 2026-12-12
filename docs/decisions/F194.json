@@ -7,9 +7,11 @@
   "summary": "Functional dependencies for #1992/#1993: agreement up to canonV (FDOn, membership form), one walk with Rel.keys, one transfer lemma; exactly-one for how=left is a separate later theorem; no D-number.",
   "issues": [
     1517,
-    1795,
     1992,
     1993
+  ],
+  "prs": [
+    1795
   ],
   "amended_by": [
     "F196"

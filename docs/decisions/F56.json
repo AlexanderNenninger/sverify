@@ -11,6 +11,9 @@
   "prs": [
     1639
   ],
+  "amends": [
+    "F27"
+  ],
   "amended_by": [
     "U-2026-12-12-spark-remote-reads-1-0",
     "F413"

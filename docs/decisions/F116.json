@@ -6,7 +6,9 @@
   "status": "in-force",
   "summary": "#1329's join line measures the join sides kept to match, not the materialized output; amendments: Arrow-fed inputs leave the driver, R2/R3 are one projection lemma over Z-sets, lake sources need a pinned-snapshot precondition.",
   "issues": [
-    1329,
+    1329
+  ],
+  "prs": [
     1620,
     1639
   ],
