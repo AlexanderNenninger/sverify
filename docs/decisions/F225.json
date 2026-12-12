@@ -1,0 +1,16 @@
+{
+  "id": "F225",
+  "date": "2026-11-21",
+  "decided_by": "fable",
+  "scope": "process",
+  "status": "in-force",
+  "summary": "#2071's P7: the script-merged lines of `function__string.json` are accepted for that one file, under A1-A7, since they are the harness's own replay of the flagged file and oracle A re-derives them at the locked DuckDB; the fallback, taking the lock back to 2.0.0, is not taken.",
+  "prs": [
+    2071
+  ],
+  "amends": [
+    "F221"
+  ],
+  "source": "fable-ruling-225-2071-p7-script-merge.md",
+  "note": "Recorded by the audit of 2026-12-12 (F410)."
+}

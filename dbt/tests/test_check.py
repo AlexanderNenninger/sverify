@@ -1145,3 +1145,57 @@ def test_a_verdict_under_another_profile_is_open() -> None:
     assert "(sum_order)" in (_Checker._engine_open(me, report(opened)) or "")
     me.engine.semantics = "duckdb"
     assert _Checker._engine_open(me, SimpleNamespace(semantics="duckdb", meaning=None)) is None
+
+
+def test_a_python_model_is_refused_and_its_tests_left_to_dbt(make_project) -> None:
+    """#3581: sverify reads SQL models only. A Python model is refused with
+    its reason, dbt still runs its tests, and a SQL model reading it has no
+    input to start from: it is refused for it."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/scores.py": (
+                "def model(dbt, session):\n"
+                "    dbt.config(materialized='table')\n"
+                "    return dbt.source('raw', 'payments').df()\n"
+            ),
+            "models/after.sql": "select id from {{ ref('scores') }}\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: scores
+                columns:
+                  - {name: id, data_tests: [not_null]}
+              - name: after
+                columns:
+                  - {name: id, data_tests: [not_null]}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert res["scores"].refused == (
+        "a python model: sverify reads SQL models only; dbt still runs its tests"
+    )
+    assert statuses(res["scores"]) == {"not_null(id)": "not_checked"}
+    assert res["after"].refused == (
+        "ref('scores') could not be read (a python model: sverify reads SQL models only; "
+        "dbt still runs its tests)"
+    )
+    assert statuses(res["after"]) == {"not_null(id)": "not_checked"}
+
+
+@pytest.mark.parametrize(
+    ("construct", "clock"),
+    [("function current_time", True), ("function now", True), ("function dateadd", False)],
+)
+def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None:
+    """A refusal of another function whose name holds a clock's word keeps
+    its own hint (`check._CLOCKS`)."""
+    from sverify.errors import UnsupportedError
+
+    from sverify_dbt.check import _refusal
+
+    e = UnsupportedError(f"{construct} is not supported; its own hint", construct=construct)
+    e.hint = "its own hint"  # type: ignore[attr-defined]
+    got = _refusal(e)
+    assert ("run_started_at" in got) is clock and ("its own hint" in got) is not clock

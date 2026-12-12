@@ -1,0 +1,13 @@
+{
+  "id": "F229",
+  "date": "2026-11-21",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#2154: `signbit`'s `nonNull` law stays as declared, and the compiled evaluator was wrong in two places: a closed `unevaluated` term that Lean caches, so every hit after the first read NULL without a panic, and a branch older than D31 that refused `+0.0`. No kernel term, proof or declared row changes.",
+  "issues": [
+    2154
+  ],
+  "source": "fable-ruling-229-2154-signbit-law-stays.md",
+  "note": "The trusted base held: the law check refused the rows and no NULL was printed. Recorded by the audit of 2026-12-12 (F410)."
+}

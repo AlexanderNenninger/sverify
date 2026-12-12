@@ -11,6 +11,9 @@
   "amends": [
     "F208"
   ],
+  "amended_by": [
+    "F225"
+  ],
   "source": "fable-ruling-221-2071-c2-replay-baseline-split.md",
   "note": "Amends ruling 208's C2, C9 and C10. Ruling 225 amends its P7: the script merge of one ledger file is accepted under A1-A7 (fable-ruling-225-2071-p7-script-merge.md)."
 }

@@ -9,7 +9,8 @@
     2643
   ],
   "amends": [
-    "F320"
+    "F320",
+    "F226"
   ],
   "source": "fable-ruling-322-g3-hatches.md",
   "note": "The snapshot conditions already held on main; tests pin them (#2889)."

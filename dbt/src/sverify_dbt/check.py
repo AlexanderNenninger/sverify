@@ -11,7 +11,6 @@ whenever it runs: they are its preconditions, proved or not.
 
 from __future__ import annotations
 
-import re
 import warnings
 from collections.abc import Iterable
 from pathlib import Path
@@ -802,33 +801,55 @@ def _checked(ensures: list) -> list:
     return [c for tr, cs in ensures if tr.status != "not_checked" for c in cs]
 
 
-# A clock function's refusal (`CURRENT_TIME`, `NOW()`, `TRANSACTION_TIMESTAMP()`)
-# up to its hint, which `_refusal` replaces.
-_CLOCK_HINT = re.compile(
-    r"(\b\w*(?:time|date|now|today)\w*(?:\(\d*\))? gives another value on every run, "
-    r"so no proof covers its result; )pass the value in as a column or a constant",
-    re.IGNORECASE,
+#: What a refusal of a clock function (`CURRENT_TIME`, `NOW()`,
+#: `TRANSACTION_TIMESTAMP()`) says to do instead, in dbt's terms: dbt renders
+#: the run's start, or a var, as a constant the lift reads.
+_CLOCK_HINT = (
+    "write `'{{ run_started_at }}'::timestamptz` (the run's start, in UTC), "
+    "`'{{ run_started_at.date() }}'::date` (its date) or a `{{ var() }}`, "
+    "which dbt compiles to a constant"
 )
+
+
+#: The constructs of the clock functions the lift refuses as giving another
+#: value on every run (`sql_lift`'s `_NONDETERMINISTIC` and
+#: `_NONDETERMINISTIC_NAMES`, less `random()` and `uuid()`).
+_CLOCKS = frozenset(
+    f"function {name}"
+    for name in (
+        "current_timestamp",
+        "current_date",
+        "current_time",
+        "current_datetime",
+        "now",
+        "today",
+        "get_current_timestamp",
+        "get_current_time",
+        "transaction_timestamp",
+    )
+)
+
+
+def _field(e: BaseException, name: str) -> Any:
+    """A refusal's field (`construct`, `hint`), from the refusal or, where
+    `sv.sql` raised it again with its message only, from its cause."""
+    return getattr(e, name, None) or getattr(e.__cause__, name, None)
 
 
 def _refusal(e: BaseException) -> str:
     """sverify's refusal of a model, in the user's terms: all of its message,
     so the exit sverify names at its end stays."""
     msg = " ".join(str(e).split()) or type(e).__name__
-    # The lift's hint for a clock function sverify refuses, in dbt's terms:
-    # dbt renders the run's start, or a var, as a constant the lift reads.
-    # `random()` and `uuid()` keep the lift's own hint.
-    msg = _CLOCK_HINT.sub(
-        r"\1write `'{{ run_started_at }}'::timestamptz` "
-        "(the run's start, in UTC), `'{{ run_started_at.date() }}'::date` (its date) "
-        "or a `{{ var() }}`, which dbt compiles to a constant",
-        msg,
-    )
+    construct = _field(e, "construct")
+    # The lift's hint for a clock function, in dbt's terms; `random()` and
+    # `uuid()` keep the lift's own.
+    if (hint := _field(e, "hint")) and construct in _CLOCKS:
+        msg = msg.removesuffix(" ".join(hint.split())) + _CLOCK_HINT
     head, sep, tail = msg.partition(" is not supported")
     if sep:
         # The refusal names its construct (`UnsupportedError.construct`); what
         # follows the sentence "… is not supported yet" is the lift's own hint.
-        what = (getattr(e, "construct", None) or head).strip()
+        what = (construct or head).strip()
         if len(what) > 70:
             what = what[:67] + "..."
         hint = tail.removeprefix(" yet").lstrip("; ").strip()

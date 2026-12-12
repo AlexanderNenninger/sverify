@@ -20,7 +20,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
 from sverify import _decimals, _functions
-from sverify.ibis_substrait._constructs import class_construct, op_construct
+from sverify.ibis_substrait._constructs import class_construct, op_construct, op_label
 from sverify.plan_json import (
     INSTANT_NOTE,
     Json,
@@ -100,20 +100,19 @@ class Exprs:
         rule = _RULES.get(type(op))
         if rule is None:
             name = type(op).__name__
-            reason = _REFUSED.get(name)
             # A refusal with a reason names its exit there; the others are
             # the operations the producer does not map yet (#60).
+            if reason := _REFUSED.get(name):
+                raise ProducerUnsupported(
+                    f"{op_label(name)} is not supported", reason, construct=class_construct(name)
+                )
             raise ProducerUnsupported(
-                f"{_OP_LABELS.get(name, name)} is not supported"
-                + (f": {reason}" if reason else f" yet ({_ISSUE_60})"),
+                f"{op_label(name)} is not supported yet ({_ISSUE_60})",
                 construct=class_construct(name),
+                issue=60,
             )
         return rule(self, op)
 
-
-#: What a refusal calls an Ibis operation, where its class name is not what
-#: users write (#655).
-_OP_LABELS = {"TimestampNow": "ibis.now()", "DateNow": "ibis.today()"}
 
 #: Why some operations are refused (#58).
 #: Where the Ibis operations the producer does not map yet are tracked.
@@ -329,8 +328,9 @@ def rel(op: Any) -> Json:
     rule = _RELS.get(type(op))
     if rule is None:
         raise ProducerUnsupported(
-            f"{type(op).__name__} is not supported yet ({_ISSUE_60})",
+            f"{op_label(type(op).__name__)} is not supported yet ({_ISSUE_60})",
             construct=op_construct(op),
+            issue=60,
         )
     return rule(op)
 
