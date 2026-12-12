@@ -1,7 +1,7 @@
 {
   "id": "polars-cov",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`cov`: two-pass blocks with Chan merge; Welford when grouped on streaming",
   "verdict": "two-pass per block + Chan (in memory; streaming ungrouped); Welford (streaming grouped); no clamp; Decimal raises on streaming (PL-5)",
   "area": "aggregates",
@@ -37,7 +37,7 @@
     "Probed: `pl.cov(x, 2x)` is 60 (`ddof=1`) and 45 (`ddof=0`) for {4, 7, 13, 16} shifted by up to 1e12 on the streaming engine, ungrouped and grouped."
   ],
   "reference": "`AggFn.cov` (`covOf`) is two-pass: the two means, then the products of the deviations added in list order from +0.0, by n or n - 1. No pairs is NULL, and so is a sample of one pair. Engines may differ in the last bits (#54) until #85 bounds the error.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

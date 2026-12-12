@@ -1,7 +1,7 @@
 {
   "id": "polars-implicit-casts",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Type promotion: the wider type; literals adopt the column's",
   "verdict": "supertypes; a literal that fits keeps the column's type",
   "area": "frontend",

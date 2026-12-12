@@ -1,7 +1,7 @@
 {
   "id": "polars-nan-sign",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "A NaN's sign survives",
   "verdict": "`-NaN` keeps its sign bit",
   "area": "doubles",
@@ -28,7 +28,7 @@
     "No upstream test pins this; it may change between versions."
   ],
   "reference": "One NaN (`nan_kind: ONE_NAN`).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

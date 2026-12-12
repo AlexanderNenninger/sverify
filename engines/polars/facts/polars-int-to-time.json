@@ -1,7 +1,7 @@
 {
   "id": "polars-int-to-time",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "An Int64 of nanoseconds casts to the time of day it counts",
   "verdict": "native",
   "area": "temporal",

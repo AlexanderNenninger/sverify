@@ -100,21 +100,21 @@ def ObsRow.writerSortNote : String :=
 def Profile.spark.obs : ObsTable := [
   -- `||` propagates NULL (spark-concat), the reference's ACCEPT_NULLS (ruling 282).
   (some "str.concat", "null_handling", (ObsRow.native ["spark-concat"]).proved "Lowering.spark_exact_except"),
-  (none, "overflow", (ObsRow.native ["spark-int-arith", "spark-int-abs"]).proved "Rel.spark_sound"),
+  (none, "overflow", (ObsRow.native ["spark-int-arith", "spark-int-abs", "spark-int-modulus", "spark-int-pow"]).proved "Rel.spark_sound"),
   -- A `BIGINT` partial sum raises by the order of the rows; the writer sums
   -- exact `DECIMAL(38,0)` values (`Spark.partial_sums_fit`).
   (some "agg.isum", "overflow", (ObsRow.shimmed "int_sum_decimal"
       "an integer SUM written over exact decimals" ["spark-sum-int", "spark-exec-parallel"]).proved
     "Shim.sum_empty_null"),
   (some "int.div", "overflow", (ObsRow.native ["spark-int-divide"]).proved "Rel.spark_sound"),
-  (none, "on_division_by_zero", (ObsRow.native ["spark-int-divide", "spark-int-modulus"]).proved
+  (none, "on_division_by_zero", (ObsRow.native ["spark-int-divide", "spark-int-modulus", "spark-double-modulus"]).proved
     "Rel.spark_sound_or_raises"),
   -- Plain `/` (#1846): a zero divisor of either sign raises `DIVIDE_BY_ZERO`, as
   -- `sparkBin .fdivIeee` says.
   (some "fp.div", "on_division_by_zero", (ObsRow.native ["spark-double-divide"]).proved
     "Rel.spark_sound_or_raises"),
-  (none, "on_domain_error", (ObsRow.native ["spark-math-domain"]).proved "Rel.spark_sound"),
-  (none, "division_type", (ObsRow.native ["spark-int-modulus"]).proved "Rel.spark_sound"),
+  (none, "on_domain_error", (ObsRow.native ["spark-math-domain", "spark-double-divide", "spark-int-divide", "spark-int-pow"]).proved "Rel.spark_sound"),
+  (none, "division_type", (ObsRow.native ["spark-int-modulus", "spark-double-modulus"]).proved "Rel.spark_sound"),
   (some "int.div", "division_type", (ObsRow.native ["spark-int-divide"]).proved "Rel.spark_sound"),
   (some "int.mod", "division_type", (ObsRow.native ["spark-int-modulus"]).proved "Rel.spark_sound"),
   -- Decimal `%` truncates, exactly, at Substrait's type; ANSI raises by zero (D62).
@@ -122,11 +122,11 @@ def Profile.spark.obs : ObsTable := [
   (some "dec.mod", "on_division_by_zero", (ObsRow.native ["spark-decimal-modulus"]).proved
     "Rel.spark_sound_or_raises"),
   (none, "min_mod_neg_one", (ObsRow.native ["spark-int-modulus"]).proved "Rel.spark_sound"),
-  (none, "rounding", (ObsRow.native ["spark-double-arith"]).proved "Rel.spark_sound"),
+  (none, "rounding", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-ieee-arith-linux-x86-64", "spark-ieee-arith-macos-arm64", "spark-var-stddev"]).proved "Rel.spark_sound"),
   (some "fp.round", "rounding", ({ ObsRow.native ["spark-round"] with
     note := "round(x) rounds halves away from zero; round(x, d) rounds the double's shortest decimal text (round(2.675, 2) is 2.68), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the reference does (FloatCode.roundTo) and never calls it." }).proved "Rel.spark_sound"),
-  (none, "nan_creation", (ObsRow.native ["spark-double-arith", "spark-nonfinite-aggregates"]).proved "Rel.spark_sound"),
-  (none, "float_overflow", (ObsRow.native ["spark-double-arith"]).proved "Shim.makes_infinite"),
+  (none, "nan_creation", (ObsRow.native ["spark-double-arith", "spark-nonfinite-aggregates", "spark-double-divide", "spark-double-modulus"]).proved "Rel.spark_sound"),
+  (none, "float_overflow", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (spark-nonfinite-aggregates, #1601). `Shim.makes_infinite` is about binary
   -- operations; no theorem states Spark's aggregate guard yet (#185).
@@ -136,7 +136,7 @@ def Profile.spark.obs : ObsTable := [
   -- partitions; MIN and MAX keep whichever zero came first, a member of the class.
   -- Arithmetic is IEEE's per row, and comparisons hold the zeros equal, on every run; MIN
   -- and MAX keep either zero (`Profile.spark.reruns`, ruling 291).
-  (none, "zero_sign", ({ ObsRow.native ["spark-zero-sign", "spark-zero-order"] with
+  (none, "zero_sign", ({ ObsRow.native ["spark-zero-sign", "spark-zero-order", "spark-double-modulus", "spark-float-power-atan2", "spark-math-domain"] with
     rerun := some Obs.exact }).tracking 2544),
   -- At its keys the zeros are one at inner, left, semi and anti joins, `GROUP BY`, `DISTINCT`
   -- and `PARTITION BY`, and a group key comes out `0.0` (spark-float-keys, ruling 309 K3).
@@ -153,20 +153,20 @@ def Profile.spark.obs : ObsTable := [
   -- IEEE's per row, as every engine's arithmetic: two runs agree (ruling 291).
   (some "fp.elem", "zero_sign", ({ ObsRow.native ["spark-unary-zero-sign"] with
     rerun := some Obs.exact }).proved "Rel.spark_sound"),
-  (some "fp.atan2", "zero_sign", ({ ObsRow.native ["spark-zero-sign", "spark-float-power-atan2"] with
+  (some "fp.atan2", "zero_sign", ({ ObsRow.native ["spark-zero-sign", "spark-float-power-atan2", "spark-math-domain"] with
     cls := .refused, rerun := some Obs.exact }).proved "Lowering.spark_refuses"),
   (some "fp.atan2", "rounding", ({ ObsRow.native ["spark-elem-rounding"] with
     cls := .refused }).proved "Lowering.spark_refuses"),
-  (some "fp.atan2", "round_zero_sign", ({ ObsRow.native ["spark-zero-sign"] with
+  (some "fp.atan2", "round_zero_sign", ({ ObsRow.native ["spark-zero-sign", "spark-float-power-atan2"] with
     cls := .refused }).proved "Lowering.spark_refuses"),
   (some "fp.pow", "rounding", ({ ObsRow.native ["spark-elem-rounding"] with
     cls := .refused }).proved "Lowering.spark_refuses"),
   -- `round` emits `+0.0` through a decimal; `ceil` is a `BIGINT`, which the
   -- lowering's template casts back to a double (`Spark.fceilEntry`).
-  (none, "round_zero_sign", (ObsRow.native ["spark-round", "spark-floor-ceil-bigint"]).proved "Rel.spark_sound"),
+  (none, "round_zero_sign", (ObsRow.native ["spark-round", "spark-floor-ceil-bigint", "spark-float-round-floor"]).proved "Rel.spark_sound"),
   -- `StrictMath.pow(1, ±∞)` is NaN; the lowering refuses double `power`
   -- (spark-elem-rounding, `Lowering.spark_refuses`).
-  (none, "pow_one_inf", ({ ObsRow.native ["spark-math-domain", "spark-elem-rounding"] with
+  (none, "pow_one_inf", ({ ObsRow.native ["spark-math-domain", "spark-elem-rounding", "spark-float-power-atan2"] with
     cls := .refused }).proved "Lowering.spark_refuses"),
   -- `exp`, `ln`, `log10` and `log(b, x)` are `StrictMath`'s (fdlibm), `log2` is
   -- `ln x / ln 2`, and the trigonometric functions are `java.lang.Math`'s, each
@@ -176,9 +176,9 @@ def Profile.spark.obs : ObsTable := [
     note := "StrictMath and java.lang.Math, S + R ulps of libm's value per call (spark-ulp-libm, EngineProfile.elemUlps); sin, cos and tan only up to |x| ≤ 2²⁰." }).tracking 2544),
   (some "fp.log", "rounding", ({ ObsRow.approxWithin "plan" ["spark-elem-rounding", "spark-ulp-libm"] with
     note := "StrictMath's logarithms, and log2 as ln x / ln 2 (two roundings), S + R ulps of libm's value per call (spark-ulp-libm, EngineProfile.elemUlps)." }).tracking 2544),
-  (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["spark-nan-sign"]).tracking 2544),
-  (none, "nan_order", (ObsRow.native ["spark-nan-order"]).tracking 2544),
-  (none, "nan_equality", (ObsRow.native ["spark-nan-equality"]).tracking 2544),
+  (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["spark-nan-sign", "spark-literal-sign", "spark-negated-nan-literal"]).tracking 2544),
+  (none, "nan_order", (ObsRow.native ["spark-nan-order", "spark-nan-is-null"]).tracking 2544),
+  (none, "nan_equality", (ObsRow.native ["spark-nan-equality", "spark-nan-is-null"]).tracking 2544),
   -- Partial sums merged in the order the tasks finish: trees the reference
   -- allows, within #85's bound, varying run to run with the partitioning.
   (none, "sum_order", ObsRow.fsumOrder ["spark-sum-double", "spark-avg-double"]
@@ -202,7 +202,7 @@ def Profile.spark.obs : ObsTable := [
   (none, "clustered", (ObsRow.shimmed "sort on the keys"
       "sort on the keys" ["spark-clustered"]).tracking 2544),
   -- After a shuffle, ties come in the order the partitions' rows arrive.
-  (none, "tie_order", ({ ObsRow.native ["spark-sort-stability", "spark-window-values", "spark-rank"] with
+  (none, "tie_order", ({ ObsRow.native ["spark-sort-stability", "spark-window-values", "spark-rank", "spark-first-last", "spark-string-agg"] with
     rerun := some { rows := .tiesPermuted, elements := .multiset },
     rerunEvidence := .probed ["spark-sort-stability", "spark-exec-parallel"] }).tracking 2544),
   -- The checker writes the measure again with `AND NOT v IS NULL` in its filter
@@ -228,7 +228,7 @@ def Profile.spark.obs : ObsTable := [
     note := ObsRow.writerSortNote }).tracking 2544),
   (some "agg.list", "tie_order", ({ ObsRow.shimmed "writer_sort"
       "the group's rows sorted by the writer"
-      ["spark-sort-stability", "spark-window-values", "spark-sorted-pick-rendering"] with
+      ["spark-sort-stability", "spark-window-values", "spark-sorted-pick-rendering", "spark-first-last"] with
     rerun := some { rows := .tiesPermuted, elements := .multiset },
     rerunEvidence := .probed ["spark-sort-stability", "spark-exec-parallel"],
     note := ObsRow.writerSortNote }).tracking 2544),
@@ -253,7 +253,7 @@ def Profile.spark.obs : ObsTable := [
     "FloatBounds.StdModel.core_var_chan"),
   -- `lo + (hi - lo) · w`, as Polars's: NaN with a `-∞` lower neighbour, `+∞` where `hi - lo` overflows (spark-quantile).
   (none, "quantile_interp", ObsRow.quantGuard "Spark's" "spark-quantile"),
-  (none, "decimal_rescale", (ObsRow.native ["spark-decimal-arith"]).tracking 2544),
+  (none, "decimal_rescale", (ObsRow.native ["spark-decimal-arith", "spark-decimal-compare-scale"]).tracking 2544),
   -- A double to a decimal: the native cast rounds the shortest decimal text
   -- (spark-double-to-decimal), so the writer rounds the double product half away
   -- from zero (`SparkDialect.decimal_cast`); a decimal to a smaller scale is

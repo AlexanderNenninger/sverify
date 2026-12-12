@@ -1,7 +1,7 @@
 {
   "id": "polars-literal-sign",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "A double literal keeps its sign, and when/then returns its branch's bits",
   "verdict": "no flip: lit(-0.0), lit(NaN) and a negative NaN come back bit for bit, directly and through when/then, in memory and streaming",
   "area": "doubles",

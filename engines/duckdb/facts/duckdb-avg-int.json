@@ -58,7 +58,7 @@
     "`avg_int_result` follows the plan's declared output type (#209). With `fp64` the reference averages the integers' conversions to doubles (`parseMeasure`), so it rounds each value and then the sum, where DuckDB rounds the exact sum once; both are within #85's bound.",
     "With `i64` the reference is the exact mean truncated toward zero (`AggFn.iavg`); sverify's DuckDB SQL writes it as `CAST(SUM(v) // COUNT(v) AS BIGINT)` (`sverify_duckdb/dialect.py`, `int_avg`), on the exact `HUGEINT` sum, so DuckDB's `AVG` is not used there."
   ],
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

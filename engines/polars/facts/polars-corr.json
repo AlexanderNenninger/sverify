@@ -1,7 +1,7 @@
 {
   "id": "polars-corr",
   "engine": "polars",
-  "engine_version": "py-2.1.0",
+  "engine_version": "2.1.0",
   "superseded_by": "polars-corr-2",
   "title": "`corr`: shared state; NaN for one pair or zero variance",
   "verdict": "dp_xy / sqrt(dp_xx · dp_yy); NaN where the reference is NULL; no clamp",

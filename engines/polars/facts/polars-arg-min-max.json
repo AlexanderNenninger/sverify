@@ -1,7 +1,7 @@
 {
   "id": "polars-arg-min-max",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`arg_min`, `arg_max`: the first index of a tie in memory and in a list, any tied row on streaming",
   "verdict": "in memory and `list.arg_*`: the first of tied rows; streaming column-level: any of them",
   "area": "aggregates",

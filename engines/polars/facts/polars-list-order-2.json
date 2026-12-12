@@ -1,7 +1,7 @@
 {
   "id": "polars-list-order-2",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Lists sort, and `min` and `max` of lists pick, with NULL elements lowest; no `<` on lists",
   "verdict": "`list_null_order: LEAST` in sorts and in `min`/`max`; `<` between lists refused",
   "area": "nested",
@@ -31,7 +31,7 @@
     "No upstream test pins the prefix order; it may change between versions."
   ],
   "reference": "`list_null_order`: NULL where a NULL element decides `<`, and `GREATEST` in `ORDER BY` (#207). DuckDB puts the NULL element above every value (duckdb-R11).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "issues": [
     207

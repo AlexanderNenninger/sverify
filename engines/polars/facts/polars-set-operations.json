@@ -1,7 +1,7 @@
 {
   "id": "polars-set-operations",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Set operations are concatenation, `unique` and semi/anti joins",
   "verdict": "`UNION ALL` is `concat`; `INTERSECT`, `EXCEPT` need `nulls_equal=True` and `unique`",
   "area": "relations",

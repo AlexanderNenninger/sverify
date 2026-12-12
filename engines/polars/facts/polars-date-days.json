@@ -1,7 +1,7 @@
 {
   "id": "polars-date-days",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "A date's physical value is its days since 1970-01-01",
   "verdict": "native",
   "area": "temporal",

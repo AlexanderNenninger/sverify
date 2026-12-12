@@ -1,7 +1,7 @@
 {
   "id": "polars-ulp-casts",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer and decimal to Float64 and Float32: correctly rounded",
   "verdict": "≤ 0.5 ulp: Int64, Int128 and Decimal to Float64 and Float32",
   "area": "casts",

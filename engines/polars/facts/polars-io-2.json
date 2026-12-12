@@ -1,7 +1,7 @@
 {
   "id": "polars-io-2",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "I/O: scans and sinks, a database scan, object stores by `storage_options`, a Unity catalog client",
   "verdict": "Parquet, CSV, IPC, NDJSON, Delta, Iceberg, databases; cloud via `storage_options`; `pl.Catalog`",
   "area": "io",

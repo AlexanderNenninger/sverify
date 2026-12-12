@@ -1,7 +1,7 @@
 {
   "id": "polars-floor-ceil",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`floor` and `ceil` of doubles are the reference's",
   "verdict": "native",
   "area": "doubles",

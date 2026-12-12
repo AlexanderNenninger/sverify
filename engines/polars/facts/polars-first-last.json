@@ -1,7 +1,7 @@
 {
   "id": "polars-first-last",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`first`, `last`: the first and last row in input order, NULL included",
   "verdict": "input order, deterministic; NULLs taken unless `ignore_nulls=True`",
   "area": "aggregates",

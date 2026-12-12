@@ -1,7 +1,7 @@
 {
   "id": "polars-month-arith",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`offset_by('1mo')` clamps to the month's end",
   "verdict": "end-of-month clamping",
   "area": "temporal",
