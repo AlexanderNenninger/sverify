@@ -2658,12 +2658,11 @@ def _asof_kind(k: Kind | None, dialect: Dialect, key: bool) -> bool:
     return k in _ASOF_KINDS
 
 
-def _asof_refused(dialect: Dialect | None, why: str) -> WriterUnsupported:
-    """The refusal of an as-of join a dialect does not write as its engine's
-    own (ruling 424 Q2)."""
-    name = dialect.name if dialect is not None else "this writer"
+def _asof_refused(dialect: Dialect, why: str) -> WriterUnsupported:
+    """The refusal of an as-of join whose columns a dialect's own as-of join
+    is not probed on (ruling 424 Q2)."""
     return WriterUnsupported(
-        f"asof_join is not written for {name}: {why}",
+        f"asof_join is not written for {dialect.name}: {why}",
         hint="cast the column to an integer, a double, a decimal, a date, a timestamp or a "
         "string, or run the plan on another engine",
     )
@@ -3617,8 +3616,9 @@ class _Parser:
                 join (ruling 424 Q2).
         """
         d = self.dialect
-        if d is None or not d.native_asof:
-            raise _asof_refused(d, "sverify writes no as-of join of its own for it")
+        assert d is not None
+        if not d.native_asof:
+            raise d.not_written("an as-of join (`sverify.asof_join`, `ASOF JOIN`)")
         join, left = shape.join, shape.left
         lk, rk = kinds(left), kinds(join.right)
         for k, (a, b) in enumerate([*shape.keys, (shape.lon, shape.ron)]):
