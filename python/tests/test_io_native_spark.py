@@ -183,24 +183,41 @@ def test_the_driver_opens_no_data_file(tmp_path, monkeypatch):
         {"id": 1, "key": "x", "gone": None},
         {"id": 2, "key": "y", "gone": None},
     ]
-    # Without the session setting Spark matches by name; sverify reads the scan
-    # through Arrow on a local session, and refuses to build the read.
+
+
+@pytest.mark.parametrize("off", [("enabled", "false"), ("ignoreMissing", "true")])
+def test_a_scan_by_field_id_needs_the_session_s_settings(tmp_path, off):
+    """Ruling 413 A1, A2: Spark matches by name without the field-id setting, and
+    reads a file without ids as NULLs with `ignoreMissing`, silently either way.
+    On such a session sverify reads the scan through Arrow when it is local,
+    saying so once, and refuses to build the read; it never returns the NULLs."""
+    from sverify.routes import EngineSettingsWarning
     from sverify_spark import _table
     from sverify_spark.scan import FIELD_IDS
+
+    f = tmp_path / "a.parquet"
+    schema = pa.schema([pa.field("old", pa.int64(), metadata={"PARQUET:field_id": "1"})])
+    pq.write_table(pa.table({"old": [7]}, schema=schema), f)
+    scan = Scan((str(f),), pa.schema([("id", pa.int64())]), field_ids=(1,))
 
     class Con:
         def get(self, name):
             return scan
 
-        _arrow = {"t": pa.table({"id": [1]})}
+        _arrow = {"t": pa.table({"id": [7]})}
 
-    spark.conf.set(FIELD_IDS, "false")
+    spark = session()
+    key = f"spark.sql.parquet.fieldId.read.{off[0]}"
+    before = spark.conf.get(key)
+    spark.conf.set(key, off[1])
     try:
-        assert isinstance(_table(Con(), "t", spark), pa.Table)
+        with pytest.warns(EngineSettingsWarning, match=FIELD_IDS):
+            assert _table(Con(), "t", spark).column("id").to_pylist() == [7]
         with pytest.raises(Unsupported, match=FIELD_IDS):
             spark_scan(spark, scan)
     finally:
-        spark.conf.set(FIELD_IDS, "true")
+        spark.conf.set(key, before)
+    assert spark_scan(spark, scan).toArrow().column("id").to_pylist() == [7]
 
 
 def test_doubles_are_as_the_model_has_them(tmp_path):
@@ -343,13 +360,15 @@ def test_a_local_session_reads_remote_files_where_it_has_their_filesystem():
     """A local session without a Hadoop filesystem for `s3` reads the table
     through Arrow, as before (no file is opened to decide); with one, it reads
     the files itself."""
+    from sverify.routes import EngineSettingsWarning
     from sverify_spark import _table
     from sverify_spark.scan import reads
 
     remote, con = remote_con()
     spark = session()
     assert not reads(spark, remote)
-    assert isinstance(_table(con, "t", spark), pa.Table)
+    with pytest.warns(EngineSettingsWarning, match="filesystem"):
+        assert isinstance(_table(con, "t", spark), pa.Table)
     spark.conf.set("fs.s3.impl", "org.apache.hadoop.fs.RawLocalFileSystem")
     try:
         assert reads(spark, remote)

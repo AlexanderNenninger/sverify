@@ -143,7 +143,7 @@ def _table(con: Any, name: str, spark: Any) -> Any:
     from sverify.engines import Scan
     from sverify.engines.parts import PartsState
     from sverify.errors import UnsupportedError as Unsupported
-    from sverify_spark.scan import reads, shares_filesystem
+    from sverify_spark.scan import reads, shares_filesystem, why_not
 
     table = con.get(name)
     if isinstance(table, PartsState):  # a state's files, as they are
@@ -153,6 +153,17 @@ def _table(con: Any, name: str, spark: Any) -> Any:
     if table.where is None and (reads(spark, table) or not shares_filesystem(spark)):
         return table
     if shares_filesystem(spark):
+        if (lacks := why_not(spark, table)) is not None:
+            import warnings
+
+            from sverify.routes import EngineSettingsWarning
+
+            warnings.warn(  # once per process: the text names no table
+                "Spark reads a table through Arrow in the driver where its session lacks "
+                f"{lacks}; with it, Spark reads the table's files itself",
+                EngineSettingsWarning,
+                stacklevel=2,
+            )
         return con._arrow[name]
     raise Unsupported(
         f"{name}: its `where` is DuckDB SQL, which Spark does not read, and a Spark Connect "

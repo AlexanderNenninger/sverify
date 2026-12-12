@@ -10,9 +10,10 @@ cluster's shared filesystem, `s3://`). The schema names each column as the
 files do: by Parquet field id for Iceberg and Delta's column mapping by id
 (`parquet.field.id`, which Spark follows on a session with `FIELD_IDS` on, as
 `SPARK_CONF` has it), by the table's physical names for Delta's mapping by name,
-else by name. A column a file lacks is NULL. Each column is read at the table's own width and cast to the type the
-Arrow route gives it afterwards, so Spark's reader widens a narrower file column
-and refuses, when the plan runs, one that does not widen.
+else by name. A column a file lacks is NULL. Each column is read at the table's
+own width and cast to the type the Arrow route gives it afterwards, so Spark's
+reader widens a narrower file column and refuses, when the plan runs, one that
+does not widen.
 
 Partition values are constants from the log (`Scan.partitions`), the positions
 a file lost are dropped by `_metadata.row_index`, and equality deletes are a
@@ -45,6 +46,8 @@ FIELD_IDS = "spark.sql.parquet.fieldId.read.enabled"
 """The session setting under which Spark's Parquet reader finds a column by
 field id. Spark reads it from the session's conf when the plan runs, so it
 cannot be scoped to one read: a reader option of that name is not seen."""
+IGNORE_MISSING_IDS = "spark.sql.parquet.fieldId.read.ignoreMissing"
+"""With it on, a file without field ids reads as NULLs instead of raising."""
 
 POSITIONS_IN_PLAN = 10_000
 """Deleted positions of one file up to this many go into the plan as a literal
@@ -88,8 +91,26 @@ def _needs_ids(scan: Scan) -> bool:
 
 
 def by_id(spark: Any) -> bool:
-    """Whether the session's Parquet reader finds columns by field id."""
-    return str(spark.conf.get(FIELD_IDS, "false")).strip().lower() == "true"
+    """Whether the session's Parquet reader finds columns by field id, and
+    raises on a file without field ids: `FIELD_IDS` on and `IGNORE_MISSING_IDS`
+    off (with it on, such a file reads as NULLs; spark-parquet-field-ids)."""
+
+    def on(key: str) -> bool:
+        return str(spark.conf.get(key, "false")).strip().lower() == "true"
+
+    return on(FIELD_IDS) and not on(IGNORE_MISSING_IDS)
+
+
+def why_not(spark: Any, scan: Scan) -> str | None:
+    """The setting a session that shares the driver's filesystem lacks to read
+    the scan itself, None where it reads it or the reason is not a setting."""
+    if scan.where is not None:
+        return None
+    if _needs_ids(scan) and not by_id(spark):
+        return f"{FIELD_IDS} on and {IGNORE_MISSING_IDS} off"
+    if not scan.local() and not _has_filesystems(spark, scan):
+        return "a Hadoop filesystem for the files' scheme (spark.hadoop.fs.<scheme>.impl)"
+    return None
 
 
 def _has_filesystems(spark: Any, scan: Scan) -> bool:
@@ -143,7 +164,8 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
     if _needs_ids(scan) and not by_id(spark):
         raise Unsupported(
             f"{scan.origin}: its files are read by Parquet field id, which Spark does only "
-            f'with {FIELD_IDS} on: turn it on with `spark.conf.set("{FIELD_IDS}", "true")`'
+            f"with {FIELD_IDS} on and {IGNORE_MISSING_IDS} off: "
+            f'`spark.conf.set("{FIELD_IDS}", "true")`'
         )
     names = scan.schema.names
     types = {f.name: spark_type(f.type) for f in scan.schema}

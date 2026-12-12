@@ -6,7 +6,8 @@ alone, each column at the table's own width, and no longer checks
 table type, one Parquet file of the file type's edge values (its bounds, zero,
 NULL, and for doubles NaN, both zeros and the infinities), reads it with
 `spark_scan`, and compares with `Scan.to_arrow`, the reference reader. It runs
-with the vectorized reader on and off.
+with the vectorized reader on and off, and with the column found by name and
+by field id (on sverify's session, which reads by field id; ruling 413 A6).
 
 Each pair is one of:
 - `same`: Spark reads the values `Scan.to_arrow` gives (`widens` accepts the pair);
@@ -72,6 +73,9 @@ FILE_TYPES: dict[str, tuple[pa.DataType, list]] = {
     "list<int64>": (pa.list_(pa.int64()), [[2**40], None]),
 }
 
+NAMINGS = ("name", "id")
+"""The column found by its name, and by its Parquet field id under another name."""
+
 TABLE_TYPES: dict[str, pa.DataType] = {
     "int8": pa.int8(),
     "int16": pa.int16(),
@@ -115,19 +119,25 @@ def first_line(e: BaseException) -> str:
 
 
 def main() -> None:
-    spark = E.session()
+    spark = E.session()  # SPARK_CONF: field ids on (ruling 413 A6)
     d = tempfile.mkdtemp()
     out = []
-    files = {}
-    for name, (t, values) in FILE_TYPES.items():
-        path = f"{d}/{len(files)}.parquet"
-        pq.write_table(pa.table({"v": pa.array(values, t)}), path)
-        files[name] = path
+    files: dict[tuple[str, str], str] = {}
+    for naming in NAMINGS:
+        for name, (t, values) in FILE_TYPES.items():
+            path = f"{d}/{len(files)}.parquet"
+            if naming == "id":  # another name in the file, found by its id
+                f = pa.field("w", t, metadata={"PARQUET:field_id": "1"})
+                pq.write_table(pa.table({"w": pa.array(values, t)}, schema=pa.schema([f])), path)
+            else:
+                pq.write_table(pa.table({"v": pa.array(values, t)}), path)
+            files[naming, name] = path
     for vectorized in ("true", "false"):
         spark.conf.set("spark.sql.parquet.enableVectorizedReader", vectorized)
-        for fname, path in files.items():
+        for (naming, fname), path in files.items():
             for tname, t in TABLE_TYPES.items():
-                scan = Scan((path,), pa.schema([("v", t)]))
+                ids = (1,) if naming == "id" else None
+                scan = Scan((path,), pa.schema([("v", t)]), field_ids=ids)
                 widened = Scan.widens(FILE_TYPES[fname][0], t)
                 try:
                     want, want_err = bag(scan.to_arrow()), None
@@ -143,15 +153,17 @@ def main() -> None:
                     kind = "same" if widened else "same-not-widened"
                 else:
                     kind = "other-values"
-                row = {"vectorized": vectorized == "true", "file": fname, "table": tname,
-                       "widens": widened, "outcome": kind}  # fmt: skip
+                row = {"vectorized": vectorized == "true", "naming": naming, "file": fname,
+                       "table": tname, "widens": widened, "outcome": kind}  # fmt: skip
                 if kind == "other-values":
                     row["spark"] = sorted(map(repr, got or {}))
                     row["reference"] = want_err or sorted(map(repr, want or {}))
                 if kind.startswith("raises"):
                     row["error"] = err
                 out.append(row)
-                print(f"{vectorized:5} {fname:>18} -> {tname:<14} {kind}", file=sys.stderr)
+                print(
+                    f"{vectorized:5} {naming:4} {fname:>18} -> {tname:<14} {kind}", file=sys.stderr
+                )
     spark.conf.unset("spark.sql.parquet.enableVectorizedReader")
     json.dump({"spark": spark.version, "pairs": out}, sys.stdout, indent=1, default=str)
 
