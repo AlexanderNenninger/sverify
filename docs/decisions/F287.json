@@ -4,10 +4,10 @@
   "decided_by": "fable",
   "scope": "engines",
   "status": "in-force",
-  "summary": "#2540: sverify's own Spark session sets `spark.sql.timeType.enabled`, and a user's session needs it only for a plan whose types include a time of day, checked before the run with sverify's own message. The whole probe suite is re-run with the setting on, and the unchanged observations are recorded in spark-exec-settings (T1).",
+  "summary": "#2540: Spark's five time-of-day cases are lifted, each only on a fact probed with `spark.sql.timeType.enabled` on: values, time parts, comparison and ordering, a time plus or minus a day-time interval as a one-sided entry, and truncation. sverify's own Spark session sets the setting, and a user's session needs it only for a plan whose types include a time of day, checked before the run with sverify's own message. The whole probe suite is re-run with the setting on and must be unchanged in outcome per probe: it raises or not, with the same error class and SQLSTATE, and gives the same values up to the ties the plan leaves open (T1, as amended).",
   "issues": [
     2540
   ],
   "source": "fable-ruling-287-2540-spark-time-type.md",
-  "note": "Soundness does not rest on the check: without the setting Spark raises at analysis. Recorded by the audit of 2026-12-12 (F410)."
+  "note": "Refusing the five cases was declined, under the maintainer's parity ruling for Polars and Spark. Byte-identical probe text is not required: which row an error names and the order of tied rows are not observed. Soundness does not rest on the check: without the setting Spark raises at analysis. Recorded by the audit of 2026-12-12 (F410)."
 }

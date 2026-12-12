@@ -4,14 +4,18 @@
   "decided_by": "fable",
   "scope": "api",
   "status": "in-force",
-  "summary": "#1071's rerun check (#2627): a rerun under exact-double lenses is refused where an option's run-to-run variation is within the plan's bound and a double column has no bound, because a rerun's problems never get milder as the bound grows. The 26 routes that go from passing to refused are correct, no recovery is built for 1.0, and the message names what works: the default lens, or a stated tolerance with a row cap (Z1-Z4).",
+  "summary": "#1071's rerun check (#2627): a rerun under exact-double lenses is refused where an option's run-to-run variation is within the plan's bound and a double column has no bound, because a rerun's problems never get milder as the bound grows. The 26 routes that go from passing to refused are correct, and no recovery is built for 1.0 (Z1-Z4). D20's `q_det` is read between runs: the plan's absolute bound is each run's distance to the reference, so two runs are within twice it, and `rerunCheck` meets a stated tolerance against `2ε` for the absolute kind and against the reference's relative bound unchanged, which already holds between any two runs; a tolerance in ulps alone stays refused (Z6, as amended for #2631). The message says per run or between runs to match (Z5), and the tests that patched Python's table become `#guard`s on `rerunCheck` (R4).",
   "issues": [
     1071,
-    2486
+    2486,
+    2631
   ],
   "prs": [
     2627
   ],
+  "amends": [
+    "D20"
+  ],
   "source": "fable-ruling-281-1071-pr-c-rerun.md",
-  "note": "The earlier Python passed these because it looked at an unbounded column only under a stated tolerance (#2486's defect on the rerun side). Recorded by the audit of 2026-12-12 (F410)."
+  "note": "The earlier Python passed these because it looked at an unbounded column only under a stated tolerance (#2486's defect on the rerun side). Z6 is a soundness fix: routes with a tolerance between the bound and twice it become refused. D20's summary needs no change. Recorded by the audit of 2026-12-12 (F410)."
 }

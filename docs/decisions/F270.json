@@ -2,12 +2,12 @@
   "id": "F270",
   "date": "2026-11-22",
   "decided_by": "fable",
-  "scope": "architecture",
-  "status": "in-force",
-  "summary": "#1787: `.fdiv`'s `infIssue` excludes a zero divisor, as `.fdivIeee`'s does (D39): a division by zero is `divByZero`, never an overflow to infinity. `BinFn.issueAll` is the same function at every input (V1, a named lemma), so `Rel.eval`, `Rel.Allowed` and the profiles' error side do not move; `Shim.makes_infinite`'s consumers lose nothing and their rows stay proved (V2).",
+  "scope": "reference-semantics",
+  "status": "withdrawn",
+  "summary": "Void: a ruling to exclude a zero divisor from `.fdiv`'s `infIssue` was withdrawn on the day it was made, when the optimizer withdrew its question. The analysis reaches `infIssue` only where `BinFn.issue` reports nothing, which for `.fdiv` already means a non-zero divisor, so the core and `Shim.makes_infinite` stay as they were. Two conditions carried over to the analysis change: the lemma that a quotient by an integer-valued double of magnitude at least 1 is finite, with no new axiom (V3), and the counts of assumed checks in the Improvement lines (V6).",
   "issues": [
     1787
   ],
   "source": "fable-ruling-270-1787-fdiv-infissue.md",
-  "note": "Only the may-issue analysis gets sharper. No D-number. Recorded by the audit of 2026-12-12 (F410)."
+  "note": "The note's own last section says the ruling is void, with no core change and no doc clause. Recorded as withdrawn by the audit of 2026-12-12 (F410), after reviewer B's check against the note."
 }

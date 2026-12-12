@@ -5,9 +5,6 @@
   "scope": "reference-semantics",
   "status": "in-force",
   "summary": "Ibis's `//` stays the reference's exact floor division of integers, and D74 lists it as an exception: Ibis's DuckDB SQL divides in doubles and can differ where an operand is at or past 2^53 in magnitude. Refusing `//` without a declared bound, and a rounded quotient in the reference, are both declined.",
-  "issues": [
-    2702
-  ],
   "amends": [
     "D74"
   ],

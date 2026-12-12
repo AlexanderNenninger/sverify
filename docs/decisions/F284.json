@@ -4,13 +4,11 @@
   "decided_by": "fable",
   "scope": "engines",
   "status": "in-force",
-  "summary": "DuckDB's `ftoi`, `ftoiOrNull` and `dtrunc 0` were labelled native while the dialect's Python rendering truncated before the cast, outside every proof (class C6). `Profile.duckdb` states DuckDB's own `CAST`, the lowering's entries become templates that truncate first, proved against that profile, and the rendering becomes a plain `CAST`. The follow-up scans every dialect for other native renderings that compensate in Python (D3).",
+  "summary": "DuckDB's `ftoi`, `ftoiOrNull` and `dtrunc 0` were labelled native while the dialect's Python rendering truncated before the cast, outside every proof (class C6). For `ftoi` and `ftoiOrNull`, `Profile.duckdb` states DuckDB's own `CAST` and the entries become templates that truncate first, proved against it (D2). For `dtrunc`, as decided on 2026-11-28, `Profile.duckdb` keeps the reference's function: the entry is one template for every scale, `dtrunc k (dsub x (dmod x 10^k))`, rendered `CAST(trunc(x) AS HUGEINT)` on the fact duckdb-decimal-trunc, in F290's form with the excepted inputs in `DuckDB.dtruncExcepted`. The follow-up scans every dialect for other native renderings that compensate in Python (D3).",
   "issues": [
+    2566,
     2824
   ],
-  "prs": [
-    2566
-  ],
   "source": "fable-ruling-284-duckdb-ftoi-native.md",
-  "note": "The values were right; the proof rested on a profile that misstated DuckDB's cast. D3 became #2824. Recorded by the audit of 2026-12-12 (F410)."
+  "note": "The values were right; the proof rested on a profile that misstated DuckDB's cast. For `dtrunc` the profile statement is deferred for its proof cost, since it would mean proving DuckDB's whole table again. D3 was filed as #2824, whose title names this ruling. Recorded by the audit of 2026-12-12 (F410)."
 }
