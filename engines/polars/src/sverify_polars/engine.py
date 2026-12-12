@@ -2226,13 +2226,12 @@ def guard(lf: pl.LazyFrame, vals: list[Val], checks: frozenset[str] = ALL_GUARDS
 Frame = tuple[pl.LazyFrame, list[DType]]
 
 
-def asof_refused(why: str) -> Unsupported:
-    """The refusal of an as-of join Polars does not run as its own `join_asof`
-    (ruling 424 Q2)."""
-    return Unsupported(
-        f"asof_join is not run on Polars: {why}; cast the column to an integer, a double, a "
-        "decimal, a date, a timestamp or a string, or run the plan on another engine"
-    )
+#: What a user can do about an as-of join Polars does not run as its own
+#: `join_asof` (ruling 424 Q2).
+ASOF_EXITS = (
+    "cast the column to an integer, a double, a decimal, a date, a timestamp or a string, "
+    "or run the plan on another engine"
+)
 
 
 def named_type(t: Any, names: Iterator[str]) -> DType:
@@ -3140,7 +3139,10 @@ class Translator:
         for site in sites:
             node = _plan_read.rel_at(top, site.get("join_json_path") or [])
             if node is None or "join" not in node:
-                raise asof_refused("the translation does not find the as-of join in the plan")
+                raise Unsupported(
+                    "asof_join is not run on Polars: the translation does not find the as-of "
+                    f"join in the plan; {ASOF_EXITS}"
+                )
             self.asof[id(node)] = site
 
     def guard(self, lf: pl.LazyFrame, vals: list[Val]) -> pl.LazyFrame:
@@ -3876,7 +3878,10 @@ class Translator:
             Unsupported: A key or the `on` column has a type `join_asof` is not
                 probed on. Sverify runs no as-of join it built as a pairwise join.
         """
-        unread = asof_refused("the translation does not read the plan as the as-of join it is")
+        unread = Unsupported(
+            "asof_join is not run on Polars: the translation does not read the plan as the "
+            f"as-of join it is; {ASOF_EXITS}"
+        )
         outer = r.get("type") == "JOIN_TYPE_LEFT"
         if (
             r.get("type") not in ("JOIN_TYPE_INNER", "JOIN_TYPE_LEFT")
@@ -3897,9 +3902,10 @@ class Translator:
             t = dtypes[a]
             if t != dtypes[b] or not (t in ASOF or is_decimal(t) or (key and t == pl.Boolean)):
                 what = "a key" if key else "the `on` column"
-                raise asof_refused(
-                    f"{what} is {t} on the left and {dtypes[b]} on the right, and Polars's "
-                    "`join_asof` is probed on neither pair (polars-join-asof)"
+                raise Unsupported(
+                    f"asof_join is not run on Polars: {what} is {t} on the left and "
+                    f"{dtypes[b]} on the right, and its `join_asof` is probed on neither pair "
+                    f"(polars-join-asof); {ASOF_EXITS}"
                 )
         lon, ron = pairs[-1]
         # Copies of the keys and of `on`, each side's under its own names:

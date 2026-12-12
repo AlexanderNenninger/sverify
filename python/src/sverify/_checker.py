@@ -434,7 +434,8 @@ def asof_sites(plan_json: str) -> list[dict]:
     code, out, err = run_checker(("--asof-sites",), plan_json)
     if code != 0:
         raise UnsupportedError(
-            f"the checker cannot read the plan's as-of joins: {(err or out).strip()}"
+            f"the checker cannot read the plan's as-of joins: {(err or out).strip()}; pass a "
+            "plan in sverify's written form (`sverify.engines.plan.written_plan`)"
         )
     return json.loads(out)
 

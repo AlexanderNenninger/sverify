@@ -88,6 +88,12 @@ CASES = {
         frame([dt.datetime(2024, 1, 2, tzinfo=UTC)], id=[1]),
         frame([dt.datetime(2024, 1, 1, tzinfo=UTC), dt.datetime(2024, 1, 3, tzinfo=UTC)], v=[1, 2]),
     ),
+    "timestamp t (naive)": lambda: asof(
+        frame([dt.datetime(2024, 1, 2), dt.datetime(1, 1, 1)], id=[1, 2]),
+        frame(
+            [dt.datetime(2024, 1, 1), dt.datetime(1, 1, 1), dt.datetime(2024, 1, 3)], v=[1, 2, 3]
+        ),
+    ),
     "equal left rows": lambda: asof(frame([5, 5], id=[1, 1]), frame([5], v=[100])),
 }
 
