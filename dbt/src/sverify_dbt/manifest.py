@@ -196,7 +196,9 @@ class Project:
             visit(uid)
         return out
 
-    def tests_on(self, uid: str) -> list[Test]:
+    def tests_on(self, uid: str | None) -> list[Test]:
+        """The tests on the relation `uid`; None gives the tests on no
+        single relation."""
         return self._tests_by_relation.get(uid, [])
 
     @cached_property
