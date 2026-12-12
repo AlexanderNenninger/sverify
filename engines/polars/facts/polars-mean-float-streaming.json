@@ -1,7 +1,7 @@
 {
   "id": "polars-mean-float-streaming",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`mean` of floats on the streaming engine: varies between runs when grouped",
   "verdict": "f64 sum / n; grouped, the order of the additions varies between runs",
   "area": "aggregates",
@@ -32,7 +32,7 @@
     "No upstream test pins the streaming summation order; it may change between versions."
   ],
   "reference": "`AggFn.avg` is `floatAvgCR` (D25): the exact sum of the doubles divided by the count, rounded once; non-finite values as for `SUM`. NULL without values. An engine's sum divided by n is within the plan's bound (`sum_order`, `StdModel.epsilon_avg_cr`).",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {
