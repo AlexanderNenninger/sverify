@@ -1,7 +1,7 @@
 {
   "id": "polars-quantile",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`quantile`: `nearest` by default, six methods",
   "verdict": "`nearest` by default; `linear` interpolates",
   "area": "aggregates",
@@ -40,7 +40,7 @@
     "Like DuckDB, the position `(n − 1)·q` is computed in doubles, so where the exact position is whole and its double is not (n = 26, q = 0.28), the engine interpolates toward the next value with a weight near 1e-15: with neighbours 1.0 and 1e300 the result is 8.9e284 where the exact position holds 1.0. The result then lies between the group's minimum and maximum but not between the model's neighbours; `LINEAR_DIFF` takes the neighbours of the double position (`contNeighboursD`), which admits it."
   ],
   "reference": "`quantile_disc` takes a value of the input; `quantile_cont` any double between the neighbours (`contAllowed`).",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "fuzz",
   "provenance": [
     {

@@ -1,7 +1,7 @@
 {
   "id": "polars-pow-one-inf",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`(±1) ** ±inf` and `1 ** NaN` are 1, C's `pow`",
   "verdict": "as the reference (`pow_one_inf` = `ONE`)",
   "area": "doubles",

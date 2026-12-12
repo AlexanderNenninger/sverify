@@ -1,7 +1,7 @@
 {
   "id": "polars-cast-to-double",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer to double and double to float round to nearest",
   "verdict": "round to nearest even; overflow to ±inf",
   "area": "casts",

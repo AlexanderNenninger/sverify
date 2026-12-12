@@ -1,7 +1,7 @@
 {
   "id": "polars-ulp-libm",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Elementary functions and logarithms: the platform libm per type; logs divide",
   "verdict": "fp64 as the libm (tan 2.3 ulp on macOS); `log10`, `log(b)` 1.5 to 2.1 ulp; `Float32` in single precision, `log()` 1.5 ulp",
   "area": "doubles",
@@ -73,7 +73,7 @@
     "No upstream test pins this; it may change between versions."
   ],
   "reference": "The reference computes these with Lean's `Float` (the platform's libm, in double) and fixes `rounding: TIE_TO_EVEN`; the last bits are each engine's (#54). sverify's ε (#85) per function, type and platform comes from this table; `Float32` would round to binary32 in the reference.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

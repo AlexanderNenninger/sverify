@@ -1,7 +1,7 @@
 {
   "id": "polars-cast-int",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer to a narrower integer or decimal: raises, NULL, or wraps",
   "verdict": "`strict` raises, `strict=False` NULL, `wrap_numerical` wraps",
   "area": "casts",

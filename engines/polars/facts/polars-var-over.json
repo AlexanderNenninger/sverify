@@ -1,7 +1,7 @@
 {
   "id": "polars-var-over",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`var().over(k)` is not the grouped `var` of the partition",
   "verdict": "in memory half the rows differ from `group_by(k).agg(var)`; streaming, one group of 300 values at ddof 0",
   "area": "windows",

@@ -1,7 +1,7 @@
 {
   "id": "polars-int-pow-exponent",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer `**`: a negative exponent fails the query",
   "verdict": "raises `InvalidOperationError` for a negative exponent",
   "area": "integers",

@@ -1,7 +1,7 @@
 {
   "id": "polars-match-functions",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`starts_with`, `ends_with`, literal `replace_all`",
   "verdict": "native, case-sensitive",
   "area": "strings",

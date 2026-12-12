@@ -1,7 +1,7 @@
 {
   "id": "polars-zero-order",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`-0.0` equals `0.0` in comparisons, sorts, grouping and joins",
   "verdict": "one zero for equality and order; which zero a group or `unique` keeps depends on `maintain_order`",
   "area": "doubles",
@@ -45,7 +45,7 @@
     "No upstream test pins which zero a group key or `unique` keeps, or zero grouping on the streaming engine; it may change between versions."
   ],
   "reference": "`ONE_ZERO` (#89): `-0.0` is `0.0` everywhere, so a group key is never `-0.0`.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

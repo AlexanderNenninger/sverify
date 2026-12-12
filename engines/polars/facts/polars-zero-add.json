@@ -1,7 +1,7 @@
 {
   "id": "polars-zero-add",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`x + 0.0` and `0.0 - x` keep or flip a zero's sign",
   "verdict": "`zero_sign`: not IEEE either, so up to one zero (`canon`)",
   "area": "doubles",

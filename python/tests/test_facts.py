@@ -22,6 +22,42 @@ def test_facts_are_well_formed():
     assert facts.validate(docs) == []
 
 
+def test_the_facts_agree_with_their_rows():
+    """The profiles' rows cite each fact that names them, and a fact is `open` exactly
+    when no row cites it (#3608, #3609, #3610)."""
+    assert facts.profile_problems(facts.load()) == []
+
+
+def test_profile_problems_finds_each_disagreement(monkeypatch):
+    path = facts.ROOT / "duckdb" / "facts" / "duckdb-x.json"
+
+    def fact(status, *rows, version="2.0.0"):
+        return {
+            "id": "duckdb-x",
+            "engine_version": version,
+            "status": status,
+            "rows": [{"option": o} for o in rows],
+        }
+
+    obs = {(None, "overflow"): {"duckdb-x"}, (None, "rounding"): set()}
+    monkeypatch.setattr(facts, "citations", lambda engine, root=facts.ROOT: (obs, {}))
+    assert facts.profile_problems({path: fact("decided", "overflow")}) == []
+    # Named by the fact, not cited by its row; and `open` though a row cites it.
+    assert [
+        p.split(": ", 1)[1]
+        for p in facts.profile_problems({path: fact("open", "overflow", "rounding")})
+    ] == [
+        "names - × rounding, whose row cites it not",
+        "open, but a row of its profile cites it",
+    ]
+    # A decision no row acts on; `open` and `no-finding` may go uncited.
+    assert facts.profile_problems({path: fact("shimmed", "fp32")})
+    assert facts.profile_problems({path: fact("open", "fp32")}) == []
+    assert facts.profile_problems({path: fact("no-finding", "fp32")}) == []
+    # One spelling of the version, one the profile was probed at (#3619).
+    assert facts.profile_problems({path: fact("decided", "overflow", version="py-2.0.0")})
+
+
 def test_validate_finds_problems(tmp_path):
     root = tmp_path / "engines"
     (root / "duckdb" / "facts").mkdir(parents=True)

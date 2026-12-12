@@ -1,7 +1,7 @@
 {
   "id": "polars-corr-2",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`corr`: shared state; NaN for one pair or zero variance, NULL for no pairs on both engines",
   "verdict": "dp_xy / sqrt(dp_xx · dp_yy); NaN where the reference is NULL but for no pairs; no clamp",
   "area": "aggregates",
@@ -33,7 +33,7 @@
     "`AggFn.corr` (`corrOf`): NULL for fewer than two pairs, or for a side whose values are all equal; else the co-deviation sum by the square root of the product of the two squared-deviation sums. It is not clamped to [-1, 1]. Engines may differ in the last bits (#54) until #85 bounds the error.",
     "Where the reference is NULL for one pair or a constant side, Polars gives NaN; for no pairs it gives NULL, as the reference does."
   ],
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "issues": [
     54,

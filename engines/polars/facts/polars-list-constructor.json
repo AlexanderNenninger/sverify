@@ -1,7 +1,7 @@
 {
   "id": "polars-list-constructor",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`pl.concat_list` of scalar elements keeps NULL elements in place, and the order and type of its elements",
   "verdict": "native",
   "area": "nested",

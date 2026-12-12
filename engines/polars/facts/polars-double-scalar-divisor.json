@@ -1,7 +1,7 @@
 {
   "id": "polars-double-scalar-divisor",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Dividing by a literal multiplies by its reciprocal",
   "verdict": "`x / c` is `x * (1 / c)`: not correctly rounded, NaN or inf for a subnormal `c`; `49.0 % 49.0` is 49.0",
   "area": "doubles",
@@ -78,7 +78,7 @@
     "Which plans give Polars a length-1 divisor (ruling 157's F3, probed on 2,000 rows of 49.0 with POLARS_MAX_THREADS=4, #1849): a literal (`x / 49.0`), a cast literal and a constant expression (`x / (7.0 * 7.0)`) take the reciprocal, and the checker states the reciprocal's bound for every divisor without a column (`rule_div_recip`); a window aggregate, partitioned or not, and a scalar subquery reach the division as a full column (the writer materializes them first) and divide exactly, as the checker's exact bound says; `%` of doubles is refused (polars-double-modulus); a filter on the quotient is refused by the threshold rule, and so, since ruling 275, is a projection that floors, casts or compares it (`x // 49.0` gave 0 and `x / 49.0 == 1.0` false before). No `nan_creation` row is needed: a divisor below 2⁻¹⁰²² has no bound (ruling 157's F1), so the reciprocal cannot overflow into a NaN where the plan is bounded."
   ],
   "reference": "`divide` on doubles is the IEEE quotient, rounded once (`rounding: TIE_TO_EVEN`), and creates no NaN from non-NaN inputs other than `0/0` and `inf/inf`, which raise. `sverify_fmod` is the truncated remainder, smaller than the divisor in magnitude.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

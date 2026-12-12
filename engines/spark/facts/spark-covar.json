@@ -47,7 +47,7 @@
     "The writer's rendering of `pair` (`SparkDialect.pair`) is `CASE WHEN a IS NULL OR b IS NULL THEN NULL ELSE array(a, b) END`, since `array` keeps a NULL element and the writer counts the pairs and reads a side's `MIN` and `MAX`."
   ],
   "reference": "`AggFn.cov` (`covOf`) is two-pass: the two means, then the products of the deviations added in list order from +0.0, by n or n - 1. No pairs is NULL, and so is a sample of one pair. Engines may differ in the last bits (#54) until #85 bounds the error.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

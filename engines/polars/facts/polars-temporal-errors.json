@@ -1,7 +1,7 @@
 {
   "id": "polars-temporal-errors",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`TIME + duration` unsupported; DST gaps and invalid dates raise",
   "verdict": "raises where the reference refuses or computes",
   "area": "temporal",

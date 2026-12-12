@@ -1,7 +1,7 @@
 {
   "id": "polars-cum-sum-float",
   "engine": "polars",
-  "engine_version": "py-2.1.0",
+  "engine_version": "2.1.0",
   "superseded_by": "polars-cum-sum-float-2",
   "title": "`cum_sum` of doubles: one running `+=` in row order, in memory, streaming and per partition under `over`",
   "verdict": "the value at row i is the values up to i added one at a time from 0.0, in row order; NULL rows skipped",

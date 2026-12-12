@@ -1,7 +1,7 @@
 {
   "id": "polars-string-natives",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Native forms of `replace`, `reverse`, `ascii` and `repeat`; `replace` takes no pattern per row",
   "verdict": "exact with a non-empty literal pattern; the empty literal is folded to the string (D44); a pattern per row is refused by Polars",
   "area": "strings",

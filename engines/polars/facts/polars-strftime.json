@@ -1,7 +1,7 @@
 {
   "id": "polars-strftime",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`strftime` is chrono's format",
   "verdict": "chrono's specifiers: `%.f` milliseconds here, `%U` Sunday weeks",
   "area": "temporal",

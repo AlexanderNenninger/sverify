@@ -1,7 +1,7 @@
 {
   "id": "polars-nonfinite-aggregates",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Aggregates over ±inf: NaN",
   "verdict": "`sum(inf, -inf)` and `std` over inf are NaN",
   "area": "aggregates",
@@ -49,7 +49,7 @@
     "A variance, deviation or covariance of finite doubles whose correctly rounded value overflows is `+inf` (`var_pop`, `var_samp`, `stddev_pop`, `covar_pop`, `covar_samp` of [1e200, -1e200], ungrouped and grouped), where the reference raises (`AggFn.infAgg`, #1601). `corr` of the same values is NaN, `inf / inf`: its exact value, 1, is finite, so `float_overflow` does not apply to it, and outside `Stat.fits` (values above 2³⁹⁸) `StatProps` allows any double."
   ],
   "reference": "`nan_creation`: raise (#257); a statistical aggregate of ±inf raises (`nan_creation`). ST-3 and ST-5 record that Substrait leaves both open.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

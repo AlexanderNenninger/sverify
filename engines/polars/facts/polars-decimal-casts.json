@@ -1,7 +1,7 @@
 {
   "id": "polars-decimal-casts",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Decimal casts: half to even, correctly rounded to double, truncated to integer",
   "verdict": "a smaller scale and a double round half to even; to a double correctly rounded; to an integer truncates; past the precision raises",
   "area": "decimals",

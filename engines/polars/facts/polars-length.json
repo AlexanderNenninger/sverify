@@ -1,7 +1,7 @@
 {
   "id": "polars-length",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`len_chars` counts code points; `len_bytes` bytes",
   "verdict": "`character_length` natively",
   "area": "strings",

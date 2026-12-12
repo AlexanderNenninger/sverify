@@ -1,7 +1,7 @@
 {
   "id": "polars-exec-platform",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Platform dependence: undocumented",
   "verdict": "elementary functions use Rust's f64 methods, so the platform's libm; integer powers below 10 by repeated multiplication",
   "area": "execution",

@@ -1,7 +1,7 @@
 {
   "id": "polars-null-keys",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "NULL keys: one group; joins skip them by default",
   "verdict": "NULLs group together; `nulls_equal=True` joins them",
   "area": "nulls",
