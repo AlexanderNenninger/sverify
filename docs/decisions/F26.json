@@ -6,8 +6,9 @@
   "status": "in-force",
   "summary": "#900: build DuckDB's QUANTILE_CONT position band with quantile_disc at q +/- 1e-15 inside it, a write-time refusal above 21 decimals and one remaining raise at n1 >= 10^14; owed a fact, a fast test and Hypothesis membership.",
   "issues": [
-    900
+    900,
+    3826
   ],
-  "source": "fable-rulings-night-1117.md, entry 26",
-  "note": "File ruling-900-position-band.md. Corrects the error bound and notes the bypassed domain raise. Fable ran an exact simulation and DuckDB probes."
+  "source": "fable-ruling-900-position-band.md",
+  "note": "File ruling-900-position-band.md. Corrects the error bound and notes the bypassed domain raise. Fable ran an exact simulation and DuckDB probes. The DuckDB table's `quantile_interp` row still states the earlier 2^52 precondition; #3826 tracks that string."
 }

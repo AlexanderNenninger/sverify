@@ -1,0 +1,10 @@
+{
+  "id": "F410",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "process",
+  "status": "in-force",
+  "summary": "Review of the theory advisor's rulings at the maintainer's request: all 436 entries read against the maintainer's rulings and against main. Fifteen rulings that had no entry are recorded (213, 225, 227, 229, 230, 270, 281 to 287, 293 and 294; 213 as superseded and 270 as withdrawn) and eight missing links between earlier entries are set. Three matters went to the maintainer, who decided each on 2026-12-12: the zero-pinning shims of F22 and F367 are removed, the steps N11 and N12 of F53 and F56 are 1.0 work, and of two conditions never built, D50-e stays in 1.0 while F122's exact shim moves After 1.0.",
+  "source": "fable-decision-audit-2026-12-12.md",
+  "note": "The report lists each finding with its evidence. F408 and F409 get their links to F258 and F132 once their entries are on main. F332's link to U-2026-11-20-engine-versions is set by #3649. Reviewer B checked each new entry against its note and found five written from the note's first section alone (F270, F281, F282, F284, F287); they are corrected here."
+}

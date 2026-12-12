@@ -1,7 +1,7 @@
 {
   "id": "polars-int-abs",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`abs` of an integer: `abs(MIN)` is `MIN`",
   "verdict": "wraps at `MIN`; the model's `abs` takes `overflow: ERROR` only",
   "area": "integers",
@@ -25,7 +25,7 @@
     "The docs are silent on `abs(MIN)`: a docs gap."
   ],
   "reference": "`abs` with `overflow: ERROR`, the only value the model accepts for it (`SILENT` and `SATURATE` are refused), so `abs(MIN)` is an overflow issue.",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

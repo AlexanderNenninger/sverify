@@ -45,7 +45,7 @@
     "The writer's rendering of the reference's round to `d` digits (`Dialect.float_round_to`) is `ROUND(x · 10^d) / 10^d` (`ROUND(x / 10^-d) · 10^-d` for `d < 0`), with `x` where that is not finite, so Spark's own `round(x, d)` of the shortest text is never called."
   ],
   "reference": "`round` with `rounding: TIE_AWAY_FROM_ZERO` (#335), the only value the model accepts, to `d` digits with DuckDB's formula on the binary value (`x · 10ᵈ` rounded, then divided), so `round(2.675, 2)` is 2.67. `floor` and `ceil` return the double. Spark's `round(x)` is native; to `d` digits it differs where the decimal text sits on a half the binary value misses, and `floor`, `ceil` need a cast and guards.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

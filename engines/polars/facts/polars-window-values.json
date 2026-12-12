@@ -1,7 +1,7 @@
 {
   "id": "polars-window-values",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Windows: `over` keeps the input order inside a partition",
   "verdict": "`first().over`, `shift(1).over`, `cum_sum().over` in input order",
   "area": "windows",
