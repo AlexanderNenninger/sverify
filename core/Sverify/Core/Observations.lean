@@ -172,8 +172,9 @@ inductive Cls
 
 /-- What a row rests on. A row that is not a theorem names the issue that
 tracks its proof (#1131, #1166); `EngineProfile.tracked` requires it of every
-engine's rows, and the engine's version is its table's (`ProfileTable.version`),
-which each fact's `engine_version` matches (`tests/test_realizability.py`). -/
+engine's rows, and the engine's version is its table's (`ProfileTable.version`). Each
+fact of the engine was checked at a version its table was probed at, `version` or
+one of `alsoProbed` (`python -m sverify_dev.facts`). -/
 inductive Evidence
   /-- A Lean theorem, by name, with the facts its trusted model rests on. -/
   | proved (thm : String) (facts : List String := [])

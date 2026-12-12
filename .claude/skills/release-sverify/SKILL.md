@@ -13,7 +13,7 @@ A release is a `v<version>` tag on a release branch, `release/<major>.<minor>`, 
   2. `test-pythons` tests the installed wheel on Python 3.12–3.15.
   3. `publish` uploads both packages to PyPI (`pypi` environment), after checking that the tag matches `python/pyproject.toml`'s version, and that `dbt/pyproject.toml` has the same version and pins `sverify==<version>`.
   4. `publish-notebooks` rewrites the notebooks to pin that version from PyPI, runs them, and commits them to the `published` branch, where the README's molab links point.
-- **Docs** (`.github/workflows/docs.yml`): builds the Great Docs site (API reference, agent skills, `llms.txt`) and deploys it to GitHub Pages.
+- **Docs** (`.github/workflows/docs.yml`): starts when Wheels ends on the tag, builds the Great Docs site (API reference, agent skills, `llms.txt`) and deploys it to GitHub Pages. It lists only the releases PyPI serves, so a tag whose `publish` failed leaves the site's latest version as it was.
 
 **Publishing to PyPI can't be undone:** a version number can never be uploaded again. Never push a tag without the user's explicit go-ahead in this conversation.
 
@@ -98,7 +98,7 @@ git tag -a v<version> "$sha" -m "sverify <version>
 
 See docs/CHANGELOG.md."
 git push origin v<version>
-gh run list --branch v<version>                                # Wheels and Docs started
+gh run list --branch v<version>                                # Wheels started; Docs starts when it ends
 ```
 
 Tag the commit the dry run tested.
@@ -139,5 +139,6 @@ and name what failed in the release notes. A failure does not block the release.
 - **`publish` says the tag doesn't match the version:** the bump didn't land in the tagged commit. Nothing was uploaded. Delete the tag (`git push origin :refs/tags/v<version>` and `git tag -d v<version>`), fix it, and tag again. Ask the user first, since deleting a pushed tag is visible.
 - **`build` or `test-pythons` fails:** nothing was uploaded. If the failure is a flaky test and the tagged code needs no change, re-run the failed jobs (`gh run rerun <run> --failed`); a passing re-run publishes. Otherwise fix it on the release branch through a PR, run the dry run again, and tag the next patch version there. Don't move a tag that others may have fetched without asking.
 - **`publish` succeeded but `publish-notebooks` failed:** PyPI already has the version, so don't re-tag. Re-run only the notebook publish with **Actions → Wheels → Run workflow** and `notebooks: <version>` (`dry_run: true` first, to check without pushing).
-- **Docs failed:** re-run the Docs workflow on the tag (`workflow_dispatch`). The package itself is unaffected.
+- **Docs failed:** run the Docs workflow by hand (`gh workflow run docs.yml`). The package itself is unaffected.
+- **A tag whose `publish` failed:** the site keeps the last release PyPI serves. The Docs run after the fixed release's Wheels run lists the new version; check the site afterwards.
 - **A broken release is already on PyPI:** release a fixed patch version. Yanking (`pip`'s yank on PyPI) is for the user to decide.

@@ -334,6 +334,10 @@ def Impl.Within (t : ProfileTable) (I : Impl) : Prop :=
   (∀ f v, I.un f v = f.apply v ∨ CallExtra t (.un f) [v]) ∧
     ∀ f v w, I.bin f v w = f.apply v w ∨ CallExtra t (.bin f) [v, w]
 
+/-- Lean's functions are within every table. -/
+theorem Impl.lean_within (t : ProfileTable) : Impl.lean.Within t :=
+  ⟨fun _ _ => .inl rfl, fun _ _ _ => .inl rfl⟩
+
 /-! ## Plans -/
 
 /-- `Rel.Allowed` with the choices of `t` and the functions of `I`. -/
