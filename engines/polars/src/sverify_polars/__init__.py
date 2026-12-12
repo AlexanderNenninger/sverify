@@ -178,7 +178,6 @@ class PolarsRuntime(PolarsStore):
         return "the memory limit bounds DuckDB and Spark's driver; it does not reach Polars"
 
 
-#: Polars's plugin, registered under the entry-point group `sverify.profiles`.
 def _fired_check(error: BaseException) -> str | None:
     # Only `sverify_polars.engine` raises a `RuntimeIssue`: where it is not
     # loaded, nothing raised one, and Polars is not imported to say so.
@@ -186,6 +185,7 @@ def _fired_check(error: BaseException) -> str | None:
     return None if engine is None else engine.fired_check(error)
 
 
+#: Polars's plugin, registered under the entry-point group `sverify.profiles`.
 PLUGIN = ProfilePlugin(
     "polars",
     title="Polars",
