@@ -475,12 +475,13 @@ def test_the_suggested_tie_down_makes_a_double_sum_exact(inner):
     bare = sv.verify(f"SELECT k, m FROM {inner} AS s", tables={"t": _T}, on_inferred="off")
     # The window's ROWS frame without an ORDER BY also leaves its row order open.
     (place,) = [p for p in bare._tie_places if p.kind == "zero"]
-    others = [(p.kind, p.what) for p in bare._tie_places if p.kind != "zero"]
+    others = [p.kind for p in bare._tie_places if p.kind != "zero"]
     suggestion = place.what.split("fixes the zero: ")[1].split(", with c")[0]
     tie = re.sub(r"\bc\b", "m", suggestion)
     tied = sv.verify(f"SELECT k, {tie} AS m FROM {inner} AS s", tables={"t": _T}, on_inferred="off")
     assert tied.deterministic == bare.deterministic and tied._exact == (others == [])
-    assert [(p.kind, p.what) for p in tied._tie_places] == others
+    # The places' words name the plan's columns, which the projection renames.
+    assert [p.kind for p in tied._tie_places] == others
 
     def refusals(report, engine: str) -> list[str]:
         problems = routes.reproducibility(report, engine, sv.equivalent(zeros="exact"))[0]
