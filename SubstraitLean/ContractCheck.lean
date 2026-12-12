@@ -806,6 +806,7 @@ def zerosHere : Rel → List (String × String)
       ("zero", zeroTies f.render s!"the column of {f.render}")
   | _ => []
 
+omit [Boxes.Ambient] in
 /-- **The zero places are the flag's**: `r` computes no open zero
 (`Rel.zeroFree`) exactly where no relation of it names one. -/
 theorem zerosIn_eq_nil : ∀ r : Rel, (preorder r).flatMap zerosHere = [] ↔ r.zeroFree = true
