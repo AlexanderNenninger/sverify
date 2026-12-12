@@ -637,8 +637,9 @@ taken by default exactly where its preconditions are checked on the data
 The report says which plan an engine ran. `report.rewrites.gate` names the
 checker's gate (`rewrites.gate` in the report's JSON). `report.rewrites.runs`
 names the engine's own: `"route"`, `"unchecked"`, `"optimize"` or
-`"writer"`. A native route runs the plan as written, so that the SQL stays
-the user's: "No, we want to reproduce the user-written SQL closely"
+`"writer"`. [Proved rewrites](how-to-rewrites.md) shows how to read both
+and how to turn the rewrite off per run. A native route runs the plan as
+written, so that the SQL stays the user's: "No, we want to reproduce the user-written SQL closely"
 (maintainer, 2026-11-20, ruling 217).
 
 A rule is on by default only with a measured gain on one engine, in run time
