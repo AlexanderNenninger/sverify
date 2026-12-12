@@ -185,6 +185,8 @@ class LiftedEngine(Engine):
         """Each model's SQL, lifted, by its text."""
 
     def create(self, name: str, types: dict[str, str], failure: str) -> str | None:
+        if name in self.schemas:  # as DuckDB refuses a second CREATE TABLE
+            return f"{failure}: another input is already named {name}"
         try:
             self.schemas[name] = ibis.schema({c: self._dtype(c, t) for c, t in types.items()})
         except ValueError as e:
