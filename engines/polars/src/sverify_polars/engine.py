@@ -2196,7 +2196,8 @@ def _code(i: Issue) -> int:
 @contextlib.contextmanager
 def raising_issues() -> Iterator[None]:
     """Raise a guard's failed cast (`guard`) as the `RuntimeIssue` it stands
-    for, with its message and the rows Polars counted in the failing batch."""
+    for, with its message and the rows Polars counted as flagged, by any of
+    the guard's issues, in the failing batch."""
     try:
         yield
     except pl.exceptions.InvalidOperationError as e:
@@ -2204,7 +2205,7 @@ def raising_issues() -> Iterator[None]:
         if m is None or int(m[2]) not in _BY_CODE:
             raise
         kind, message = _BY_CODE[int(m[2])]
-        raise kind(f"{message} ({m[1]} row(s))") from None
+        raise kind(f"{message} ({m[1]} flagged row(s))") from None
 
 
 def distinct_issues(found: Iterable[Issue]) -> tuple[Issue, ...]:

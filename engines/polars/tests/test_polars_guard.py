@@ -36,7 +36,7 @@ def test_a_flagged_row_raises_its_issue(sink: bool, tmp_path) -> None:
         E.issue(A == -1, E.IntegerOverflow, "+ leaves 64 bits"),
         E.issue(A == 299_999, E.DivisionByZero, "division by zero"),
     )
-    with pytest.raises(E.DivisionByZero, match=r"^division by zero \(1 row\(s\)\)$"):
+    with pytest.raises(E.DivisionByZero, match=r"^division by zero \(1 flagged row\(s\)\)$"):
         if sink:
             E.sink_parquet(lf, str(tmp_path / "out.parquet"))
         else:
@@ -50,7 +50,7 @@ def test_a_row_raises_its_first_issue() -> None:
         E.issue(A == 7, E.IntegerOverflow, "* leaves 64 bits"),
         E.issue(A == 7, E.DivisionByZero, "division by zero"),
     )
-    with pytest.raises(E.IntegerOverflow, match=r"^\* leaves 64 bits \(1 row\(s\)\)$"):
+    with pytest.raises(E.IntegerOverflow, match=r"^\* leaves 64 bits \(1 flagged row\(s\)\)$"):
         E.collect(lf)
 
 
