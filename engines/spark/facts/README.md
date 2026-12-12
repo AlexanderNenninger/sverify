@@ -258,7 +258,7 @@ Of the 122 facts, 83 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 59 lin
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
 | [avg-double](spark-avg-double.json) | open | fuzz | 4 cases | 2880 of 2880 |
-| [avg-int](spark-avg-int.json) | open | fuzz | 6 cases | 164 of 164 |
+| [avg-int](spark-avg-int.json) | shimmed | fuzz | 6 cases | 164 of 164 |
 | [bigint-to-double](spark-bigint-to-double.json) | no-finding | probe | none | — |
 | [calendar-range](spark-calendar-range.json) | shimmed | probe | none | — |
 | [case](spark-case.json) | no-finding | probe | 2 cases | — |
@@ -270,10 +270,10 @@ Of the 122 facts, 83 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 59 lin
 | [clustered](spark-clustered.json) | no-finding | probe | none | — |
 | [collect-empty](spark-collect-empty.json) | shimmed | probe | none | — |
 | [concat](spark-concat.json) | no-finding | probe | 3 cases | — |
-| [corr](spark-corr.json) | open | fuzz | 5 cases | 204 of 204 |
-| [covar](spark-covar.json) | open | fuzz | 2 cases | 408 of 408 |
+| [corr](spark-corr.json) | decided | fuzz | 5 cases | 204 of 204 |
+| [covar](spark-covar.json) | decided | fuzz | 2 cases | 408 of 408 |
 | [current-timestamp-per-query](spark-current-timestamp-per-query.json) | no-finding | probe | none | — |
-| [date-range](spark-date-range.json) | open | fuzz | 8 cases | 3360 of 3360 |
+| [date-range](spark-date-range.json) | decided | fuzz | 8 cases | 3360 of 3360 |
 | [decimal-arith](spark-decimal-arith.json) | no-finding | probe | 10 cases | — |
 | [decimal-compare-scale](spark-decimal-compare-scale.json) | shimmed | probe | none | — |
 | [decimal-div-rendering](spark-decimal-div-rendering.json) | shimmed | probe | none | — |
@@ -282,11 +282,11 @@ Of the 122 facts, 83 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 59 lin
 | [decimal-negate](spark-decimal-negate.json) | shimmed | fuzz | none | 7084 of 7084 |
 | [decimal-to-double](spark-decimal-to-double.json) | no-finding | probe | none | — |
 | [digests](spark-digests.json) | no-finding | probe | none | — |
-| [double-arith](spark-double-arith.json) | open | fuzz | 3 cases | 3600 of 3600 |
-| [double-divide](spark-double-divide.json) | open | fuzz | 7 cases | 1200 of 1200 |
-| [double-modulus](spark-double-modulus.json) | open | fuzz | none | 2380 of 2380 |
+| [double-arith](spark-double-arith.json) | decided | fuzz | 3 cases | 3600 of 3600 |
+| [double-divide](spark-double-divide.json) | decided | fuzz | 7 cases | 1200 of 1200 |
+| [double-modulus](spark-double-modulus.json) | decided | fuzz | none | 2380 of 2380 |
 | [double-to-decimal](spark-double-to-decimal.json) | shimmed | probe | none | — |
-| [elem-rounding](spark-elem-rounding.json) | open | fuzz | 5 cases | 12000 of 12000 |
+| [elem-rounding](spark-elem-rounding.json) | decided | fuzz | 5 cases | 12000 of 12000 |
 | [exec-cte-inlined](spark-exec-cte-inlined.json) | open | probe | none | — |
 | [exec-evaluation-order](spark-exec-evaluation-order.json) | no-finding | probe | 5 cases | — |
 | [exec-parallel](spark-exec-parallel.json) | open | fuzz | none | 3902 of 3902 |
@@ -312,10 +312,10 @@ Of the 122 facts, 83 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 59 lin
 | [implicit-casts](spark-implicit-casts.json) | no-finding | probe | 11 cases | — |
 | [int-abs](spark-int-abs.json) | no-finding | probe | 1 cases | — |
 | [int-arith](spark-int-arith.json) | no-finding | probe | 8 cases | — |
-| [int-divide](spark-int-divide.json) | open | fuzz | 8 cases | 9594 of 9594 |
+| [int-divide](spark-int-divide.json) | decided | fuzz | 8 cases | 9594 of 9594 |
 | [int-modulus](spark-int-modulus.json) | no-finding | probe | 6 cases | — |
-| [int-pow](spark-int-pow.json) | open | fuzz | none | 1200 of 1200 |
-| [int-shift](spark-int-shift.json) | open | fuzz | 5 cases | 14400 of 14400 |
+| [int-pow](spark-int-pow.json) | decided | fuzz | none | 1200 of 1200 |
+| [int-shift](spark-int-shift.json) | decided | fuzz | 5 cases | 14400 of 14400 |
 | [io](spark-io.json) | no-finding | engine_test | 6 cases | — |
 | [is-null](spark-is-null.json) | no-finding | probe | none | — |
 | [kleene](spark-kleene.json) | no-finding | probe | 9 cases | — |
@@ -326,26 +326,26 @@ Of the 122 facts, 83 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 59 lin
 | [literal-sign](spark-literal-sign.json) | no-finding | probe | none | — |
 | [literal-types](spark-literal-types.json) | no-finding | probe | 10 cases | — |
 | [match-functions](spark-match-functions.json) | no-finding | probe | 6 cases | — |
-| [math-domain](spark-math-domain.json) | open | fuzz | none | 10800 of 10800 |
+| [math-domain](spark-math-domain.json) | decided | fuzz | none | 10800 of 10800 |
 | [mode](spark-mode.json) | open | fuzz | none | — |
 | [nan-equality](spark-nan-equality.json) | no-finding | probe | 3 cases | — |
 | [nan-is-null](spark-nan-is-null.json) | no-finding | probe | none | — |
 | [nan-order](spark-nan-order.json) | no-finding | probe | 3 cases | — |
-| [nan-sign](spark-nan-sign.json) | open | fuzz | none | 4800 of 4800 |
+| [nan-sign](spark-nan-sign.json) | decided | fuzz | none | 4800 of 4800 |
 | [negated-nan-literal](spark-negated-nan-literal.json) | no-finding | probe | none | — |
 | [nested-equality](spark-nested-equality.json) | no-finding | probe | 2 cases | — |
 | [nested-float-compare](spark-nested-float-compare.json) | no-finding | probe | none | — |
-| [nonfinite-aggregates](spark-nonfinite-aggregates.json) | open | fuzz | 5 cases | 820 of 820 |
+| [nonfinite-aggregates](spark-nonfinite-aggregates.json) | decided | fuzz | 5 cases | 820 of 820 |
 | [null-keys](spark-null-keys.json) | no-finding | probe | 4 cases | — |
 | [null-order](spark-null-order.json) | no-finding | probe | 5 cases | — |
 | [opaque-carry](spark-opaque-carry.json) | decided | probe | none | — |
-| [quantile](spark-quantile.json) | open | fuzz | 5 cases | 2244 of 2244 |
+| [quantile](spark-quantile.json) | shimmed | fuzz | 5 cases | 2244 of 2244 |
 | [raise-set](spark-raise-set.json) | open | fuzz | 13 cases | 25384 of 25384 |
 | [rank](spark-rank.json) | no-finding | probe | 7 cases | — |
 | [regex](spark-regex.json) | open | fuzz | 6 cases | 3600 of 3600 |
 | [repeat-count](spark-repeat-count.json) | open | probe | none | — |
 | [repeat-nonpositive](spark-repeat-nonpositive.json) | no-finding | probe | none | — |
-| [round](spark-round.json) | open | fuzz | 7 cases | 11956 of 11956 |
+| [round](spark-round.json) | decided | fuzz | 7 cases | 11956 of 11956 |
 | [set-operations](spark-set-operations.json) | no-finding | probe | 7 cases | — |
 | [sign](spark-sign.json) | no-finding | probe | none | — |
 | [sort-stability](spark-sort-stability.json) | no-finding | probe | none | — |
@@ -355,11 +355,11 @@ Of the 122 facts, 83 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 59 lin
 | [string-plain](spark-string-plain.json) | no-finding | probe | 5 cases | — |
 | [strpos](spark-strpos.json) | no-finding | probe | 14 cases | — |
 | [struct-cast-by-position](spark-struct-cast-by-position.json) | open | probe | none | — |
-| [substring](spark-substring.json) | open | fuzz | 4 cases | 1200 of 1200 |
-| [substring-range](spark-substring-range.json) | open | fuzz | 2 cases | 794 of 794 |
+| [substring](spark-substring.json) | decided | fuzz | 4 cases | 1200 of 1200 |
+| [substring-range](spark-substring-range.json) | decided | fuzz | 2 cases | 794 of 794 |
 | [sum-decimal](spark-sum-decimal.json) | open | probe | none | — |
-| [sum-double](spark-sum-double.json) | open | fuzz | 2 cases | 2880 of 2880 |
-| [sum-int](spark-sum-int.json) | open | fuzz | 7 cases | 1022 of 1022 |
+| [sum-double](spark-sum-double.json) | decided | fuzz | 2 cases | 2880 of 2880 |
+| [sum-int](spark-sum-int.json) | shimmed | fuzz | 7 cases | 1022 of 1022 |
 | [sum-negative-zero](spark-sum-negative-zero.json) | no-finding | probe | none | — |
 | [temporal-micros](spark-temporal-micros.json) | no-finding | probe | none | — |
 | [temporal-renderings](spark-temporal-renderings.json) | shimmed | probe | none | — |
@@ -369,14 +369,14 @@ Of the 122 facts, 83 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 59 lin
 | [timestamp-session-zone](spark-timestamp-session-zone.json) | no-finding | probe | none | — |
 | [try-variants](spark-try-variants.json) | open | fuzz | 13 cases | 7200 of 7200 |
 | [type-names](spark-type-names.json) | no-finding | probe | 9 cases | — |
-| [ulp-libm](spark-ulp-libm.json) | open | probe | none | — |
+| [ulp-libm](spark-ulp-libm.json) | decided | probe | none | — |
 | [unary-zero-sign](spark-unary-zero-sign.json) | no-finding | probe | none | — |
 | [unread-raise-skipped](spark-unread-raise-skipped.json) | workaround | probe | none | — |
 | [var-pop-one-nan](spark-var-pop-one-nan.json) | no-finding | probe | none | — |
-| [var-stddev](spark-var-stddev.json) | open | fuzz | 6 cases | 1440 of 1440 |
+| [var-stddev](spark-var-stddev.json) | decided | fuzz | 6 cases | 1440 of 1440 |
 | [week-parts](spark-week-parts.json) | no-finding | probe | 10 cases | — |
 | [window-agg](spark-window-agg.json) | no-finding | probe | none | — |
 | [window-values](spark-window-values.json) | no-finding | probe | 7 cases | — |
-| [zero-order](spark-zero-order.json) | open | fuzz | none | 5784 of 5784 |
-| [zero-sign](spark-zero-sign.json) | open | fuzz | 2 cases | 7042 of 7042 |
+| [zero-order](spark-zero-order.json) | decided | fuzz | none | 5784 of 5784 |
+| [zero-sign](spark-zero-sign.json) | decided | fuzz | 2 cases | 7042 of 7042 |
 <!-- evidence:end -->

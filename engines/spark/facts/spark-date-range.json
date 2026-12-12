@@ -47,7 +47,7 @@
     "Adding months clamps to the month's last day (`DATE'2024-01-31' + INTERVAL 1 MONTH` is 2024-02-29). `make_date(2024, 2, 30)` raises under ANSI and is NULL without it."
   ],
   "reference": "`date_range`: date arithmetic raises outside 0001-01-01 … 9999-12-31 (#251); adding months keeps the day or takes the month's last day (`Time.addMonths`). Spark needs a range guard on every result, and its wrap at 2³¹ days returns a wrong date where the reference raises.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {

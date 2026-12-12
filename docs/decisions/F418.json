@@ -1,0 +1,20 @@
+{
+  "id": "F418",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#3776: `routes.recheck` keeps returning None for Polars. `Profile.polars` keeps the reference's raises while an unguarded Polars run wraps, so a contract proved under the profile can fail on the run a re-check would authorise, and every run on Polars rests on the portable proof (F308's V1). The route returns when the checker decides D77's branch (i) for the plan, every ensure and key is proved in `meaning`, and every assumed issue is checked in that run.",
+  "issues": [
+    3776
+  ],
+  "amends": [
+    "F14"
+  ],
+  "amended_by": [
+    "U-2026-12-12-native-polars-runs-1-0",
+    "F419"
+  ],
+  "source": "fable-ruling-418-3776-polars-recheck.md",
+  "note": "Asked by the test-oracle session. B1-B3: the reason says a run on that engine rests on the portable proof, the stale `#444` goes, and the test named after #271 is renamed. F14's recovery waits on V1; its note had said #271. As ruled, the route's return was After 1.0, and the ruling asked the maintainer to confirm that or pull it in, since U-2026-11-05-polars-evaluable-profile asked for native runs. The maintainer moved it into 1.0 the same day (U-2026-12-12-native-polars-runs-1-0), and F419 gives the plan; the re-check stays off until its steps land. No D-number."
+}

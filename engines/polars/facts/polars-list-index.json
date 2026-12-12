@@ -1,7 +1,7 @@
 {
   "id": "polars-list-index",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`list.get`: 0-based, negative from the end, out of range raises",
   "verdict": "0-based; raises out of range unless `null_on_oob=True`",
   "area": "nested",
