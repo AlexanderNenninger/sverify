@@ -63,6 +63,7 @@ import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
+from decimal import Decimal, InvalidOperation
 from multiprocessing import connection as mp_connection
 from multiprocessing.connection import Connection
 from pathlib import Path
@@ -401,23 +402,29 @@ def _sorted(values: list[str], ncols: int, sort: str) -> list[str]:
 
 
 class Double(str):
-    """A formatted value of a floating-point column (`Formatter.rows`), which
-    compares approximately: Lean prints doubles with six decimals."""
+    """A formatted value of a floating-point column (`Formatter.rows`), or of
+    a column the record declares `R` (`matches`), which compares
+    approximately: Lean prints doubles with six decimals."""
 
     __slots__ = ()
 
 
 def _same_value(a: str, b: str) -> bool:
     """Whether two formatted values are the same: exactly, a boolean as its
-    `0`/`1` too, and approximately where either is a `Double`. Integers,
-    decimals and text compare exactly (#3732)."""
+    `0`/`1` too, and approximately where either is a `Double`. Integers and
+    decimals compare by their exact value (`0.100` is `0.1`, as DuckDB's
+    runner compares them in the column's type), and text exactly (#3732)."""
     if a == b:
         return True
     bools = {"true": "1", "false": "0"}
     if bools.get(a.lower(), a) == bools.get(b.lower(), b):
         return True
     if not isinstance(a, Double) and not isinstance(b, Double):
-        return False
+        try:
+            x, y = Decimal(a), Decimal(b)
+        except InvalidOperation:
+            return False
+        return x.is_finite() and x == y
     try:
         x, y = float(a), float(b)
     except ValueError:
@@ -444,7 +451,15 @@ def matches(rec: Record, got: list[list[str]], ordered: bool) -> bool:
     sort = rec.sort if rec.sort != "nosort" or ordered else "rowsort"
     if any(len(r) != ncols for r in got):
         return False
-    values = _sorted([v for r in got for v in r], ncols, sort)
+    # A column the record declares `R` compares as a double, as DuckDB's runner
+    # does, whatever the result's type (`SUM` of integers under `R`: `12` is
+    # `12.000000`).
+    real = [t == "R" for t in rec.types] or [False]
+    values = _sorted(
+        [Double(v) if r and v != "NULL" else v for row in got for r, v in zip(real, row)],
+        ncols,
+        sort,
+    )
     expected = _expected_values(rec)
     if isinstance(expected, str):
         digest = hashlib.md5("".join(v + "\n" for v in values).encode()).hexdigest()

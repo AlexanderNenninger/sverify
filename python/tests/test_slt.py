@@ -106,18 +106,26 @@ def test_matches():
     # Without ORDER BY, rows compare as a bag even under nosort.
     assert slt.matches(rec, [["NULL", d("2")], ["1", d("0.5")]], ordered=False)
     assert not slt.matches(rec, [["1", d("0.6")], ["NULL", d("2")]], ordered=False)
-    # Only a double compares approximately (#3732).
-    assert not slt.matches(rec, [["1", "0.500000"], ["NULL", "2"]], ordered=True)
+    # A column declared `R` compares as a double, as DuckDB's runner does, also
+    # where the result is an integer (`SUM` of integers); one declared `I`
+    # compares by its exact value (#3732).
+    assert slt.matches(_query("IR", ["21\t12.000000"]), [["21", "12"]], ordered=True)
+    assert slt.matches(_query("R", ["1.0", "2.0"]), [["2"], ["1"]], ordered=False)
+    big = _query("II", ["21\t9007199254740993"])
+    assert not slt.matches(big, [["21", "9007199254740992"]], ordered=True)
     # One value per line, and booleans as 1/0 or true/false.
     assert slt.matches(_query("IT", ["1", "a", "2", "b"]), [["1", "a"], ["2", "b"]], True)
     assert slt.matches(_query("T", ["true", "0"]), [["1"], ["false"]], True)
 
 
 def test_only_doubles_compare_approximately():
-    # #3732: integers, decimals and text that read as one double are distinct.
+    # #3732: integers and decimals that read as one double are distinct; they
+    # compare by their exact value, as DuckDB's runner does in their type.
     assert not slt._same_value("9007199254740993.01", "9007199254740993.03")
-    assert not slt._same_value("001", "1")
     assert not slt._same_value(str(2**63 - 1), str(2**63 - 2))
+    assert slt._same_value("0.100", "0.1")
+    assert slt._same_value("-1000.000", "-1000")
+    assert not slt._same_value("a1", "a01")
     assert slt._same_value(slt.Double("0.1"), "0.100000")
     assert slt._same_value("nan", slt.Double("NaN"))
 
