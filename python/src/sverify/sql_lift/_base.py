@@ -128,16 +128,29 @@ class Profile:
 
 #: The reference's choices: `Profile`'s defaults.
 PORTABLE = Profile("portable")
-#: DuckDB's own value where its table leaves several (`log_zero`,
-#: `corr_degenerate`, `loose`) or reads another than the reference's. Its `/` by
-#: zero keeps the reference's: D76 asks for a nonzero divisor.
-DUCKDB = Profile(
-    "duckdb",
-    min_mod_neg_one="ERROR",
-    domain_error="NAN",
-    log_zero="MINUS_INFINITY",
-    corr_degenerate="NAN",
-)
+#: DuckDB's own value where its table leaves several (`loose`): its facts
+#: (`test_duckdbs_log_of_zero_is_its_fact`).
+_DUCKDB_LOOSE = {"log_zero": "MINUS_INFINITY", "corr_degenerate": "NAN"}
+
+
+def _duckdb(field: str) -> str:
+    """DuckDB's behaviour at `field`'s option: its table's one value
+    (`Profile.duckdb`, through the snapshot), or its fact where the table
+    leaves several. Its `/` by zero keeps the reference's: D76 asks for a
+    nonzero divisor."""
+    if field == "float_division_by_zero":
+        return _reference(field)
+    c = _functions.choice("duckdb", *_OPTIONS[field])
+    if c.kind == "loose":
+        behaviour = _DUCKDB_LOOSE[field]
+        assert behaviour in c.behaviours, (field, c)
+        return behaviour
+    (behaviour,) = c.default or c.behaviours
+    return behaviour
+
+
+#: DuckDB's choices, read from its table.
+DUCKDB = Profile("duckdb", **{f: _duckdb(f) for f in _OPTIONS})
 
 
 #: The `IS` predicates (`IS [NOT] NULL`, `IS [NOT] TRUE`, `ISNULL`, `IS [NOT]

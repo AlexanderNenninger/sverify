@@ -164,6 +164,15 @@ class Dialect:
         name: The engine's name, used in `Unsupported` messages.
     """
 
+    spellings: ClassVar[Mapping[str, str]] = {}
+    """The engine's own SQL of a function of the table (`sverify._functions`),
+    by the function's name, with `{0}`, `{1}` for the operands: where it is not
+    the table's (`Fn.sql`), or where the table has none."""
+
+    refusals: ClassVar[Mapping[str, str]] = {}
+    """The functions of the table the engine does not write, by name, with
+    the reason its refusal gives (`Dialect.fn`)."""
+
     quantile_zero_rep: ClassVar[bool] = False
     """Whether the engine's `QUANTILE_CONT` of equal zeros depends on row order, so the
     writer prints the class's canonical value (`Dialect.zero_rep`)."""
@@ -252,12 +261,12 @@ class Dialect:
         return Unsupported(_support.refusal(fn, self.name))
 
     def fn(self, name: str, *args: str) -> str:
-        """The function `name` of `args` (SQL text), as the function table
-        writes it for this dialect (`sverify._functions`)."""
+        """The function `name` of `args` (SQL text), as this dialect spells it
+        (`spellings`) or else as the function table does (`sverify._functions`)."""
         row = _functions.BY_NAME[name]
-        sql = _functions.sql(row, self.name)
-        if isinstance(sql, _functions.No):
-            raise WriterUnsupported(sql.reason)
+        if (reason := self.refusals.get(row.name)) is not None:
+            raise WriterUnsupported(reason)
+        sql = self.spellings.get(row.name, row.sql)
         if sql is None:
             raise self.refused(row.name)
         return sql.format(*args)
@@ -6138,14 +6147,11 @@ class _Writer:
                 return self.domain(x, bad, d.float_logb(x, base))
             case Bin(op="bit", left=a, right=b, param=name):
                 sa, sb = (self.int_operand(e, ref, cols, name) for e in (a, b))
+                # A shift is the lowering's alone, with its guard; a dialect
+                # without one refuses it (`Dialect.fn`).
                 if (low := d.lowered(f"bit:{name}", [sa, sb], "int")) is not None:
                     return low
-                sql = d.fn(name, sa, sb)
-                if "shift" not in name:
-                    return sql
-                # Only a shift of an integer raises (`BinFn.issue`): `NULL >> -1` is NULL.
-                bad = f"({sa} IS NOT NULL AND ({sb} < {d.int_lit(0)} OR {sb} > {d.int_lit(63)}))"
-                return self.domain(sb, bad, sql, "int")
+                return d.fn(name, sa, sb)
             case Bin(
                 op="fadd" | "fsub" | "fmul" | "fdiv" | "fdivIeee" | "fmod" | "fpow" as op,
                 left=a,

@@ -295,6 +295,26 @@ def _digits(k: Kind) -> tuple[int, int]:
 
 @dataclass(frozen=True)
 class SparkDialect(Dialect):
+    # The functions Spark spells its own way (`sverify._functions`); a shift is
+    # its lowering's (`Dialect.lowered`). Upper and lower case map by Unicode's
+    # rules under the UNICODE collation, as the other engines do (D51).
+    spellings: ClassVar[Mapping[str, str]] = {
+        "bitwise_and": "({0} & {1})",
+        "bitwise_or": "({0} | {1})",
+        "bitwise_xor": "({0} ^ {1})",
+        "upper": "collate(upper(collate({0}, 'UNICODE')), 'UTF8_BINARY')",
+        "lower": "collate(lower(collate({0}, 'UNICODE')), 'UTF8_BINARY')",
+        "character_length": "length({0})",
+        "strpos": "locate({1}, {0})",
+        "starts_with": "startswith({0}, {1})",
+        "ends_with": "endswith({0}, {1})",
+        "sha256": "sha2({0}, 256)",
+    }
+    # Spark adds 0.0 to ATAN2's arguments, so -0.0 is 0.0 and atan2(-0.0, -1) is π,
+    # where the reference raises (D76, spark-zero-sign).
+    refusals: ClassVar[Mapping[str, str]] = {
+        "atan2": "Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)",
+    }
     # Decimals (#27), as the module's docstring says.
     decimals: bool = True
     # Strings by code point, `false < true` (spark-string-order).

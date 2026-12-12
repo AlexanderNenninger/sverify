@@ -1,0 +1,1 @@
+Each SQL dialect now states the functions it spells its own way, and the ones it refuses (`Dialect.spellings`, `Dialect.refusals`), in place of per-engine entries in the core's function table. Spark's refusal of `atan2` names its reason, the sign of zero.
