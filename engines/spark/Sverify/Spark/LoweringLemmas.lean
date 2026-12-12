@@ -109,15 +109,14 @@ def shiftTemplate (op : BitOp) : Expr :=
 omit [Boxes.Ambient] in
 theorem shiftTemplate_must (op : BitOp) :
     0 ∈ (shiftTemplate op).must ∧ 1 ∈ (shiftTemplate op).must := by
-  simp [Expr.must, shiftTemplate]
+  simp [Expr.must, shiftTemplate, shiftGuard]
 
 /-- Spark's bitwise functions in its profile are the reference's: at a shift
 count outside `0`–`63` the profile keeps the reference's value
 (`Spark.shiftExcepted`). -/
 theorem spark_bit {op : BitOp} {x y : Value} :
-    Profile.spark.bin (.bit op) x y = Profile.reference.bin (.bit op) x y := by
-  show (sparkBin _ x y).getD _ = _
-  cases op <;> cases x <;> cases y <;> rfl
+    Profile.spark.bin (.bit op) x y = Profile.reference.bin (.bit op) x y :=
+  Profile.spark_bin_same (fun a b => by cases a <;> cases b <;> rfl) x y
 
 /-- **Spark's lowering of `<<` and `>>`** (`shiftTemplate`) agrees with the
 reference on every value. -/
