@@ -75,7 +75,7 @@ another worktree's tools. A push that changes Lean also builds with
 `lake build --wfail` first.
 
 On a pull request CI runs the cheap set: `static`, the Lean build when Lean
-changes, and the tests the change can affect. The slower jobs (the replays,
+changes, and the tests the change can affect. The slower jobs (such as the replays,
 notebooks, `bench`, `template`, `dbt`, `outside-repo`, `evidence`) run there
 only when their own files change, and gate in the merge batch, which runs
 everything. `gh workflow run ci.yml --ref <branch> -f pr=<N>` runs everything
