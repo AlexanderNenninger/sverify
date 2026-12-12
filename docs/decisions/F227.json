@@ -1,0 +1,16 @@
+{
+  "id": "F227",
+  "date": "2026-11-21",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#1985: an engine's function enters a lowering template as a core constructor read under the engine's profile. Templates stay core `Expr` and lowered plans stay `Rel`: no symbol type, no black-box rows as template terms, no new `Profile` field and no second structure of engine functions. A function without a core constructor is brought to the theory advisor by name. The decimal half of #1985 and the integer power rows move After 1.0.",
+  "issues": [
+    1985
+  ],
+  "amends": [
+    "F185"
+  ],
+  "source": "fable-ruling-227-1985-engine-function-symbols.md",
+  "note": "Refines F185, which holds: decimal rows stay tested and tracking. The profile already gives every core constructor its engine meaning (`Profile.un`, `Profile.bin`), so a second structure would state what an engine computes twice. Recorded by the audit of 2026-12-12 (F410)."
+}

@@ -1,7 +1,7 @@
 {
   "id": "polars-exec-when-eager",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`when/then/otherwise` masks elementwise branches; `&`, `|` and `coalesce` evaluate every operand",
   "verdict": "an elementwise branch sees NULL on the rows its condition excludes; other branches, `&`, `|` and `coalesce` run on every row",
   "area": "execution",
