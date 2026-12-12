@@ -561,6 +561,46 @@ def test_a_merge_keeps_only_the_key_and_row_level_tests_skippable(make_project) 
     }
 
 
+@pytest.mark.parametrize(
+    ("sql", "column"),
+    [
+        # A CTE named like the input: the ref must read the input (#3697).
+        (
+            "with payments as (select cents from {{ source('raw', 'payments') }} "
+            "where cents is not null)\n"
+            "select a.cents from {{ source('raw', 'payments') }} a "
+            "left join payments p on a.cents = p.cents\n",
+            "cents",
+        ),
+        # A column alias list renames the input's columns by position (#3698):
+        # `id` is the source's `cents`.
+        ("select id from {{ source('raw', 'payments') }} as p(cents, id)\n", "id"),
+    ],
+)
+def test_the_checked_sql_reads_what_dbt_reads(make_project, sql: str, column: str) -> None:
+    """Rewriting a ref into its input name keeps what the query reads: the
+    column is the source's `cents`, which no test keeps from being NULL."""
+    res = sverify_dbt.check(
+        make_project(
+            {
+                "models/_sources.yml": SOURCES,
+                "models/m.sql": sql,
+                "models/_models.yml": """\
+                version: 2
+                models:
+                  - name: m
+                    columns:
+                      - name: COLUMN
+                        data_tests: [not_null]
+            """.replace("COLUMN", column),
+            }
+        ),
+        counterexamples=0,
+    )
+    assert res["m"].refused is None
+    assert statuses(res["m"]) == {f"not_null({column})": "not_proved"}
+
+
 def test_no_manifest(tmp_path: Path) -> None:
     """An adapter no profile reads: `test_adapters.py`."""
     with pytest.raises(sverify_dbt.ProjectError, match="dbt compile"):

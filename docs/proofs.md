@@ -258,7 +258,7 @@ as the guard. Engines-common and the modules below import it as
 | `Contracts/Lattice.lean` | Integer intervals (`Bound`), abstract values (`AVal`), `AVal.Mem` and `AVal.join` |
 | `Contracts/Transfer.lean` | Abstract expression evaluation: `UnFn.abs`, `BinFn.abs`, `Expr.abs` |
 | `Contracts/TransferSound.lean` | Its soundness, `Expr.abs_sound` |
-| `Contracts/Refine.lean` | Refinement by filter conditions; `Expr.refine_sound` |
+| `Contracts/Refine.lean` | Refinement by filter conditions, and by a guard `p IS NOT FALSE` (`Expr.refineNF_sound`, D50-e); `Expr.refine_sound` |
 | `Contracts/Facts.lean` | Relational facts through a plan; `Rel.facts_sound` |
 | `Contracts/JoinCols.lean` | Join conditions that determine columns: `Expr.eqCols`, `determinedCol`, `partners_le_one` |
 | `Contracts/Plan.lean` | Abstract plan evaluation: `Rel.maxRows`, `Rel.maxRowsK`, `Rel.aeval` and its one pass, `Rel.lane` |
