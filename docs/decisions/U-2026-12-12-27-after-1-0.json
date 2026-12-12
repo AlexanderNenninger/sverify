@@ -1,0 +1,16 @@
+{
+  "id": "U-2026-12-12-27-after-1-0",
+  "date": "2026-12-12",
+  "decided_by": "user",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "#27, decimal division and casts to and from strings, stays After 1.0.",
+  "issues": [
+    27
+  ],
+  "amends": [
+    "F237"
+  ],
+  "source": "The maintainer's answer of 2026-12-12 on a question card the coordinator wrote, as the coordinator relayed it to the theory advisor.",
+  "note": "F237's note said the maintainer had confirmed #27 for 1.0, while the issue's milestone was After 1.0; the second audit of 2026-12-12 found the mismatch. The maintainer chose \"After 1.0\"."
+}
