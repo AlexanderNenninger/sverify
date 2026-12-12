@@ -110,3 +110,18 @@ def test_a_tolerance_in_a_plan_with_a_check_left_is_refused_with_its_exits_named
     report = sv.verify(sv.asof_join(lt, rt, on="t", by="k", tolerance=2), on_inferred="ignore")
     with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*engine='duckdb'.*#3833"):
         report.run(con, "spark")
+
+
+def test_a_tolerance_beside_an_assumed_sum_is_refused(spark):
+    """A `SUM` that the report assumes to fit keeps a check that is live on
+    the run. Spark's writer is told one thing for the whole plan, so it takes
+    the tolerance form only where nothing is assumed either (ruling 424,
+    amendment G): this plan is refused, its tolerance's range stated or not."""
+    con = connect()
+    _, lt, rt = _bounded(con)
+    joined = sv.asof_join(lt, rt, on="t", by="k", tolerance=2)
+    expr = joined.group_by("k").aggregate(total=joined.v.sum())
+    report = sv.verify(expr, requires={"l": [_.t >= 0, _.t <= 100]})
+    assert not report.issues and report.assumed
+    with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*#3833"):
+        report.run(con, "spark")
