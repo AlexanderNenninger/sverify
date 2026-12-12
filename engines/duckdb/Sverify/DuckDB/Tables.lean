@@ -228,7 +228,8 @@ def Profile.duckdb.obs : ObsTable := [
     (ObsRow.shimmed "agg_nulls"
         "FIRST and LAST written to skip NULLs" ["duckdb-list-functions-nulls",
       "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
-      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls", "duckdb-first-last-rendering"]).proved
+      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls", "duckdb-first-last-rendering",
+      "duckdb-agg-keeps-nulls"]).proved
       "Rel.AllowedI.aggShims"),
   -- `array_agg` without its NULLs and NULL for none (`AggShimKind.collect`, ruling 330),
   -- through the SQL path `list(…) FILTER (WHERE …)`: the writer writes the plan's
@@ -238,7 +239,8 @@ def Profile.duckdb.obs : ObsTable := [
   (some "agg.list", "agg_nulls",
     (ObsRow.shimmed "collect_nulls_empty"
         "an array_agg written without NULLs, and NULL for no values" ["duckdb-list-functions-nulls",
-      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls", "duckdb-collect-empty"]).proved
+      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls", "duckdb-collect-empty",
+      "duckdb-agg-keeps-nulls"]).proved
       "Rel.AllowedI.aggShims"),
   (none, "tie_pick", ({ ObsRow.native ["duckdb-mode-ties", "duckdb-arg-min-nulls"] with
     rerun := some { rows := .tiesPermuted },
