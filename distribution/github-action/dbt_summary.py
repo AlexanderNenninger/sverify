@@ -17,8 +17,13 @@ def proved(path: str) -> list[str]:
     for selector in data.get("selectors", []):
         if selector.get("name") == "sverify_proved":
             definition = selector["definition"]
-            return [d["value"] for d in definition.get("union", [])]
+            return [fqn(d) for d in definition.get("union", [])]
     return []
+
+
+def fqn(term: dict) -> str:
+    """A union term's test: `{intersection: [{resource_type: test}, {fqn: NAME}]}`."""
+    return next(d["value"] for d in term["intersection"] if d["method"] == "fqn")
 
 
 def main(argv: list[str]) -> int:

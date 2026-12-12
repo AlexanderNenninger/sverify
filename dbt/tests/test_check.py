@@ -162,6 +162,25 @@ def test_selectors_keep_other_selectors(result: sverify_dbt.CheckResult, tmp_pat
     assert "not_null_stg_orders_order_id" in values
 
 
+def test_the_actions_summary_reads_the_selector(
+    result: sverify_dbt.CheckResult, tmp_path: Path
+) -> None:
+    """The GitHub action's job summary lists the tests of the selector written here."""
+    import importlib.util
+
+    script = Path(__file__).parents[2] / "distribution" / "github-action" / "dbt_summary.py"
+    if not script.is_file():
+        pytest.skip("outside the repository")
+    spec = importlib.util.spec_from_file_location("dbt_summary", script)
+    assert spec is not None and spec.loader is not None
+    summary = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(summary)
+    path = result.write_selectors(tmp_path / "selectors.yml")
+    union = yaml.safe_load(path.read_text())["selectors"][0]["definition"]["union"]
+    assert summary.proved(str(path)) == [d["intersection"][1]["value"] for d in union]
+    assert len(union) > 0
+
+
 def test_dbt_excludes_the_proved_tests(shop: Path, result: sverify_dbt.CheckResult) -> None:
     """The selector selects the proved tests, by unique id, and nothing else (#3722)."""
     from conftest import dbt
