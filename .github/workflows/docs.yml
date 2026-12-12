@@ -6,22 +6,29 @@ name: Docs
 # tools that write their pages), so broken docs show up in review; every push
 # to main builds it. A pull request that changes only Lean, tests, notebooks,
 # dbt/ or the template skips it and leaves runner slots to CI. The
-# site is deployed to GitHub Pages only for a release tag (`v*`, the same tags
-# that publish the wheels) or by hand, so it matches the version on PyPI: a
-# push to main builds and never deploys, and a change to the live site between
-# releases needs `gh workflow run docs.yml`. To deploy on every push to main
-# instead, add `github.ref == 'refs/heads/main'` to the deploy job's condition.
+# site is deployed to GitHub Pages only after a release tag's Wheels run (the
+# `workflow_run` below) or by hand, so it matches the versions on PyPI: a push
+# to main builds and never deploys, and a change to the live site between
+# releases needs `gh workflow run docs.yml`. A deploy lists only the releases
+# PyPI serves (`docs_versions.py --pypi`), so a tag whose upload failed never
+# becomes the site's latest version (#3719); the next deploy after a fixed
+# release lists it. To deploy on every push to main instead, add
+# `github.ref == 'refs/heads/main'` to the deploy job's condition.
 #
 # The site has a page per minor release and one for main ("dev"), the latest
 # release at its root (#2605). `python/scripts/ci/docs_versions.py` builds each
 # version from its own tag and keeps the built versions on the `docs-versions`
 # branch, so a run builds only what that branch lacks: "dev" on a pull request
-# or a push to main, the new release on a tag. Only the deploy job writes the
+# or a push to main, the new release after its Wheels run. Only the deploy job writes the
 # branch, one commit per deploy, never force-pushed (docs/development.md).
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+  # Wheels on a `v*` tag publishes to PyPI; the build job's condition keeps
+  # only those runs.
+  workflow_run:
+    workflows: [Wheels]
+    types: [completed]
   pull_request:
     paths:
       # Not python/src/** or python/tools/**: the docs' build on main reads
@@ -64,6 +71,10 @@ permissions:
 
 jobs:
   build:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
     env:
       # Pinned so the cache below has a key; bump it to update Quarto.
@@ -108,18 +119,21 @@ jobs:
           fi
       # Each version installs sverify with a stand-in for substrait-check, which
       # no page runs, so no Lean build is needed.
+      # A deploying run lists only the releases PyPI serves.
       - env:
           REBUILD: ${{ inputs.rebuild }}
+          DEPLOYS: ${{ github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch' }}
         run: |
           args=(--store ~/docs-store --out python/great-docs/_site)
           if [ "$REBUILD" = true ]; then args+=(--rebuild); fi
+          if [ "$DEPLOYS" = true ]; then args+=(--pypi); fi
           uv run --no-project --with pyyaml python python/scripts/ci/docs_versions.py "${args[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-html
           path: python/great-docs/_site
           include-hidden-files: true
-      - if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+      - if: github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-store
@@ -128,7 +142,7 @@ jobs:
 
   deploy:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     # One deploy at a time, so each commit to docs-versions follows the last.
     concurrency:
@@ -162,7 +176,7 @@ jobs:
           path: store
       - working-directory: store
         env:
-          REF: ${{ github.ref_name }}
+          REF: ${{ github.event.workflow_run.head_branch || github.ref_name }}
         run: |
           git add -A
           if git diff --cached --quiet; then echo "docs-versions is up to date"; exit 0; fi

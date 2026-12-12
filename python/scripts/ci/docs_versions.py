@@ -21,9 +21,11 @@ version again. So each version is built here from its own tree, once, and kept:
   version has (also GD-1), so the selector would always open the other version's home page; the
   site's pages get the current list and every version's pages instead.
 
-    python scripts/ci/docs_versions.py --store STORE --out great-docs/_site [--rebuild]
+    python scripts/ci/docs_versions.py --store STORE --out great-docs/_site [--rebuild] [--pypi]
 
-`--rebuild` builds every version again, for a change to the brand or the build.
+`--rebuild` builds every version again, for a change to the brand or the build. `--pypi` keeps
+only the tags whose release PyPI serves, so a tag whose upload failed never becomes the
+latest (#3719); the Docs workflow's deploying runs pass it.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ import shutil
 import subprocess
 import tempfile
 import tomllib
+import urllib.request
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -105,6 +108,18 @@ def releases(tags: Iterable[str], first: tuple[int, int] = FIRST) -> list[Releas
             if key >= first and (key not in newest or r.patch > newest[key].patch):
                 newest[key] = r
     return sorted(newest.values(), key=lambda r: (r.major, r.minor), reverse=True)
+
+
+#: PyPI's JSON API for sverify: its `releases` maps each version to its files.
+PYPI = "https://pypi.org/pypi/sverify/json"
+
+
+def on_pypi(tags: Iterable[str], url: str = PYPI) -> list[str]:
+    """The `tags` whose release PyPI serves: one with a file that is not yanked."""
+    with urllib.request.urlopen(url, timeout=30) as r:
+        data = json.load(r)
+    served = {v for v, files in data["releases"].items() if any(not f["yanked"] for f in files)}
+    return [t for t in tags if t.removeprefix("v") in served]
 
 
 def versions_config(rels: list[Release]) -> list[dict[str, Any]]:
@@ -432,8 +447,12 @@ def main() -> None:
     parser.add_argument("--store", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--rebuild", action="store_true", help="build every version again")
+    parser.add_argument("--pypi", action="store_true", help="only the releases PyPI serves")
     args = parser.parse_args()
-    rels = releases(_git("tag", "--list", "v*").split())
+    tags = _git("tag", "--list", "v*").split()
+    if args.pypi:
+        tags = on_pypi(tags)
+    rels = releases(tags)
     config = versions_config(rels)
     on_tag = os.environ.get("GITHUB_REF_TYPE") == "tag"
     args.store.mkdir(parents=True, exist_ok=True)

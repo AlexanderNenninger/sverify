@@ -268,9 +268,11 @@ would build every version from the current tree
 
 The built versions are kept on the `docs-versions` branch, so a run builds
 only what the branch lacks: "dev" on a pull request or a push to `main`, the
-new release on a `v*` tag. Only the workflow's deploy job writes the branch,
-one commit per deploy (a tag, or a run started by hand), and never
-force-pushes it. Never edit it by hand. A run started by hand with
+new release once the Wheels run of its `v*` tag ends. A deploy lists only
+the releases PyPI serves, so a tag whose upload failed never becomes the
+site's latest version. Only the workflow's deploy job writes the branch,
+one commit per deploy (after a tag's Wheels run, or a run started by hand),
+and never force-pushes it. Never edit it by hand. A run started by hand with
 `rebuild: true` builds every version again, for a change to the brand or to
 the build itself:
 
