@@ -1,9 +1,11 @@
 """The name a user calls an Ibis operation by, for `UnsupportedError.construct` (#700).
 
 An Ibis operation class is named for what it computes (`ArrayCollect`); the user
-writes `collect`. A refusal of an operation not listed here sets no construct.
+writes `collect`. A refusal of an operation not listed here names its class, in
+snake case (`function sample` for `Sample`).
 """
 
+import re
 from typing import Any
 
 #: Ibis operation classes, by the method the user calls: aggregates, windows, and the
@@ -24,6 +26,15 @@ OP_METHODS = {
     "Correlation": "corr",
     "DateFromYMD": "date",
     "DateNow": "today",
+    "ExtractAuthority": "authority",
+    "ExtractFile": "file",
+    "ExtractFragment": "fragment",
+    "ExtractHost": "host",
+    "ExtractPath": "path",
+    "ExtractProtocol": "protocol",
+    "ExtractQuery": "query",
+    "ExtractUserInfo": "userinfo",
+    "Hash": "hash",
     "Count": "count",
     "CountDistinct": "nunique",
     "CountDistinctStar": "nunique",
@@ -47,9 +58,13 @@ OP_METHODS = {
     "NthValue": "nth",
     "PercentRank": "percent_rank",
     "Quantile": "quantile",
+    "RandomScalar": "random",
+    "RandomUUID": "uuid",
     "MinRank": "rank",
     "Round": "round",
+    "RowID": "rowid",
     "RowNumber": "row_number",
+    "ScalarParameter": "param",
     "StandardDev": "std",
     "StringToDate": "to_date",
     "StringToTimestamp": "to_timestamp",
@@ -61,13 +76,32 @@ OP_METHODS = {
 }
 
 
-def class_construct(name: str) -> str | None:
-    """`function <method>` for the Ibis operation class `name` if the user calls it by a
-    method, else None."""
-    method = OP_METHODS.get(name)
-    return None if method is None else f"function {method}"
+#: Where a class name's words meet: `ExtractHost`, `StringSQLILike`.
+_WORD = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+#: The operations the user calls as a function of `ibis` (`ibis.now()`), not as a
+#: method of a column or a table.
+IBIS_FUNCTIONS = frozenset(
+    {"DateNow", "RandomScalar", "RandomUUID", "ScalarParameter", "TimestampNow"}
+)
 
 
-def op_construct(op: Any) -> str | None:
+def class_construct(name: str) -> str:
+    """`function <method>` for the Ibis operation class `name`: the method the user
+    calls where `OP_METHODS` lists it, else the class name in snake case."""
+    method = OP_METHODS.get(name) or _WORD.sub("_", name).lower()
+    return f"function {method}"
+
+
+def op_construct(op: Any) -> str:
     """`class_construct` of an operation."""
     return class_construct(type(op).__name__)
+
+
+def op_label(name: str) -> str:
+    """What a refusal calls the Ibis operation class `name`: the call the user writes
+    (`ibis.now()`, `host()`) where `OP_METHODS` lists it, else the class name."""
+    method = OP_METHODS.get(name)
+    if method is None:
+        return name
+    return f"ibis.{method}()" if name in IBIS_FUNCTIONS else f"{method}()"
