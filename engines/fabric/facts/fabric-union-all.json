@@ -3,7 +3,7 @@
   "engine": "fabric",
   "engine_version": "unknown",
   "title": "`UNION ALL` keeps every row of both inputs, at the columns' highest-precedence types",
-  "verdict": "open (docs): UNION ALL includes duplicates; both inputs have the same number and order of columns, with compatible types combined by data type precedence",
+  "verdict": "confirmed on Fabric (recorded privately): UNION ALL includes duplicates; both inputs have the same number and order of columns, with compatible types combined by data type precedence",
   "area": "relations",
   "options": [],
   "constructs": [
@@ -17,8 +17,8 @@
   "reference": [
     "The reference's `SET_OP_UNION_ALL` keeps every row of both inputs, so the T-SQL lift reads `UNION ALL` as it, with each column cast to the two inputs' common type. `UNION` compares rows, strings padded (fabric-string-pad-keys), and is refused until a later slice, as are `EXCEPT` and `INTERSECT`."
   ],
-  "status": "open",
-  "evidence": "docs",
+  "status": "no-finding",
+  "evidence": "probe",
   "provenance": [
     {
       "checked_at": "2026-12-12",
@@ -30,7 +30,12 @@
           "note": "Applies to: Warehouse in Microsoft Fabric. UNION ALL includes duplicates; same number and order of columns; compatible types by data type precedence"
         }
       ],
-      "notes": "The T-SQL lift's slice 3b reads UNION ALL (#3016). Open until a Fabric run confirms it (F370 C3)."
+      "notes": "The T-SQL lift's slice 3b reads UNION ALL (#3016)."
+    },
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "probe on Fabric, recorded privately"
     }
   ],
   "issues": [

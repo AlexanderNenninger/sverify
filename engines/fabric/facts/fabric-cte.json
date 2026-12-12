@@ -3,7 +3,7 @@
   "engine": "fabric",
   "engine_version": "unknown",
   "title": "A CTE reads as its query, at each reference",
-  "verdict": "open (docs): a WITH common table expression is the result set of its query, named for the statement; each reference re-executes it",
+  "verdict": "confirmed on Fabric (recorded privately): a WITH common table expression is the result set of its query, named for the statement; each reference re-executes it",
   "area": "relations",
   "options": [],
   "constructs": [
@@ -19,8 +19,8 @@
   "reference": [
     "The T-SQL lift reads a CTE as its query, inlined at each reference, which is what re-executing it gives for a deterministic query. A recursive CTE is refused."
   ],
-  "status": "open",
-  "evidence": "docs",
+  "status": "no-finding",
+  "evidence": "probe",
   "provenance": [
     {
       "checked_at": "2026-12-12",
@@ -32,7 +32,12 @@
           "note": "Applies to: Warehouse in Microsoft Fabric. Column list must match the result's columns; each outer reference re-executes the query"
         }
       ],
-      "notes": "The T-SQL lift's slice 3b reads non-recursive CTEs (#3016). Open until a Fabric run confirms it (F370 C3)."
+      "notes": "The T-SQL lift's slice 3b reads non-recursive CTEs (#3016)."
+    },
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "probe on Fabric, recorded privately"
     }
   ],
   "issues": [

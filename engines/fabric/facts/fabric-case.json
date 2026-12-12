@@ -3,7 +3,7 @@
   "engine": "fabric",
   "engine_version": "unknown",
   "title": "`CASE` returns the result of the first `WHEN` that holds, at the results' highest-precedence type",
-  "verdict": "open (docs): the first WHEN that is TRUE gives the result, else ELSE or NULL; conditions are evaluated in order, aggregates in a WHEN first; the result takes the highest-precedence type",
+  "verdict": "confirmed on Fabric (recorded privately): the first WHEN that is TRUE gives the result, else ELSE or NULL; conditions are evaluated in order, aggregates in a WHEN first; the result takes the highest-precedence type",
   "area": "execution",
   "options": [],
   "constructs": [
@@ -22,8 +22,8 @@
   "reference": [
     "The reference's `ifThen` evaluates its condition first and only the branch taken, as the Warehouse does for scalar conditions. Aggregates are computed below the projection in a lifted plan, before any `CASE`, as the Warehouse evaluates them first. The T-SQL lift reads a searched `CASE` as nested `ifThen`, a simple `CASE` as the searched `CASE` with `=` (so strings compare padded, fabric-string-pad), and refuses results whose types the lift doesn't widen (`coerces`: integers only)."
   ],
-  "status": "open",
-  "evidence": "docs",
+  "status": "no-finding",
+  "evidence": "probe",
   "provenance": [
     {
       "checked_at": "2026-12-12",
@@ -35,7 +35,12 @@
           "note": "Applies to: Warehouse in Microsoft Fabric. Conditions evaluated in order, stopping at the first that holds; aggregates in WHEN evaluated first; NULL without ELSE; result of the highest precedence type"
         }
       ],
-      "notes": "The T-SQL lift's slice 3b reads CASE (#3016). Open until a Fabric run confirms it (F370 C3)."
+      "notes": "The T-SQL lift's slice 3b reads CASE (#3016)."
+    },
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "probe on Fabric, recorded privately"
     }
   ],
   "issues": [
