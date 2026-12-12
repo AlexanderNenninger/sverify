@@ -126,8 +126,8 @@ def state_dir() -> str:
     """This process's run directory in the state location
     (`SVERIFY_STATE_LOCATION`, else the system's temporary directory),
     removed at exit. The process holds a lock in it while it runs, so the
-    next process removes the run directories a crashed one left, where the
-    system has `flock` (#3748); a URI is the engine's to create, and what a
+    next process on the host removes the run directories a crashed one
+    left, where the system has `flock` (#3748); a URI is the engine's to create, and what a
     crash leaves there stays."""
     global _DIR
     if _DIR is None:
@@ -138,7 +138,9 @@ def state_dir() -> str:
             return _DIR
         parent, prefix = (given, "run-") if given else (tempfile.gettempdir(), "sverify-state-")
         os.makedirs(parent, exist_ok=True)
-        _sweep(parent, prefix)
+        # This host's run directories only: on a location several hosts mount,
+        # a lock may be held only where it was taken (NFSv3, SMB, FUSE).
+        _sweep(parent, f"{prefix}{host}-")
         _DIR = _run_dir(parent, f"{prefix}{host}-{os.getpid()}-")
         atexit.register(shutil.rmtree, _DIR, ignore_errors=True)
     return _DIR

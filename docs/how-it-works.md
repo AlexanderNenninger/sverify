@@ -259,7 +259,8 @@ parts in a run directory of its own inside it, `run-<host>-<pid>-<id>`, and
 removes that directory at exit. While the process runs, it holds a lock on
 a file in its run directory. A process that crashes leaves its run
 directory behind, and the system frees its lock. In a directory, the next
-process to start removes every run directory whose lock no process holds.
+process to start on the same host removes every run directory of that host
+whose lock no process holds.
 Two exceptions:
 
 - Under a URI there is no lock. Delete the run directories of processes

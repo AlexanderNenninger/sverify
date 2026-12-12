@@ -212,6 +212,9 @@ def test_a_crashed_process_run_directory_is_swept(monkeypatch, tmp_path):
     crashed.wait()
     unlocked = tmp_path / "run-without-a-lock"
     unlocked.mkdir()
+    elsewhere = tmp_path / "run-another_host-1-abc"  # another host's: never swept here
+    elsewhere.mkdir()
+    (elsewhere / ".lock").touch()
     try:
         assert os.path.isdir(left) and os.path.isdir(held)
         monkeypatch.setenv("SVERIFY_STATE_LOCATION", str(tmp_path))
@@ -219,7 +222,7 @@ def test_a_crashed_process_run_directory_is_swept(monkeypatch, tmp_path):
         monkeypatch.setattr(_parts, "_HELD", None)
         mine = _parts.state_dir()
         assert not os.path.exists(left)
-        assert os.path.isdir(held) and unlocked.is_dir()
+        assert os.path.isdir(held) and unlocked.is_dir() and elsewhere.is_dir()
         assert os.path.dirname(mine) == str(tmp_path)
         assert os.path.basename(mine).startswith("run-")
         assert os.path.dirname(_parts.new_part_path()) == mine
