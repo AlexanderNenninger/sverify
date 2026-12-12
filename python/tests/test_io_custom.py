@@ -3,6 +3,7 @@
 restarted against what its sinks recorded."""
 
 import pickle
+from dataclasses import replace
 from pathlib import Path
 
 import pyarrow as pa
@@ -337,6 +338,53 @@ def test_a_restarted_job_skips_what_its_sink_committed(tmp_path):
     node = big(payments_source()).write(again)
     assert node.refresh().writes[0].mode == "skipped"
     assert again.changes == []
+
+
+class AtomicParquetSink(ParquetSink):
+    """A sink that opts in to resume (ruling 430): its `source()` reads the
+    rows it wrote, and its write is taken to commit rows and record together."""
+
+    writes_atomically = True
+
+    def source(self):
+        if not self.path.exists():
+            return None
+        return StaticSource(pq.read_table(self.path), name=self.name)
+
+
+def test_a_sink_with_writes_atomically_resumes_a_restarted_job(tmp_path):
+    big(payments_source()).write(AtomicParquetSink(tmp_path / "big.parquet")).refresh()
+    node = big(payments_source()).write(AtomicParquetSink(tmp_path / "big.parquet"))
+    out = node.refresh()["big"]
+    assert out.started is not None and out.started.startswith("resumed from")
+    assert out.write is not None and out.write.mode == "skipped"
+    fresh = big(payments_source())
+    fresh.refresh()
+    assert rows(node) == rows(fresh) == [(1, 1, 30)]
+
+
+def test_a_sink_without_writes_atomically_computes_a_restarted_job_again(tmp_path):
+    big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()
+    out = big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()["big"]
+    assert out.started == "computed"
+
+
+def test_a_record_that_changes_while_the_rows_are_read_is_not_resumed(tmp_path):
+    big(payments_source()).write(AtomicParquetSink(tmp_path / "big.parquet")).refresh()
+
+    class Raced(AtomicParquetSink):
+        reads = 0
+
+        def contract(self, version=None):
+            c = super().contract(version)
+            Raced.reads += 1
+            # Another commit lands while the rows are read: the read after
+            # them sees another record.
+            return replace(c, epoch=c.epoch + 1) if c is not None and Raced.reads == 3 else c
+
+    out = big(payments_source()).write(Raced(tmp_path / "big.parquet")).refresh()["big"]
+    assert Raced.reads >= 3
+    assert out.started == "computed"
 
 
 def test_a_restarted_job_with_another_plan_overwrites_its_sink(tmp_path):
