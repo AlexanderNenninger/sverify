@@ -24,6 +24,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import ibis
+import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
@@ -755,6 +756,9 @@ class Report:
     """The context's schema where the plan reads it (D80): a run binds it."""
     _context_bound: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
     """The last run's binding of the context, by column."""
+    _unbound: dict[Any, str] = field(default_factory=dict, repr=False, compare=False)
+    """Each `ibis.param` the transformation left unbound, with its column in
+    the context (`param2`): a run binds it (`run(params=...)`, ruling 434)."""
     _hints: list[str] = field(default_factory=list, repr=False)
     """What to add to the contract for the `issues` it names (#379): bounds
     on a truncated timestamp column, or on the column an integer `SUM` adds
@@ -1140,6 +1144,12 @@ class Report:
 
         if self.internal_plan is None:
             raise ValueError("this report has no plan: it was not made by sv.verify")
+        if types := self._param_types():
+            shown = ", ".join(_context.shown(n, t, bound=False) for n, t in types.items())
+            raise ValueError(
+                f"the plan reads {shown} unbound, and to_sql writes no parameters yet: "
+                "bind it at verify (params=) to write its value"
+            )
         d, finite = self._sql_route(dialect)
         # The SQL runs on data nothing here checks, so it is the plan as
         # written: the rewrite rests on the preconditions (ruling 150, C1).
@@ -1592,6 +1602,22 @@ class Report:
                 continue
             table = con.table(t)
             for c, n, error in violation_counts(table, conds, engine):
+                if (n or error) and t == _context.CONTEXT:
+                    # A parameter's value: the binding breaks it, not a row.
+                    types = self._param_types()
+                    bound = ", ".join(
+                        f"{_context.shown(col, types[col], bound=False)} = {v}"
+                        for col, v in self._context_bound.items()
+                        if col in types
+                    )
+                    raise PreconditionError(
+                        f"the parameters' binding {bound} breaks {label(c)}, an inferred "
+                        "precondition the plan was proved under: refused before the run; bind "
+                        "a value that meets it",
+                        source=t,
+                        condition=c,
+                        rows=violating_rows(table, c),
+                    )
                 if n or error:
                     what = (
                         f"{label(c)} raised on {t}: {error}"
@@ -1679,6 +1705,59 @@ class Report:
             else f". The precondition was inferred: drop those rows first, `{table}.filter({lab})`"
         )
 
+    def _param_types(self) -> dict[str, Any]:
+        """The type of each parameter the plan reads unbound, by its column
+        in the context (ruling 434)."""
+        return {
+            f.name: dt.dtype(f.type).copy(nullable=f.nullable)
+            for f in self._context or ()
+            if f.name not in _context.CLOCK
+        }
+
+    def _param_values(self, params: Mapping[Any, Any]) -> dict[str, Any]:
+        """The values of a run's `params`, by column of the context, each
+        checked against its parameter's type, before anything runs (ruling
+        434, B2 and B3).
+
+        Raises:
+            TypeError: A key is not an `ibis.param`, or a value does not fit
+                its type.
+            ValueError: A key is no parameter the plan reads unbound, a value
+                is missing, or NULL for a non-null type.
+        """
+        types = self._param_types()
+        out: dict[str, Any] = {}
+        for p, value in params.items():
+            op = p.op() if isinstance(p, ir.Expr) else None
+            if not isinstance(op, ops.ScalarParameter):
+                raise TypeError(f"params keys must be ibis.param expressions, not {p!r}")
+            name = self._unbound.get(op)
+            if name is None:
+                why = (
+                    "this report was read back from JSON, which keeps no parameter to bind"
+                    if types and not self._unbound
+                    else "verify bound it, or the plan does not read it"
+                )
+                raise ValueError(f"params: ibis.param({op.dtype}) is not unbound here: {why}")
+            if value is None and not op.dtype.nullable:
+                raise ValueError(
+                    f"params: {_context.shown(name, op.dtype, None)}, and its type is non-null"
+                )
+            try:
+                lit = ibis.literal(value, type=op.dtype)
+            except Exception as e:  # noqa: BLE001 - Ibis raises several kinds
+                raise TypeError(
+                    f"{value!r} is not a value of the parameter's type {op.dtype}"
+                ) from e
+            out[name] = lit.op().value  # pyrefly: ignore[missing-attribute]
+        if missing := [n for n in types if n not in out]:
+            shown = ", ".join(_context.shown(n, types[n], bound=False) for n in missing)
+            raise ValueError(
+                f"params: no value for {shown}: verify left it unbound, so each run binds it "
+                "(report.run(con, params={param: value}))"
+            )
+        return out
+
     def run(
         self,
         con: Connection,
@@ -1690,6 +1769,7 @@ class Report:
         check_requires: bool = True,
         streaming: Literal["allow", "require"] = "allow",
         optimize: bool = True,
+        params: Mapping[Any, Any] | None = None,
     ) -> pa.Table:
         """Run the plan this report checked (`plan`) over the tables of
         `con`, so the result is the one the report is about.
@@ -1760,6 +1840,11 @@ class Report:
                 gave one and this run checks the preconditions on the data
                 (`check_requires`). Default True; False runs the plan as
                 written. The name is provisional (#1787).
+            params: A value for each `ibis.param` `verify` left unbound, as
+                `verify(params=...)` and Ibis's `execute(params=...)` take
+                them. The run reads them from the context, and the report's
+                notes show the binding. Default: none, which a plan with an
+                unbound parameter refuses.
 
         Returns:
             The result as an Arrow table, with the transformation's output
@@ -1778,6 +1863,8 @@ class Report:
                 outside its profile's range (D70), and `unverified` is False.
             sverify.errors.PreconditionError: With `check_inputs`, a
                 precondition does not hold on the data: nothing ran.
+            TypeError: A key of `params` is not an `ibis.param`, or its value
+                is not of the parameter's type.
 
         Examples:
             Verify a query, then run what was verified:
@@ -1797,12 +1884,18 @@ class Report:
 
         if self.internal_plan is None:
             raise ValueError("this report has no plan to run: it was not made by sv.verify")
+        # Checked once, before anything runs; the run inside the binding skips it.
+        values = self._param_values(params or {}) if _BINDING.get() is not con else {}
         if self._context is not None and _BINDING.get() is not con:
             # The context's one row, bound afresh for this run (D80): an input
             # like the others while the run reads it. A binding the connection
             # already holds (a pipeline's) is put back afterwards.
-            row = _context.bind(self._context)
-            self._context_bound = {c: str(row[c][0].as_py()) for c in row.column_names}
+            row = _context.bind(self._context, params=values)
+            self._context_bound = {
+                c: repr(v) if c in values else str(v)
+                for c in row.column_names
+                for v in [row[c][0].as_py()]
+            }
             held = con.get(_context.CONTEXT) if con.has(_context.CONTEXT) else None
             con.put(_context.CONTEXT, row)
             token = _BINDING.set(con)
@@ -2387,6 +2480,8 @@ class Report:
                 ref = References(cols=(col,), table=s, others=(p,))
                 extra.append((t, ref, label(ref)))
         for t, c, lab in extra:
+            if t == _context.CONTEXT:
+                continue  # no requires states a parameter's yet (ruling 434, C8)
             have = out.setdefault(t, [])
             if c is not None and lab not in {label(x) for x in have}:
                 have.append(c)
@@ -2400,6 +2495,8 @@ class Report:
         kinds = " or ".join(dict.fromkeys(i.kind for i in issues))
         where = f", inferred from `{issues[0].what}` ({kinds} otherwise)" if issues else ""
         both = " and ".join(labs)
+        if table == _context.CONTEXT:
+            return f"{both}{where} {_context.ON_PARAMETER}"
         it = "it" if len(labs) == 1 else "them"
         cond = labs[0] if len(labs) == 1 else " & ".join(labs)
         return (
@@ -2442,15 +2539,21 @@ class Report:
         out = [] if self.deterministic else [self._ties_hint()]
         if self._params:
             out.append(f"{PARAMS_NOTE}: {', '.join(self._params)}")
-        if self._context is not None:
+        types = self._param_types()
+        bound = self._context_bound
+        if self._context is not None and any(f.name in _context.CLOCK for f in self._context):
+            clock = [f"{c} = {v}" for c, v in bound.items() if c in _context.CLOCK]
             out.append(
                 "context: CURRENT_TIMESTAMP and CURRENT_DATE are read from sverify_context, "
-                "bound once per run"
-                + (
-                    "; the last run bound "
-                    + ", ".join(f"{c} = {v}" for c, v in self._context_bound.items())
-                    if self._context_bound
-                    else ""
+                "bound once per run" + ("; the last run bound " + ", ".join(clock) if clock else "")
+            )
+        if types:
+            out.append(
+                f"{UNBOUND_NOTE}: "
+                + ", ".join(
+                    _context.shown(n, t, bound=False)
+                    + (f" (the last run bound {bound[n]})" if n in bound else "")
+                    for n, t in types.items()
                 )
             )
         out += [f"dialect: {d}" for d in self.dialect_differences]
@@ -2558,8 +2661,7 @@ class Report:
             out += f" ({'; '.join(dict.fromkeys(p for p in places if p))})"
         if self.ties:
             keys = " and ".join(
-                f"{', '.join(f'`{k}`' for k in ks)} in the requires of {t!r}"
-                for t, ks in self.ties.items()
+                _context.where(t, ", ".join(f"`{k}`" for k in ks)) for t, ks in self.ties.items()
             )
             return f"{out}. For a reproducible result, declare {keys}"
         return (
@@ -2677,7 +2779,7 @@ class Report:
                 more.append(w)
             more += [
                 f"would hold if every {t}.{col} has a row in {s}.{p}: declare "
-                f"sv.references({col!r}, to=({s!r}, {p!r})) in the requires of {t!r}"
+                + _context.where(t, f"sv.references({col!r}, to=({s!r}, {p!r}))")
                 for t, col, s, p in self._fk_candidates()
             ]
             why = c.why if not c.proved else _observation.why(c.ignores)
@@ -2811,13 +2913,15 @@ def _would_hold(c: Postcondition) -> str | None:
     if not c.needs or c.reason == "needs":
         return None
     parts = [
-        f"{', '.join(f'`{lab}`' for lab in labs)} in the requires of {t!r}"
+        _context.where(t, ", ".join(f"`{lab}`" for lab in labs))
         for t, labs in _labels_by_table(c.needs).items()
     ]
     return "would hold with " + " and ".join(parts)
 
 
 PARAMS_NOTE = "proved for these parameter values only"
+#: The note on the parameters `verify` left unbound (ruling 434).
+UNBOUND_NOTE = "proved for every value of these parameters, which each run binds"
 
 #: The connection a `Report.run` has bound the context in, for the run it
 #: makes inside that binding (D80).

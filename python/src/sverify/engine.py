@@ -375,8 +375,9 @@ def plan_and_differences(
         if isinstance(query, str):
             lifted = lift_sql_plan(query, schemas, semantics)
             return json.dumps(lifted.plan), lifted.differences
-        # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them (D80).
-        query, _ = _context.of_ibis(query, semantics)
+        # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them
+        # (D80); an `ibis.param` stays refused: no report binds it here.
+        query, _, _ = _context.of_ibis(query, semantics, first=None)
         return to_substrait_json(query, semantics), ()
 
 

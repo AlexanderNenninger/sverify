@@ -695,7 +695,8 @@ def _context_json(report: Report) -> dict[str, Any] | None:
         return None
     import ibis.expr.datatypes as dt
 
-    columns = {f.name: str(dt.dtype(f.type)) for f in report._context}
+    # A parameter's column keeps its nullability (`!int64`); the clock's are non-null.
+    columns = {f.name: str(dt.dtype(f.type).copy(nullable=f.nullable)) for f in report._context}
     return {"columns": columns, "bound": dict(report._context_bound)}
 
 
