@@ -834,6 +834,23 @@
             "type": "string"
           }
         },
+        "read_routes": {
+          "description": "How the engine read each input table on a run, by table name: natively with its own reader, through Arrow, or refused, and why (F53, N11). Absent before a run.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "route": {
+                "enum": ["native", "arrow", "refused"]
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": ["route", "why"],
+            "additionalProperties": false
+          }
+        },
         "semantics": {
           "description": "The semantics the proof the run relies on is under.",
           "type": "string"

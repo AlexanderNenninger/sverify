@@ -952,7 +952,7 @@ class Report:
     def to_json(self, indent: int | None = None) -> str:
         """The report as a versioned JSON document, for CI jobs and tools,
         in the format of `sverify/schemas/report.schema.json`:
-        `format` (1), the verdict, each postcondition with its status and
+        its `format` number, the verdict, each postcondition with its status and
         `reason`, the runtime errors and assumptions, `needs`, the facts on
         each output column, the routes engines ran the plan by, and the rest
         `str(report)` says. Conditions appear as their labels. Within 1.x
@@ -1883,6 +1883,8 @@ class Report:
             self._check_schema(con, target)
         self._check_asof_pairs(con, engine, skip=self._native_asof(plan, run_engine))
         plugin = profiles.find(target)
+        if plugin is not None and plugin.runtime is not None and chosen is not None:
+            chosen = self._record_reads(con, chosen, plugin.runtime, target, plan)
         fallbacks = plugin.runtime.fallbacks if plugin is not None and plugin.runtime else None
         if (
             plugin is not None
@@ -2157,6 +2159,22 @@ class Report:
         issue = self._inferred_from.get(lab)
         return " (inferred)" if issue is None else f" (inferred from {issue.what})"
 
+    def _record_reads(
+        self, con: Connection, chosen: Any, runtime: Any, target: Any, plan_text: str
+    ) -> Any:
+        """Record in the chosen route how the engine reads each input table
+        (`Runtime.read_route`, F53's N11): natively, through Arrow and why,
+        or refused."""
+        from sverify.engine import read_tables
+
+        if runtime.read_route is None:
+            return chosen
+        session = None if isinstance(target, str) else target
+        reads = {t: runtime.read_route(con, t, session) for t in read_tables(json.loads(plan_text))}
+        chosen = dataclasses.replace(chosen, read_routes=reads)
+        self.routes[chosen.engine] = chosen
+        return chosen
+
     def _streaming(
         self,
         con: Connection,
@@ -2170,12 +2188,14 @@ class Report:
         executor (`Runtime.fallbacks`: Polars's in-memory nodes of its
         streaming plan) in its route, and refuse it with
         `streaming="require"` if it has any."""
-        from sverify import routes
-        from sverify.engine import read_tables
+        from sverify import profiles, routes
+        from sverify.engine import _as_read, read_tables
 
         assert self.internal_plan is not None
+        plugin = profiles.find(engine)
+        runtime = plugin.runtime if plugin is not None else None
         plan = json.loads(plan_text)
-        tables = {t: con._arrow[t] for t in read_tables(plan)}
+        tables = _as_read(con, read_tables(plan), runtime)
         nodes = tuple(fallbacks(plan, tables))
         if chosen is not None:
             chosen = dataclasses.replace(chosen, fallbacks=nodes)
@@ -2733,6 +2753,7 @@ class Report:
         lines += self._evidence_lines()
         for e, r in self.routes.items():
             lines.append(f"route on {e}: {r}")
+            lines += [f"  reads {line}" for line in r.read_lines()]
             lines += [f"  {w}" for w in r.warnings if w.startswith(_GUARD_FREE_RUN)]
         if self.facts or self.rows is not None:
             under = " under the portable semantics" if self._reference_only else ""

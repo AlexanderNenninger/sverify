@@ -417,8 +417,15 @@ def route_json(r: Route) -> Json:
         "reproducible": None if r.reproducible is None else lenses_json(r.reproducible),
         "rerun_evidence": r.rerun_evidence,
         "fallbacks": list(r.fallbacks),
+        # F53's N11: how the engine read each input table, on a run.
+        **({"read_routes": read_routes_json(r.read_routes)} if r.read_routes else {}),
         "needs": suggested_json(r.suggested),
     }
+
+
+def read_routes_json(reads: Mapping[str, tuple[str, str]]) -> dict[str, dict[str, str]]:
+    """`Route.read_routes` as JSON: each table's `route` and `why`."""
+    return {t: {"route": route, "why": why} for t, (route, why) in reads.items()}
 
 
 #: A route's keys before format 5, which named them as `Route`'s fields did
@@ -491,6 +498,7 @@ def route(d: Mapping[str, Any], fmt: int = FORMAT) -> Route:
         reproducible=eq("reproducible"),
         rerun_evidence=d.get("rerun_evidence"),
         fallbacks=tuple(d.get("fallbacks", ())),
+        read_routes={t: (r["route"], r["why"]) for t, r in (d.get("read_routes") or {}).items()},
         lenses=eq("lenses") if "lenses" in d else eq("equivalence"),
         bound_proved=d.get("bound_proved"),
         suggested=suggested(d.get("needs")),

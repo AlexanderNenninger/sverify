@@ -101,16 +101,34 @@ def _kept(
     return lazy_plan(engine.to_lazy(plan_json, tables, guards=guards, rows=rows))
 
 
-def _table(con: Any, name: str) -> Any:
-    """Table `name` of the connection for Polars: a `Scan` of local files without a
-    `where` as a lazy scan (`sverify_polars.scan`), any other table as Arrow."""
-    from sverify.engines import Scan
+#: Why a table the connection holds as Arrow is read as Arrow: it was given
+#: as one, or sverify's own reader read it, as for an Iceberg table in object
+#: storage until #3760.
+_GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
+
+
+def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
+    """How Polars reads table `name` of the connection (`Runtime.read_route`):
+    a `Scan` of files without a `where` as a lazy scan
+    (`sverify_polars.scan`), any other table through Arrow."""
+    from sverify.engines import Native, Scan
 
     table = con.get(name)
-    if isinstance(table, Scan) and table.readable() and table.where is None:
-        from sverify_polars.scan import lazy_scan
+    if isinstance(table, Native) and not isinstance(table, Scan):
+        return "arrow", "a table DuckDB holds"
+    if not isinstance(table, Scan):
+        return "arrow", _GIVEN_AS_ARROW
+    if not table.readable():
+        return "arrow", "some of its files are gone"
+    if table.where is not None:
+        return "arrow", "a `where`, which Polars's scan doesn't apply"
+    return "native", "Parquet files, scanned lazily"
 
-        return lazy_scan(table)
+
+def _table(con: Any, name: str) -> Any:
+    """Table `name` of the connection for Polars, read as `_read_route` says."""
+    if _read_route(con, name)[0] == "native":
+        return _lazy({name: con.get(name)})[name]
     return con._arrow[name]
 
 
@@ -125,13 +143,22 @@ def _run_tables(
     from sverify_polars import engine
 
     checks = engine.NO_GUARDS if guard_free else engine.ALL_GUARDS
-    return engine.run(plan_json, tables, guards=_checks(checks, finite), rows=rows)
+    return engine.run(plan_json, _lazy(tables), guards=_checks(checks, finite), rows=rows)
+
+
+def _lazy(tables: Mapping[str, Any]) -> dict[str, Any]:
+    """`tables` with each `Scan` (a table read natively, `_read_route`) as
+    the lazy scan `_run` reads it by."""
+    from sverify.engines import Scan
+    from sverify_polars.scan import lazy_scan
+
+    return {t: lazy_scan(v) if isinstance(v, Scan) else v for t, v in tables.items()}
 
 
 def _fallbacks(plan: Mapping[str, Any], tables: Mapping[str, Any]) -> Sequence[str]:
     from sverify_polars import engine
 
-    return tuple(engine.plan_fallbacks(dict(plan), tables))
+    return tuple(engine.plan_fallbacks(dict(plan), _lazy(tables)))
 
 
 def _version() -> str | None:
@@ -163,6 +190,7 @@ class PolarsRuntime(PolarsStore):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    read_route = staticmethod(_read_route)
     # Running plans needs Polars (`pip install sverify[polars]`), which loads
     # only where a plan runs.
     local = find_spec("polars") is not None
