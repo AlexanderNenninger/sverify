@@ -3919,6 +3919,15 @@ class Translator:
         lon, ron = pairs[-1]
         # Copies of the keys and of `on`, each side's under its own names:
         # `join_asof` drops the right side's `by` columns from its output.
+        #
+        # The two sorts below carry the result. With `by` columns Polars checks
+        # no sortedness: sides in another order give other rows and no error
+        # (polars-join-asof, "grid by k, sides sorted descending"). They sort by
+        # the `on` copy, which orders as the reference does (`ordered`: one
+        # zero, NaN greatest), NULLs first: a left row with a NULL `on` matches
+        # nothing wherever it sorts, and the right side has none left.
+        # `engines/polars/tests/test_polars_asof.py` runs both engines on sides
+        # given descending and shuffled, and fails without either sort.
         names = [(f"{_ASOF_LEFT}{k}", f"{_ASOF_RIGHT}{k}") for k in range(len(keys))]
         if self.sequence:
             left = left.with_row_index(_LEFT)
