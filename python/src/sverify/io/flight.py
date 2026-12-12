@@ -49,7 +49,7 @@ except ImportError as e:  # pragma: no cover - pyarrow built without Flight
     ) from e
 
 from sverify.io._common import public_uri
-from sverify.io._secrets import Secret, SecretError, cleartext
+from sverify.io._secrets import Secret, refuse_cleartext
 from sverify.io._source import Batch, Source
 
 ASSUMES = (
@@ -135,8 +135,8 @@ class FlightSource(Source):
         credentials: str | Secret | None = None,
         timeout: float = 30.0,
     ):
-        if credentials is not None and (problem := cleartext(location, "the token")) is not None:
-            raise SecretError(f"{name or table}: {problem}")
+        if credentials is not None:
+            refuse_cleartext(location, "the token", name or table)
         super().__init__(name or table, schema=schema, assumes=ASSUMES, credentials=credentials)
         self.location, self.table = location, table
         self.timeout = timeout

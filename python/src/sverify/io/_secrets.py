@@ -191,30 +191,32 @@ _CLEARTEXT = frozenset({"http", "grpc", "grpc+tcp"})
 """The schemes that send what they carry unencrypted."""
 
 
-def cleartext(uri: str, what: str) -> str | None:
-    """Why `what`, a credential, is not sent to `uri`, or None where it may
-    be: `http://` and `grpc://` carry it in clear, so they reach this machine
-    only (`localhost`, a loopback address). `SVERIFY_ALLOW_CLEARTEXT=1` lifts
-    the refusal, for a network that is private itself (#3708)."""
+def refuse_cleartext(uri: str, what: str, where: str = "") -> None:
+    """Raise `SecretError` where `what`, a credential, would be sent to `uri`
+    unencrypted: `http://` and `grpc://` carry it in clear, so they reach
+    this machine only (`localhost`, a loopback address).
+    `SVERIFY_ALLOW_CLEARTEXT=1` lifts the refusal, for a network that is
+    private itself (#3708). `where` names the caller in the message."""
     import ipaddress
     import urllib.parse
 
     parts = urllib.parse.urlsplit(uri)
     if parts.scheme.lower() not in _CLEARTEXT:
-        return None
+        return
     host = (parts.hostname or "").lower()
     if host == "localhost" or host.endswith(".localhost"):
-        return None
+        return
     try:
         if ipaddress.ip_address(host).is_loopback:
-            return None
+            return
     except ValueError:
         pass
     if os.environ.get("SVERIFY_ALLOW_CLEARTEXT", "").strip().lower() in ("1", "true"):
-        return None
+        return
     secure = "grpc+tls://" if parts.scheme.lower().startswith("grpc") else "https://"
-    return (
-        f"{what} would cross the network to {host or 'the server'} unencrypted "
+    prefix = f"{where}: " if where else ""
+    raise SecretError(
+        f"{prefix}{what} would cross the network to {host or 'the server'} unencrypted "
         f"({parts.scheme}://): use {secure}, or set SVERIFY_ALLOW_CLEARTEXT=1 where the "
         "network itself is private"
     )
@@ -376,8 +378,10 @@ class Bao:
         if not addr:
             raise Refused(f"no address: set `{self.env_prefix}_ADDR` or the backend's address")
         # Every request carries the token, or the JWT that logs in.
-        if (problem := cleartext(addr, "the token")) is not None:
-            raise Refused(problem)
+        try:
+            refuse_cleartext(addr, "the token")
+        except SecretError as e:
+            raise Refused(str(e)) from None
         return addr.rstrip("/")
 
     def _request(self, path: str, token: str | None, body: Any = None) -> Any:
