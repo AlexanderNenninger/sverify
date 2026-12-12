@@ -24,71 +24,15 @@ Any other operator is a leaf of the region, kept as it is
 
 namespace Substrait
 
--- Leaves compare by equality (`Normal.sameAs`).
-deriving instance DecidableEq for Rel
+/-! Core's derived `BEq Rel` decides equality: leaves compare with `==`
+(`Normal.sameAs`), and no second `BEq` instance comes in beside it. -/
+deriving instance ReflBEq, LawfulBEq for SortKey
+deriving instance ReflBEq, LawfulBEq for FrameBound
+deriving instance ReflBEq, LawfulBEq for Frame
+deriving instance ReflBEq, LawfulBEq for WinFn
+deriving instance ReflBEq, LawfulBEq for Rel
 
 variable [Boxes.Ambient]
-
-/-! ## Reading a range of columns -/
-
-/-- The fields `k`, …, `k + w - 1`. -/
-def fieldsFrom (k w : Nat) : List Expr := (List.range w).map fun i => .field (k + i)
-
-theorem fieldsFrom_eval {row : Row} {k w : Nat} (h : k + w ≤ row.length) :
-    (fieldsFrom k w).map (·.eval row) = (row.drop k).take w := by
-  apply List.ext_getElem
-  · simp [fieldsFrom]; omega
-  · intro i h₁ _
-    simp only [fieldsFrom, List.length_map, List.length_range] at h₁
-    simp [fieldsFrom, Expr.eval, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : k + i < row.length)]
-
-/-- An expression over `x`'s columns, re-indexed to read them in `x ++ y`. -/
-theorem eval_subst_left {x y : Row} (e : Expr) :
-    (e.subst (fieldsFrom 0 x.length)).eval (x ++ y) = e.eval x := by
-  rw [Expr.eval_subst, fieldsFrom_eval (by simp)]
-  simp
-
-/-- An expression over `y`'s columns, re-indexed to read them in `x ++ y`. -/
-theorem eval_subst_right {x y : Row} (e : Expr) :
-    (e.subst (fieldsFrom x.length y.length)).eval (x ++ y) = e.eval y := by
-  rw [Expr.eval_subst, fieldsFrom_eval (by simp)]
-  simp
-
-/-! ## Conjuncts -/
-
-/-- The conjuncts of a condition: its operands of `and`, all the way down,
-without the literal `true`s (a join on `true` is a cross product). -/
-def conjuncts : Expr → List Expr
-  | .bin .and a b => conjuncts a ++ conjuncts b
-  | .lit (.bool true) => []
-  | e => [e]
-
-/-- A condition is true exactly when each of its conjuncts is, in 3VL. -/
-theorem all_conjuncts (row : Row) (e : Expr) :
-    ((conjuncts e).all fun a => (a.eval row).isTrue) = (e.eval row).isTrue := by
-  fun_induction conjuncts e with
-  | case1 a b iha ihb => simp [List.all_append, iha, ihb, Expr.eval, BinFn.apply, isTrue_and3]
-  | case2 => simp [Expr.eval]
-  | case3 e _ _ => simp
-
-/-! ## Equality is symmetric -/
-
-theorem BinFn.apply_eq_comm (a b : Value) : BinFn.apply .eq a b = BinFn.apply .eq b a := by
-  cases a <;> cases b <;> simp [BinFn.apply, Bool.beq_comm, eq_comm]
-  rename_i s u t v
-  by_cases h : s = t <;> simp [h, Bool.beq_comm]
-
-/-- An equality with its operands swapped; any other expression as it is. -/
-def flipEq : Expr → Expr
-  | .bin .eq a b => .bin .eq b a
-  | e => e
-
-theorem eval_flipEq (row : Row) (e : Expr) : (flipEq e).eval row = e.eval row := by
-  unfold flipEq
-  split
-  · simp only [Expr.eval]
-    exact BinFn.apply_eq_comm _ _
-  · rfl
 
 /-! ## The normal form -/
 
@@ -118,6 +62,69 @@ theorem crossAll_length {cat : Catalog} {ss : List Rel}
     rw [h s (.head _) x hx, ih (fun s' hs' => h s' (.tail _ hs')) y hy]
 
 namespace Normal
+
+/-! ## Reading a range of columns -/
+
+/-- The fields `k`, …, `k + w - 1`. -/
+def fieldsFrom (k w : Nat) : List Expr := (List.range w).map fun i => .field (k + i)
+
+theorem fieldsFrom_eval {row : Row} {k w : Nat} (h : k + w ≤ row.length) :
+    (fieldsFrom k w).map (·.eval row) = (row.drop k).take w := by
+  apply List.ext_getElem
+  · simp [fieldsFrom]; omega
+  · intro i h₁ _
+    simp only [fieldsFrom, List.length_map, List.length_range] at h₁
+    simp [fieldsFrom, Expr.eval, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : k + i < row.length)]
+
+/-- An expression over `x`'s columns, re-indexed to read them in `x ++ y`. -/
+theorem eval_subst_left {x y : Row} (e : Expr) :
+    (e.subst (fieldsFrom 0 x.length)).eval (x ++ y) = e.eval x := by
+  rw [Expr.eval_subst, fieldsFrom_eval (by simp)]
+  simp
+
+/-- An expression over `y`'s columns, re-indexed to read them in `x ++ y`. -/
+theorem eval_subst_right {x y : Row} (e : Expr) :
+    (e.subst (fieldsFrom x.length y.length)).eval (x ++ y) = e.eval y := by
+  rw [Expr.eval_subst, fieldsFrom_eval (by simp)]
+  simp
+
+/-! ## Atoms -/
+
+/-- The atoms of a condition: its operands of `and`, all the way down, as
+`Expr.conjuncts` splits it, but without the literal `true`s, which hold on
+every row (a join on `true` is a cross product). -/
+def atomsOf : Expr → List Expr
+  | .bin .and a b => atomsOf a ++ atomsOf b
+  | .lit (.bool true) => []
+  | e => [e]
+
+/-- A condition is true exactly when each of its atoms is, in 3VL. -/
+theorem all_atomsOf (row : Row) (e : Expr) :
+    ((atomsOf e).all fun a => (a.eval row).isTrue) = (e.eval row).isTrue := by
+  fun_induction atomsOf e with
+  | case1 a b iha ihb => simp [List.all_append, iha, ihb, Expr.eval, BinFn.apply, isTrue_and3]
+  | case2 => simp [Expr.eval]
+  | case3 e _ _ => simp
+
+/-! ## Equality is symmetric -/
+
+theorem _root_.Substrait.BinFn.apply_eq_comm (a b : Value) : BinFn.apply .eq a b = BinFn.apply .eq b a := by
+  cases a <;> cases b <;> simp [BinFn.apply, Bool.beq_comm, eq_comm]
+  rename_i s u t v
+  by_cases h : s = t <;> simp [h, Bool.beq_comm]
+
+/-- An equality with its operands swapped; any other expression as it is. -/
+def flipEq : Expr → Expr
+  | .bin .eq a b => .bin .eq b a
+  | e => e
+
+theorem eval_flipEq (row : Row) (e : Expr) : (flipEq e).eval row = e.eval row := by
+  unfold flipEq
+  split
+  · simp only [Expr.eval]
+    exact BinFn.apply_eq_comm _ _
+  · rfl
+
 
 /-- The number of columns of the leaves' cross product. -/
 def width (cat : Catalog) (n : Normal) : Nat := scansWidth cat n.scans
@@ -153,7 +160,7 @@ def cross (cat : Catalog) (a b : Normal) : Normal :=
 
 /-- A condition on the region's output, as atoms on its cross product. -/
 def restrict (n : Normal) (c : Expr) : Normal :=
-  { n with atoms := n.atoms ++ conjuncts (c.subst n.out) }
+  { n with atoms := n.atoms ++ atomsOf (c.subst n.out) }
 
 /-- Columns appended to the region's output. -/
 def project (n : Normal) (es : List Expr) : Normal :=
@@ -218,7 +225,7 @@ theorem eval_restrict (cat : Catalog) (n : Normal) (c : Expr) :
   congr 1
   apply List.filter_congr
   intro row _
-  simp [restrict, keep, outRow, List.all_append, all_conjuncts, Expr.eval_subst]
+  simp [restrict, keep, outRow, List.all_append, all_atomsOf, Expr.eval_subst]
 
 theorem eval_project (cat : Catalog) (n : Normal) (es : List Expr) :
     (n.project es).eval cat = (n.eval cat).map fun row => row ++ es.map (·.eval row) := by
@@ -369,7 +376,7 @@ def atomsIn (xs ys : List Expr) : Bool :=
 /-- The same leaves in the same order, the same output columns, and the same
 atoms as sets, up to the order of an equality's operands. -/
 def sameAs (a b : Normal) : Bool :=
-  decide (a.scans = b.scans) && decide (a.out = b.out) && atomsIn a.atoms b.atoms &&
+  a.scans == b.scans && decide (a.out = b.out) && atomsIn a.atoms b.atoms &&
     atomsIn b.atoms a.atoms
 
 theorem all_of_atomsIn {xs ys : List Expr} (h : atomsIn xs ys = true) (row : Row)
@@ -383,7 +390,7 @@ theorem all_of_atomsIn {xs ys : List Expr} (h : atomsIn xs ys = true) (row : Row
 
 theorem eval_of_sameAs {cat : Catalog} {a b : Normal} (h : sameAs a b = true) :
     a.eval cat = b.eval cat := by
-  simp only [sameAs, Bool.and_eq_true, decide_eq_true_eq] at h
+  simp only [sameAs, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hs, ho⟩, hab⟩, hba⟩ := h
   have hk : a.keep = b.keep := by
     funext row
@@ -405,7 +412,7 @@ order of `target`, equal leaf for equal leaf, at most `cap` of them. -/
 def placements (cap : Nat) : List Rel → List (Nat × Rel) → List (List Nat)
   | [], _ => [[]]
   | t :: ts, avail =>
-    ((avail.filter fun p => decide (p.2 = t)).flatMap fun p =>
+    ((avail.filter fun p => p.2 == t).flatMap fun p =>
       (placements cap ts (avail.filter fun q => q.1 != p.1)).map (p.1 :: ·)).take cap
 
 /-- Adjacent swaps that put the leaves at the positions `π` lists first,
