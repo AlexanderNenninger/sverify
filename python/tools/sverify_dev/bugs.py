@@ -119,6 +119,7 @@ PROJECTS = {
     "duckdb": Project("DD", "DuckDB"),
     "polars": Project("PL", "Polars"),
     "spark": Project("SP", "Spark"),
+    "snowflake": Project("SF", "Snowflake"),
     "sqlglot": Project("SG", "SQLGlot"),
     "ibis": Project("IB", "Ibis"),
     "deltalake": Project("DL", "delta-rs"),
