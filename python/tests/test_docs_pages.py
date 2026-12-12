@@ -72,6 +72,38 @@ def test_landing_page_links_resolve(pages):
             assert target in have, target
 
 
+def test_landing_dbt_card_runs_the_readmes_commands():
+    """The landing page's dbt card runs the commands sverify-dbt's README gives, so the
+    selector it excludes is one `sverify-dbt check --selectors` wrote (#3724)."""
+    landing = (ROOT / "docs" / "landing.md").read_text(encoding="utf-8")
+    card = landing.split("### dbt", 1)[1].split("```bash\n", 1)[1].split("```", 1)[0]
+    readme = (ROOT / "dbt" / "README.md").read_text(encoding="utf-8")
+    lines = [" ".join(line.split()) for line in readme.replace("\\\n", "").splitlines()]
+    commands = [" ".join(c.split()) for c in card.replace("\\\n", "").splitlines()]
+    assert set(commands) <= set(lines), commands
+    # The check that writes the selector comes right before the build that excludes it.
+    build = lines.index(commands[-1])
+    assert lines[build - 1] == commands[-2]
+
+
+#: The site's address, as the READMEs (PyPI's pages) link it.
+SITE = "https://alexandernenninger.github.io/sverify/"
+
+
+def test_readme_links_to_the_site_resolve(pages):
+    """Each link of a README to a page of the site names one the build writes, after
+    Great Docs drops the number (#3725); the API reference and the skills page come
+    from Great Docs itself."""
+    have = {f"{Path(k).parent}/{_page(Path(k).stem)}".removeprefix("./") for k in pages}
+    have |= {str(Path(k).parent) for k in pages}
+    readmes = [ROOT / "README.md", *ROOT.glob("*/README.md"), *ROOT.glob("engines/*/README.md")]
+    for readme in readmes:
+        for path in re.findall(re.escape(SITE) + r"([^)#\s]*)", readme.read_text()):
+            path = path.removesuffix(".html").rstrip("/")
+            if path and not path.startswith(("reference", "skills")):
+                assert path in have, (readme.relative_to(ROOT).as_posix(), path)
+
+
 def test_landing_example_gets_its_verdict():
     """The verdict the landing page shows is the checker's: applying the example
     refuses it, and its report reads `VERDICT`."""

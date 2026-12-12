@@ -126,7 +126,7 @@ EVIDENCE_MEANS = {
 #: The ledger pages' stylesheet and script, written into each page (no request to a CDN).
 ASSETS = ROOT / "python" / "assets"
 # The facts pages: one per engine with a profile, one for the others.
-FACT_PAGES = [("duckdb", "duckdb-facts"), ("polars", "polars-facts")]
+FACT_PAGES = [("duckdb", "duckdb-facts"), ("polars", "polars-facts"), ("spark", "spark-facts")]
 OTHER_FACTS = "other-facts"
 
 
@@ -324,6 +324,7 @@ LEDGER_PAGES = [
     ("spec-gaps", "Spec gaps"),
     ("duckdb-facts", "DuckDB facts"),
     ("polars-facts", "Polars facts"),
+    ("spark-facts", "Spark facts"),
     ("other-facts", "Other engines"),
     ("coverage", "Coverage"),
     ("realizability", "Realizability"),
@@ -775,14 +776,15 @@ def index_page(bugs: Mapping[str, dict], facts: Mapping[str, dict]) -> str:
         f"handles it ([`docs/upstream/`]({TREE}/docs/upstream)).",
         f"- [Spec gaps](spec-gaps.md): {len(gaps)} behaviours Substrait's extension YAMLs "
         "leave unspecified though Substrait could express them.",
-        f"- [DuckDB facts](duckdb-facts.md) ({counts['duckdb']}) and "
-        f"[Polars facts](polars-facts.md) ({counts['polars']}): each engine's "
+        f"- [DuckDB facts](duckdb-facts.md) ({counts['duckdb']}), "
+        f"[Polars facts](polars-facts.md) ({counts['polars']}) and "
+        f"[Spark facts](spark-facts.md) ({counts['spark']}): each engine's "
         "characterization, a diff against the reference semantics, one fact per finding; "
         f"[other engines](other-facts.md) ({other}).",
         "- [Coverage](coverage.md): the characterization checklist per engine, with the "
         "strongest evidence for each item.",
         "- [Realizability](realizability.md): how a plan verified under the reference runs "
-        "on DuckDB and Polars, option by option.",
+        "on DuckDB, Polars and Spark, option by option.",
         "",
         "## All entries",
         "",
@@ -1002,6 +1004,11 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
     ],
     "design": [
         (
+            "docs/what-sverify-proves.md",
+            "What sverify proves",
+            "The checker, the reference semantics and the engines, in a page",
+        ),
+        (
             "docs/core-and-profiles.md",
             "The core and the profiles",
             "The abstract machine, and the profiles that narrow it",
@@ -1028,6 +1035,11 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
         ),
         ("docs/how-it-works.md", "How it works", "The checker, incremental views and the engines"),
         (
+            "docs/proved-theorems.md",
+            "Proved theorems",
+            "The theorems behind each guarantee, by their Lean names",
+        ),
+        (
             "docs/engine-profiles.md",
             "Engine profiles",
             "Each engine's profile, shims and translation",
@@ -1051,6 +1063,11 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
             " by bug class",
         ),
         ("docs/prior-work.md", "Prior work", "The work sverify builds on, and related tools"),
+        (
+            "docs/how-this-is-built.md",
+            "How this project is built",
+            "Who writes and checks the project, and how to disagree",
+        ),
         (
             "docs/how-to-engine-from-outside.md",
             "Add an engine from outside",
@@ -1265,20 +1282,21 @@ def write(out: Path, root: Path = ROOT) -> None:
         f"([core-semantics.md]({BLOB}/docs/core-semantics.md)).\n\n"
         + bugs_by_project(gaps, engines)
     )
-    pages = [(e, p, f"{PROJECTS[e]} facts") for e, p in FACT_PAGES]
-    for n, (engine, page, title) in enumerate(pages, start=3):
+    n = 3
+    for engine, page in FACT_PAGES:
         mine = [f for f in facts.values() if f["engine"] == engine]
-        (ledgers / f"0{n}-{page}.md").write_text(
-            facts_page(title, page, mine, bugs, engines, areas)
+        (ledgers / f"{n:02d}-{page}.md").write_text(
+            facts_page(f"{PROJECTS[engine]} facts", page, mine, bugs, engines, areas)
         )
+        n += 1
     others = [f for f in facts.values() if f["engine"] not in dict(FACT_PAGES)]
-    (ledgers / f"05-{OTHER_FACTS}.md").write_text(
+    (ledgers / f"{n:02d}-{OTHER_FACTS}.md").write_text(
         facts_page("Other engines' facts", OTHER_FACTS, others, bugs, engines, areas)
     )
-    (ledgers / "06-coverage.md").write_text(coverage_page(areas, list(facts.values())))
+    (ledgers / f"{n + 1:02d}-coverage.md").write_text(coverage_page(areas, list(facts.values())))
     source = root / "docs/realizability.md"
     text = rewrite_links(strip_title(source.read_text()), source, "ledgers")
-    (ledgers / "07-realizability.md").write_text(
+    (ledgers / f"{n + 2:02d}-realizability.md").write_text(
         ledger_front(
             "Realizability",
             "How a plan verified under the reference runs on each engine",
