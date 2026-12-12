@@ -14,7 +14,7 @@
   "results": {
     "test_implode_22192_22191": {
       "outcome": "refused",
-      "construct": "run: sort keys with lists are not supported on Polars (#3004); run it with engine=… (see the open coverage issues, ",
+      "construct": "run: sort keys with lists or structs are not supported on Polars (#3004, #3098); run it with engine=… (see the open coverage issues, ",
       "collects": 3
     },
     "test_implode_agg_lit": {
