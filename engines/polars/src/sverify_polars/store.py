@@ -156,11 +156,6 @@ class PolarsBackend(Backend):
         gone = frame.filter(pl.col(column) <= cutoff).select(pl.col(column).n_unique()).collect()
         return int(gone.item()), frame.filter(pl.col(column) > cutoff)
 
-    def count(self, frame: pl.LazyFrame) -> int:
-        import polars as pl
-
-        return int(frame.select(pl.len()).collect().item())
-
     def duplicates(
         self, frame: pl.LazyFrame, schema: pa.Schema, cols: Sequence[str], limit: int
     ) -> tuple[int, pa.Table]:

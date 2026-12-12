@@ -155,9 +155,6 @@ class SparkBackend(Backend):
         gone = frame.filter(F.col(column) <= cutoff).select(column).distinct().count()
         return int(gone), frame.filter(F.col(column) > cutoff)
 
-    def count(self, frame: Any) -> int:
-        return int(frame.count())
-
     def duplicates(
         self, frame: Any, schema: pa.Schema, cols: Sequence[str], limit: int
     ) -> tuple[int, pa.Table]:

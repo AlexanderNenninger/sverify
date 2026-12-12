@@ -175,10 +175,6 @@ class Backend(ABC):
         `frame`, and the rows above it."""
 
     @abstractmethod
-    def count(self, frame: Any) -> int:
-        """How many rows `frame` has."""
-
-    @abstractmethod
     def duplicates(
         self, frame: Any, schema: pa.Schema, cols: Sequence[str], limit: int
     ) -> tuple[int, pa.Table]:
