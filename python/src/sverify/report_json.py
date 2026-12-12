@@ -554,7 +554,7 @@ def to_json(report: Report) -> Json:
         "engines": report._engines,
         "sorted": report._sorted,
         "sequence_determined": report._sequence_determined,
-        "checker": {"generated_proofs": report._generated_proofs},
+        "checker": {"generated_proofs": None, **report._checker},
         "depends": report._depends,
         # What a run checks on the data (#1863): a report read back prints the
         # same checks and keeps the as-of join's cap.
@@ -638,7 +638,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _engines=d.get("engines"),
         _sorted=d.get("sorted"),
         _sequence_determined=d.get("sequence_determined", False),
-        _generated_proofs=(d.get("checker") or {}).get("generated_proofs"),
+        _checker=dict(d.get("checker") or {}),
         _depends=d.get("depends"),
         _margin_checks=list((d.get("run_checks") or {}).get("margin") or []),
         _asof_checks=list((d.get("run_checks") or {}).get("asof") or []),
