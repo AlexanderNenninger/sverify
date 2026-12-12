@@ -26,6 +26,44 @@ changes shape (a JSON field added, renamed or dropped, a new mode), so that a
 stale build fails with a clear message instead of a `KeyError`. -/
 def protocol : Nat := 3
 
+open Lean Elab in
+/-- The git blob id of each source a checker is built from, one `<blob> <path>`
+line each, the path from the repository's root: the file that uses it, the
+modules of its import closure inside the repository, their packages'
+lakefiles, `lean-toolchain` and `lake-manifest.json`. `Main.lean` prints it for
+`--sources`, and sverify, in a repository checkout, warns when a file there
+differs: a checker built from other sources than the checkout's (#3843). Empty
+without git or outside a repository. -/
+elab "checker_sources%" : term => do
+  let git (args : Array String) : IO (Option String) := do
+    try
+      let out ← IO.Process.output { cmd := "git", args }
+      return if out.exitCode == 0 then some out.stdout else none
+    catch _ => return none
+  let some top ← git #["rev-parse", "--show-toplevel"] | return mkStrLit ""
+  let root := (← IO.FS.realPath (System.FilePath.mk (toString top.trim))).toString ++ "/"
+  let rel (p : System.FilePath) : IO (Option String) := do
+    if !(← p.pathExists) then return none
+    let s := (← IO.FS.realPath p).toString
+    return if s.startsWith root then some (toString (s.drop root.length)) else none
+  let mut files : Array String := #["lean-toolchain", "lake-manifest.json"]
+  if let some f ← rel (System.FilePath.mk (← readThe Core.Context).fileName) then
+    files := files.push f
+  for m in (← getEnv).header.moduleNames do
+    let some olean ← (try some <$> findOLean m catch _ => pure none) | continue
+    -- `<package>/.lake/build/lib/lean/<A/B/C>.olean`; a dependency's sources
+    -- under `.lake/packages` are pinned by the manifest instead.
+    let [pkg, mod] := olean.toString.splitOn "/.lake/build/lib/lean/" | continue
+    if (pkg.splitOn "/.lake/packages/").length > 1 then continue
+    let lean := s!"{pkg}/{toString (mod.dropRight ".olean".length)}.lean"
+    for src in [lean, s!"{pkg}/lakefile.lean"] do
+      if let some f ← rel (System.FilePath.mk src) then
+        if !files.contains f then files := files.push f
+  let some out ← git (#["-C", root, "hash-object", "--"] ++ files) | return mkStrLit ""
+  let blobs := (out.splitOn "\n").filter (· ≠ "")
+  if blobs.length ≠ files.size then return mkStrLit ""
+  return mkStrLit (String.join ((blobs.zip files.toList).map fun (b, f) => s!"{b} {f}\n"))
+
 /-- Shared static checks; `none` means the plan passed. -/
 def checkPlan (plan : Plan) : Option (UInt32 × String) :=
   let cat := plan.catalog
