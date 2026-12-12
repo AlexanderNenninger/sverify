@@ -12,9 +12,10 @@ try:
 except PackageNotFoundError:  # a source tree without an install
     VERSION = "0+unknown"
 
-#: The checker protocol this sverify speaks: `protocol` in `Main.lean`, bumped
-#: with it whenever a mode's output changes shape.
-PROTOCOL = 3
+#: The checker protocol this sverify speaks: `protocol` in `SubstraitCheck.lean`,
+#: bumped with it whenever a mode's output changes shape, sverify starts reading
+#: a new key or row of it, or the plans the checker writes change (#3843).
+PROTOCOL = 4
 
 #: The plugin interface revision: what `ProfilePlugin` takes and what an engine
 #: package imports from sverify. Bump it with any change to either; each engine

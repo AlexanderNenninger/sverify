@@ -371,9 +371,16 @@ INF_MAG, NAN_MAG = MAX_MAG + 1, MAX_MAG + 2
 NEG_ZERO = -(2 * NAN_MAG + 2)
 
 
+#: The keys of the checker's `--options` answer that sverify reads. An answer
+#: without one comes from a checker older than this sverify (#3843);
+#: `test_checker_protocol.py` checks them against what the checker prints.
+OPTIONS_KEYS = ("choices", "observations", "options", "profiles")
+
+
 @functools.cache
 def _options() -> dict:
-    """The checker's choices tables (`--options`); empty when no checker answers."""
+    """The checker's choices tables (`--options`); empty when no checker
+    answers. An answer without one of `OPTIONS_KEYS` is refused."""
     try:
         out = subprocess.run(
             [str(checker_path()), "--options"],
@@ -385,7 +392,15 @@ def _options() -> dict:
         found = json.loads(out)
     except (OSError, subprocess.SubprocessError, ValueError, SverifyError):
         found = None
-    return found if isinstance(found, dict) else {}
+    if not isinstance(found, dict):
+        return {}
+    missing = [k for k in OPTIONS_KEYS if k not in found]
+    if missing:
+        raise CheckerVersionError(
+            f"the checker at {checker_path()} is older than this sverify "
+            f"(its --options answer has no {', '.join(missing)}); {_REBUILD}"
+        )
+    return found
 
 
 def observations() -> dict[str, list[dict]]:
@@ -407,14 +422,22 @@ def keeps_nulls(engine: str, fn: str) -> bool:
     A writer then writes a measure's filter as the aggregate's `FILTER`, since a
     NULL mask would be kept (ruling 347). False without the tables, for an engine
     they don't have and for a function without such a row: the mask, which a
-    function that skips NULLs reads as the filter."""
+    function that skips NULLs reads as the filter. Every engine's table has an
+    `agg_nulls` row, so a table without one is refused: it comes from a checker
+    older than this sverify (#3843)."""
     group = _NULLS_GROUPS.get(fn)
-    rows = (_options().get("choices") or {}).get(engine) or []
+    rows = (_options().get("choices") or {}).get(engine)
+    if rows is None:
+        return False
+    nulls = [r for r in rows if r.get("option") == "agg_nulls"]
+    if not nulls:
+        raise CheckerVersionError(
+            f"the checker at {checker_path()} is older than this sverify "
+            f"(its {engine} table has no agg_nulls row); {_REBUILD}"
+        )
     return any(
-        r.get("group") == group
-        and r.get("option") == "agg_nulls"
-        and "KEEP" in ((r.get("choice") or {}).get("behaviours") or [])
-        for r in rows
+        r.get("group") == group and "KEEP" in ((r.get("choice") or {}).get("behaviours") or [])
+        for r in nulls
     )
 
 
