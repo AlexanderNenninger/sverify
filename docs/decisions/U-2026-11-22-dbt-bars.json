@@ -6,7 +6,9 @@
   "status": "in-force",
   "summary": "The evidence gate's dbt bars, set from the measurement in #2418: on DuckDB-style projects, jaffle_shop's proof rate stays at or above 25 % of its declared tests, so it can't regress. Warehouse dialects have no read-rate bar for 1.0: the scoped statement says sverify-dbt reads DuckDB SQL dbt projects.",
   "issues": [
-    1487,
+    1487
+  ],
+  "prs": [
     2418
   ],
   "amends": [

@@ -12,8 +12,9 @@
     "F329"
   ],
   "source": "fable-ruling-330-agg-nulls-measure-extra.md",
-  "note": "Asked by parity-2539 through the coordinator: as first scoped, the option could never apply.",
+  "note": "Asked by parity-2539 through the coordinator: as first scoped, the option could never apply. F414 narrows `empty_group_aggregates`'s reads to `sum`, `fsum`, `collect` and `iavg` (#3741).",
   "amended_by": [
-    "F331"
+    "F331",
+    "F414"
   ]
 }

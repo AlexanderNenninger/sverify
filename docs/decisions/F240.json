@@ -13,5 +13,5 @@
     "F403"
   ],
   "source": "fable-ruling-240-1362-sql-file-and-933.md",
-  "note": "#1362's PR A goes with U1-U3 and C1, PR B with S1, S2 and U4. #933 is After 1.0, for the maintainer to confirm. No D-number. The front end is named `SQLFrontEnd` since F263's naming sweep and is one of F403's four parts; #933 was done in 1.0."
+  "note": "#1362's PR A goes with U1-U3 and C1, PR B with S1, S2 and U4. #933 was After 1.0 as ruled, for the maintainer to confirm; the maintainer answered that it can be worked on and does not block 1.0. No D-number. The front end is named `SQLFrontEnd` since F263's naming sweep and is one of F403's four parts; #933, the refresh protocol as a Lean transition system, closed as completed on 2026-11-23."
 }
