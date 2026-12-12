@@ -86,7 +86,6 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),
-    (none, "null_join_keys", .oneOf ["NO_MATCH"]),
     -- A segment tree of fanout 16 for framed windows, per-thread partials
     -- for a whole-partition frame, a running sum for a streaming running
     -- total, each frame anew without the optimizer (duckdb-window-sum-order).
@@ -106,7 +105,6 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- standard's buckets (duckdb-ntile).
     (some "str.sub", "substring_range", .oneOf ["ERROR"]),
     (some "agg.var", "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
-    (some "win.ntile", "ntile_spread", .oneOf ["STANDARD"]),
     -- `||` is NULL where an input is (duckdb-null-concat), the form every writer
     -- emits for `str_concat`; DuckDB's `concat` skips NULLs, and no plan writes it
     -- (ruling 282).
@@ -268,7 +266,6 @@ def Profile.duckdb.obs : ObsTable := [
     "Lowering.duckdb_exact"),
   (none, "string_positions", (ObsRow.native ["duckdb-string-match-case", "duckdb-R13"]).proved
     "Lowering.duckdb_exact"),
-  (none, "null_join_keys", (ObsRow.native ["duckdb-null-keys"]).tracking 1985),
   -- A whole-partition frame adds per-thread partials, so two runs add in other orders:
   -- within the plan's bound of each other (ruling 291).
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["duckdb-window-sum-order"] with

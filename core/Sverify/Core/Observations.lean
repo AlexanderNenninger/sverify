@@ -327,7 +327,6 @@ def Profile.reference.tools : List ToolRow := [
   { option := "tie_order", tool := .leaveOpen, q := some { rows := .multiset, elements := .multiset } },
   { option := "null_order", tool := .choose },
   { option := "clustered", tool := .leaveOpen, q := some { rows := .multiset } },
-  { option := "ntile_spread", tool := .choose },
   { option := "float_to_int", tool := .choose },
   { option := "cast_failure", tool := .raise,
     precondition := "every value a cast with UNSPECIFIED failure behaviour converts" },
@@ -336,7 +335,6 @@ def Profile.reference.tools : List ToolRow := [
   { option := "agg_nulls", tool := .choose },
   { option := "float_overflow", tool := .raise,
     precondition := "no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)" },
-  { option := "null_join_keys", tool := .choose },
   { option := "string_positions", tool := .choose }]
 
 /-! ## Checks -/

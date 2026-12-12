@@ -394,14 +394,13 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | aggregates | `agg.seq` | `string_agg` | `tie_order` |
 | aggregates | `agg.plain` | `count`, `bit_and`, `bit_or`, `bit_xor` | none (`count`'s `overflow` is out of reach by the size hypothesis) |
 | windows | `win.rank` | `row_number`, `rank`, `dense_rank`, `percent_rank`, `cume_dist` | `tie_order` |
-| windows | `win.ntile` | `ntile` | `ntile_spread`, `tie_order` |
+| windows | `win.ntile` | `ntile` | `tie_order` |
 | windows | `win.value` | `lag`, `lead`, `first_value`, `last_value`, `nth_value` | `tie_order` |
 | windows | `win.agg` | aggregates over a frame | the aggregate's group's, and `window_sum_algo` (how the frame's sum is kept) |
 | casts | `cast.num` | double or decimal to integer (`CAST`, `TRY_CAST`) | `float_to_int` |
 | casts | `cast.dec` | a decimal to a smaller scale, a double to a decimal | `decimal_rescale` |
 | relations | `rel.sort` | `orderBy`, a window's order, a measure's order (`string_agg`, `first`, … with `ORDER BY`) | `null_order`, `clustered` (ties in any order: one behaviour, read by none) |
 | relations | `rel.keys` | `aggregate`'s keys, `distinct`, joins, `UNION DISTINCT`, `INTERSECT`, `EXCEPT` | `nan_equality`, `zero_sign` |
-| relations | `rel.join` | joins | `null_join_keys`, and the keys' (`rel.keys`) |
 
 `tests/test_functions.py` checks this table against `Functions.groups`.
 
@@ -884,11 +883,9 @@ is a choice that accepts every value the plan states.
 | `float_overflow` | all others | `ERROR`, `INFINITY` | `ERROR` | raise |
 <!-- substrait-diff:end -->
 
-Three options are the same in the reference and in `Profile.substrait`, so
+Two options are the same in the reference and in `Profile.substrait`, so
 the table omits them:
 
-- `null_join_keys` is `NO_MATCH`: a `NULL` key matches nothing, as with
-  SQL's `=`.
 - `string_positions` is `ONE_BASED_CHARS`: characters count from 1, as in
   the YAML.
 - `empty_group_aggregates` is `NULL`: a `SUM` or `array_agg` of no values
@@ -1153,7 +1150,7 @@ keeps its direction there, as the reference has it.
 
 Every other relational option a plan reads takes the reference's behaviour
 in `Rel.AllowedP`. These options are a key's `zero_sign` and
-`nan_equality`, and a join's `null_join_keys`. So an engine's table must be
+`nan_equality`. So an engine's table must be
 within the reference for them. `ProfileTable.unmodelled` lists where an
 engine's table is not, and each engine's registry entry states that list
 (`--options`' `unmodelled`). The list is empty on DuckDB, Polars and Spark.

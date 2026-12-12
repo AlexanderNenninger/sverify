@@ -861,9 +861,7 @@ tables below use. The other columns are:
 | `tie_order` (sverify's: `STRING_AGG`, `collect`, a sort, a window's order) | any order of the ties | not specified | any order | not stable (mode-ties) |
 | `null_order` (a sort key) | `NULLS_FIRST`, `NULLS_LAST` | stated by the key's direction; `UNSPECIFIED` leaves it open | as the key states; `NULLS_LAST` for `UNSPECIFIED` | `NULLS_LAST` by default ([F2](../engines/duckdb/facts/duckdb-F2.json)); either when the SQL states it |
 | `clustered` (a sort key's `CLUSTERED` direction) | equal keys adjacent, the groups in any order | `SORT_DIRECTION_CLUSTERED` | the same relation | an `ORDER BY` on the keys, which clusters them ([clustered](../engines/duckdb/facts/duckdb-clustered.json)) |
-| `ntile_spread` (sverify's) | the SQL standard's, spread out | not specified | the SQL standard's | the SQL standard's ([ntile](../engines/duckdb/facts/duckdb-ntile.json)) |
 | `window_sum_algo` (sverify's: how a windowed double `SUM` or `AVG` sums its frame) | `RECOMPUTE`, `TREE`, `RUNNING_ADD`, `SLIDING` | not specified | `RECOMPUTE`: each frame summed anew | `TREE`, a segment tree of fanout 16, within the plan's bound ([window-sum-order](../engines/duckdb/facts/duckdb-window-sum-order.json)) |
-| `null_join_keys` (sverify's: a `NULL` key in a join's equality) | `NO_MATCH`, `MATCH` | `equal` is `NULL` on `NULL`: no match | `NO_MATCH`, SQL's `=` | `NO_MATCH` ([null-keys](../engines/duckdb/facts/duckdb-null-keys.json)) |
 | `float_to_int` (casts) | `TRUNCATE`, `TIE_AWAY_FROM_ZERO`, `TIE_TO_EVEN` | not specified | `TRUNCATE` | `TIE_TO_EVEN` from `FLOAT`/`DOUBLE`, `TIE_AWAY_FROM_ZERO` from `DECIMAL`; shimmed with `trunc` ([R9](../engines/duckdb/facts/duckdb-R9.json)) |
 | `cast_failure` | `THROW_EXCEPTION`, `RETURN_NULL` | the cast's `failureBehavior`; `UNSPECIFIED` exists | `THROW_EXCEPTION` for `UNSPECIFIED` | both native ([R8](../engines/duckdb/facts/duckdb-R8.json)) |
 

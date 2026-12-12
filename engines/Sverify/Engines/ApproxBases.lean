@@ -490,7 +490,7 @@ theorem Rel.reads_ne_windowSumAlgo {cat : Catalog} {tk : String → List Kind} :
     · exact Expr.reads_ne_windowSumAlgo on p hp
     · simp only [joinReads, keyReads, List.cons_append, List.nil_append, List.mem_cons,
         List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl | rfl <;> decide
+      rcases hp with rfl | rfl <;> decide
   | .window r part sort fns, hd, p, hp => by
     simp only [Rel.mayDouble, Bool.or_eq_false_iff, List.any_eq_false] at hd
     simp only [Rel.reads, windowReads, List.mem_append, List.mem_flatMap] at hp

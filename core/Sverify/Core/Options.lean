@@ -156,7 +156,6 @@ def options : List OptionSpec := [
   { id := "null_order", substrait := none, core := ["NULLS_FIRST", "NULLS_LAST"],
     extra := [("NULLS_LAST", "duckdb-F2")] },
   { id := "clustered", substrait := none, core := ["ADJACENT"] },
-  { id := "ntile_spread", substrait := none, core := ["STANDARD"] },
   { id := "float_to_int", substrait := none,
     core := ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"],
     -- DuckDB's `CAST` of a double rounds half to even, of a decimal half away
@@ -183,8 +182,6 @@ def options : List OptionSpec := [
   -- data); IEEE gives `±∞`.
   { id := "float_overflow", substrait := none, core := ["ERROR", "INFINITY"],
     extra := [("INFINITY", "polars-double-arith")] },
-  -- NULL keys in a join's equality: no match (SQL's `=`), or a match.
-  { id := "null_join_keys", substrait := none, core := ["NO_MATCH", "MATCH"] },
   -- What a string position counts: characters from 1 (the YAML's), or
   -- characters from 0.
   { id := "string_positions", substrait := none,
@@ -551,7 +548,6 @@ def Profile.reference.table : ProfileTable where
     -- As the key states; last for `UNSPECIFIED` (D8).
     (none, "null_order", .asked ["NULLS_FIRST", "NULLS_LAST"] ["NULLS_LAST"]),
     (none, "clustered", .oneOf ["ADJACENT"]),
-    (none, "ntile_spread", .oneOf ["STANDARD"]),
     (none, "float_to_int", .oneOf ["TRUNCATE"]),
     (none, "cast_failure", .asked ["THROW_EXCEPTION", "RETURN_NULL"] ["THROW_EXCEPTION"]),
     -- The sample's unless the plan asks for the population's (#54).
@@ -559,7 +555,6 @@ def Profile.reference.table : ProfileTable where
     (none, "empty_group_aggregates", .oneOf ["NULL"]),
     (none, "agg_nulls", .oneOf ["SKIP"]),
     (none, "float_overflow", .oneOf ["ERROR"]),
-    (none, "null_join_keys", .oneOf ["NO_MATCH"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"])]
 
 /-! ## Checks -/
