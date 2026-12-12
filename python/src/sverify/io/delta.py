@@ -263,18 +263,23 @@ _NATIVE_FEATURES = {"deletionVectors", "timestampNtz", "v2Checkpoint", "vacuumPr
 def _file_uris(root: str, paths: Iterable[str]) -> dict[str, str] | None:
     """Each add action's path, to the file's local path, or to its URI in an
     object store (`root` is the table's URI there); None if one is somewhere
-    else."""
+    else: outside the table's directory, for a local table, or outside its
+    bucket, for a remote one. A log can name any path, and a reader would
+    read another table's or the machine's own files (#3706)."""
     out: dict[str, str] = {}
-    remote = local_path(root) is None
+    local_root = local_path(root)
+    under = None if local_root is None else os.path.join(os.path.abspath(local_root), "")
+    store = urlparse(root)
     for p in paths:
-        if urlparse(p).scheme:
-            uri = p if remote else local_path(p)
-        elif remote:
-            uri = root.rstrip("/") + "/" + p
+        if under is None:
+            uri = p if urlparse(p).scheme else root.rstrip("/") + "/" + p
+            at = urlparse(uri)
+            if (at.scheme, at.netloc) != (store.scheme, store.netloc) or ".." in at.path.split("/"):
+                return None
         else:
-            uri = os.path.join(root, unquote(p))
-        if uri is None:
-            return None
+            uri = local_path(p) if urlparse(p).scheme else os.path.join(under, unquote(p))
+            if uri is None or not os.path.abspath(uri).startswith(under):
+                return None
         out[p] = uri
     return out
 
