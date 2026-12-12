@@ -1,7 +1,7 @@
 {
   "id": "polars-nan-is-null",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`IS NULL`, `NOT`, `AND` and `OR` of a NaN: value-blind",
   "verdict": "`NaN IS NULL` is false; `NOT`, `AND` and `OR` over it give the reference's booleans",
   "area": "nulls",

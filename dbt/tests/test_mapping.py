@@ -8,7 +8,7 @@ import pytest
 import sverify as sv
 
 from sverify_dbt import mapping
-from sverify_dbt.check import _rewrite, _Unreadable
+from sverify_dbt.check import _parse, _rewrite, _Unreadable
 from sverify_dbt.manifest import Test
 
 
@@ -356,7 +356,7 @@ def test_rewrite_reads_inputs_by_name() -> None:
         'select o.a, orders.b from x join "db"."main"."orders" as o on true '
         'join "db"."main"."orders" on true'
     )
-    out = _rewrite(sql, {'"db"."main"."orders"': "raw_orders"}, dialect="duckdb")
+    out = _rewrite(_parse(sql, "duckdb"), {'"db"."main"."orders"': "raw_orders"}, dialect="duckdb")
     assert '"db"' not in out
     assert 'FROM "raw_orders" AS orders WHERE' in out
     assert 'JOIN "raw_orders" AS o' in out
@@ -366,13 +366,13 @@ def test_rewrite_reads_inputs_by_name() -> None:
 def test_rewrite_refuses_sql_that_does_not_tokenize() -> None:
     """An unterminated string is a TokenError, not a ParseError: still a refusal."""
     with pytest.raises(_Unreadable, match="does not parse"):
-        _rewrite("select 'unterminated from t", {}, dialect="duckdb")
+        _parse("select 'unterminated from t", "duckdb")
 
 
 def test_rewrite_refuses_unknown_tables() -> None:
     with pytest.raises(_Unreadable, match="no ref or source"):
         _rewrite(
-            'select * from "db"."main"."other"',
+            _parse('select * from "db"."main"."other"', "duckdb"),
             {'"db"."main"."orders"': "orders"},
             dialect="duckdb",
         )
@@ -386,11 +386,37 @@ def test_rewrite_refuses_a_table_function_before_duckdb_binds_it(source: str) ->
     """A table function opens a file or URL when DuckDB plans it (#891 2.3):
     the refusal names it, and no DuckDB call has happened by then."""
     with pytest.raises(_Unreadable, match="a table function"):
-        _rewrite(f"select * from {source}", {'"db"."main"."orders"': "orders"}, dialect="duckdb")
+        _rewrite(
+            _parse(f"select * from {source}", "duckdb"),
+            {'"db"."main"."orders"': "orders"},
+            dialect="duckdb",
+        )
 
 
 def test_rewrite_reads_a_series_function() -> None:
-    assert "range" in _rewrite("select i from range(3) t(i)", {}, dialect="duckdb").lower()
+    tree = _parse("select i from range(3) t(i)", "duckdb")
+    assert "range" in _rewrite(tree, {}, dialect="duckdb").lower()
+
+
+def test_rewrite_renames_a_cte_named_like_an_input() -> None:
+    """The input's bare name would read the CTE (#3697): the CTE is renamed,
+    and what reads it keeps the name it used."""
+    sql = (
+        'with payments as (select id from "db"."main"."payments" where id is not null) '
+        'select a.id, payments.id from "db"."main"."payments" a join payments on true'
+    )
+    out = _rewrite(_parse(sql, "duckdb"), {'"db"."main"."payments"': "payments"}, dialect="duckdb")
+    assert out == (
+        'WITH payments__cte AS (SELECT id FROM "payments" WHERE NOT id IS NULL) '
+        'SELECT a.id, payments.id FROM "payments" AS a JOIN payments__cte AS payments ON TRUE'
+    )
+
+
+def test_rewrite_keeps_an_inputs_column_aliases() -> None:
+    """`AS p(other, id)` renames the input's columns by position (#3698)."""
+    sql = 'select id from "db"."main"."payments" as p(other, id)'
+    out = _rewrite(_parse(sql, "duckdb"), {'"db"."main"."payments"': "payments"}, dialect="duckdb")
+    assert out == 'SELECT id FROM (SELECT * FROM "payments") AS p(other, id)'
 
 
 def test_needs_as_dbt_tests() -> None:

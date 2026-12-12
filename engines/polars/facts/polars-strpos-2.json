@@ -1,7 +1,7 @@
 {
   "id": "polars-strpos-2",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`str.find`: a 0-based character offset, NULL when absent",
   "verdict": "character offset from 0; NULL where `strpos` is 0",
   "area": "strings",
@@ -26,7 +26,7 @@
     "The change is Polars #31026 ('return char offsets in `Expr.str.find(_many)`'), a breaking change of 2.2.0; `bin.find` gives byte offsets now."
   ],
   "reference": "`strpos(s, t)` is the 1-based character position of the first match, 0 when there is none (#209). A writer adds 1 and maps NULL to 0; the offset is in characters, as the reference counts.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "supersedes": [
     "polars-strpos"
