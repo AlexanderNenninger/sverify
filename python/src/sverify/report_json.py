@@ -557,11 +557,12 @@ def to_json(report: Report) -> Json:
         "checker": {"generated_proofs": report._generated_proofs},
         "depends": report._depends,
         # What a run checks on the data (#1863): a report read back prints the
-        # same checks and keeps the as-of join's cap.
+        # same checks. `asof_max_pairs` is a key of the format that holds
+        # nothing since #3824: an as-of join runs as the engine's own.
         "run_checks": {
             "margin": list(report._margin_checks),
             "asof": list(report._asof_checks),
-            "asof_max_pairs": report._asof_max_pairs,
+            "asof_max_pairs": None,
         },
         "black_boxes": black_boxes_json(report.black_boxes),
         # The profile the verdict is under, where it is not the reference's
@@ -642,7 +643,6 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _depends=d.get("depends"),
         _margin_checks=list((d.get("run_checks") or {}).get("margin") or []),
         _asof_checks=list((d.get("run_checks") or {}).get("asof") or []),
-        _asof_max_pairs=(d.get("run_checks") or {}).get("asof_max_pairs"),
         black_boxes=black_boxes_from_json(d.get("black_boxes")),
         routes={e: route(r, fmt) for e, r in (d.get("routes") or {}).items()},
         _transfer=d.get("transfer"),

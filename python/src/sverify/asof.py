@@ -3,9 +3,9 @@
 Internal: not part of sverify's public API (`docs/stability.md`); it may
 change in any release.
 
-Ibis's `asof_join` compiles to DuckDB's syntax. `asof_join` here is a range
-join plus `ROW_NUMBER`, which every engine runs and the checker checks like
-any other plan:
+Ibis's `asof_join` compiles to DuckDB's syntax. `asof_join` here states the
+join as a plan the checker checks like any other, a range join plus
+`ROW_NUMBER`:
 
 1. join each left row with the right rows of the same `by` values whose `on`
    is at or before the left row's, at most `tolerance` earlier;
@@ -14,19 +14,19 @@ any other plan:
    that share their `by` and `on` values, or have a NULL `on`, each keep
    their own match.
 
-The join is a range join, so the pairs of rows it compares are quadratic: each
-left row with every right row of its `by` group (`pairs`). The checker reads
-the as-of join off the plan (`Rel.asofSite`) and writes the count of those
-pairs as a plan of its own (`AsofSite.pairs`); a run evaluates it on the
-engine first and refuses more than `max_pairs` (default `MAX_PAIRS`, 10⁸),
-naming the exits: `by` columns, fewer rows, a larger cap. So the cap holds
-whatever the rows come from: Arrow tables, files or an engine's tables.
+That plan is what sverify proves. No engine runs its range join, which would
+compare each left row with every right row of its `by` group. The checker
+reads the as-of join off the plan (`Rel.asofSite`), and each engine's writer
+runs it as the engine's own sorted as-of join (#3824): DuckDB's and Spark's
+`ASOF JOIN` and Polars's `join_asof` (`duckdb-asof-join`, `spark-asof-join`,
+`polars-join-asof`). A `tolerance` runs as that join, then the tolerance's
+condition on each matched pair: a left row's latest earlier row is within the
+tolerance, or none is. At a tie on the right an engine picks one of the tied
+rows; the report already says `deterministic` is false there.
 
-DuckDB runs a join without a `tolerance`, on integer, date, timestamp or string
-columns, as its own `ASOF JOIN` (`duckdb-asof-join`, #1447): it compares no
-pairs, so its run takes no count and has no cap. At a tie on the right it may
-pick another of the tied rows than the range join does; the report already
-says `deterministic` is false there.
+An engine refuses a join it cannot run as its own, which is a join on a
+column type its as-of join is not probed on: cast the column, or run the plan
+on another engine.
 
 The plan is proved as any plan is. What an
 ASOF join promises, stated in `ensures`, is proved for each plan by the
@@ -48,18 +48,8 @@ from typing import Any, Literal
 import ibis
 import ibis.expr.types as ir
 
-from sverify._asof_cap import _CAPS
-
 ROW = "_asof_row"
 RANK = "_asof_rank"
-
-MAX_PAIRS = 10**8
-"""The default cap on the pairs of rows the join compares (`asof_join`'s
-`max_pairs`): each left row with every right row of its `by` group. DuckDB
-runs a join without a `tolerance` as an `ASOF JOIN`, which compares none; its
-range join (with a `tolerance`) compares about 10⁸ pairs in 4 to 7 seconds (homelab, one thread of
-`sverify.connect()`), 4·10⁸ in 24 and 1.6·10⁹ in 268; Polars's keyless join is a
-cross join of the same size."""
 
 
 def asof_join(
@@ -70,7 +60,6 @@ def asof_join(
     tolerance: Any = None,
     *,
     how: Literal["left", "inner"] = "left",
-    max_pairs: int | None = MAX_PAIRS,
 ) -> ir.Table:
     """Match each left row with the latest right row at or before it.
 
@@ -97,18 +86,10 @@ def asof_join(
             lower bound on the left `on` column that rules it out.
         how: `"left"` (the default) keeps left rows without a match, with
             NULLs; `"inner"` drops them.
-        max_pairs: The most pairs of rows (each left row with every right
-            row of its `by` group) the join may compare, counted on the
-            engine before each run (`Report.run`), whatever the tables are;
-            the join is a range join, so its cost is that count, quadratic
-            in the rows (an engine's range join with a `tolerance` may skip
-            most of them: DuckDB's does). DuckDB's `ASOF JOIN`, which runs a
-            join without a `tolerance`, takes no count. Above it, the run raises
-            `UnsupportedError`. `None`: no cap. Default `MAX_PAIRS`, 10⁸,
-            which keeps DuckDB's join under about 7 seconds.
 
     Returns:
-        An Ibis table expression, built from a range join and `ROW_NUMBER`.
+        An Ibis table expression, built from a range join and `ROW_NUMBER`,
+        which each engine runs as its own as-of join.
 
     """
     by = [by] if isinstance(by, str) else list(by)
@@ -123,6 +104,4 @@ def asof_join(
     latest = ibis.window(group_by=[joined[ROW]], order_by=ibis.desc(joined[f"{on}_right"]))
     ranked = joined.mutate(**{RANK: ibis.row_number().over(latest)})
     first = ranked.filter(ranked[RANK] == 0)
-    out = first.drop(ROW, RANK, *[f"{c}_right" for c in by if f"{c}_right" in first.columns])
-    _CAPS[out.op()] = max_pairs
-    return out
+    return first.drop(ROW, RANK, *[f"{c}_right" for c in by if f"{c}_right" in first.columns])

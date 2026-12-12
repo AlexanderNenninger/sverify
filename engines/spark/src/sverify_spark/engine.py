@@ -312,6 +312,10 @@ def check_time_type(plan: str | dict, spark: Any) -> None:
     )
 
 
+#: The setting a plan with an as-of join needs (spark-asof-join, ruling 424).
+ASOF_JOIN = "spark.sql.join.asofJoin.enabled"
+
+
 def _condition(e: BaseException) -> str | None:
     """The error condition of a Spark exception (`getCondition`, `getErrorClass`
     before PySpark 4), None for an exception without one."""
@@ -323,10 +327,20 @@ def parse_sql(spark: Any, sql: str) -> Any:
     """`spark.sql(sql)` for SQL that sverify wrote. Spark's parser refuses a
     deeply nested statement with `FAILED_TO_PARSE_TOO_COMPLEX` (SQLSTATE 54001);
     that is `Unsupported`, with the size of the statement the user never wrote
-    (the fact `spark-exec-parser-depth`). Any other error passes through."""
+    (the fact `spark-exec-parser-depth`). So is an as-of join on a session
+    without `spark.sql.join.asofJoin.enabled`, which Spark 4.3 refuses to
+    parse (`UNSUPPORTED_FEATURE.ASOF_JOIN`, spark-asof-join): sverify's own
+    session sets it (`SPARK_CONF`), and a caller's session is left as it is.
+    Any other error passes through."""
     try:
         return spark.sql(sql)
     except Exception as e:
+        if _condition(e) == "UNSUPPORTED_FEATURE.ASOF_JOIN":
+            raise Unsupported(
+                f"this plan has an as-of join, which Spark {spark.version} reads only with "
+                f"{ASOF_JOIN} on (spark-asof-join): turn it on with "
+                f'`spark.conf.set("{ASOF_JOIN}", "true")`, or {DUCKDB_ONLY}'
+            ) from e
         if _condition(e) != "FAILED_TO_PARSE_TOO_COMPLEX":
             raise
         raise Unsupported(

@@ -27,7 +27,6 @@ this form:
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
 from typing import Any, Literal
 
 from sverify._plan_read import objects
@@ -43,7 +42,6 @@ def to_sql(
     deterministic: bool = False,
     finite: bool = True,
     rows: Literal["sequence", "multiset"] | None = None,
-    asof: Sequence[dict] = (),
 ) -> str:
     """SQL for a plan in sverify's internal form, with the semantics
     `Rel.eval` gives it, every run-time check written.
@@ -65,8 +63,6 @@ def to_sql(
         rows: `"multiset"` leaves the order of rows open where the reference
             does; `"sequence"` writes the reference's order. Default: what the
             engine's runner writes.
-        asof: The plan's as-of join sites, as a contract report gives them.
-            Default: none.
 
     Returns:
         One SQL query in the dialect, reading the plan's tables by their
@@ -81,7 +77,7 @@ def to_sql(
     # gets the checker's shims (`writer_plan`, #2902); a stated plan without an
     # aggregate costs no checker call.
     plan = writer_plan(plan if isinstance(plan, str) else json.dumps(plan), dialect)
-    return _to_sql(plan, dialect, deterministic=deterministic, finite=finite, rows=rows, asof=asof)
+    return _to_sql(plan, dialect, deterministic=deterministic, finite=finite, rows=rows)
 
 
 def rename_tables(plan: dict, names: dict[str, str]) -> None:

@@ -258,6 +258,10 @@ SPARK_CONF: dict[str, str] = {
     # TIME arithmetic (spark-time-type). A plan without one reads nothing it
     # changes (spark-exec-settings, F287).
     "spark.sql.timeType.enabled": "true",
+    # The as-of join: off by default at 4.3, Spark refuses `ASOF JOIN` without
+    # it (spark-asof-join, ruling 424). A plan without one reads nothing it
+    # changes (spark-exec-settings, F287).
+    "spark.sql.join.asofJoin.enabled": "true",
 }
 
 _TYPES: dict[str, str] = {
@@ -290,6 +294,8 @@ class SparkDialect(Dialect):
     orders_text: bool = True
     # NaN equals NaN and sorts above `+inf` (spark-nan-order, spark-nan-equality).
     nan_orders: ClassVar[bool] = True
+    # `ASOF JOIN`, a sort-merge join of its own (spark-asof-join).
+    native_asof: ClassVar[bool] = True
     # Spark orders a NULL element of a list lowest (spark-list-order).
     list_sort_keys: ClassVar[bool] = False
     list_constructor: ClassVar[bool] = True
@@ -311,6 +317,20 @@ class SparkDialect(Dialect):
     # is a balanced tree of parenthesised unions, as deep as the logarithm of
     # its inputs, with the same rows in the same order.
     union_width: ClassVar[int] = 32
+
+    def asof_join(
+        self,
+        left: str,
+        right: str,
+        eqs: Sequence[tuple[str, str]],
+        on: tuple[str, str],
+        outer: bool,
+    ) -> str:
+        # The keys go into `ON`, and nothing else: a further conjunct there
+        # makes the join look back past the latest row (spark-asof-join).
+        cond = f" ON {' AND '.join(f'{a} = {b}' for a, b in eqs)}" if eqs else ""
+        kind = "LEFT ASOF JOIN" if outer else "ASOF JOIN"
+        return f"{left} {kind} {right} MATCH_CONDITION ({on[0]} >= {on[1]}){cond}"
 
     def union_all(self, *branches: str) -> str:
         if len(branches) <= self.union_width:

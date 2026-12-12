@@ -180,7 +180,6 @@ def _run(
     keep: bool,
     finite: Finite,
     tie_free: bool,
-    asof: Sequence[dict] = (),
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] = "sequence",
 ) -> Any:
@@ -197,7 +196,6 @@ def _run(
         tables,
         keep=keep,
         finite=finite,
-        asof=asof,
         unchecked=unchecked,
         rows=rows,
         deterministic=tie_free and rows == "multiset",

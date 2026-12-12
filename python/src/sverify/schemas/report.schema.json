@@ -406,7 +406,7 @@
       ]
     },
     "run_checks": {
-      "description": "What a run checks on the data (#1863): `margin`, the margin checks of threshold filters on double sums (#929); `asof`, the pair counts of as-of joins (#1447); `asof_max_pairs`, the cap on those pairs (null: none).",
+      "description": "What a run checks on the data (#1863): `margin`, the margin checks of threshold filters on double sums (#929); `asof`, the plan's as-of joins (#1447); `asof_max_pairs`, always null since 1.0 (#3824: an as-of join runs as the engine's own, with no cap on its pairs).",
       "type": "object"
     },
     "black_boxes": {

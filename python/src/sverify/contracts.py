@@ -1023,10 +1023,6 @@ def infer_bounds(
             c: t.copy(nullable=True) if c in out.facts and out.facts[c].nullable else t
             for c, t in out.output.items()
         }
-    if out._asof_checks and not isinstance(transform, str):
-        from sverify._asof_cap import max_pairs_of
-
-        out._asof_max_pairs = max_pairs_of(transform)
     if on_inferred == "off" and out._margin_checks:
         # Nothing is checked on the data: a threshold filter on a double sum
         # may keep other groups than the reference's (#568).
