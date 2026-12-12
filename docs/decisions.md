@@ -1688,12 +1688,17 @@ Interim limits, until step D50-d (a gate for 1.0):
   depth 4 took 5,171 s in the checker. Since the lift has the eager value
   wherever the eager reading returns (`Expr.andLift_refines`), a plan proved
   under the cap stays proved when D50-d lifts the lower levels.
-- The analysis proves zero and null guards (`x <> c`, `0 <= c < x`). A range
-  guard before a cast (`x BETWEEN a AND b AND CAST(x AS BIGINT) > 1`) and a
-  pattern guard before a string cast run correctly on the engines, but are
-  reported as inferred preconditions; step D50-e (before 1.0) adds a
-  refinement through `p IS NOT FALSE` for the range guard. A pattern guard stays
-  unproved.
+- The analysis proves zero and null guards (`x <> c`, `0 <= c < x`). A pattern
+  guard before a string cast (`s LIKE '1%' AND CAST(s AS BIGINT) > 1`) runs
+  correctly on the engines, but stays an inferred precondition.
+
+Step D50-e (#3686, 2026-12-12) proves a range guard before a cast,
+`x BETWEEN a AND b AND CAST(x AS BIGINT) > 1`. The analysis reads the chain's
+`p IS NULL OR p` through `Expr.refineNF` (`Contracts/Refine.lean`): where `p` is
+not FALSE, both operands of an `AND` in it are not FALSE, and a comparison of a
+column with a number is TRUE, or NULL, which leaves the column NULL or no number
+of that kind. So the column is NULL or in the range where the cast runs.
+`Expr.refine_sound` covers it; the reference does not change.
 
 Why: the eager reading made the commonest guard in SQL unprovable, and the
 engines that short-circuit give the value the user meant.
@@ -2253,17 +2258,19 @@ be an input where Ibis on DuckDB raises and the reference gives a value:
 | A cast of a double or decimal to an integer | a fraction of one half or more in magnitude (`1.2` is `1` on both) | rounds half away from zero (`1.5` is `2`, `-0.5` is `-1`) | truncates (`1.5` is `1`, `-0.5` is `0`) | R9 ([#209](https://github.com/AlexanderNenninger/sverify/issues/209)), D54 |
 | Integer `//` | an operand at or past 2⁵³ in magnitude | `CAST(FLOOR(a / b) AS BIGINT)`, a division in doubles: `(10¹⁸ + 1) // 3` is `333333333333333312`, `2⁵³ // (2⁵³ + 1)` is `1` ([IB-5](upstream/bugs/IB-5.json)) | the exact floor (`int.div`): `333333333333333333` and `0` | ruling 294 |
 | Decimal `+`, `-` and `*` | an exact result with more digits or decimal places than Ibis's type for it, the operands' highest-precedence type (`ibis.expr.rules.highest_precedence_dtype`): `12.34 * 12.34` at `decimal(15,2)`; or a product of operands of at most 18 digits that needs more than 18 | raises: `ArrowInvalid` at Ibis's own result cast, `Decimal value does not fit in precision p` or `Rescaling Decimal value would cause data loss` ([IB-6](upstream/bugs/IB-6.json)), or DuckDB's `Overflow in multiplication of DECIMAL(18)` ([duckdb-decimal-arith](../engines/duckdb/facts/duckdb-decimal-arith.json)) | the exact result, a product at scale s₁ + s₂ (`152.2756`) | ruling 297 |
+| A cast to `timestamp(0)` or `timestamp(3)` | a value with a part finer than the target's unit (an integer of seconds has none): `00:00:00.0005` to `timestamp(3)` | keeps a double's microseconds (`to_timestamp`), and rounds a timestamp or a string to the nearest unit, ties away from the epoch: `00:00:00.001` ([duckdb-ts-narrow-rounds](../engines/duckdb/facts/duckdb-ts-narrow-rounds.json)) | floors on the timeline: `00:00:00` | [D61](#d61-timestamp-precisions), ruling 421 |
 
 Integer `//` agrees with Ibis on DuckDB wherever both operands are below 2⁵³ in magnitude: a
 quotient that is not an integer is at least `1/|b|` from the nearest integer, which is more than
 the division's rounding error. Where Ibis on DuckDB gives a decimal sum, difference or product,
 its value is the frontend's (`2.00 * 3.00` is `6.00` on both). `tests/test_ibis_vs_duckdb.py`
 tests the statement with random expressions over tables with NULLs and edge values. They leave
-out the first two exceptions, and they skip a case where Ibis on DuckDB raises only when the
-reference raises too, or when the expression holds a decimal `+`, `-` or `*` and the message is
-one of the third row's. Tests of their own take `//` at 2⁵³ − 1, 2⁵³ and 2⁵³ + 1 on each side,
-and decimals within Ibis's type, past it, and at products of 18 and 19 digits. The file
-compares doubles rounded to six decimal places, with one zero and one NaN (`round(float(v), 6) + 0.0`), so the statement is
+out the first two exceptions and generate no cast to a timestamp. They skip a case where Ibis on
+DuckDB raises only when the reference raises too, or when the expression holds a decimal `+`,
+`-` or `*` and the message is one of the third row's. Tests of their own take `//` at
+2⁵³ − 1, 2⁵³ and 2⁵³ + 1 on each side, and decimals within Ibis's type, past it, and at
+products of 18 and 19 digits; `tests/test_timestamp_precisions.py` asserts both values of the
+fourth row, from a double, a timestamp and a string. `test_ibis_vs_duckdb.py` compares doubles rounded to six decimal places, with one zero and one NaN (`round(float(v), 6) + 0.0`), so the statement is
 tested at that precision.
 
 `isnan()` of NULL is NULL, the reference's `is_nan`, in plans and in contracts. A filter on
@@ -2271,6 +2278,12 @@ tested at that precision.
 rejects the NULL rows, and an `ensures` of it is not proved. Written
 `(~_.v.isnan()).fill_null(True)`, it lets a NULL pass. Where the schema says
 NOT NULL, `~_.v.isnan()` stays as it is. `find_in_set` of NULL is NULL.
+
+Amended 2026-12-12 (ruling 421, [#3827](https://github.com/AlexanderNenninger/sverify/issues/3827)):
+the fourth row. Refusing the cast is declined: `cast("timestamp(3)")` is an ordinary Ibis
+spelling, and the values differ only below the target's unit. The SQL lift still refuses the
+same cast, since lifted SQL means its engine's value (D54, D73). A test that leaves the Ibis
+oracle out names its row of this table, in the differential fuzz and outside it.
 
 DuckDB is the anchor because it is sverify's default oracle, and Ibis promises no equality
 across its own backends. On Polars and Spark sverify runs the verified plan through its own

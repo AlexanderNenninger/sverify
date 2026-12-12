@@ -128,11 +128,14 @@ every page by its kind.
 | [Nodes and composing contracts](how-to-nodes.md) | Pipe transforms into nodes, refresh them from changes, store the results |
 | [Bad rows: quarantine and hold](how-to-quarantine.md) | What a refresh does with rows that break a precondition |
 | [Delta Lake and Iceberg](how-to-table-formats.md) | A complete job in outline, and Delta and Iceberg sources and sinks |
+| [Writing your own sources and sinks](how-to-custom-io.md) | Read and write any table with a source or sink of your own |
 | [A dbt project](how-to-dbt.md) | Check a dbt project's tests and contracts, and skip the proved tests in `dbt build` |
 | [Add an engine from outside](how-to-engine-from-outside.md) | Register a profile, runner or dialect from your own package |
+| [Add a SQL dialect from outside](how-to-sql-dialect-plugin.md) | Read another dialect's SQL into a plan from your own package |
 | [Credentials](how-to-credentials.md) | Name the secrets a node uses |
 | [OpenLineage](how-to-openlineage.md) | Emit lineage events with the contract |
 | [Time buckets: bounded state](how-to-time-buckets.md) | Keep the state of a late-arriving stream bounded |
 | [Engines, SQL and routes](how-to-engines-and-sql.md) | Run a proved plan on an engine, write its SQL, and read a route |
 | [Exporting to Substrait and ODCS](how-to-export.md) | Hand the contract to other tools |
+| [Proved rewrites](how-to-rewrites.md) | See which rewrites the checker applied, and turn them on or off per run |
 | [Reproducible sinks, engine settings, sharding and pytest](how-to-production.md) | Run it in production and test it |

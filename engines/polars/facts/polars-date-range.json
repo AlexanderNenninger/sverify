@@ -1,7 +1,7 @@
 {
   "id": "polars-date-range",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Dates past 9999 and before year 1; out-of-range days panic",
   "verdict": "no `date_range` limit; `Int32` days beyond chrono's range panic",
   "area": "temporal",
@@ -32,7 +32,7 @@
     "No upstream test pins the panic (PL-2) or 0000-12-31; it may change between versions."
   ],
   "reference": "`date_range`: date arithmetic raises outside 0001-01-01 … 9999-12-31 (#251).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {
