@@ -8,6 +8,6 @@
   "issues": [
     1445
   ],
-  "source": "fable-rulings-night-1117.md, entry 39",
+  "source": "fable-ruling-1445-comments.md",
   "note": "File ruling-1445-comments.md. No D-number (comments only). Found StatProps.lean:203 (shim lemma in core/) and Rel.lean:126 (UNNEST of an empty list without a decision)."
 }

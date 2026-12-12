@@ -5,7 +5,7 @@
   "scope": "reference-semantics",
   "status": "in-force",
   "summary": "#2081: the interval refusal, the casts of constants and the scalar-subquery limit stand with new reasons; `power`'s folds go (D71, held for the maintainer); `Sink.keeps_retired` is the one public name.",
-  "prs": [
+  "issues": [
     2081
   ],
   "source": "fable-ruling-209-2081-datafusion-choices-keeps-retired.md",
