@@ -62,6 +62,11 @@
       "type": "object",
       "additionalProperties": {"type": "string"}
     },
+    "conditions": {
+      "description": "The conditions that set rows aside (on_violation=\"quarantine\") on each source table the state was computed from, by their text (sverify.conditions.condition_text) with their policy, for the tables with any. Absent in records written before it: a restarted job computes the node again, and a reader proves nothing from the record.",
+      "type": "object",
+      "additionalProperties": {"type": "object", "additionalProperties": {"type": "string"}}
+    },
     "engine": {
       "description": "The engine that computed the state (sverify.engines). Absent in records written before these fields.",
       "type": "string"

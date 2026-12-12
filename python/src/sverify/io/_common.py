@@ -497,6 +497,13 @@ class Contract:
     (`Source._fingerprint`: a Flight server and table). Two writers of one
     sink that read different sources under one name show it here; a record
     without it (written before it) names none."""
+    conditions: dict[str, dict[str, str]] | None = None
+    """The conditions that set rows aside (`on_violation="quarantine"`) on
+    each source table the state was computed from, by their text
+    (`sverify.conditions.condition_text`), with their policy, for the tables
+    with any: the state holds none of the rows they set aside. None where the
+    record does not say (written before it): a restarted job then computes
+    the node again, and a reader proves nothing from the record (#3688)."""
     engine: str | None = None
     """The engine that computed the state (`sverify.engines`), None where the
     record does not say: one written before these fields."""
@@ -732,6 +739,7 @@ def view_contract_record(view: IncrementalView) -> Contract:
         cursors=_cursors(view, versions),
         table_ids=_table_ids(view, versions),
         fingerprints=_fingerprints(view, versions),
+        conditions=view.set_aside()[0],
         semantics=view.semantics,
         engine=(rt := profiles.runtime(view.engine))["engine"],
         engine_version=rt["engine_version"],

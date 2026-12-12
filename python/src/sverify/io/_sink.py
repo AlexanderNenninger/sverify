@@ -428,13 +428,16 @@ class Sink:
         if done is not None and done.plan == contract.plan and not other_tables(done, contract):
             contract = _align(view, done, contract)
         if done is not None and (
-            done.plan != contract.plan or other_tables(done, contract) or self._foreign()
+            done.plan != contract.plan
+            or done.conditions != contract.conditions
+            or other_tables(done, contract)
+            or self._foreign()
         ):
-            # Another plan's rows, rows computed from other tables (a
-            # source dropped and created again, #516), or rows another
-            # writer changed since (#966): neither skip this epoch, which
-            # says nothing about these rows, nor write a change on top of
-            # them; replace them.
+            # Another plan's rows, rows kept by other conditions (#3688),
+            # rows computed from other tables (a source dropped and created
+            # again, #516), or rows another writer changed since (#966):
+            # neither skip this epoch, which says nothing about these rows,
+            # nor write a change on top of them; replace them.
             self._written = None
         elif done is not None and (
             done.epoch >= contract.epoch or _same_contents(view, done, contract)

@@ -312,12 +312,18 @@ def _rewrites(summary: Summary) -> bool:
 
 def contract_facts(t: Table) -> list[Fact]:
     """The contract the table's properties record, if every snapshot of the
-    table was written under it."""
+    table was written under it, by a record that names the conditions that
+    set its rows aside: an earlier one may promise what a restart under other
+    conditions never checked (#3688), and its promises are checked on the
+    data instead."""
     text = t.properties.get(KEY)
     if text is None:
         return []
     c = Contract.from_json(text)
-    if not _last_record(t, lambda _: None, lambda m: m.get(PLAN) == c.plan).kept:
+    if (
+        c.conditions is None
+        or not _last_record(t, lambda _: None, lambda m: m.get(PLAN) == c.plan).kept
+    ):
         return []
     return [Fact(f"{q(col)} IS NOT NULL", CONTRACT) for col in c.not_null] + [
         Fact(sql, CONTRACT) for sql in c.checks.values()
@@ -591,20 +597,7 @@ class IcebergSource(_TableSource):
         if mine.record is None:
             return None
         where = f"{self.identifier}@v{_version(s)}"
-        return Stored(
-            where,
-            self.identifier,
-            c.plan,
-            c.sources,
-            c.digests,
-            _read(t, s),
-            c.table_ids,
-            c.engine,
-            c.engine_version,
-            c.sverify,
-            c.semantics,
-            c.package,
-        )
+        return Stored.of(where, self.identifier, c, _read(t, s))
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from sequence number `since` to `until`, as a refresh

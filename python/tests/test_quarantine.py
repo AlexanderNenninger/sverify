@@ -27,7 +27,7 @@ from ibis import _
 import sverify as sv
 from sverify import _quarantine
 from sverify._store import default_runtime
-from sverify.errors import PreconditionError
+from sverify.errors import PostconditionError, PreconditionError
 from sverify.incremental import Changes
 from sverify.io import DeltaSink, DeltaSource, StaticSource
 
@@ -456,3 +456,129 @@ def test_quarantine_true_is_refused(tmp_path):
     orders = StaticSource(table([(1, 30)]), name="orders")
     with pytest.raises(TypeError, match="quarantine="):
         orders.pipe(make()).write(DeltaSink(str(tmp_path / "paid")), quarantine=True)  # type: ignore[arg-type]
+
+
+# -- a restart under other conditions (#3688, ruling 412) --------------------------------
+
+
+def body(orders):
+    return orders.filter(orders.amount.notnull()).select("id", "amount")
+
+
+def sink_rows(uri) -> list[tuple]:
+    return sorted(tuple(r.values()) for r in DeltaTable(uri).to_pyarrow_table().to_pylist())
+
+
+def restart(uri, fn, rows=((1, 30), (2, -5)), version=0) -> str:
+    """Run `fn` over the orders `rows` at `version` into the sink at `uri`,
+    as a restarted job does; how its node started."""
+    node = StaticSource(table(list(rows)), name="orders", version=version).pipe(fn)
+    node = node.write(DeltaSink(uri))
+    started = node.refresh()[node.name].started
+    assert started is not None
+    return started
+
+
+def ruled(*conds, policy: Any = "quarantine"):
+    return sv.transform(requires={"orders": list(conds)}, on_violation=policy)(body)
+
+
+def test_a_restart_with_a_new_quarantine_rule_computes_the_node_again(tmp_path):
+    uri = str(tmp_path / "paid")
+    restart(uri, body)
+    assert sink_rows(uri) == [(1, 30), (2, -5)]
+    started = restart(uri, ruled(_.amount >= 0))
+    assert started.startswith("computed: the conditions that set rows aside changed")
+    assert sink_rows(uri) == [(1, 30)]
+    # The same rule again resumes (T2).
+    assert restart(uri, ruled(_.amount >= 0)).startswith("resumed")
+
+
+def test_another_rule_or_policy_computes_the_node_again(tmp_path):
+    uri = str(tmp_path / "paid")
+    restart(uri, ruled(_.amount >= 0))
+    started = restart(uri, ruled(_.amount >= 10))
+    assert started.startswith("computed: the conditions that set rows aside changed")
+    assert sink_rows(uri) == [(1, 30)]
+    # The same condition under the error policy sets nothing aside.
+    rows = ((1, 30), (2, 15))
+    restart(uri, ruled(_.amount >= 10), rows, version=1)
+    started = restart(uri, ruled(_.amount >= 10, policy="error"), rows, version=1)
+    assert started.startswith("computed: the conditions that set rows aside changed")
+
+
+def test_a_passing_condition_under_the_error_policy_resumes(tmp_path):
+    uri = str(tmp_path / "paid")
+    restart(uri, body, [(1, 30)])
+    assert restart(uri, ruled(_.id > 0, policy="error"), [(1, 30)]).startswith("resumed")
+
+
+def test_a_rule_without_a_stable_text_never_resumes(tmp_path):
+    uri = str(tmp_path / "paid")
+    rule = ruled(lambda t: t.amount >= 0)
+    restart(uri, rule)
+    for _run in range(2):
+        started = restart(uri, rule)
+        assert "sets rows aside has no stable text (<lambda>)" in started
+        assert sink_rows(uri) == [(1, 30)]
+
+
+def test_another_callable_rule_replaces_the_rows(tmp_path):
+    """Two lambdas look alike in every record: the second's rows replace
+    the first's, not skip as committed (#3688)."""
+    uri = str(tmp_path / "paid")
+    restart(uri, ruled(lambda t: t.amount >= 0))
+    assert sink_rows(uri) == [(1, 30)]
+    restart(uri, ruled(lambda t: t.amount >= 50))
+    assert sink_rows(uri) == []
+
+
+def without_conditions(monkeypatch):
+    """Sinks write records as sverify did before `Contract.conditions`."""
+    from dataclasses import replace
+
+    from sverify.io import _sink
+
+    record = _sink.view_contract_record
+    monkeypatch.setattr(
+        _sink, "view_contract_record", lambda v: replace(record(v), conditions=None)
+    )
+
+
+def test_a_record_without_the_conditions_computes_the_node_once(tmp_path, monkeypatch):
+    uri = str(tmp_path / "paid")
+    with monkeypatch.context() as m:
+        without_conditions(m)
+        restart(uri, body)
+    c = DeltaSource(uri).contract()
+    assert c is not None and c.conditions is None
+    started = restart(uri, body)
+    assert started.startswith("computed: the record predates the conditions")
+    assert restart(uri, body).startswith("resumed")
+
+
+def test_a_reader_proves_nothing_from_a_record_without_the_conditions(tmp_path, monkeypatch):
+    pytest.importorskip("pyiceberg")
+    from pyiceberg.catalog.sql import SqlCatalog
+
+    from sverify.io import IcebergSink
+    from sverify.io.iceberg import contract_facts
+
+    cat = SqlCatalog("q", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}")
+    cat.create_namespace("db")
+    promised = sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.amount >= 0])(body)
+    orders = StaticSource(table([(1, 30)]), name="orders", version=0)
+    orders.pipe(promised).write(IcebergSink(cat, "db.new")).refresh()
+    assert contract_facts(cat.load_table("db.new"))
+    without_conditions(monkeypatch)
+    orders = StaticSource(table([(1, 30)]), name="orders", version=0)
+    orders.pipe(promised).write(IcebergSink(cat, "db.old")).refresh()
+    assert contract_facts(cat.load_table("db.old")) == []
+
+
+def test_a_restart_with_a_checked_postcondition_checks_the_stored_rows(tmp_path):
+    uri = str(tmp_path / "paid")
+    restart(uri, body, [(2, -5)])
+    checked = sv.transform(ensures=[_.amount >= 0], on_unproved="check")(body)
+    with pytest.raises(PostconditionError):
+        restart(uri, checked, [(2, -5)])

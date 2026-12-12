@@ -125,3 +125,24 @@ def test_a_deferred_literal_is_keyed_by_its_type() -> None:
     assert condition_key(_.x > 2**53) != condition_key(_.x > 2.0**53)
     assert condition_key(_.x == 1) != condition_key(_.x == True)  # noqa: E712
     assert condition_key(_.x > 2**53) == condition_key(_.x > 2**53)
+
+
+def test_a_stable_text_names_one_condition() -> None:
+    """`condition_text`, which a sink records (#3688): equal texts mean equal
+    conditions, so the cases `condition_key` tells apart get other texts or
+    none."""
+    from sverify.conditions import condition_text
+
+    # Two lambdas, and two closures of one factory, have no stable text.
+    assert condition_text(lambda t: t.x > 0) is None
+    assert condition_text(at_least(0)) is None and condition_text(at_least(100)) is None
+    # A literal's type is part of what a deferred states.
+    exact, rounded = condition_text(_.x > 2**53), condition_text(_.x > 2.0**53)
+    assert exact is not None and rounded is not None and exact != rounded
+    assert condition_text(_.x > 2**53) == exact
+    # A deferred over a callable or an Ibis value prints no value.
+    from ibis.common.deferred import deferred
+
+    assert condition_text(deferred(lambda t: t.x) > 0) is None
+    assert condition_text("x > 0") != condition_text(_.x > 0)
+    assert condition_text(sv.max_rows(2)) != condition_text(sv.max_rows(3))

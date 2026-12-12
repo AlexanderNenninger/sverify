@@ -628,20 +628,7 @@ class DeltaSource(_TableSource):
             return None
         where_key = public_uri(self.uri)
         where = f"{where_key}@v{dt.version()}"
-        return Stored(
-            where,
-            where_key,
-            c.plan,
-            c.sources,
-            c.digests,
-            _read(dt),
-            c.table_ids,
-            c.engine,
-            c.engine_version,
-            c.sverify,
-            c.semantics,
-            c.package,
-        )
+        return Stored.of(where, where_key, c, _read(dt))
 
     def _check_cdf(self, dt: DeltaTable, since: int, end: int) -> None:
         """Raise unless every commit after `since` up to `end` wrote its
