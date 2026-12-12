@@ -14,7 +14,7 @@ amendment J):
 - `sverify.engines.plan` adds `function_names`, `quantile_fraction` and the
   model's decimal types `sum_digits`, `avg_digits` and `mod_digits`.
 
-Each of these is outside the 1.x promise. `PLUGIN_API` is now 11.
+Each of these is outside the 1.x promise. `PLUGIN_API` is now 12.
 `import sverify.profiles` no longer loads pyarrow, and `import
 sverify.engines.plan` loads the engines and the SQL writer only when a name
 that needs them is read.

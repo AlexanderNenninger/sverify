@@ -67,7 +67,7 @@ TOOLKIT_USE = {
     "sverify.sql_lift": 14,
     "sverify.sql.core": 14,
     "sverify.engines.plan": 8,
-    "sverify.engines.parts": 5,
+    "sverify.engines.parts": 6,
 }
 
 #: The core's other names the engine packages import today, each used by one
