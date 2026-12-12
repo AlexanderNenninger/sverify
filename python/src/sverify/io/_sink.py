@@ -411,20 +411,7 @@ class Sink:
             at = record
         if at != record or self.contract() != record:
             return None  # written between the reads
-        return Stored(
-            location=f"{self.location}@v{version}",
-            location_key=self.location,
-            plan=record.plan,
-            sources=record.sources,
-            digests=record.digests,
-            table=rows,
-            table_ids=record.table_ids,
-            engine=record.engine,
-            engine_version=record.engine_version,
-            sverify=record.sverify,
-            semantics=record.semantics,
-            package=record.package,
-        )
+        return Stored.of(f"{self.location}@v{version}", self.location, record, rows)
 
     def _source(self) -> VersionedSource:
         source = self.source()
@@ -478,15 +465,19 @@ class Sink:
         if done is not None and done.plan == contract.plan and not other:
             contract = _align(view, done, contract)
         if done is not None and (
-            done.plan != contract.plan or other or self._foreign() or view.context is not None
+            done.plan != contract.plan
+            or done.conditions != contract.conditions
+            or other
+            or self._foreign()
+            or view.context is not None
         ):
-            # Another plan's rows, rows computed from other tables (a
-            # source dropped and created again, #516, or read with another
-            # `where`, #3752), rows another writer changed since (#966), or
-            # rows of a view that reads the context, which recomputes on
-            # every run (D80, #3752): neither skip this epoch, which says
-            # nothing about these rows, nor write a change on top of them;
-            # replace them.
+            # Another plan's rows, rows kept by other conditions (#3688),
+            # rows computed from other tables (a source dropped and created
+            # again, #516, or read with another `where`, #3752), rows another
+            # writer changed since (#966), or rows of a view that reads the
+            # context, which recomputes on every run (D80, #3752): neither
+            # skip this epoch, which says nothing about these rows, nor write
+            # a change on top of them; replace them.
             self._written = None
         elif done is not None and (
             done.epoch >= contract.epoch or _same_contents(view, done, contract)
