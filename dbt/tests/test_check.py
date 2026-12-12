@@ -1120,3 +1120,26 @@ def test_a_model_that_reads_its_input_three_times_costs_nothing_per_level(make_p
     }
     assert kinds == {"BASE TABLE"}
     assert checker.results["model.tiny.m12"].refused is None
+
+
+def test_a_verdict_under_another_profile_is_open() -> None:
+    """A test is proved only from the verdict on its adapter's engine (F375):
+    a `meaning` under another profile, or none, proves nothing (#3696)."""
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from sverify_dbt.check import _Checker
+
+    me = cast(Any, SimpleNamespace(engine=SimpleNamespace(semantics="spark", title="Spark")))
+
+    def report(meaning: Any) -> Any:
+        return SimpleNamespace(semantics="portable", meaning=meaning)
+
+    spark = SimpleNamespace(semantics="spark", open=())
+    assert _Checker._engine_open(me, report(spark)) is None
+    for meaning in (None, SimpleNamespace(semantics="polars", open=())):
+        assert "no verdict under Spark's own profile" in _Checker._engine_open(me, report(meaning))
+    opened = SimpleNamespace(semantics="spark", open=("sum_order",))
+    assert "(sum_order)" in _Checker._engine_open(me, report(opened))
+    me.engine.semantics = "duckdb"
+    assert _Checker._engine_open(me, SimpleNamespace(semantics="duckdb", meaning=None)) is None

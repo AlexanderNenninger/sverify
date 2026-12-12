@@ -432,9 +432,14 @@ class _Checker:
         if report.semantics == self.engine.semantics:
             return None
         m = report.meaning
-        if m is not None and not m.open:
+        if m is None or m.semantics != self.engine.semantics:
+            return (
+                f"it holds in sverify's portable semantics, but sverify gave no verdict under "
+                f"{self.engine.title}'s own profile"
+            )
+        if not m.open:
             return None
-        opts = f" ({', '.join(m.open)})" if m is not None else ""
+        opts = f" ({', '.join(m.open)})"
         return (
             f"it holds in sverify's portable semantics, but {self.engine.title}'s own profile "
             f"leaves options open{opts} that the proof does not cover yet"
