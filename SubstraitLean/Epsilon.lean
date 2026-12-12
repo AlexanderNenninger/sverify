@@ -450,10 +450,12 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let (ea, pa) ← exprEps es engine env cols a
     let (eb, pb) ← exprEps es engine env cols b
     let u := unitRound
-    -- Polars multiplies by the reciprocal for any length-1 divisor, one with no column
-    -- reference included (polars-scalar-divisor); `rule_div_le_recip` says the bound also
-    -- covers the exact kernel it takes for a short frame.
-    let recip := engine == "polars" && f == .fdiv && b.cols.isEmpty
+    -- Polars multiplies by the reciprocal for any length-1 divisor (polars-scalar-divisor),
+    -- and a divisor's syntax does not show its length: a projected constant reaches the
+    -- division as a column (#3690). So every Polars division, IEEE division included
+    -- (#3691), takes the reciprocal's bound, which `rule_div_le_recip` says also covers
+    -- the exact kernel of a long divisor.
+    let recip := engine == "polars" && (f == .fdiv || f == .fdivIeee)
     match f with
     | .fadd | .fsub =>
       if ea == 0 && eb == 0 then return (0, pa && pb)
@@ -468,8 +470,11 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       let d := ma * eb + mb * ea + ea * eb
       guard (fits (ma * mb + d))
       return (d * (1 + u) + 2 * u * (ma * mb + tiny), pa && pb)
-    | .fdiv =>
+    | .fdiv | .fdivIeee =>
       guard (eb == 0)
+      -- IEEE division (D39) keeps a bound only where its dividend is exact, as before;
+      -- on Polars that bound is the reciprocal's (#3691).
+      guard (f == .fdiv || ea == 0)
       if ea == 0 && !recip then return (0, pa && pb)
       let lb ← minAbsOf env b
       -- Below the smallest normal `1 / y` overflows and Polars gives inf or NaN where the
@@ -547,6 +552,25 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     -- A condition that may differ between engines may pick the other branch.
     return (max et.1 ef.1, et.2 && ef.2 && exactP ec)
   | .hof _ _ _ => none
+
+/-- `x / 49` and `x` IEEE-divided by `49`, for `x = 98`, as Polars and DuckDB divide them. -/
+private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : Expr) : Option Rat :=
+  letI := Boxes.Ambient.none
+  (exprEps builtinEngines engine env [some (0, true)]
+    (.bin f (.lit (.float (FloatCode.ofInt 98))) divisor)).map (·.1)
+
+-- Polars divides by a literal through the reciprocal, by IEEE division too (#3691), and by a
+-- projected constant, which reaches the division as a column (#3690), `0.1` included, whose
+-- range the analysis does not know: never exactly; DuckDB divides once.
+#guard letI := Boxes.Ambient.none
+  [BinFn.fdiv, .fdivIeee].all fun f =>
+  let lit : Expr := .lit (.float (FloatCode.ofInt 49))
+  let tenth : Expr := .lit (.float (FloatCode.ofFloat 0.1))
+  let env := [lit.absD [] []]
+  divBy49 "duckdb" f [] lit == some 0 && divBy49 "duckdb" f env (.field 0) == some 0 &&
+    (divBy49 "polars" f [] lit).any (0 < ·) &&
+    divBy49 "polars" f env (.field 0) == divBy49 "polars" f [] lit &&
+    divBy49 "polars" f [tenth.absD [] []] (.field 0) != some 0
 
 /-- `cs` with every flag cleared where `ok` fails: rows or groups that may
 differ between engines. -/
