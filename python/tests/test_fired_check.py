@@ -12,11 +12,13 @@ from deltalake import DeltaTable
 from ibis import _
 
 import sverify as sv
+from sverify import _fired
 from sverify._fired import fired_check
 from sverify.errors import UnsupportedError
 from sverify.incremental import Changes
 from sverify.io import DeltaSink, StaticSource
 from sverify.nodes import Group
+from sverify.profiles import ProfilePlugin, plugins
 from sverify.sql import dialect_of
 
 #: One table whose product overflows to infinity.
@@ -94,6 +96,34 @@ def test_polars_raises_a_runtime_issue_that_is_a_fired_check():
 
     assert fired_check(Overflow("integer overflow")) == "overflow"
     assert fired_check(ArithmeticError("overflow")) is None
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark", "snowflake"])
+def test_each_engine_recognises_its_own_fired_checks(engine):
+    """Ruling 408: the core names no engine; each record brings its own."""
+    record = plugins().get(engine)
+    if record is None:
+        pytest.skip(f"{engine} is not installed")
+    assert record.fired_check is not None
+    assert record.fired_check(RuntimeError("disk full")) is None
+
+
+def test_an_engine_from_outside_has_its_fired_checks_recognised(monkeypatch):
+    class Fired(Exception):
+        pass
+
+    def check(error):
+        return "out of range" if isinstance(error, Fired) else None
+
+    outside = ProfilePlugin("outside", fired_check=check)
+    monkeypatch.setattr(_fired, "plugins", lambda: {**plugins(), "outside": outside})
+    assert fired_check(Fired()) == "out of range"
+    # The core follows `__cause__` for every engine.
+    try:
+        raise RuntimeError("wrapped") from Fired()
+    except RuntimeError as e:
+        assert fired_check(e) == "out of range"
+    assert fired_check(RuntimeError("disk full")) is None
 
 
 # -- the held state (ruling 260) ------------------------------------------------

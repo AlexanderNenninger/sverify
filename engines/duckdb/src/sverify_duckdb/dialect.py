@@ -34,6 +34,7 @@ BC), which `date_trunc` leaves as it is.
 """
 
 import functools
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass
 from fractions import Fraction
@@ -642,3 +643,17 @@ class DuckDBDialect(Dialect):
 DUCKDB: Dialect = DuckDBDialect("duckdb")
 
 __all__ = ["DUCKDB"]
+
+
+#: DuckDB's error for `raise_`'s guard (`ProfilePlugin.fired_check`): the guard
+#: writes `sverify: <message>: <value>` and DuckDB puts its own prefix before
+#: it. Anchored at the start of the error's text: DuckDB quotes the SQL around
+#: another error's position, and that SQL contains the guard's literal. The
+#: value is data, so only the message is kept.
+_FIRED = re.compile(r"\AInvalid Input Error: sverify: (?P<message>[^:\n]+): ")
+
+
+def fired_check(error: BaseException) -> str | None:
+    """The message of a guard `raise_` wrote, where DuckDB raised it."""
+    m = _FIRED.match(str(error))
+    return m["message"] if m else None

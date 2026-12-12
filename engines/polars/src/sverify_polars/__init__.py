@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections.abc import Mapping, Sequence
 
 # An engine built from main beside PyPI's sverify of the same version number
@@ -24,7 +25,7 @@ from typing import Any, Literal
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 9:
+if getattr(_profiles, "PLUGIN_API", None) != 10:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -177,6 +178,13 @@ class PolarsRuntime(PolarsStore):
         return "the memory limit bounds DuckDB and Spark's driver; it does not reach Polars"
 
 
+def _fired_check(error: BaseException) -> str | None:
+    # Only `sverify_polars.engine` raises a `RuntimeIssue`: where it is not
+    # loaded, nothing raised one, and Polars is not imported to say so.
+    engine = sys.modules.get("sverify_polars.engine")
+    return None if engine is None else engine.fired_check(error)
+
+
 #: Polars's plugin, registered under the entry-point group `sverify.profiles`.
 PLUGIN = ProfilePlugin(
     "polars",
@@ -235,6 +243,7 @@ PLUGIN = ProfilePlugin(
     },
     # Only the integer `%` guard (#2058); the date and RANGE guards stay refused.
     guards=(MIN_MOD_GUARD,),
+    fired_check=_fired_check,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

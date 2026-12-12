@@ -137,6 +137,11 @@ class RuntimeIssue(ArithmeticError):
     issue = "raised by a guard"
 
 
+def fired_check(error: BaseException) -> str | None:
+    """The check a `RuntimeIssue` names (`ProfilePlugin.fired_check`)."""
+    return str(error.issue) if isinstance(error, RuntimeIssue) else None
+
+
 class IntegerOverflow(RuntimeIssue):
     """`+`, `-`, `*` or negation left 64 bits. The model's integers are
     unbounded, so the only faithful answer is to stop."""
