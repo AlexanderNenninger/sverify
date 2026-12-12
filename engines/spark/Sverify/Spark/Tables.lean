@@ -88,7 +88,7 @@ def Profile.spark.table : ProfileTable where
     (none, "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     -- A double to a decimal rounds the double's shortest decimal text half up,
     -- no tie mode of the product the reference rounds (spark-double-to-decimal,
-    -- ruling 278): loose, as `Spark.doubleToDecimal` states it.
+    -- rulings 278 and 414): loose, as `Spark.doubleToDecimal` states nothing of it.
     (some "cast.dec", "decimal_rescale", .loose ["TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN", "TRUNCATE"]),
     -- `||` is NULL where an input is (spark-concat), the form the writer emits for
     -- `str_concat`; `concat_ws` skips NULLs, and no plan writes it (ruling 282).

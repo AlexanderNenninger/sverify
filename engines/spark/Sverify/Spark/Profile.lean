@@ -41,10 +41,12 @@ Where Spark differs, by its facts:
 * A double cast to a decimal of scale `s` rounds the double's shortest
   decimal text half up, where the reference rounds the double product `x · 10ˢ`
   half away from zero: `1.005` at scale 2 is `1.01` there, `1.00` in the
-  reference (spark-double-to-decimal, ruling 278). The profile states it
-  loosely, as a value within one unit at scale `s` of the reference's
-  (`Spark.doubleToDecimal`), in `decimal_rescale`'s scope. The writer writes
-  the reference's (`SparkDialect.decimal_cast`).
+  reference (spark-double-to-decimal, ruling 278). At a precision's edge the
+  text can overflow where the product does not (`9.995` at `DECIMAL(3, 2)`), so
+  no bound against the reference holds. The profile states nothing of it
+  (`Spark.doubleToDecimal`, ruling 414) beyond `decimal_rescale`'s scope; the
+  lowering refuses the cast, and the writer writes the reference's
+  (`SparkDialect.decimal_cast`).
 
 Integer arithmetic, `div` and `%` raise where the reference raises
 (spark-int-arith, spark-int-divide, spark-int-modulus): no diff. Functions
@@ -129,24 +131,14 @@ def Spark.shiftOwn : BitOp → Int → Int → Option Int
   Spark.shiftOwn .shr (-8) 65 == some (-4) && Spark.shiftExcepted 64 && Spark.shiftExcepted (-1) &&
   !Spark.shiftExcepted 0 && !Spark.shiftExcepted 63
 
-/-- A cast of doubles to decimals within one unit at its scale of the
-reference's (`FloatCode.toDecimal?`), with a value wherever the reference has
-one. Spark's may have a value where the reference has none: it reads the
-double's shortest text, which does not overflow where the product `x · 10ˢ`
-does; only its later precision check fails. -/
-structure Spark.DoubleToDecimal where
-  conv : Int → Nat → Option Int
-  defined : ∀ c s, (FloatCode.toDecimal? c s).isSome → (conv c s).isSome
-  near : ∀ {c s a b}, conv c s = some a → FloatCode.toDecimal? c s = some b → (a - b).natAbs ≤ 1
-
-/-- **Spark's native cast of a double to a decimal**, as the profile states it:
-some cast within one unit at the scale of the reference's. Spark rounds the
-double's shortest decimal text half up (`BigDecimal(Double.toString(x))`), so
-it differs from the product's rounding only at a near-tie (`1.005`, `0.285`),
-and the opaque constant states no more than the bound. The reference's cast
-shows that such a cast exists. -/
-opaque Spark.doubleToDecimal : Spark.DoubleToDecimal :=
-  ⟨FloatCode.toDecimal?, fun _ _ h => h, fun ha hb => by simp_all⟩
+/-- **Spark's native cast of a double to a decimal**: the unscaled value at a
+scale, or none. Spark rounds the double's shortest decimal text half up
+(`BigDecimal(Double.toString(x))`), and no bound against the reference's
+rounding of the product `x · 10ˢ` holds at any scale: at a precision's edge
+Spark may have no value where the reference has one (`9.995` at
+`DECIMAL(3, 2)`, spark-double-to-decimal). The profile states no property of
+it (ruling 414); the lowering refuses the cast. -/
+opaque Spark.doubleToDecimal : Int → Nat → Option Int
 
 /-- A logarithm (`ln`, `log10`, `log2`), which Spark makes NULL at `x ≤ 0`. -/
 def FMath.sparkNull : FMath → Bool
@@ -168,9 +160,9 @@ def sparkUn : UnFn → Value → Option Outcome
     else if isInfCode x ∨ (FloatCode.ofInt (2 ^ 63) ≤ x ∧ x < FloatCode.posInf) ∨
         (FloatCode.negInf < x ∧ x < FloatCode.ofInt (-(2 ^ 63)))
     then some (.error .overflow) else none
-  -- A double to a decimal: within one unit of the reference's (`decimal_rescale`),
-  -- with a value wherever the reference has one; where Spark's gives none, `badCast`.
-  | .ftod s, .float x => some (match Spark.doubleToDecimal.conv (FloatCode.canon x) s with
+  -- A double to a decimal: Spark's own, which the profile states nothing of
+  -- (`decimal_rescale`); where it gives none, `badCast`.
+  | .ftod s, .float x => some (match Spark.doubleToDecimal (FloatCode.canon x) s with
     | some m => .ok (.int m)
     | none => .error .badCast)
   | _, _ => none

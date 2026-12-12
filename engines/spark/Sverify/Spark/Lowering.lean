@@ -31,7 +31,7 @@ on a catalog of doubles, for a plan whose constants are doubles.
 writer reads its templates (`--lowering-table`, `SparkDialect.lowered`).
 `ftod`, a double to a decimal, is refused here (`refusing`, ruling 278): Spark's
 own cast rounds the double's shortest text (`1.005` to `1.01`), the reference the
-product `x · 10ˢ`, and `Profile.spark` states it only within one unit. The writer
+product `x · 10ˢ`, and `Profile.spark` states nothing of it (ruling 414). The writer
 keeps the dialect's `decimal_cast`, which rounds the product.
 -/
 
