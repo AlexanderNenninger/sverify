@@ -323,7 +323,7 @@ open Lean Elab Command Meta in
 of every engine of `es` name exist (in `Substrait` or at the root, or
 `float-bounds`'s, `floatBoundsTheorems`), and its rows are well-formed
 (`EngineProfile.rowsWf`), within the core (`leCore`), consistent, evidenced
-and tracked. That the engine is sound is the entry's type (`EngineEntry.sound`).
+and tracked, with a bound on every elementary function (`elemBounded`, ruling 409). That the engine is sound is the entry's type (`EngineEntry.sound`).
 For this repository's engines the checks are also theorems, by `decide`; a
 profile from outside states its own. -/
 elab "#check_engine_profiles " t:term : command => do
@@ -350,6 +350,8 @@ elab "#check_engine_profiles " t:term : command => do
     unless e.consistent do throwError "{e.name}: a row differs from the reference with no shim"
     unless e.evidenced do throwError "{e.name}: a shim or row without evidence or cost"
     unless e.tracked do throwError "{e.name}: a tested or probed row names no issue tracking its proof"
+    unless e.elemBounded do
+      throwError "{e.name}: an elementary function with no bound: state sameLibm or its elemUlps"
 
 
 /-! ## For Python -/
