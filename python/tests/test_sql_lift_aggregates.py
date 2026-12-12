@@ -395,6 +395,14 @@ def test_quantile_disc_of_a_decimal_beyond_2_pow_53_selects_exactly():
     tables = {"t": arrow_table(pa.schema([pa.field("d", pa.decimal128(20, 2))]), rows)}
     result = check("SELECT quantile_disc(d, 0.5) AS q, quantile_disc(d, 1) AS top FROM t", tables)
     assert result.ok, f"{result.stage}: {result.detail}"
+    # The oracle tells the two apart: a lowering that picks the wrong one fails (#3732).
+    from sverify_dev.lift import same_rows
+    from sverify_dev.slt import Formatter
+
+    right = pa.table({"q": [rows[0][0]], "top": [rows[1][0]]})
+    swapped = pa.table({"q": [rows[1][0]], "top": [rows[0][0]]})
+    assert same_rows(right, right, None, Formatter())
+    assert not same_rows(right, swapped, None, Formatter())
 
 
 @pytest.mark.parametrize(
