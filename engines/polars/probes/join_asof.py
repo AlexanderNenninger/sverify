@@ -46,6 +46,10 @@ CASES = {
     "grid, no by": lambda: asof(L, R),
     "grid by k, right reversed (the tie's pick)": lambda: asof(L, R.reverse(), by="k"),
     "grid by k, sides unsorted": lambda: L.join_asof(R, on="t", by="k", strategy="backward"),
+    "grid by k, sides sorted descending": lambda: L.sort("t", descending=True).join_asof(
+        R.sort("t", descending=True), on="t", by="k", strategy="backward"
+    ),
+    "grid, no by, sides unsorted": lambda: L.join_asof(R, on="t", strategy="backward"),
     "grid by k, tolerance=0": lambda: asof(L, R, by="k", tolerance=0),
     "grid by k, tolerance=2": lambda: asof(L, R, by="k", tolerance=2),
     "grid by k, tolerance=-1": lambda: asof(L, R, by="k", tolerance=-1),

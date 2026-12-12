@@ -3945,6 +3945,12 @@ class Translator:
         )
         matched = pl.col(_RIGHT).is_not_null()
         if site.get("tolerance"):
+            if dtypes[lon] == pl.String:
+                # A tolerance is read on numbers of one kind (ruling 424 G7).
+                raise Unsupported(
+                    "asof_join is not run on Polars: a tolerance on a string `on` column; "
+                    f"{ASOF_EXITS}"
+                )
             ex = self.exprs(dtypes)
             cond = r.get("expression", {"literal": {"boolean": True}})
             conds = [

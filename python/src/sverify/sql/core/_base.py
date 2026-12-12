@@ -2645,6 +2645,11 @@ fact probed (`duckdb-asof-join`, `spark-asof-join`; rulings 162 A3 and 424
 Q4). A key may be a boolean too."""
 
 
+_ASOF_NUMBERS = _ASOF_KINDS - {"str"}
+"""The kinds of `on` column a tolerance is read on, beside decimals: numbers,
+whose order the tolerance's bound follows (ruling 424 G7)."""
+
+
 def _asof_kind(k: Kind | None, dialect: Dialect, key: bool) -> bool:
     """Does `dialect` compare an as-of join's column of kind `k` with its bare
     operator, on a kind its fact probed (ruling 424 T2)? A double does only
@@ -3634,11 +3639,15 @@ class _Parser:
                     d, f"{what} is {kind}, which {d.name}'s as-of join is not probed on"
                 )
         match shape.bound:
-            case Un(arg=Bin(right=e)) if expr_kind(e, lk) != rk[shape.ron]:
+            # The bound and the `on` column are numbers of one kind (ruling 424
+            # G7): across kinds, or on strings, the order argument fails.
+            case Un(arg=Bin(right=e)) if expr_kind(e, lk) != rk[shape.ron] or not (
+                isinstance(rk[shape.ron], Dec) or rk[shape.ron] in _ASOF_NUMBERS
+            ):
                 raise _asof_refused(
                     d,
                     f"the tolerance's bound is of kind {expr_kind(e, lk)} and the `on` column "
-                    f"of kind {rk[shape.ron]}",
+                    f"of kind {rk[shape.ron]}, and a tolerance is read on numbers of one kind",
                 )
         return NativeAsof(
             left,
