@@ -27,7 +27,7 @@
     "The docs are silent on the summation order of windowed aggregates: a docs gap. No upstream test pins the double rounding; it may change between versions."
   ],
   "reference": "`sum_order` over the frame: `SUM` and `AVG` of the frame's doubles are `floatSumCR` and `floatAvgCR` (D25), as for `SUM` of doubles; DuckDB's tree is within the plan's bound (`StdModel.epsilon_sum_cr`).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

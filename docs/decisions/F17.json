@@ -8,6 +8,9 @@
   "prs": [
     1512
   ],
+  "amended_by": [
+    "F299"
+  ],
   "source": "fable-rulings-night-1117.md, entry 17",
-  "note": "File ruling-1512-least-greatest-zero.md. Entry 22 records the Spark finding did not reproduce. No D-number."
+  "note": "File ruling-1512-least-greatest-zero.md. Entry 22 records the Spark finding did not reproduce. No D-number. Overtaken in part: F299 opens the member at every place a value occurs, a scalar pick included; the model's own pick stays definite."
 }
