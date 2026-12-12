@@ -735,7 +735,7 @@ jobs:
 
   # How long a check takes (#745, #825): every catalogue transform and the
   # tour's notebooks, cold and warm, by stage, in the job's summary and as
-  # an artifact. Past a budget (`sverify_dev.bench.BUDGETS`) it fails.
+  # an artifact. Past a budget (`sverify_dev.bench.BUDGETS`) it warns.
   bench:
     needs: [changes, checker]
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.bench == 'true'
