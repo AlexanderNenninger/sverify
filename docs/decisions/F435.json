@@ -1,0 +1,21 @@
+{
+  "id": "F435",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "#3821: the store gate's G3, a fresh and a resumed build agree, compares a resumed job with a new job over the same inputs; comparing with a job that never stopped is a second test and not G3. A first build of a view the store maintains from exact double state finishes from that state, so fresh, resumed and never-stopped jobs agree bit for bit and each is the exact sum. Row K of the gate is not met on main while a first build gives the engine's order.",
+  "issues": [
+    3821,
+    1329
+  ],
+  "prs": [
+    3919
+  ],
+  "amends": [
+    "F415",
+    "F422"
+  ],
+  "source": "fable-ruling-435-3821-g3-fresh-and-resumed.md",
+  "note": "Asked by the coordinator from #3919, whose smoke run found DuckDB's first build giving 4.0 where the exact sum is 3.0. U-2026-11-19-exact-limb-state says maintained double aggregates stay exact, `no_drift` covers the state's finish, and note 167's E5 assumed an initial load touches every group. D35 bounds a batch plan's sum and is not the measure of a maintained view. Accepting the difference with a line in the report is declined without the maintainer. By F422 the failing row becomes a 1.0 issue, which the coordinator files. A change to a group whose first build was inexact may retract a row the view does not hold; the store session tests it, and wrong rows would be a soundness bug ahead of the gate. For a view the store recomputes, agreement is under the plan's observation. Not verified by the advisor: that the view's first content comes from the plan, and the cost of an exact first build on Spark. No D-number."
+}
