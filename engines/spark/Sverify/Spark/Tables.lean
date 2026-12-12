@@ -27,7 +27,6 @@ def Profile.spark.table : ProfileTable where
     -- `sqrt(-1)`, `asin(2)` are NaN; the logarithms of `x ≤ 0` are NULL
     -- (spark-math-domain, ST-16).
     (none, "on_domain_error", .oneOf ["NAN", "NULL"]),
-    (none, "on_log_zero", .oneOf ["NULL"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
@@ -304,6 +303,9 @@ def Profile.spark.reruns : RerunTable := [
   rerunExactOn (some "int.shift") "shift_range" ["spark-int-shift"],
   rerunExactOn (some "str.case") "case_mapping" ["spark-case"],
   rerunExactOn (some "str.case") "char_set" ["spark-case"],
+  -- A logarithm of zero is NULL (spark-math-domain), the core's `NULL` at
+  -- `on_log_zero`. The option is outside the prototype slice, so, as on
+  -- DuckDB and Polars, this rerun line states it and no row does.
   rerunExactOn (some "fp.log") "on_log_zero" ["spark-math-domain"],
   rerunExactOn (some "str.ascii") "non_ascii_text" ["spark-string-plain"],
   rerunExactOn (some "str.sub") "substring_range" ["spark-substring-range"]]
