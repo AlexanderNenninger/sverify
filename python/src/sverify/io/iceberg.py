@@ -108,7 +108,7 @@ from sverify.io._common import (
     last_record,
     q,
 )
-from sverify.io._sink import _UNREAD, SinkChange, _TableSink
+from sverify.io._sink import SinkChange, _TableSink
 from sverify.observation import Lenses
 
 CONTRACT = "Iceberg contract"
@@ -1167,17 +1167,19 @@ class _Conflict(CommitFailedException):
 
 
 class _Guarded(Transaction):
-    """A transaction whose commit fails where pyiceberg would retry it on
-    top of another writer's snapshot and `check` (of the table refreshed
-    for the retry) raises `_Conflict`: a retry on top of another writer of
-    the sink would write the change a second time (#534)."""
+    """A transaction whose commit is made only on the snapshot it was built
+    on: where pyiceberg would retry it on top of another writer's snapshot,
+    `refuse` raises `_Conflict` instead. A retry on top of another writer
+    of the sink would write the change a second time (#534), and one on top
+    of any other commit would record the contract over rows it never
+    checked (#3687)."""
 
-    def __init__(self, table: Table, check: Callable[[Table], None]):
+    def __init__(self, table: Table, refuse: Callable[[Table], None]):
         super().__init__(table)
-        self._check = check
+        self._refuse = refuse
 
     def _rebuild_snapshot_updates(self) -> None:
-        self._check(self._table)
+        self._refuse(self._table)
         super()._rebuild_snapshot_updates()
 
 
@@ -1414,26 +1416,15 @@ class IcebergSink(_TableSink[Table]):
                 kept = False
         return None, None, True
 
-    def _app_snapshot(self, table: Table) -> int | None:
-        """The id of the last snapshot this sink's `app_id` wrote."""
-        for s in _ancestry(table):
-            if s.summary is not None and s.summary.get(APP) == self.app_id:
-                return s.snapshot_id
-        return None
-
     def _transaction(self, t: Table) -> Transaction:
         """A transaction on `t`, the table `contract()` read: its commit
-        asserts `t`'s snapshot, and a retry on a newer one (`_Guarded`) is
-        made only while the app's last snapshot is still `t`'s, the same
-        snapshot and not only the same epoch (#964)."""
-        then = self._read
-        mine = self._app_snapshot(t)
+        asserts `t`'s snapshot, and pyiceberg's retry on a newer one
+        (`_Guarded`) is refused (#3687)."""
 
-        def check(now: Table) -> None:
-            if then is not _UNREAD and self._app_snapshot(now) != mine:
-                raise _Conflict(f"the table now has epoch {self._epoch_of(now)}")
+        def refuse(now: Table) -> None:
+            raise _Conflict(f"the table moved to snapshot {now.metadata.current_snapshot_id}")
 
-        return _Guarded(t, check)
+        return _Guarded(t, refuse)
 
     def _own(self, t: Table) -> tuple[list[IcebergSnapshot], dict[str, str]]:
         """The current snapshot's ancestry down to the sink's last snapshot,
@@ -1613,7 +1604,8 @@ class IcebergSink(_TableSink[Table]):
         inserted, deleted = writer.counts(delta)
         deletes: list[DataFile] = []
         if deleted:
-            snap = self.source()._native()
+            # The snapshot the transaction is on, whose files it deletes from (#3745).
+            snap = self.source()._native(_version(t.current_snapshot()))
             gone = writer.deletes_by_file(change._scan(None if snap is None else snap.scan), delta)
             if gone is None:
                 return None

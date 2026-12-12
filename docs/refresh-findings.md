@@ -27,7 +27,9 @@ record, and a verdict on [#889](https://github.com/AlexanderNenninger/sverify/is
    deploy replaced the table at the same epoch, and a write prepared against
    the old plan's commit passed the check. A foreign commit between the read
    and the commit passed it too. The commit is now conditional on the table
-   version `contract()` read.
+   version `contract()` read: delta-rs and pyiceberg retried a failed commit
+   on top of the foreign one until [#3687](https://github.com/AlexanderNenninger/sverify/issues/3687)
+   turned their retries off for a sink's writes.
 3. Versions of a source that cannot restore collided across processes ([#965](https://github.com/AlexanderNenninger/sverify/issues/965)).
    Two processes starting from the same record numbered different contents
    with the same version; the sink skipped one as committed, then wrote a
