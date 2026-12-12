@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
@@ -854,7 +855,14 @@ class _Stage:
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
                 # Computed again, and the report says why (#3750).
-                first = (str(e).strip().splitlines() or [""])[0]
+                from sverify.io._common import public_uri
+
+                # A URI in the error goes as sverify records one: no userinfo or query.
+                first = re.sub(
+                    r"\S+://\S+",
+                    lambda m: public_uri(m.group()),
+                    (str(e).strip().splitlines() or [""])[0],
+                )
                 failed = (
                     f"computed: could not resume from {stored.location}: {type(e).__name__}"
                     + (f": {first}" if first else "")

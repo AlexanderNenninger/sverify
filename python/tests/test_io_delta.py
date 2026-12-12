@@ -758,7 +758,7 @@ def test_a_resume_that_fails_computes_and_says_why(tmp_path, monkeypatch):
 
     def failing(node, leaves, versions, engine, resume, **kw):
         if resume is not None:
-            raise FileNotFoundError("part-0.parquet is gone\nmore detail")
+            raise FileNotFoundError("s3://key:secret@bucket/part-0.parquet?sig=x is gone\nmore")
         return real(node, leaves, versions, engine, resume, **kw)
 
     monkeypatch.setattr(nodes._Stage, "_load", staticmethod(failing))
@@ -766,7 +766,7 @@ def test_a_resume_that_fails_computes_and_says_why(tmp_path, monkeypatch):
     started = again.refresh()["big"].started
     assert started is not None
     assert started.startswith("computed: could not resume from ")
-    assert started.endswith(": FileNotFoundError: part-0.parquet is gone")
+    assert started.endswith(": FileNotFoundError: s3://bucket/part-0.parquet is gone")
     assert rows(again) == recomputed(doubled(paid(src)), src)
 
 
@@ -979,6 +979,17 @@ def test_where_skips_files_the_reader_would_scan(tmp_path):
     DeltaTable(str(path)).delete("id = 3")
     node.refresh(audit=True)
     assert rows(node) == [(4, 80), (6, 70)]
+
+
+def test_a_where_is_recorded_without_the_views_implied_predicate(tmp_path):
+    """#3752: the id a sink records names the caller's `where`, not the
+    predicate a view implies on the table (#81), which its plan fixes."""
+    path = tmp_path / "orders"
+    make_orders(path, [(1, "ada", 5)])
+    src = DeltaSource(str(path), where="amount < 10")
+    raw = src._table_id()
+    assert raw is not None and raw.endswith(" where amount < 10")
+    assert src._restricted("amount > 1")._table_id() == raw
 
 
 def test_a_restart_with_another_where_reads_its_own_rows(tmp_path):
