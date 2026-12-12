@@ -55,8 +55,10 @@ may move between engines later.
 
   Where neither applies, sverify refuses the run.
 - `semantics="substrait"` proves a plan under Substrait's extension YAMLs,
-  open wherever they say nothing. The report names the options where
-  Substrait allows more than the reference.
+  open wherever they say nothing. Sverify proves it under the reference and
+  checks that Substrait allows nothing more at the options the plan reads.
+  Where Substrait allows more, the report names those options and the plan
+  is unproved.
 
 Spark's and Polars's profiles are their own. Under `semantics="spark"` or
 `semantics="polars"`, the report gives the verdict under the engine's

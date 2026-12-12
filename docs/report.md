@@ -32,7 +32,9 @@ is applied. The error is a `VerificationError`, with the report as
   - no runtime error is possible;
   - no needed precondition is missing;
   - the chosen tolerance is one some engine's doubles meet;
-  - under `semantics="substrait"`, the reference's proof carries over;
+  - under `semantics="substrait"`, Substrait allows nothing more than the
+    reference at any option the plan reads, so the proof holds under
+    Substrait's profile;
   - the report assumes nothing that a run checks on the data.
 
   `proved_with_checks` is the same with `report.assumed` non-empty. Every
