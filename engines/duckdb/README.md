@@ -8,7 +8,7 @@ DuckDB is the default engine of [sverify](https://alexandernenninger.github.io/s
 Sverify writes a proved plan as DuckDB SQL and runs it on the process's DuckDB
 database. The SQL comes from a lowering whose entries are proved against a
 model of DuckDB's functions. The writer that prints it is tested
-([what a proved run covers](../../docs/trusted-base.md#what-a-proved-engine-run-covers)).
+([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/main/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
 `pip install sverify` installs this package without DuckDB, so that `verify`
 can write DuckDB's SQL. `pip install 'sverify[duckdb]'` adds DuckDB to run
@@ -20,13 +20,13 @@ The directory is one engine package of #1189:
 - `src/sverify_duckdb/`: the plugin (`PLUGIN`) with the table store
   (`DuckDBStore`), the dialect (`dialect`: `DUCKDB`) and the runner (`engine`).
 - `facts/`: what DuckDB does at each of the core's options, the evidence for
-  `Profile.duckdb` ([DuckDB's characterization](facts/README.md)).
+  `Profile.duckdb` ([DuckDB's characterization](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/README.md)).
 - `replay/`: the replay of DuckDB's sqllogictests, one ledger per area, the
   fuzz findings and the probes the facts cite.
 - `tests/`: its tests, which run in sverify's test session
   (`python/pyproject.toml`'s `testpaths`).
 - `Sverify/DuckDB/` and `lakefile.lean`: its Lean half, the Lake package
-  `sverify-duckdb` ([the proof map](../../docs/proofs.md)). On the core, the
+  `sverify-duckdb` ([the proof map](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md)). On the core, the
   analysis and engines-common alone, it holds:
   - `Profile.duckdb` and the SQL printer's model;
   - the black boxes and the choice table;
