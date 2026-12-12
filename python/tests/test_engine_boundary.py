@@ -11,7 +11,10 @@ plan layer (`sverify.engines.plan`) and the parts store
 An engine in the tree uses no more of sverify than one outside it can
 (ruling 403, amendment G). `PRIVATE` lists the core's other names the
 engines import today, each as (module, name): a ratchet the slices of #3396
-shrink to none. `TOOLKIT_USE` counts the distinct toolkit names the engines
+shrink to none. The ratchet shrinks for every engine already in the tree; a
+package entering the tree states its private reach once, in the PR that brings
+it in (ruling 431), and no later PR adds an entry for an engine already in the
+tree. `TOOLKIT_USE` counts the distinct toolkit names the engines
 import, which may only fall. Imports under `if TYPE_CHECKING:` are for
 annotations only and are not counted.
 """
@@ -71,6 +74,7 @@ PRIVATE = frozenset(
         ("sverify", "_plan_read"),
         ("sverify", "_support"),
         ("sverify", "black_box"),
+        ("sverify._builtin.snowflake", "PLUGIN"),  # #3872 moves the writer to sverify_snowflake
         ("sverify._checker", "decode_double"),
         ("sverify._lean_tables", "export"),
         ("sverify._lean_tables", "issue_name"),
@@ -100,6 +104,7 @@ PRIVATE = frozenset(
         ("sverify.sql.core", "_timestamp_text"),
         ("sverify.sql.lowering", "round_digits"),
         ("sverify.sql.lowering", "rendered"),
+        ("sverify.sql.snowflake", "SNOWFLAKE"),  # #3872 moves the writer to sverify_snowflake
         ("sverify.sql_lift", "E"),
         ("sverify.sql_lift", "IS_PREDICATES"),
         ("sverify.sql_lift", "RULES"),

@@ -2,7 +2,7 @@
   "id": "fabric-concat-null",
   "engine": "fabric",
   "engine_version": "unknown",
-  "title": "`CONCAT` skips NULLs; `+` on strings depends on a session setting",
+  "title": "`CONCAT` skips NULLs and cuts at 8,000 bytes; `+` on strings depends on a session setting",
   "verdict": "confirmed on Fabric (recorded privately): CONCAT reads with COALESCE per argument (F370); + on strings recorded privately",
   "area": "strings",
   "options": [
@@ -15,10 +15,11 @@
   "settings": {},
   "description": [
     "`CONCAT` converts NULL arguments to empty strings.",
-    "`+` on strings gives NULL for a NULL operand when `CONCAT_NULL_YIELDS_NULL` is on. The page says the result depends on the session settings, and the Fabric pages don't state the setting's value in the Warehouse."
+    "`+` on strings gives NULL for a NULL operand when `CONCAT_NULL_YIELDS_NULL` is on. The page says the result depends on the session settings, and the Fabric pages don't state the setting's value in the Warehouse.",
+    "Where no argument has a large object type (`varchar(max)`, `nvarchar(max)`), the return type truncates to 8,000 characters in length, regardless of the return type."
   ],
   "reference": [
-    "The reference's `str_concat` gives NULL for a NULL argument (`null_handling`). The T-SQL lift reads `CONCAT` with `COALESCE(x, '')` around each argument (F370), and `+` on strings only once a probe pins the setting."
+    "The reference's `str_concat` gives NULL for a NULL argument (`null_handling`) and never cuts its result. The lift's string types carry no declared length, so it can't tell where the Warehouse cuts: the T-SQL lift refuses `CONCAT`, `CONCAT_WS` and `+` on strings, naming the cut (coordinator, 2026-12-12), until the catalog carries `varchar(n)` and `varchar(max)`."
   ],
   "status": "decided",
   "evidence": "probe",
@@ -30,7 +31,7 @@
       "evidence": [
         {
           "url": "https://learn.microsoft.com/en-us/sql/t-sql/functions/concat-transact-sql",
-          "note": "Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. CONCAT implicitly converts NULL values to empty strings"
+          "note": "Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. CONCAT implicitly converts NULL values to empty strings; with no LOB argument, the return type truncates to 8,000 characters"
         },
         {
           "url": "https://learn.microsoft.com/en-us/sql/t-sql/language-elements/string-concatenation-transact-sql",

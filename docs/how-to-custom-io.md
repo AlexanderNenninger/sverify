@@ -209,6 +209,8 @@ The restarted job computed the node from the restored table, at the version the 
 
 A source without `restore` has its sink record a digest of its contents instead. If the restarted job's first read has the recorded digest, it resumes there and writes nothing. Otherwise its nodes are recomputed and written once more in full.
 
+Either way, a restarted job computes the node again from its sources: the sink's `contract()` only decides whether a write is skipped. To resume from the rows the sink holds instead, as `DeltaSink` and `IcebergSink` do, implement `source()` to read them and set `writes_atomically = True` on the class. That promises two things: every write commits its rows and its contract together, and nothing else writes the table. Sverify reads the contract before and after the rows and resumes only when the two agree, but it can't check the promises themselves. If either is false, the node's state is wrong and no error says so.
+
 ## Passing credentials
 
 Name the secrets a source or sink uses, and read their values where you open the connection. Reports, contracts and logs then show the names only. The helpers and `Source` take `credentials=`. Read the value inside the function with `Secret(name).value()`:
