@@ -9,5 +9,5 @@
     3292
   ],
   "source": "fable-ruling-394-3292-decimal-compare-literal.md",
-  "note": "No D-number: the reference and the Lean lowering do not change (`BinFn.eq` and `BinFn.lt` stay native; `decimal_compare` is a named rendering, ruling 314). DuckDB only, the one dialect that overrides it. The rendering test covers each case against the reference, and the fact `duckdb-decimal-compare-scale` updates its rendering text. The form relies on the column's DuckDB scale being its kind's scale, as the unscaled form already does."
+  "note": "No D-number: the reference and the Lean lowering do not change (`BinFn.eq` and `BinFn.lt` stay native; `decimal_compare` is a named rendering, ruling 314). DuckDB only, the one dialect that overrides it. The rendering test covers each case against the reference, and the fact `duckdb-decimal-compare-scale` updates its rendering text. The form relies on the column's DuckDB scale being its kind's scale, as the unscaled form already does. Qualified on 2026-12-12 after a check against main: \"every other case\" is a comparison of operands of different scales that does not take the literal form. Operands of one scale, two columns included, and an operand of unknown kind use DuckDB's own comparison, as they did before this ruling (`Dialect.decimal_compare`)."
 }

@@ -8,6 +8,6 @@
   "issues": [
     900
   ],
-  "source": "fable-rulings-night-1117.md, entry 26",
+  "source": "fable-ruling-900-position-band.md",
   "note": "File ruling-900-position-band.md. Corrects the error bound and notes the bypassed domain raise. Fable ran an exact simulation and DuckDB probes."
 }

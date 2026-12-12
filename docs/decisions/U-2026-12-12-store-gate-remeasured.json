@@ -1,0 +1,18 @@
+{
+  "id": "U-2026-12-12-store-gate-remeasured",
+  "date": "2026-12-12",
+  "decided_by": "user",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "Whether the incremental store meets its 1.0 gate is measured again. The user's words: \"Not sure, we need to reevalutate if we currently meet the requirement\". One gate is stated that combines F215's P1-P7 with the #1329 bar, and a benchmark on main measures it after the store's open fixes land (#3821).",
+  "issues": [
+    3821,
+    1329,
+    3746
+  ],
+  "amends": [
+    "U-2026-12-06-incremental-store-gate-met"
+  ],
+  "source": "The maintainer's answer of 2026-12-12 on a question card the coordinator wrote, as the coordinator relayed it to the theory advisor.",
+  "note": "The card asked whether U-2026-12-06-incremental-store-gate-met also settles F215's gate. Until the measurement, that entry's acceptance stands as recorded and is not extended to F215. #3746's two driver-side paths (F415) are among the open fixes."
+}

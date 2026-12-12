@@ -17,6 +17,6 @@
   "amended_by": [
     "F418"
   ],
-  "source": "fable-rulings-night-1117.md, entry 14",
+  "source": "fable-ruling-1515-recheck-to-polars.md",
   "note": "File ruling-1515-recheck-to-polars.md. Amends rulings-1116.md section 2.7 (DuckDB to Polars recheck). No D-number. The re-check has not returned: #271 closed without it, and `routes.recheck` still returns None for Polars (#3776). F418 says why, and the maintainer made native Polars runs 1.0 work on 2026-12-12 (#3811, F419). The audit's note here had named F261, which is about `substrait_export.recheck`, another function."
 }

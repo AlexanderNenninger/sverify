@@ -1,0 +1,17 @@
+{
+  "id": "F421",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "D74's table gains a fourth listed exception, naming D61: the Ibis frontend floors a cast to `timestamp(0)` or `timestamp(3)`, where Ibis on DuckDB keeps or rounds the part finer than the target's unit. The cast stays accepted; refusing it is declined, and the SQL lift's refusal of the same cast stays.",
+  "issues": [
+    2318
+  ],
+  "amends": [
+    "D74",
+    "F294"
+  ],
+  "source": "fable-ruling-421-d74-timestamp-precision-exception.md",
+  "note": "From the second audit of 2026-12-12 (its section 6.4), checked on main: `ibis_substrait/casts.py` floors with `date_trunc` (D61), D74's table had no row for it, and `test_ibis_integer_timestamp.py` left the Ibis oracle out with a comment. Ibis was not run for the ruling. Conditions X1-X5: the row in `docs/decisions.md`; a test that runs Ibis on DuckDB at the pinned versions and asserts both values for each source kind the frontend accepts, a kind where the two agree leaving the row; the test's bypass cites the row; one line where the user docs list the frontend's differences; and ruling 294's H3 reaches every test of the frontend, so a test that leaves the oracle out names its row of D74. A `timestamp(9)` target stays refused (#2318). No D-number."
+}

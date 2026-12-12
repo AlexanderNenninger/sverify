@@ -12,6 +12,6 @@
   "prs": [
     1564
   ],
-  "source": "fable-rulings-night-1117.md, entry 31",
+  "source": "fable-ruling-type-bounds-narrow-ints.md",
   "note": "File ruling-type-bounds-narrow-ints.md. Reviewed in entries 57 and 61 (F-1641-d46-run-check, F-1641-d46-ok)."
 }

@@ -1,0 +1,16 @@
+{
+  "id": "U-2026-12-12-api-breaks-until-1-0",
+  "date": "2026-12-12",
+  "decided_by": "user",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "Public APIs may break for uniformity and ease of use until 1.0 only. The user's words: \"We need to come up with a deprecation policy when we release 1.0\". From 1.0, F261's rule for 1.x holds, and the deprecation policy is fixed at the 1.0 release (#3820).",
+  "issues": [
+    3820
+  ],
+  "amends": [
+    "U-2026-11-28-api-breaks-for-uniformity"
+  ],
+  "source": "The maintainer's answer of 2026-12-12 on a question card the coordinator wrote, as the coordinator relayed it to the theory advisor.",
+  "note": "The card asked how U-2026-11-28-api-breaks-for-uniformity stands beside F261's 1.x rule, that a format or API only gains optional keys, fields and parameters. The maintainer chose \"Break until 1.0 only\". The theory advisor drafts the policy and the maintainer approves it."
+}

@@ -13,5 +13,5 @@
     "F107"
   ],
   "source": "fable-ruling-spark-ties-bare-plans.md",
-  "note": "No D-number. Ruling 107 reviews PR #1743 against it (rework); ruling 128 accepts #1774."
+  "note": "No D-number. Ruling 107 reviews PR #1743 against it (rework); ruling 128 accepts #1774. Since #3396's first slice the fact is `Dialect.rows`, read through `_engines.rows`, and `ProfilePlugin` has no `rows` field. The default is unchanged: multiset on Spark."
 }

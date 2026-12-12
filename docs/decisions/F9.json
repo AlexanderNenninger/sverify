@@ -11,6 +11,6 @@
   "amended_by": [
     "F10"
   ],
-  "source": "fable-rulings-night-1117.md, entry 9",
+  "source": "fable-ruling-a2-determinism-flag.md",
   "note": "#1484 finding 9. File ruling-a2-determinism-flag.md. Candidate hole Rel.fetchTotalAt left to A2's first step. Condition 4's expectation is corrected by entry 10 (QUANTILE_CONT of doubles is a real open flip). No D-number."
 }

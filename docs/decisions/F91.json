@@ -13,5 +13,5 @@
     1706
   ],
   "source": "fable-ruling-1497-wide-avg-stays-refused.md",
-  "note": "File titled 'Ruling 91'. No D-number allocated; 'D53 stays free for D50-d' (ruling 142 later cites D53's mix/operations)."
+  "note": "File titled 'Ruling 91'. No D-number allocated; 'D53 stays free for D50-d' (ruling 142 later cites D53's mix/operations). Qualified on 2026-12-12 after a check against main: a precision above 34 is refused only where the result is a decimal, and a double result has no such limit; a scale above 34 is refused whatever the result (`checkDecimalAvgWidth`)."
 }

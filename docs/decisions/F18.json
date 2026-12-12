@@ -17,6 +17,6 @@
   "amended_by": [
     "F48"
   ],
-  "source": "fable-rulings-night-1117.md, entry 18",
+  "source": "fable-ruling-1523-decimal-div-unchecked.md",
   "note": "File ruling-1523-decimal-div-unchecked.md. Voids item 6 of entry 8. The S5 follow-up's statement is entry 48 (F-1497-decimal-div-statement). No D-number. F48 is the follow-up's statement: the declared type is checked by a post-pass, where this entry read it back unchecked."
 }
