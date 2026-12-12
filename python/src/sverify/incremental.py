@@ -2468,7 +2468,9 @@ class Pipeline:
                     f"{t}: the source's change starts at version {batch.start}, and the "
                     f"pipeline holds version {start}"
                 )
-            if batch.end == start:
+            # A table dropped and created again can be back at the same
+            # version: its batch is the new table in full, not "no change" (#3751).
+            if batch.end == start and batch.snapshot is None:
                 if audit and hasattr(src, "_reread"):
                     # A source that reads its table itself may have missed
                     # rows its batches assume away: read it again in full.
