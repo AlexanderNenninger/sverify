@@ -165,7 +165,10 @@ def sql(
     try:
         schema = sql_model_schema(query, schemas, semantics, dialect)
     except ProducerRefused as e:
-        raise Unsupported(str(e), issue=e.issue) from e
+        # `sverify.sql`'s refusal, with every field of the lift's.
+        raise Unsupported(
+            str(e), construct=e.construct, sql=e.sql, issue=e.issue, hint=e.hint
+        ) from e
     inputs: Any = tuple(t.op() for t in tables.values())
     expr = SQLModel(query, inputs, names, schema, dialect, semantics).to_expr()
     _check(expr, semantics)

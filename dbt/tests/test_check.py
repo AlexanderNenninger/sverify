@@ -1170,7 +1170,8 @@ def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None
 
     from sverify_dbt.check import _refusal
 
-    e = UnsupportedError(f"{construct} is not supported; its own hint", construct=construct)
-    e.hint = "its own hint"  # type: ignore[attr-defined]
+    e = UnsupportedError(
+        f"{construct} is not supported; its own hint", construct=construct, hint="its own hint"
+    )
     got = _refusal(e)
     assert ("run_started_at" in got) is clock and ("its own hint" in got) is not clock

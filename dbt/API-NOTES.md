@@ -4,9 +4,8 @@ Sverify-dbt uses only what `sverify` exports, as an outside user would:
 
 - `sv.verify` on a SQL string with `tables=`, `requires=`, `ensures=`,
   `semantics=` and `on_inferred="error"`, then the `Report`;
-- `sverify.errors`: `UnsupportedError` with its `construct` and `issue`,
-  `ConditionError` and `MemoryLimitError`, and the `hint` the lift's and the
-  producer's refusals keep (#3580);
+- `sverify.errors`: `UnsupportedError` with its `construct`, `issue` and
+  `hint`, `ConditionError` and `MemoryLimitError`;
 - `sverify.cli`: `ExitCode`, `budget`, and the `github`, `junit` and `sarif`
   formats (#3387);
 - `sverify.profiles`: `plugins` and `ProfilePlugin`, to read SQL in the
@@ -487,6 +486,6 @@ One gap stays. `verify`'s SQL conditions are DuckDB's SQL whatever the transform
 
 ### A refusal's hint is a field (#3580)
 
-The SQL lift's and the Ibis producer's refusals keep their hint, the rewrite they suggest, as `hint`, beside `construct` and `issue`. sverify-dbt replaces the lift's hint for a clock function (`CURRENT_TIME`, `NOW()`) with dbt's `run_started_at` from that field, where it matched the message with a regular expression.
+A refusal keeps its hint, the rewrite it suggests, as `UnsupportedError.hint`, beside `construct` and `issue`; the SQL lift and the Ibis producer set it. sverify-dbt replaces the lift's hint for a clock function (`CURRENT_TIME`, `NOW()`) with dbt's `run_started_at` from that field, where it matched the message with a regular expression.
 
-Two gaps stay. `hint` is an attribute of the lift's and the producer's classes; `UnsupportedError` has none, so sverify-dbt reads it with `getattr`. And `sv.sql` raises the lift's refusal again with its message and `issue` only (`sverify/sql_model.py`), so the adapters that lift through `sv.sql` find `construct` and `hint` on the refusal's `__cause__` (`check._field`). Proposed: `UnsupportedError.hint`, and `sv.sql` keeping every field of the refusal it raises again.
+`sv.sql` raises the lift's refusal again as `sverify.sql.Unsupported`, with its `construct`, `sql`, `hint` and `issue` ([substrait-lean#3682](https://github.com/AlexanderNenninger/sverify/issues/3682)), so the adapters that lift through `sv.sql` read the same fields as the DuckDB adapter.

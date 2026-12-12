@@ -117,6 +117,7 @@ class UnsupportedError(SverifyError, ValueError):
         construct: str | None = None,
         sql: str | None = None,
         issue: int | None = None,
+        hint: str | None = None,
     ):
         super().__init__(*args)
         self.construct = construct
@@ -130,6 +131,10 @@ class UnsupportedError(SverifyError, ValueError):
         self.issue = issue
         """The open issue whose work would lift the refusal, as its number (`866` for
         #866); None where none does. The message may name it too, for the reader."""
+        self.hint = hint
+        """What to do instead, as the end of the message says it (a rewrite sverify
+        reads, or the reason a construct stays refused); None where the refusal
+        gives none."""
 
 
 Unsupported = UnsupportedError
