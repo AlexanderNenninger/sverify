@@ -12,11 +12,16 @@
 - Breaking: `sv.asof_join` has no `max_pairs`, and no run counts pairs or
   refuses a join for their number. Remove the argument
   ([Upgrading](upgrading.md#after-010)).
-- Breaking: a join with a `tolerance` runs on DuckDB only, as the plan's
-  range join, which skips most pairs. Polars and Spark refuse it and name
-  DuckDB: their as-of joins take no tolerance. Before, they ran it pairwise.
-  The checker will write the tolerance as a condition on each matched pair
+- A join with a `tolerance` runs on DuckDB as the plan's range join, which
+  skips most pairs. Polars and Spark run their as-of join, then the
+  tolerance's condition on each matched pair.
+- Breaking: on Polars and Spark a join with a `tolerance` runs only for a
+  plan the checker finds free of runtime errors. State the range of the `on`
+  column in `requires`, so that `on - tolerance` cannot overflow, or run on
+  DuckDB. A run that ignores the inferred bound (`on_inferred="ignore"`) or is
+  `unverified` is refused there
   ([#3833](https://github.com/AlexanderNenninger/sverify/issues/3833)).
+  Before, it ran pairwise.
 - An engine refuses a join on a column type its as-of join is not probed on,
   such as a time of day: cast the column, or run on another engine. Before,
   such a join ran pairwise.

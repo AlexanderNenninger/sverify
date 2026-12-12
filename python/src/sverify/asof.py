@@ -23,9 +23,12 @@ never formed. At a tie on the right an engine picks one of the tied rows; the
 report already says `deterministic` is false there.
 
 No engine's as-of join takes a `tolerance`. DuckDB runs a join with one as
-the plan's range join, which skips most pairs. Polars and Spark refuse it
-until the checker writes the tolerance as a condition on each matched pair
-(#3833).
+the plan's range join, which skips most pairs. Polars and Spark run their
+as-of join, then the tolerance's condition on each matched pair: a left row's
+latest earlier row is within the tolerance, or none is. They do so for a plan
+the checker finds free of runtime errors, which a `requires` that bounds the
+`on` column gives (`on - tolerance` then cannot overflow), and refuse the
+join otherwise (#3833).
 
 An engine also refuses a join on a column type its as-of join is not probed
 on: cast the column, or run the plan on another engine.
@@ -85,8 +88,9 @@ def asof_join(
             Ibis interval, or a number for numeric time columns). Default
             None: no limit. The join computes `on - tolerance`, which
             overflows at the type's smallest value; a contract infers the
-            lower bound on the left `on` column that rules it out. A join
-            with a tolerance runs on DuckDB.
+            lower bound on the left `on` column that rules it out. On
+            Polars and Spark a join with a tolerance needs that bound
+            stated in `requires`.
         how: `"left"` (the default) keeps left rows without a match, with
             NULLs; `"inner"` drops them.
 

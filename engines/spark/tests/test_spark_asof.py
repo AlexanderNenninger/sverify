@@ -69,13 +69,36 @@ def test_a_session_without_the_setting_refuses_the_plan(spark):
     assert run_plan(con, plan, spark).num_rows == len(LEFT)
 
 
-def test_a_tolerance_is_refused_with_its_exit_named(spark):
-    """Spark's `ASOF JOIN` takes no tolerance: a further condition in its `ON`
-    makes it look back past the latest row (spark-asof-join). The plan is
-    refused until the checker writes the tolerance as a condition on the
-    matched pair (#3833)."""
+@pytest.mark.parametrize("how", ["left", "inner"])
+@pytest.mark.parametrize("tolerance", [2, 0, -1])
+def test_spark_checks_a_tolerance_on_the_pair_its_join_matched(spark, how, tolerance):
+    """For a plan the checker finds free of runtime errors (the left times
+    are in a stated range), Spark runs a tolerance as its `ASOF JOIN`, then
+    the tolerance's condition on each matched pair, and the rows are
+    `Rel.eval`'s (ruling 424, amendment E)."""
+    from ibis import _
+
+    left = [r for r in LEFT if r[1] is not None]
+    con = connect()
+    con.create("l", ibis.schema({"k": "int64", "t": "int64", "id": "int64"}), left)
+    con.create("r", ibis.schema({"k": "int64", "t": "int64", "v": "int64"}), RIGHT)
+    expr = sv.asof_join(
+        con.table("l"), con.table("r"), on="t", by="k", how=how, tolerance=tolerance
+    )
+    report = sv.verify(expr, requires={"l": [_.t >= 0, _.t <= 100]})
+    plan = inline_tables(json.loads(to_substrait_json(expr)), {"l": left, "r": RIGHT})
+    rows = report.run(con, "spark").to_pylist()
+    assert canonical(tuple(r.values()) for r in rows) == canonical(lean_rows(json.dumps(plan)))
+
+
+def test_a_tolerance_with_a_check_left_is_refused_with_its_exits_named(spark):
+    """Where the plan keeps a runtime check (the overflow of `on - tolerance`,
+    with no range stated), Spark refuses a tolerance: a further condition in
+    `ASOF JOIN`'s `ON` makes it look back past the latest row
+    (spark-asof-join), and its range join would compare every pair. The
+    refusal names the precondition and DuckDB (#3833)."""
     con = connect()
     lt, rt = _tables(con)
     report = sv.verify(sv.asof_join(lt, rt, on="t", by="k", tolerance=2), on_inferred="ignore")
-    with pytest.raises(UnsupportedError, match=r"tolerance.*engine='duckdb'.*#3833"):
+    with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*engine='duckdb'.*#3833"):
         report.run(con, "spark")

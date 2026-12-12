@@ -363,7 +363,7 @@ UNSORTED = (
 )
 
 
-def _check_allowed(engine, kind, how, left, right, tolerance=None):
+def _check_allowed(engine, kind, how, left, right, tolerance=None, requires=None):
     """Run the as-of join of the rows on `engine` and check each output row
     against `Rel.eval`'s: each left row, equal ones included, keeps one latest
     right row whole, or none; NULL keys and NULL times never match. The rows
@@ -375,7 +375,11 @@ def _check_allowed(engine, kind, how, left, right, tolerance=None):
     lt, rt, _ = _asof_tables(con, kind, left, right)
     tol = tolerance(lt) if tolerance is not None else None
     expr = sv.asof_join(lt, rt, on="t", by="k", how=how, tolerance=tol)
-    report = sv.verify(expr, on_inferred="ignore")
+    report = (
+        sv.verify(expr, on_inferred="ignore")
+        if requires is None
+        else sv.verify(expr, requires=requires)
+    )
     (site,) = report._asof_checks
     assert (site["form"], site["tolerance"]) == ("builder", tol is not None)
     out = [tuple(_enc(v) for v in r.values()) for r in report.run(con, engine).to_pylist()]
@@ -420,18 +424,35 @@ def test_a_tolerance_runs_as_the_plans_range_join_on_duckdb(tolerance, how, left
     _check_allowed("duckdb", "int", how, left, right, TOLERANCES[tolerance])
 
 
-def test_a_tolerance_is_refused_on_polars_with_its_exit_named():
-    """Polars's `join_asof` has a `tolerance=` that differs from the
-    reference's at a negative tolerance, and its range join compares every
-    pair, so the plan is refused until the checker writes the tolerance as a
-    condition on the matched pair (#3833)."""
+#: The left times are in a range that `on - tolerance` cannot leave: with it
+#: stated, the checker finds no runtime error in the plan.
+BOUNDED = {"l": [_.t >= 0, _.t <= 100]}
+
+
+@pytest.mark.parametrize("tolerance", ["two", "zero", "negative", "null"])
+@pytest.mark.parametrize("how", ["left", "inner"])
+def test_polars_checks_a_tolerance_on_the_pair_its_join_matched(tolerance, how):
+    """For a plan the checker finds free of runtime errors, Polars runs a
+    tolerance as its `join_asof`, then the tolerance's condition on each
+    matched pair: the latest earlier row is within the tolerance or none is,
+    so the rows are `Rel.eval`'s (ruling 424, amendment E). The sides are
+    unsorted, with ties, NULL keys and NULL right times."""
+    left = [(k, t) for k, t in UNSORTED[0] if t is not None]
+    _check_allowed("polars", "int", how, left, UNSORTED[1], TOLERANCES[tolerance], BOUNDED)
+
+
+def test_a_tolerance_with_a_check_left_is_refused_on_polars_with_its_exits_named():
+    """Where the plan keeps a runtime check (here the overflow of
+    `on - tolerance`, with no range stated), Polars refuses a tolerance: it
+    checks the tolerance on the matched pair, and its range join would compare
+    every pair. The refusal names the precondition and DuckDB (#3833)."""
     from sverify.errors import UnsupportedError
 
     con, left, right = _bound(10, 10, 2)
     report = sv.verify(
         sv.asof_join(left, right, on="ts", by="device", tolerance=5), on_inferred="ignore"
     )
-    with pytest.raises(UnsupportedError, match=r"tolerance.*engine='duckdb'.*#3833"):
+    with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*engine='duckdb'.*#3833"):
         report.run(con, "polars")
     assert report.run(con, "duckdb").num_rows == 10
 

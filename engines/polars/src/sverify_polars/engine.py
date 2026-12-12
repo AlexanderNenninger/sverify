@@ -3868,23 +3868,23 @@ class Translator:
         have a match, since a matched row's own columns may all be NULL: an
         inner join keeps those rows.
 
-        A join with a tolerance is refused: `join_asof`'s own `tolerance=`
-        differs from the reference's at a negative tolerance, and the form
-        that checks the tolerance on the matched pair is the checker's to
-        write (ruling 424, amendment E; #3833).
+        A tolerance (`site["tolerance"]`, `AsofSite.tolerance`) is the rest of
+        the condition, checked on the pair `join_asof` matched, the match
+        tested first: the latest earlier row is within the tolerance or none
+        is. A left join sets the right columns to NULL where it is not TRUE.
+        `join_asof`'s own `tolerance=` is not used: it differs at a negative
+        tolerance. The form runs only where none of the run's checks is an
+        issue of the condition (`Translator.checks`: the checker found the
+        plan free of them), so nothing in it can raise (ruling 424, amendment
+        E); the step from the plan's range join to it is trusted until #3833
+        proves it.
 
         Raises:
             Unsupported: A key or the `on` column has a type `join_asof` is not
-                probed on. Sverify runs no as-of join it built as a pairwise join.
+                probed on, or the join has a tolerance and the run carries a
+                check of it. Sverify runs no as-of join it built as a pairwise
+                join.
         """
-        if site.get("tolerance"):
-            # `join_asof`'s own `tolerance=` differs at a negative tolerance
-            # (polars-join-asof). The checker's run plan turns a tolerance into a
-            # plain as-of join and a condition where it has proved the step.
-            raise Unsupported(
-                "asof_join with a tolerance is not run on Polars yet: run it with "
-                f"engine='duckdb' ({ISSUE_3833})"
-            )
         unread = Unsupported(
             "asof_join is not run on Polars: the translation does not read the plan as the "
             f"as-of join it is; {ASOF_EXITS}"
@@ -3950,8 +3950,44 @@ class Translator:
             strategy="backward",
             coalesce=False,
         )
-        if not outer:
-            matches = matches.filter(pl.col(_RIGHT).is_not_null())
+        matched = pl.col(_RIGHT).is_not_null()
+        if site.get("tolerance"):
+            ex = self.exprs(dtypes)
+            cond = r.get("expression", {"literal": {"boolean": True}})
+            conds = [
+                ex(c) for c in self.conjuncts(cond, ex) if self.equi_key(c, ex, dtypes, n) is None
+            ]
+            for c in conds:
+                if c.dtype not in (pl.Boolean, pl.Null):
+                    raise Unsupported(f"join condition of type {c.dtype}")
+            if any(i.kind.issue in self.checks for i in issues(*conds)):
+                raise Unsupported(
+                    "asof_join with a tolerance runs on Polars only for a plan the checker "
+                    "found free of runtime errors, since the tolerance is checked on the "
+                    "matched pair: state a `requires` that bounds the `on` column, so that "
+                    "`on - tolerance` cannot overflow, or run it with engine='duckdb' "
+                    f"({ISSUE_3833})"
+                )
+            if dtypes[lon] in (pl.String, pl.Boolean):
+                # A tolerance is read on numbers of one kind (ruling 424 G7).
+                raise Unsupported(
+                    f"asof_join is not run on Polars: a tolerance on a {dtypes[lon]} `on` "
+                    f"column; {ASOF_EXITS}"
+                )
+            on = conds[0].expr
+            for c in conds[1:]:
+                on = and3(on, c.expr)
+            # The match first: an unmatched left row has no pair to test.
+            within = matched & is_true(on)
+            if outer:
+                matches = matches.with_columns(
+                    pl.when(within).then(pl.col(col(i))).alias(col(i))
+                    for i in range(n, len(dtypes))
+                )
+            else:
+                matches = matches.filter(within)
+        elif not outer:
+            matches = matches.filter(matched)
         if self.sequence:
             matches = matches.sort(_LEFT, maintain_order=True)
         return matches.select([col(i) for i in range(len(dtypes))]), dtypes
