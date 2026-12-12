@@ -4,9 +4,11 @@ Maintainer tooling (`sverify_dev`): not in the wheel.
 
 Records every checker request a probe of the catalogue makes
 (`sverify_dev.catalogue.probe_all`), times each with the given checker
-(fastest of three), and keeps those that take at least `--min-ms`: the
-requests where a slower checker shows. `python/scripts/lean/checker_speed.py` replays them
-against main's checker in CI's `checker` job. Run it again when the catalogue
+(fastest of three), and keeps those that take at least `--min-ms`, the
+slowest one per query and kind of request (its flags): the requests where a
+slower checker shows, without replaying one code path many times over.
+`python/scripts/lean/checker_speed.py` replays them against main's checker in
+CI's `checker` job. Run it again when the catalogue
 or the request format changes.
 
     uv run python -m sverify_dev.checker_requests --checker .lake/build/bin/substrait-check
@@ -103,9 +105,17 @@ def main(argv: list[str] | None = None) -> int:
     os.environ["SVERIFY_CHECKER"] = str(Path(a.checker).resolve())
     reqs = record()
     times = fastest(a.checker, reqs)
-    kept = [r for r, t in zip(reqs, times, strict=True) if t * 1000 >= a.min_ms]
+    slowest: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
+    for r, t in zip(reqs, times, strict=True):
+        key = (r["id"], " ".join(r["flags"]))
+        if t * 1000 >= a.min_ms and t > slowest.get(key, (0.0, r))[0]:
+            slowest[key] = (t, r)
+    kept = [r for r in reqs if slowest.get((r["id"], " ".join(r["flags"])), (0, None))[1] is r]
     write(a.out, kept)
-    print(f"{len(kept)} of {len(reqs)} requests take at least {a.min_ms:g} ms; written to {a.out}")
+    print(
+        f"{len(kept)} of {len(reqs)} requests, the slowest per query and kind of at least"
+        f" {a.min_ms:g} ms; written to {a.out}"
+    )
     return 0
 
 
