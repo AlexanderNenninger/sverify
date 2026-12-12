@@ -10,4 +10,6 @@ rewrite it to `+0.0`: Polars's `SUM` and `AVG` of zeros, and DuckDB's
 `QUANTILE_CONT` and `MEDIAN` between zeros
 ([polars-sum-negative-zero](../engines/polars/facts/polars-sum-negative-zero.json),
 [duckdb-minmax-zero-sign](../engines/duckdb/facts/duckdb-minmax-zero-sign.json)).
-Results compared up to one zero, the sinks' default, are unchanged (#3683).
+The native table reads of DuckDB and Spark read doubles raw, a `-0.0` and a
+NaN's bits as the file holds them, where they used to read `-0.0` as `0.0` and
+every NaN as one. Results compared up to one zero, the sinks' default, are unchanged (#3683).

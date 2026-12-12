@@ -282,14 +282,11 @@ def _equality(e: EqualityDelete, schema: pa.Schema, types: list[str]) -> str:
 
 def _column(f: pa.Field, t: str, ref: str, present: bool) -> str:
     """Column `f` as type `t` from the SQL reference `ref`, NULL where no file has
-    it. Doubles as `sverify.engine.canonical` makes them: `-0.0` as `0.0`, and
-    every NaN the positive one (files may hold others, which DuckDB orders apart)."""
+    it. Doubles are read raw, a zero's sign and a NaN's bits as the file holds
+    them: canon applies only where values meet as keys (D31, ruling 411)."""
     if not present:
         return f"CAST(NULL AS {t})"
-    col = f"CAST({ref} AS {t})"
-    if pa.types.is_floating(f.type):
-        col = f"CAST(CASE WHEN isnan({col}) THEN 'NaN' ELSE {col} + 0.0 END AS {t})"
-    return col
+    return f"CAST({ref} AS {t})"
 
 
 def duckdb_types(db: duckdb.DuckDBPyConnection, schema: pa.Schema) -> list[str]:

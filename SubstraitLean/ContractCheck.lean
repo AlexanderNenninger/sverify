@@ -827,6 +827,8 @@ what is open. -/
 def zeroPlaces (r : Rel) : List (Nat × String × String × String) :=
   (preorder r).zipIdx.flatMap fun (n, i) => (zerosHere n).map fun (k, w) => (i, opName n, k, w)
 
+omit [Boxes.Ambient] in
+/-- No zero place exactly where `r` computes no open zero. -/
 theorem zeroPlaces_eq_nil (r : Rel) : zeroPlaces r = [] ↔ r.zeroFree = true := by
   rw [← zerosIn_eq_nil]
   simp only [zeroPlaces, List.flatMap_eq_nil_iff, List.map_eq_nil_iff, Prod.forall]
