@@ -166,8 +166,8 @@ def _read_route(con: Any, name: str, session: Any) -> tuple[str, str]:
     if shares_filesystem(session if session is not None else spark_engine.session()):
         return "arrow", "a `where` or remote files, read through Arrow on a local session"
     return "refused", (
-        "a table with a `where` or remote files is read through Arrow on a local Spark "
-        "session only; reading it on a Spark Connect or cluster session is N12 of #173"
+        "a table with a `where` or remote files needs sverify's Arrow read, which a "
+        "Spark Connect or cluster session can't take yet (N12 of #173)"
     )
 
 
@@ -177,7 +177,7 @@ def _table(con: Any, name: str, spark: Any) -> Any:
 
     route, why = _read_route(con, name, spark)
     if route == "refused":
-        raise Unsupported(f"{name}: {why}")
+        raise Unsupported(f"{name}: {why}; use a local Spark session instead")
     return con.get(name) if route == "native" else con._arrow[name]
 
 
