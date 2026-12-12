@@ -9,6 +9,7 @@ import json
 import ibis
 import pytest
 
+from _engines import PROFILED
 from sverify.engine import connect, run_plan, written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.plan_json import ProducerUnsupported
@@ -38,16 +39,14 @@ EXPRS = {
 }
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("name", list(EXPRS))
-def test_a_null_at_the_picked_place_is_the_references(name, engine):
-    if engine == "spark":
-        pytest.importorskip("pyspark")
+def test_a_null_at_the_picked_place_is_the_references(name, engine, target):
     plan = to_substrait_json(EXPRS[name])
     lean = sorted(lean_values(json.dumps(inline_tables(json.loads(plan), {"t": ROWS}))), key=repr)
     con = connect()
     con.create("t", T.schema(), ROWS)
-    got = run_plan(con, written_plan(plan), engine).to_pylist()
+    got = run_plan(con, written_plan(plan), target).to_pylist()
     assert sorted((tuple(r.values()) for r in got), key=repr) == lean
 
 

@@ -373,7 +373,7 @@ NEG_ZERO = -(2 * NAN_MAG + 2)
 
 #: The keys of the checker's `--options` answer that sverify reads. An answer
 #: without one comes from a checker older than this sverify (#3843);
-#: `test_checker_protocol.py` checks them against what the checker prints.
+#: `test_checker_version.py` checks them against what the checker prints.
 OPTIONS_KEYS = ("choices", "observations", "options", "profiles")
 
 
