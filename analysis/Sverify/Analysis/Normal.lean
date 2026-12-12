@@ -90,21 +90,34 @@ theorem eval_subst_right {x y : Row} (e : Expr) :
 
 /-! ## Atoms -/
 
-/-- The atoms of a condition: its operands of `and`, all the way down, as
-`Expr.conjuncts` splits it, but without the literal `true`s, which hold on
-every row (a join on `true` is a cross product). -/
-def atomsOf : Expr → List Expr
-  | .bin .and a b => atomsOf a ++ atomsOf b
-  | .lit (.bool true) => []
-  | e => [e]
+/-- A condition is true exactly when each of its conjuncts is, in 3VL: the
+converse of `Expr.conjuncts_sound`. -/
+theorem _root_.Substrait.Expr.all_conjuncts (row : Row) :
+    ∀ e : Expr, (e.conjuncts.all fun a => (a.eval row).isTrue) = (e.eval row).isTrue
+  | .bin f p q => by
+    by_cases hf : f = .and
+    · subst hf
+      simp [Expr.conjuncts, List.all_append, Expr.all_conjuncts row p, Expr.all_conjuncts row q,
+        Expr.eval, BinFn.apply, isTrue_and3]
+    · simp [Expr.conjuncts, hf]
+  | .lit _ | .field _ | .un _ _ | .ifThen _ _ _ | .hof _ _ _ => by simp [Expr.conjuncts]
+
+/-- The atoms of a condition: its conjuncts (`Expr.conjuncts`) without the
+literal `true`s, which hold on every row, so that a join on `true` and a cross
+product have the same atoms. -/
+def atomsOf (e : Expr) : List Expr := e.conjuncts.filter (· != .lit (.bool true))
 
 /-- A condition is true exactly when each of its atoms is, in 3VL. -/
 theorem all_atomsOf (row : Row) (e : Expr) :
     ((atomsOf e).all fun a => (a.eval row).isTrue) = (e.eval row).isTrue := by
-  fun_induction atomsOf e with
-  | case1 a b iha ihb => simp [List.all_append, iha, ihb, Expr.eval, BinFn.apply, isTrue_and3]
-  | case2 => simp [Expr.eval]
-  | case3 e _ _ => simp
+  rw [← Expr.all_conjuncts row e]
+  apply Bool.eq_iff_iff.2
+  simp only [atomsOf, List.all_eq_true, List.mem_filter, bne_iff_ne, ne_eq]
+  refine ⟨fun h x hx => ?_, fun h x hx => h x hx.1⟩
+  by_cases hx' : x = .lit (.bool true)
+  · subst hx'
+    simp [Expr.eval]
+  · exact h x ⟨hx, hx'⟩
 
 /-! ## Equality is symmetric -/
 
