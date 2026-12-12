@@ -85,13 +85,15 @@ def _error(code: str, e: BaseException | str, kind: str | None = None) -> dict[s
 
 
 def _classify(e: BaseException) -> tuple[int, str]:
-    """The exit code and the error's code for an exception."""
+    """The exit code and the error's code for an exception: a `SverifyError`'s
+    own `code`, which `sverify explain` explains (#3620)."""
     try:
         from sverify.errors import (
             AuditError,
             MemoryLimitError,
             PostconditionError,
             PreconditionError,
+            SverifyError,
             UnsupportedError,
             VerificationError,
         )
@@ -99,16 +101,18 @@ def _classify(e: BaseException) -> tuple[int, str]:
         return ExitCode.ERROR, "error"
 
     if isinstance(e, BudgetExceeded):
-        return ExitCode.BUDGET, "memory" if e.what == "memory" else "timeout"
-    if isinstance(e, MemoryLimitError):
-        return ExitCode.BUDGET, "memory"
+        return ExitCode.BUDGET, MemoryLimitError.code if e.what == "memory" else "timeout"
     if isinstance(e, UsageError | FileNotFoundError):
         return ExitCode.USAGE, "usage"
+    if not isinstance(e, SverifyError):
+        return ExitCode.ERROR, "error"
+    if isinstance(e, MemoryLimitError):
+        return ExitCode.BUDGET, e.code
     if isinstance(e, UnsupportedError):
-        return ExitCode.UNSUPPORTED, "unsupported"
+        return ExitCode.UNSUPPORTED, e.code
     if isinstance(e, VerificationError | PreconditionError | PostconditionError | AuditError):
-        return ExitCode.NOT_PROVED, "not_proved"
-    return ExitCode.ERROR, "error"
+        return ExitCode.NOT_PROVED, e.code
+    return ExitCode.ERROR, e.code
 
 
 class Check:
