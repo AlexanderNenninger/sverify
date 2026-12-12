@@ -24,7 +24,8 @@ Where Spark differs, by its facts:
 * `floor` and `ceil` return a `BIGINT`: `±∞` and values past 64 bits raise
   `ARITHMETIC_OVERFLOW` (spark-round, spark-floor-ceil-bigint). A rounded
   negative value that reaches zero is `0.0` (`round_zero_sign` = `POSITIVE`),
-  the reference's `eval`.
+  where the reference's `eval` gives IEEE's `-0.0` (D75): the profile keeps the
+  reference's member, and `Spark.roundOwn` states Spark's own.
 * `<<` and `>>` take the count modulo 64 (spark-int-shift), where the
   reference raises outside `[0, 64)`.
 * `power(±1, ±∞)` and `power(1, NaN)` are NaN (`StrictMath.pow`), where C's
@@ -82,7 +83,11 @@ def sparkBin : BinFn → Value → Value → Option Outcome
   | .fmul, .float a, .float b => if nanCase .fmul a b then some (.ok (.float FloatCode.nan)) else none
   -- A zero divisor raises, as the reference's does.
   | .fdiv, .float a, .float b => if nanCase .fdiv a b then some (.ok (.float FloatCode.nan)) else none
-  | .fmod, .float a, .float b => if nanCase .fmod a b then some (.ok (.float FloatCode.nan)) else none
+  -- ANSI checks the divisor first: `±∞ % 0` raises `REMAINDER_BY_ZERO`, as the
+  -- reference does (spark-double-modulus).
+  | .fmod, .float a, .float b =>
+    if FloatCode.canon b = 0 then none
+    else if nanCase .fmod a b then some (.ok (.float FloatCode.nan)) else none
   -- No IEEE division: a zero divisor raises `DIVIDE_BY_ZERO`, as the
   -- reference's does (D76).
   | .fdivIeee, .float a, .float b => if nanCase .fdiv a b then some (.ok (.float FloatCode.nan)) else none
@@ -190,8 +195,8 @@ theorem Profile.spark_bin_same {f : BinFn} (h : ∀ x y, sparkBin f x y = none) 
     Profile.spark.bin f v w = Profile.reference.bin f v w := by
   simp only [Profile.spark, h, Option.getD_none]
 
--- Spark adds `0.0` to `atan2`'s arguments: `atan2(-0.0, -1)` is `+π` there,
--- `-π` in the reference (`atan2?`), and `atan2(-0.0, 1)` is `+0.0`.
+-- Spark adds `0.0` to `atan2`'s arguments: `atan2(-0.0, -1)` is `+π` there, where
+-- the reference raises (D76, `atan2?`), and `atan2(-0.0, 1)` is `+0.0`.
 #guard match sparkBin .fatan2 (.float FloatCode.negZero) (.float FloatCode.negOne) with
   | some (.ok (.float c)) => c == FloatCode.ofFloat 3.141592653589793
   | _ => false

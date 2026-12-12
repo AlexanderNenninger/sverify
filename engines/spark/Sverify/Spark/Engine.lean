@@ -42,8 +42,8 @@ variable [Boxes.Ambient]
 
 /-- **Spark's functions are within its table**: each value `sparkBin` and
 `sparkUn` change is in the scope of an option Spark's table allows another
-behaviour: a created NaN (`nan_creation`), a domain error's NaN or NULL, an
-out-of-range shift's masked count (`on_domain_error`), or a double cast to a
+behaviour: a created NaN (`nan_creation`), a domain error's NaN or NULL
+(`on_domain_error`), an out-of-range shift's masked count (`shift_range`), or a double cast to a
 decimal (`decimal_rescale`). `date_add`'s wrap
 at 2³¹ days (SP-2) is in the scope of `date_range`, which the table leaves
 uncharacterized (`Profile.spark.table` has no row for it, so it allows
@@ -97,10 +97,17 @@ theorem Profile.spark_withinOk : Profile.spark.WithinOk Profile.spark.table := b
       -- `<<`, `>>`, the rest.
       unfold sparkBin at hs
       split at hs
-      case h_1 | h_2 | h_3 | h_4 | h_5 =>
+      case h_1 | h_2 | h_3 | h_4 =>
         split at hs
         · exact .inr (nanC (by assumption) (extraAt_of_all Profile.spark_extras (by decide)))
         · cases hs
+      -- `%`: a zero divisor is the reference's raise, checked first.
+      case h_5 =>
+        split at hs
+        · cases hs
+        · split at hs
+          · exact .inr (nanC (by assumption) (extraAt_of_all Profile.spark_extras (by decide)))
+          · cases hs
       case h_6 a b =>
         split at hs
         · rename_i hn
