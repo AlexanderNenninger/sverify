@@ -240,8 +240,6 @@ jobs:
           fi
       - if: steps.base.outputs.found == 'false' && steps.cache.outputs.cache-hit == 'true'
         uses: ./.github/actions/setup-lean
-        with:
-          save: "false"
       - if: steps.base.outputs.found == 'false'
         env:
           BASE: ${{ steps.base.outputs.sha }}
