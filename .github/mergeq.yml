@@ -12,6 +12,7 @@ batch:
   gather_wait: 600
   timeout: 10800
   priority: true           # batch CI first: hold PR runs created before the batch's oldest waiting job (homelab#226)
+  priority_setup_jobs: [changes, static]  # a PR run with only these started is still held; once a test job starts it runs on (homelab#232)
   speculative: 2           # test up to 2 batches stacked on the running one (homelab#229, D45); rollback: 0, let stacked batches finish
 admission:
   require_green: true      # qa concluded success at the PR's current head
