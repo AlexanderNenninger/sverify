@@ -1,11 +1,15 @@
 # Stability in 1.x
 
-A pipeline that runs sverify 1.0 keeps running on every 1.x release.
-Sverify makes it three promises:
+What a pipeline uses in sverify 1.0 keeps working on every 1.x release. A
+Python name or command-line form that is to go is deprecated first, at least
+two minor releases and six months before it goes.
+Sverify makes a pipeline three promises:
 
 - The formats a running pipeline reads don't break.
 - A contract proved in 1.x stays proved.
-- A break of the Python API is loud and comes with a migration note.
+- A name or form of the Python API or a command line goes only after a
+  deprecation, which warns and comes with a migration note
+  ([Deprecations](#deprecations)).
 
 Each rule names the test that holds sverify to it.
 
@@ -232,8 +236,9 @@ to a plan's SQL and Substrait. The pytest plugin (`sverify.pytest_plugin`:
 the fixtures `sv_engine` and `sv_source`, the flag `--sv-engines`) is
 documented and outside the promise as well.
 
-The engine extension point is documented and outside the promise as well,
-and may change in a minor release. It has two parts:
+The engine extension point is documented and follows a rule of its own: a
+minor release may change it after one minor release of notice. It has two
+parts:
 
 - the entry-point group `sverify.profiles`, and `ProfilePlugin` and its
   parts: `Profile`, `SQLFrontEnd` (the SQL a plugin reads, which
@@ -242,7 +247,15 @@ and may change in a minor release. It has two parts:
   [engine profiles from outside](engine-profiles.md#engine-profiles-from-outside)).
 
 A plugin checks `PLUGIN_API`, and an engine package pins the sverify version
-it was built for. Custom sources and sinks are the stable extension points.
+it was built for. What `PLUGIN_API` versions, `ProfilePlugin`, `Runtime` and
+their parts, gets one minor release of notice: a member that is to go or to
+change incompatibly is deprecated in one minor release, and the next one
+changes it and bumps `PLUGIN_API`. The release that deprecates it supports
+both forms. A new optional member needs neither notice nor a bump; a new
+member every plugin must provide is an incompatible change. The toolkits
+beside it (`sverify.engines.plan`, `sverify.engines.parts`, `Dialect`'s
+methods) stay outside the promise. Custom sources and sinks are the stable extension
+points.
 
 The checker, `substrait-check`, ships in the wheel as part of the package.
 Its flags and its JSON protocol belong to one release of sverify. For a
@@ -250,24 +263,71 @@ binary of another release, the whole promise is `CheckerVersionError`.
 
 The engines in the promise are those [Engines](#engines) lists.
 
-A minor release may break the public API only when the break is:
-
-- loud: a call that used the old form raises, and the changelog names the
-  replacement;
-- caught by a unit test that uses the old form;
-- listed under "Breaking changes" in the changelog;
-- given a migration note in that entry: what to write instead, with an
-  example.
-
-A renamed or removed name is gone in that release, and sverify keeps no
-deprecated alias. The old form raises, and the changelog entry names the
-replacement. A release with breaking changes lists them first in its section
-of [the changelog](CHANGELOG.md).
+[Deprecations](#deprecations) says how a public name goes.
 
 The 1.x promise covers sverify-dbt's command line, exit codes and JSON, which
 are sverify's own ([the package's README](../dbt/README.md)). Sverify-dbt
 reads dbt-duckdb projects, and the other adapters are outside the 1.x
 promise. Its Python names are documented and outside the promise.
+
+## Deprecations
+
+A 1.x release adds to the public API. It may add a name, an optional
+parameter whose default keeps today's behaviour, a command-line flag or an
+optional key in a format. A release removes or renames a name, a parameter
+or a flag, changes a default, changes what a value means, or refuses an
+input it read before, only through a deprecation.
+
+The rules cover:
+
+- the Python API, as the section [The Python API](#the-python-api) defines
+  it;
+- the command lines of `sverify` and `sverify-dbt`: their commands, flags,
+  exit codes and JSON. An exit code keeps its meaning throughout 1.x;
+- the meaning of the SQL sverify writes. The SQL a release writes for a
+  verified plan computes that plan's result on the engines in
+  [the promise](#engines). Its text may differ from one release to the next.
+
+The engine extension point gets one minor release of notice
+([The Python API](#the-python-api)). [The formats](#the-formats) keep their
+own rule: a key keeps its name, its
+type and its meaning as long as 1.x lasts, since a stored record outlives
+the release that wrote it.
+
+### Deprecating a form
+
+From the release that deprecates a name or form:
+
+- it keeps working as before;
+- using it warns and names the replacement: a
+  `sverify.errors.SverifyDeprecationWarning` in Python, one line on standard
+  error from a command line;
+- the changelog lists it under "Deprecated", and [Upgrading](upgrading.md)
+  gives its migration note with an example;
+- a test uses the old form and asserts that it warns and still works.
+
+`SverifyDeprecationWarning` is a `DeprecationWarning`. Python shows one in
+tests and in code run as `__main__`, and hides it from a library call in a
+scheduled job. It is a `SverifyWarning` too, so pytest's
+`-W error::sverify.errors.SverifyWarning` fails a test run on it.
+
+### Removing a deprecated form
+
+A deprecated form keeps working for at least two minor releases and six
+months. The earliest release that may remove it is the second minor release
+after the one that deprecated it, and only if it comes at least six months
+after that release: a form deprecated in 1.3 may go in 1.5. The warning
+names that release. The release that removes it does so loudly:
+
+- a call or command that uses the old form raises, and the error names the
+  replacement;
+- a test uses the old form and asserts that it raises;
+- the changelog lists it under "Removed", with the release that deprecated
+  it and the migration note.
+
+A 1.x release changes behaviour without a deprecation in two cases, each
+listed first in its section of [the changelog](CHANGELOG.md): a soundness
+fix, as [Proofs](#proofs) describes, and a security fix.
 
 ## Engines
 
@@ -380,11 +440,12 @@ proof that contradicts an outside source is a soundness bug
 ## Releases
 
 Each release is checked against these rules. The check reads the format
-fixtures, the "Breaking changes" section and its migration notes, and the
-facts or upstream records of each soundness fix.
+fixtures, the "Deprecated" and "Removed" sections with their migration
+notes, and the facts or upstream records of each soundness fix.
 
 [Upgrading](upgrading.md) gives each release's breaking changes from 0.9.0
-on, with their migration notes and examples. It names the fact or upstream
+on, and each deprecation from 1.0 on, with their migration notes and
+examples. It names the fact or upstream
 record behind each of the release's soundness fixes.
 
 ## Status
@@ -395,6 +456,8 @@ will change (sometimes drastically) between minor releases. A name that goes
 is gone in that release, with no alias. [The changelog](CHANGELOG.md) lists
 each move and what replaces it
 ([#1288](https://github.com/AlexanderNenninger/sverify/issues/1288)).
+Until 1.0 a name may go without notice. [Deprecations](#deprecations)
+applies from 1.0 on.
 Sverify describes each engine as observed at pinned versions, without
 certifying or ranking it. It isn't affiliated with any engine's project or
 vendor.

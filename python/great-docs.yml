@@ -356,6 +356,7 @@ reference:
       - errors.EngineVersionWarning
       - errors.EngineSettingsWarning
       - errors.ProfilePluginWarning
+      - errors.SverifyDeprecationWarning
 
 # Agent skills for sverify users, written by hand and shipped in the wheel
 # (`sverify/skills/<name>/SKILL.md`, with their `references/`). The site

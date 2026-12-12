@@ -1,10 +1,11 @@
 # Upgrading
 
 Each breaking change of a release has a migration note below: what to write in
-its place, with an example. [The changelog](CHANGELOG.md) lists the changes,
-and [Stability in 1.x](stability.md#the-python-api) states the rule each break
-follows. Each release's last section names the engine fact or upstream record
-behind its soundness fixes.
+its place, with an example. [The changelog](CHANGELOG.md) lists the changes.
+Before 1.0 a name may go in any release. From 1.0 on a name goes only after
+a deprecation, and its note appears here in the release that deprecates it
+([Deprecations](stability.md#deprecations)). Each release's last section
+names the engine fact or upstream record behind its soundness fixes.
 
 ## After 0.10
 
