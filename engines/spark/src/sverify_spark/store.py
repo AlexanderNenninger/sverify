@@ -180,14 +180,14 @@ class SparkStore(WeightedSQL, PartsStore):
 
     def reads(self, scan: Scan, engine: object) -> bool:
         """The session the view runs on (`engine`, or sverify's own session for
-        the name "spark") reads a `Scan` of local files itself
-        (`sverify_spark.scan`) when it shares the driver's filesystem: a
-        classic session with a local master. Elsewhere, and for files in an
-        object store, the pipeline keeps its store copy."""
+        the name "spark") reads a `Scan` itself (`sverify_spark.scan.reads`):
+        local files when it shares the driver's filesystem, files in an object
+        store when it has a filesystem for them and the scan has no `where`
+        (DuckDB SQL, which reaches Spark only as Arrow from a local scan).
+        Elsewhere the pipeline keeps its store copy."""
         from sverify_spark import _is_session
         from sverify_spark import engine as spark
-        from sverify_spark.scan import shares_filesystem
+        from sverify_spark.scan import reads
 
-        return scan.local() and shares_filesystem(
-            engine if _is_session(engine) else spark.session()
-        )
+        session = engine if _is_session(engine) else spark.session()
+        return (scan.where is None or scan.local()) and reads(session, scan)

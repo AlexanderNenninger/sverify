@@ -134,7 +134,7 @@ name or by id is followed, so a renamed column is found. Iceberg files are
 read by field id, and equality deletes apply to the files written before
 them.
 
-S3 tables are read through DuckDB's `httpfs` with a temporary secret made
+DuckDB reads S3 tables through its `httpfs` extension, with a temporary secret made
 from the `Storage`, kept out of SQL text and logs. With no explicit key,
 DuckDB's `aws` extension is needed. Without that extension the table reads
 through Arrow (sverify installs nothing). A table the scan cannot describe
@@ -145,6 +145,10 @@ also reads through Arrow:
   exactly, or deletion vectors on S3;
 - a store other than S3;
 - an Iceberg table whose files are not local Parquet or have no field ids.
+
+Spark reads S3 files with its own settings and credentials, never the
+`Storage`, and needs Hadoop's S3A for `s3://`
+([Reading tables in object stores](engine-spark.md#reading-tables-in-object-stores)).
 
 ### Proving preconditions from table metadata
 

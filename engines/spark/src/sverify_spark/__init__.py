@@ -131,30 +131,30 @@ def _run(
 
 
 def _table(con: Any, name: str, spark: Any) -> Any:
-    """Table `name` of the connection for Spark: a `Scan` of local files as it is
-    (the session reads it, `sverify_spark.scan`) where this route covers it, any
-    other table as Arrow. A scan it does not cover (a `where`, which is
-    DuckDB SQL, or files that are not local) reads through Arrow on a session that
-    shares the driver's filesystem, and is refused on a Spark Connect or non-local-master session:
-    the server-side read is N12 of #173."""
+    """Table `name` of the connection for Spark: a `Scan` as it is, which the
+    session reads itself (`sverify_spark.scan`), wherever its files are; any
+    other table as Arrow. Two scans read through Arrow on a session that shares
+    the driver's filesystem: one with a `where`, which is DuckDB SQL, and one in
+    an object store the session has no filesystem for. On a Spark Connect or
+    cluster session a scan with a `where` is refused, since no table reaches
+    such a session through the driver."""
     from sverify.engines import Scan
     from sverify.engines.parts import PartsState
     from sverify.errors import UnsupportedError as Unsupported
-    from sverify_spark.scan import shares_filesystem
+    from sverify_spark.scan import reads, shares_filesystem
 
     table = con.get(name)
     if isinstance(table, PartsState):  # a state's files, as they are
         return table
     if not isinstance(table, Scan) or not table.readable():
         return con._arrow[name]
-    if table.where is None and table.local():
+    if table.where is None and (table.local() or reads(spark, table)):
         return table
     if shares_filesystem(spark):
         return con._arrow[name]
     raise Unsupported(
-        f"{name}: a table with a `where` or remote files is read through "
-        "Arrow on a local Spark session only; reading it on a Spark Connect or cluster session "
-        "is N12 of #173"
+        f"{name}: its `where` is DuckDB SQL, which Spark does not read, and a Spark Connect "
+        "or cluster session reads no table through the driver; read the source without a `where`"
     )
 
 

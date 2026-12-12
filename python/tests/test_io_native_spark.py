@@ -3,7 +3,8 @@
 Property 5.1 of the design note: the engine's scan of a descriptor equals the
 engine's ingestion of the descriptor's `to_arrow()`, as a multiset, over
 generated table histories, and for position deletes, equality deletes and
-renamed Iceberg columns. Files whose column types do not widen must raise."""
+renamed Iceberg columns. Files whose column types do not widen must raise, in
+Spark's reader when the plan runs: the driver opens no data file (N12, #3684)."""
 
 import warnings
 from collections import Counter
@@ -111,11 +112,28 @@ def test_equality_deletes_and_a_rename(tmp_path):
     assert sorted(got.column("id").to_pylist()) == [2, 3, 4]
 
 
+def refused(scan: Scan) -> None:
+    """Spark's reader refuses the scan's files when it reads them."""
+    df = spark_scan(session(), scan)  # builds the read; no file opened in the driver
+    with pytest.raises(Exception, match="(?i)parquet"):
+        df.toArrow()
+
+
 def test_a_type_that_does_not_widen_raises(tmp_path):
     f = tmp_path / "a.parquet"
     pq.write_table(pa.table({"id": pa.array(["x"], pa.string())}), f)
-    with pytest.raises(Unsupported, match="column 'id'"):
-        spark_scan(session(), Scan((str(f),), pa.schema([("id", pa.int64())])))
+    refused(Scan((str(f),), pa.schema([("id", pa.int64())])))
+
+
+def test_a_wider_file_column_than_the_table_s_raises(tmp_path):
+    """Spark reads at the table's width, so an `int64` file column of an `int32`
+    table is refused, as `Scan.widens` refuses it, though the plan reads both
+    as BIGINT."""
+    f = tmp_path / "a.parquet"
+    pq.write_table(pa.table({"id": pa.array([2**40], pa.int64())}), f)
+    refused(Scan((str(f),), pa.schema([("id", pa.int32())])))
+    pq.write_table(pa.table({"x": pa.array([1e300], pa.float64())}), f)
+    refused(Scan((str(f),), pa.schema([("x", pa.float32())])))
 
 
 def test_a_narrower_integer_widens(tmp_path):
@@ -129,8 +147,45 @@ def test_a_string_column_is_not_read_as_a_date(tmp_path):
     f = tmp_path / "a.parquet"
     pq.write_table(pa.table({"d": pa.array(["2024-01-01"], pa.string())}), f)
     for want in (pa.date32(), pa.timestamp("us"), pa.bool_()):
-        with pytest.raises(Unsupported, match="column 'd'"):
-            spark_scan(session(), Scan((str(f),), pa.schema([("d", want)])))
+        refused(Scan((str(f),), pa.schema([("d", want)])))
+
+
+def test_the_driver_opens_no_data_file(tmp_path, monkeypatch):
+    """N12: the read is built from the descriptor alone, by field id, with an
+    equality delete, while every Parquet open in the driver raises; the field
+    id setting stays the session's."""
+    from sverify._scan import EqualityDelete
+
+    schema = pa.schema(
+        [
+            pa.field("old", pa.int32(), metadata={"PARQUET:field_id": "1"}),
+            pa.field("k", pa.string(), metadata={"PARQUET:field_id": "2"}),
+        ]
+    )
+    data, dele = tmp_path / "a.parquet", tmp_path / "d.parquet"
+    pq.write_table(pa.table({"old": pa.array([1, 2, 3], pa.int32()), "k": ["x", "y", None]},
+                            schema=schema), data)  # fmt: skip
+    pq.write_table(pa.table({"k": [None]}, schema=pa.schema([schema.field("k")])), dele)
+    scan = Scan(
+        (str(data),),
+        pa.schema([("id", pa.int64()), ("key", pa.string()), ("gone", pa.float64())]),
+        field_ids=(1, 2, 3),
+        equality=(EqualityDelete(str(dele), (2,), ("key",), (str(data),)),),
+    )
+
+    def no_driver_read(*args, **kwargs):
+        raise AssertionError("the driver opened a data file")
+
+    for name in ("read_schema", "read_table", "read_metadata", "ParquetFile"):
+        monkeypatch.setattr(pq, name, no_driver_read)
+    spark = session()
+    before = spark.conf.get("spark.sql.parquet.fieldId.read.enabled")
+    got = spark_scan(spark, scan).toArrow().to_pylist()
+    assert sorted(got, key=lambda r: r["id"]) == [
+        {"id": 1, "key": "x", "gone": None},
+        {"id": 2, "key": "y", "gone": None},
+    ]
+    assert spark.conf.get("spark.sql.parquet.fieldId.read.enabled") == before
 
 
 def test_doubles_are_as_the_model_has_them(tmp_path):
@@ -220,22 +275,7 @@ class _Connect:
 _Connect.__module__ = "pyspark.sql.connect.session"
 
 
-def test_a_path_the_driver_cannot_open_is_refused_by_session_kind(tmp_path):
-    scan = Scan((str(tmp_path / "missing.parquet"),), pa.schema([("id", pa.int64())]))
-    with pytest.raises(Unsupported, match="does not see the server's filesystem"):
-        spark_scan(_Connect(), scan)
-    with pytest.raises(Unsupported, match="driver cannot open it"):
-        spark_scan(_Classic("local[2]"), scan)
-
-
-def test_a_path_with_a_scheme_is_refused_before_any_open():
-    scan = Scan(("s3://bucket/a.parquet",), pa.schema([("id", pa.int64())]))
-    for spark in (_Connect(), _Classic("local[2]")):
-        with pytest.raises(Unsupported, match="N12"):
-            spark_scan(spark, scan)
-
-
-def test_a_scan_the_route_does_not_cover_depends_on_the_session(tmp_path):
+def test_a_scan_with_a_where_depends_on_the_session(tmp_path):
     from sverify_spark import _table
 
     f = tmp_path / "a.parquet"
@@ -250,16 +290,13 @@ def test_a_scan_the_route_does_not_cover_depends_on_the_session(tmp_path):
 
     assert isinstance(_table(Con(), "t", _Classic("local[2]")), pa.Table)
     for spark in (_Connect(), _Classic("spark://cluster:7077")):
-        with pytest.raises(Unsupported, match="N12"):
+        with pytest.raises(Unsupported, match="DuckDB SQL"):
             _table(Con(), "t", spark)
 
 
-def test_a_scan_of_remote_files_reads_through_arrow_on_a_local_session(tmp_path):
-    from sverify_spark import _table
-
-    f = tmp_path / "a.parquet"
-    pq.write_table(pa.table({"id": [1, 2]}), f)
+def remote_con():
     remote = Scan(("s3://bucket/a.parquet",), pa.schema([("id", pa.int64())]))
+    remote.readable = lambda: True  # type: ignore[method-assign]
 
     class Con:
         def get(self, name):
@@ -267,10 +304,35 @@ def test_a_scan_of_remote_files_reads_through_arrow_on_a_local_session(tmp_path)
 
         _arrow = {"t": pa.table({"id": [1, 2]})}
 
-    remote.readable = lambda: True  # type: ignore[method-assign]
-    assert isinstance(_table(Con(), "t", _Classic("local[2]")), pa.Table)
-    with pytest.raises(Unsupported, match="N12"):
-        _table(Con(), "t", _Connect())
+    return remote, Con()
+
+
+def test_a_scan_of_remote_files_goes_to_a_remote_session_as_it_is():
+    """N12: a Connect or cluster session reads an object store's files itself."""
+    from sverify_spark import _table
+
+    remote, con = remote_con()
+    for spark in (_Connect(), _Classic("spark://cluster:7077")):
+        assert _table(con, "t", spark) is remote
+
+
+def test_a_local_session_reads_remote_files_where_it_has_their_filesystem():
+    """A local session without a Hadoop filesystem for `s3` reads the table
+    through Arrow, as before (no file is opened to decide); with one, it reads
+    the files itself."""
+    from sverify_spark import _table
+    from sverify_spark.scan import reads
+
+    remote, con = remote_con()
+    spark = session()
+    assert not reads(spark, remote)
+    assert isinstance(_table(con, "t", spark), pa.Table)
+    spark.conf.set("fs.s3.impl", "org.apache.hadoop.fs.RawLocalFileSystem")
+    try:
+        assert reads(spark, remote)
+        assert _table(con, "t", spark) is remote
+    finally:
+        spark.conf.unset("fs.s3.impl")
 
 
 def test_partition_values_with_awkward_characters_reach_their_rows(tmp_path):
@@ -338,8 +400,9 @@ def test_a_pipeline_on_spark_reads_a_delta_source_as_its_files(tmp_path):
 
 
 def test_a_scan_of_remote_files_keeps_the_store_copy():
-    """A `Scan` in an object store is not one Spark's route reads (`spark_scan`),
-    so `SparkStore.reads` says no and the pipeline keeps its copy."""
+    """A `Scan` in an object store that sverify's local session has no
+    filesystem for is not one it reads, so `SparkStore.reads` says no and the
+    pipeline keeps its copy."""
     from sverify_spark.store import SparkStore
 
     remote = Scan(("s3://bucket/a.parquet",), pa.schema([("id", pa.int64())]))
@@ -403,6 +466,8 @@ def test_the_view_s_own_session_decides(tmp_path):
     passed as the engine that does not share the driver's filesystem (Spark
     Connect, a cluster) is not handed files it refuses, while sverify's own
     local session is."""
+    from dataclasses import replace
+
     from sverify_spark.store import SparkStore
 
     f = tmp_path / "a.parquet"
@@ -412,5 +477,8 @@ def test_the_view_s_own_session_decides(tmp_path):
     assert store.reads(scan, "spark")
     assert store.reads(scan, session())
     cluster = type("SparkSession", (_Classic,), {"__module__": "pyspark.sql.session"})
+    in_s3 = Scan(("s3://bucket/a.parquet",), scan.schema)
     for remote in (_Connect(), cluster("spark://cluster:7077")):
         assert not store.reads(scan, remote)
+        assert store.reads(in_s3, remote)
+        assert not store.reads(replace(in_s3, where="id > 0"), remote)

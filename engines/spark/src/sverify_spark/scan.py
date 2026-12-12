@@ -1,43 +1,47 @@
-"""Spark reads a `sverify._scan.Scan` (#173, native scans N5): the descriptor's
-Parquet files as a DataFrame on the session, without the table passing through
-Arrow in the driver.
+"""Spark reads a `sverify._scan.Scan` (#173, native scans N5 and N12): the
+descriptor's Parquet files as a DataFrame on the session, without the table
+passing through Arrow in the driver.
 
-Route A of the design note (section 3.4) with public API that classic and Spark
-Connect sessions share: `spark.read.parquet` over the files, grouped by how
-their columns are named (Parquet field ids for Iceberg, the table's physical
-names for Delta's column mapping, read from the footers in the driver) and by
-their partition values (constants from the log, `Scan.partitions`),
-`_metadata.row_index` for the positions a file lost, equality deletes
-as a null-safe left join, and a cast of each column to the type the Arrow route
-gives it. The session's settings stay the user's. A file column whose type does
-not widen to the schema's (`Scan.widens`) raises `Unsupported`.
+Route A of the design note (section 3.4), with public API that classic and Spark
+Connect sessions share: one `spark.read.schema(...).parquet(...)` over each run
+of files, in a schema built from the descriptor alone, so the driver opens no
+data file and the files can sit anywhere the session reads (a local disk, a
+cluster's shared filesystem, `s3://`). The schema names each column as the
+files do: by Parquet field id for Iceberg and Delta's column mapping by id
+(`parquet.field.id`, with `spark.sql.parquet.fieldId.read.enabled` passed as an
+option of that read, so the session's settings stay the user's), by the table's
+physical names for Delta's mapping by name, else by name. A column a file lacks
+is NULL. Each column is read at the table's own width and cast to the type the
+Arrow route gives it afterwards, so Spark's reader widens a narrower file column
+and refuses, when the plan runs, one that does not widen.
 
-Limit (an interim until N12, which maps field ids on the server): the driver
-opens each file's Parquet footer once, to name its columns and read their
-types, so the route covers only a filesystem the driver shares with the
-session. A path with a scheme other than `file:` is refused before any open,
-and on a Spark Connect client, which does not see the server's filesystem, a
-local path the client cannot open is refused with that said.
+Partition values are constants from the log (`Scan.partitions`), the positions
+a file lost are dropped by `_metadata.row_index`, and equality deletes are a
+null-safe left join. The session reads with its own identity and settings: the
+source's `Storage` never reaches it (ruling 4), so a session reads `s3://` only
+where it is configured to (`spark.hadoop.fs.s3.impl`, and the store's
+credentials, as for any of its reads).
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 import pyarrow as pa
-import pyarrow.parquet as pq
 
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
-from sverify_spark.engine import spark_type
+from sverify_spark.engine import arrow_type, spark_type
 
 if TYPE_CHECKING:
     from pyspark.sql import DataFrame, SparkSession
+    from pyspark.sql.types import DataType, StructType
 
     from sverify.engines import EqualityDelete
 
 _FILE, _POS, _HIT = "__sverify_file", "__sverify_pos", "__sverify_hit"
-_FIELD_ID = b"PARQUET:field_id"
+_BY_ID = {"spark.sql.parquet.fieldId.read.enabled": "true"}
 
 POSITIONS_IN_PLAN = 10_000
 """Deleted positions of one file up to this many go into the plan as a literal
@@ -60,23 +64,30 @@ def shares_filesystem(spark: Any) -> bool:
     return str(spark.sparkContext.master).startswith("local")
 
 
-def _footer(path: str, connect: bool) -> pa.Schema:
-    """A Parquet file's schema, read in the driver: one open per file, for a
-    local path only (decided from the path before any open)."""
-    if Scan.local_path(path) is None:
-        raise Unsupported(
-            f"{path}: the driver reads Parquet footers of local files only; reading the "
-            "footers on the server is N12 of #173; use a local copy of the file"
-        )
+def reads(spark: Any, scan: Scan) -> bool:
+    """Whether `spark` reads the scan's files itself. Local files: where the
+    session shares the driver's filesystem. Files in an object store: a
+    Connect or cluster session reads them as it is configured to; a local
+    session where it has a filesystem for each scheme (no file is opened to
+    decide), else the scan stays on the Arrow route."""
+    if scan.local():
+        return shares_filesystem(spark)
+    return not shares_filesystem(spark) or _has_filesystems(spark, scan)
+
+
+def _has_filesystems(spark: Any, scan: Scan) -> bool:
+    """Whether a classic session has a Hadoop filesystem for every scheme of
+    the scan's files (`s3` needs `spark.hadoop.fs.s3.impl`, `s3a` hadoop-aws)."""
+    files = (*scan.files, *(e.file for e in scan.equality))
+    schemes = {urlparse(f).scheme for f in files if Scan.local_path(f) is None}
+    conf = spark._jsparkSession.sessionState().newHadoopConf()
+    fs = spark._jvm.org.apache.hadoop.fs.FileSystem
     try:
-        return pq.read_schema(path)
-    except OSError as e:
-        where = (
-            "the Spark Connect client does not see the server's filesystem, "
-            if connect
-            else "the driver cannot open it, "
-        )
-        raise Unsupported(f"{path}: {where}so its columns cannot be read ({e})") from e
+        for s in schemes:
+            fs.getFileSystemClass(s, conf)
+    except Exception:  # py4j's error for Hadoop's UnsupportedFileSystemException
+        return False
+    return True
 
 
 def spark_scan(spark: Any, scan: Scan) -> DataFrame:
@@ -99,20 +110,20 @@ def spark_scan(spark: Any, scan: Scan) -> DataFrame:
             strict=True,
         ):
             deleted.setdefault(f, []).append(p)
-    pieces = []
-    connect = is_connect(spark)
     constant = _constant(scan)
     values = _partition_values(scan, constant)
-    for renaming, files in _runs(scan, deleted, connect, values):
+    schema, physical = _read_schema(scan, constant)
+    pieces = []
+    for files in _runs(scan, deleted, values):
         # The file is tagged with the descriptor's own string: no match between
         # it and the URI the session reports (`s3a://`, percent-encoding, `file:`
         # with one or three slashes) can fail silently. A file an equality
         # delete applies to is read alone, so the tag names it.
         tag = F.lit(files[0] if len(files) == 1 else None).cast("string")
-        df = spark.read.parquet(*files).select(
+        df = _read(spark, schema, scan.field_ids is not None, files).select(
             tag.alias(_FILE),
             F.col("_metadata.row_index").alias(_POS),
-            *(F.col(f"`{p}`").alias(logical) for p, logical in renaming.items()),
+            *(F.col(f"`{p}`").alias(c) for c, p in physical.items()),
         )
         if files[0] in deleted:
             gone = deleted[files[0]]
@@ -131,8 +142,6 @@ def spark_scan(spark: Any, scan: Scan) -> DataFrame:
                         F.when(F.col(_POS).isNotNull(), F.lit(here[c]))
                         if c in here
                         else F.col(f"`{c}`")
-                        if c in renaming.values()
-                        else F.lit(None)
                     )
                     .cast(types[c])
                     .alias(c)
@@ -144,7 +153,7 @@ def spark_scan(spark: Any, scan: Scan) -> DataFrame:
     for p in pieces[1:]:
         out = out.unionAll(p)
     for e in scan.equality:
-        out = _equality(spark, out, e, types, connect)
+        out = _equality(spark, out, e, scan.schema, types)
     out = out.drop(_FILE)
     # The Arrow route reads doubles as the model has them: `-0.0` as `0.0` and one NaN.
     doubles = [f.name for f in scan.schema if pa.types.is_floating(f.type)]
@@ -158,6 +167,60 @@ def spark_scan(spark: Any, scan: Scan) -> DataFrame:
             for c in names
         )
     )
+
+
+def _read(spark: Any, schema: StructType, by_id: bool, files: list[str]) -> DataFrame:
+    """One read of `files` in `schema`, by field id where `by_id`."""
+    reader = spark.read.schema(schema)
+    if by_id:
+        reader = reader.options(**_BY_ID)
+    return reader.parquet(*files)
+
+
+def _read_schema(scan: Scan, constant: list[str]) -> tuple[StructType, dict[str, str]]:
+    """The schema the files are read in, from the descriptor alone: each
+    column the files hold under its name there, at the table's width, with
+    its field id; and `{logical: name in that schema}`."""
+    from pyspark.sql.types import StructField, StructType
+
+    ids = scan.field_ids or (None,) * len(scan.schema)
+    stored = scan.physical or scan.schema.names
+    fields, physical = [], {}
+    for f, name, i in zip(scan.schema, stored, ids, strict=True):
+        if f.name in constant:
+            continue
+        meta = {} if i is None else {"parquet.field.id": i}
+        fields.append(StructField(name, _read_type(f.type), True, meta))
+        physical[f.name] = name
+    return StructType(fields), physical
+
+
+def _read_type(t: pa.DataType) -> DataType:
+    """The Spark type a file column is read as for a table column of type `t`:
+    the table's own width, so Spark's reader widens a narrower file column and
+    refuses a wider one (an `int64` file column of an `int32` table)."""
+    from pyspark.sql import types as T
+    from pyspark.sql.pandas.types import from_arrow_type
+
+    types = pa.types
+    if types.is_integer(t):
+        width = t.bit_width + (1 if types.is_unsigned_integer(t) else 0)
+        return (
+            T.ByteType()
+            if width <= 8
+            else T.ShortType()
+            if width <= 16
+            else T.IntegerType()
+            if width <= 32
+            else T.LongType()
+        )
+    if types.is_float32(t):
+        return T.FloatType()
+    if types.is_list(t) or types.is_large_list(t):
+        return T.ArrayType(_read_type(t.value_type))
+    if types.is_map(t):
+        return T.MapType(_read_type(t.key_type), _read_type(t.item_type))
+    return from_arrow_type(arrow_type(t))
 
 
 def _constant(scan: Scan) -> list[str]:
@@ -182,84 +245,43 @@ def _partition_values(scan: Scan, constant: list[str]) -> dict[str, tuple[Any, .
 
 
 def _runs(
-    scan: Scan, deleted: dict[str, list[int]], connect: bool, values: dict[str, tuple[Any, ...]]
-) -> list[tuple[dict[str, str], list[str]]]:
-    """The files in the descriptor's order, in runs that one read covers: files
-    named alike (`{physical name: logical name}`), typed alike (one read infers
-    one schema) and partitioned alike, none with deleted positions or under an
-    equality delete, which are read alone."""
+    scan: Scan, deleted: dict[str, list[int]], values: dict[str, tuple[Any, ...]]
+) -> list[list[str]]:
+    """The files in the descriptor's order, in runs that one read covers:
+    files partitioned alike, none with deleted positions or under an equality
+    delete, which are read alone."""
     alone = set(deleted).union(*(e.applies_to for e in scan.equality))
-    out: list[tuple[dict[str, str], list[str]]] = []
-    keys: list[tuple[Any, ...]] = []
+    out: list[list[str]] = []
     for f in scan.files:
-        names, kinds = _renaming(f, scan, connect)
-        key = (names, kinds, values.get(f))
-        if out and keys[-1] == key and f not in alone and out[-1][1][0] not in alone:
-            out[-1][1].append(f)
+        if (
+            out
+            and f not in alone
+            and out[-1][0] not in alone
+            and values.get(f) == values.get(out[-1][0])
+        ):
+            out[-1].append(f)
         else:
-            out.append((names, [f]))
-            keys.append(key)
+            out.append([f])
     return out
 
 
-def _renaming(file: str, scan: Scan, connect: bool) -> tuple[dict[str, str], tuple[str, ...]]:
-    """`{physical: logical}` for the columns of `file` the schema has, and their
-    file types, refusing a type that does not widen."""
-    by_id = (
-        None
-        if scan.field_ids is None
-        else dict(zip(scan.field_ids, scan.schema.names, strict=True))
-    )
-    by_name = dict(zip(scan.physical or scan.schema.names, scan.schema.names, strict=True))
-    constant = _constant(scan)
-    out = {}
-    kinds = []
-    for f in _footer(file, connect):
-        if by_id is None:
-            logical = by_name.get(f.name)
-        else:
-            raw = (f.metadata or {}).get(_FIELD_ID)
-            logical = by_id.get(int(raw)) if raw is not None else None
-        if logical is None or logical in constant:
-            continue
-        want = scan.schema.field(logical).type
-        if not Scan.widens(f.type, want) and not _strings(f.type, want):
-            raise Unsupported(
-                f"{file}: column {logical!r} is {f.type} in the file and {want} in the table; "
-                f"declare the table's column with the file's type ({f.type}), or rewrite the file"
-            )
-        out[f.name] = logical
-        kinds.append(f"{f.name}:{f.type}")
-    return out, tuple(kinds)
-
-
-def _strings(have: pa.DataType, want: pa.DataType) -> bool:
-    t = pa.types
-
-    def string(x: pa.DataType) -> bool:
-        return t.is_string(x) or t.is_large_string(x) or t.is_string_view(x)
-
-    return string(have) and string(want)
-
-
 def _equality(
-    spark: SparkSession, df: DataFrame, e: EqualityDelete, types: dict[str, str], connect: bool
+    spark: SparkSession, df: DataFrame, e: EqualityDelete, table: pa.Schema, types: dict[str, str]
 ) -> DataFrame:
     """Rows of `e.applies_to` that match a row of the delete file on `e.columns`
-    (NULLs equal) leave."""
+    (NULLs equal) leave. The delete file is read by field id."""
     from pyspark.sql import functions as F
+    from pyspark.sql.types import StructField, StructType
 
-    by_id = {
-        int(f.metadata[_FIELD_ID]): f.name
-        for f in _footer(e.file, connect)
-        if f.metadata and _FIELD_ID in f.metadata
-    }
-    keys = spark.read.parquet(e.file)
-    keys = keys.select(
-        *(
-            F.col(f"`{by_id[i]}`").cast(types[c]).alias(f"__d_{c}")
+    schema = StructType(
+        [
+            StructField(f"__d_{c}", _read_type(table.field(c).type), True, {"parquet.field.id": i})
             for i, c in zip(e.ids, e.columns, strict=True)
-        )
+        ]
+    )
+    keys = _read(spark, schema, True, [e.file])
+    keys = keys.select(
+        *(F.col(f"__d_{c}").cast(types[c]).alias(f"__d_{c}") for c in e.columns)
     ).dropDuplicates()
     keys = keys.withColumn(_HIT, F.lit(True))
     same: Any = None
