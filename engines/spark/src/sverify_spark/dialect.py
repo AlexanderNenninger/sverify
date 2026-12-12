@@ -295,13 +295,15 @@ def _digits(k: Kind) -> tuple[int, int]:
 
 @dataclass(frozen=True)
 class SparkDialect(Dialect):
-    # The functions Spark spells its own way (`sverify._functions`); a shift is
-    # its lowering's (`Dialect.lowered`). Upper and lower case map by Unicode's
-    # rules under the UNICODE collation, as the other engines do (D51).
+    # The functions Spark spells its own way (`sverify._functions`). Upper and
+    # lower case map by Unicode's rules under the UNICODE collation, as the other
+    # engines do (D51).
     spellings: ClassVar[Mapping[str, str]] = {
         "bitwise_and": "({0} & {1})",
         "bitwise_or": "({0} | {1})",
         "bitwise_xor": "({0} ^ {1})",
+        "bitwise_shift_left": "shiftleft({0}, CAST({1} AS INT))",
+        "bitwise_shift_right": "shiftright({0}, CAST({1} AS INT))",
         "upper": "collate(upper(collate({0}, 'UNICODE')), 'UTF8_BINARY')",
         "lower": "collate(lower(collate({0}, 'UNICODE')), 'UTF8_BINARY')",
         "character_length": "length({0})",

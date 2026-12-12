@@ -183,8 +183,8 @@ def _fp(name: str, lift: str, ibis: str) -> Fn:
 
 def _bit(name: str, ibis: str) -> Fn:
     # The count of a shift is in 0–63, bits shifted out are lost (`BitOp`). Each
-    # dialect spells the others (`Dialect.spellings`); a shift is its lowering's
-    # (`Dialect.lowered`), refused where it has none.
+    # dialect spells them (`Dialect.spellings`), unless its lowering writes one
+    # (`Dialect.lowered`); a dialect with neither refuses it.
     return Fn(name, ("int", "int"), "int", "bit", param=True, ibis=(ibis,))
 
 

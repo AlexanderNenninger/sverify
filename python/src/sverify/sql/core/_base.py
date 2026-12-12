@@ -6152,11 +6152,14 @@ class _Writer:
                 return self.domain(x, bad, d.float_logb(x, base))
             case Bin(op="bit", left=a, right=b, param=name):
                 sa, sb = (self.int_operand(e, ref, cols, name) for e in (a, b))
-                # A shift is the lowering's alone, with its guard; a dialect
-                # without one refuses it (`Dialect.fn`).
                 if (low := d.lowered(f"bit:{name}", [sa, sb], "int")) is not None:
                     return low
-                return d.fn(name, sa, sb)
+                sql = d.fn(name, sa, sb)
+                if "shift" not in name:
+                    return sql
+                # Only a shift of an integer raises (`BinFn.issue`): `NULL >> -1` is NULL.
+                bad = f"({sa} IS NOT NULL AND ({sb} < {d.int_lit(0)} OR {sb} > {d.int_lit(63)}))"
+                return self.domain(sb, bad, sql, "int")
             case Bin(
                 op="fadd" | "fsub" | "fmul" | "fdiv" | "fdivIeee" | "fmod" | "fpow" as op,
                 left=a,
