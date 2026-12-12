@@ -259,6 +259,7 @@ place, and what retires it.
 | compiled checker | `partial def` on the evaluation path, IO, `Lean.Json` | `SubstraitLean/`, `SubstraitCheck.lean`, `Main.lean` | The compiled code runs what the definitions state; a `partial def` is opaque to proofs | |
 | CLI glue | `parse`, `schemaEnv`, `Report.json`, `runOn`, `serve`, `underProfile` | `SubstraitLean/ContractCheck.lean`, `SubstraitCheck.lean` | Reading the request and writing the answer; `underProfile` keeps the reference's report, labelled `reference`, and adds `meaning`, the verdict under the engine's own profile (`profileMeaning`) | |
 | CLI glue | `"class_basis": "computed"`, `"sorted_basis": "computed"` | `SubstraitLean/Realize.lean` | The class and the sort per engine are computed from the rows; no theorem connects them to the engine's refinement | A theorem that does |
+| ε path | `sameLibm`, `opExtra` | `engines/Sverify/Engines/Tables.lean`, `SubstraitLean/Epsilon.lean` | An elementary function without an `elemUlps` entry on an engine with `sameLibm` (DuckDB and Polars) gets no error beyond the reference's, whose value is the checker's host libm. That holds when the engine calls the same libm on the host that checked the plan. A verdict checked on one host says nothing about this for a run on a host with another libm: CI on Linux and production on macOS, a report read back with `Report.from_json`, or a proof from the cache ([#3718](https://github.com/AlexanderNenninger/sverify/issues/3718)) | The checker's host recorded in the report, and no zero bound on another host ([#3654](https://github.com/AlexanderNenninger/sverify/issues/3654)) |
 | ε path | `"epsilon"`, `"rows_exact"`, `"margin_checks"` | `SubstraitLean/Epsilon.lean`, `core/Sverify/Core/MarginCheck.lean` | The [float bounds](float-bounds.md) and the threshold rule feed the per-engine verdict and the run-time checks; `check_proved_sound` covers the analysis without them | A second lemma that covers them |
 | dependency report | `"depends"`, `liveReads`, `dependsReads` | `SubstraitLean/Epsilon.lean` | The options that can reach the output or decide the rows kept. The transfer to an engine (`--transfer`) and the rerun check (`Realize.lean`) read only these, so a read it leaves out is trusted not to change the output up to its observation: a column nothing reads, and a class pick's `zero_sign` (`agg.order`) above a tie-down (ruling 301) | A lemma that a read outside `liveReads` can't change the output up to its observation |
 | Python glue | `verdict`, `_proof_cache`, `SVERIFY_CHECKER`, `Report.from_json` | `python/src/sverify/` | The one report of an answer; a cached answer for the same request and checker binary; a checker named by the environment or a plugin; a report read back from a file | |
@@ -584,8 +585,13 @@ Sverify's words claim no more than these theorems give
   [polars-raising-constant](../engines/polars/facts/polars-raising-constant.json),
   and [DD-7](upstream/bugs/DD-7.json) at DuckDB 2.0.0; `Safety.lean`'s header).
 - Doubles. Lean's `Float` is an opaque `extern` to C `double`. Where the
-  model still calls it, it is trusted to be IEEE binary64: `pow`, `log` and
-  the other libm functions.
+  model still calls it, for `pow`, `log`, `sin` and the other elementary
+  functions (`FMath.apply`, `core/Sverify/Core/Numeric.lean`), the value is
+  whatever the libm of the host that runs the checker returns. IEEE 754
+  doesn't fix those results, so they can differ between hosts. An engine
+  with `sameLibm` is trusted to return the same values, which holds when it
+  calls that libm on that host (the `sameLibm` row under
+  [Trusted](#trusted)).
 
   The conversions between integers, decimals and doubles are computed
   exactly (`Conversions.lean`). They sit behind `opaque` constants with
