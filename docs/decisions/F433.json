@@ -1,0 +1,21 @@
+{
+  "id": "F433",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#3898: the checker's hook that compares a replayed plan with a proposed one takes the catalog, first, as `Rel.samePlan` does and as every analysis the checker calls; arity from another source is declined. Six conditions on its wiring: a congruence lemma in the catalog's arities, the proposed plan as the first argument, `checkWF` and `detPlan` of the proposed plan, the proposed plan returned on a normal-form answer, identical plans confirmed whatever the limits, and the raise gate before the plan is returned.",
+  "issues": [
+    958,
+    2245
+  ],
+  "prs": [
+    3898,
+    3868
+  ],
+  "amends": [
+    "F429"
+  ],
+  "source": "fable-ruling-433-3898-sameplan-takes-catalog.md",
+  "note": "Asked by the coordinator for lane L3. Rulings 428 and 429 did not fix the hook's signature; the two sessions agreed it through the coordinator. P1: the checker computes at the request's catalog and `samePlan_perm` speaks of the catalog it was computed at, while the data agrees on arities only, so `Rel.samePlan_congr` is needed; lane L3 added it to #3898 the same day (521986d18, read on the branch, not built by the advisor). P2: `samePlan_refinesBag` proves its first plan refines its second, and #3868's hook passes the replay's result first. P4: a confirmed answer returned the replay's result, which is right for equality only. P2 to P6 go into the wiring PR after #3868. No D-number."
+}
