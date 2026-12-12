@@ -72,6 +72,8 @@ class _Checker:
         self.p = project
         self.counterexamples = counterexamples
         self.names = _input_names(project.relations.values())
+        self.by_input = {n: uid for uid, n in self.names.items()}
+        """The relation of each input table name (`names` inverted)."""
         self.engine = adapters.engine(project.adapter)
         self.dialect = self.engine.dialect
         self.results: dict[str, ModelResult] = {}
@@ -413,7 +415,34 @@ class _Checker:
                 )
         except UnsupportedError:
             return None
-        return extra if all(c.portable for c in report.ensures) and not report.needs else None
+        proved = all(c.portable for c in report.ensures) and not report.needs
+        return extra if proved and self._engine_open(report) is None else None
+
+    def _engine_open(self, report: Any) -> str | None:
+        """Why the engine's own profile leaves the model's tests unproved,
+        though the portable route proves them; None when it does not. A test
+        is proved only from the verdict on its adapter's engine (F375, #3696).
+        Under `semantics="duckdb"` the report's verdict is the engine's own,
+        per condition. Under Spark's it is the portable route's, and the
+        engine's own is `Report.meaning`: where it leaves no option open,
+        every option the plan reads has a basis, and the portable verdict of
+        each condition is the engine's (the checker's `profileMeaning`).
+        Where it leaves one open, no test is proved."""
+        if report.semantics == self.engine.semantics:
+            return None
+        m = report.meaning
+        if m is None or m.semantics != self.engine.semantics:
+            return (
+                f"it holds in sverify's portable semantics, but sverify gave no verdict under "
+                f"{self.engine.title}'s own profile"
+            )
+        if not m.open:
+            return None
+        opts = f" ({', '.join(m.open)})"
+        return (
+            f"it holds in sverify's portable semantics, but {self.engine.title}'s own profile "
+            f"leaves options open{opts} that the proof does not cover yet"
+        )
 
     def _ensures(self, m: Relation, res: ModelResult) -> list[tuple[Any, list]]:
         """The conditions to prove, each with its test or constraint result."""
@@ -553,6 +582,7 @@ class _Checker:
                 f"{self.engine.title} picks the order: a test that depends on it is not proved"
             )
         res.assumed = [i.shown or i.expr for i in report.assumed]
+        engine_open = self._engine_open(report)
         for tr, cs in ensures:
             if tr.status == "not_checked":
                 continue
@@ -564,7 +594,9 @@ class _Checker:
             # model may fail first. One whose proof used an inferred bound
             # says so (#701).
             bad = [c for c in checked if not c.portable]
-            if not bad and not needed:
+            if not bad and engine_open:
+                tr.status, tr.why, tr.reason = "not_proved", engine_open, "profile_open"
+            elif not bad and not needed:
                 tr.status = "proved"
             elif not bad:
                 tr.status = "not_proved"
@@ -836,11 +868,6 @@ _WHY = {
     "may_be_false": "sverify cannot rule out a row that fails it, from the tests upstream",
     "may_be_null": "sverify cannot rule out a row that fails it, from the tests upstream",
     "not_proved_kind": "sverify checks this kind of condition on data only",
-    "profile_open": (
-        "it holds in sverify's portable semantics, and {engine} sets an option the model "
-        "reads differently, which the proof does not cover yet, or may compute other "
-        "values there"
-    ),
 }
 
 
@@ -861,10 +888,8 @@ def _label(c: Any) -> str:
 
 
 def _user_table(name: str, checker: _Checker) -> str:
-    for uid, n in checker.names.items():
-        if n == name:
-            return checker.p.relations[uid].ref
-    return name
+    uid = checker.by_input.get(name)
+    return checker.p.relations[uid].ref if uid else name
 
 
 #: Tests that judge each row alone: the old rows and a batch satisfy them
