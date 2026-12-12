@@ -41,7 +41,7 @@ elab "checker_sources%" : term => do
       return if out.exitCode == 0 then some out.stdout else none
     catch _ => return none
   let some top ← git #["rev-parse", "--show-toplevel"] | return mkStrLit ""
-  let root := (← IO.FS.realPath (System.FilePath.mk (toString top.trim))).toString ++ "/"
+  let root := (← IO.FS.realPath (System.FilePath.mk top.trimAscii.toString)).toString ++ "/"
   let rel (p : System.FilePath) : IO (Option String) := do
     if !(← p.pathExists) then return none
     let s := (← IO.FS.realPath p).toString
@@ -55,7 +55,7 @@ elab "checker_sources%" : term => do
     -- under `.lake/packages` are pinned by the manifest instead.
     let [pkg, mod] := olean.toString.splitOn "/.lake/build/lib/lean/" | continue
     if (pkg.splitOn "/.lake/packages/").length > 1 then continue
-    let lean := s!"{pkg}/{toString (mod.dropRight ".olean".length)}.lean"
+    let lean := s!"{pkg}/{(mod.dropEnd ".olean".length).toString}.lean"
     for src in [lean, s!"{pkg}/lakefile.lean", s!"{pkg}/lakefile.toml"] do
       if let some f ← rel (System.FilePath.mk src) then
         if !files.contains f then files := files.push f
