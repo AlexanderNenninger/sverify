@@ -50,7 +50,11 @@ Where Spark differs, by its facts:
 
 Integer arithmetic, `div` and `%` raise where the reference raises
 (spark-int-arith, spark-int-divide, spark-int-modulus): no diff. Functions
-the facts do not cover are taken to be the reference's.
+the facts do not cover are taken to be the reference's. Two the facts do cover
+are taken to be the reference's too, though Spark differs: integer `power`,
+which Spark computes in doubles without raising (spark-int-pow), and
+`log(b, x)`, NULL at `x ≤ 0` and `+∞` at `b = 1` (spark-math-domain). The
+writer shims both, and their observation rows in `Spark/Tables.lean` say so.
 
 Every value Spark gives where the reference's differs is in the scope of an
 option Spark's table allows (`Profile.spark_withinOk`, `Engine.lean`).
