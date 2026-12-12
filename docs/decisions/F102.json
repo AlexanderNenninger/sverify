@@ -6,11 +6,11 @@
   "status": "in-force",
   "summary": "D50-d design second part: one running three-valued column per guarded chain, levels pruned via emit, binder as a pure Lean frontend function with theorem T1; join/semi conditions and lambda bodies keep d1's chain and cap at 1.0; engines re-probed (R1-R4).",
   "issues": [
-    1681,
     1719
   ],
   "prs": [
-    1730
+    1730,
+    1681
   ],
   "amends": [
     "D50",

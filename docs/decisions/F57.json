@@ -6,11 +6,11 @@
   "status": "in-force",
   "summary": "#1641's D46 range check is right; five changes before review (runs also with check_requires=False, resident tables, every baseSchema, unsigned tests, D46 states what holds at merge). D46 (B) gated on step A2; date64 leaves widens.",
   "issues": [
-    1540,
-    1643
+    1540
   ],
   "prs": [
-    1641
+    1641,
+    1643
   ],
   "amended_by": [
     "F65"

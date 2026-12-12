@@ -1,7 +1,7 @@
 {
   "id": "polars-bitwise",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer `&`, `|`, `^` are 64-bit two's complement, as the reference's",
   "verdict": "native",
   "area": "integers",

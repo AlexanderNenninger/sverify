@@ -13,8 +13,9 @@
     "F76"
   ],
   "amended_by": [
-    "F94"
+    "F94",
+    "U-2026-12-12-range-guard-1-0"
   ],
   "source": "fable-ruling-1681-depth-spark-unproved.md",
-  "note": "D50's text states the cap. Candidate B for D50-d would need a D-number (notes D53 is free); not assigned here. User may overrule to merge uncapped (on notice list)."
+  "note": "D50's text states the cap. Candidate B for D50-d would need a D-number (notes D53 is free); not assigned here. User may overrule to merge uncapped (on notice list). D50-e was not built: docs/decisions.md still names it as a step before 1.0. The theory advisor's audit (F410) proposed moving it After 1.0, and the maintainer kept it in 1.0 (U-2026-12-12-range-guard-1-0)."
 }

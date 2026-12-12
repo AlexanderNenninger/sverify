@@ -1,7 +1,7 @@
 {
   "id": "polars-decimal-int-literal-digits",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Decimal arithmetic with an integer literal is Decimal(38, s): Polars counts no literal digits",
   "verdict": "every decimal `+`, `-`, `*` result is Decimal(38, max scale); a float literal makes it Float64",
   "area": "decimals",
