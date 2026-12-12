@@ -1,0 +1,15 @@
+{
+  "id": "F428",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#2245's rewrite half, after 1.0: an optimizer proposes a script of proved rules and the checker replays it. The first slice adds replay and two moves, inner-join commutation and association, as bag refinements used only through a script. It is a sound base for optimizers written against sverify's moves; an existing optimizer that returns a bare plan needs #958's normal form, and a bare plan is refused until then. Association moves the pairs a condition is evaluated on, so a script with one is accepted only where the moved conditions carry no issue in either plan.",
+  "issues": [
+    2245,
+    958,
+    1787
+  ],
+  "source": "fable-ruling-428-2245-optimizer-plugins.md",
+  "note": "Asked by the coordinator on the maintainer's wish to start this as work after 1.0 that blocks nothing. Replay accepts a step that names one of today's rules where `Rel.rule` returns it, and each move has a function and lemma of its own; `Semantic.lean` is not refactored. A script with a move is accepted under any observation whose rows are a multiset (U-2026-12-05-same-composes-with-lenses) and refused under a sequence. A proposal is `confirmed`, `refuted`, `unconfirmed` or `refused`, the module's own word in place of `proved`, and an unrefuted rewrite is never called checked. One `--confirm` entry with a kind. #2245's step 5, no-go \"until new rules land\", reopens with this slice. Conditions O1-O7: no new axiom, the checker and never Python chooses the plan, no public result changes, `sverify.proposers` stays outside the 1.x promise, the measurement on Polars comes before anything runs, and the work takes no build slot from 1.0. Applies F125; no D-number."
+}
