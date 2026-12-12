@@ -101,9 +101,16 @@ def _spill_directory() -> str:
     with _LOCK:
         if _SPILL is None or _SPILL[0] != os.getpid():
             path = tempfile.mkdtemp(prefix="sverify-spill-")
-            atexit.register(shutil.rmtree, path, ignore_errors=True)
+            atexit.register(_remove_spill, os.getpid(), path)
             _SPILL = (os.getpid(), path)
         return _SPILL[1]
+
+
+def _remove_spill(pid: int, path: str) -> None:
+    """Remove the spill directory at exit, in the process that made it: a
+    forked child inherits the handler and leaves its parent's directory."""
+    if os.getpid() == pid:
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def _out_of_memory(e: BaseException) -> bool:

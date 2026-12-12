@@ -8,7 +8,7 @@
   ([#3703](https://github.com/AlexanderNenninger/sverify/issues/3703)).
 - A recorded URI drops its userinfo also when the password holds `/`, `?`
   or `#` unescaped, and `sverify check` reports such a URI as inline
-  credentials. `FlightSource`'s `repr` and errors show the location without
+  credentials. An object store's path keeps an `@` it holds. `FlightSource`'s `repr` and errors show the location without
   userinfo ([#3704](https://github.com/AlexanderNenninger/sverify/issues/3704)).
 - A token is not sent in clear to another host: the secrets backend's token
   over `http://`, a `FlightSource`'s over `grpc://` and `Lineage`'s API key

@@ -108,3 +108,6 @@ def test_the_spill_directory_is_private_and_not_guessable(monkeypatch):
     assert os.path.isdir(spill) and os.stat(spill).st_uid == os.getuid()
     assert stat.S_IMODE(os.stat(spill).st_mode) == 0o700
     assert _duckdb.limits()["temp_directory"] == spill  # one per process
+    # A forked child inherits the exit handler and leaves this directory alone.
+    _duckdb._remove_spill(os.getpid() + 1, spill)
+    assert os.path.isdir(spill)

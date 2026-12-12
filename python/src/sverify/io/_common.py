@@ -93,16 +93,33 @@ def public_uri(uri: str) -> str:
     return f"{parts.scheme}://{host}{parts.path}"
 
 
+_STORE_SCHEMES = frozenset({"s3", "s3a", "gs", "gcs", "file"}) | _CONTAINER_SCHEMES
+"""Schemes of object stores and files. Their authority is a bucket or a
+container, which holds no `:`, and an `@` in their path is part of a table's
+name, so `public_uri` keeps it."""
+
+
 def _userinfo(uri: str) -> tuple[str, str | None, str]:
-    """`(scheme, userinfo, rest)` of a URI with `://`: the userinfo is what
-    stands between `://` and the last `@`, None without one. A URL parser
-    ends the authority at the first `/`, `?` or `#`, so a password that holds
-    one unescaped would stay in the host or the path; read this way, no part
-    of it does (#3704). A path or query that holds an `@` reads as userinfo
-    too, so more is dropped than needed; a `file://` URI has no userinfo."""
+    """`(scheme, userinfo, rest)` of a URI with `://`, the userinfo None
+    where it has none.
+
+    A URL parser ends the authority at the first `/`, `?` or `#`, so a
+    password that holds one unescaped would stay in the host or the path
+    (#3704). Outside the object stores the userinfo is therefore what stands
+    before the last `@`, which may drop part of a path that holds an `@`. An
+    object store's path is a table's identity and is kept: there the userinfo
+    is the authority's, as a URL parser reads it, and runs to the last `@`
+    only where the authority holds a `:` and no `@`, which no bucket does. A
+    `file://` URI has none."""
     scheme, _, rest = uri.partition("://")
-    if scheme.lower() == "file":
-        return scheme, None, rest
+    if scheme.lower() in _STORE_SCHEMES:
+        authority = re.split(r"[/?#]", rest, maxsplit=1)[0]
+        if "@" in authority:
+            user, _, host = authority.rpartition("@")
+            return scheme, user, host + rest[len(authority) :]
+        cut_short = ":" in authority and "@" in rest and scheme.lower() != "file"
+        if not cut_short:
+            return scheme, None, rest
     user, at, rest = rest.rpartition("@")
     return scheme, user if at else None, rest
 
