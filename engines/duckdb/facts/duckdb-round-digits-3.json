@@ -36,7 +36,7 @@
     "The sign of a zero is as `duckdb-round-digits-2` records at 2.0.1."
   ],
   "reference": "`FloatCode.roundTo` (`core/Sverify/Core/FloatArith.lean`) is 2.0.0's formula, `round(x · 10^d) / 10^d`, which DuckDB 2.0.1 no longer computes at 1 ≤ d ≤ 22 (#2825).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "supersedes": [
     "duckdb-round-digits-2"

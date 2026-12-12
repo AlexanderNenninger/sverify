@@ -747,6 +747,29 @@ def test_restarted_job_resumes_from_its_sink(tmp_path, monkeypatch):
     assert rows(again) == recomputed(doubled(paid(src)), src)
 
 
+def test_a_resume_that_fails_computes_and_says_why(tmp_path, monkeypatch):
+    """#3750: a failure while resuming from the sink computes the node again,
+    and the report names the error."""
+    from sverify import nodes
+
+    src, stored = job1(tmp_path)
+    stored.refresh()
+    real = nodes._Stage._load
+
+    def failing(node, leaves, versions, engine, resume, **kw):
+        if resume is not None:
+            raise FileNotFoundError("s3://key:secret@bucket/part-0.parquet?sig=x is gone\nmore")
+        return real(node, leaves, versions, engine, resume, **kw)
+
+    monkeypatch.setattr(nodes._Stage, "_load", staticmethod(failing))
+    _, again = job1(tmp_path, src)
+    started = again.refresh()["big"].started
+    assert started is not None
+    assert started.startswith("computed: could not resume from ")
+    assert started.endswith(": FileNotFoundError: s3://bucket/part-0.parquet is gone")
+    assert rows(again) == recomputed(doubled(paid(src)), src)
+
+
 def test_resume_recomputes_another_plan(tmp_path):
     src, stored = job1(tmp_path)
     stored.refresh()
@@ -956,6 +979,53 @@ def test_where_skips_files_the_reader_would_scan(tmp_path):
     DeltaTable(str(path)).delete("id = 3")
     node.refresh(audit=True)
     assert rows(node) == [(4, 80), (6, 70)]
+
+
+def test_a_where_is_recorded_without_the_views_implied_predicate(tmp_path):
+    """#3752: the id a sink records names the caller's `where`, not the
+    predicate a view implies on the table (#81), which its plan fixes."""
+    path = tmp_path / "orders"
+    make_orders(path, [(1, "ada", 5)])
+    src = DeltaSource(str(path), where="amount < 10")
+    raw = src._table_id()
+    assert raw is not None and raw.endswith(" where amount < 10")
+    assert src._restricted("amount > 1")._table_id() == raw
+
+
+def test_a_restart_with_another_where_reads_its_own_rows(tmp_path):
+    """#3752: a source's `where` is part of what the sink records of it, so a
+    restart with another `where` neither resumes nor skips the old rows."""
+    path = tmp_path / "orders"
+    make_orders(path, [(1, "ada", 5), (2, "bob", 50)])
+    out = str(tmp_path / "out")
+
+    def job(where):
+        return (
+            DeltaSource(str(path), where=where)
+            .pipe(lambda o: o.select(o.id, o.amount))
+            .write(DeltaSink(out))
+        )
+
+    job("amount < 10").refresh()
+    assert delta_rows(out) == [(1, 5)]
+    node = job("amount > 10")
+    report = node.refresh()
+    assert report.writes[0].mode != "skipped"
+    assert rows(node) == delta_rows(out) == [(2, 50)]
+
+
+def test_a_sink_of_a_view_reading_the_context_is_written_each_run(tmp_path):
+    """#3752, D80: a view that reads the context recomputes on every run, and
+    its sink takes the recomputed rows, not a skip."""
+    src = make_orders(tmp_path / "orders", [(1, "ada", 5)])
+    out = str(tmp_path / "out")
+    node = src.pipe(lambda o: o.select(o.id).mutate(ts=ibis.now())).write(DeltaSink(out))
+    node.refresh()
+    first = node.to_arrow().column("ts").to_pylist()
+    node.refresh()
+    assert node.to_arrow().column("ts").to_pylist() != first
+    stored = DeltaTable(out).to_pyarrow_table().column("ts").to_pylist()
+    assert stored == node.to_arrow().column("ts").to_pylist()
 
 
 # -- Pipeline internals that nodes cannot reach --------------------------------

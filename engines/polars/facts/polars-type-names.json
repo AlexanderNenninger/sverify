@@ -1,7 +1,7 @@
 {
   "id": "polars-type-names",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Polars's names of the types",
   "verdict": "`Int8` … `Int128`, `UInt*`, `Float32`, `Float64`, `String`, `Decimal(precision, scale)`, …",
   "area": "frontend",
