@@ -94,13 +94,13 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | Page | Job | Site |
 |---|---|---|
 | [core-and-profiles.md](core-and-profiles.md) | The core, an abstract machine, and the profiles that narrow it: the reference, each engine's, Substrait's | Design |
-| [what-sverify-proves.md](what-sverify-proves.md) | What the checker proves, the reference semantics and the engines, in a page | |
+| [what-sverify-proves.md](what-sverify-proves.md) | What the checker proves, the reference semantics and the engines, in a page | Design |
 | [verifying.md](verifying.md) | Verifying under the reference or under an engine's profile, the routes each takes, and what the report says | Design |
 | [report.md](report.md) | What a report holds, and how a verdict traces to what supports it | Design |
 | [rejections.md](rejections.md) | Where the reference raises, the precondition that rules each case out, and how to read a refusal | Design |
 | [engines.md](engines.md) | The engines, how to choose one, and what to install | Design |
 | [how-it-works.md](how-it-works.md) | The checker, incremental views, the producers | Design |
-| [proved-theorems.md](proved-theorems.md) | The theorems behind each guarantee, by their Lean names: contracts, composition, runtime errors, incremental views, table formats | |
+| [proved-theorems.md](proved-theorems.md) | The theorems behind each guarantee, by their Lean names: contracts, composition, runtime errors, incremental views, table formats | Design |
 | [theorems/README.md](theorems/README.md) | One page per top-level theorem: what it says, what it assumes, the Lean statement line by line, an example | |
 | [engine-profiles.md](engine-profiles.md) | Each engine's profile, shims and translation | Design |
 | [float-bounds.md](float-bounds.md) | Error bounds for doubles and their proofs | Design |
@@ -108,7 +108,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [optimizations.md](optimizations.md) | Proved optimizations and incremental maintenance | Design |
 | [nested-values.md](nested-values.md) | Lists, structs and lambdas in the model | Design |
 | [trusted-base.md](trusted-base.md) | What a result rests on: the kernel-checked theorems, what tests cover, what is trusted | Design |
-| [how-this-is-built.md](how-this-is-built.md) | Who writes and checks the project, what to check without trusting anyone, how to disagree | |
+| [how-this-is-built.md](how-this-is-built.md) | Who writes and checks the project, what to check without trusting anyone, how to disagree | Design |
 | [comparison.md](comparison.md) | Sverify beside dbt tests, Great Expectations, Soda, pandera and data contracts, by bug class | Design |
 | [prior-work.md](prior-work.md) | The work sverify builds on, and related tools | Design |
 
