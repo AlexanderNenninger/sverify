@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import sqlglot as sg
+from sqlglot.optimizer.scope import Scope, traverse_scope
 from sverify.errors import ConditionError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
@@ -146,7 +147,7 @@ class _Checker:
             add(d)
         return list(out.values())
 
-    def _read_by_name(self, sql: str, inputs: list[Relation]) -> list[Relation]:
+    def _read_by_name(self, tree: sg.exp.Expr, inputs: list[Relation]) -> list[Relation]:
         """The sources `sql` reads by their relation name without `source()`,
         as a package macro writes them (Fivetran's `union_data`, #3170). dbt
         builds no source, so its tests hold of the table read, and it is an
@@ -154,10 +155,6 @@ class _Checker:
         refused: dbt builds those in order, and without `ref()` the model may
         read one before its refresh while its tests check the new table. A
         name no relation has (a view a macro points at) stays refused too."""
-        try:
-            tree = sg.parse_one(sql, read=self.dialect)
-        except sg.errors.SqlglotError:
-            return []  # `_rewrite` refuses it
         # A name an input already has is that input, whichever relation
         # `by_name` holds for it.
         have = {
@@ -306,8 +303,12 @@ class _Checker:
                 "no compiled SQL in the manifest: run `dbt compile` (or `dbt build`) first; "
                 "`dbt parse`, `dbt ls` and a `dbt test` without the model leave it out",
             )
+        try:
+            tree = _parse(m.compiled_code, self.dialect)
+        except _Unreadable as e:
+            return self._refuse(res, m, str(e))
         inputs = self._inputs(m)
-        inputs += self._read_by_name(m.compiled_code, inputs)
+        inputs += self._read_by_name(tree, inputs)
         for r in inputs:
             why = self._ensure_relation(r)
             if why:
@@ -319,7 +320,7 @@ class _Checker:
                 )
         try:
             res.sql = _rewrite(
-                m.compiled_code,
+                tree,
                 {r.relation_name: self.names[r.unique_id] for r in inputs if r.relation_name},
                 own=m.relation_name,
                 dialect=self.dialect,
@@ -704,19 +705,27 @@ def _parts(t: sg.exp.Table) -> tuple[str, ...]:
     return tuple(p.lower() for p in (t.catalog, t.db, t.name) if p)
 
 
-def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None = None) -> str:
-    """`sql`, in `dialect`, with each relation of `inputs` (dbt's
-    `relation_name`) read by its input name, keeping what the query calls it
-    (its alias, else its table name)."""
+def _parse(sql: str, dialect: str) -> sg.exp.Expr:
+    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse."""
     try:
-        tree = sg.parse_one(sql, read=dialect)
+        return sg.parse_one(sql, read=dialect)
     except sg.errors.SqlglotError as e:  # a ParseError, or a TokenError
         raise _Unreadable(f"the compiled SQL does not parse: {_first_line(e)}") from e
+
+
+def _rewrite(
+    tree: sg.exp.Expr, inputs: dict[str, str], *, dialect: str, own: str | None = None
+) -> str:
+    """`tree`, a query in `dialect`, as SQL with each relation of `inputs`
+    (dbt's `relation_name`) read by its input name, keeping what the query
+    calls it (its alias with its column names, else its table name). A CTE
+    named like an input is renamed, so the input's bare name reads the input
+    and not the CTE (#3697). Changes `tree`."""
     wanted = {}
     for rel, name in inputs.items():
         t = sg.exp.to_table(rel, dialect=dialect)
         wanted[_parts(t)] = name
-    ctes = {c.alias_or_name.lower() for c in tree.find_all(sg.exp.CTE)}
+    ctes = _cte_reads(tree)
 
     def find(t: sg.exp.Table) -> str | None:
         parts = _parts(t)
@@ -738,7 +747,7 @@ def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None 
                 "the refs and sources of the model, never a file or URL: load it as a "
                 "seed or a source and read it with {{ ref() }} or {{ source() }}"
             )
-        if not t.db and not t.catalog and t.name.lower() in ctes:
+        if id(t) in ctes:
             continue
         name = find(t)
         if name is None and own_parts and _parts(t) == own_parts:
@@ -750,10 +759,17 @@ def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None 
         if name is None:
             unknown.append(t.sql(dialect))
             continue
-        alias = t.alias or t.name
-        new = sg.exp.Table(this=sg.exp.to_identifier(name, quoted=True))
-        if alias != name:
-            new.set("alias", sg.exp.TableAlias(this=sg.exp.to_identifier(alias)))
+        alias = t.args.get("alias")
+        alias = alias.copy() if alias else sg.exp.TableAlias()
+        if not alias.this and (alias.columns or t.name != name):
+            alias.set("this", sg.exp.to_identifier(t.name))
+        new: sg.exp.Expr = sg.exp.Table(this=sg.exp.to_identifier(name, quoted=True))
+        if alias.columns:
+            # sverify reads a column list on a table by the table's own column
+            # names, and on a subquery by position as the engines do (#3773).
+            new = sg.exp.select("*").from_(new).subquery()
+        if alias.this:
+            new.set("alias", alias)
         t.replace(new)
     if unknown:
         raise _Unreadable(
@@ -761,7 +777,50 @@ def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None 
             "model (a hard-coded table name, or one a macro wrote); read it with "
             "{{ ref() }} or {{ source() }}"
         )
+    _rename_ctes(tree, ctes, {n.lower() for n in inputs.values()})
     return tree.sql(dialect)
+
+
+def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]:
+    """The tables of `tree` that read a CTE, by `id`, each with the CTE it
+    reads: sqlglot's scopes resolve its name to the CTE. A CTE's own body
+    reads the table of that name."""
+    out: dict[int, tuple[sg.exp.Table, sg.exp.Expr]] = {}
+    try:
+        scopes = traverse_scope(tree)
+    except sg.errors.SqlglotError as e:
+        raise _Unreadable(f"sverify-dbt cannot tell its CTEs apart: {_first_line(e)}") from e
+    for scope in scopes:
+        for t in scope.tables:
+            src = scope.sources.get(t.alias_or_name)
+            if isinstance(src, Scope) and (cte := src.expression.parent) is not None:
+                out[id(t)] = (t, cte)
+    return out
+
+
+def _rename_ctes(tree: sg.exp.Expr, reads: dict, taken: set[str]) -> None:
+    """Rename each CTE of `tree` whose name is in `taken` (an input's), and the
+    tables in `reads` that read it, keeping what the query calls them."""
+    ctes = list(tree.find_all(sg.exp.CTE))
+    names = {c.alias_or_name.lower() for c in ctes} | taken
+    renamed: dict[int, str] = {}
+    for c in ctes:
+        old = c.alias_or_name
+        if old.lower() not in taken:
+            continue
+        new = f"{old}__cte"
+        while new.lower() in names:
+            new += "_"
+        names.add(new.lower())
+        renamed[id(c)] = new
+        c.args["alias"].set("this", sg.exp.to_identifier(new))
+    for t, cte in reads.values():
+        new = renamed.get(id(cte))
+        if new is None:
+            continue
+        if not t.alias:
+            t.set("alias", sg.exp.TableAlias(this=sg.exp.to_identifier(t.name)))
+        t.set("this", sg.exp.to_identifier(new))
 
 
 def _checked(ensures: list) -> list:
