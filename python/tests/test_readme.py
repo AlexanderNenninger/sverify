@@ -35,6 +35,7 @@ READMES = [
     ROOT / "docs" / "how-to-table-formats.md",
     ROOT / "docs" / "how-to-dbt.md",
     ROOT / "docs" / "how-to-engine-from-outside.md",
+    ROOT / "docs" / "how-to-sql-dialect-plugin.md",
     ROOT / "docs" / "how-to-credentials.md",
     ROOT / "docs" / "how-to-openlineage.md",
     ROOT / "docs" / "how-to-time-buckets.md",

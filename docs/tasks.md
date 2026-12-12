@@ -130,6 +130,7 @@ every page by its kind.
 | [Delta Lake and Iceberg](how-to-table-formats.md) | A complete job in outline, and Delta and Iceberg sources and sinks |
 | [A dbt project](how-to-dbt.md) | Check a dbt project's tests and contracts, and skip the proved tests in `dbt build` |
 | [Add an engine from outside](how-to-engine-from-outside.md) | Register a profile, runner or dialect from your own package |
+| [Add a SQL dialect from outside](how-to-sql-dialect-plugin.md) | Read another dialect's SQL into a plan from your own package |
 | [Credentials](how-to-credentials.md) | Name the secrets a node uses |
 | [OpenLineage](how-to-openlineage.md) | Emit lineage events with the contract |
 | [Time buckets: bounded state](how-to-time-buckets.md) | Keep the state of a late-arriving stream bounded |
