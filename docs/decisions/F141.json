@@ -13,11 +13,12 @@
     1443,
     1807,
     1808,
-    1810
+    1810,
+    3826
   ],
   "amended_by": [
     "U-2026-11-19-exact-limb-state"
   ],
   "source": "fable-ruling-141-audit-918-881.md",
-  "note": "Part 1 (incremental double state) split into F141.1, which is superseded. CORR after-1.0 issue held for the user."
+  "note": "Part 1 (incremental double state) split into F141.1, which is superseded. CORR after-1.0 issue held for the user. `Epsilon.corrWhy` says the run checks a precondition on the variances, which cannot be stated yet; #3826 tracks that string."
 }

@@ -2,24 +2,25 @@
   "id": "fabric-int-divide",
   "engine": "fabric",
   "engine_version": "unknown",
-  "title": "Integer `/` truncates",
-  "verdict": "confirmed on Fabric (recorded privately): integer / truncates, as the reference's; zero and MIN / -1 recorded privately",
+  "title": "Integer `/` truncates toward zero; zero and `MIN / -1` recorded privately",
+  "verdict": "confirmed on Fabric (recorded privately): integer / truncates toward zero, as the reference's; an int and a bigint divide as bigints; zero and MIN / -1 recorded privately",
   "area": "integers",
   "options": [
     "division_type",
-    "on_division_by_zero"
+    "on_division_by_zero",
+    "overflow"
   ],
   "constructs": [
     "/"
   ],
   "settings": {},
   "description": [
-    "An integer divided by an integer gives an integer, with the fractional part truncated."
+    "An integer divided by an integer gives an integer, with the fractional part truncated. Data type precedence gives a division of an `int` and a `bigint` the type `bigint`."
   ],
   "reference": [
-    "The reference's integer `divide` truncates too (`division_type`). The page doesn't say what division by zero or `MIN / -1` gives, where the reference raises: the probes pin both."
+    "The reference's integer `divide` truncates too (`division_type`), and raises by zero (`on_division_by_zero`) and where the quotient doesn't fit the type (`overflow`). The T-SQL lift reads `int` and `bigint` `/` under it, and refuses `/` of any other type."
   ],
-  "status": "open",
+  "status": "no-finding",
   "evidence": "probe",
   "provenance": [
     {
@@ -32,7 +33,7 @@
           "note": "Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. Result types: integer / integer truncates"
         }
       ],
-      "notes": "The page uses no negative operands, so truncation toward zero is for the probes too. Open until a Fabric run confirms it (F370 C3): no lift rule reads it before then."
+      "notes": "The page uses no negative operands; the probes pin the sign, zero and `MIN / -1`. The T-SQL lift's slice 3a reads integer `/` (#3016)."
     },
     {
       "checked_at": "2026-12-06",

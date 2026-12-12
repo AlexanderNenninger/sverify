@@ -7,8 +7,10 @@ A seeded, small differential: a plan the checker refuses, or one the reference r
 listed exceptions: no cast of a double or decimal to an integer (R9, D54), and `//` only of
 operands below 2⁵³ in magnitude (ruling 294). The third, a decimal `+`, `-` or `*` where Ibis
 on DuckDB raises (ruling 297), is the one skip of a case where the reference gives a value;
-any other raise of Ibis on DuckDB alone fails. Tests of their own cover `//` and the decimals
-at the edge."""
+any other raise of Ibis on DuckDB alone fails. The fourth, a cast to `timestamp(0)` or
+`timestamp(3)` (D61, ruling 421), is never generated: the expressions cast to no timestamp.
+Tests of their own cover `//` and the decimals at the edge, and `test_timestamp_precisions.py`
+the fourth."""
 
 import datetime as dt
 import json

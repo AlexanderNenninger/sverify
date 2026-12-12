@@ -102,7 +102,7 @@
     "Of [1e308, 1e308] `var_*`, `stddev_*` and `covar_*` are 0.0 (the exact value), ANSI on or off, grouped or not; `corr` is null."
   ],
   "reference": "`AggFn.var` (`varOf`, `core/Sverify/Core/Aggregate.lean`) is two-pass with native doubles in list order: the mean (`floatSum` / n), then the squared deviations from it, added from +0.0, by n or n - 1, and never below 0. A sample of one value is NULL. Only NULL and the sign are exact; engines may differ in the last bits (#54) until #85 bounds the error.",
-  "status": "open",
+  "status": "decided",
   "evidence": "fuzz",
   "provenance": [
     {
