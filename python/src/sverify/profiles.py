@@ -40,6 +40,11 @@ reference and the other engines work as before.
 
 `plugins` returns the installed engines by name; `Profile`, `Runtime` and
 `SQLFrontEnd` are the parts, and `Setting` a setting a profile assumes.
+`Finite` says which overflows to ±∞ a run checks (`Runtime.run`).
+`PLUGIN_API` is the revision of this interface, which an engine package
+checks against the one it was built for. A runtime's weighted tables carry
+each row's copies in the column `WEIGHT`, and a merge plan reads the two
+tables it adds up as `MERGE_A` and `MERGE_B`.
 """
 
 from __future__ import annotations
@@ -53,7 +58,9 @@ from importlib.metadata import PackageNotFoundError, entry_points, packages_dist
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
+from sverify._meta import PLUGIN_API
 from sverify._unsupported import EngineMissingError, SverifyWarning
+from sverify._weighted import WEIGHT
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -61,7 +68,19 @@ if TYPE_CHECKING:
 Finite = Literal[True, False, "aggregates"]
 """Which overflows to ±∞ a run checks: all, none, or only an aggregate's."""
 
-__all__ = ["Profile", "ProfilePlugin", "Runtime", "SQLFrontEnd", "Setting", "plugins"]
+__all__ = [
+    "Finite",
+    "MERGE_A",
+    "MERGE_B",
+    "PLUGIN_API",
+    "WEIGHT",
+    "Profile",
+    "ProfilePlugin",
+    "Runtime",
+    "SQLFrontEnd",
+    "Setting",
+    "plugins",
+]
 
 
 @dataclass(frozen=True)
@@ -88,6 +107,13 @@ class Setting:
 
 #: The entry-point group a package registers its profile under.
 GROUP = "sverify.profiles"
+
+#: The name of the state, the first of the two weighted tables a merge plan
+#: adds up (`Runtime.merge`).
+MERGE_A = "$merge_a"
+#: The name of the change, the second of the two weighted tables a merge plan
+#: adds up (`Runtime.merge`).
+MERGE_B = "$merge_b"
 
 #: The dialect of a SQL string: `verify`'s, a SQL condition's and `sv.sql`'s
 #: default. A SQL string is DuckDB's SQL (#3396 Q1, ruling 405), read through

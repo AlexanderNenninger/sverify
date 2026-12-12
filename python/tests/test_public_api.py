@@ -34,7 +34,7 @@ PUBLIC = [
 
 #: Documented modules outside the 1.x promise (#881 1.6): their names are in
 #: the API reference under a heading that says so, and in no public module.
-OUTSIDE = ["sverify.engines.plan", "sverify.profiles"]
+OUTSIDE = ["sverify.engines.parts", "sverify.engines.plan", "sverify.profiles"]
 
 
 def documented(module, name: str) -> bool:

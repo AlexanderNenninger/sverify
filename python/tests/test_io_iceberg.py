@@ -692,6 +692,7 @@ def files_on_disk(root) -> int:
     return sum(1 for p in root.rglob("*") if p.is_file())
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("partition_by", [None, [("customer", "identity")]])
 def test_maintenance_keeps_a_streaming_sink_bounded(catalog, tmp_path, partition_by):
     """#465: an aggregate refreshed after every append adds a snapshot, a

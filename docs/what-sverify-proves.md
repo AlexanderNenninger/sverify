@@ -15,10 +15,14 @@ every possible input, or says why it can't
   infers, on each batch before the run, or proves them from Delta and
   Iceberg metadata. It refuses a batch that breaks one before anything runs.
 - A route takes the proof to the engine. With `route="auto"`, sverify runs
-  the plan on DuckDB, Polars or Spark in one of three ways: natively,
-  through the reference's translation, or by a check that the engine's
-  choices are within the proof's. The route names the plan's class on that
-  engine. The class is exact, equal under lenses the postcondition states (a
+  the plan on DuckDB, Polars or Spark by one of four routes:
+
+  - `native`: the plan was proved under the engine's own profile.
+  - `translated`: through the reference's translation.
+  - `transfer`: a check that the engine's choices are within the proof's.
+  - `recheck`: the checker proves the plan again under the engine's profile.
+
+  The route names the plan's class on that engine. The class is exact, equal under lenses the postcondition states (a
   float tolerance is one such lens), or exact or observed after a shim.
   Where no route applies, sverify refuses the plan with the reason
   ([routes and classes](how-to-engines-and-sql.md#routes-classes-and-profiles)).

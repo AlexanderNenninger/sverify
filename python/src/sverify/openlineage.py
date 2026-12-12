@@ -63,9 +63,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from sverify._meta import VERSION
 from sverify._unsupported import SverifyWarning
 from sverify.io._common import public_uri
-from sverify.io._secrets import Secret
+from sverify.io._secrets import Secret, refuse_cleartext
+from sverify.profiles import SQL_DIALECT
 
 if TYPE_CHECKING:
     import ibis
@@ -125,14 +127,8 @@ class LineageWarning(SverifyWarning):
     writable): the refresh goes on, and the warning says why."""
 
 
-def _version() -> str:
-    from sverify.report_json import _sverify_version
-
-    return _sverify_version()
-
-
 def _producer() -> str:
-    return f"https://github.com/AlexanderNenninger/sverify/tree/v{_version()}/python"
+    return f"https://github.com/AlexanderNenninger/sverify/tree/v{VERSION}/python"
 
 
 def _facet(kind: str, **fields: Any) -> dict[str, Any]:
@@ -379,7 +375,7 @@ def contract_facet(
         "_producer": _producer(),
         "_schemaURL": FACET_SCHEMA_URL,
         "format": FACET_FORMAT,
-        "sverify": _version(),
+        "sverify": VERSION,
         "node": node.name,
         "plan": plan_digest(node.internal_plan, semantics=report.semantics),
         "proved": report._proved,
@@ -531,7 +527,10 @@ class Lineage:
             else "default", the client's default.
         api_key: The bearer token for an HTTP target, by name or reference
             (`sverify.io.Secret`, such as `"env:LINEAGE_TOKEN"`), read at
-            each event; a plain string is the token itself. Default:
+            each event; a plain string is the token itself. It goes over
+            `https://`, or over `http://` to this machine only: plain
+            `http://` to another host is refused, unless
+            `SVERIFY_ALLOW_CLEARTEXT=1` says the network is private. Default:
             `OPENLINEAGE_API_KEY`.
         timeout: Seconds an HTTP target may take per event. Default 5.
         plan: Whether the `sverify_contract` facet carries the verified plan
@@ -581,6 +580,8 @@ class Lineage:
             self._transport = _Console()
         elif str(target).startswith(("http://", "https://")):
             key = api_key or os.environ.get("OPENLINEAGE_API_KEY")
+            if key:
+                refuse_cleartext(str(target), "the API key", "Lineage")
             self._transport = _Http(str(target), key, timeout)
         else:
             self._transport = _File(target)
@@ -650,8 +651,8 @@ class _Runs:
             "processing_engine": _facet(
                 "processing_engine",
                 name="sverify",
-                version=_version(),
-                openlineageAdapterVersion=_version(),
+                version=VERSION,
+                openlineageAdapterVersion=VERSION,
             ),
             **(run_facets or {}),
         }
@@ -1156,7 +1157,7 @@ class Query:
                     construct="schema facet",
                 )
             schemas[up.name] = up.schema
-        if self.dialect == "duckdb":
+        if self.dialect == SQL_DIALECT:
             return self.select, schemas
         import ibis
 
@@ -1399,6 +1400,7 @@ def _api_key(api_key: str | Secret | None) -> str | None:
 def _marquez_get(url: str, path: str, key: str | None, timeout: float) -> Any:
     req = urllib.request.Request(url.rstrip("/") + path)  # noqa: S310
     if key:
+        refuse_cleartext(url, "the API key", "openlineage.read")
         req.add_header("Authorization", f"Bearer {key}")
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
         return json.loads(resp.read())

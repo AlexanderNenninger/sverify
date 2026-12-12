@@ -14,29 +14,51 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
+import pyarrow.compute as pc
 
-from sverify import _duckdb
-from sverify._scan import Native
-from sverify._weighted import (
-    _ROW,
-    WEIGHT,
-    _call,
-    _indices,
-    _is_in,
-    _q,
-    concat,
-    negative,
-    rows_of,
-)
-from sverify_duckdb.scan import attach
+from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
+from sverify.engines import Native
+from sverify.profiles import WEIGHT
+from sverify_duckdb.scan import _q, attach
 
 if TYPE_CHECKING:
     import duckdb
 
 _ONE = "__sverify_one"
+_ROW = "__sverify_row"
+
+
+def _call(name: str, *args: object) -> Any:
+    # `pyarrow.compute`'s functions are generated at import; `call_function` is typed.
+    return pc.call_function(name, list(args))
+
+
+def _is_in(values: Any, value_set: Any) -> Any:
+    return pc.call_function("is_in", [values], pc.SetLookupOptions(value_set=value_set))
+
+
+def _indices(n: int) -> pa.Array:
+    """0, 1, …, n - 1."""
+    return pa.array(range(n), pa.int64())
+
+
+def concat(parts: Sequence[pa.Table]) -> pa.Table:
+    """The tables one after the other, in the first one's schema."""
+    schema = parts[0].schema
+    return pa.concat_tables([p.cast(schema) if p.schema != schema else p for p in parts])
+
+
+def negative(z: pa.Table) -> pa.Table:
+    """The rows of negative weight."""
+    return z.filter(_call("less", z.column(WEIGHT), 0))
+
+
+def rows_of(z: pa.Table) -> pa.Table:
+    """The rows of a weighted table, without the weights."""
+    return z.drop_columns([WEIGHT])
 
 
 def _sql(sql: str, **tables: pa.Table | Native) -> pa.Table:

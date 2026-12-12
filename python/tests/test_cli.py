@@ -164,7 +164,7 @@ def test_an_unsupported_construct_exits_3(tmp_path, capsys):
     code, doc = run_json(capsys, "check", str(write(tmp_path, body)))
     assert code == 3
     assert (doc["status"], doc["error"]["code"]) == ("unsupported", "unsupported")
-    assert "RandomScalar" in doc["error"]["message"]
+    assert "ibis.random()" in doc["error"]["message"]
 
 
 def test_needed_preconditions_have_a_code(tmp_path, capsys):
@@ -445,6 +445,7 @@ stored = orders.pipe(ids).write(DeltaSink(SINK))
 """
 
 
+@pytest.mark.slow
 def test_a_duckdb_memory_breach_exits_5_and_writes_nothing(tmp_path):
     """In a process of its own: the limit is the process's DuckDB's."""
     sink = tmp_path / "lake" / "ids"
@@ -777,6 +778,32 @@ def share(orders):
 """
     code, out = run(capsys, "check", str(write(tmp_path, src)))
     assert "DOUBLE(" not in out and "amount / sum(amount)" in out
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        "import sverify.errors",
+        "from sverify.errors import SverifyError, UnsupportedError",
+        "import sverify.cli",
+        "from sverify.cli import main; main(['--help'])",
+        "from sverify.cli import main; main(['--version'])",
+        "from sverify.cli import main; main(['explain', 'unsupported'])",
+    ],
+)
+def test_the_errors_and_the_commands_that_prove_nothing_load_no_ibis(start):
+    """`except sverify.errors.SverifyError` and the command's `--help`, `--version`
+    and `explain` load neither Ibis, pyarrow nor SQLGlot (#3621)."""
+    code = f"""
+import sys
+try:
+    {start}
+except SystemExit:
+    pass
+print(sorted({{"ibis", "pyarrow", "sqlglot"}} & set(sys.modules)), file=sys.stderr)
+"""
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.stderr.splitlines()[-1] == "[]", done.stderr
 
 
 def test_classifying_an_import_error_in_sverify_errors_does_not_raise(monkeypatch):

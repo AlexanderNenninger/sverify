@@ -82,7 +82,7 @@ from sverify._lean_tables import export, issue_name
 from sverify._plan_read import REPEAT_MAX, US_PER_DAY, unicode_classes
 from sverify._support import DUCKDB_ONLY
 from sverify._unsupported import DECIMAL_MOD_38
-from sverify._unsupported import Unsupported as _Unsupported
+from sverify.engines import UnsupportedError as _Unsupported
 
 try:
     import polars as pl
@@ -3900,9 +3900,9 @@ def _translate(
     …) and cast to their output types, and the root's column names. Every
     entry point (`run`, `to_lazy`, `plan_fallbacks`) reads the plan through
     here, with the aggregate shims Polars's profile needs written into it by
-    the checker (`sverify.engine.engine_plan`, `Rel.aggShims`), so the
+    the checker (`sverify.engines.plan.engine_plan`, `Rel.aggShims`), so the
     translation renders the native aggregates and no path runs without them."""
-    from sverify.engine import engine_plan
+    from sverify.engines.plan import engine_plan
 
     text = plan if isinstance(plan, str) else json.dumps(plan)
     p = json.loads(engine_plan(text, "polars"))

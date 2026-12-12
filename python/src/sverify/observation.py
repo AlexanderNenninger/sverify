@@ -40,6 +40,8 @@ from typing import Any, Literal
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from sverify._keys import canonical_key
+
 Rows = Literal["sequence", "ties permuted", "multiset"]
 Elements = Literal["sequence", "multiset"]
 Exactness = Literal["exact", "canon"]
@@ -287,9 +289,7 @@ class Lenses:
     def _canon_column(self, c: pa.ChunkedArray) -> pa.ChunkedArray:
         t = c.type
         if pa.types.is_floating(t) and self.zeros == "canon":
-            nan = pa.scalar(float("nan"), t)
-            zero = pc.call_function("add", [c, pa.scalar(0.0, t)])
-            return pc.call_function("if_else", [pc.call_function("is_nan", [c]), nan, zero])
+            return canonical_key(c)
         if pa.types.is_timestamp(t) and _PRECISIONS.index(self.timestamps) > _PRECISIONS.index(
             t.unit
         ):

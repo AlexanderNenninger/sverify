@@ -30,7 +30,6 @@ if TYPE_CHECKING:
     from sverify._scan import Native
 
 WEIGHT = "__weight"
-_ROW = "__sverify_row"
 
 
 def _q(name: str) -> str:

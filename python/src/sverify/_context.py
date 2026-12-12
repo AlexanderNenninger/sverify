@@ -24,8 +24,8 @@ import pyarrow as pa
 import sqlglot as sg
 
 from sverify import _engines
-from sverify.ibis_substrait._base import _OP_LABELS, _REFUSED
-from sverify.ibis_substrait._constructs import op_construct
+from sverify.ibis_substrait._base import _REFUSED
+from sverify.ibis_substrait._constructs import op_construct, op_label
 from sverify.plan_json import ProducerUnsupported
 from sverify.profiles import SQL_DIALECT, sql_front_end
 from sverify.sql_lift._base import CONTEXT, CONTEXT_WORDS, context_column
@@ -139,7 +139,7 @@ def _refuse_per_call(op: Any, fact: str) -> None:
     """
     name = type(op).__name__
     raise ProducerUnsupported(
-        f"{_OP_LABELS[name]} is not supported: {_REFUSED[name]}",
+        f"{op_label(name)} is not supported: {_REFUSED[name]}",
         "the engine's Ibis backend gives each call in a query a value of its own "
         f"(engine fact {fact})",
         construct=op_construct(op),
@@ -158,7 +158,7 @@ def _of_sql_steps(steps: Sequence[Any]) -> ibis.Schema | None:
         if not CONTEXT_WORDS.search(op.query):
             continue
         tables = {n: i.schema for n, i in zip(op.names, op.inputs, strict=True)}
-        lifted = _lift(op.query, tables, op.semantics or "portable", op.dialect or "duckdb")
+        lifted = _lift(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
         context = getattr(lifted, "context", None)
         if context is None:
             continue

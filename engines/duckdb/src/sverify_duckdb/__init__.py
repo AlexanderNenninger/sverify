@@ -32,23 +32,34 @@ from typing import Any, Literal
 import pyarrow as pa
 from ibis.backends.sql.datatypes import DuckDBType
 
-from sverify import _meta
+from sverify import profiles as _profiles
 
-if getattr(_meta, "PLUGIN_API", None) != 10:
+if getattr(_profiles, "PLUGIN_API", None) != 10:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
-        f"needs a sverify of its own build, found sverify {_meta.VERSION}: "
+        f"needs a sverify of its own build, found sverify {_version('sverify')}: "
         "install both from the same release (`pip install -U sverify sverify-duckdb`)"
     )
 
-from sverify import _duckdb, black_box
-from sverify._scan import Resident, Scan, _q
-from sverify._store import State
-from sverify._unsupported import MIN_MOD_GUARD, RANGE_GUARD, Unsupported
-from sverify._weighted import WEIGHT
-from sverify.profiles import Finite, Profile, ProfilePlugin, Runtime, Setting, SQLFrontEnd
+from sverify import (
+    _duckdb,  # slice 5 moves it here (ruling 403, H-D)
+    black_box,
+)
+from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
+from sverify._unsupported import MIN_MOD_GUARD, RANGE_GUARD
+from sverify.engines import Scan
+from sverify.engines import UnsupportedError as Unsupported
+from sverify.profiles import (
+    WEIGHT,
+    Finite,
+    Profile,
+    ProfilePlugin,
+    Runtime,
+    Setting,
+    SQLFrontEnd,
+)
 from sverify_duckdb.declared import refuse_base_table
-from sverify_duckdb.scan import duckdb_types, reaches, read_scan
+from sverify_duckdb.scan import _q, duckdb_types, reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL, _same_rows
 
 
@@ -173,7 +184,7 @@ def _run(
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] = "sequence",
 ) -> Any:
-    from sverify.engine import read_tables
+    from sverify.engines.plan import read_tables
     from sverify_duckdb import engine as duckdb_engine
 
     # DuckDB reads `Scan` and `Resident` tables where they are. `unchecked`:
@@ -235,6 +246,11 @@ def _fired_check(error: BaseException) -> str | None:
     return fired_check(error)
 
 
+type State = Any
+"""A weighted table as DuckDB's store holds it: a `Resident`, or an Arrow
+table where a merge was refused."""
+
+
 class DuckDBStore(WeightedSQL, Runtime[Any]):
     # Its handle: a table DuckDB holds (`Resident`), or an Arrow batch read in.
     """The state as a table DuckDB holds (`Resident`): merges leave their
@@ -276,13 +292,14 @@ class DuckDBStore(WeightedSQL, Runtime[Any]):
     def merge(
         self, plan: str, schema: pa.Schema, a: State, b: State, *, keep: bool
     ) -> State | pa.Table:
-        from sverify._store import MERGE_A, MERGE_B
-        from sverify.engine import writer_plan
+        from sverify.engines.plan import engine_plan
+        from sverify.profiles import MERGE_A, MERGE_B
         from sverify_duckdb import engine as duckdb_engine
 
-        # The checker's engine plan, as every route to the writer takes (#2902):
-        # the writer leaves a NULL-keeping aggregate's skip to the plan (ruling 347).
-        plan = writer_plan(plan, "duckdb")
+        # The checker's engine plan, as every route to the writer takes (#2902,
+        # `writer_plan` for a dialect that sets `engine_plan`): the writer
+        # leaves a NULL-keeping aggregate's skip to the plan (ruling 347).
+        plan = engine_plan(plan, "duckdb")
         tables = {MERGE_A: a, MERGE_B: b}
         if keep:
             return duckdb_engine.run(plan, tables, keep=True)

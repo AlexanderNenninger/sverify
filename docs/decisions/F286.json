@@ -1,0 +1,13 @@
+{
+  "id": "F286",
+  "date": "2026-11-24",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "`strpos` on Polars is a generated template over an internal function, `sverify_split_first` (`BinFn.splitFirst`, in the `sverify` group, total, reading no option): the prefix before the leftmost occurrence, or the whole string. No frontend produces it and no user plan reaches it, so the reference's promises do not change. As amended on 2026-11-28, the template compares lengths and never renders Polars's `str.find`, and DuckDB's table has an entry because it is total.",
+  "issues": [
+    2586
+  ],
+  "source": "fable-ruling-286-splitfirst.md",
+  "note": "A user-facing function was declined as new surface. No D-number. Recorded by the audit of 2026-12-12 (F410)."
+}

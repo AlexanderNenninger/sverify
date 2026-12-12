@@ -194,14 +194,18 @@ reference:
       as DuckDB, Snowflake or Spark SQL (`Node.to_sql`, `Report.to_sql`;
       `sverify.engines`). `Dialect`'s SQL-writing methods change as functions
       land, so they are left out; subclassing it is outside the 1.x promise.
-      So are `Native`'s members, while the native scans move into the engine
-      packages.
+      So are the members of `Native` and of the `Scan` and `EqualityDelete`
+      it holds, while the native scans move into the engine packages.
     contents:
       - connect
       - engines.run
       - engines.ENGINES
       - engines.Connection
       - name: engines.Native
+        members: []
+      - name: engines.Scan
+        members: []
+      - name: engines.EqualityDelete
         members: []
       - name: engines.Dialect
         members: [name, guards, finite, decimals]
@@ -221,12 +225,16 @@ reference:
       (`sverify.engines.plan`). They take sverify's internal plan, so the module
       is outside the 1.x promise and may change in a minor release;
       `Node.to_sql`, `Report.to_sql` and `Report.to_substrait` are the stable
-      way to a plan.
+      way to a plan. An engine's runtime reads the tables a plan names and
+      takes the plan with its own shims (`engine_plan`).
     contents:
       - engines.plan.to_sql
       - engines.plan.substrait_json
       - engines.plan.written_plan
       - engines.plan.delta_plans
+      - engines.plan.read_tables
+      - engines.plan.rename_tables
+      - engines.plan.engine_plan
 
   - title: Testing
     desc: >
@@ -300,6 +308,16 @@ reference:
       - profiles.Setting
       - profiles.SQLFrontEnd
       - profiles.plugins
+      - profiles.PLUGIN_API
+      - profiles.Finite
+      - engines.parts.PartsStore
+      - engines.parts.Backend
+      - engines.parts.PartsState
+      - engines.parts.Part
+      - engines.parts.Lazy
+      - profiles.WEIGHT
+      - profiles.MERGE_A
+      - profiles.MERGE_B
 
   - title: Errors
     desc: >

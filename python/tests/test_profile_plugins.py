@@ -321,7 +321,7 @@ def test_an_engine_beside_a_sverify_of_another_build_says_which_to_align(engine)
     import sys
 
     pytest.importorskip(f"sverify_{engine}")
-    code = f"from sverify import _meta; del _meta.PLUGIN_API\nimport sverify_{engine}\n"
+    code = f"from sverify import profiles; del profiles.PLUGIN_API\nimport sverify_{engine}\n"
     p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert p.returncode != 0
     assert "ImportError" in p.stderr and "from the same release" in p.stderr
@@ -444,3 +444,25 @@ def test_a_plugin_engine_runs_by_name_and_gets_its_secrets_by_reference(
         run(con, plan, "toyrun", credentials={"password": "env:OTHER_TOKEN"})
     with pytest.raises(ValueError, match="'duckdb' takes no secret 'token'"):
         run(con, plan, "duckdb", credentials={"token": "env:OTHER_TOKEN"})
+
+
+@pytest.mark.parametrize(
+    "first", ["sverify", "sverify.engine", "sverify.errors", "sverify.engines", "sverify_duckdb"]
+)
+def test_the_plugins_load_whichever_module_is_imported_first(first):
+    """An engine package loads while sverify reads its plugins, so what it
+    imports at module level must not need the registry (#3396): a cycle
+    shows as a plugin that did not load."""
+    import subprocess
+    import sys
+
+    pytest.importorskip("sverify_duckdb")
+    code = (
+        "import warnings; warnings.simplefilter('error')\n"
+        f"import {first}\n"
+        "from sverify import profiles\n"
+        "print(sorted(profiles.plugins()))\n"
+    )
+    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert "duckdb" in p.stdout

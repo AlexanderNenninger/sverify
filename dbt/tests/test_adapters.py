@@ -141,6 +141,56 @@ def test_a_contract_mismatch_names_spark(tmp_path: Path) -> None:
     ]
 
 
+def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
+    """A test is proved only from the verdict on its adapter's engine (F375).
+    The portable route proves both tests of a sum over doubles in [0, 1];
+    Spark's own profile leaves the order of the sum, NaNs and overflow open,
+    so neither is proved, nor skippable (#3696)."""
+    src, m = "source.shop.raw.pay", "model.shop.totals"
+    nodes = {
+        m: _node(
+            "model",
+            "totals",
+            relation_name="`analytics`.`totals`",
+            compiled_code="select g, sum(amount) as total from `raw`.`pay` group by g",
+            depends_on={"nodes": [src]},
+            config={"materialized": "table"},
+        ),
+        "test.shop.amount_nn": _test("amount_nn", src, "not_null", "amount"),
+        "test.shop.amount_range": _test(
+            "amount_range", src, "dbt_utils.accepted_range", "amount", min_value=0, max_value=1
+        ),
+        "test.shop.total_nn": _test("total_nn", m, "not_null", "total"),
+        "test.shop.total_range": _test(
+            "total_range", m, "dbt_utils.accepted_range", "total", min_value=0
+        ),
+    }
+    sources = {
+        src: _node(
+            "source",
+            "pay",
+            source_name="raw",
+            relation_name="`raw`.`pay`",
+            columns={"g": {"data_type": "bigint"}, "amount": {"data_type": "double"}},
+        )
+    }
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": "spark", "project_name": "shop"},
+        "nodes": nodes,
+        "sources": sources,
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    result = sverify_dbt.check(tmp_path, counterexamples=0)
+    [totals] = result.models
+    assert {t.name: (t.status, t.reason) for t in totals.tests} == {
+        "total_nn": ("not_proved", "profile_open"),
+        "total_range": ("not_proved", "profile_open"),
+    }
+    assert all("Spark's own profile leaves options open" in (t.why or "") for t in totals.tests)
+    assert not result.skippable
+
+
 @pytest.mark.parametrize("adapter", ["snowflake", "databricks"])
 def test_an_adapter_no_profile_reads_is_refused(tmp_path: Path, adapter: str) -> None:
     """Databricks SQL is refused too: its defaults are not those the Spark

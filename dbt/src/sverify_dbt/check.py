@@ -11,7 +11,6 @@ whenever it runs: they are its preconditions, proved or not.
 
 from __future__ import annotations
 
-import re
 import warnings
 from collections.abc import Iterable
 from pathlib import Path
@@ -73,6 +72,8 @@ class _Checker:
         self.p = project
         self.counterexamples = counterexamples
         self.names = _input_names(project.relations.values())
+        self.by_input = {n: uid for uid, n in self.names.items()}
+        """The relation of each input table name (`names` inverted)."""
         self.engine = adapters.engine(project.adapter)
         self.dialect = self.engine.dialect
         self.results: dict[str, ModelResult] = {}
@@ -414,7 +415,34 @@ class _Checker:
                 )
         except UnsupportedError:
             return None
-        return extra if all(c.portable for c in report.ensures) and not report.needs else None
+        proved = all(c.portable for c in report.ensures) and not report.needs
+        return extra if proved and self._engine_open(report) is None else None
+
+    def _engine_open(self, report: Any) -> str | None:
+        """Why the engine's own profile leaves the model's tests unproved,
+        though the portable route proves them; None when it does not. A test
+        is proved only from the verdict on its adapter's engine (F375, #3696).
+        Under `semantics="duckdb"` the report's verdict is the engine's own,
+        per condition. Under Spark's it is the portable route's, and the
+        engine's own is `Report.meaning`: where it leaves no option open,
+        every option the plan reads has a basis, and the portable verdict of
+        each condition is the engine's (the checker's `profileMeaning`).
+        Where it leaves one open, no test is proved."""
+        if report.semantics == self.engine.semantics:
+            return None
+        m = report.meaning
+        if m is None or m.semantics != self.engine.semantics:
+            return (
+                f"it holds in sverify's portable semantics, but sverify gave no verdict under "
+                f"{self.engine.title}'s own profile"
+            )
+        if not m.open:
+            return None
+        opts = f" ({', '.join(m.open)})"
+        return (
+            f"it holds in sverify's portable semantics, but {self.engine.title}'s own profile "
+            f"leaves options open{opts} that the proof does not cover yet"
+        )
 
     def _ensures(self, m: Relation, res: ModelResult) -> list[tuple[Any, list]]:
         """The conditions to prove, each with its test or constraint result."""
@@ -554,6 +582,7 @@ class _Checker:
                 f"{self.engine.title} picks the order: a test that depends on it is not proved"
             )
         res.assumed = [i.shown or i.expr for i in report.assumed]
+        engine_open = self._engine_open(report)
         for tr, cs in ensures:
             if tr.status == "not_checked":
                 continue
@@ -565,7 +594,9 @@ class _Checker:
             # model may fail first. One whose proof used an inferred bound
             # says so (#701).
             bad = [c for c in checked if not c.portable]
-            if not bad and not needed:
+            if not bad and engine_open:
+                tr.status, tr.why, tr.reason = "not_proved", engine_open, "profile_open"
+            elif not bad and not needed:
                 tr.status = "proved"
             elif not bad:
                 tr.status = "not_proved"
@@ -770,33 +801,55 @@ def _checked(ensures: list) -> list:
     return [c for tr, cs in ensures if tr.status != "not_checked" for c in cs]
 
 
-# A clock function's refusal (`CURRENT_TIME`, `NOW()`, `TRANSACTION_TIMESTAMP()`)
-# up to its hint, which `_refusal` replaces.
-_CLOCK_HINT = re.compile(
-    r"(\b\w*(?:time|date|now|today)\w*(?:\(\d*\))? gives another value on every run, "
-    r"so no proof covers its result; )pass the value in as a column or a constant",
-    re.IGNORECASE,
+#: What a refusal of a clock function (`CURRENT_TIME`, `NOW()`,
+#: `TRANSACTION_TIMESTAMP()`) says to do instead, in dbt's terms: dbt renders
+#: the run's start, or a var, as a constant the lift reads.
+_CLOCK_HINT = (
+    "write `'{{ run_started_at }}'::timestamptz` (the run's start, in UTC), "
+    "`'{{ run_started_at.date() }}'::date` (its date) or a `{{ var() }}`, "
+    "which dbt compiles to a constant"
 )
+
+
+#: The constructs of the clock functions the lift refuses as giving another
+#: value on every run (`sql_lift`'s `_NONDETERMINISTIC` and
+#: `_NONDETERMINISTIC_NAMES`, less `random()` and `uuid()`).
+_CLOCKS = frozenset(
+    f"function {name}"
+    for name in (
+        "current_timestamp",
+        "current_date",
+        "current_time",
+        "current_datetime",
+        "now",
+        "today",
+        "get_current_timestamp",
+        "get_current_time",
+        "transaction_timestamp",
+    )
+)
+
+
+def _field(e: BaseException, name: str) -> Any:
+    """A refusal's field (`construct`, `hint`), from the refusal or, where
+    `sv.sql` raised it again with its message only, from its cause."""
+    return getattr(e, name, None) or getattr(e.__cause__, name, None)
 
 
 def _refusal(e: BaseException) -> str:
     """sverify's refusal of a model, in the user's terms: all of its message,
     so the exit sverify names at its end stays."""
     msg = " ".join(str(e).split()) or type(e).__name__
-    # The lift's hint for a clock function sverify refuses, in dbt's terms:
-    # dbt renders the run's start, or a var, as a constant the lift reads.
-    # `random()` and `uuid()` keep the lift's own hint.
-    msg = _CLOCK_HINT.sub(
-        r"\1write `'{{ run_started_at }}'::timestamptz` "
-        "(the run's start, in UTC), `'{{ run_started_at.date() }}'::date` (its date) "
-        "or a `{{ var() }}`, which dbt compiles to a constant",
-        msg,
-    )
+    construct = _field(e, "construct")
+    # The lift's hint for a clock function, in dbt's terms; `random()` and
+    # `uuid()` keep the lift's own.
+    if (hint := _field(e, "hint")) and construct in _CLOCKS:
+        msg = msg.removesuffix(" ".join(hint.split())) + _CLOCK_HINT
     head, sep, tail = msg.partition(" is not supported")
     if sep:
         # The refusal names its construct (`UnsupportedError.construct`); what
         # follows the sentence "… is not supported yet" is the lift's own hint.
-        what = (getattr(e, "construct", None) or head).strip()
+        what = (construct or head).strip()
         if len(what) > 70:
             what = what[:67] + "..."
         hint = tail.removeprefix(" yet").lstrip("; ").strip()
@@ -815,11 +868,6 @@ _WHY = {
     "may_be_false": "sverify cannot rule out a row that fails it, from the tests upstream",
     "may_be_null": "sverify cannot rule out a row that fails it, from the tests upstream",
     "not_proved_kind": "sverify checks this kind of condition on data only",
-    "profile_open": (
-        "it holds in sverify's portable semantics, and {engine} sets an option the model "
-        "reads differently, which the proof does not cover yet, or may compute other "
-        "values there"
-    ),
 }
 
 
@@ -840,10 +888,8 @@ def _label(c: Any) -> str:
 
 
 def _user_table(name: str, checker: _Checker) -> str:
-    for uid, n in checker.names.items():
-        if n == name:
-            return checker.p.relations[uid].ref
-    return name
+    uid = checker.by_input.get(name)
+    return checker.p.relations[uid].ref if uid else name
 
 
 #: Tests that judge each row alone: the old rows and a batch satisfy them

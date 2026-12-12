@@ -3,25 +3,26 @@
 Sverify runs a proved plan on DuckDB, Polars and Spark, and writes it as
 DuckDB, Snowflake or Spark SQL.
 
-## The engines
+## Choosing an engine
 
-The engines table, with each engine's profile, proof and extra, is in
-[Stability in 1.x](stability.md#engines).
+[Stability in 1.x](stability.md#engines) lists the engines, with each
+engine's profile, proof and extra.
 
 - `node.refresh(engine=...)`, `report.run(con, engine)` and
-  `sv.connect(engine=...)` pick the engine that runs a plan, and a route
-  says how the proof reaches it ([Verifying: the two paths](verifying.md)).
+  `sv.connect(engine=...)` pick the engine that runs a plan. A route says
+  how the proof reaches that engine
+  ([Verifying: the two paths](verifying.md)).
 - `node.to_sql(dialect)`, `report.to_sql(dialect)` and
-  `sverify.engines.plan.to_sql(plan, dialect)` write the checked plan as SQL in
-  the dialect named, among the installed engines'. What a dialect cannot
-  write is refused (`UnsupportedError`).
-- `semantics=` on `verify` picks the profile the proof is under: the
-  reference by default, or an engine's own
+  `sverify.engines.plan.to_sql(plan, dialect)` write the checked plan as SQL
+  in the dialect you name. The dialect comes from an installed engine.
+  Sverify refuses what a dialect cannot write (`UnsupportedError`).
+- `semantics=` on `verify` picks the profile the proof is under. That is
+  the reference by default, or an engine's own
   ([The core and the profiles](core-and-profiles.md)).
 
-DuckDB, Polars and Spark are in the 1.x promise, and so is Snowflake's
-written SQL; the `all` extra installs every engine in it
-([Stability in 1.x](stability.md#engines)).
+DuckDB, Polars and Spark are in the 1.x promise, and so is the SQL
+sverify writes for Snowflake. The `all` extra installs every engine in the
+promise ([Stability in 1.x](stability.md#engines)).
 
 ## Installing
 
@@ -37,44 +38,46 @@ pip install 'sverify[all]'             # every engine in the promise, Delta, Ice
 - Each engine is a package of its own, released with sverify at the same
   version: `sverify-duckdb`, `sverify-polars` and `sverify-spark`. A
   package carries the engine's plugin, its dialect where it has one, and
-  its facts; its `[run]` extra brings the runtime (`duckdb`, `polars` and
-  `numpy`, or `pyspark`).
+  its facts. Its `[run]` extra brings the runtime: `duckdb`, `polars` and
+  `numpy`, or `pyspark`.
 - `sverify` itself brings `sverify-duckdb` without DuckDB, so it writes
-  DuckDB's SQL, and Ibis, PyArrow and SQLGlot, with the checker as a native
-  binary in the wheel. `sverify[duckdb]` adds DuckDB, which runs plans and is
-  also sverify's table store. `sverify[polars]` and `sverify[spark]` install
-  the engine's package with its runtime.
+  DuckDB's SQL. It also brings Ibis, PyArrow and SQLGlot, and its wheel
+  holds the checker as a native binary.
+- `sverify[duckdb]` adds DuckDB, which runs plans and is also sverify's
+  table store. `sverify[polars]` and `sverify[spark]` install the engine's
+  package with its runtime.
 - `pip install sverify-spark` without the extra verifies under Spark's
   profile and writes Spark SQL without PySpark.
-- Sverify finds every installed engine through its plugin, registered in
-  the entry-point group `sverify.profiles` (`sverify.profiles.ProfilePlugin`).
-- The other extras, by group, are in [Install](how-to-install.md#extras).
+- Sverify finds every installed engine through its plugin
+  (`sverify.profiles.ProfilePlugin`). The plugin is registered in the
+  entry-point group `sverify.profiles`.
+- [Install](how-to-install.md#extras) lists the other extras by group.
 
 ## What each engine does
 
-What an engine computes, option by option, is in its facts, each with its
-evidence and the engine version it was probed at:
+An engine's facts say what it computes, option by option. Each fact has
+its evidence and the engine version it was probed at:
 
 - DuckDB: [`engines/duckdb/facts/`](../engines/duckdb/facts/)
 - Polars: [`engines/polars/facts/`](../engines/polars/facts/)
 - Spark: [`engines/spark/facts/`](../engines/spark/facts/)
 
 The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/)
-render them, searchable by id, function and option, and the
+render the facts, searchable by id, function and option. The
 [realizability table](realizability.md) gives each engine's class on every
 option. [Engine profiles](engine-profiles.md) describes each engine's
 translation and shims.
 
-Spark's parser refuses a statement nested about 80 levels deep (a nest of
-bound guards in a contract); sverify then raises `Unsupported` naming the
-fact
+Spark's parser refuses a statement nested about 80 levels deep, such as a
+nest of bound guards in a contract. Sverify then raises `Unsupported` and
+names the fact
 ([`spark-exec-parser-depth`](../engines/spark/facts/spark-exec-parser-depth.json)).
 
-The writers that turn a plan into an engine's SQL or Polars query recurse
-once per level of nested relations, so a plan more than about 400 relations
-deep, such as hundreds of filters or joins stacked on each other, raises
-`RecursionError` before it runs. A chain of `UNION ALL`s, as
-`a.union(b).union(c)` builds it, is one level however many inputs it has: a
-union of 1,000 inputs runs on every engine
+The writers turn a plan into an engine's SQL or a Polars query. They
+recurse once per level of nested relations. So a plan more than about 400
+relations deep raises `RecursionError` before it runs, for example hundreds
+of filters or joins stacked on each other. A chain of `UNION ALL`s, as
+`a.union(b).union(c)` builds it, counts as one level however many inputs it
+has. A union of 1,000 inputs runs on every engine
 ([`test_deep_plans.py`](../python/tests/test_deep_plans.py),
 [#2769](https://github.com/AlexanderNenninger/sverify/issues/2769)).

@@ -46,7 +46,6 @@ import SubstraitLean.Engine
 import SubstraitLean.ContractCheck
 import SubstraitLean.ProvedOn
 import Sverify.Polars.OpenSums
-import SubstraitLean.Statements
 import Sverify.Core.FloatExact
 import Sverify.Core.FloatMoments
 import Sverify.Polars.Runs
@@ -220,7 +219,23 @@ def totals : Rel :=
 
 end Substrait.Examples
 
--- Proofs rely only on Lean's standard axioms (no `sorry`).
+open Lean Elab Command in
+/-- `#print axioms` of each theorem the module `m` declares, so a theorem added
+there has its axioms audited without a line of its own here (#3551). -/
+elab "#print_axioms_of_module " m:ident : command => do
+  let env ← getEnv
+  let some idx := env.getModuleIdx? m.getId | throwError "{m.getId} is not imported"
+  let theorems := env.header.moduleData[idx.toNat]!.constNames.filter fun n =>
+    !n.isInternalDetail && env.find? n matches some (.thmInfo _)
+  if theorems.isEmpty then throwError "{m.getId} declares no theorem"
+  for n in theorems do
+    elabCommand (← `(#print axioms $(mkIdent n)))
+
+-- Proofs rely only on Lean's standard axioms (no `sorry`), and
+-- `python -m sverify_dev.trusted_base --check` fails on any other axiom
+-- that `docs/trusted-base.md` does not list.
+-- The statements a reviewer reads (`docs/review-guide.md`), every one of them.
+#print_axioms_of_module SubstraitLean.Statements
 #print axioms Substrait.Rel.eval_writeSorts
 #print axioms Substrait.Rel.writeSorts_writeSorts
 #print axioms Substrait.Rel.AllowedI.writeSorts
@@ -309,7 +324,6 @@ end Substrait.Examples
 #print axioms Substrait.Measure.sumNear_of_tol
 #print axioms Substrait.Engine.polars_sum_openSafe_tol
 #print axioms Substrait.ContractCheck.check_issues_sound_all
-#print axioms Substrait.ContractCheck.checked_issues_all
 #print axioms Substrait.ContractCheck.check_guard_free_sound
 #print axioms Substrait.ContractCheck.check_optimized_sound
 #print axioms Substrait.Knowledge.mayIssues_sound
@@ -460,11 +474,6 @@ end Substrait.Examples
 #print axioms Substrait.transferB_of_reads_sub
 #print axioms Substrait.ContractCheck.run_plan_noRaise_duckdb
 #print axioms Substrait.ContractCheck.Request.issuesIn_sound
-#print axioms Substrait.ContractCheck.verdict_proved_sound
-#print axioms Substrait.ContractCheck.verified_holds_run_plan
-#print axioms Substrait.ContractCheck.verified_holds_run_plan_duckdb
-#print axioms Substrait.ContractCheck.verified_holds_run_plan_polars
-#print axioms Substrait.ContractCheck.verified_holds_run_plan_spark
 #print axioms Substrait.Rel.unsorted_refinesBag_not_refines
 #print axioms Substrait.Expr.robust_of_robustB
 #print axioms Substrait.Expr.narrow_sound

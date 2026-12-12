@@ -21,6 +21,11 @@ realizability table are built from these facts. The profiles are
 - [case-differences.json](case-differences.json): the code points whose
   `UPPER` and `LOWER` differ between the engines. `sverify_dev.case_tables`
   records them, and the case facts cite them.
+- [tracking-issues.json](tracking-issues.json): each issue an engine's row names
+  as tracking its proof, with its state on GitHub.
+  The `Generated files` workflow rewrites it on main after every merge
+  (`python -m sverify_dev.facts --tracking`), and `tests/test_realizability.py`
+  fails, offline, on a row whose issue it records closed.
 - [duckdb/replay/benchmarks.json](duckdb/replay/benchmarks.json): each
   benchmark query's stage (`lift.STAGES`) when last written. The DuckDB
   replay (`sverify_dev.duckdb_replay`) reads it.

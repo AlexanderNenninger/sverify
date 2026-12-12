@@ -43,6 +43,7 @@ from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.chec
     run_checker,
 )
 from sverify._dialect import DialectDifference
+from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._scan import Native, Resident, Scan
 from sverify._unsupported import SverifyError
@@ -221,7 +222,7 @@ class Connection:
                 tables = None
             if tables is not None:
                 for name, table in self._tables.items():
-                    tables.put(name, table)
+                    tables.put(name, table, _calendar_columns(name, table, rows_checked=True))
             self._ibis_tables = tables
         return self._ibis_tables
 
@@ -297,12 +298,11 @@ class Connection:
             _check_calendar(table)
             table = _widen_timestamps(table)
         tables = self._in_ibis()
-        if isinstance(table, Native) and tables is None:
-            _check_calendar_view(None, name, table)
+        calendar = _calendar_columns(name, table, rows_checked=tables is not None)
         self._tables[name] = table
         if tables is not None:
             try:
-                tables.put(name, table)  # a `Native`'s rows are checked over a view
+                tables.put(name, table, calendar)  # the engine checks those columns' rows
             except BaseException:
                 self.drop(name)
                 raise
@@ -373,7 +373,7 @@ def plan_and_differences(
     differently from DuckDB (`Report.dialect_differences`)."""
     with _stages.stage("lift"):
         if isinstance(query, str):
-            lifted = lift_sql_plan(schemas, query, semantics)
+            lifted = lift_sql_plan(query, schemas, semantics)
             return json.dumps(lifted.plan), lifted.differences
         # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them (D80).
         query, _ = _context.of_ibis(query, semantics)
@@ -405,29 +405,24 @@ def substrait_json(con: Connection, sql: str, semantics: str = "portable") -> st
     """
 
     schemas = {name: ibis.Schema.from_pyarrow(con.schema(name)) for name in con._arrow}
-    return lift_sql(schemas, sql, semantics)
-
-
-def lift_sql(schemas: Mapping[str, ibis.Schema], sql: str, semantics: str = "portable") -> str:
-    """`substrait_json` over the tables `schemas` names: those the SQL reads
-    are the lift's inputs."""
-    return json.dumps(lift_sql_plan(schemas, sql, semantics).plan)
+    return json.dumps(lift_sql_plan(sql, schemas, semantics).plan)
 
 
 def lift_sql_plan(
+    query: str,
     schemas: Mapping[str, ibis.Schema],
-    sql: str,
     semantics: str = "portable",
     dialect: str = SQL_DIALECT,
 ) -> Any:
-    """The lift of `sql` (`sverify.sql_lift.Lifted`) by the installed
+    """The lift of `query` (`sverify.sql_lift.Lifted`) by the installed
     front-end of `dialect`, DuckDB's by default, over the tables of `schemas`
-    whose name the query reads. A string of `verify` is DuckDB's; `sverify.sql`
+    whose name the query reads, in the argument order of every lift
+    (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
     reads other dialects through their front-ends (`ProfilePlugin.sql`)."""
     _, front = sql_front_end(dialect)
-    read = _names_read(sql, front.read)
+    read = _names_read(query, front.read)
     inputs = {n: s for n, s in schemas.items() if _name(n, front.read) in read}
-    return front.lift(sql, inputs, semantics)
+    return front.lift(query, inputs, semantics)
 
 
 def _names_read(sql: str, dialect: str) -> set[str]:
@@ -462,14 +457,7 @@ class SQLError(SverifyError, ValueError):
 def canonical(table: pa.Table) -> pa.Table:
     """Doubles as the model has them: `-0.0` as `0.0` and every NaN as the
     positive one."""
-    columns = []
-    for c in table.columns:
-        if pa.types.is_floating(c.type):
-            nan = pa.scalar(float("nan"), c.type)
-            zero = pc.call_function("add", [c, pa.scalar(0.0, c.type)])
-            c = pc.call_function("if_else", [pc.call_function("is_nan", [c]), nan, zero])
-        columns.append(c)
-    return pa.Table.from_arrays(columns, schema=table.schema)
+    return pa.Table.from_arrays([canonical_key(c) for c in table.columns], schema=table.schema)
 
 
 class NotIncrementalError(SverifyError):
@@ -1037,14 +1025,6 @@ def run_guard_free(
     return run(plan_json, tables, guard_free=True, finite=finite, **extra)
 
 
-def _rename_tables(node: object, names: dict[str, str]) -> None:
-    """Rename the named tables a Substrait plan (as a dict) reads, in place."""
-    for o in objects(node):
-        if "namedTable" in o:
-            name = ".".join(o["namedTable"]["names"])
-            o["namedTable"]["names"] = [names.get(name, name)]
-
-
 def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
     """Register (or replace) an in-memory table, or one DuckDB reads where
     it is (`Scan`, `Resident`)."""
@@ -1163,40 +1143,31 @@ def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
     return True
 
 
-def _check_calendar_view(db: Any, name: str, table: Native) -> None:
-    """`_check_calendar` for a table DuckDB reads where it is: discharged by
-    the files' Parquet statistics where they cover every column (Delta and
-    Iceberg write them), else one range predicate per column over the view.
-    With no `db` (a connection on another engine, which has no view), the
-    statistics must discharge it, or the table is refused until a DuckDB
-    connection reads it."""
-    from sverify._scan import _q
-
-    columns = [(f.name, r) for f in table.schema if (r := _calendar_range(f.type)) is not None]
+def _calendar_columns(
+    name: str, table: pa.Table | Native, *, rows_checked: bool
+) -> list[tuple[str, str]]:
+    """`_check_calendar` for a table an engine reads where it is: its date and
+    timestamp columns, with what their values are called (`"dates"`,
+    `"timestamps"`), that the files' Parquet statistics do not show to lie in
+    the reference's calendar (Delta and Iceberg write them). The engine that
+    holds the table checks those columns' rows (`Runtime.ibis`); where none
+    does (`rows_checked` false), such a column refuses the table. An Arrow
+    table has none: `_check_calendar` read its rows."""
+    if not isinstance(table, Native):
+        return []
+    columns = [(f.name, r[3]) for f in table.schema if (r := _calendar_range(f.type)) is not None]
     if not columns:
-        return
+        return []
     if isinstance(table, Scan) and _parquet_in_calendar(table.files, [c for c, _ in columns]):
-        return
-    if db is None:
+        return []
+    if not rows_checked:
         raise SverifyError(
             f"table {name!r} has date or timestamp columns that the files' statistics do not "
             "show to lie within 0001-01-01 to 9999-12-31 (D32), and only a DuckDB connection "
             "checks the rows: put it on a DuckDB connection, or rewrite the files with "
             "Parquet statistics"
         )
-    for column, (_, _, _, what) in columns:
-        if what == "dates":
-            lo, hi = "DATE '0001-01-01'", "DATE '9999-12-31'"
-        else:
-            lo, hi = "TIMESTAMP '0001-01-01 00:00:00'", "TIMESTAMP '9999-12-31 23:59:59.999999'"
-        q = _q(column)
-        bad = f"{q} < {lo} OR {q} > {hi}"
-        count, example = db.execute(
-            f"SELECT count(*), CAST(min({q}) FILTER (WHERE {bad}) AS VARCHAR) "
-            f"FROM {_q(name)} WHERE {bad}"
-        ).fetchall()[0]
-        if count:
-            raise _calendar_error(column, what, count, example)
+    return columns
 
 
 def _check_times(schema: pa.Schema) -> None:

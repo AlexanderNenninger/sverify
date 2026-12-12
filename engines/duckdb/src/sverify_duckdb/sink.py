@@ -30,10 +30,11 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from sverify import _duckdb
-from sverify._scan import Resident, Scan, _q
-from sverify._weighted import WEIGHT
-from sverify_duckdb.scan import FILE, POS, attach_scan, duckdb_types, lit
+from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
+from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
+from sverify.engines import Scan
+from sverify.profiles import WEIGHT
+from sverify_duckdb.scan import FILE, POS, _q, attach_scan, duckdb_types, lit
 
 if TYPE_CHECKING:
     import duckdb

@@ -30,6 +30,7 @@ from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
 from sverify.plan_json import is_utc
+from sverify.profiles import SQL_DIALECT
 from sverify.report import Condition
 
 if TYPE_CHECKING:
@@ -84,11 +85,43 @@ def public_uri(uri: str) -> str:
     the ODCS `physicalName` and the OpenLineage namespace."""
     if "://" not in uri:
         return uri
-    parts = urllib.parse.urlsplit(uri)
-    user, at, host = parts.netloc.rpartition("@")
-    if at and parts.scheme.lower() in _CONTAINER_SCHEMES:
+    scheme, user, rest = _userinfo(uri)
+    parts = urllib.parse.urlsplit(f"{scheme}://{rest}")
+    host = parts.netloc
+    if user is not None and parts.scheme.lower() in _CONTAINER_SCHEMES:
         host = f"{user.partition(':')[0]}@{host}"
     return f"{parts.scheme}://{host}{parts.path}"
+
+
+_STORE_SCHEMES = frozenset({"s3", "s3a", "gs", "gcs", "file"}) | _CONTAINER_SCHEMES
+"""Schemes of object stores and files. Their authority is a bucket or a
+container, which holds no `:`, and an `@` in their path is part of a table's
+name, so `public_uri` keeps it."""
+
+
+def _userinfo(uri: str) -> tuple[str, str | None, str]:
+    """`(scheme, userinfo, rest)` of a URI with `://`, the userinfo None
+    where it has none.
+
+    A URL parser ends the authority at the first `/`, `?` or `#`, so a
+    password that holds one unescaped would stay in the host or the path
+    (#3704). Outside the object stores the userinfo is therefore what stands
+    before the last `@`, which may drop part of a path that holds an `@`. An
+    object store's path is a table's identity and is kept: there the userinfo
+    is the authority's, as a URL parser reads it, and runs to the last `@`
+    only where the authority holds a `:` and no `@`, which no bucket does. A
+    `file://` URI has none."""
+    scheme, _, rest = uri.partition("://")
+    if scheme.lower() in _STORE_SCHEMES:
+        authority = re.split(r"[/?#]", rest, maxsplit=1)[0]
+        if "@" in authority:
+            user, _, host = authority.rpartition("@")
+            return scheme, user, host + rest[len(authority) :]
+        cut_short = ":" in authority and "@" in rest and scheme.lower() != "file"
+        if not cut_short:
+            return scheme, None, rest
+    user, at, rest = rest.rpartition("@")
+    return scheme, user if at else None, rest
 
 
 def has_userinfo(uri: str) -> bool:
@@ -96,9 +129,8 @@ def has_userinfo(uri: str) -> bool:
     or a bare `user@` outside the container schemes `public_uri` keeps."""
     if "://" not in uri:
         return False
-    parts = urllib.parse.urlsplit(uri)
-    user, at, _ = parts.netloc.rpartition("@")
-    return bool(at) and (":" in user or parts.scheme.lower() not in _CONTAINER_SCHEMES)
+    scheme, user, _ = _userinfo(uri)
+    return user is not None and (":" in user or scheme.lower() not in _CONTAINER_SCHEMES)
 
 
 def q(name: str) -> str:
@@ -376,7 +408,7 @@ def prune(
     gives the same result (`Rel.eval_pruned`)."""
     table = ibis.table(ibis.Schema.from_pyarrow(schema), name="file")
     try:
-        tree: sg.exp.Expr | None = sg.parse_one(where, read="duckdb")
+        tree: sg.exp.Expr | None = sg.parse_one(where, read=SQL_DIALECT)
     except sg.errors.ParseError:
         tree = None
     keep = set()
@@ -404,8 +436,8 @@ def condition_sql(cond: Condition, schema: ibis.Schema) -> str | None:
     if isinstance(cond, str):
         return cond
     t = ibis.table(schema, name="t")
-    sql = ibis.to_sql(t.select(c=resolve(cond, t)), dialect="duckdb")
-    select = sg.parse_one(sql, read="duckdb")
+    sql = ibis.to_sql(t.select(c=resolve(cond, t)), dialect=SQL_DIALECT)
+    select = sg.parse_one(sql, read=SQL_DIALECT)
     expr = select.expressions[0].this  # type: ignore[attr-defined]
     for col in expr.find_all(sg.exp.Column):
         col.set("table", None)

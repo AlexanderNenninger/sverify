@@ -289,7 +289,7 @@ FAITHFUL = [
         marks=pytest.mark.xfail(
             raises=LiftRefused,
             strict=True,
-            reason="#240: the lift refuses a backslash in a LIKE pattern",
+            reason="#3636: the lift refuses a backslash in a LIKE pattern",
         ),
     ),
 ]
@@ -339,28 +339,14 @@ def test_a_remainder_of_doubles_runs_on_duckdb_and_is_refused_on_polars(con, sql
         polars_engine.run(plan, tabs)
 
 
-REGEXP_MATCH = pytest.mark.xfail(
-    raises=LiftRefused, strict=True, reason="#240: the lift has no regexp_match"
-)
-
-
 @pytest.mark.parametrize(
     ("sql", "table", "rows"),
     [
         ("SELECT upper(s) FROM ss", "ss", [("STRASSE",), ("A\\B",)]),
         ("SELECT lower(s) FROM ss", "ss", [("straße",), ("a\\b",)]),
-        pytest.param(
-            "SELECT array_length(regexp_match(s, '\\d')) FROM u",
-            "u",
-            [(1,), (1,), (None,)],
-            marks=REGEXP_MATCH,
-        ),
-        pytest.param(
-            "SELECT array_length(regexp_match(s, '\\s')) FROM u",
-            "u",
-            [(None,), (None,), (1,)],
-            marks=REGEXP_MATCH,
-        ),
+        # DuckDB's `regexp_matches` lifts to Substrait's `regexp_match`.
+        ("SELECT regexp_matches(s, '\\d') FROM u", "u", [(True,), (True,), (False,)]),
+        ("SELECT regexp_matches(s, '\\s') FROM u", "u", [(False,), (False,), (True,)]),
     ],
 )
 def test_translators_agree_or_refuse_on_opaque_functions(con, sql, table, rows):

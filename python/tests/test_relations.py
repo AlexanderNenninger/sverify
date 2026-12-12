@@ -21,7 +21,6 @@ import sverify as sv
 from sverify.engine import connect, substrait_json
 from sverify.incremental import IncrementalView
 from sverify.io import Changes
-from sverify.plan_json import Unsupported as LiftRefused
 from sverify.testing import canonical, duckdb_sql, inline_tables, lean_values
 
 T = ibis.schema({"a": "int64", "b": "int64"})
@@ -31,17 +30,14 @@ small = st.one_of(st.none(), st.integers(-2, 3))
 t_rows = st.lists(st.tuples(small, small), max_size=7)
 u_rows = st.lists(st.tuples(small, st.sampled_from(["x", "y", None])), max_size=5)
 
-FULL_OUTER = pytest.mark.xfail(
-    raises=LiftRefused, strict=True, reason="#240: the lift refuses two output columns named a"
-)
-
 BAGS = [
     "SELECT * FROM t SEMI JOIN u ON t.a = u.a",
     "SELECT * FROM t ANTI JOIN u ON t.a = u.a",
     "SELECT * FROM t SEMI JOIN u ON t.b < u.a",
     "SELECT * FROM u SEMI JOIN t ON t.a = u.a",
-    pytest.param("SELECT * FROM t FULL OUTER JOIN u ON t.a = u.a", marks=FULL_OUTER),
-    pytest.param("SELECT * FROM t FULL OUTER JOIN u ON t.a = u.a AND t.b > 0", marks=FULL_OUTER),
+    # `u.a` takes an alias: the lift refuses two output columns named `a`.
+    "SELECT t.*, u.a AS ua, u.s FROM t FULL OUTER JOIN u ON t.a = u.a",
+    "SELECT t.*, u.a AS ua, u.s FROM t FULL OUTER JOIN u ON t.a = u.a AND t.b > 0",
     "SELECT * FROM t WHERE a IN (SELECT a FROM u) AND b > 0",
     "SELECT * FROM t WHERE b IN (SELECT a FROM u WHERE s = 'x')",
     "SELECT DISTINCT a FROM t",
@@ -57,7 +53,6 @@ def both(sql: str, t: list, u: list) -> tuple[list, list]:
     con = connect()
     con.create("t", T, t)
     con.create("u", U, u)
-    # Column-wise: `SELECT *` over both tables has two columns named `a`.
     out = duckdb_sql(con, sql)
     expected = list(zip(*(c.to_pylist() for c in out.columns), strict=True))
     plan = inline_tables(json.loads(substrait_json(con, sql, semantics="duckdb")), {"t": t, "u": u})

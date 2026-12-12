@@ -9,8 +9,9 @@
     1512
   ],
   "amended_by": [
-    "F24"
+    "F24",
+    "F301"
   ],
   "source": "fable-rulings-night-1117.md, entry 22",
-  "note": "File ruling-1512-quantile-zero.md. D45 approved by the user in entry 24 (wording in entry 25). Options B and C declined. Closes entry 17's hand-off."
+  "note": "File ruling-1512-quantile-zero.md. D45 approved by the user in entry 24 (wording in entry 25). Options B and C declined. Closes entry 17's hand-off. F301 said the canonical-zero print (`zero_rep`) goes; on main at 2026-12-12 it still runs for DuckDB's `QUANTILE_CONT`. The maintainer chose its removal on 2026-12-12 (U-2026-12-12-zero-shims-go)."
 }

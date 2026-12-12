@@ -1,0 +1,14 @@
+{
+ "1985": {
+  "state": "open",
+  "title": "DuckDB lowering: engine function symbols for decimals, and the rows #241 leaves tracking"
+ },
+ "2544": {
+  "state": "open",
+  "title": "Polars and Spark: the observation rows whose evidence is tested (from #185)"
+ },
+ "3638": {
+  "state": "open",
+  "title": "Engines: prove what reruns give (D20), the rows' rerun claims (from #900)"
+ }
+}

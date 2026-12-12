@@ -11,14 +11,14 @@ from __future__ import annotations
 
 from importlib.metadata import version as _version
 
-from sverify import _meta
+from sverify import profiles as _profiles
 
 # An engine built from main beside PyPI's sverify of the same version number
 # fails deep inside sverify with a TypeError (#1585): check the interface first.
-if getattr(_meta, "PLUGIN_API", None) != 10:
+if getattr(_profiles, "PLUGIN_API", None) != 10:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
-        f"needs a sverify of its own build, found sverify {_meta.VERSION}: "
+        f"needs a sverify of its own build, found sverify {_version('sverify')}: "
         "install both from the same release (`pip install -U sverify sverify-fabric`)"
     )
 

@@ -86,13 +86,14 @@ def ObsRow.tracking (r : ObsRow) (n : Nat) : ObsRow :=
   { r with evidence := r.evidence.tracking n, rerunEvidence := r.rerunEvidence.tracking n }
 
 /-- Spark's and Polars's `quantile_interp` row, a named exception (ruling 319): the
-writer's neighbours are trusted, so the row is tested and not proved. `engine` is the
-possessive name and `fact` its quantile fact. -/
+writer's neighbours are trusted, so the row is tested and not proved. A proof, if one
+is wanted, comes after 1.0 (ruling 319 Q4), with the two engines' other tested rows
+(#2544). `engine` is the possessive name and `fact` its quantile fact. -/
 def ObsRow.quantGuard (engine fact : String) : ObsRow :=
   { (ObsRow.shimmed "quantile_guard"
       "a continuous quantile written from its exact neighbours" [fact,
       "tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references"]).tracking
-      2824 with
+      2544 with
     note := s!"The writer takes the exact neighbours of `(n − 1)·q` from the sorted values (the decimal `q` read exactly, `contNeighbours`) and writes `lo + (hi − lo) · w` as {engine} own `LINEAR_DIFF` ({fact}), kept between the neighbours, which its rounding may leave by an ulp; a `-∞` lower neighbour below an upper one that is not NaN is written as `-∞` (the engine's value is NaN there) and a `+∞` below a finite upper neighbour (the difference overflowed) as the lower neighbour, all between the neighbours whatever the engine computes (`Shim.quant_diff_guard`; `quant_diff_nan_of` and `quant_diff_posInf_of` show these are the only sources of the two values); `-∞` beside `+∞` raises, as the reference does (#561). That the neighbours are the group's non-NULL values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the reference's order is trusted, as is the code that forms the value: the verdict rests on the writer's quantile translation, which no proof covers (#2824, `Shim.quant_diff_guard` covers the correction alone)." }
 
 /-- A double `SUM` or `AVG`'s `sum_order` row: within the plan's bound of the
@@ -131,15 +132,15 @@ def rerunExact : List String :=
    "agg_nulls"]
 
 /-- The issue that tracks the proof that reruns give what a row says (D20):
-the Engine object's (#900). -/
-def rerunIssue : Nat := 900
+#3638 (#900, the Engine object's, closed without it). -/
+def rerunIssue : Nat := 3638
 
 /-- Each row with what reruns give: exact where `rerunExact` says so, with the
 row's facts as evidence; a variation keeps its own. -/
 def withReruns (obs : ObsTable) : ObsTable :=
   obs.map fun (g, o, r) =>
     -- A row's correctness theorem is no evidence for its reruns: keep its
-    -- facts, tested, and the issue that tracks the proof of reruns (#900).
+    -- facts, tested, and the issue that tracks the proof of reruns (`rerunIssue`).
     let ev := match r.evidence with
       | .proved _ ids => Evidence.tested ids (some rerunIssue) | e => e
     match r.rerun with
@@ -165,7 +166,7 @@ the rows and are read with them (`EngineProfile.rerunAt?`). -/
 abbrev RerunTable := List (Option String × String × RerunStmt × Evidence)
 
 /-- Every run gives the same result at `(g, o)`, as the facts `ids` show: tested, with
-the issue that tracks the proof of reruns (#900). -/
+the issue that tracks the proof of reruns (`rerunIssue`). -/
 def rerunExactOn (g : Option String) (o : String) (ids : List String) :
     Option String × String × RerunStmt × Evidence :=
   (g, o, .upTo Obs.exact, .tested ids (some rerunIssue))
