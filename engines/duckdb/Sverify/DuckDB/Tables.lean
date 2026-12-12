@@ -219,7 +219,7 @@ def Profile.duckdb.obs : ObsTable := [
   -- DuckDB's own `avg` of integers is a `DOUBLE` (duckdb-avg-int).
   (none, "avg_int_result",
     (ObsRow.shimmed "int_avg"
-        "the mean of integers written as an exact sum divided by the count" ["duckdb-avg-int",
+        "the mean of integers written as an exact sum divided by the count" ["duckdb-avg-int", "duckdb-avg-int-rendering",
       "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references"]).proved
       "Shim.avg_trunc"),
   (none, "empty_group_aggregates", (ObsRow.native ["duckdb-sum-double", "duckdb-avg-int"]).tracking 1985),
