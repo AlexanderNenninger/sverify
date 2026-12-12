@@ -254,6 +254,11 @@ pay the merge over the whole state.
 `SVERIFY_STATE_LOCATION` names where the parts live: a directory, or a URI
 that the driver and every executor read and write
 ([Environment variables](how-to-command-line.md#environment-variables)).
+Each process keeps its parts in a run directory of its own,
+`run-<host>-<pid>-<id>`, removed at exit. A process that crashes leaves its
+run directory behind. In a directory, the next process on the same host
+removes it. Under a URI, delete the run directories of processes that have
+ended yourself, for example with a lifecycle rule on the bucket.
 
 ### Sinks
 

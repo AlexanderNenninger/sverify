@@ -44,6 +44,7 @@ import contextlib
 import glob
 import os
 import shutil
+import socket
 import tempfile
 import uuid
 import weakref
@@ -69,19 +70,49 @@ MAX_PARTS = 16
 _DIR: str | None = None
 
 
+def _alive(pid: int) -> bool:
+    """Whether a process of this host has the id `pid` (one we may not
+    signal is alive)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _sweep(parent: str, prefix: str) -> None:
+    """Removes the run directories in `parent` named `<prefix><pid>-...`
+    whose process is gone: what a process that crashed left behind."""
+    with contextlib.suppress(OSError):
+        for name in os.listdir(parent):
+            pid = name[len(prefix) :].split("-", 1)[0]
+            if name.startswith(prefix) and pid.isdigit() and not _alive(int(pid)):
+                shutil.rmtree(os.path.join(parent, name), ignore_errors=True)
+
+
 def state_dir() -> str:
-    """The state location: `SVERIFY_STATE_LOCATION`, else a directory of the
-    process removed at exit."""
+    """This process's run directory in the state location
+    (`SVERIFY_STATE_LOCATION`, else the system's temporary directory),
+    removed at exit. Its name carries the host and the process id, so the
+    next process on the host removes what a crashed one left (#3748); a URI
+    is the engine's to create, and what a crash leaves there stays."""
     global _DIR
     if _DIR is None:
-        given = os.environ.get("SVERIFY_STATE_LOCATION", "").strip()
+        host, pid = socket.gethostname().replace("-", "_"), os.getpid()
+        given = os.environ.get("SVERIFY_STATE_LOCATION", "").strip().rstrip("/")
+        if given and "://" in given:
+            _DIR = f"{given}/run-{host}-{pid}-{uuid.uuid4().hex}"
+            return _DIR
         if given:
-            if "://" not in given:  # a local directory; a URI is the engine's to create
-                os.makedirs(given, exist_ok=True)
-            _DIR = given.rstrip("/")
+            os.makedirs(given, exist_ok=True)
+            _sweep(given, f"run-{host}-")
+            _DIR = tempfile.mkdtemp(prefix=f"run-{host}-{pid}-", dir=given)
         else:
-            _DIR = tempfile.mkdtemp(prefix="sverify-state-")
-            atexit.register(shutil.rmtree, _DIR, ignore_errors=True)
+            _sweep(tempfile.gettempdir(), "sverify-state-")
+            _DIR = tempfile.mkdtemp(prefix=f"sverify-state-{pid}-")
+        atexit.register(shutil.rmtree, _DIR, ignore_errors=True)
     return _DIR
 
 
@@ -183,7 +214,9 @@ def footers(files: list[str], weighted: bool) -> tuple[int, int | None, int | No
         rows += meta.num_rows
         if not weighted or meta.num_rows == 0:
             continue
-        i = pf.schema_arrow.names.index(WEIGHT)
+        # Row groups hold leaves: a nested column before the weight has several (#3754).
+        leaves = pf.metadata.schema
+        i = next(j for j in range(len(leaves)) if leaves.column(j).path == WEIGHT)
         for g in range(meta.num_row_groups):
             s = meta.row_group(g).column(i).statistics
             if s is None or not s.has_min_max:
@@ -383,8 +416,8 @@ class PartsStore(Runtime[Any]):
     ) -> State | pa.Table:
         backend = self._backend_of(a, b)
         if keep:
-            parts = (*_parts_of(a, schema, backend), *_parts_of(b, schema, backend))
-            parts = tuple(p for p in parts if p.rows)
+            added = _parts_of(b, schema, backend)
+            parts = tuple(p for p in (*_parts_of(a, schema, backend), *added) if p.rows)
             held = a if isinstance(a, PartsState) else None
             out = PartsState(
                 parts,
@@ -394,11 +427,16 @@ class PartsStore(Runtime[Any]):
                 consolidated=held is not None and held.consolidated and parts == held.parts,
                 base=held is not None and held.base and bool(parts) and parts[0] is held.parts[0],
             )
-            return out.consolidate() if out.needs_compaction() else out
+            # A table that is no state, merged alone, is added up now (a sealed input,
+            # ruling 324 J1, #3757).
+            fresh = held is None and not any(p.rows for p in added)
+            return out.consolidate() if fresh or out.needs_compaction() else out
         frame = backend.run(plan, schema, _frame_of(a, backend), _frame_of(b, backend))
         return backend.arrow(frame, schema, merged=True)
 
     def kept(self, table: pa.Table) -> State:
+        """`table` as one part, taken as added up already; a table that may
+        repeat a row goes through a merge instead."""
         backend = self.default_backend()
         parts = tuple(p for p in _parts_of(table, table.schema, backend) if p.rows)
         return PartsState(parts, table.schema, backend, consolidated=True, base=bool(parts))

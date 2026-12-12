@@ -156,3 +156,54 @@ def test_a_write_that_fails_leaves_no_part_behind(store, monkeypatch, tmp_path):
         merge(kept, weighted([(2, "b", 2.0, 1)]), keep=True)
     gc.collect()
     assert set(os.listdir(state_dir())) == before
+
+
+def test_a_table_merged_alone_is_added_up_at_once(store):
+    """#3757: a fresh table merged with nothing (a sealed input, ruling 324 J1)
+    is one part with each row once, not marked added up before it is."""
+    z = _merger(store)(weighted([(1, "a", 1.5, 1)] * 3), keep=True)
+    assert z.consolidated and len(z.parts) == 1 and z.parts[0].rows == 1
+    assert bag(rows_of(z)) == [(1, "a", 1.5, 3)]
+
+
+def test_footers_find_the_weight_after_a_nested_column(tmp_path):
+    """#3754: row groups hold leaves, so a struct before the weight shifts
+    its position; the weight's statistics are found by its path."""
+    import pyarrow.parquet as pq
+
+    from sverify._parts import footers
+
+    f = str(tmp_path / "p.parquet")
+    pq.write_table(pa.table({"p": [{"a": 0, "b": 1}], WEIGHT: pa.array([3], pa.int64())}), f)
+    assert footers([f], True) == (1, 3, 3)
+
+
+def test_a_crashed_process_run_directory_is_swept(monkeypatch, tmp_path):
+    """#3748: each process keeps its parts in a run directory named by host
+    and process, and the next process on the host removes a dead one's."""
+    import socket
+    import subprocess
+    import sys
+
+    from sverify import _parts
+
+    dead = subprocess.run(
+        [sys.executable, "-c", "import os; print(os.getpid())"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    host = socket.gethostname().replace("-", "_")
+    left = tmp_path / f"run-{host}-{dead.stdout.strip()}-abc"
+    (left / "part-1").mkdir(parents=True)
+    alive = tmp_path / f"run-{host}-{os.getpid()}-def"
+    alive.mkdir()
+    other = tmp_path / "run-elsewhere-1-ghi"
+    other.mkdir()
+    monkeypatch.setenv("SVERIFY_STATE_LOCATION", str(tmp_path))
+    monkeypatch.setattr(_parts, "_DIR", None)
+    mine = _parts.state_dir()
+    assert not left.exists() and alive.exists() and other.exists()
+    assert os.path.dirname(mine) == str(tmp_path)
+    assert os.path.basename(mine).startswith(f"run-{host}-{os.getpid()}-")
+    assert os.path.dirname(_parts.new_part_path()) == mine
