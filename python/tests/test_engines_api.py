@@ -119,6 +119,7 @@ def test_the_plan_layer_is_its_own_module():
     import sverify.engines.plan as plan
 
     assert set(plan.__all__) == {
+        "asof_joins",
         "delta_plans",
         "substrait_json",
         "to_sql",

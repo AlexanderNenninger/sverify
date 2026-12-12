@@ -33,11 +33,11 @@ pairs or refuses a join for their number.
 needs `spark.conf.set("spark.sql.join.asofJoin.enabled", "true")`.
 
 A join with a `tolerance` runs on DuckDB as before. On Polars and Spark it runs under a
-bound on its `on` column, which keeps `on - tolerance` from overflowing: the one
-`verify` infers, or one you state, such as
-`sv.verify(joined, requires={"trades": [_.ts >= datetime(2000, 1, 1)]})`. With
-`on_inferred="ignore"` or `unverified=True` they refuse the join. On Spark the plan must
-also have no other runtime check left, until
+bound on its `on` column, which keeps `on - tolerance` from overflowing. `verify` names
+the bound; state it in `requires`, as in
+`sv.verify(joined, requires={"trades": [_.ts >= datetime(2000, 1, 1)]})`. A run that
+keeps the check of `on - tolerance`, such as one with `unverified=True`, is refused
+there. On Spark the plan must also have no other runtime check left, until
 [#3833](https://github.com/AlexanderNenninger/sverify/issues/3833).
 
 ## From 0.9 to 0.10

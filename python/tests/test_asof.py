@@ -13,7 +13,14 @@ from ibis import _
 
 import sverify as sv
 from sverify.engine import connect, substrait_json
-from sverify.testing import canonical, duckdb_rows, duckdb_sql, inline_tables, lean_rows
+from sverify.testing import (
+    canonical,
+    duckdb_rows,
+    duckdb_sql,
+    inline_tables,
+    lean_rows,
+    lean_values,
+)
 
 T0 = dt.datetime(2024, 5, 1, 7, 0)
 
@@ -344,7 +351,9 @@ def _lean_allowed(expr, kind, left, right):
         enc = lambda rows: [(k, _enc(None if t is None else f(t)), x) for k, t, x in rows]  # noqa: E731
         # A plan of its own per variant: `inline_tables` writes into the plan.
         rows = inline_tables(json.loads(plan), {"l": enc(left), "r": enc(kept)})
-        for out in lean_rows(json.dumps(rows)):
+        # `lean_rows` reads no doubles; `lean_values` reads them as printed.
+        read = lean_values if kind == "double" else lean_rows
+        for out in read(json.dumps(rows)):
             allowed.setdefault(out[2], set()).add(out)
     return allowed
 
@@ -442,16 +451,21 @@ def test_polars_checks_a_tolerance_on_the_pair_its_join_matched(tolerance, how):
     _check_allowed("polars", "int", how, left, UNSORTED[1], TOLERANCES[tolerance], BOUNDED)
 
 
-def test_a_tolerance_runs_on_polars_under_the_inferred_bound():
-    """The default path: with no range stated, `verify` infers the bound that
-    keeps `on - tolerance` from overflowing, and the run checks it on the
-    tables. The plan then carries no check of the tolerance, and Polars runs
-    its `join_asof` with the tolerance on the matched pair."""
+def test_a_tolerance_needs_its_bound_declared_and_then_runs_as_join_asof():
+    """With no range stated, `verify` infers the bound that keeps
+    `on - tolerance` from overflowing, and the run is refused before any
+    engine is asked, as on every engine, naming the `requires` line. With that
+    line declared, the plan carries no check, and Polars runs its `join_asof`
+    with the tolerance on the matched pair."""
     from sverify.engine import written_plan
+    from sverify.report import UnverifiedRunError
     from sverify_polars.engine import to_lazy
 
     con, left, right = _bound(50, 50, 2)
-    report = sv.verify(sv.asof_join(left, right, on="ts", by="device", tolerance=5))
+    joined = sv.asof_join(left, right, on="ts", by="device", tolerance=5)
+    with pytest.raises(UnverifiedRunError, match=r"needs .*ts.* declare it in requires"):
+        sv.verify(joined).run(con, "polars")
+    report = sv.verify(joined, requires={"l": [_.ts >= 0]})
     out = report.run(con, "polars")
     assert out.num_rows == 50
     assert out.column("ts").to_pylist() == out.column("ts_right").to_pylist()
@@ -463,20 +477,24 @@ def test_a_tolerance_runs_on_polars_under_the_inferred_bound():
     assert "ASOF JOIN" in lf.explain()
 
 
-def test_a_tolerance_with_a_check_left_is_refused_on_polars_with_its_exits_named():
-    """Where the plan keeps a runtime check (here the overflow of
-    `on - tolerance`, with no range stated), Polars refuses a tolerance: it
-    checks the tolerance on the matched pair, and its range join would compare
-    every pair. The refusal names the precondition and DuckDB (#3833)."""
+def test_a_tolerance_with_its_check_left_is_refused_on_polars_with_its_exits_named():
+    """Where the run keeps the check of `on - tolerance` (an unverified run of
+    a plan with no range stated), Polars refuses a tolerance: it checks the
+    tolerance on the matched pair, and its range join would compare every
+    pair. The refusal names the precondition and DuckDB (#3833)."""
+    import warnings
+
     from sverify.errors import UnsupportedError
 
     con, left, right = _bound(10, 10, 2)
     report = sv.verify(
         sv.asof_join(left, right, on="ts", by="device", tolerance=5), on_inferred="ignore"
     )
-    with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*engine='duckdb'.*#3833"):
-        report.run(con, "polars")
-    assert report.run(con, "duckdb").num_rows == 10
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*engine='duckdb'.*#3833"):
+            report.run(con, "polars", unverified=True)
+        assert report.run(con, "duckdb", unverified=True).num_rows == 10
 
 
 @pytest.mark.parametrize("how", ["left", "inner"])
@@ -512,6 +530,25 @@ def test_a_join_on_a_column_kind_no_engine_is_probed_on_is_refused(engine):
         UnsupportedError, match=r"asof_join is not .*cast the column.*another engine"
     ):
         report.run(con, engine)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("how", ["left", "inner"])
+def test_the_rows_come_in_the_references_order(engine, how):
+    """Where a run gives its rows as a sequence, they come in `Rel.eval`'s
+    order, whichever join the engine runs: the reference's ranking sorts the
+    matches by the right time, latest first, and its numbering the left rows
+    by `by` and `on` (`windowEval` sorts by its keys, stably)."""
+    from sverify.engine import plan_json, run_plan, written_plan
+
+    left = [(2, 7, 0), (1, 9, 1), (1, 5, 2), (None, 3, 3), (2, None, 4), (1, 2, 5), (2, 9, 6)]
+    right = [(1, 4, 100), (2, 6, 101), (1, 8, 102), (2, 1, 103)]
+    con = connect()
+    lt, rt, _ = _asof_tables(con, "int", left, right)
+    plan = written_plan(plan_json(con, sv.asof_join(lt, rt, on="t", by="k", how=how)))
+    expected = lean_rows(json.dumps(inline_tables(json.loads(plan), {"l": left, "r": right})))
+    got = [tuple(r.values()) for r in run_plan(con, plan, engine).to_pylist()]
+    assert got == expected
 
 
 def test_the_sql_of_an_as_of_join_is_the_engines_own():

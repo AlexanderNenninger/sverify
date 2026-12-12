@@ -19,7 +19,7 @@ import pytest
 import sverify as sv
 from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import canonical, inline_tables, lean_rows
+from sverify.testing import canonical, inline_tables, lean_rows, lean_values
 from sverify_polars import engine as polars_engine
 
 NAN, INF = float("nan"), float("inf")
@@ -78,5 +78,7 @@ def test_the_join_gives_the_references_rows_whatever_order_its_sides_come_in(
     lf = polars_engine.to_lazy(written_plan(plan), tables)
     assert "ASOF JOIN" in lf.explain()
     got = lf.collect(engine=collector, optimizations=polars_engine._OPTIMIZATIONS).rows()
-    expected = lean_rows(json.dumps(inline_tables(json.loads(plan), {"l": left, "r": right})))
+    # `lean_rows` reads no doubles; `lean_values` reads them as printed.
+    read = lean_values if kind == "float64" else lean_rows
+    expected = read(json.dumps(inline_tables(json.loads(plan), {"l": left, "r": right})))
     assert canonical(got) == canonical(expected)

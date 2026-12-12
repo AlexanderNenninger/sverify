@@ -27,8 +27,8 @@ the plan's range join, which skips most pairs. Polars and Spark run their
 as-of join, then the tolerance's condition on each matched pair: a left row's
 latest earlier row is within the tolerance, or none is. They do so where the
 tolerance needs no check, which a bound on the `on` column gives
-(`on - tolerance` then cannot overflow; `verify` infers one), and refuse the
-join otherwise. Until #3833 Spark asks for more: a plan in which the checker
+(`on - tolerance` then cannot overflow; `verify` names the bound to state),
+and refuse the join otherwise. Until #3833 Spark asks for more: a plan in which the checker
 finds no runtime error at all.
 
 An engine also refuses a join on a column type its as-of join is not probed
@@ -91,7 +91,7 @@ def asof_join(
             overflows at the type's smallest value; a contract infers the
             lower bound on the left `on` column that rules it out. On
             Polars and Spark a join with a tolerance runs under that bound,
-            inferred or stated in `requires`.
+            stated in `requires`.
         how: `"left"` (the default) keeps left rows without a match, with
             NULLs; `"inner"` drops them.
 

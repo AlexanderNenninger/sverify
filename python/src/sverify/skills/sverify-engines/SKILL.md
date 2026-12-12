@@ -106,7 +106,7 @@ left row with the latest right row at or before it, at most `tolerance`
 earlier, built from a range join and `ROW_NUMBER` that Lean checks like any
 plan. Each engine runs the join as its own sorted as-of join: DuckDB and Spark as their
 `ASOF JOIN`, Polars as `join_asof`. Its cost is a sort of each side. On Polars and Spark a join with a
-`tolerance` runs under a bound on the `on` column, inferred or stated in `requires`. An engine refuses a join on
+`tolerance` runs under a bound on the `on` column, stated in `requires`. An engine refuses a join on
 a column type its as-of join is not probed on, such as a time of day or a list. Cast the
 column, or run on another engine. Without a key on `(by, on)` on the right side, two right rows may tie
 for "latest": the guarantees hold for either pick, and the result is not

@@ -15,15 +15,19 @@
 - A join with a `tolerance` runs on DuckDB as the plan's range join, which
   skips most pairs. Polars and Spark run their as-of join, then the
   tolerance's condition on each matched pair.
-- Breaking: on Polars and Spark a join with a `tolerance` runs only where
-  `on - tolerance` needs no check. The bound `verify` infers on the `on`
-  column gives that, and so does one stated in `requires`. A run that ignores
-  the inferred bound (`on_inferred="ignore"`) or is `unverified` is refused
-  there. Before, it ran pairwise.
-- On Spark the plan of a join with a `tolerance` must have no runtime check
-  left at all, until the checker says per join that its tolerance needs none
+- On Polars and Spark a join with a `tolerance` runs where
+  `on - tolerance` needs no check. `verify` names the bound on the `on`
+  column that gives that; state it in `requires`.
+- Breaking: a run that keeps the check of `on - tolerance` is refused on
+  Polars and Spark, such as an `unverified=True` run of a plan with no bound
+  stated. Before, it ran pairwise. On Spark the plan must also have no other
+  runtime check left, assumed ones included, until the checker says per join
+  that its tolerance needs none
   ([#3833](https://github.com/AlexanderNenninger/sverify/issues/3833)). The
   refusal names the `requires` line.
+- A run that gives its rows as a sequence returns an as-of join's rows in the
+  reference's order on DuckDB as well: by the matched time, latest first.
+  DuckDB's `ASOF JOIN` path returned them in the left table's order.
 - An engine refuses a join on a column type its as-of join is not probed on,
   such as a time of day: cast the column, or run on another engine. Before,
   such a join ran pairwise.

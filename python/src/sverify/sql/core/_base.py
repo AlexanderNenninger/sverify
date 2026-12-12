@@ -2700,26 +2700,29 @@ def _asof_other(c: Expr, nl: int) -> bool:
     return True
 
 
-def _asof_numbered(r: Rel) -> tuple[list[Any], Rel, tuple[int, ...]] | None:
+def _asof_numbered(
+    r: Rel,
+) -> tuple[list[Any], Rel, tuple[int, ...], tuple[SortKey, ...]] | None:
     """A relation that numbers the rows of `L` with `ROW_NUMBER` (partitioned by
     the columns `part` of `L`), under emits and projections: each of its columns
     as `("l", i)` for column `i` of `L`, `"n"` for the number or the number less
-    one, `"x"` for anything else; `L`; and `part`."""
+    one, `"x"` for anything else; `L`; `part`; and the numbering's sort keys,
+    columns of `L`."""
     match r:
-        case Window(input=i, part=part, fns=(f,)) if f.fn == "row_number":
+        case Window(input=i, part=part, sort=sort, fns=(f,)) if f.fn == "row_number":
             n = arity(i)
-            return [*(("l", c) for c in range(n)), "n"], i, part
+            return [*(("l", c) for c in range(n)), "n"], i, part, tuple(sort)
         case Project(input=i, exprs=es):
             found = _asof_numbered(i)
             if found is None:
                 return None
-            src, left, part = found
-            return src + [_asof_tag(e, src) for e in es], left, part
+            src, left, part, sort = found
+            return src + [_asof_tag(e, src) for e in es], left, part, sort
         case Emit(input=i, mapping=m):
             found = _asof_numbered(i)
             if found is None or any(k >= len(found[0]) for k in m):
                 return None
-            return [found[0][k] for k in m], found[1], found[2]
+            return [found[0][k] for k in m], found[1], found[2], found[3]
     return None
 
 
@@ -2738,9 +2741,10 @@ def _asof_tag(e: Expr, tags: list[Any]) -> Any:
 
 def _asof_layers(
     r: Rel, join: Join, nl: int, src: list[Any], part: tuple[int, ...], ron: int
-) -> list[Any] | None:
+) -> tuple[list[Any], SortKey] | None:
     """The layers of an as-of site above its join: the output columns of `r` as
-    columns of the join, or None where the layers are not the builder's and the
+    columns of the join and the ranking's sort key, or None where the layers are
+    not the builder's and the
     lift's (`sverify.asof_join`, `sql_lift`): a `ROW_NUMBER` that numbers each
     left row's matches, latest first (partitioned by what identifies the left
     row, sorted by the right `on` descending), a filter that keeps its first, and
@@ -2755,6 +2759,7 @@ def _asof_layers(
         node = node.input
     tags: list[Any] = [("c", i) for i in range(arity(join))]
     ranked = kept = False
+    rank: SortKey | None = None
     for layer in reversed(layers):
         match layer:
             case Emit(mapping=m):
@@ -2775,6 +2780,7 @@ def _asof_layers(
                 ):
                     return None
                 ranked = True
+                rank = key
                 tags = tags + ["rank"]
             case Filter(cond=Bin(op="eq", left=Field(index=i), right=Lit(value=v))) if (
                 ranked and not kept and i < len(tags)
@@ -2784,9 +2790,9 @@ def _asof_layers(
                 kept = True
             case _:
                 return None
-    if not (ranked and kept) or any(not isinstance(t, tuple) for t in tags):
+    if not (ranked and kept) or rank is None or any(not isinstance(t, tuple) for t in tags):
         return None
-    return [t[1] if t[0] == "c" else None for t in tags]
+    return [t[1] if t[0] == "c" else None for t in tags], rank
 
 
 def _asof_join_below(r: Rel) -> Join | None:
@@ -3574,7 +3580,7 @@ class _Parser:
         numbered = None if join is None else _asof_numbered(join.left)
         if join is None or numbered is None or (join.type == "left") != bool(site.get("outer")):
             return None
-        src, left, part = numbered
+        src, left, part, numbering = numbered
         nl, nr = len(src), arity(join.right)
         col = lambda i: src[i][1] if src[i][0] == "l" else None  # noqa: E731
         try:
@@ -3582,10 +3588,11 @@ class _Parser:
             lon, ron = col(site["lon"]), site["ron"]
         except (KeyError, TypeError, IndexError):
             return None
-        trace = _asof_layers(r, join, nl, src, part, site["ron"])
+        layers = _asof_layers(r, join, nl, src, part, site["ron"])
         pairs = [*keys, (lon, ron)]
+        trace, rank = layers if layers is not None else ([], None)
         if (
-            trace is None
+            rank is None
             or len(trace) != arity(r)
             or any(a is None or not 0 <= b < nr for a, b in pairs)
         ):
@@ -3615,7 +3622,8 @@ class _Parser:
                     return None
         elif rest:
             return None
-        return _AsofShape(join, left, keys, lon, ron, tuple(out), bound)  # type: ignore[arg-type]
+        order = (SortKey(ron, rank.desc, rank.nulls_first), *numbering)
+        return _AsofShape(join, left, keys, lon, ron, tuple(out), bound, order)  # type: ignore[arg-type]
 
     def native_asof(self, shape: _AsofShape, site: dict) -> NativeAsof | None:
         """A builder's as-of join as the dialect's own (#3824; rulings 162 and
@@ -3687,6 +3695,7 @@ class _Parser:
             shape.out,
             json.dumps(site.get("json_path") or []),
             shape.bound,
+            shape.order,
         )
 
     def _rel(self, j: dict) -> Rel:
@@ -4535,6 +4544,10 @@ class _AsofShape:
     ron: int
     out: tuple[tuple[bool, int], ...]
     bound: Expr | None
+    order: tuple[SortKey, ...]
+    """The order the reference gives the site's rows (`windowEval` sorts by its
+    keys, stably): the ranking's key on the right `on` column first, then the
+    numbering's keys on columns of the left side."""
 
 
 @dataclass(frozen=True)
@@ -4560,6 +4573,9 @@ class NativeAsof:
     engine's join gives each left row its latest match, and the writer keeps
     the match where the conjunct is TRUE. The step from the plan's range join
     to this form is trusted until #3833 proves it (`docs/trusted-base.md`)."""
+    order: tuple[SortKey, ...] = ()
+    """`_AsofShape.order`: the ranking's key on the right `on` column, then the
+    numbering's keys on columns of the left side."""
 
 
 @dataclass
@@ -5086,9 +5102,11 @@ class _Writer:
     # Relations: each returns a SELECT with columns c0… (and `o` when ordered).
 
     def asof(self, site: NativeAsof, ordered: bool) -> str:
-        """A site as the dialect's own as-of join over its sides: the left
-        rows in their own order (the site's output has one row per left row,
-        in the order of the numbered left side, which keeps its input's).
+        """A site as the dialect's own as-of join over its sides.
+
+        Ordered, the rows come in the reference's order (`windowEval` sorts by
+        its keys, stably): by the ranking's key, the matched right `on`, then
+        by the numbering's keys, then as the left rows come.
 
         A tolerance (`site.bound`) is checked on the pair the join matched
         (ruling 424): an inner join keeps the rows where it is TRUE, and a
@@ -5105,30 +5123,50 @@ class _Writer:
             f"{self.ref(side(left), self.c(j))} AS {self.c(k)}"
             for k, (left, j) in enumerate(site.out)
         ]
-        if ordered:
-            items.append(f"{self.ordinal(la)} AS {d.quote(ORD)}")
         eqs = [(self.ref(la, self.c(a)), self.ref(ra, self.c(b))) for a, b in site.keys]
         on = (self.ref(la, self.c(site.lon)), self.ref(ra, self.c(site.ron)))
         join = d.asof_join(lsub, rsub, eqs, on, site.outer)
-        if site.bound is None:
-            return self.select(items, join)
-        nl = arity(site.left)
-        within = self.expr(
-            site.bound,
-            lambda j: self.ref(side(j < nl), self.c(j if j < nl else j - nl)),
-            kinds(site.left) + kinds(site.right),
-            "bool",
+        within = None
+        if site.bound is not None:
+            nl = arity(site.left)
+            within = self.expr(
+                site.bound,
+                lambda j: self.ref(side(j < nl), self.c(j if j < nl else j - nl)),
+                kinds(site.left) + kinds(site.right),
+                "bool",
+            )
+        # An unmatched left row has a NULL right `on`, and no bound to check.
+        ok = (
+            None
+            if within is None
+            else f"CASE WHEN {on[1]} IS NOT NULL THEN {d.is_true(within)} END"
         )
+
+        def ordinal() -> str:
+            """The rows' place in the reference's order. A row whose match is out
+            of the tolerance sorts as the unmatched row it is."""
+            matched_on = on[1] if ok is None else f"CASE WHEN {ok} THEN {on[1]} END"
+            lks, rks = kinds(site.left), kinds(site.right)
+            keys: list[str] = []
+            for n, k in enumerate(site.order):
+                x = matched_on if n == 0 else self.ref(la, self.c(k.col))
+                for e, kind in self.sort_exprs(x, rks[k.col] if n == 0 else lks[k.col]):
+                    keys.append(d.sort_key(e, k.desc, k.nulls_first, kind))
+            keys.append(self.asc(self.ordinal(la)))
+            return d.row_number(d.over([], keys))
+
+        if ordered:
+            items.append(f"{ordinal()} AS {d.quote(ORD)}")
+        if within is None:
+            return self.select(items, join)
         if not site.outer:
             return self.select(items, join, f"WHERE {d.where(within)}")
-        # An unmatched left row has a NULL right `on`, and no bound to check.
-        a, ok = self.alias(), d.quote("_asof_within")
-        matched = f"{self.ref(ra, self.c(site.ron))} IS NOT NULL"
-        items.append(f"CASE WHEN {matched} THEN {d.is_true(within)} END AS {ok}")
+        a, flag = self.alias(), d.quote("_asof_within")
+        items.append(f"{ok} AS {flag}")
         kept = [
             f"{self.ref(a, self.c(k))} AS {self.c(k)}"
             if left
-            else f"CASE WHEN {self.ref(a, ok)} THEN {self.ref(a, self.c(k))} END AS {self.c(k)}"
+            else f"CASE WHEN {self.ref(a, flag)} THEN {self.ref(a, self.c(k))} END AS {self.c(k)}"
             for k, (left, _) in enumerate(site.out)
         ]
         if ordered:
