@@ -185,7 +185,7 @@ the tighter reference:
 
 ## The Python API
 
-The public API is the names in the `__all__` of nine modules:
+The public API is the names in the `__all__` of ten modules:
 
 - `sverify`
 - `sverify.io`
@@ -196,6 +196,7 @@ The public API is the names in the `__all__` of nine modules:
 - `sverify.cli`
 - `sverify.odcs`
 - `sverify.openlineage`
+- `sverify.conditions`, for `label`, the text a condition is reported under
 
 It also holds the members without a leading underscore of the classes among
 them. Every type a public name returns, holds or takes is public too, so

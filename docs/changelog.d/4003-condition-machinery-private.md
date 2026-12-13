@@ -7,5 +7,5 @@ an underscore: `entry`, `on_state`, `batched`, `label`, `count_query`,
 `check_batch`. They were never documented, and with the underscore they are
 outside the 1.x promise
 ([#4003](https://github.com/AlexanderNenninger/sverify/issues/4003)). A
-condition's text is `sverify.conditions.label(cond)`, and a checked one's is
-`CheckedCondition.label`.
+condition's text is `sverify.conditions.label(cond)`, now public, and a
+checked one's is `CheckedCondition.label`.

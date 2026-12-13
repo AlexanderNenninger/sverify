@@ -86,6 +86,7 @@ reference:
       - approx
       - threshold
       - DATASET_KINDS
+      - conditions.label
       - within
       - equivalent
       - types.Unique
