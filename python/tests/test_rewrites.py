@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_rows
 from sverify.engine import (
     connect,
     put_table,
@@ -20,7 +21,7 @@ from sverify.engine import (
     run_plan,
     substrait_json,
 )
-from sverify.testing import canonical, duckdb_rows, duckdb_sql, inline_tables, lean_rows
+from sverify.testing import canonical, duckdb_rows, duckdb_sql
 
 R = ibis.schema({"a": "int64", "b": "int64", "c": "int64"})
 S = ibis.schema({"b": "int64", "d": "int64"})

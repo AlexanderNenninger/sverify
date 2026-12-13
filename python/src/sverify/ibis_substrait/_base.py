@@ -282,10 +282,10 @@ def _exact(op: Any) -> Any:
             return exact(op.arg)
         case ops.Sum():
             a = exact(op.arg)
-            return _decimal(*_decimals.sum_of((a.precision, a.scale))) if a.is_decimal() else t
+            return _decimal(*_decimals.sum_digits((a.precision, a.scale))) if a.is_decimal() else t
         case ops.Mean():
             a = exact(op.arg)
-            return _decimal(*_decimals.avg_of((a.precision, a.scale))) if a.is_decimal() else t
+            return _decimal(*_decimals.avg_digits((a.precision, a.scale))) if a.is_decimal() else t
         case ops.IfElse():
             return _common_exact([op.true_expr, op.false_null_expr], t)
         case ops.SearchedCase() | ops.SimpleCase():

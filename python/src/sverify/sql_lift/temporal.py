@@ -31,11 +31,11 @@ from sverify.sql_lift._base import (
     Column,
     E,
     Sub,
-    _fn,
     _Lift,
     _overflow,
     _shown,
     _sql,
+    fn,
     register,
 )
 from sverify.sql_lift.strings import _ANONYMOUS_STRINGS
@@ -155,7 +155,7 @@ def _date_trunc(lf: _Lift, node: sge.TimestampTrunc, sub: Sub, scope: list[Colum
         # A DATE truncates to a date: to a day or less it is itself.
         if name in ("second", "minute", "hour", "day"):
             return E(a.json, dt.date, a.value, midnight=True)
-        out = _fn("date_trunc", [literal(name, dt.string), a.json], dt.date)
+        out = fn("date_trunc", [literal(name, dt.string), a.json], dt.date)
         return E(out, dt.date, midnight=True)
     if not (a.type.is_timestamp() or a.type.is_null()):
         raise SqlUnsupported(
@@ -165,7 +165,7 @@ def _date_trunc(lf: _Lift, node: sge.TimestampTrunc, sub: Sub, scope: list[Colum
         raise SqlUnsupported(
             "timestamps with a time zone are not supported", construct="TIMESTAMP WITH TIME ZONE"
         )
-    return E(_fn("date_trunc", [literal(name, dt.string), lf.to(a, ts).json], ts), ts)
+    return E(fn("date_trunc", [literal(name, dt.string), lf.to(a, ts).json], ts), ts)
 
 
 #: An interval unit as (months, microseconds) per unit.
@@ -274,7 +274,7 @@ def _count_times(lf: _Lift, n: E, iv: E) -> E:
         )
     count = n.json if n.type.is_int64() else cast_json(n.json, dt.int64)
     return E(
-        _fn("multiply", [count, literal(micros, dt.int64)], dt.int64, _overflow(lf, dt.int64)),
+        fn("multiply", [count, literal(micros, dt.int64)], dt.int64, _overflow(lf, dt.int64)),
         iv.type,
         whole_days=micros % _DAY == 0,
     )
@@ -329,10 +329,10 @@ def _temporal_plus(name: str, a: E, b: E) -> E:
         # timestamp it adds as DuckDB's days and microseconds do.
         if a.type.is_date() and not a.constant and b.whole_days:
             # `DATE + n * INTERVAL 1 DAY`: the date at midnight, as a constant's (#807).
-            return E(_fn(name, [a.json, b.json], dt.date), dt.date, midnight=True)
+            return E(fn(name, [a.json, b.json], dt.date), dt.date, midnight=True)
         if a.type.is_date() and not a.constant:
             ts = dt.timestamp(scale=6)
-            return E(_fn(name, [cast_json(a.json, ts), b.json], ts), ts)
+            return E(fn(name, [cast_json(a.json, ts), b.json], ts), ts)
         if not a.type.is_timestamp() or a.type.timezone is not None:
             raise SqlUnsupported(
                 f"{name} of {a.type} and an interval that is not a constant is not supported yet",
@@ -341,7 +341,7 @@ def _temporal_plus(name: str, a: E, b: E) -> E:
             )
         _microseconds(a)
         ts = dt.timestamp(scale=6)
-        return E(_fn(name, [a.json, b.json], ts), ts)
+        return E(fn(name, [a.json, b.json], ts), ts)
     months, micros = b.value
     if a.type.is_time() and not -(2**63) <= micros < 2**63:
         raise SqlUnsupported(
@@ -369,19 +369,19 @@ def _temporal_plus(name: str, a: E, b: E) -> E:
             return E(literal(v, ts), ts, v)
         if micros % _DAY != 0:
             # A TIMESTAMP: the date's midnight plus the interval (#807).
-            return E(_fn(name, [cast_json(a.json, ts), b.json], ts), ts)
-        return E(_fn(name, [a.json, b.json], dt.date), dt.date, midnight=True)
+            return E(fn(name, [cast_json(a.json, ts), b.json], ts), ts)
+        return E(fn(name, [a.json, b.json], dt.date), dt.date, midnight=True)
     if a.type.is_time():
         # TIME ± INTERVAL wraps around midnight, and DuckDB drops the
         # interval's months (`duckdb-time-plus-interval`).
-        return E(_fn("add", [a.json, interval_json(0, micros)], dt.time), dt.time)
+        return E(fn("add", [a.json, interval_json(0, micros)], dt.time), dt.time)
     if not a.type.is_timestamp() or a.type.timezone is not None:
         raise SqlUnsupported(
             f"{name} of {a.type} and an interval is not supported yet",
             issue=342,
             construct="INTERVAL",
         )
-    return E(_fn(name, [a.json, b.json], ts), ts)
+    return E(fn(name, [a.json, b.json], ts), ts)
 
 
 #: Date parts, by the names DuckDB's SQL gives them, as `Time.DatePart`'s.
@@ -431,7 +431,7 @@ def _date_part(lf: _Lift, part: str, a: E) -> E:
         )
     if a.type.is_date() and p in _TIME_PARTS:
         return E(literal(0, dt.int64), dt.int64, 0)  # a DATE at midnight
-    return E(_fn("date_part", [literal(p, dt.string), a.json], dt.int64), dt.int64)
+    return E(fn("date_part", [literal(p, dt.string), a.json], dt.int64), dt.int64)
 
 
 def _extract(lf: _Lift, node: sge.Extract, sub: Sub, scope: list[Column]) -> E:
@@ -544,7 +544,7 @@ def _epoch(lf: _Lift, e: E) -> E:
     """`epoch(ts)` and `date_part('epoch', ts)`: the seconds since
     1970-01-01, a DOUBLE: the microseconds as a double, divided by 10⁶."""
     us = cast_json(_micros(lf, _when(e)), dt.float64)
-    return E(_fn("divide", [us, literal(1e6, dt.float64)], dt.float64), dt.float64)
+    return E(fn("divide", [us, literal(1e6, dt.float64)], dt.float64), dt.float64)
 
 
 _DERIVED_PARTS: dict[str, Callable[[_Lift, E], E]] = {
@@ -575,9 +575,9 @@ def _last_day(lf: _Lift, node: sge.LastDay, sub: Sub, scope: list[Column]) -> E:
     if node.args.get("unit") is not None:
         raise SqlUnsupported(f"{_shown(node)} is not supported", construct="function last_day")
     d = _day(lf, _when(sub(node.this)))
-    first = _fn("date_trunc", [literal("month", dt.string), d], dt.date)
-    next_month = _fn("add", [first, interval_json(1, 0)], dt.date)
-    return E(_fn("subtract", [next_month, interval_json(0, _DAY)], dt.date), dt.date)
+    first = fn("date_trunc", [literal("month", dt.string), d], dt.date)
+    next_month = fn("add", [first, interval_json(1, 0)], dt.date)
+    return E(fn("subtract", [next_month, interval_json(0, _DAY)], dt.date), dt.date)
 
 
 def _make_date(lf: _Lift, node: sge.DateFromParts, sub: Sub, scope: list[Column]) -> E:
@@ -638,7 +638,7 @@ def _date_diff(lf: _Lift, node: sge.DateDiff, sub: Sub, scope: list[Column]) -> 
     dates = all(e.type.is_date() or e.type.is_null() for e in pair)
 
     def days(a: Json, b: Json) -> Json:
-        return _fn("date_diff", [a, b], dt.int64)
+        return fn("date_diff", [a, b], dt.int64)
 
     if name == "day":
         return E(days(*(_day(lf, e) for e in pair)), dt.int64)
@@ -686,7 +686,7 @@ def _strftime(lf: _Lift, node: sge.TimeToStr, sub: Sub, scope: list[Column]) -> 
             construct="function strftime",
         )
     a = lf.to(_when(sub(node.this)), _TS)
-    return E(_fn("strftime", [a.json, literal(fmt.this, dt.string)], dt.string), dt.string)
+    return E(fn("strftime", [a.json, literal(fmt.this, dt.string)], dt.string), dt.string)
 
 
 #: DuckDB's default origin of `time_bucket` (Monday 2000-01-03) in microseconds.
@@ -741,7 +741,7 @@ def _time_bucket(lf: _Lift, node: sge.DateBin, sub: Sub, scope: list[Column]) ->
             origin, stamp = _origin_micros(o), o.type.is_timestamp()
     origin_json = {"literal": {"precisionTimestamp": {"precision": 6, "value": str(origin)}}}
     a = lf.to(ts, _TS)
-    out = _fn("date_bin", [interval_json(0, width_us), a.json, origin_json], _TS)
+    out = fn("date_bin", [interval_json(0, width_us), a.json, origin_json], _TS)
     if is_date and not stamp:
         return E(lf.to(E(out, _TS), dt.date).json, dt.date)
     return E(out, _TS)

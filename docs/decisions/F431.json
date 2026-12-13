@@ -1,0 +1,20 @@
+{
+  "id": "F431",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#3856: the new `engines/snowflake` package may enter the tree with two entries on the boundary test's allow-list, for its SQL writer and its writer record, which still live in the core. Both move into the package before 1.0, as part of the engine-free core, and the entries go with them. A public accessor for a built-in's writer record is declined. The allow-list's ratchet is read so: it shrinks for every engine already in the tree, and a package that enters states its private reach once.",
+  "issues": [
+    3396,
+    3872
+  ],
+  "prs": [
+    3856
+  ],
+  "amends": [
+    "F403"
+  ],
+  "source": "fable-ruling-431-3856-snowflake-package-imports.md",
+  "note": "Asked by the coordinator. A reading of F403's G-5; G-2 puts a private name with the one engine that uses it, and H-D kept `_duckdb` and `Resident` on the list the same way until DuckDB's slice. Conditions E1-E4: two entries, each commented with the follow-up's issue; the test's docstring states the reading; after the move `to_sql(..., \"snowflake\")` without the package raises `EngineMissingError`; and the ruling covers the import boundary only. The maintainer set what is public and what is private for Snowflake the same day (U-2026-12-12-snowflake-package-public), and the follow-up that moves the writer is #3872. No D-number."
+}

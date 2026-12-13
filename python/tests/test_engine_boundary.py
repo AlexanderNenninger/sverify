@@ -10,9 +10,14 @@ plan layer (`sverify.engines.plan`) and the parts store
 (`sverify.engines.parts`).
 An engine in the tree uses no more of sverify than one outside it can
 (ruling 403, amendment G). `PRIVATE` lists the core's other names the
-engines import today, each as (module, name): a ratchet the slices of #3396
-shrink to none. `TOOLKIT_USE` counts the distinct toolkit names the engines
-import, which may only fall. Imports under `if TYPE_CHECKING:` are for
+engines import today, each as (module, name): a ratchet. A name two engine
+packages import is published in a toolkit; a name one engine imports may
+stay here, as the engines in the tree pin sverify's version (amendment J).
+The ratchet shrinks for every engine already in the tree; a package entering
+the tree states its private reach once, in the PR that brings it in (ruling
+431), and no later PR adds an entry for an engine already in the tree.
+`TOOLKIT_USE` counts the distinct toolkit names the engines import: a
+measure a PR states before and after. Imports under `if TYPE_CHECKING:` are for
 annotations only and are not counted.
 """
 
@@ -20,7 +25,11 @@ from __future__ import annotations
 
 import ast
 import importlib
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 from _repo import needs_repo
 
@@ -55,13 +64,17 @@ PUBLIC = (
 #: The distinct names the engine packages import from each toolkit (G-4):
 #: its `__all__` is the ceiling, this is the use.
 TOOLKIT_USE = {
-    "sverify.sql_lift": 7,
-    "sverify.sql.core": 11,
-    "sverify.engines.plan": 3,
-    "sverify.engines.parts": 5,
+    "sverify.sql_lift": 14,
+    "sverify.sql.core": 14,
+    # One of them since #3824: `asof_joins`, a public name an engine that
+    # translates a plan itself needs to run an as-of join as its own, as an
+    # outside engine of that kind would (ruling 403 G-2(3); ruling 424).
+    "sverify.engines.plan": 9,
+    "sverify.engines.parts": 6,
 }
 
-#: The core's other names the engine packages import today: (module, name),
+#: The core's other names the engine packages import today, each used by one
+#: engine or where no public name hands it over: (module, name),
 #: `"*"` for a module imported whole.
 PRIVATE = frozenset(
     {
@@ -71,45 +84,30 @@ PRIVATE = frozenset(
         ("sverify", "_plan_read"),
         ("sverify", "_support"),
         ("sverify", "black_box"),
+        ("sverify._builtin.snowflake", "PLUGIN"),  # #3872 moves the writer to sverify_snowflake
         ("sverify._checker", "decode_double"),
         ("sverify._lean_tables", "export"),
         ("sverify._lean_tables", "issue_name"),
         ("sverify._plan_read", "REPEAT_MAX"),
         ("sverify._plan_read", "US_PER_DAY"),
         ("sverify._plan_read", "capture_groups"),
-        ("sverify._plan_read", "quantile_fraction"),
         ("sverify._plan_read", "unicode_classes"),
         ("sverify._scan", "Resident"),  # slice 5 moves it to sverify_duckdb (ruling 403, H-D)
-        ("sverify._support", "DUCKDB_ONLY"),
-        ("sverify._unsupported", "DECIMAL_38_38"),
-        ("sverify._unsupported", "DECIMAL_MOD_38"),
-        ("sverify._unsupported", "DUCKDB_ONLY"),
-        ("sverify._unsupported", "ISSUE_1725"),
-        ("sverify._unsupported", "ISSUE_2849"),
-        ("sverify._unsupported", "MIN_MOD_GUARD"),
-        ("sverify._unsupported", "RANGE_GUARD"),
         ("sverify._unsupported", "unstated_sort"),
         ("sverify.black_box", "BlackBox"),
-        ("sverify.plan_json", "SqlUnsupported"),
         ("sverify.plan_json", "Unsupported"),
         ("sverify.plan_json", "decimal_dtype"),
-        ("sverify.plan_json", "literal"),
         ("sverify.routes", "_options_json"),
         ("sverify.sql", "lowering"),
-        ("sverify.sql", "to_sql"),
         ("sverify.sql.core", "_timestamp_text"),
         ("sverify.sql.lowering", "round_digits"),
         ("sverify.sql.lowering", "rendered"),
-        ("sverify.sql_lift", "E"),
-        ("sverify.sql_lift", "IS_PREDICATES"),
-        ("sverify.sql_lift", "RULES"),
-        ("sverify.sql_lift", "_fn"),
+        ("sverify.sql.snowflake", "SNOWFLAKE"),  # #3872 moves the writer to sverify_snowflake
         ("sverify.sql_lift", "_number"),
         ("sverify.sql_lift", "_option"),
         ("sverify.sql_lift", "_overflow"),
         ("sverify.sql_lift", "generated_elementary"),
         ("sverify.sql_lift", "modulus"),
-        ("sverify.sql_lift", "read_once"),
         ("sverify.sql_lift._base", "CONTEXT_WORDS"),
         ("sverify.sql_lift._base", "_KNOWN"),
         ("sverify.sql_lift._base", "context_column"),
@@ -194,6 +192,46 @@ def test_the_engines_use_no_more_of_the_toolkits():
                 if module in used and _public(module, name):
                     used[module].add(name)
     assert {t: len(n) for t, n in used.items()} == TOOLKIT_USE, (
-        "update TOOLKIT_USE, which may only fall: "
+        "update TOOLKIT_USE, a measure the PR body states before and after (it may "
+        "rise where an engine imports a published name, ruling 403 G-2(3)): "
         + "; ".join(f"{t}: {sorted(n)}" for t, n in used.items())
     )
+
+
+#: The messages an engine keeps a copy of rather than import from the core's
+#: private modules (Amendment J): each copy, by module, and the core's original.
+_COPIES = {
+    "DUCKDB_ONLY": (("sverify_polars.engine", "sverify_spark.dialect"), "sverify._unsupported"),
+    "ISSUE_2849": (("sverify_polars", "sverify_spark"), None),
+    "ISSUE_3833": (("sverify_polars.engine",), "sverify._unsupported"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_COPIES))
+def test_an_engines_copy_of_a_message_is_the_cores(name: str) -> None:
+    """A message an engine copies says what the core's says, and copies of one
+    message in two engines agree, so a refusal reads alike on every engine."""
+    copies, origin = _COPIES[name]
+    values = {m: getattr(pytest.importorskip(m), name) for m in copies}
+    want = getattr(importlib.import_module(origin), name) if origin else values[copies[0]]
+    assert values == dict.fromkeys(copies, want)
+
+
+@pytest.mark.parametrize(
+    ("module", "unloaded"),
+    [
+        # 4b-2: `engines.plan` reads plans lazily (PEP 562), so an engine that
+        # imports it for the digits of a decimal loads no Ibis (789 → 147 ms).
+        ("sverify.engines.plan", ("sverify.engine", "sverify.incremental", "ibis")),
+        # `WEIGHT` lives in `_meta`, so the plugin API loads no pyarrow.
+        ("sverify.profiles", ("pyarrow", "ibis", "sverify.engine")),
+    ],
+)
+def test_the_published_modules_import_light(module: str, unloaded: tuple[str, ...]) -> None:
+    """Importing a module engines use leaves the heavy ones unloaded, in a fresh
+    process (#3396 4b-2)."""
+    code = f"import sys, {module}; print(sorted(m for m in {unloaded!r} if m in sys.modules))"
+    out = subprocess.run(
+        [sys.executable, "-W", "ignore", "-c", code], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == "[]", out.stdout + out.stderr

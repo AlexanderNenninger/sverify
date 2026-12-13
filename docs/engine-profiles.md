@@ -893,8 +893,9 @@ semantics and takes no Polars defaults:
   it evaluates. Polars runs filters where the plan puts them, so a filter
   guards the projections above it. `Rel.loose` models an engine that merges
   filters.
-- Doubles divide in numpy: Polars divides a column by a constant by
-  multiplying with its reciprocal, which rounds differently.
+- Doubles divide in numpy: Polars divides a column by a one-row divisor by
+  multiplying with its reciprocal, which rounds differently. The plan doesn't
+  show a divisor's length, so every Polars division takes the reciprocal's bound.
 
 `engines/polars/tests/test_polars.py` runs every golden fixture (among them sorts,
 `DISTINCT`, semi, anti and outer joins, and the string and time functions),

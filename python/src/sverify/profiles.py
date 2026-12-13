@@ -44,7 +44,10 @@ reference and the other engines work as before.
 `PLUGIN_API` is the revision of this interface, which an engine package
 checks against the one it was built for. A runtime's weighted tables carry
 each row's copies in the column `WEIGHT`, and a merge plan reads the two
-tables it adds up as `MERGE_A` and `MERGE_B`.
+tables it adds up as `MERGE_A` and `MERGE_B`. `MIN_MOD_GUARD` and
+`RANGE_GUARD` are the messages of the guards an engine lists
+(`ProfilePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
+decimal `%` past 38 digits, which an engine's own refusal repeats.
 """
 
 from __future__ import annotations
@@ -58,9 +61,14 @@ from importlib.metadata import PackageNotFoundError, entry_points, packages_dist
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
-from sverify._meta import PLUGIN_API
-from sverify._unsupported import EngineMissingError, SverifyWarning
-from sverify._weighted import WEIGHT
+from sverify._meta import PLUGIN_API, WEIGHT
+from sverify._unsupported import (
+    DECIMAL_MOD_38,
+    MIN_MOD_GUARD,
+    RANGE_GUARD,
+    EngineMissingError,
+    SverifyWarning,
+)
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -69,10 +77,13 @@ Finite = Literal[True, False, "aggregates"]
 """Which overflows to ±∞ a run checks: all, none, or only an aggregate's."""
 
 __all__ = [
+    "DECIMAL_MOD_38",
     "Finite",
     "MERGE_A",
     "MERGE_B",
+    "MIN_MOD_GUARD",
     "PLUGIN_API",
+    "RANGE_GUARD",
     "WEIGHT",
     "Profile",
     "ProfilePlugin",
@@ -232,8 +243,16 @@ class Runtime[S](ABC):
       runs.
     - `fallbacks(plan, tables)`: the nodes of a plan (Lean's written form,
       parsed) the engine runs outside its chosen executor over these tables
-      (Polars's in-memory nodes of a streaming plan). A route records them;
+      (Polars's in-memory nodes of a streaming plan). Each table comes as
+      the engine reads it: the connection's `Native` table where
+      `read_route` says `"native"`, else Arrow. A route records them;
       `streaming="require"` refuses a plan with any.
+    - `read_route(con, name, session)`: how `run` reads table `name` of the
+      `Connection` on `session` (None: the engine's own), as a
+      `sverify.routes.ReadRoute` and why: `("native", "Parquet files")`,
+      `("arrow", "a filter the scan doesn't apply")`, `("refused", …)`.
+      `run` reads each table so, and `Report.run` records it
+      (`Route.read_routes`).
     - `session(obj)`: whether `obj` is a session of the engine passed as
       `engine=` in place of its name (a Spark session).
     - `version()`: the engine version this process runs, where it can tell.
@@ -271,10 +290,18 @@ class Runtime[S](ABC):
     modules: ClassVar[tuple[str, ...]] = ()
     credentials: ClassVar[Mapping[str, str]] = {}
     run: ClassVar[Callable[..., Any] | None] = None
+    issue_free: ClassVar[bool] = False
+    """`run` takes the keyword `issue_free`: True where the report found no
+    runtime error in the plan, assumes none, and its preconditions were checked
+    on the run's tables, so that no check the runner writes can fire. A writer may then
+    take a form it writes only for such a plan: an as-of join with a
+    tolerance as the engine's own join and a condition on the matched pair
+    (ruling 424, amendment G)."""
     run_tables: ClassVar[Callable[..., Any] | None] = None
     fallbacks: ClassVar[Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None] = (
         None
     )
+    read_route: ClassVar[Callable[[Any, str, Any], tuple[str, str]] | None] = None
     session: ClassVar[Callable[[Any], bool] | None] = None
     version: ClassVar[Callable[[], str | None] | None] = None
     read_settings: ClassVar[Callable[[Sequence[str], Any], Mapping[str, Any]] | None] = None
@@ -376,8 +403,6 @@ class Runtime[S](ABC):
         (#1329, reduction 2): here, the others NULL, which Parquet stores at
         almost no cost. `WEIGHT` stays."""
         import pyarrow as pa
-
-        from sverify._weighted import WEIGHT
 
         return pa.table(
             [
@@ -759,8 +784,9 @@ def runtime(engine: Any) -> dict[str, str | None]:
     return out
 
 
-def checker() -> Path | None:
-    """The checker the installed profiles name, None where none names one.
+def checker() -> tuple[Path, str] | None:
+    """The checker the installed profiles name, with the first engine (by
+    name) whose profile names it; None where none names one.
 
     Raises:
         ValueError: Two profiles name different checkers: neither is a
@@ -778,7 +804,10 @@ def checker() -> Path | None:
             + ", ".join(sorted(named))
             + " each name a checker of their own; set SVERIFY_CHECKER to one built over all of them"
         )
-    return next(iter(paths), None)
+    if not named:
+        return None
+    first = min(named)
+    return named[first], first
 
 
 def check_declared_types(expr: Any) -> None:

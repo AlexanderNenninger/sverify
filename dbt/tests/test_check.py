@@ -12,6 +12,7 @@ import yaml
 
 import sverify_dbt
 from sverify_dbt.cli import main
+from sverify_dbt.mapping import _RUNS
 
 
 @pytest.fixture(scope="module")
@@ -156,34 +157,37 @@ def test_selectors_keep_other_selectors(result: sverify_dbt.CheckResult, tmp_pat
     result.write_selectors(path)
     data = yaml.safe_load(path.read_text())
     assert [s["name"] for s in data["selectors"]] == ["mine", "sverify_proved"]
-    values = {d["value"] for d in data["selectors"][1]["definition"]["union"]}
+    union = data["selectors"][1]["definition"]["union"]
+    values = {d["intersection"][1]["value"].rsplit(".", 1)[1] for d in union}
     assert values == {t.name for t in result.proved_tests}
     assert "not_null_stg_orders_order_id" in values
 
 
+def test_the_actions_summary_reads_the_selector(
+    result: sverify_dbt.CheckResult, tmp_path: Path
+) -> None:
+    """The GitHub action's job summary lists the tests of the selector written here."""
+    import importlib.util
+
+    script = Path(__file__).parents[2] / "distribution" / "github-action" / "dbt_summary.py"
+    if not script.is_file():
+        pytest.skip("outside the repository")
+    spec = importlib.util.spec_from_file_location("dbt_summary", script)
+    assert spec is not None and spec.loader is not None
+    summary = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(summary)
+    path = result.write_selectors(tmp_path / "selectors.yml")
+    union = yaml.safe_load(path.read_text())["selectors"][0]["definition"]["union"]
+    assert summary.proved(str(path)) == [d["intersection"][1]["value"] for d in union]
+    assert len(union) > 0
+
+
 def test_dbt_excludes_the_proved_tests(shop: Path, result: sverify_dbt.CheckResult) -> None:
+    """The selector selects the proved tests, by unique id, and nothing else (#3722)."""
     from conftest import dbt
 
     result.write_selectors(shop / "selectors.yml")
-    runner = pytest.importorskip("dbt.cli.main").dbtRunner()
-    res = runner.invoke(
-        [
-            "ls",
-            "--project-dir",
-            str(shop),
-            "--profiles-dir",
-            str(shop),
-            "--resource-type",
-            "test",
-            "--select",
-            "selector:sverify_proved",
-            "--output",
-            "name",
-            "--quiet",
-        ]
-    )
-    assert res.success
-    assert set(res.result) == {t.name for t in result.proved_tests}
+    assert _selected(shop) == {t.test for t in result.skippable}
     dbt(shop, "compile")  # the selectors file parses
 
 
@@ -496,69 +500,112 @@ def _incremental(make_project, config: str):
 
 
 @pytest.mark.parametrize(
-    ("config", "skippable"),
+    "config",
     [
-        (", incremental_strategy='append'", False),
-        (", unique_key='id', incremental_strategy='append'", False),
-        (", unique_key='id'", False),
-        (", unique_key='id', incremental_strategy='merge'", True),
-        (", unique_key='id', incremental_strategy='delete+insert'", True),
-        (", unique_key='cents', incremental_strategy='merge'", False),
+        ", incremental_strategy='append'",
+        ", unique_key='id', incremental_strategy='append'",
+        ", unique_key='id'",
+        ", unique_key='id', incremental_strategy='merge'",
+        ", unique_key='id', incremental_strategy='delete+insert'",
+        ", unique_key=['id', 'cents'], incremental_strategy='delete+insert'",
+        ", unique_key='id', incremental_strategy='merge', merge_update_columns=['cents']",
+        ", unique_key='id', incremental_strategy='merge', on_schema_change='append_new_columns'",
+        ", unique_key='id', incremental_strategy='delete+insert', "
+        "incremental_predicates=['id > 7']",
+        ", unique_key='cents', incremental_strategy='merge'",
     ],
 )
-def test_an_incremental_models_tests_are_skippable_only_if_its_key_holds(
-    make_project, config: str, skippable: bool
-) -> None:
+def test_an_incremental_models_tests_are_never_skippable(make_project, config: str) -> None:
     """An incremental run writes rows the full refresh's proof does not
-    cover: with `append`, or `merge` on another key, `dbt build` keeps the
-    tests, which are still proved for the full refresh."""
+    cover, whatever its strategy: a NULL in a `delete+insert` key matches no
+    old row, `merge_update_columns` keeps old values beside new ones, and
+    rows of an older model version stay (#3694). `dbt build` keeps the tests,
+    which are still proved of the SELECT."""
     res = _incremental(make_project, config)
     assert statuses(res["p"]) == {"unique(id)": "proved", "not_null(id)": "proved"}
-    assert [t.skippable for t in res["p"].tests] == [skippable, skippable]
-    names = {t.name for t in res.proved_tests}
-    selected = {n["value"] for n in res.selector()["definition"].get("union", [])}
-    assert (selected == names) if skippable else not (selected & names)
-    assert ("dbt build may skip them" in str(res)) == skippable
-    if not skippable:
-        assert "proved for the full refresh (dbt build still runs them)" in str(res)
+    assert [t.skippable for t in res["p"].tests] == [False, False]
+    assert not res.skippable
+    assert "dbt build may skip them" not in str(res)
+    assert "proved of its SELECT, not of the built table (dbt build still runs them)" in str(res)
 
 
-def test_a_merge_keeps_only_the_key_and_row_level_tests_skippable(make_project) -> None:
-    """`unique(cents)` holds for the batch and the full refresh, but a merge on
-    `id` can leave an old row and a batch row with the same `cents`: old
-    `(1, 5)`, batch `(2, 5)`. It stays out of the skippable set; `unique(id)`
-    and the row-level `not_null(id)` stay in."""
+def test_a_warn_test_of_an_incremental_model_is_not_assumed_downstream(make_project) -> None:
+    """A `unique` with severity warn on an `append` model is proved of the
+    full refresh only, and `dbt build` goes on when it fails: the model
+    downstream cannot assume it (#3693)."""
     res = sverify_dbt.check(
         make_project(
             {
-                "models/_sources.yml": SOURCES.replace(
-                    "{name: cents, data_type: integer}",
-                    "{name: cents, data_type: integer, data_tests: [unique]}",
+                "models/_sources.yml": SOURCES,
+                "models/inc_ids.sql": (
+                    "{{ config(materialized='incremental', incremental_strategy='append') }}\n"
+                    "select id from {{ source('raw', 'payments') }}\n"
                 ),
-                "models/p.sql": (
-                    "{{ config(materialized='incremental', unique_key='id', "
-                    "incremental_strategy='merge') }}\n"
-                    "select id, cents from {{ source('raw', 'payments') }}\n"
-                ),
+                "models/downstream.sql": "select id from {{ ref('inc_ids') }}\n",
                 "models/_models.yml": """\
                 version: 2
                 models:
-                  - name: p
+                  - name: inc_ids
                     columns:
                       - name: id
-                        data_tests: [unique, not_null]
-                      - name: cents
+                        data_tests:
+                          - unique:
+                              config: {severity: warn}
+                  - name: downstream
+                    columns:
+                      - name: id
                         data_tests: [unique]
             """,
             }
         ),
         counterexamples=0,
     )
-    assert {t.label: t.skippable for t in res["p"].tests} == {
-        "unique(id)": True,
-        "not_null(id)": True,
-        "unique(cents)": False,
-    }
+    assert statuses(res["inc_ids"]) == {"unique(id)": "proved"}
+    assert statuses(res["downstream"]) == {"unique(id)": "not_proved"}
+    assert any(
+        "unique(id)" in s and "proved of its SELECT only" in s
+        for s in res["downstream"].not_assumed
+    )
+    assert not res.skippable
+
+
+def test_a_post_hook_keeps_the_models_tests_in_dbt_build(make_project) -> None:
+    """A post-hook runs on the built table before dbt tests it, and may
+    change it (#3701): the tests stay proved of the SELECT, are not
+    skippable, and a warn test is no precondition downstream."""
+    res = sverify_dbt.check(
+        make_project(
+            {
+                "models/_sources.yml": SOURCES,
+                "models/m.sql": (
+                    "{{ config(materialized='table', "
+                    "post_hook='update {{ this }} set id = null where id = 1') }}\n"
+                    "select id from {{ source('raw', 'payments') }}\n"
+                ),
+                "models/n.sql": "select id from {{ ref('m') }}\n",
+                "models/_models.yml": """\
+                version: 2
+                models:
+                  - name: m
+                    columns:
+                      - name: id
+                        data_tests:
+                          - not_null:
+                              config: {severity: warn}
+                  - name: n
+                    columns:
+                      - name: id
+                        data_tests: [not_null]
+            """,
+            }
+        ),
+        counterexamples=0,
+    )
+    assert statuses(res["m"]) == {"not_null(id)": "proved"}
+    assert [t.skippable for t in res["m"].tests] == [False]
+    assert any("post-hook (`update" in n for n in res["m"].notes)
+    assert statuses(res["n"]) == {"not_null(id)": "not_proved"}
+    assert not res.skippable
 
 
 @pytest.mark.parametrize(
@@ -1162,6 +1209,186 @@ def test_a_model_that_reads_its_input_three_times_costs_nothing_per_level(make_p
     assert checker.results["model.tiny.m12"].refused is None
 
 
+def test_a_test_dbt_runs_another_macro_or_jinja_for_is_not_checked(make_project) -> None:
+    """A project's own `test_not_null` overrides dbt's, and checks more
+    (#3700); an `accepted_values` list written as Jinja stays unrendered in
+    the manifest (#3699). Neither is proved."""
+    root = make_project(
+        {
+            "dbt_project.yml": (
+                "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\n"
+                "vars: {statuses: [paid]}\n"
+            ),
+            "macros/not_null.sql": """\
+            {% test not_null(model, column_name) %}
+            select * from {{ model }}
+            where {{ column_name }} is null or {{ column_name }} = 'a'
+            {% endtest %}
+            """,
+            # Dispatch looks in the root project first.
+            "macros/unique.sql": """\
+            {% macro default__test_unique(model, column_name) %}
+            select 1 from {{ model }} where {{ column_name }} = 'b'
+            {% endmacro %}
+            """,
+            "models/m.sql": "select 'a' as status, 'b' as other\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - name: status
+                    data_tests: [not_null]
+                  - name: other
+                    data_tests:
+                      - unique
+                      - accepted_values:
+                          arguments: {values: "{{ var('statuses') }}"}
+        """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)["m"]
+    why = {t.label: (t.status, t.why or "") for t in res.tests}
+    assert why["not_null(status)"] == (
+        "not_checked",
+        "dbt runs macro.tiny.test_not_null for it, not a test sverify-dbt reads; " + _RUNS,
+    )
+    assert why["unique(other)"] == (
+        "not_checked",
+        "dbt runs macro.tiny.default__test_unique for it, not a test sverify-dbt reads; " + _RUNS,
+    )
+    status, reason = why["accepted_values(other)"]
+    assert status == "not_checked" and "is Jinja" in reason
+
+
+def test_a_seed_typed_on_some_columns_asks_for_the_catalog(make_project) -> None:
+    """A seed whose `column_types` names some of its columns is not a table
+    of those columns only: its CSV has more, so it is refused with what to
+    run, as an untyped seed is (#3720). Typed on every column, it is read."""
+    from conftest import dbt
+
+    files = {
+        "seeds/customers.csv": "id,zip,name\n1,02134,ann\n",
+        "models/names.sql": "select id, name from {{ ref('customers') }}\n",
+        "seeds/_seeds.yml": """\
+        version: 2
+        seeds:
+          - name: customers
+            config: {column_types: {zip: varchar}}
+        """,
+    }
+    root = make_project(files)
+    why = sverify_dbt.check(root, counterexamples=0)["names"].refused or ""
+    assert why.startswith("ref('customers') has no column type for id, name"), why
+    assert "`dbt seed`" in why
+    dbt(root, "seed")
+    dbt(root, "docs", "generate")
+    assert sverify_dbt.check(root, counterexamples=0)["names"].refused is None
+
+    files["seeds/_seeds.yml"] = files["seeds/_seeds.yml"].replace(
+        "{zip: varchar}", "{id: integer, zip: varchar, name: varchar}"
+    )
+    (root / "target" / "catalog.json").unlink()
+    root = make_project(files)
+    assert sverify_dbt.check(root, counterexamples=0)["names"].refused is None
+
+
+def test_each_version_of_a_model_is_an_input_of_its_own(make_project) -> None:
+    """The versions of a versioned model share its name: each is its own
+    input table, and the report names the version (#3721)."""
+    root = make_project(
+        {
+            "models/dim_v1.sql": "select 1 as id\n",
+            "models/dim_v2.sql": "select 1 as id, 'x' as name\n",
+            "models/a.sql": "select id from {{ ref('dim', v=1) }}\n",
+            "models/b.sql": "select id, name from {{ ref('dim', v=2) }}\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: dim
+                latest_version: 2
+                versions: [{v: 1}, {v: 2}]
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert res["a"].refused is None
+    assert res["b"].refused is None  # it reads v2's `name`
+    assert sorted(m.ref for m in res.models if m.name == "dim") == [
+        "ref('dim', v=1)",
+        "ref('dim', v=2)",
+    ]
+
+
+def test_the_selector_selects_the_proved_tests_only(make_project) -> None:
+    """The selector names each proved test by its package and path, among
+    tests only: a model in a directory of the test's name is not excluded
+    from `dbt build`, nor is a test whose path starts with the proved one's
+    (#3722)."""
+    root = make_project(
+        {
+            "models/stg.sql": "select 1 as id\n",
+            "models/not_null_stg_id/inner.sql": "select 2 as id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: stg
+                columns:
+                  - {name: id, data_tests: [not_null]}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert [t.name for t in res.skippable] == ["not_null_stg_id"]
+    res.write_selectors(root / "selectors.yml")
+    assert _selected(root) == {t.test for t in res.skippable}
+
+
+def _selected(root: Path) -> set[str]:
+    """The unique ids of the nodes `selector:sverify_proved` selects."""
+    runner = pytest.importorskip("dbt.cli.main").dbtRunner()
+    res = runner.invoke(
+        [
+            "ls",
+            "--project-dir",
+            str(root),
+            "--profiles-dir",
+            str(root),
+            "--select",
+            "selector:sverify_proved",
+            "--output",
+            "json",
+            "--output-keys",
+            "unique_id",
+            "--quiet",
+        ]
+    )
+    assert res.success, res.exception
+    return {json.loads(line)["unique_id"] for line in res.result}
+
+
+def test_a_test_of_several_models_is_listed_and_counted(make_project) -> None:
+    """A singular test that reads two models is on neither: it is listed
+    once, for the project, as not checked, and counts in the summary and
+    the `unproved` gate (#3723)."""
+    root = make_project(
+        {
+            "models/x.sql": "select 1 as id\n",
+            "models/y.sql": "select 1 as id\n",
+            "tests/reconcile.sql": (
+                "select x.id from {{ ref('x') }} x left join {{ ref('y') }} y "
+                "on x.id = y.id where y.id is null\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert [(t.name, t.status) for t in res.project_tests] == [("reconcile", "not_checked")]
+    assert res.summary().endswith("1 test(s): 0 proved, 0 not proved, 1 not checked")
+    assert "  reconcile: a singular test: sverify-dbt reads generic tests only" in str(res)
+    assert main(["check", str(root), "--fail-on", "unproved", "--counterexamples", "0"]) == 1
+    assert main(["check", str(root), "--counterexamples", "0"]) == 0
+
+
 def test_a_verdict_under_another_profile_is_open() -> None:
     """A test is proved only from the verdict on its adapter's engine (F375):
     a `meaning` under another profile, or none, proves nothing (#3696)."""
@@ -1235,7 +1462,8 @@ def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None
 
     from sverify_dbt.check import _refusal
 
-    e = UnsupportedError(f"{construct} is not supported; its own hint", construct=construct)
-    e.hint = "its own hint"  # type: ignore[attr-defined]
+    e = UnsupportedError(
+        f"{construct} is not supported; its own hint", construct=construct, hint="its own hint"
+    )
     got = _refusal(e)
     assert ("run_started_at" in got) is clock and ("its own hint" in got) is not clock

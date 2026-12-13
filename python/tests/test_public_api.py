@@ -89,6 +89,41 @@ def test_the_top_level_is_small():
     ]
 
 
+def _lists_of(source: str) -> tuple[set[tuple[str, str]], set[tuple[str, str]], set[str]]:
+    """`sverify/__init__.py`'s three lists of its names: the type checkers'
+    imports and the lazy imports, each as (name, module), and `__all__`."""
+    tree = ast.parse(source)
+    typed = {
+        (a.name, node.module)
+        for top in tree.body
+        if isinstance(top, ast.If) and ast.unparse(top.test) == "_TYPE_CHECKING"
+        for node in top.body
+        if isinstance(node, ast.ImportFrom) and node.module
+        for a in node.names
+    }
+    values = {
+        t.id: top.value
+        for top in tree.body
+        if isinstance(top, ast.Assign)
+        for t in top.targets
+        if isinstance(t, ast.Name)
+    }
+    lazy = set(ast.literal_eval(values["_LAZY"]).items())
+    return typed, lazy, set(ast.literal_eval(values["__all__"]))
+
+
+def test_the_top_level_names_are_listed_alike():
+    """`import sverify` imports its names on first use (`_LAZY`), type
+    checkers read them from the `TYPE_CHECKING` imports, and `__all__`
+    (which the API reference reads, so it stays a literal) lists them: the
+    three agree, each name from one module (#3628)."""
+    import sverify as sv
+
+    typed, lazy, listed = _lists_of(inspect.getsource(sv))
+    assert typed == lazy
+    assert {name for name, _ in lazy} == listed == set(sv.__all__)
+
+
 UNLISTED: set[str] = set()
 """In an `__all__` and out of the reference."""
 
@@ -103,6 +138,10 @@ EXCLUDED = {
     # exception in `docs/stability.md` that keeps `Native`'s members outside
     # the promise while the native scans move into the engine packages.
     "sverify._scan.Resident": "a Native, under Native's stability exception",
+    # Reached through `Report.rewrites.proposals`, a record outside the promise
+    # as `sverify.proposers` is (`docs/stability.md`, #2245).
+    "sverify._proposal.Proposal": "Report.rewrites.proposals, outside the promise",
+    "sverify._proposal.Confirmation": "Report.rewrites.proposals, outside the promise",
 }
 """Sverify classes a public name reaches that are not public, with why."""
 

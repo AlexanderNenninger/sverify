@@ -38,7 +38,7 @@
     },
     "test_predicate_broadcast": {
       "outcome": "skipped",
-      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x7e96c01b2e70>, {…: <ibis.expr.operations.relations.Fie"
+      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x7766ccfb5f10>, {…: <ibis.expr.operations.relations.Fie"
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr0-mask_expr0]": {
       "outcome": "agree",
@@ -1218,7 +1218,7 @@
     },
     "test_when_then_chunked_structs_18673": {
       "outcome": "skipped",
-      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x776de45e8110>, {}, {…: <ibis.expr.operations.logical.I"
+      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x7766ccf94dd0>, {}, {…: <ibis.expr.operations.logical.I"
     },
     "test_when_then_complex_conditional_22959": {
       "outcome": "skipped",

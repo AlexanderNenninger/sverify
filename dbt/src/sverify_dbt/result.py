@@ -37,7 +37,8 @@ class TestResult:
     """Inputs meeting every test upstream on which the model breaks it."""
     skippable: bool = True
     """Whether `dbt build` may skip the test once it is proved: False for a
-    test of an incremental model whose runs the proof does not cover."""
+    test of a model whose built table is not its SELECT's rows alone: an
+    incremental model, one with a post-hook, or another materialization."""
     would_hold: dict[str, list[tuple[str | None, str]]] = field(default_factory=dict)
     """Tests on the inputs under which it would be proved: per input, the
     column and the test's YAML."""
@@ -130,6 +131,9 @@ class CheckResult:
     project: str
     root: str
     models: list[ModelResult]
+    project_tests: list[TestResult] = field(default_factory=list)
+    """The tests on no single model (a singular test reading several),
+    listed once for the project: not checked."""
     _tests: dict[str, Test] = field(default_factory=dict, repr=False)
     """The manifest's tests, by unique id."""
     unit_tests: list[str] = field(default_factory=list)
@@ -232,7 +236,7 @@ class CheckResult:
         ]
 
     def summary(self) -> str:
-        tests = [t for m in self.models for t in m.tests]
+        tests = [t for m in self.models for t in m.tests] + self.project_tests
         n = {s: sum(t.status == s for t in tests) for s in ("proved", "not_proved", "not_checked")}
         refused = sum(m.refused is not None for m in self.models)
         return (
@@ -244,6 +248,10 @@ class CheckResult:
         lines: list[str] = []
         for m in self.models:
             lines += _model_lines(m)
+            lines.append("")
+        if self.project_tests:
+            lines.append("tests of several models, not checked:")
+            lines += [f"    {t.label}: {t.why}" for t in self.project_tests]
             lines.append("")
         if self.unit_tests:
             lines.append(
@@ -286,14 +294,28 @@ class CheckResult:
             "dbt_version": self.dbt_version,
             "summary": self.summary(),
             "unit_tests": self.unit_tests,
+            "project_tests": [
+                {k: v for k, v in asdict(t).items() if k != "conditions"}
+                for t in self.project_tests
+            ],
         }
 
     def selector(self, name: str = "sverify_proved") -> dict[str, Any]:
         """A dbt selector that selects the proved tests, for
         `dbt build --exclude selector:<name>`."""
-        names = sorted({t.name for t in self.skippable if t.name})
+        names = self._selected_fqns()
         definition: dict[str, Any] = (
-            {"union": [{"method": "fqn", "value": n} for n in names]}
+            {
+                "union": [
+                    {
+                        "intersection": [
+                            {"method": "resource_type", "value": "test"},
+                            {"method": "fqn", "value": n},
+                        ]
+                    }
+                    for n in names
+                ]
+            }
             if names
             # dbt has no empty selector: select a name no node has.
             else {"method": "fqn", "value": "sverify_dbt_nothing_proved"}
@@ -304,6 +326,22 @@ class CheckResult:
             "do not edit",
             "definition": definition,
         }
+
+    def _selected_fqns(self) -> list[str]:
+        """The skippable tests' full fqns, `package.dir.name`, as the
+        selector names them (#3722). dbt's `fqn` method matches a bare name
+        in any package and a value as a prefix, so each is qualified and the
+        selector keeps it among tests; a test whose fqn another test's
+        extends, or that holds a glob character, is left to dbt."""
+        fqns = {uid: ".".join(t.fqn or [t.name]) for uid, t in self._tests.items()}
+        out = set()
+        for t in self.skippable:
+            fqn = fqns.get(t.test or "")
+            if fqn is None or any(c in fqn for c in "*?[]"):
+                continue
+            if not any(f.startswith(fqn + ".") for f in fqns.values()):
+                out.add(fqn)
+        return sorted(out)
 
     def write_selectors(self, path: str | Path, name: str = "sverify_proved") -> Path:
         """Add (or replace) the selector `name` in a dbt selectors file,
@@ -348,7 +386,7 @@ def _model_lines(m: ModelResult) -> list[str]:
         out += [f"    {t.label}" for t in proved]
     kept = [t for t in m.tests if t.status == "proved" and not t.skippable]
     if kept:
-        out.append("  proved for the full refresh (dbt build still runs them):")
+        out.append("  proved of its SELECT, not of the built table (dbt build still runs them):")
         out += [f"    {t.label}" for t in kept]
     unproved = [t for t in m.tests if t.status == "not_proved"]
     if unproved:

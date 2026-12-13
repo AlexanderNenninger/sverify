@@ -402,8 +402,8 @@ def test_epsilon_per_engine(monkeypatch):
         assert eps[engine]["s"]["proved"] == {"abs": True}
         assert eps[engine]["h"]["proved"] == {"abs": True}
     # An elementary function is the platform's `libm`: bounded where probed, not proved.
-    # Polars divides by the reciprocal for every divisor without a column reference, a
-    # constant expression included (polars-scalar-divisor, ruling 157); DuckDB as IEEE does.
+    # Polars divides by the reciprocal for every divisor, the plan not showing its length
+    # (polars-scalar-divisor, #3690); DuckDB as IEEE does.
     sv.verify(t.select(c=t.x / (7.0 * 7.0), d=t.x / 49.0), requires=req)
     eps = json.loads(seen["out"])["epsilon_by_engine"]
     assert eps["duckdb"]["c"]["abs"] == 0

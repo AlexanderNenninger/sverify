@@ -51,13 +51,15 @@ and checked again on the new schema and recomputed (`SchemaChange`).
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import math
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Any, Literal, Protocol, overload
+from typing import TYPE_CHECKING, Any, Literal, Protocol, overload
 
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
@@ -110,6 +112,7 @@ from sverify.conditions import (
     TableCondition,
     Unique,
     condition_key,
+    condition_text,
     distinct_labels,
     label,
     show_duration,
@@ -144,6 +147,9 @@ from sverify.ibis_substrait.prune import mentioning
 from sverify.report import Condition, PostconditionError, refuse_schema, violating_rows, violations
 from sverify.sql import parse_plan
 from sverify.sql.core import Unsupported, open_choices
+
+if TYPE_CHECKING:
+    from sverify.io._common import Contract
 
 Row = tuple
 
@@ -570,7 +576,7 @@ def _refuse_schema(plan: str, tables: Mapping[str, pa.Table], source: str | None
         )
 
 
-MEANING_CHANGES: tuple[str, ...] = ("D71", "D74", "#3072")
+MEANING_CHANGES: tuple[str, ...] = ("D71", "D74", "#3072", "#3920")
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
 changes a value of the reference or narrows what it allows (its section in
@@ -598,7 +604,12 @@ def plan_digest(
     compares it. A release that changes the canonical form recomputes every sink
     once, and its changelog says so (`tests/test_plan_digest.py` pins a
     digest)."""
-    changes = MEANING_CHANGES if changes is None else changes
+    return _plan_digest(plan, MEANING_CHANGES if changes is None else changes, semantics)
+
+
+@functools.lru_cache(maxsize=64)
+def _plan_digest(plan: str, changes: tuple[str, ...], semantics: str) -> str:
+    """`plan_digest`, once per plan: a sink's every commit records it."""
     p = json.loads(plan)
     names = function_names(p)
 
@@ -691,6 +702,29 @@ class Stored:
     package: str | None = None
     """The engine's package as `name==version`, for an engine from another
     package than sverify (`Contract.package`)."""
+    conditions: dict[str, dict[str, str]] | None = None
+    """The conditions that set rows aside, by source table
+    (`Contract.conditions`), or None where the record does not say."""
+
+    @staticmethod
+    def of(location: str, location_key: str, contract: Contract, table: pa.Table) -> Stored:
+        """The state `contract` records, with its rows `table`."""
+        c = contract
+        return Stored(
+            location,
+            location_key,
+            c.plan,
+            c.sources,
+            c.digests,
+            table,
+            c.table_ids,
+            c.engine,
+            c.engine_version,
+            c.sverify,
+            c.semantics,
+            c.package,
+            c.conditions,
+        )
 
 
 class StaticSource(Pipeable):
@@ -1093,6 +1127,9 @@ class IncrementalView:
         self.serial = 0
         """How many times the view's state has changed: the sinks writing it
         record the serial they wrote."""
+        self._token = uuid.uuid4().hex
+        """Names this view's conditions without a stable text in its sink's
+        record (`set_aside`), so no other process's record matches them."""
         self._log: list[tuple[int, pa.Table | None]] = []
         self._sinks: list = []
         """Where the view keeps its state (`sverify._state`): in DuckDB on
@@ -1104,12 +1141,15 @@ class IncrementalView:
         note = None
         if resume is not None and reason is None:
             reason, note = self._engine_change(resume)
+        first = None
         if resume is not None and reason is None:
             # The schema the engine gives the view, from a run on no rows.
             empty = {t: con.schema(t).empty_table() for t in self.tables}
             schema = self._result_on(empty).schema
             result = resume.table.select(schema.names).cast(schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
+        elif (first := self._exact_first()) is not None:
+            result = first[0]
         else:
             result = _run(
                 con,
@@ -1119,11 +1159,11 @@ class IncrementalView:
                 tie_free=self.tie_free,
                 rows=self.lens_rows,
             )
-            if resume is not None:
-                self.resumed = f"computed: {reason} (stored at {resume.location})"
+        if resume is not None and reason is not None:
+            self.resumed = f"computed: {reason} (stored at {resume.location})"
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)
-        self.groups: pa.Table | None = self._groups_on({})
+        self.groups: pa.Table | None = first[1] if first else self._groups_on({})
         """With a state per group (`linear`): one row per group, the keys
         `k0, …`, the number of input rows and each measure's count and sum."""
         """The view's rows, each once with its number of copies (a weighted
@@ -1134,9 +1174,9 @@ class IncrementalView:
         self.table: ir.Table = con.table(name)
         """The view as a table for other queries; contracted transformations
         that read it build on `guarantees`."""
-        if self.stored is None:
-            # A resumed state was checked by the run that stored it.
-            self.postconditions = self._check(self.table, self.checked, "row(s)")
+        # A resumed state too: the run that stored it may have checked other
+        # postconditions, or none (#3688).
+        self.postconditions = self._check(self.table, self.checked, "row(s)")
         if contract is not None:
             register_view(self.table, contract)
         self.pipeline._views.append(self)
@@ -1277,7 +1317,43 @@ class IncrementalView:
             digests.update(self.pipeline.digests(t))
         if stored.digests != digests:
             return f"static tables changed ({', '.join(sorted(digests))})"
+        # The state holds the rows the conditions kept (#3688).
+        if stored.conditions is None:
+            return "the record predates the conditions that set rows aside"
+        now, opaque = self.set_aside()
+        if opaque:
+            return (
+                f"a condition that sets rows aside has no stable text ({', '.join(opaque)}), "
+                "so a restart cannot tell it from another condition; state it as an Ibis "
+                "deferred (`_.amount >= 0`) or SQL to resume"
+            )
+        if stored.conditions != now:
+            return "the conditions that set rows aside changed"
         return None
+
+    def set_aside(self) -> tuple[dict[str, dict[str, str]], list[str]]:
+        """The conditions that set rows aside on each source table the view
+        is computed from, by text (`condition_text`) with their policy, as
+        `Contract.conditions` records them; and the labels of those without
+        a stable text. Conditions under the error and hold policies change no
+        row, and a restart establishes them again (ruling 412)."""
+        out: dict[str, dict[str, str]] = {}
+        opaque: list[str] = []
+        for t in self.tables:
+            for base in self.pipeline.lineage(t):
+                policies = self.pipeline.policies.get(base, {})
+                conds = [*self.pipeline.requires.get(base, []), *self.requires.get(base, [])]
+                for c in conds:
+                    if (p := policies.get(label(c))) != "quarantine":
+                        continue
+                    if (text := condition_text(c)) is None:
+                        opaque.append(label(c))
+                        # Recorded under a token of this view alone: another
+                        # process's record never matches it, so its sink
+                        # replaces rows another callable kept (#3688).
+                        text = json.dumps(["opaque", label(c), self._token])
+                    out.setdefault(base, {})[text] = p
+        return out, sorted(set(opaque))
 
     def _engine_change(self, stored: Stored) -> tuple[str | None, str | None]:
         """What a record that names other engines or releases than this run's
@@ -1362,17 +1438,20 @@ class IncrementalView:
             query = query.op().replace(new).to_expr()  # type: ignore[attr-defined]
         self.query = query
         self._plan(query, standalone=False)
-        result = _run(
-            self.con,
-            self.plan,
-            self.engine,
-            keep=self.store.keep,
-            tie_free=self.tie_free,
-            rows=self.lens_rows,
-        )
+        if (first := self._exact_first()) is not None:
+            result, self.groups = first
+        else:
+            result = _run(
+                self.con,
+                self.plan,
+                self.engine,
+                keep=self.store.keep,
+                tie_free=self.tie_free,
+                rows=self.lens_rows,
+            )
+            self.groups = self._groups_on({})
         self._set_schema(result.schema)
         self.state = self._merge(self.store.weighted(result), keep=self.store.keep)
-        self.groups = self._groups_on({})
         self._record(None)
         self._publish()
         self.table = self.con.table(self.name)
@@ -1543,6 +1622,28 @@ class IncrementalView:
             return arrow_of(change), arrow_of(new).num_rows, "frames"
         assert keys is not None
         return arrow_of(change), keys.num_rows, "groups"
+
+    def _exact_first(self) -> tuple[pa.Table, pa.Table] | None:
+        """With SUMs or AVGs of doubles kept exact (`Linear.exact`): the view's
+        rows finished from the state per group, and that state, as a change
+        finishes the groups it touches. The plan would sum in the engine's
+        order, which the maintained rows don't (#3920, ruling 435). None
+        otherwise."""
+        spec = self.linear
+        if spec is None or not spec.exact:
+            return None
+        groups = self._groups_on({})
+        assert groups is not None
+        # The schema the engine gives the view, from a run on no rows.
+        empty = {t: self.con.schema(t).empty_table() for t in self.tables}
+        schema = self._result_on(empty).schema
+        state = f"{self.name}$state"
+        put_table(self.con, state, groups)
+        try:
+            out = _run(self.con, spec.finish, self.engine, rows=self.lens_rows)
+        finally:
+            self.con.drop(state)
+        return out.rename_columns(schema.names).cast(schema), groups
 
     def _groups_on(self, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table | None:
         """The state per group (`groups`, or the count per key of `semi`)
@@ -2486,12 +2587,14 @@ class Pipeline:
                     f"{t}: the source's change starts at version {batch.start}, and the "
                     f"pipeline holds version {start}"
                 )
-            if batch.end == start:
+            # A table dropped and created again can be back at the same
+            # version: its batch is the new table in full, not "no change" (#3751).
+            if batch.end == start and batch.snapshot is None:
                 if audit and hasattr(src, "_reread"):
                     # A source that reads its table itself may have missed
                     # rows its batches assume away: read it again in full.
                     reread = src._reread(start)
-                    _audit_source(t, self._diff(t, reread), start, start)
+                    _audit_source(t, src, self._diff(t, reread), start, start)
                 report.append(SourceRefresh(t, start, start, "unchanged"))
                 continue
             schema = self.con.schema(t)
@@ -2566,7 +2669,7 @@ class Pipeline:
                 want = reread(batch.end) if reread else src.snapshot(batch.end).table
                 if evolved:
                     want = _conform(want, schema)
-                _audit_source(t, self._diff(t, want, applying=ch), start, batch.end)
+                _audit_source(t, src, self._diff(t, want, applying=ch), start, batch.end)
             if (
                 _in_place(src)
                 and t not in self.inputs
@@ -3131,19 +3234,30 @@ def _refuse_missing(store: profiles.Runtime, merged: State, what: str) -> None:
     raise ValueError(f"{what}: no such row {missing[0] if missing else ''}")
 
 
-def _audit_source(t: str, difference: pa.Table, start: int, end: int) -> None:
+def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: int) -> None:
     """Raise unless `difference` (the change from the state after the change to
-    the source's snapshot at `end`) is empty."""
-    if difference.num_rows:
-        if start == end:
-            raise AuditError(
-                f"{t}@v{start} differs from the table read again in full: its batches missed "
-                f"rows; nothing was applied. Check the source's batches, or {_REPORT}"
-            )
+    the source's snapshot at `end`) is empty. A `Source` subclass is named with
+    the assumption it states; a table format's feed points to sverify's tracker."""
+    if not difference.num_rows:
+        return
+    at = f"{t}@v{start}" if start == end else f"{t}@v{start}→v{end}"
+    if hasattr(src, "reread"):  # a `Source`: its batches are its author's
+        assumes = getattr(src, "assumes", None)
+        broke = f", so its assumption broke: {assumes}" if assumes else ""
         raise AuditError(
-            f"{t}: the change feed v{start}→v{end} does not turn the state into snapshot "
-            f"v{end}; nothing was applied. Check the source's change feed, or {_REPORT}"
+            f"{at}: the batches of source {t!r} do not match its table read again in "
+            f"full{broke}; nothing was applied. Fix the source's batches, or the "
+            f"assumption it states."
         )
+    if start == end:
+        raise AuditError(
+            f"{at} differs from the table read again in full: its batches missed "
+            f"rows; nothing was applied. Check the source's batches, or {_REPORT}"
+        )
+    raise AuditError(
+        f"{at}: the change feed does not turn the state into snapshot v{end}; "
+        f"nothing was applied. Check the source's change feed, or {_REPORT}"
+    )
 
 
 def _conform_batch(batch: SourceBatch, schema: pa.Schema) -> SourceBatch:

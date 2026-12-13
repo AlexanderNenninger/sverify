@@ -18,9 +18,6 @@ COVERAGE_ISSUES = (
 )
 #: Where a refusal points when an engine's writer does not run something yet.
 OPEN_COVERAGE = f"see the open coverage issues, {COVERAGE_ISSUES}"
-#: Where #2849 is: native `make_date` and month addition, which Polars's and Spark's date
-#: guards wait for.
-ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
 #: Snowflake's, for the same: its profile is out of tree, with no public issue.
 SNOWFLAKE_OUT_OF_TREE = "Snowflake is out of tree (private profile)"
 
@@ -32,18 +29,17 @@ def not_yet(engine: str) -> str:
 
 #: Where #1725 is: an engine that has no map for a UTC-zoned timestamp (an instant) yet.
 ISSUE_1725 = "see #1725, https://github.com/AlexanderNenninger/sverify/issues/1725"
+#: An as-of join with a tolerance, on an engine whose own as-of join takes none,
+#: in a run that carries checks: the checker's run plan writes the tolerance
+#: as a condition on the matched pair once that step is proved (ruling 424,
+#: amendment E).
+ISSUE_3833 = "see #3833, https://github.com/AlexanderNenninger/sverify/issues/3833"
 #: Why a quantile of a DECIMAL is refused (by design, ruling 191, #1921): both
 #: frontends say it, each adding its own way out (`CAST(x AS DOUBLE)`,
 #: `x.cast('float64')`).
 QUANTILE_OF_DECIMAL = (
     "is not supported: no engine gives one value for it (DuckDB truncates a double "
     "interpolation, Spark and Polars return doubles)"
-)
-#: Why DuckDB refuses the text of a `DECIMAL(38, 38)` (D72, ruling 245): it prints a
-#: `DECIMAL(p, p)` without its integer part, and has no wider type to print this one from.
-DECIMAL_38_38 = (
-    "a DECIMAL(38, 38) cast to VARCHAR is not supported on DuckDB: DuckDB prints it without its "
-    "integer part and has no wider decimal to print it from; cast it to DECIMAL(38, 37) first"
 )
 #: Why `%` of decimals past 38 digits is refused (D62, ruling 188): an operand at the larger
 #: scale would need more than 38 digits, where DuckDB computes a DOUBLE. The parser's message
@@ -94,8 +90,8 @@ class SverifyError(Exception):
     Attributes:
         code: What failed, as a snake_case code that stays the same across
             1.x (`"not_proved"`, `"unsupported"`, `"precondition_failed"`,
-            …): the code the CLI, SARIF and OpenTelemetry report. Each
-            subclass sets its own.
+            …): the code the CLI and SARIF report, which `sverify
+            explain` explains. Each subclass sets its own.
     """
 
     code: ClassVar[str] = "error"
@@ -119,6 +115,7 @@ class UnsupportedError(SverifyError, ValueError):
         construct: str | None = None,
         sql: str | None = None,
         issue: int | None = None,
+        hint: str | None = None,
     ):
         super().__init__(*args)
         self.construct = construct
@@ -132,6 +129,10 @@ class UnsupportedError(SverifyError, ValueError):
         self.issue = issue
         """The open issue whose work would lift the refusal, as its number (`866` for
         #866); None where none does. The message may name it too, for the reader."""
+        self.hint = hint
+        """What to do instead, as the end of the message says it (a rewrite sverify
+        reads, or the reason a construct stays refused); None where the refusal
+        gives none."""
 
 
 Unsupported = UnsupportedError

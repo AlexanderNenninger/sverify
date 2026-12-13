@@ -15,7 +15,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
-from sverify._lean_eval import LeanRaised
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify._unsupported import Unsupported
 from sverify.engine import (
     connect,
@@ -30,7 +30,7 @@ from sverify.errors import PreconditionError, RouteError
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import arrow_rows
 from sverify.plan_json import Unsupported as LiftRefused
-from sverify.testing import duckdb_sql, inline_tables, lean_values
+from sverify.testing import duckdb_sql
 from sverify_duckdb.sql import lift_duckdb as lift
 
 DAY = 86_400_000_000

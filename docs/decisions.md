@@ -1740,6 +1740,10 @@ carries an error issue (`source_threshold`, `EngineRobust.sourceIssues`).
 Recomputes sinks: no. The reference's values do not move, and a mark only
 narrows what is proved.
 
+2026-12-12 (ruling 432): over an argument an engine computes within `x` of the
+reference's, the mark's bound is `x + k · 2⁻⁵³ · (m + x) + 2⁻¹⁰⁷⁴`, `m` the argument's
+magnitude (`rule_mark`). The rule tests no engine. Recomputes sinks: no.
+
 ### D53. A timestamp with the time zone UTC is an instant
 
 Decided 2026-11-19 (theory advisor).
@@ -2259,18 +2263,24 @@ be an input where Ibis on DuckDB raises and the reference gives a value:
 | Integer `//` | an operand at or past 2⁵³ in magnitude | `CAST(FLOOR(a / b) AS BIGINT)`, a division in doubles: `(10¹⁸ + 1) // 3` is `333333333333333312`, `2⁵³ // (2⁵³ + 1)` is `1` ([IB-5](upstream/bugs/IB-5.json)) | the exact floor (`int.div`): `333333333333333333` and `0` | ruling 294 |
 | Decimal `+`, `-` and `*` | an exact result with more digits or decimal places than Ibis's type for it, the operands' highest-precedence type (`ibis.expr.rules.highest_precedence_dtype`): `12.34 * 12.34` at `decimal(15,2)`; or a product of operands of at most 18 digits that needs more than 18 | raises: `ArrowInvalid` at Ibis's own result cast, `Decimal value does not fit in precision p` or `Rescaling Decimal value would cause data loss` ([IB-6](upstream/bugs/IB-6.json)), or DuckDB's `Overflow in multiplication of DECIMAL(18)` ([duckdb-decimal-arith](../engines/duckdb/facts/duckdb-decimal-arith.json)) | the exact result, a product at scale s₁ + s₂ (`152.2756`) | ruling 297 |
 | A cast to `timestamp(0)` or `timestamp(3)` | a value with a part finer than the target's unit (an integer of seconds has none): `00:00:00.0005` to `timestamp(3)` | keeps a double's microseconds (`to_timestamp`), and rounds a timestamp or a string to the nearest unit, ties away from the epoch: `00:00:00.001` ([duckdb-ts-narrow-rounds](../engines/duckdb/facts/duckdb-ts-narrow-rounds.json)) | floors on the timeline: `00:00:00` | [D61](#d61-timestamp-precisions), ruling 421 |
+| Time `truncate` | every input | raises: DuckDB has no `date_trunc` of a `TIME` ([IB-2](upstream/bugs/IB-2.json)) | the time truncated to the unit: `10:42:07` to `"h"` is `10:00:00` | ruling 425 |
+| `date - date`, compared with an interval | every input | raises: the SQL compares a day count with an interval ([IB-15](upstream/bugs/IB-15.json)) | the interval between the dates | ruling 425 |
+| Integer `<<` | a negative left operand | raises `Cannot left-shift negative number` ([duckdb-R15-shift-left](../engines/duckdb/facts/duckdb-R15-shift-left.json)) | drops the bits shifted out: `-3 << 1` is `-6` | `shift_range` ([D42](#d42-the-references-value-of-the-options-no-earlier-decision-states)), ruling 425 |
+| `corr` | fewer than two pairs, or a side with no spread | NaN | NULL | [D30](#d30-statistical-aggregates-are-correctly-rounded-exact-moments), ruling 295, ruling 425 |
+| `sign` of a double | NaN | `0` ([duckdb-sign-nan](../engines/duckdb/facts/duckdb-sign-nan.json)) | NaN | [D47](#d47-raise-value-or-open-where-engines-differ), ruling 425 |
+| `argmin`, `argmax` | a NULL `x` at the smallest (largest) `y`, or a group whose `y` are all NULL | `FIRST(x ORDER BY y)`: keeps the NULL `x`, and gives a value for the all-NULL group ([IB-3](upstream/bugs/IB-3.json)) | skips a row with a NULL on either side, as DuckDB's own `arg_min` ([duckdb-arg-min-nulls](../engines/duckdb/facts/duckdb-arg-min-nulls.json)): `7` from rows `(NULL, 1.0)` and `(7, 2.0)`, NULL for the all-NULL group | ruling 425 |
 
 Integer `//` agrees with Ibis on DuckDB wherever both operands are below 2⁵³ in magnitude: a
 quotient that is not an integer is at least `1/|b|` from the nearest integer, which is more than
 the division's rounding error. Where Ibis on DuckDB gives a decimal sum, difference or product,
 its value is the frontend's (`2.00 * 3.00` is `6.00` on both). `tests/test_ibis_vs_duckdb.py`
 tests the statement with random expressions over tables with NULLs and edge values. They leave
-out the first two exceptions and generate no cast to a timestamp. They skip a case where Ibis on
+out rows 1 and 2 and generate no cast to a timestamp (row 4). They skip a case where Ibis on
 DuckDB raises only when the reference raises too, or when the expression holds a decimal `+`,
-`-` or `*` and the message is one of the third row's. Tests of their own take `//` at
+`-` or `*` and the message is one of row 3's. Tests of their own take `//` at
 2⁵³ − 1, 2⁵³ and 2⁵³ + 1 on each side, and decimals within Ibis's type, past it, and at
-products of 18 and 19 digits; `tests/test_timestamp_precisions.py` asserts both values of the
-fourth row, from a double, a timestamp and a string. `test_ibis_vs_duckdb.py` compares doubles rounded to six decimal places, with one zero and one NaN (`round(float(v), 6) + 0.0`), so the statement is
+products of 18 and 19 digits; `tests/test_timestamp_precisions.py` asserts both values of row
+4, from a double, a timestamp and a string. `test_ibis_vs_duckdb.py` compares doubles rounded to six decimal places, with one zero and one NaN (`round(float(v), 6) + 0.0`), so the statement is
 tested at that precision.
 
 `isnan()` of NULL is NULL, the reference's `is_nan`, in plans and in contracts. A filter on
@@ -2280,10 +2290,19 @@ rejects the NULL rows, and an `ensures` of it is not proved. Written
 NOT NULL, `~_.v.isnan()` stays as it is. `find_in_set` of NULL is NULL.
 
 Amended 2026-12-12 (ruling 421, [#3827](https://github.com/AlexanderNenninger/sverify/issues/3827)):
-the fourth row. Refusing the cast is declined: `cast("timestamp(3)")` is an ordinary Ibis
+row 4. Refusing the cast is declined: `cast("timestamp(3)")` is an ordinary Ibis
 spelling, and the values differ only below the target's unit. The SQL lift still refuses the
 same cast, since lifted SQL means its engine's value (D54, D73). A test that leaves the Ibis
 oracle out names its row of this table, in the differential fuzz and outside it.
+
+Amended 2026-12-13 (ruling 425, [#3831](https://github.com/AlexanderNenninger/sverify/issues/3831)):
+rows 5 to 10, each from a case the coverage tests' Ibis oracle skipped, and each asserted on
+both sides by `tests/test_ibis_d74_rows.py`. `find` from a start takes a non-negative integer
+literal: the two differ only at a negative start, to which no decision gives a meaning, so a
+negative or computed start is refused. `epoch_seconds` and `find_in_set` need no row: Ibis's
+`execute` gives the frontend's values, and only the raw SQL of `epoch_seconds` is a double. Each
+case the coverage tests leave the Ibis oracle out of names its row here, its class under D47,
+the decision under which the reference raises, or the test that shows agreement.
 
 DuckDB is the anchor because it is sverify's default oracle, and Ibis promises no equality
 across its own backends. On Polars and Spark sverify runs the verified plan through its own
@@ -2464,6 +2483,11 @@ the same. A Delta or Iceberg sink keeps its stored column type there: the
 narrower values cast up into it (ruling 339, `kept_schema`). A new sink takes the narrower type.
 
 ### D80. Environment values are inputs: the context source
+
+Amended 2026-12-12 (ruling 434, [#354](https://github.com/AlexanderNenninger/sverify/issues/354)):
+a parameter of the transformation is an input of the same kind: a column of the context source,
+bound once per run by the caller. No engine computes it, so no engine fact gates it, and its
+nullability is its type's. Recomputes sinks: no.
 
 Decided 2026-12-10 by the theory advisor (rulings 385 and 386), on the maintainer's milestone
 decision of 2026-12-10 ("Bring it into M4";

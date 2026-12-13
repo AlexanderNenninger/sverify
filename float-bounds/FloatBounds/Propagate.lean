@@ -26,9 +26,11 @@ both sides:
 
 each giving `Δ (1 + u) + 2u (F + tiny)`, `F` the bound on `|z|`, where the
 engine's operation is correctly rounded (IEEE 754: `+ − × /` on DuckDB and
-Polars, the characterization's round 5). Polars divides by a literal as
-`fl(a' · fl(1/b))` (polars-scalar-divisor), two roundings:
+Polars, the characterization's round 5). Polars divides by a length-1 divisor against a
+longer dividend as `fl(a' · fl(1/b))` (polars-scalar-divisor), two roundings:
 `rule_div_recip`, `Δ (1 + u)² + (3u + u²) F + (u (1 + u)(ma + εa) + 2u) tiny`.
+
+A source mark (D52) adds its band to the argument's error: `rule_mark`.
 
 Each rule assumes the exact results do not overflow, `F + Δ ≤ maxFinite`.
 `exp` is the platform's `libm` on both sides, trusted to one ulp
@@ -210,8 +212,8 @@ theorem StdModel.rule_div_recip {a a' b εa ma lb : ℝ} (hlb : 0 < lb) (hb : lb
 
 /-- The reciprocal bound is at least the exact quotient's, term by term: `(1 + u)² ≥ 1 + u`,
 `3u + u² ≥ 2u` and `u (1 + u)(ma + εa) + 2u ≥ 2u`. So `rule_div_recip`'s bound also covers
-a division Polars computes exactly (a frame shorter than its threads), and the checker states
-it for every divisor without a column reference. -/
+a division Polars computes exactly, and the checker states it for every Polars division: the
+plan does not show a divisor's length (#3690). -/
 theorem rule_div_le_recip {εa ma lb : ℝ} (hεa : 0 ≤ εa) (hma : 0 ≤ ma) (hlb : 0 < lb) :
     εa / lb * (1 + u) + 2 * u * (ma / lb + tiny)
       ≤ εa / lb * (1 + u) ^ 2 + (3 * u + u ^ 2) * (ma / lb)
@@ -280,6 +282,17 @@ engines (`NativeLink.sqrt`). -/
 /-- **`abs`**: `||a'| − |a|| ≤ εa`. -/
 theorem rule_abs {a a' εa : ℝ} (h : |a' - a| ≤ εa) : abs (abs a' - abs a) ≤ εa :=
   le_trans (abs_abs_sub_abs_le_abs_sub a' a) h
+
+/-- **A source mark** (D52, ruling 432): the source's `s` is within `k u |q| + t` of the
+plan's value `q` on the inputs it reads, and `q` within `ε` of the reference's `r`, `|r| ≤ m`.
+Then `|s − r| ≤ ε + k u (m + ε) + t`; with `ε = 0` it is the band alone. -/
+theorem rule_mark {r q s ε m k t : ℝ} (hk : 0 ≤ k) (hq : |q - r| ≤ ε) (hm : |r| ≤ m)
+    (hs : |s - q| ≤ k * u * |q| + t) : |s - r| ≤ ε + k * u * (m + ε) + t := by
+  have hku : 0 ≤ k * u := mul_nonneg hk u_pos.le
+  have hqm : |q| ≤ m + ε := by have := abs_sub_abs_le_abs_sub q r; linarith
+  have := abs_sub_le s q r
+  have := mul_le_mul_of_nonneg_left hqm hku
+  linarith
 
 /-- **A step function** whose value lies in `[x − c₁, x + c₂]`: within
 `εa + c₁ + c₂`. -/

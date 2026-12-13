@@ -25,6 +25,49 @@ With several engines installed and none marked the default, name the engine a pl
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.
 
+`sv.asof_join` has no `max_pairs`: remove the argument. Every engine runs the join as
+its own sorted as-of join
+([#3824](https://github.com/AlexanderNenninger/sverify/issues/3824)). No run counts
+pairs or refuses a join for their number.
+`sv.asof_join(left, right, on="ts", by="device", max_pairs=None)` becomes
+`sv.asof_join(left, right, on="ts", by="device")`. A run on your own Spark session
+needs `spark.conf.set("spark.sql.join.asofJoin.enabled", "true")`.
+
+A join with a `tolerance` runs on DuckDB as before. On Polars and Spark it runs under a
+bound on its `on` column, which keeps `on - tolerance` from overflowing. `verify` names
+the bound; state it in `requires`, as in
+`sv.verify(joined, requires={"trades": [_.ts >= datetime(2000, 1, 1)]})`. A run that
+keeps the check of `on - tolerance`, such as one with `unverified=True`, is refused
+there. On Spark the plan must also have no other runtime check left, until
+[#3833](https://github.com/AlexanderNenninger/sverify/issues/3833).
+
+The first refresh after the upgrade computes every node stored in a sink once, and
+writes its table in full: a sink's record now names the conditions that set rows
+aside, and a record from 0.10 or earlier doesn't. The node's `started` says the
+record predates them. A node whose quarantining condition is a callable computes at
+every restart; state the condition as an Ibis deferred (`_.amount >= 0`) or SQL to
+resume it.
+
+`report.rewrites.rules` lists only the rules of the rewrite a run is given,
+and is empty where `report.rewrites.gate` is set. Code that read a rule there
+to learn what the analysis found reads the gate as well.
+
+The report's JSON is format 6: `rewrites` is an object with the fields of
+`report.rewrites`, and the top-level `run_gate` is gone. A reader of the JSON
+takes the gate from `rewrites.gate`, and the rules by id from `rewrites.rules`
+in place of the checker's sentences. `Report.from_json` reads formats 2 to 5 as
+before:
+
+```json
+{"rewrites": ["DISTINCT on a key"], "run_gate": null}
+```
+
+becomes
+
+```json
+{"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
+```
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and

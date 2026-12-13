@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Iterable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal, overload
@@ -375,8 +375,9 @@ def plan_and_differences(
         if isinstance(query, str):
             lifted = lift_sql_plan(query, schemas, semantics)
             return json.dumps(lifted.plan), lifted.differences
-        # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them (D80).
-        query, _ = _context.of_ibis(query, semantics)
+        # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them
+        # (D80); an `ibis.param` stays refused: no report binds it here.
+        query, _, _ = _context.of_ibis(query, semantics, first=None)
         return to_substrait_json(query, semantics), ()
 
 
@@ -740,7 +741,6 @@ def run_plan(
     keep: Literal[False] = False,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table: ...
 
@@ -754,7 +754,6 @@ def run_plan(
     keep: bool,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table | Resident: ...
 
@@ -767,7 +766,6 @@ def run_plan(
     keep: bool = False,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table | Resident:
     """Run a plan in Lean's written form on `engine` (default: the
@@ -807,10 +805,6 @@ def run_plan(
             they run with the sort keys alone (`to_sql`'s `deterministic`).
             Default: False; `Report.run` and a stored node's refresh pass
             the report's fact.
-        asof: The plan's as-of join sites, as the checker reports them
-            (`asof_checks`): on DuckDB, the plan's as-of joins run as its
-            ASOF JOIN where the writer can (`to_sql`'s `asof`). Other
-            engines are not given any. Default: none.
         credentials: For an engine whose runner takes secrets
             (`Runtime.credentials`): a secret's name or reference
             (`sverify.io.Secret`) by keyword, in place of the plugin's
@@ -863,7 +857,6 @@ def run_plan(
         keep=keep,
         finite=finite,
         tie_free=tie_free,
-        asof=asof,
         credentials=credentials,
     )
 
@@ -922,10 +915,10 @@ def _run_plan(
     keep: bool = False,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] | None = None,
     credentials: Mapping[str, Any] | None = None,
+    issue_free: bool = False,
 ) -> pa.Table | Resident:
     """`run_plan`, and with `unchecked` the plan's marks (`Rel.marks`):
     `Report.run` passes them on a checked run, to an engine the checker names
@@ -949,7 +942,7 @@ def _run_plan(
     # A session of the caller's (Spark's) runs the plan there; a name, on the
     # engine's own.
     session = None if isinstance(engine, str) else engine
-    extra: dict[str, Any] = {"asof": asof} if asof else {}
+    extra: dict[str, Any] = {}
     if unchecked is not None and _shape(written) == _shape(plan_json):
         # The marks are the plan's (`Rel.marks`). Where the checker wrote the
         # engine's shims into it (`Rel.aggShims`), the plan the writer takes
@@ -958,6 +951,9 @@ def _run_plan(
     plan_json = written
     if rows is not None and _engines.rows(plugin) == "sequence":
         extra["rows"] = rows
+    if issue_free and runtime.issue_free:
+        # The report's word that no check of the plan can fire (`Runtime.issue_free`).
+        extra["issue_free"] = True
     if runtime.credentials or credentials:
         extra["credentials"] = _credentials(plugin.engine, runtime.credentials, credentials or {})
     out = runtime.run(con, plan_json, session, keep=keep, finite=finite, tie_free=tie_free, **extra)
@@ -1006,7 +1002,8 @@ def run_guard_free(
     from sverify import profiles
 
     plugin = profiles.find(engine)
-    run = plugin.runtime.run_tables if plugin is not None and plugin.runtime else None
+    runtime = plugin.runtime if plugin is not None else None
+    run = runtime.run_tables if runtime is not None else None
     covers = (
         plugin.profile.guard_free_theorem
         if plugin is not None and plugin.profile and run is not None
@@ -1020,9 +1017,24 @@ def run_guard_free(
     plan_json = writer_plan(
         plan_json, plugin.dialect() if plugin is not None and plugin.dialect is not None else None
     )
-    tables = {t: con._arrow[t] for t in read_tables(json.loads(plan_json))}
+    tables = _as_read(con, read_tables(json.loads(plan_json)), runtime)
     extra = {"rows": rows} if rows is not None else {}
     return run(plan_json, tables, guard_free=True, finite=finite, **extra)
+
+
+def _as_read(
+    con: Connection, names: Iterable[str], runtime: Any, session: Any = None
+) -> dict[str, pa.Table | Native]:
+    """Each table `names` names as the engine reads it (`Runtime.read_route`):
+    the connection's `Native` table where it reads that natively, an Arrow
+    table otherwise. `con._arrow` alone would read a native one into Arrow,
+    and hold it so from then on."""
+    read = runtime.read_route if runtime is not None else None
+
+    def native(t: str) -> bool:
+        return read is not None and read(con, t, session)[0] == "native"
+
+    return {t: con.get(t) if native(t) else con._arrow[t] for t in names}
 
 
 def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
