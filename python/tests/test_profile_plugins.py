@@ -397,6 +397,7 @@ PINNED_PARTS = {
     "Runtime attributes": (
         "credentials",
         "fallbacks",
+        "issue_free",
         "local",
         "modules",
         "read_route",
