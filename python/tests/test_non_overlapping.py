@@ -85,8 +85,8 @@ def test_ranges_of_other_columns_have_no_rule():
 
 
 def test_the_label_and_the_columns_are_named():
-    assert RANGES.label == "non_overlapping(valid_from, valid_to, by=[customer_id])"
-    assert sv.non_overlapping("a", "b").label == "non_overlapping(a, b)"
+    assert RANGES._label == "non_overlapping(valid_from, valid_to, by=[customer_id])"
+    assert sv.non_overlapping("a", "b")._label == "non_overlapping(a, b)"
     with pytest.raises(ValueError, match="column names"):
         sv.non_overlapping("a", 3)  # type: ignore[arg-type]
     report = sv.verify(
@@ -137,7 +137,7 @@ def test_the_data_check_agrees_with_the_definition(rows):
     # One window query where the table is bound (Ibis's Polars backend has no windows).
     assert (cond.violations(ibis.memtable(data)) == 0) == holds(rows), rows
     assert (
-        cond.violating(
+        cond._violating(
             [dict(zip(["k", "lo", "hi"], r, strict=True)) for r in rows], lambda k: k, lambda _: []
         )
         == []

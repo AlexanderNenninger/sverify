@@ -48,6 +48,7 @@ need nothing.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import json
 import os
@@ -386,6 +387,9 @@ def contract_facet(
         "ensures": ensures,
         "not_null": proved_not_null(report),
     }
+    if report.sql_front_ends:
+        # Who decided what the node's SQL means (`Report.sql_front_ends`).
+        facet["sql_front_ends"] = [dataclasses.asdict(r) for r in report.sql_front_ends]
     if plan:
         export = _export(report)
         if export is not None:

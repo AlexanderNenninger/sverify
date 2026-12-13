@@ -57,6 +57,19 @@ theorem builtinEntries_honoursNulls :
     AggFn.collect.collectOpen e.engine.table
 #guard letI := Boxes.Ambient.none; builtinEntries.any fun e => e.engine.name == "polars"
 
+-- The engines whose runs under their own profiles take the re-check route (#3811, ruling 419):
+-- Polars alone, with `Engine.polars_contract_runs`.
+#guard builtinEntries.map (fun e => (e.name, e.recheckRoute)) ==
+  [("duckdb", false), ("polars", true), ("spark", false)]
+
+-- While DuckDB 2.0.1 is probed, the rendering of `round(x, d)` covers 1 to 22 digits and
+-- cites duckdb-round-digits-3, since 2.0.1's own call lets the exact product decide a midpoint.
+#guard letI := Boxes.Ambient.none
+  !(duckdbRows.alsoProbed.contains "2.0.1") || Lowering.duckdbRenderings.all fun r =>
+    match r.construct, r.params with
+    | "UnFn.froundTo", some (lo, hi) => (lo, hi) == (1, 22) && r.facts.contains "duckdb-round-digits-3"
+    | _, _ => true
+
 -- Ruling 295 W (#2697): where an engine's model allows any value at every call of a group
 -- (`ProfileTable.anyValueReads`). The list only shrinks: each entry goes when a proof needs
 -- its option's scope narrowed. `agg.first` is `first` and `last`, split from

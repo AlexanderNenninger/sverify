@@ -255,14 +255,14 @@ def apply_keys(pool: pa.Table, keys: Sequence[Any], *, runtime: Runtime) -> _Spl
             bad_parts.append(bad)
             counted = [n for n, m in zip(copies, distinct, strict=True) if m > 1]
             for r, n in zip(bad.to_pylist(), counted, strict=True):
-                conditions.append([k.label])
+                conditions.append([k._label])
                 reasons.append(f"{_show_key(r, k.cols)} is on {n} rows")
         ok = ok.filter(_call("invert", mask))
         extra = ok.filter(_call("greater", ok.column(WEIGHT), 1))
         if extra.num_rows:
             bad_parts.append(_with_weight(extra, _call("subtract", extra.column(WEIGHT), 1)))
             for r in extra.to_pylist():
-                conditions.append([k.label])
+                conditions.append([k._label])
                 reasons.append(f"{_show_key(r, k.cols)} repeats a row already kept")
             ok = _with_weight(ok, pa.repeat(pa.scalar(1, pa.int64()), ok.num_rows))
     bad = concat(bad_parts) if bad_parts else pool.slice(0, 0)
@@ -419,7 +419,7 @@ def split_batch(
         ).filter(_call("not_equal", pa.array(rest, pa.int64()), 0))
     first = split_rows(con, inserts, row_conds)
     if keys:
-        key_labels = {k.label for k in keys}
+        key_labels = {k._label for k in keys}
         key_only = [k for k, e in q.entries.items() if set(e.conditions) <= key_labels]
         if len(keys) == 1:
             # The other keys' rows keep their status: only the keys the batch

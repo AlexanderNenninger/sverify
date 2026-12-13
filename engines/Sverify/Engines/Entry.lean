@@ -59,10 +59,17 @@ structure EngineEntry where
   /-- Where the engine executes, as `--options` reports it (`"streaming"`,
   `"batch"`), or empty. -/
   executes : String := ""
+  /-- Later versions the engine's profile holds at (`EngineProfile.alsoProbed`). -/
+  alsoProbed : List String := []
+  /-- Functions the engine has no expression for (`EngineProfile.missing`). -/
+  missing : List (String × List String) := []
   /-- Do the engine's doubles call the reference's `libm`? (`EngineProfile.sameLibm`)
   No default: `engine_entry%` writes `false`, so an entry that states nothing has no bound
   on an elementary function (ruling 409). -/
   sameLibm : Bool
+  /-- Does a run under the engine's own profile take the re-check route?
+  (`EngineProfile.recheckRoute`) No default: `engine_entry%` writes `false`. -/
+  recheckRoute : Bool
   /-- The engine's elementary functions that are not the reference's, S + R in ulps
   (`EngineProfile.elemUlps`). No default, as for `sameLibm`. -/
   elemUlps : List (String × Rat)
@@ -84,7 +91,7 @@ def elabEngineEntry (thm : Ident) (ps : TSyntax `term) : TermElabM Lean.Expr := 
   let some side := side? | throwError
     "engine_entry%: the side condition of {n} is no named predicate; state it as a definition"
   let stx ← `(EngineEntry.mk _ _ @$(mkCIdent n) $(quote n) $(quote side) $ps
-    (by decide +kernel) [] "" false [] [])
+    (by decide +kernel) [] "" [] [] false false [] [])
   elabTermEnsuringType stx (some (mkConst ``EngineEntry))
 
 /-- `engine_entry% thm`: the entry whose proof is `thm`, with `soundName` the
@@ -112,15 +119,19 @@ every catalogue. -/
 def EngineEntry.rows (e : EngineEntry) : EngineProfile :=
   letI := Boxes.Ambient.none
   { table := e.engine.table, obs := withReruns e.engine.obs, shims := e.shims,
-    executes := e.executes, sameLibm := e.sameLibm, elemUlps := e.elemUlps, reruns := e.reruns }
+    executes := e.executes, alsoProbed := e.alsoProbed, missing := e.missing,
+    sameLibm := e.sameLibm, recheckRoute := e.recheckRoute, elemUlps := e.elemUlps,
+    reruns := e.reruns }
 
 def EngineEntry.name (e : EngineEntry) : String := e.rows.name
 
 /-- The entry with the parts of `r` the engine's proof does not fix: its shims, where it
-executes, its elementary functions' bounds and what reruns give. An engine's rows are
+executes, the versions it was also probed at, the functions it lacks, its elementary
+functions' bounds and what reruns give. An engine's rows are
 written once, and its entry takes them from there. -/
 def EngineEntry.withRows (e : EngineEntry) (r : EngineProfile) : EngineEntry :=
-  { e with shims := r.shims, executes := r.executes, sameLibm := r.sameLibm,
+  { e with shims := r.shims, executes := r.executes, alsoProbed := r.alsoProbed,
+           missing := r.missing, sameLibm := r.sameLibm, recheckRoute := r.recheckRoute,
            elemUlps := r.elemUlps, reruns := r.reruns }
 
 end Substrait

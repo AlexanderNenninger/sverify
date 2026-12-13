@@ -312,7 +312,7 @@ def test_a_carried_column_comes_back_at_its_type_and_value(spark, name):
         assert _same_type(out.schema.field(col).type, ty), (col, out.schema.field(col).type)
 
 
-@pytest.mark.parametrize("tolerance", ["two", "zero", "negative", "null"])
+@pytest.mark.parametrize("tolerance", ["two", "zero", "negative"])
 @pytest.mark.parametrize("how", ["left", "inner"])
 def test_spark_checks_a_tolerance_on_the_pair_it_matched(spark, sent, tolerance, how):
     """For a plan in which the checker finds no runtime error (the left times
@@ -326,6 +326,17 @@ def test_spark_checks_a_tolerance_on_the_pair_it_matched(spark, sent, tolerance,
     _check_allowed("spark", "int", how, left, UNSORTED[1], TOLERANCES[tolerance], BOUNDED)
     ran = [q for q in sent if "last_value(" in q]
     assert ran and all(" JOIN " not in q for q in ran), sent
+
+
+@pytest.mark.parametrize("how", ["left", "inner"])
+def test_spark_refuses_a_null_tolerance(spark, how):
+    """A NULL tolerance's bound `on - NULL` has no numeric kind in the model, so
+    `Rel.tolerateSites_refines` doesn't cover it (`AsofSite.toleranceKinded`),
+    and Spark refuses it as Polars does rather than write an unproved form
+    (#3833). It matches nothing, and DuckDB runs it as the plan's range join."""
+    left = [(k, t) for k, t in UNSORTED[0] if t is not None]
+    with pytest.raises(UnsupportedError, match=r"tolerance is written natively only"):
+        _check_allowed("spark", "int", how, left, UNSORTED[1], TOLERANCES["null"], BOUNDED)
 
 
 @pytest.mark.parametrize(

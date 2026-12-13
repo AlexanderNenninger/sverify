@@ -5,7 +5,7 @@ Internal: not part of sverify's public API.
 A source with `sv.arrives_within("ts", "PT2H")` promises that every row a
 batch inserts or deletes has `ts` at or after the watermark: the largest `ts`
 seen before the batch, minus the lateness. The pipeline checks it on every
-batch (`check_batch`) and rejects a batch with a late row.
+batch (`_check_batch`) and rejects a batch with a late row.
 
 A view that aggregates such a source by a time bucket of `ts` (`plan`
 recognises it) then has final buckets: one that ends at or before the

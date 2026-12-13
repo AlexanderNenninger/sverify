@@ -3646,11 +3646,14 @@ class _Parser:
         whose engine runs the plan's range join without comparing most pairs
         (`Dialect.asof_range`) keeps the plan as it is stated: None. Any
         other writes the engine's join and checks the tolerance on the pair
-        it matched (`NativeAsof.bound`), only for a plan in which the checker
-        finds no runtime error (`Dialect.issue_free`, or a run without checks,
-        `Dialect.guards` off), so that nothing in that form can raise (ruling
-        424, amendments E and G). The bound and the `on` column are numbers of
-        one kind there (G7).
+        it matched (`NativeAsof.bound`), the form `AsofSite.tolerated` states
+        and `Rel.tolerateSites_refines` proves (#3833). It does so where the
+        checker reads the site as the builder's ranking with the bound and the
+        `on` column numbers of one kind (`ranked`, `tolerance_kinded`), and
+        only for a plan in which the checker finds no runtime error
+        (`Dialect.issue_free`, or a run without checks, `Dialect.guards` off),
+        so that nothing in that form can raise (ruling 424, amendments E, G
+        and H).
 
         Raises:
             WriterUnsupported: The dialect does not write the join as its own
@@ -3665,26 +3668,22 @@ class _Parser:
             return None
         join, left = shape.join, shape.left
         lk, rk = kinds(left), kinds(join.right)
-        match shape.bound:
-            case Un(arg=Bin(right=e)):
-                if d.guards and not d.issue_free:
-                    raise d.to_duckdb(
-                        f"the {d.name} writer writes an as-of join with a tolerance only for "
-                        "a plan in which the checker finds no runtime error, until it knows "
-                        "per join that the tolerance needs no check",
-                        ISSUE_3833,
-                        "state a `requires` that bounds the `on` column, so that "
-                        "`on - tolerance` cannot overflow, and any other the report asks for",
-                    )
-                on_kind = rk[shape.ron]
-                if expr_kind(e, lk) != on_kind or not (
-                    isinstance(on_kind, Dec) or on_kind in _ASOF_KINDS - {"str"}
-                ):
-                    raise _asof_refused(
-                        d,
-                        f"the tolerance's bound is of kind {expr_kind(e, lk)} and the `on` "
-                        f"column of kind {on_kind}, and a tolerance is read on numbers of one kind",
-                    )
+        if shape.bound is not None:
+            if d.guards and not d.issue_free:
+                raise d.to_duckdb(
+                    f"the {d.name} writer writes an as-of join with a tolerance only for "
+                    "a plan in which the checker finds no runtime error, until it knows "
+                    "per join that the tolerance needs no check",
+                    ISSUE_3833,
+                    "state a `requires` that bounds the `on` column, so that "
+                    "`on - tolerance` cannot overflow, and any other the report asks for",
+                )
+            if not (site.get("ranked") and site.get("tolerance_kinded")):
+                raise _asof_refused(
+                    d,
+                    "its tolerance is written natively only for `sverify.asof_join`'s ranking "
+                    "with the bound and the `on` column numbers of one kind",
+                )
         for k, (a, b) in enumerate([*shape.keys, (shape.lon, shape.ron)]):
             key = k < len(shape.keys)
             if lk[a] != rk[b] or not _asof_kind(lk[a], d, key):
@@ -4583,8 +4582,8 @@ class NativeAsof:
     """A tolerance (`AsofSite.tolerance`, ruling 424): the conjunct
     `NOT (right on < e)` over the left columns, then the right ones. The
     engine's join gives each left row its latest match, and the writer keeps
-    the match where the conjunct is TRUE. The step from the plan's range join
-    to this form is trusted until #3833 proves it (`docs/trusted-base.md`)."""
+    the match where the conjunct is TRUE: `AsofSite.tolerated`, which
+    `Rel.tolerateSites_refines` proves refines the plan's range join (#3833)."""
     order: tuple[SortKey, ...] = ()
     """`_AsofShape.order`: the ranking's key on the right `on` column, then the
     numbering's keys on columns of the left side."""
