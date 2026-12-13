@@ -26,7 +26,7 @@ def tables(n: int) -> tuple[pl.LazyFrame, pl.LazyFrame]:
 def sverify_shape(a: pl.LazyFrame, b: pl.LazyFrame, outer: pl.Expr) -> pl.LazyFrame:
     left = a.with_row_index("_l").cache()
     matches = (
-        left.join(b.with_row_index("_r"), left_on="k", right_on="bk", how="inner")
+        left.join(b.with_row_index("_r"), left_on="k", right_on="bk", how="inner", coalesce=False)
         .filter(pl.col("s") != "bad")
         .select("_l", "_r", "bk", "s")
     )

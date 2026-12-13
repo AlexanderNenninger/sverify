@@ -8,7 +8,11 @@ safe under the plan as written: the pairs that fail `on` carry NULLs into
 the WHERE.
 """
 
+import tempfile
+
 from pyspark.sql import SparkSession
+
+WAREHOUSE = tempfile.mkdtemp()
 
 spark = (
     SparkSession.builder.master("local[2]")
@@ -20,15 +24,23 @@ spark.sparkContext.setLogLevel("ERROR")
 print("spark", spark.version)
 
 
-def tables(n: int) -> None:
+def tables(n: int, stored: bool) -> None:
     # a: n rows, keys 0..n-1. b: one row per key; key 0 has d = 0 and
     # s = 'bad', the rest d = 1 and s = '7'.
-    spark.range(n).selectExpr("id AS k", "id + 5 AS x").createOrReplaceTempView("a")
-    spark.range(n).selectExpr(
+    a = spark.range(n).selectExpr("id AS k", "id + 5 AS x")
+    b = spark.range(n).selectExpr(
         "id AS k",
         "CAST(IF(id = 0, 0, 1) AS BIGINT) AS d",
         "IF(id = 0, 'bad', '7') AS s",
-    ).createOrReplaceTempView("b")
+    )
+    if stored:
+        # Parquet tables: no expression of the view to fold into the filter.
+        for name, df in (("a", a), ("b", b)):
+            df.write.mode("overwrite").parquet(f"{WAREHOUSE}/{name}")
+            spark.read.parquet(f"{WAREHOUSE}/{name}").createOrReplaceTempView(name)
+    else:
+        a.createOrReplaceTempView("a")
+        b.createOrReplaceTempView("b")
 
 
 QUERIES = {
@@ -48,16 +60,17 @@ QUERIES = {
     "ON a.k = b.k AND b.d <> 0) t WHERE t.x div t.d > 1",
 }
 
-for n in (5, 100_000):
-    tables(n)
-    for name, q in QUERIES.items():
-        try:
-            (r,) = spark.sql(q).collect()[0]
-            out = f"ok {r}"
-        except Exception as e:
-            out = f"RAISES {type(e).__name__}: {str(e).splitlines()[0][:90]}"
-        print(f"n={n} {name} | {out}")
-        if n == 100_000:
-            plan = spark.sql("EXPLAIN " + q).collect()[0][0]
-            print(plan.split("== Physical Plan ==")[-1].strip())
+for stored in (False, True):
+    for n in (5, 100_000):
+        tables(n, stored)
+        for name, q in QUERIES.items():
+            try:
+                (r,) = spark.sql(q).collect()[0]
+                out = f"ok {r}"
+            except Exception as e:
+                out = f"RAISES {type(e).__name__}: {str(e).splitlines()[0][:90]}"
+            print(f"stored={stored} n={n} {name} | {out}")
+            if n == 100_000:
+                plan = spark.sql("EXPLAIN " + q).collect()[0][0]
+                print(plan.split("== Physical Plan ==")[-1].strip())
 spark.stop()
