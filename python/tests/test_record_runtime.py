@@ -39,6 +39,7 @@ def stored_by(v, **fields: Any) -> Stored:
     now = profiles.runtime(v.engine)
     base: dict[str, Any] = {f: now[f] for f in profiles.RUNTIME_FIELDS}
     base["semantics"] = v.semantics
+    base["conditions"] = {}
     stored = Stored(
         "x@v1",
         "x",

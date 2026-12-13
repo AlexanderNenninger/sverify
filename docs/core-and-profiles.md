@@ -17,20 +17,17 @@ overflow may raise, wrap or saturate. `-0.0` and `0.0` may be one value or
 two, and a sum of doubles may add in any order.
 
 The core is a Lean specification in `core/`, on the full value space
-([Terminology](core-semantics.md#terminology)). It holds no engine's
-workaround: no shim, no quirk, no engine version.
+([Terminology](core-semantics.md#terminology)). It holds no engine's shims,
+quirks or versions.
 
-## A profile: the core narrowed
+## What a profile chooses
 
-A profile picks, for each option, the behaviours it allows. Some examples:
-
-- whether `-0.0` is a value of its own (`zero_sign`);
-- how NaN compares (`nan_equality`, `nan_order`);
-- what a sum of doubles may return (`sum_order`).
-
-Every result a profile allows, the core allows, and a Lean theorem proves
-it ([the proofs](proofs.md)). So a fact proved under the core holds under
-every profile.
+A profile picks, for each option, the behaviours it allows, such as whether
+`-0.0` is a value of its own (`zero_sign`), how NaN compares
+(`nan_equality`, `nan_order`) or what a sum of doubles may return
+(`sum_order`). Every result a profile allows, the core allows, and a Lean
+theorem proves it ([the proofs](proofs.md)), so a fact proved under the
+core holds under every profile.
 
 Some options stay open in a profile too. The reference fixes no order
 among tied rows (`tie_order`, `tie_pick`) and no order of a sum of doubles
@@ -47,14 +44,12 @@ belongs to no engine.
   ([the raise set](rejections.md) lists every case): integer overflow,
   division by zero, a domain error, a double operation that overflows to
   `±∞` or creates a NaN, an out-of-range cast or date. A proved plan's
-  preconditions, stated or inferred, rule these out. So the plan never
+  preconditions, stated or inferred, rule these out, so the plan never
   reaches them on any engine.
 - Where it picks a value, it picks one every engine gives natively or with
-  a cheap shim:
-  - one zero;
-  - one NaN, which equals itself and sorts above every number;
-  - NULLs last in both directions, where a sort key states no NULL order;
-  - truncating integer division.
+  a cheap shim: one zero; one NaN, which equals itself and sorts above
+  every number; NULLs last in both directions, where a sort key states no
+  NULL order; and truncating integer division.
 
 Because the reference is strict, one proof carries to every engine. Sverify
 writes the plan for each engine with a shim wherever the engine's value
@@ -69,8 +64,8 @@ from its facts and tests.
 Each engine has a profile of its own. The profile states what that engine
 computes, and is built from the engine's facts
 ([the ledgers](https://alexandernenninger.github.io/sverify/ledgers/)).
-The engine profiles are siblings: none refines another, and none refines
-the reference.
+The engine profiles are siblings, and no engine profile refines another
+or the reference.
 
 | Profile | What it computes | Facts |
 |---|---|---|
@@ -96,14 +91,12 @@ leaves 64 bits raises.
 ## Substrait's profile
 
 Substrait's profile states Substrait's semantics as its extension YAMLs
-give them:
+give them. Where a YAML lists the values of an option, the profile takes
+the plan's choice among them, or any of them where the plan states none. It
+has IEEE's two zeros and signed NaNs, and the core's looseness wherever the
+YAMLs say nothing.
 
-- where a YAML lists the values of an option, the plan's choice among them,
-  or any of them where the plan states none;
-- IEEE's two zeros and signed NaNs;
-- the core's looseness wherever the YAMLs say nothing.
-
-Substrait's profile is a sibling of the reference. The reference overrides
+The profile is a sibling of the reference. The reference overrides
 Substrait in places ([Overrides](reference-semantics.md#overrides)), so
 neither refines the other. A Lean theorem proves that Substrait's profile
 refines the core ([the proofs](proofs.md)). `semantics="substrait"`
@@ -116,8 +109,8 @@ lists the options Substrait leaves open.
 An engine's behaviour is stated once, in its profile and its facts. The
 translation from the reference to an engine lives in that engine's
 lowering, and a compensation lives in its shims. The core never mentions an
-engine. So adding an engine adds a profile and its facts, and changes no
-proof about the core.
+engine, so adding one adds a profile and its facts and changes no proof
+about the core.
 
 [The trusted base](trusted-base.md) lists what each result rests on.
 [Engine profiles](engine-profiles.md) has each engine's translation and

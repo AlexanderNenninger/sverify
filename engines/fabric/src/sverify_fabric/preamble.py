@@ -29,7 +29,7 @@ from typing import Any
 import sqlglot
 import sqlglot.expressions as sge
 
-from sverify.plan_json import SqlUnsupported
+from sverify.sql_lift import SqlUnsupported
 
 #: The issue every refusal names.
 ISSUE = 3016

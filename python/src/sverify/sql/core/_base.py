@@ -136,7 +136,7 @@ class WriterUnsupported(Unsupported):
             message = f"{message}; {hint}"
         elif "engine=" not in message and "#" not in message:
             message = f"{message}; rewrite this step"
-        super().__init__(message)
+        super().__init__(message, hint=hint)
 
 
 # --------------------------------------------------------------------------
@@ -163,10 +163,6 @@ class Dialect:
     Attributes:
         name: The engine's name, used in `Unsupported` messages.
     """
-
-    quantile_zero_rep: ClassVar[bool] = False
-    """Whether the engine's `QUANTILE_CONT` of equal zeros depends on row order, so the
-    writer prints the class's canonical value (`Dialect.zero_rep`)."""
 
     smallest_modes: ClassVar[bool] = False
     """The engine has a `MODE` that keeps the smallest of the tied values
@@ -501,15 +497,6 @@ class Dialect:
     def float_neg(self, a: str) -> str:
         """IEEE negation; NaN stays NaN, and `-0.0` is the reference's too (D31)."""
         return f"(- {a})"
-
-    def zero_rep(self, x: str) -> str:
-        """`x`, a `QUANTILE_CONT` of doubles, as the class's canonical value where
-        the engine's interpolation between equal zeros depends on row order
-        (`quantile_zero_rep`): `QUANTILE_CONT` picks no member (`AggFn.classPick`),
-        so the reference's value is exact and a rerun gives the same sign. A
-        `MIN`, `MAX`, `QUANTILE_DISC` or key gives the engine's member (D47 rule 1,
-        as amended; ruling 301)."""
-        return f"({x} + {self.float_lit(0.0)})" if self.quantile_zero_rep else x
 
     def int_to_float(self, a: str) -> str:
         return self.cast(a, "float")
@@ -1848,12 +1835,12 @@ def _bb_kind(name: str) -> Any:
 
 def dsum_kind(a: Dec) -> Dec:
     """A decimal `SUM` has ten more digits (`Measure.kind`)."""
-    return Dec(*_decimals.sum_of((a.p, a.s)))
+    return Dec(*_decimals.sum_digits((a.p, a.s)))
 
 
 def davg_kind(a: Dec) -> Dec:
     """A decimal `AVG` has four more digits and decimal places (`decimalAvgs`)."""
-    return Dec(*_decimals.avg_of((a.p, a.s)))
+    return Dec(*_decimals.avg_digits((a.p, a.s)))
 
 
 def _issue_free(e: Expr) -> bool:
@@ -3780,7 +3767,7 @@ class _Parser:
                 p = dp if dp is not None else _decimals.mul((p1, s1), (p2, s2))[0]
                 return DecOp("mul", (a, b), p, sc)
             case "modulus", [a, b], [d1, d2]:
-                if (t := _decimals.mod(d1, d2)) is None:
+                if (t := _decimals.mod_digits(d1, d2)) is None:
                     raise WriterUnsupported(DECIMAL_MOD_38)
                 check_scale(t[1])
                 return DecOp("mod", (a, b), dp if dp is not None else t[0], t[1])
@@ -5502,11 +5489,9 @@ class _Writer:
                 num, scale = m.q
                 digits = str(num).rjust(scale + 1, "0")
                 q = f"{digits[: len(digits) - scale]}.{digits[len(digits) - scale :] or '0'}"
-                cont = m.fn == "quantile_cont"
-                sql = d.quantile(cont, v, q)
-                # A `QUANTILE_CONT` of equal zeros interpolates between them by row
-                # order and threads; `QUANTILE_DISC` picks a member (D45).
-                return d.zero_rep(sql) if kind == "float" and cont else sql
+                # The engine's own member of a zero (ruling 411): the exact level
+                # names a `QUANTILE_CONT` open, and `QUANTILE_DISC` picks one (D45).
+                return d.quantile(m.fn == "quantile_cont", v, q)
             case "covar_samp" | "covar_pop" | "corr":
                 x, y = d.pair_item(v, 1), d.pair_item(v, 2)
                 n = f"COUNT({v})"

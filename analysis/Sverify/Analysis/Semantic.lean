@@ -109,8 +109,12 @@ written SQL) and no loss beyond the bench's spread on DuckDB, Polars and Spark;
 def Rule.onByDefault : Rule → Bool
   | .filterImplied | .filterRuledOut | .distinctKey | .groupByKey | .distinctAggKey
   | .joinForeignKeyUnused | .leftKeyUnused => true
-  -- No gain beyond the spread (the two left-join conversions), or slower (#79,
-  -- #80): ruling 150. Reachable through the request's `"rules"`.
+  -- Off by ruling 150, measured on homelab at 10⁶ rows on all three engines (#3840):
+  -- the two left-join conversions gain nothing beyond the spread (the engines already
+  -- turn a null-rejected outer join inner), and GROUP BY simplification is slower on
+  -- DuckDB (0.63×). Eager aggregation is off whatever it gains: it has no `Rel.Small`
+  -- bound (`keepsSmall`), so the plan to run can't take it. Reachable through the
+  -- request's `"rules"`.
   | .leftNullRejecting | .leftForeignKey | .groupByDetermined | .aggregateBelowJoin => false
 
 /-- Does the rewrite keep `Rel.Small` of the plan as written
@@ -260,7 +264,8 @@ def fdEmit (qs drops : List Nat) (n m : Nat) : List Nat :=
     (List.range m).map (qs.length + ·)
 
 /-- `GROUP BY gs` as `GROUP BY` the kept columns, carrying the ones they
-determine through `MIN` (all values of a group agree on them). -/
+determine through `MIN` (all values of a group agree on them). Off by default:
+`Rule.onByDefault` says why. -/
 def Rel.fdAgg (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (K : TableCond) (r : Rel) (gs : List Expr) (ms : List Measure) :
     Option (Rule × Rel) :=
@@ -286,7 +291,8 @@ def eagerCols (n : Nat) (gs : List Expr) (out k : Nat) : List Expr :=
     | none => .lit .null) ++ (List.range k).map fun j => .field (out + j)
 
 /-- `GROUP BY` of left columns over a join on a key of the right side, as the
-join of the left side's groups with the right side. -/
+join of the left side's groups with the right side. Off by default:
+`Rule.onByDefault` says why. -/
 def Rel.eagerAgg (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (K : TableCond) (r : Rel) (gs : List Expr) (ms : List Measure) :
     Option (Rule × Rel) :=

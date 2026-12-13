@@ -26,11 +26,11 @@ Semantics are pinned to `Rel.eval` rather than left to Polars:
   sort keys use a key with that order (`_float_key`: the one zero and the
   one positive NaN, which Polars orders and compares that way). Values stay
   raw (D31, #1461): a read and a scalar result keep `-0.0`, so `cot(-0.0)` is
-  `-inf`. A double `SUM` or `AVG` of zeros gives the reference's `+0.0`, on
-  every path (`shims.reference_zero`, ruling 367). A `+`, `-` or power of
-  zeros gives Polars's zero, a member of the class (D47 rule 1, as amended):
-  Polars's literal kernels and morsels pick it (polars-zero-add,
-  polars-zero-sign-streaming).
+  `-inf`. A double `SUM` or `AVG` of zeros, and a `+`, `-` or power of zeros,
+  gives Polars's zero, a member of the class (D47 rule 1, as amended): its
+  order of additions, literal kernels and morsels pick it (polars-zero-add,
+  polars-sum-negative-zero, polars-zero-sign-streaming). The exact level
+  names such a `SUM` or `AVG` open until a tie-down fixes it (ruling 411).
 * Integers are unbounded in Lean. Columns are widened to `Int64` on read.
   `+`, `-` and `*` of `Int64` run natively, and a guard on 128 bits raises
   `IntegerOverflow` where Polars would wrap. Division and remainder truncate
@@ -82,9 +82,15 @@ import pyarrow as pa
 from sverify import _case_tables, _decimals, _plan_read, _support
 from sverify._lean_tables import export, issue_name
 from sverify._plan_read import REPEAT_MAX, US_PER_DAY, unicode_classes
-from sverify._support import DUCKDB_ONLY
-from sverify._unsupported import DECIMAL_MOD_38
 from sverify.engines import UnsupportedError as _Unsupported
+from sverify.engines.plan import (
+    avg_digits,
+    function_names,
+    mod_digits,
+    quantile_fraction,
+    sum_digits,
+)
+from sverify.profiles import DECIMAL_MOD_38
 
 try:
     import polars as pl
@@ -92,6 +98,13 @@ except ImportError as e:
     raise ImportError("the Polars engine needs polars: pip install 'sverify[polars]'") from e
 
 from sverify_polars import lowering, shims
+
+#: The end of a refusal of what only DuckDB runs: its exit (the core's
+#: `DUCKDB_ONLY`, written here as the engine's own text).
+DUCKDB_ONLY = (
+    "run it with engine='duckdb' (see the open coverage issues, "
+    "https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
+)
 
 
 def lowered(fn: str, *xs: pl.Expr, raise_: Callable[[str, pl.Expr], None] | None = None) -> pl.Expr:
@@ -659,7 +672,7 @@ def decimal_mod(a: Val, b: Val, p: int, s: int, floor: bool = False) -> Val:
     takes the divisor's (polars-decimal-modulus, polars-int128-remainder): the
     generated table's template (`Polars.dmodTemplate`), or Polars's own with `floor`
     (`division_type` FLOOR, `Profile.polars`). The types bound both operands to 38 digits at scale
-    `s` (`_decimals.mod`), so they fit 128 bits. Polars raises for a zero
+    `s` (`mod_digits`), so they fit 128 bits. Polars raises for a zero
     divisor, which the issue raises as the reference does, for a dividend
     that is not NULL (`shims.zero_divisor`): `NULL % 0` is NULL."""
     (_, s1), (_, s2) = decimal_of(a.dtype, "modulus"), decimal_of(b.dtype, "modulus")
@@ -1410,7 +1423,7 @@ class Exprs:
                 p = dp if dp is not None else _decimals.mul((p1, s1), (p2, s2))[0]
                 return decimal_mul(a, b, p, sc, self.bind)
             case "modulus", [a, b], [d1, d2]:
-                if (t := _decimals.mod(d1, d2)) is None:
+                if (t := mod_digits(d1, d2)) is None:
                     raise Unsupported(DECIMAL_MOD_38)
                 return decimal_mod(a, b, dp if dp is not None else t[0], scale(t[1]))
             case (("negate" | "subtract"), [a], _):
@@ -1696,7 +1709,7 @@ class Exprs:
         guards check them."""
         if name == "modulus" and (is_decimal(a.dtype) or is_decimal(b.dtype)):
             d1, d2 = decimal_of(a.dtype, name), decimal_of(b.dtype, name)
-            if (t := _decimals.mod(d1, d2)) is None:
+            if (t := mod_digits(d1, d2)) is None:
                 raise Unsupported(DECIMAL_MOD_38)
             return decimal_mod(a, b, *t, floor=True)
         if unify(a.dtype, b.dtype, name) not in (pl.Int64, pl.Null):
@@ -2365,7 +2378,7 @@ def _fraction(j: dict) -> tuple[int, int]:
         f = Fraction(v[1])
     else:
         raise Unsupported("a quantile needs a constant decimal fraction")
-    return _plan_read.quantile_fraction(f, "Polars", Unsupported)
+    return quantile_fraction(f, "Polars", Unsupported)
 
 
 def _by_value(m: dict, arg: dict) -> bool:
@@ -2415,7 +2428,7 @@ class Measure:
             return pl.Float64
         if self.fn in ("dsum", "davg"):
             p, s = self.arg.dtype.precision, self.arg.dtype.scale  # pyrefly: ignore
-            rule = _decimals.sum_of if self.fn == "dsum" else _decimals.avg_of
+            rule = sum_digits if self.fn == "dsum" else avg_digits
             return pl.Decimal(*rule((p, s)))
         if self.fn in ("fsum", "avg", "fmin", "fmax", "qcont"):
             return pl.Float64
@@ -2541,7 +2554,7 @@ class Measure:
             # (`Measure.sumDigits`, #316), for `AVG` too.
             out = self.dtype
             p, s = self.arg.dtype.precision, self.arg.dtype.scale  # pyrefly: ignore
-            digits = _decimals.sum_of((p, s))[0]
+            digits = sum_digits((p, s))[0]
             total, n = f"{name}_sum", f"{name}_n"
             aggs = {total: v.sum(), n: v.count().cast(pl.Int64)}
             u = pl.col(total).to_physical()
@@ -2556,16 +2569,16 @@ class Measure:
             avg = of_unscaled(q, s + 4).cast(out)
             return NativeAgg(aggs, pl.when(pl.col(n) == 0).then(None).otherwise(avg), flags)
         if self.fn in ("fsum", "avg"):
-            # One sum per group, which the result, `AVG`'s zero and the
-            # infinity flag all read (the optimizer's CSE is off).
+            # One sum per group, which the result and the infinity flag
+            # read (the optimizer's CSE is off).
             total, nan, finite = f"{name}_sum", f"{name}_nan", f"{name}_finite"
             aggs = {total: shims.float_sum(v), nan: shims.sum_makes_nan(v),
                     finite: v.is_finite().all()}  # fmt: skip
-            # A zero sum is the reference's `+0.0` (`shims.reference_zero`).
-            result = shims.reference_zero(pl.col(total))
+            # Polars's own zero: the exact level names it open (ruling 411).
+            result = pl.col(total)
             if self.fn == "avg":
                 aggs[name] = shims.float_avg(v)
-                result = shims.reference_zero(pl.col(total), r)
+                result = r
             inf = shims.agg_makes_infinite(pl.col(total), pl.col(finite))
             return NativeAgg(
                 aggs,
@@ -3052,9 +3065,6 @@ class Windows:
             odd = self.total((x.is_infinite() | x.is_nan()).fill_null(False).cast(pl.Int64), fr)
             self.issues.append(issue(some & (odd == 0) & s.is_infinite(), InfiniteAggregate,
                                      f"{f.agg} overflows to infinity"))  # fmt: skip
-            # A zero sum is the reference's `+0.0`, whichever fold gave it,
-            # before `AVG` divides (`shims.reference_zero`, ruling 367).
-            s = shims.reference_zero(s)
             return pl.when(some).then(s if f.agg == "fsum" else s / n)
         if f.agg in _WINDOW_VARS or f.agg == "concat":
             # A frame that grows with its partition holds quadratically many
@@ -3144,7 +3154,7 @@ class Translator:
         Q4): no stable sort, no `maintain_order`, no sort to restore an order."""
         self.join_order: Literal["left_right", "none"] = "left_right" if self.sequence else "none"
         _support.check(plan, "Polars", Unsupported)
-        self.functions = _plan_read.function_names(plan, Unsupported)
+        self.functions = function_names(plan, Unsupported)
         self.tables = tables
         self.checks = checks_of(guards)
 
@@ -3443,7 +3453,7 @@ class Translator:
                 # A decimal `SUM` has ten more digits (#27); Lean writes a
                 # windowed `AVG` as `sverify_decimal_div` of `SUM` and `COUNT`.
                 if name == "sum":
-                    dsum = pl.Decimal(*_decimals.sum_of((t.precision, t.scale)))  # pyrefly: ignore
+                    dsum = pl.Decimal(*sum_digits((t.precision, t.scale)))  # pyrefly: ignore
                     return WindowSpec("agg", dsum, agg="dsum", col=idx, frame=frame)
                 if name not in ("count", "min", "max"):
                     raise Unsupported(f"{name} of a DECIMAL over a window is not supported")
