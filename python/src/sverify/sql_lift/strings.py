@@ -26,10 +26,10 @@ from sverify.sql_lift._base import (
     Column,
     E,
     Sub,
-    _fn,
     _Lift,
     _option,
     _shown,
+    fn,
     register,
 )
 
@@ -56,7 +56,7 @@ def _string_fn(f: _functions.Fn) -> Callable[..., E]:
 
     def rule(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
         args = [node.this, *(a for a in [node.args.get("expression")] if a is not None)]
-        return E(_fn(f.name, _strings(lf, [sub(a) for a in args], f.what), out), out)
+        return E(fn(f.name, _strings(lf, [sub(a) for a in args], f.what), out), out)
 
     return rule
 
@@ -75,9 +75,9 @@ def _length(lf: _Lift, node: sge.Length, sub: Sub, scope: list[Column]) -> E:
     x = sub(node.this)
     if x.type.is_array():
         # DuckDB's `len(l)` of a list (#812): `UnFn.cardinality`.
-        return E(_fn("cardinality", [x.json], dt.int64), dt.int64)
+        return E(fn("cardinality", [x.json], dt.int64), dt.int64)
     (s_,) = _strings(lf, [x], "length")
-    return E(_fn("character_length", [s_], dt.int64), dt.int64)
+    return E(fn("character_length", [s_], dt.int64), dt.int64)
 
 
 def _trim(lf: _Lift, node: sge.Trim, sub: Sub, scope: list[Column]) -> E:
@@ -90,7 +90,7 @@ def _trim(lf: _Lift, node: sge.Trim, sub: Sub, scope: list[Column]) -> E:
     s_, c = _strings(
         lf, [sub(node.this), sub(chars) if chars is not None else _const_str(" ")], name
     )
-    return E(_fn(name, [s_, c], dt.string), dt.string)
+    return E(fn(name, [s_, c], dt.string), dt.string)
 
 
 def _const_str(v: str) -> E:
@@ -121,7 +121,7 @@ def _substring(lf: _Lift, node: sge.Substring, sub: Sub, scope: list[Column]) ->
     if start is None:
         raise SqlUnsupported("substring needs a start", construct="function substring")
     opt = _option("negative_start", "WRAP_FROM_END")
-    return E(_fn("substring", args, dt.string, [opt]), dt.string)
+    return E(fn("substring", args, dt.string, [opt]), dt.string)
 
 
 def _strpos(lf: _Lift, node: sge.StrPosition, sub: Sub, scope: list[Column]) -> E:
@@ -129,13 +129,13 @@ def _strpos(lf: _Lift, node: sge.StrPosition, sub: Sub, scope: list[Column]) -> 
     if node.args.get("position") is not None or node.args.get("occurrence") is not None:
         raise SqlUnsupported(f"{_shown(node)} is not supported yet", construct="function strpos")
     args = _strings(lf, [sub(node.this), sub(node.args["substr"])], "strpos")
-    return E(_fn("strpos", args, dt.int64), dt.int64)
+    return E(fn("strpos", args, dt.int64), dt.int64)
 
 
 def _contains(lf: _Lift, node: sge.Contains, sub: Sub, scope: list[Column]) -> E:
     s_, t = _strings(lf, [sub(node.this), sub(node.expression)], "contains")
-    pos = _fn("strpos", [s_, t], dt.int64)
-    return E(_fn("gt", [pos, literal(0, dt.int64)], dt.boolean), dt.boolean)
+    pos = fn("strpos", [s_, t], dt.int64)
+    return E(fn("gt", [pos, literal(0, dt.int64)], dt.boolean), dt.boolean)
 
 
 def _like(name: str) -> Callable[..., E]:
@@ -156,7 +156,7 @@ def _like(name: str) -> Callable[..., E]:
                 construct=name.upper(),
             )
         args = _strings(lf, [sub(node.this), p], name)
-        return E(_fn(name, args, dt.boolean), dt.boolean)
+        return E(fn(name, args, dt.boolean), dt.boolean)
 
     return rule
 
@@ -177,7 +177,7 @@ def _concat(lf: _Lift, node: sge.Concat, sub: Sub, scope: list[Column]) -> E:
         if text:
             parts.append(literal(text, dt.string))
         text = None
-        parts.append(_fn("coalesce", [a, empty], dt.string))
+        parts.append(fn("coalesce", [a, empty], dt.string))
     if text or not parts:
         parts.append(literal(text or "", dt.string))
     if len(parts) == 1 and all(e.constant for e in es):
@@ -196,7 +196,7 @@ def _replace(lf: _Lift, node: sge.Replace, sub: Sub, scope: list[Column]) -> E:
         # An empty pattern matches nowhere (D44, duckdb-replace-empty-pattern):
         # the string unchanged, NULL for a NULL replacement.
         return lf.to(replacement if replacement.value is None else sub(node.this), dt.string)
-    return E(_fn("replace", args, dt.string), dt.string)
+    return E(fn("replace", args, dt.string), dt.string)
 
 
 def _repeat(lf: _Lift, node: sge.Repeat, sub: Sub, scope: list[Column]) -> E:
@@ -204,7 +204,7 @@ def _repeat(lf: _Lift, node: sge.Repeat, sub: Sub, scope: list[Column]) -> E:
     if not (n.type.is_integer() or n.type.is_null()):
         raise SqlUnsupported(f"repeat by a {n.type} is not supported", construct="function repeat")
     (s_,) = _strings(lf, [sub(node.this)], "repeat")
-    return E(_fn("repeat", [s_, lf.to(n, dt.int64).json], dt.string), dt.string)
+    return E(fn("repeat", [s_, lf.to(n, dt.int64).json], dt.string), dt.string)
 
 
 def _left(lf: _Lift, node: sge.Left, sub: Sub, scope: list[Column]) -> E:
@@ -218,14 +218,14 @@ def _left(lf: _Lift, node: sge.Left, sub: Sub, scope: list[Column]) -> E:
         )
     (s_,) = _strings(lf, [sub(node.this)], "left")
     args = [s_, literal(1, dt.int64), literal(n.value, dt.int64)]
-    return E(_fn("substring", args, dt.string), dt.string)
+    return E(fn("substring", args, dt.string), dt.string)
 
 
 def _affix(name: str) -> Callable[[_Lift, list[E]], E]:
     """`prefix(s, t)`, `suffix(s, t)` (DuckDB's names)."""
 
     def rule(lf: _Lift, args: list[E]) -> E:
-        return E(_fn(name, _strings(lf, args, name), dt.boolean), dt.boolean)
+        return E(fn(name, _strings(lf, args, name), dt.boolean), dt.boolean)
 
     return rule
 
@@ -238,7 +238,7 @@ def _sha2(lf: _Lift, node: sge.SHA2, sub: Sub, scope: list[Column]) -> E:
             "SHA2 of a length other than 256 is not supported", construct="function sha2"
         )
     (s_,) = _strings(lf, [sub(node.this)], "sha256")
-    return E(_fn("sha256", [s_], dt.string), dt.string)
+    return E(fn("sha256", [s_], dt.string), dt.string)
 
 
 # -- regular expressions, padding, splitting (#808) ---------------------------
@@ -421,7 +421,7 @@ def _right(lf: _Lift, node: sge.Right, sub: Sub, scope: list[Column]) -> E:
         # DuckDB's substring takes (2**32 - 1); `n = -2**63` gives 2**63 + 1,
         # which does not fit an i64.
         start = min(1 - n, 2**32 - 1)
-        return E(_fn("substring", [s_, literal(start, dt.int64)], dt.string), dt.string)
+        return E(fn("substring", [s_, literal(start, dt.int64)], dt.string), dt.string)
     size = call("character_length", [s_])
     start = call("add", [call("subtract", [size, literal(n, dt.int64)]), literal(1, dt.int64)])
     return E(substring_left([s_, start]), dt.string)
@@ -498,7 +498,7 @@ def _split_part(lf: _Lift, node: sge.SplitPart, sub: Sub, scope: list[Column]) -
     s_, sep = _strings(lf, [s_e, sep_e], "split_part")
     if n is None:
         return _null(dt.string)
-    pieces = _fn("string_split", [s_, sep], dt.Array(value_type=dt.string))
+    pieces = fn("string_split", [s_, sep], dt.Array(value_type=dt.string))
     empty = literal("", dt.string)
     if n == 0:
         piece = empty

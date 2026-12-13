@@ -355,10 +355,10 @@ def _measure(name: str, v: ops.Value) -> _Measure | str:
                 return _Measure(name, "sum", arg, where, dt.int64)
             if t.is_decimal():
                 # The type of the decimal's SUM: ten more digits.
-                state = dt.Decimal(*_decimals.sum_of((t.precision, t.scale)))
+                state = dt.Decimal(*_decimals.sum_digits((t.precision, t.scale)))
                 if not mean:
                     return _Measure(name, "sum", arg, where, state)
-                to = dt.Decimal(*_decimals.avg_of((t.precision, t.scale)))
+                to = dt.Decimal(*_decimals.avg_digits((t.precision, t.scale)))
                 return _Measure(name, "avg", arg, where, state, to)
             if t.is_float64():
                 # D25: the exact sum rounded once, kept exactly (#918).
