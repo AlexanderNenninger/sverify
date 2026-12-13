@@ -178,7 +178,11 @@ def test_options_rows_for_python():
                 assert r["choice"] == ref[(None, r["option"])]["choice"], (engine, r)
             elif r["choice"]["kind"] != "loose":
                 assert {"class", "q", "shim", "facts"} <= set(r), (engine, r)
-    assert pinned <= {("duckdb", r["group"], r["option"]) for r in tables["choices"]["duckdb"]}
+    assert pinned <= {
+        (e, r["group"], r["option"])
+        for e in ("duckdb", "polars", "spark")
+        for r in tables["choices"][e]
+    }
     zero = {(r["group"], r["option"]): r for r in tables["choices"]["polars"]}[(None, "zero_sign")]
     # A zero result is a member of the zero class, as the reference's (ruling 301).
     assert (zero["class"], zero["q"]) == ("refines", {})
