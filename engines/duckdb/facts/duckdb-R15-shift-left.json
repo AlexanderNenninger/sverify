@@ -28,7 +28,7 @@
     ]
   },
   "description": [
-    "Raises on a negative operand, on bits shifted out, and on shifts below 0 or beyond 63 (but `0 << y` is 0 for any `y`).",
+    "Raises on a negative operand, on bits shifted out, and on shifts below 0 or beyond 63 (but `0 << y` is 0 for any `y ≥ 0`; a negative count raises first, `0 << -1` included).",
     "The docs are silent on negative operands, shifted-out bits and out-of-range shifts: a docs gap."
   ],
   "reference": "`shift_left` drops the bits shifted out, and raises on shifts below 0 or beyond 63.",

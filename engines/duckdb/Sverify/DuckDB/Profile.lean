@@ -1,4 +1,5 @@
 import Sverify.DuckDB.Functions
+import Sverify.DuckDB.Lowering
 import Sverify.Analysis.ProfileImpl
 import Sverify.Analysis.Knowledge
 import Sverify.Frontend.Bind
@@ -8,8 +9,10 @@ import Sverify.Frontend.Bind
 
 The soundness of running a verified plan on DuckDB (`Rel.duckdb_sound`):
 DuckDB's functions, as the SQL printer writes them, agree with the reference
-wherever it does not raise (`Profile.duckdbWritten_faithful`). The profile
-itself, `Profile.duckdb` and `Profile.duckdbWritten`, is in
+wherever it does not raise (`Profile.duckdbWritten_faithful`). The printer
+writes `MIN % -1`, `<<` and the casts of a double to an integer through their
+entries in DuckDB's lowering (`Profile.duckdbWritten`), which the generator
+proves exact (`Lowering.duckdb_allExact`). `Profile.duckdb` is in
 `DuckDB/Functions.lean`, on the core alone. Polars's
 and Spark's profiles have their own modules (`Polars/Profile.lean`,
 `Spark/Profile.lean`); the core (`Profile.lean`, `Allowed`, `AllowedNear`)
@@ -19,6 +22,84 @@ does not import this one.
 namespace Substrait
 
 variable [Boxes.Ambient]
+
+/-- `f` as the SQL printer writes it through DuckDB's lowering: its entry's
+template (`Lowering.duckdb`) on DuckDB's functions at its default settings,
+or DuckDB's own `f` under `s` where the table has none (it has one for every
+function, `Lowering.duckdb_total`). -/
+def Lowering.duckdbUn (s : DuckDBSettings) (f : UnFn) (x : Value) : Outcome :=
+  match Lowering.duckdb.un f with
+  | some en => en.tmpl.evalP (Profile.duckdb {}) [x]
+  | none => (Profile.duckdb s).un f x
+
+/-- `Lowering.duckdbUn` of a binary function. -/
+def Lowering.duckdbBin (s : DuckDBSettings) (f : BinFn) (x y : Value) : Outcome :=
+  match Lowering.duckdb.bin f with
+  | some en => en.tmpl.evalP (Profile.duckdb {}) [x, y]
+  | none => (Profile.duckdb s).bin f x y
+
+/-- **DuckDB's profile as the SQL printer writes it**: the functions of
+`UnFn.duckdbWritten` and `BinFn.duckdbWritten` (`MIN % -1`, `<<`, a double cast to
+an integer) through their entries in DuckDB's lowering, the rest DuckDB's own
+under `s`. -/
+def Profile.duckdbWritten (s : DuckDBSettings) : Profile where
+  un f := if f.duckdbWritten then Lowering.duckdbUn s f else (Profile.duckdb s).un f
+  bin f := if f.duckdbWritten then Lowering.duckdbBin s f else (Profile.duckdb s).bin f
+
+/-- Where the reference does not raise, a function's entry in DuckDB's lowering gives
+the reference's value: the entry is exact (`Lowering.duckdb_allExact`) and stated on
+every value (`Lowering.duckdb_noneOnDbl`). -/
+theorem Lowering.duckdbUn_val (s : DuckDBSettings) {f : UnFn} {v : Value}
+    (h : f.issue v = none) : (Lowering.duckdbUn s f v).val = f.apply v := by
+  unfold Lowering.duckdbUn
+  cases hen : Lowering.duckdb.un f with
+  | none =>
+    have := Lowering.duckdb_total.1 f
+    rw [hen] at this
+    cases this
+  | some en =>
+    have hx : en.exact = true := by
+      have := Lowering.duckdb_allExact.1 f
+      rw [hen] at this
+      simpa using this
+    have hd : en.onDbl = false := by
+      have := Lowering.duckdb_noneOnDbl.1 f
+      rw [hen] at this
+      simpa using this
+    have ha := en.agree_exact hx v (by simp [hd])
+    have hr : Profile.reference.un f v = .ok (f.apply v) := by
+      simp [Profile.reference, raiseIf, h]
+    rw [hr] at ha
+    show (en.tmpl.evalP (Profile.duckdb {}) [v]).val = f.apply v
+    revert ha
+    cases en.tmpl.evalP (Profile.duckdb {}) [v] <;> simp [Outcome.Agree, Outcome.val]
+
+/-- `Lowering.duckdbUn_val` of a binary function. -/
+theorem Lowering.duckdbBin_val (s : DuckDBSettings) {f : BinFn} {v w : Value}
+    (h : f.issue v w = none) : (Lowering.duckdbBin s f v w).val = f.apply v w := by
+  unfold Lowering.duckdbBin
+  cases hen : Lowering.duckdb.bin f with
+  | none =>
+    have := Lowering.duckdb_total.2 f
+    rw [hen] at this
+    cases this
+  | some en =>
+    have hx : en.exact = true := by
+      have := Lowering.duckdb_allExact.2 f
+      rw [hen] at this
+      simpa using this
+    have hd : en.onDbl = false := by
+      have := Lowering.duckdb_noneOnDbl.2 f
+      rw [hen] at this
+      simpa using this
+    have ha := en.agree_exact hx v w (by simp [hd])
+    have hr : Profile.reference.bin f v w = .ok (f.apply v w) := by
+      simp [Profile.reference, raiseIf, h]
+    rw [hr] at ha
+    show (en.tmpl.evalP (Profile.duckdb {}) [v, w]).val = f.apply v w
+    revert ha
+    cases en.tmpl.evalP (Profile.duckdb {}) [v, w] <;> simp [Outcome.Agree, Outcome.val]
+
 /-- **DuckDB, as the SQL printer writes it, agrees with the reference
 wherever the reference does not raise**, with IEEE operations on (DuckDB's
 default). Elsewhere it differs only where the reference raises: `∞ - ∞` is
@@ -30,7 +111,7 @@ theorem Profile.duckdbWritten_faithful (s : DuckDBSettings) (hs : s.ieeeOps = tr
   · have hr := Profile.reference_faithful.1 f v h
     simp only [Profile.impl, Profile.duckdbWritten, Profile.duckdb] at hr ⊢
     split
-    · exact hr
+    · exact Lowering.duckdbUn_val s h
     · rename_i hw
       simp only []
       split
@@ -41,7 +122,7 @@ theorem Profile.duckdbWritten_faithful (s : DuckDBSettings) (hs : s.ieeeOps = tr
   · have hr := Profile.reference_faithful.2 f v w h
     simp only [Profile.impl, Profile.duckdbWritten] at hr ⊢
     split
-    · exact hr
+    · exact Lowering.duckdbBin_val s h
     · rename_i hw
       simp only [Profile.duckdb]
       split
@@ -60,8 +141,10 @@ DuckDB's functions gives `Rel.eval`'s rows, under DuckDB's IEEE operations
 (the default), provided the plan's windows read fewer than `2⁶²` rows (the
 size hypothesis, `Rel.Small`). Trusted: that `Profile.duckdb` is DuckDB's
 (probed: `engines/duckdb/replay/probes.json`), that the SQL printer is
-faithful, writing out `MIN % -1` and `<<` (`Profile.duckdbWritten`) and
-decimals as `Profile.duckdb` states them (the printer's SQL), and that
+faithful, writing `MIN % -1`, `<<` and a double cast to an integer through
+their entries in DuckDB's lowering (`Profile.duckdbWritten`, as for
+`Rel.duckdb_shim_sound`) and decimals as `Profile.duckdb` states them (the
+printer's SQL), and that
 DuckDB's aggregates are Lean's (`AggFn.apply`): a profile gives only the
 scalar functions. For a double `SUM` or `AVG` that last part does not hold in
 general: DuckDB merges partial sums in finishing order and adds a constant

@@ -11,6 +11,9 @@
   "amends": [
     "F102"
   ],
+  "amended_by": [
+    "U-2026-12-13-d50-cap-shapes"
+  ],
   "source": "fable-undelivered-1118.md",
   "note": "'User's answers 2026-11-19: ... entry 102's cap stays at 1.0 for JOIN … ON conditions and lambda bodies.'"
 }

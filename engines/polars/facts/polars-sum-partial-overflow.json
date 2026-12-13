@@ -1,0 +1,64 @@
+{
+  "id": "polars-sum-partial-overflow",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "A double `SUM` whose finite partial sum overflows beside an infinity: NaN",
+  "verdict": "NaN where the finite values are added before the infinity and overflow to the other infinity; the reference gives the infinity",
+  "area": "aggregates",
+  "options": [
+    "float_overflow"
+  ],
+  "rows": [
+    {
+      "group": "agg.fsum",
+      "option": "float_overflow",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "sum",
+    "avg",
+    "sum window"
+  ],
+  "settings": {
+    "engine": [
+      "streaming",
+      "in-memory"
+    ],
+    "POLARS_MAX_THREADS": [
+      1,
+      2,
+      4,
+      8
+    ]
+  },
+  "description": [
+    "`sum` and `mean` of `Float64`, ungrouped, grouped and over a window, give NaN for [1.7e308, 1.7e308, -inf] in table order and `-inf` in the other orders, in memory and under streaming at 1 and 2 threads; the mirror [-1.7e308, -1.7e308, inf] gives NaN and `inf` alike. Nothing raises.",
+    "Under streaming at 4 and 8 threads the morsels split the values differently from run to run: a grouped `sum` of [1.7e308, -inf, 1.7e308] gave NaN at 4 threads, and of the mirror's [-1.7e308, inf, -1.7e308] at 8; and the table-order case gave `-inf` in some of the 8-thread runs. Which order NaN comes from is not a function of the table order, so the check reads the value, not the order.",
+    "With one kind of infinity of the same sign as the overflow every order gives `inf`; [1.7e308, 1.7e308] gives `inf` (polars-nonfinite-aggregates)."
+  ],
+  "reference": "The reference's sum is the exact sum rounded once (`floatSumCR`): beside one kind of infinity, that infinity, so `-inf` for [1.7e308, 1.7e308, -inf] (ruling 417). Every `sum_order` but `EXACT` allows the NaN already (`SumOrder`: a permutation or a tree of IEEE additions, and `SumBound` needs finite inputs), so no model widens. The written plan flags a value its inputs do not explain (`Shim.sum_unexplained`) and raises \"overflow to infinity\", one-sided as F249.",
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "session for #3802 (ruling 417), polars 2.2.0 Python, macOS arm64, one process per thread count",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/sum_partial_overflow.py"
+        },
+        {
+          "sql": "SUM(x), AVG(x), SUM(x) GROUP BY g, SUM(x) OVER () over every order of [1.7e308, 1.7e308, -inf], [-1.7e308, -1.7e308, inf], [1.7e308, 1.7e308, inf] and [1.7e308, 1.7e308]",
+          "observed": "in-memory and streaming at 1-2 threads: NaN with the infinity last, the infinity otherwise; at 4 and 8 threads NaN also in another order of the grouped sum, and the infinity in some table-order runs; same-sign and finite-only: inf everywhere"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    3802
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "id": "duckdb-list-value-null",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "`list_value` keeps a NULL element",
+  "verdict": "list_value(a, b) holds a NULL argument as a NULL element; the writer's `pair` guards both parts, so a half-NULL pair is NULL",
+  "area": "nested",
+  "options": [],
+  "rows": [],
+  "constructs": [
+    "list_value"
+  ],
+  "settings": {},
+  "description": [
+    "`list_value(a, b)` is a list of two elements whatever their values: a NULL argument is a NULL element (`list_value(1, NULL)` is `[1, NULL]`, `list_value(NULL, NULL)` is `[NULL, NULL]`, of length 2), for integers and doubles alike.",
+    "`duckdb-list-functions-nulls` recorded this at 2.0.0; `duckdb-list-contains-null` superseded that fact for `list_contains`, and this one carries its `list_value` rule to 2.0.1, the version the lowering's `pair` rendering cites (#3601).",
+    "The writer's rendering of `pair` (`DuckDBDialect.pair`) is `CASE WHEN a IS NULL OR b IS NULL THEN NULL ELSE list_value(a, b) END`, since the covariance's writer counts the pairs and reads a side's `MIN` and `MAX`: a pair with a NULL part must be NULL, not a list holding the NULL."
+  ],
+  "reference": "A pair of the covariance's measure is NULL where either part is (`Measure.inputs` skips it, D78).",
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-13",
+      "method": "probe",
+      "checked_by": "session L5 engine tables (#3601), duckdb 2.0.1 Python package",
+      "evidence": [
+        {
+          "sql": "SELECT list_value(1, NULL), list_value(NULL, 2), list_value(NULL::DOUBLE, NULL::DOUBLE), list_value(1.5::DOUBLE, NULL::DOUBLE), len(list_value(NULL, NULL))",
+          "observed": "[1, NULL], [NULL, 2], [NULL, NULL], [1.5, NULL], 2"
+        },
+        {
+          "test": "engines/duckdb/tests/test_duckdb_renderings.py::test_a_pair_with_a_null_part_is_left_out"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    3601
+  ]
+}

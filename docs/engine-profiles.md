@@ -19,7 +19,7 @@ decided defaults and every row of its behaviour, with its status on `main`.
 
 An engine runs a plan correctly when, on every input, it gives a result the
 reference allows or raises only where the reference may raise
-([engine correctness](reference-semantics.md#what-it-is)). Resource errors,
+([engine correctness](reference-semantics.md#allowed-results)). Resource errors,
 such as running out of memory, are excluded. Today the Lean theorems prove
 partial correctness: the engine gives `Rel.eval`'s rows or an error
 (`Rel.duckdb_shim_sound`, below). For a plan proved to never raise, the two
@@ -261,9 +261,12 @@ wherever the reference does not raise (`Profile.duckdbWritten_faithful`).
 Guard elimination (`Rel.guardFree_sound`) then gives `Rel.duckdb_sound`. On
 every catalog that meets the preconditions, the plan evaluated with DuckDB's
 functions gives `Rel.eval`'s rows. DuckDB raises on two functions where the
-reference gives a value, `MIN % -1` and `<<`. These two belong to the SQL
-printer's profile (`Profile.duckdbWritten`), which writes them out even
-without guards. The catalogue's benchmark queries are checked this way
+reference gives a value, `MIN % -1` and `<<`. The SQL printer writes these,
+and a double cast to an integer, through their entries in DuckDB's lowering,
+with or without guards (`Profile.duckdbWritten`). The generator proves those
+entries exact (`Lowering.duckdb_allExact`), so the profile's agreement comes
+from the lowering, and the printer is trusted only as for every lowered
+template. The catalogue's benchmark queries are checked this way
 (`verified_sql`).
 
 Partial correctness covers a plan that may raise, such as one with an
@@ -567,7 +570,7 @@ value of Spark's own is in the scope of an option Spark's table allows
 | `nan_creation`, `on_domain_error` | `NAN`, NULL for a logarithm of `x ≤ 0` | the same ([math-domain](../engines/spark/facts/spark-math-domain.json)) | the reference raises there, so a proved plan never reaches them |
 | `avg_int_result` | the reference's | `FP64` ([avg-int](../engines/spark/facts/spark-avg-int.json)) | shim `int_avg_decimal` |
 | `null_order` | the reference's | first for an ascending key ([null-order](../engines/spark/facts/spark-null-order.json)) | shim `null_order`, a written argument |
-| `decimal_rescale` (a double to a decimal) | within one unit at the scale of the reference's (`Spark.doubleToDecimal`) | the double's shortest decimal text, half up ([double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json)) | loose: no tie mode of the product; the writer writes the reference's (`decimal_cast`), and the lowering refuses the cast (ruling 278) |
+| `decimal_rescale` (a double to a decimal) | unstated (`Spark.doubleToDecimal`, ruling 414) | the double's shortest decimal text, half up ([double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json)) | loose: no tie mode of the product; the writer writes the reference's (`decimal_cast`), and the lowering refuses the cast (ruling 278) |
 | every other option | the reference's | the table | native, or the writer's shims |
 
 Spark runs the plan its generated lowering writes (`Lowering.spark`), so a
@@ -868,7 +871,7 @@ semantics and takes no Polars defaults:
   `DISTINCT` measures keep the first of equal values. Integer `SUM` is exact
   and raises `IntegerOverflow` outside 64 bits. `SUM`
   and `AVG` of doubles are the exact sum and mean rounded once
-  ([correctly rounded sums](reference-semantics.md#of-doubles)),
+  ([correctly rounded sums](reference-semantics.md#aggregates-of-doubles)),
   whatever the order of the rows.
 - Strings are sequences of Unicode scalar values: `character_length`,
   `strpos` and `substring` count characters, and `substring` with
@@ -949,7 +952,7 @@ the engine:
   counts the first row of each value, integer `SUM` raises outside 64 bits,
   and a `SUM` or `AVG` of doubles is the engine's own, within the plan's
   bound of the reference's correctly rounded sum
-  ([correctly rounded sums](reference-semantics.md#of-doubles));
+  ([correctly rounded sums](reference-semantics.md#aggregates-of-doubles));
 - strings: lengths and positions count characters, a negative `substring`
   start counts from the end unless the plan asks for `LEFT_OF_BEGINNING`
   (either way the start is normalized before it reaches the engine), and
@@ -1005,7 +1008,7 @@ raises when it would answer differently:
 - `rows="sequence"` is refused: Snowflake tables have no row order.
 - A `SUM` or `AVG` of doubles runs natively, within the plan's bound of the
   reference's correctly rounded sum
-  ([correctly rounded sums](reference-semantics.md#of-doubles)). Over a
+  ([correctly rounded sums](reference-semantics.md#aggregates-of-doubles)). Over a
   moving window frame, the writer adds the frame's values anew
   (`window_float_sum`).
 - Under `rows="sequence"`, a window over ties is refused; a report whose

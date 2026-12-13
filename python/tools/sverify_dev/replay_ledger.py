@@ -47,6 +47,8 @@ def normalize(text: str, limit: int = 160) -> str:
     text = (text.strip().splitlines() or [""])[0]
     text = re.sub(r"'[^']*'|\"[^\"]*\"|`[^`]*`", "…", text)
     text = re.sub(r"https?://\S+", "", text)
+    # A Python object's address changes from run to run (#3974).
+    text = re.sub(r" at 0x[0-9a-fA-F]+", "", text)
     # Numbers go, but not the issues a refusal names (`#173`).
     text = re.sub(r"(?<!#)\b\d+(\.\d+)?\b", "N", text)
     return text[:limit]

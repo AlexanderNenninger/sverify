@@ -5,6 +5,9 @@
   "scope": "architecture",
   "status": "in-force",
   "summary": "AVG leaves #1805, which states the corollary for a double SUM only; SumNear for AVG stays a named hypothesis; an unconditional AVG lemma (B1, B2) goes with track A's ruling 135 (b) follow-up.",
+  "issues": [
+    4008
+  ],
   "prs": [
     1805
   ],
@@ -12,5 +15,5 @@
     "F135"
   ],
   "source": "fable-ruling-146-f3-avg-deferred.md",
-  "note": "'Amends ruling 135's condition 3.' No D-number. Also a non-ruling note on ruling 132 (b) (#1818's 2^20 guard stands)."
+  "note": "'Amends ruling 135's condition 3.' No D-number. Also a non-ruling note on ruling 132 (b) (#1818's 2^20 guard stands). Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: what this ruling left to do is still open, listed in #4008, After 1.0."
 }

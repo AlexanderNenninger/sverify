@@ -49,13 +49,27 @@ theorem builtinEntries_honoursNulls :
   decide +kernel
 
 -- Of the built-in engines, only Polars's table opens `empty_group_aggregates` at the sums
--- (`AggFn.emptyOpen`); every one opens an option at `array_agg` (`AggFn.collectOpen`):
+-- (`AggFn.emptyOpen`), and a double `AVG` reads it nowhere (`emptyReads`, ruling 414); every one opens an option at `array_agg` (`AggFn.collectOpen`):
 -- `empty_group_aggregates` on Polars and Spark, `agg_nulls` on DuckDB and Polars (rulings
 -- 316, 330). The checker writes those through `Rel.aggShims`.
 #guard letI := Boxes.Ambient.none; builtinEntries.all fun e =>
-  [AggFn.sum, .iavg, .fsum, .avg].all (·.emptyOpen e.engine.table == (e.engine.name == "polars")) &&
+  [AggFn.sum, .iavg, .fsum].all (·.emptyOpen e.engine.table == (e.engine.name == "polars")) &&
+    !AggFn.avg.emptyOpen e.engine.table &&
     AggFn.collect.collectOpen e.engine.table
 #guard letI := Boxes.Ambient.none; builtinEntries.any fun e => e.engine.name == "polars"
+
+-- The engines whose runs under their own profiles take the re-check route (#3811, ruling 419):
+-- Polars alone, with `Engine.polars_contract_runs`.
+#guard builtinEntries.map (fun e => (e.name, e.recheckRoute)) ==
+  [("duckdb", false), ("polars", true), ("spark", false)]
+
+-- While DuckDB 2.0.1 is probed, the rendering of `round(x, d)` covers 1 to 22 digits and
+-- cites duckdb-round-digits-3, since 2.0.1's own call lets the exact product decide a midpoint.
+#guard letI := Boxes.Ambient.none
+  !(duckdbRows.alsoProbed.contains "2.0.1") || Lowering.duckdbRenderings.all fun r =>
+    match r.construct, r.params with
+    | "UnFn.froundTo", some (lo, hi) => (lo, hi) == (1, 22) && r.facts.contains "duckdb-round-digits-3"
+    | _, _ => true
 
 -- Ruling 295 W (#2697): where an engine's model allows any value at every call of a group
 -- (`ProfileTable.anyValueReads`). The list only shrinks: each entry goes when a proof needs
@@ -69,7 +83,7 @@ theorem builtinEntries_honoursNulls :
       ("fp.div", "rounding"), ("fp.round", "rounding"), ("fp.round", "float_to_int"),
       ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
       ("agg.var", "distribution"), ("agg.pick", "tie_pick"), ("agg.first", "tie_pick")]),
-   ("spark", [("int.shift", "shift_range"), ("fp.round", "float_to_int"),
+   ("spark", [("fp.round", "float_to_int"),
       ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
       ("agg.var", "distribution")])]
 

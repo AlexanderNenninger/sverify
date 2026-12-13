@@ -17,6 +17,9 @@
     "D52",
     "F275"
   ],
+  "amended_by": [
+    "F441"
+  ],
   "source": "fable-ruling-432-3887-mark-composes-polars-mod.md",
   "note": "Asked by the coordinator for the PR's author. The composed form is the other one ruling 85's item 4 allowed; the first implementation gave no bound over an inexact argument. The widened magnitude `m + x` keeps the rule sound for a mark over any expression; a lemma `rule_mark` in float-bounds carries the flag. D52 gains a dated line and the reference does not change. Corrects F275's note of 2026-11-23 that a column divisor runs Polars's exact kernel: main proved `x % d` by a projected constant, and Polars returns another value (polars-scalar-divisor). After this a double `%` has no verified route on Polars; it runs on DuckDB and Spark, and on Polars unverified. Lifting it needs an open kernel choice in Polars's rows or a rule for divisors Polars holds at the dividend's length, each with its own facts: a follow-up only if the PR's recheck counts many plans newly refused on Polars. Not verified: Polars's kernel for two length-1 operands outside streaming. No D-number. The maintainer accepted the refusal for now and wants `%` included if a reasonably computable model is found (U-2026-12-12-polars-double-mod-if-computable); #3909 holds the two routes. The PR's recheck found no plan newly refused on Polars, eight columns without a Polars bound and two with one too wide to use, nine of the ten, by their catalogue queries, a ratio of two outputs of one aggregate; no separate issue follows, and the columns join #3909 as what its exact-divisor route would also restore."
 }

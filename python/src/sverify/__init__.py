@@ -20,7 +20,8 @@ and Snowflake.
   bounds and `non_overlapping` ranges; `approx` relaxes a condition by a tolerance
   for rounding; `threshold` states a check that lets some rows fail by its strict
   condition, and `DATASET_KINDS` lists the checks on a dataset as a whole it
-  refuses; `equivalent` names what the result's consumer observes (rows as a multiset, doubles
+  refuses; `label` gives the text a condition is reported under; `equivalent`
+  names what the result's consumer observes (rows as a multiset, doubles
   `within` a tolerance, …).
 * A source (`sverify.io`) or a node piped into a transform,
   `orders.pipe(paid)`, builds a `Node` (as does the call form `paid(orders)`).
@@ -58,6 +59,7 @@ if _TYPE_CHECKING:
         approx,
         arrives_within,
         key,
+        label,
         max_rows,
         non_overlapping,
         references,
@@ -83,6 +85,7 @@ _LAZY = {
     "approx": "sverify.conditions",
     "arrives_within": "sverify.conditions",
     "key": "sverify.conditions",
+    "label": "sverify.conditions",
     "max_rows": "sverify.conditions",
     "non_overlapping": "sverify.conditions",
     "references": "sverify.conditions",
@@ -145,6 +148,7 @@ __all__ = [
     "equivalent",
     "group",
     "key",
+    "label",
     "max_rows",
     "non_overlapping",
     "references",

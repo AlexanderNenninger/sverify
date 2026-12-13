@@ -1,6 +1,6 @@
 """DuckDB's window `first` and `last` without NULLs (`AggFn.pick` over a frame, the
 writer's `window_pick`), against the reference, which skips NULLs (`Measure.inputs`,
-D78). DuckDB's own `FIRST_VALUE` keeps them (duckdb-list-functions-nulls), so the
+D78). DuckDB's own `FIRST_VALUE` keeps them (duckdb-first-last-rendering), so the
 checker writes the `nulls` shim's skip into the plan as `null_handling: IGNORE_NULLS`
 (ruling 353), and the writer renders `IGNORE NULLS` from it, and only from it."""
 

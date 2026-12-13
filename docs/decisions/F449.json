@@ -1,0 +1,17 @@
+{
+  "id": "F449",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#3746, the sink's path: a replace of an existing sink table is written by the engine on DuckDB as well as on Polars and Spark, since on main every engine sends it through Arrow on the driver. The interface is `Runtime.write_files` on states and one `Backend.write_files` on frames, with field ids and nullability in the schema. A statistic's bound is taken from a Parquet footer only for a type the engine's writer fact covers. The constraint check before the commit (#3122) runs as the guarantee's plan on the engine, and a replace whose check cannot run is refused.",
+  "issues": [
+    3746,
+    3122
+  ],
+  "amends": [
+    "F415"
+  ],
+  "source": "fable-ruling-449-3746-sink-replace-shape.md",
+  "note": "Asked by the incremental-store session with four questions. F415's S1 said 'as on DuckDB's path', which assumed DuckDB replaced natively; `_TableSink._write` takes the native path only for a created table or an update. The writer writes only into a fresh directory it creates under the table's location and never with a mode that clears a directory: Spark's `Backend.write` uses `overwrite`, which on a table's root would delete the log. A failed or uncommitted write removes its files. Where the engine's writers and the driver do not see one filesystem, the sink on that engine is refused. A wrong bound is a wrong result for every reader that skips files by it, so the fact and its test name doubles with NaN, signed zeros, truncated strings and INT96 timestamps; row and null counts are always taken; for Iceberg the library's own footer reading is preferred. Declined for the check: the constraint's SQL text read by Polars's or Spark's own SQL, two more readers of a text with no fact for how each reads it, and DuckDB reading files a cluster wrote, a whole-state scan with the store's credentials on the driver. The route is `sverify.report.violations` (F219). There is no fall back to the Arrow path: a further limit on the gate is the maintainer's to grant. The contract record keeps its texts and its format. DuckDB's SQL-keyed merge writer stays as recorded debt with an issue, as S3 allows: `_SinkWriter` loses what the new path replaces and no third protocol is added. The bench's `DeltaSink` run includes a replace of an existing table on each engine. Not verified when ruled: that `violations`' route takes a table bound to the written files on Polars and Spark without new machinery. No D-number."
+}

@@ -6,11 +6,12 @@
   "status": "in-force",
   "summary": "Staging `Rel.evalChoices_allowed` behind a decidable `Rel.ChoicesSupported` is accepted with four conditions: PR 1 carries ruling 113 part 0, the predicate lives only in the theorem, each later PR removes one case, PR 2 handles aggregates with open cells.",
   "issues": [
-    1484
+    1484,
+    4008
   ],
   "amends": [
     "F113"
   ],
   "source": "fable-ruling-113-staging.md",
-  "note": "File is named ruling-113 but its heading is Ruling 120. No D-number."
+  "note": "File is named ruling-113 but its heading is Ruling 120. No D-number. Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: what this ruling left to do is still open, listed in #4008, After 1.0."
 }

@@ -76,7 +76,7 @@ def test_references_takes_a_pair_of_names():
     assert sv.references("cust", to=("customers", "id")) == References(
         ("cust",), "customers", ("id",)
     )
-    assert sv.references("cust", to=("customers", "id")).label == "references(cust, customers.id)"
+    assert sv.references("cust", to=("customers", "id"))._label == "references(cust, customers.id)"
 
 
 # #2223: composite foreign keys
@@ -88,7 +88,7 @@ def test_references_takes_several_columns_of_one_table():
     want = References(("street", "zip"), "addresses", ("street", "zip"))
     assert sv.references("street", "zip", to=[ADDRESSES.street, ADDRESSES.zip]) == want
     assert sv.references("street", "zip", to=("addresses", ["street", "zip"])) == want
-    assert want.label == "references((street, zip), addresses.(street, zip))"
+    assert want._label == "references((street, zip), addresses.(street, zip))"
 
 
 @pytest.mark.parametrize(
@@ -122,7 +122,7 @@ def test_the_rows_violating_a_composite_foreign_key_are_those_of_no_pair():
     p = [{"a": 1, "b": "a"}, {"a": 2, "b": "b"}]
     rows = [{"x": x, "y": y} for x, y in [(1, "a"), (2, "b"), (1, "b"), (None, "z")]]
     fk = sv.references("x", "y", to=("p", ["a", "b"]))
-    assert fk.violating(rows, lambda v: v, lambda t: p) == [{"x": 1, "y": "b"}]
+    assert fk._violating(rows, lambda v: v, lambda t: p) == [{"x": 1, "y": "b"}]
 
 
 def test_references_needs_the_referenced_column():
