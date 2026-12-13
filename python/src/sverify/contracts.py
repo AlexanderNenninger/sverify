@@ -3603,7 +3603,8 @@ class ContractedTransform:
                 that breaks it (`sverify.counterexample`); 0 skips the
                 search. Default: `default_counterexamples()`, as a call uses.
                 A transform with an input of that name takes it as the input,
-                and searches with the default.
+                and searches with the default, unless the input is given by
+                position.
             **kwargs: The inputs by parameter name, likewise.
 
         Returns:
@@ -3614,7 +3615,11 @@ class ContractedTransform:
                 one is no table or schema (a source or a node: check the
                 transform on its `schema` instead).
         """
-        if "counterexamples" in self.signature.parameters and counterexamples is not None:
+        if (
+            counterexamples is not None
+            and "counterexamples" in self.signature.parameters
+            and "counterexamples" not in self.signature.bind_partial(*args).arguments
+        ):
             kwargs["counterexamples"], counterexamples = counterexamples, None
         bound = self.signature.bind(*args, **kwargs)
         for name, value in bound.arguments.items():

@@ -78,6 +78,8 @@ def test_an_input_named_counterexamples_is_the_input() -> None:
     report = ratio.verify(counterexamples=SCHEMA)  # pyrefly: ignore[bad-argument-type]
     assert report.inputs == {"counterexamples": ibis.schema(SCHEMA)}
     assert report.ensures[0].counterexample is not None
+    # Given by position, the input leaves the keyword to the budget.
+    assert ratio.verify(SCHEMA, counterexamples=0).ensures[0].counterexample is None
 
 
 def test_check_refuses_what_is_no_table() -> None:
