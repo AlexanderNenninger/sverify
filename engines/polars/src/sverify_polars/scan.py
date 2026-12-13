@@ -79,10 +79,10 @@ def lazy_scan(scan: Scan) -> pl.LazyFrame:
     deleted = scan.deleted_by_file()
     store = _Store(scan)
     names = {f: _renaming(f, store.footer(f), scan) for f in scan.files}
-    values = scan.partition_values()
+    values, constant = scan.partition_values(), scan.partition_columns()
     pieces = []
     for files in scan.runs(names.__getitem__):
-        here = dict(zip(scan.partition_columns(), values.get(files[0], ()), strict=False))
+        here = dict(zip(constant, values.get(files[0], ()), strict=False))
         pieces.append(
             _read(files, names[files[0]], scan, store, dtypes, here, deleted.get(files[0]))
         )
@@ -101,6 +101,7 @@ def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
         else {i: n for i, n in zip(scan.field_ids, scan.schema.names, strict=True)}
     )
     by_name = dict(zip(scan.physical or scan.schema.names, scan.schema.names, strict=True))
+    constant = set(scan.partition_columns())
     out = {}
     for f in schema:
         if by_id is None:
@@ -108,7 +109,7 @@ def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
         else:
             raw = (f.metadata or {}).get(_FIELD_ID)
             logical = by_id.get(int(raw)) if raw is not None else None
-        if logical is None or logical in scan.partition_columns():
+        if logical is None or logical in constant:
             continue
         want = scan.schema.field(logical).type
         if not Scan.widens(f.type, want):
