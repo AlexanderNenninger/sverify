@@ -346,20 +346,24 @@ Sverify's words claim no more than these theorems give
   arithmetic. Nothing in Lean ties the split an engine computes to
   `exactOf` (`limbSplit_sound`). A run-time check tests each limb's normal form.
 - `Rel.evalChoices` has no theorem for ordering measures.
-- The check of the assumed issues (`assumedCheck`) has no theorem that it
-  passes only where no assumed issue occurs
-  ([#2018](https://github.com/AlexanderNenninger/sverify/issues/2018)). Its
-  `SUM` sites sum in 38 digits at the argument's scale (`Measure.wide`).
-  - For integers, 38 digits hold every partial sum within the size
-    hypothesis's 2⁶³ rows.
-  - A `DECIMAL(p, s)` widens only for p ≤ 27. There 38 digits hold the
-    partial sums of fewer than 10^(38 − p) values, at least 10¹¹.
-
-  Past that count each engine's decimal `SUM` raises
-  ([DuckDB](../engines/duckdb/facts/duckdb-decimal-arith.json),
-  [Polars](../engines/polars/facts/polars-decimal-arith.json),
-  [Spark](../engines/spark/facts/spark-decimal-arith.json) under ANSI). So
-  the check stops the run.
+- The check of the assumed issues (`assumedCheck`, #2018) is proved on
+  expressions only. Where evaluating an expression overflows to ±∞ on a row,
+  its flag holds on that row (`Expr.assumedFlag_of_issue`). No theorem yet
+  carries this through the plan's sites to the check's row
+  ([#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)).
+  - An aggregate's or a window's own ±∞ (`Measure.infCheck`, the frames) has
+    no theorem. For a window, the check covers the frames of one tie order,
+    and the run's `sumWraps` guard (on Spark, ANSI) stops an overflow under
+    another.
+  - The `SUM` sites sum in 38 digits at the argument's scale
+    (`Measure.wide`). For integers, 38 digits hold every partial sum within
+    the size hypothesis's 2⁶³ rows. A `DECIMAL(p, s)` widens only for
+    p ≤ 27. There 38 digits hold the partial sums of fewer than 10^(38 − p)
+    values, at least 10¹¹. Past that count each engine's decimal `SUM`
+    raises ([DuckDB](../engines/duckdb/facts/duckdb-decimal-arith.json),
+    [Polars](../engines/polars/facts/polars-decimal-arith.json),
+    [Spark](../engines/spark/facts/spark-decimal-arith.json) under ANSI), so
+    the check stops the run.
 - `UnFn.dkind` is a decimal kind without the overflow check. A parsed plan
   builds it only where its precision holds the value (`Parse.Rel.settleDivs`).
   It also builds it where nothing reads the precision: a comparison's side

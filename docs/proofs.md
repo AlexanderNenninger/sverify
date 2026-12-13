@@ -269,7 +269,7 @@ as the guard. Engines-common and the modules below import it as
 | `ApproxIssues.lean` | The issues on an engine's approximate results: `Rel.HasIssueAllI` (an approximate `SUM`'s `±∞`, `Measure.MakesInfI`), `Rel.mayIssuesA_sound`; `Rel.mayIssuesA_false` |
 | `ApproxGuards.lean` | Guard elimination over an engine's approximate results, through a lowering exact where no unassumed issue (`Expr.MapExact`): `Rel.looseSubI` (no `DISTINCT`), `Rel.AllowedI.mapExprs`, its instance `Rel.AllowedI.evalI`, `Rel.SmallAllI.mapExprs`, `Rel.AllowedI.guardFree` |
 | `Safety.lean` | Runtime errors and overflow; `Rel.mayIssues_sound`, and `Rel.mayIssues_sound_all` on every order |
-| `AssumedCheck.lean` | The check of the assumed issues as a plan whose one row is the verdict (`assumedCheck`, #2018): `Expr.assumedFlag` mirrors `Expr.issues`, `Rel.assumedSites` mirrors `Rel.HasIssue`; no theorem yet |
+| `AssumedCheck.lean` | The check of the assumed issues as a plan whose one row is the verdict (`assumedCheck`, #2018): `Expr.assumedFlag` mirrors `Expr.issues`, `Rel.assumedSites` mirrors `Rel.HasIssue`. Where an expression overflows to ±∞ on a row, its flag holds there (`Expr.assumedFlag_of_issue`); the plan's sites have no theorem yet (#4020) |
 | `FiniteSum.lean` | A finite double sum has finite addends, for the summation orders with a shape (`SumOrder.isFinCode`: `ANY`, `PAIRWISE`, `SEQUENTIAL`, `EXACT`); the writer's two-stage `SUM` and `AVG` reads it (ruling 212) |
 | `Rows.lean` | Row caps that rule out `SUM` overflow |
 | `Bytes.lean` | The data size of a relation, each cell rounded up to its column kind's slot (`Value.cellSize`, `Kind.slot`), and its bound from the abstract values (`AVal.cellMax_sound`, `Rel.bytes_le_allowed`; #219, ruling 399) |
