@@ -7,6 +7,6 @@
   sides ([#3933](https://github.com/AlexanderNenninger/sverify/issues/3933));
   a dialect that writes its engine's own as-of join takes them and reads
   neither.
-- `PLUGIN_API` is now 15: a dialect that overrides `asof_join` with the
+- `PLUGIN_API` is now 16: a dialect that overrides `asof_join` with the
   earlier signature fails when the writer calls it, so engine packages need
   the same release.
