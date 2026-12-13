@@ -232,8 +232,16 @@ class Runtime[S](ABC):
       runs.
     - `fallbacks(plan, tables)`: the nodes of a plan (Lean's written form,
       parsed) the engine runs outside its chosen executor over these tables
-      (Polars's in-memory nodes of a streaming plan). A route records them;
+      (Polars's in-memory nodes of a streaming plan). Each table comes as
+      the engine reads it: the connection's `Native` table where
+      `read_route` says `"native"`, else Arrow. A route records them;
       `streaming="require"` refuses a plan with any.
+    - `read_route(con, name, session)`: how `run` reads table `name` of the
+      `Connection` on `session` (None: the engine's own), as a
+      `sverify.routes.ReadRoute` and why: `("native", "Parquet files")`,
+      `("arrow", "a filter the scan doesn't apply")`, `("refused", …)`.
+      `run` reads each table so, and `Report.run` records it
+      (`Route.read_routes`).
     - `session(obj)`: whether `obj` is a session of the engine passed as
       `engine=` in place of its name (a Spark session).
     - `version()`: the engine version this process runs, where it can tell.
@@ -275,6 +283,7 @@ class Runtime[S](ABC):
     fallbacks: ClassVar[Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None] = (
         None
     )
+    read_route: ClassVar[Callable[[Any, str, Any], tuple[str, str]] | None] = None
     session: ClassVar[Callable[[Any], bool] | None] = None
     version: ClassVar[Callable[[], str | None] | None] = None
     read_settings: ClassVar[Callable[[Sequence[str], Any], Mapping[str, Any]] | None] = None
@@ -759,8 +768,9 @@ def runtime(engine: Any) -> dict[str, str | None]:
     return out
 
 
-def checker() -> Path | None:
-    """The checker the installed profiles name, None where none names one.
+def checker() -> tuple[Path, str] | None:
+    """The checker the installed profiles name, with the first engine (by
+    name) whose profile names it; None where none names one.
 
     Raises:
         ValueError: Two profiles name different checkers: neither is a
@@ -778,7 +788,10 @@ def checker() -> Path | None:
             + ", ".join(sorted(named))
             + " each name a checker of their own; set SVERIFY_CHECKER to one built over all of them"
         )
-    return next(iter(paths), None)
+    if not named:
+        return None
+    first = min(named)
+    return named[first], first
 
 
 def check_declared_types(expr: Any) -> None:

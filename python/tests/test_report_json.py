@@ -48,7 +48,7 @@ def test_proved() -> None:
         orders.select("id", d=_.total * 2), requires=BOUNDED, ensures=[_.d >= 0, sv.unique("id")]
     )
     doc = _round_trip(report)
-    assert doc["format"] == report_json.FORMAT == 5
+    assert doc["format"] == report_json.FORMAT == 6
     assert doc["proved"] and doc["verdict"] == "proved"
     assert [
         (c["properties"]["label"], c["ruleId"], c["level"], c["kind"]) for c in doc["ensures"]

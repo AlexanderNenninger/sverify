@@ -25,12 +25,13 @@ from ibis import _
 
 import sverify as sv
 from sverify import routes
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.contracts import decode_double
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.engines import ENGINES
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import arrow_rows
-from sverify.testing import canonical, duckdb_sql, inline_tables, lean_values
+from sverify.testing import canonical, duckdb_sql
 from sverify_dev.examples import orders
 from sverify_polars import engine as polars_engine
 

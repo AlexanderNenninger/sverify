@@ -2358,7 +2358,7 @@ def _lean(t: Target, e: Expr, rows: list[tuple]) -> list[Any] | None:
         return None
     import ibis
 
-    from sverify.testing import inline_tables, lean_values
+    from sverify._lean_eval import inline_tables, lean_values
     from sverify_duckdb.sql import lift_duckdb as lift
 
     try:

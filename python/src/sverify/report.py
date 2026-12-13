@@ -24,6 +24,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import ibis
+import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
@@ -253,10 +254,12 @@ class TiePlace:
     """The relation's operator: `window`, `aggregate` or `fetch`."""
     what: str
     """What is open there, with columns as `$i` of the relation's input."""
-    kind: Literal["tie", "class", "open"] = "tie"
+    kind: Literal["tie", "class", "zero", "open"] = "tie"
     """`"class"`: the place only picks a member of a class of doubles
     (`-0.0` or `0.0`, a NaN; D31), which an observation that reads one zero
-    and one NaN cannot tell apart (D48); `"tie"`: the order of ties is open;
+    and one NaN cannot tell apart (D48); `"zero"`: a double `SUM` or `AVG`
+    whose zero the engine's order of additions picks (ruling 411), open
+    under the same observations; `"tie"`: the order of ties is open;
     `"open"`: what the class level leaves open, a tie or an expression that
     reads a picked value (`Report.deterministic`)."""
 
@@ -547,23 +550,48 @@ _REWRITE_RULES: dict[str, str] = {
 }
 
 
+def _rule_ids(names: Sequence[str]) -> list[str]:
+    """The checker's rule sentences as ids, in order and once each; a sentence
+    this table does not know (a newer checker's rule) stays as it is."""
+    ids = {name: i for i, name in _REWRITE_RULES.items()}
+    return list(dict.fromkeys(ids.get(n, n) for n in names))
+
+
+#: Why the checker keeps the plan as written (`Rewrites.gate`): the first check
+#: of `Request.runPlanIn` that failed, by `RunGate.name` in
+#: `SubstraitLean/RunPlan.lean`. `tests/test_run_plan.py` checks the two agree.
+RewriteGate = Literal[
+    "profile", "no_rewrite", "rows", "issues", "guard_free", "near", "closed", "reads", "functions"
+]
+
+#: Why a run took the plan as written where the checker gave a rewrite
+#: (`Rewrites.runs`). `tests/test_run_plan.py` checks these are the codes `run`
+#: and `to_sql` write.
+RewriteRunReason = Literal["route", "unchecked", "optimize", "writer"]
+
+
 @dataclass(frozen=True)
 class Rewrites:
     """What the checker rewrote in the plan, and whether a run took the rewrite:
     `Report.rewrites`.
 
-    The rewrite rests on the preconditions (`requires`), so a run takes it only
-    where it checked them on its data (`docs/optimizations.md`, "The gate").
+    A rewrite is taken by default exactly where its preconditions are checked
+    on the data: `run` checks them, so it takes the rewrite; `to_sql` checks
+    nothing, so it writes the plan as written. The checks that decide whether a
+    run may take it are in `docs/optimizations.md`, "When an engine runs a
+    rewrite".
     """
 
     rules: tuple[str, ...]
-    """The rules the checker applied, by id such as `"distinct_key"`, in the order
-    it first applied them. Empty where it rewrote nothing."""
-    gate: str | None
+    """The rules of the rewrite the checker gives a run, by id such as
+    `"distinct_key"`, in the order they first fired. Empty where `gate` keeps
+    the plan as written. `rules` describes the rewrite, and `runs` which runs
+    took it."""
+    gate: RewriteGate | None
     """Why the plan stays as written where the checker gave no rewrite to run
     (`"no_rewrite"`, `"profile"`, `"rows"`, `"issues"`, `"guard_free"`, `"near"`,
     `"closed"`, `"reads"` or `"functions"`), or None where it gave one."""
-    runs: Mapping[str, str]
+    runs: Mapping[str, RewriteRunReason]
     """Per engine, or `"to_sql"`, why its last run took the plan as written
     where the checker gave a rewrite: `"route"` (a route that does not rest on
     this report), `"unchecked"` (the run did not check the preconditions on its
@@ -643,7 +671,9 @@ class Report:
     _exact: bool = field(default=True, repr=False)
     """Every result the reference allows is one up to row order, members of
     a class included (`check_deterministic_sound`): `deterministic` with no
-    class pick. The SQL writers' tie-free windows read this level."""
+    class pick and no open zero (ruling 411). The rerun and the lenses that
+    read members (`zeros="exact"`) read this level; the SQL writers'
+    tie-free windows read `_tie_free`."""
     _class_places: list[TiePlace] = field(default_factory=list, repr=False)
     """What the class level leaves open, one entry per place; empty exactly
     when `deterministic` (`Request.classDeterminedIn_eq`)."""
@@ -656,8 +686,8 @@ class Report:
     _tie_places: list[TiePlace] = field(default_factory=list, repr=False)
     """Where the plan leaves its result open, one entry per window, ordered
     aggregate, `LIMIT` or value the reference leaves open, class picks
-    included (kind `"class"`); empty exactly when `_exact`
-    (`Request.deterministicIn_eq`)."""
+    (kind `"class"`) and open zeros (kind `"zero"`) included; empty exactly
+    when `_exact` (`Request.deterministicIn_eq`)."""
     issues: list[Issue] = field(default_factory=list)
     """Runtime errors, SUM overflows among them, the checker could not rule out; when
     empty, the transformation provably runs without them."""
@@ -682,8 +712,14 @@ class Report:
     the same rows (`check_optimized_sound`), which says nothing of the errors it
     raises, so no theorem licenses running it. The plan an engine runs is
     `_run_plan` (`check_run_plan_sound`). None if Lean did not return one."""
-    _rewrite_names: list[str] = field(default_factory=list, repr=False)
-    """The rewrites in `_optimized`, such as "DISTINCT on a key"."""
+    _optimized_rules: list[str] = field(default_factory=list, repr=False, compare=False)
+    """The rules of the rewrite in `optimized`, with every rule on, by id
+    (`_rule_ids` of the checker's `rewrites`): what `Rel.optimize` does, which
+    the tests of the rules and the bench read. A run reads `_rewrite_rules`."""
+    _rewrite_rules: list[str] = field(default_factory=list, repr=False)
+    """The rules that fired in the plan to run (`_run_plan`), by id such as
+    `"distinct_key"`, in the order they first fired (the checker's
+    `run_rules`); empty where a gate keeps the plan as written."""
     _fk_joins: list[tuple[str, str, str, str, bool]] = field(default_factory=list, repr=False)
     """The transformation's left joins on a foreign key, as (table, column,
     referenced table, column, declared): the proofs read the declared ones as
@@ -695,11 +731,9 @@ class Report:
     on, where every gate passes (`Request.runPlanIn` in
     `SubstraitLean/RunPlan.lean`, `check_run_plan_sound`). None where a gate
     keeps the plan as written (`_run_gate`)."""
-    _run_gate: str | None = field(default=None, repr=False)
-    """The gate that kept the plan as written (`"no_rewrite"`, `"profile"`,
-    `"rows"`, `"issues"`, `"guard_free"`, `"near"`, `"closed"`, `"reads"`,
-    `"functions"`, or `"writer"` where an engine's writer refused the
-    rewrite), or None where the plan to run is the rewrite."""
+    _run_gate: RewriteGate | None = field(default=None, repr=False)
+    """The gate that kept the plan as written (`RewriteGate`), or None where
+    the plan to run is the rewrite."""
     _run_unchecked: dict | None = field(default=None, repr=False)
     """`_unchecked` for `_run_plan`, as the checker writes it: the marks of
     its expressions (ruling 226)."""
@@ -717,7 +751,7 @@ class Report:
     plan as written (`assumedCheck`, `Sverify/Analysis/AssumedCheck.lean`),
     and the issue each column checks, by the checker's kind and expression.
     None without assumed issues."""
-    _run_gates: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+    _run_gates: dict[str, RewriteRunReason] = field(default_factory=dict, repr=False, compare=False)
     """Per engine (or `"to_sql"`), why its last run took the plan as written
     where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route
     that does not rest on this report), `"unchecked"` (the run did not check
@@ -755,6 +789,9 @@ class Report:
     """The context's schema where the plan reads it (D80): a run binds it."""
     _context_bound: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
     """The last run's binding of the context, by column."""
+    _unbound: dict[Any, str] = field(default_factory=dict, repr=False, compare=False)
+    """Each `ibis.param` the transformation left unbound, with its column in
+    the context (`param2`): a run binds it (`run(params=...)`, ruling 434)."""
     _hints: list[str] = field(default_factory=list, repr=False)
     """What to add to the contract for the `issues` it names (#379): bounds
     on a truncated timestamp column, or on the column an integer `SUM` adds
@@ -886,10 +923,19 @@ class Report:
     over the options the proof depends on, the theorems and facts, the shims,
     the options realized only up to an observation, what refuses it, and the
     transfer check from each other profile. None from a checker without it."""
-    _generated_proofs: bool | None = field(default=None, repr=False, compare=False)
-    """Whether the checker that made this report had checked its generated
-    lift and lowering proofs (`substrait-check --build`); None where it does
-    not say. A checker without them proves with `sorry` in their place."""
+    _checker: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    """The checker that made this report (`sverify._checker.checker_record`,
+    #3705): `generated_proofs`, its binary's `sha256` and its `source`. Empty
+    in a report read back from one written before 1.0."""
+
+    @property
+    def _generated_proofs(self) -> bool | None:
+        """Whether the checker that made this report had checked its generated
+        lift and lowering proofs (`substrait-check --build`); None where it
+        does not say. A checker without them proves with `sorry` in their
+        place."""
+        return self._checker.get("generated_proofs")
+
     _sorted: bool | None = field(default=None, repr=False, compare=False)
     """Whether the plan's result comes out of a sort, as the checker reads it."""
     _sequence_determined: bool = field(default=False, repr=False, compare=False)
@@ -952,7 +998,7 @@ class Report:
     def to_json(self, indent: int | None = None) -> str:
         """The report as a versioned JSON document, for CI jobs and tools,
         in the format of `sverify/schemas/report.schema.json`:
-        `format` (1), the verdict, each postcondition with its status and
+        its `format` number, the verdict, each postcondition with its status and
         `reason`, the runtime errors and assumptions, `needs`, the facts on
         each output column, the routes engines ran the plan by, and the rest
         `str(report)` says. Conditions appear as their labels. Within 1.x
@@ -1103,10 +1149,12 @@ class Report:
                 (`sverify.sql.dialect_of`). Default: the default engine's
                 (DuckDB's where it is installed).
             optimize: Write the plan the checker rewrote with the facts of
-                the preconditions (`docs/optimizations.md`, "The gate"), where
-                it gave one. It gives the plan's rows only on data that meets
-                the preconditions it reads, which nothing checks for this SQL,
-                so pass it only for data you know meets them. The SQL then
+                the preconditions (`docs/optimizations.md`, "When an engine
+                runs a rewrite"), where it gave one. A rewrite is taken by
+                default exactly where its preconditions are checked on the
+                data, and nothing checks the data this SQL runs on: it gives
+                the plan's rows only on data that meets the preconditions it
+                reads, so pass it only for data you know meets them. The SQL then
                 starts with a comment naming each of them in the terms of
                 `requires`, and has none where the rewrite reads none. Default
                 False: the plan as written.
@@ -1140,6 +1188,12 @@ class Report:
 
         if self.internal_plan is None:
             raise ValueError("this report has no plan: it was not made by sv.verify")
+        if types := self._param_types():
+            shown = ", ".join(_context.shown(n, t, bound=False) for n, t in types.items())
+            raise ValueError(
+                f"the plan reads {shown} unbound, and to_sql writes no parameters yet: "
+                "bind it at verify (params=) to write its value"
+            )
         d, finite = self._sql_route(dialect)
         # The SQL runs on data nothing here checks, so it is the plan as
         # written: the rewrite rests on the preconditions (ruling 150, C1).
@@ -1147,7 +1201,7 @@ class Report:
         # The checker wrote the plan with its sorts stated; a dialect that takes the
         # engine plan gets the shims where its table opens one (#2902).
         written = writer_plan(plan, d, stated=True)
-        sql = to_sql(written, d, deterministic=self._exact, finite=finite, rows=self._rows)
+        sql = to_sql(written, d, deterministic=self._tie_free, finite=finite, rows=self._rows)
         if self._context is not None:
             sql = self._bind_context(sql, d)
         reads = self._rewrite_reads() if plan != written_plan(self.internal_plan) else []
@@ -1276,10 +1330,19 @@ class Report:
         preconditions are checked on the data; every rewrite is proved to give the
         plan's rows (`Rel.optimize_sound`). The read is a snapshot: `runs` fills as
         runs happen."""
-        ids = {name: i for i, name in _REWRITE_RULES.items()}
-        # A checker newer than this table names a rule by its sentence until it is added.
-        rules = tuple(dict.fromkeys(ids.get(n, n) for n in self._rewrite_names))
-        return Rewrites(rules=rules, gate=self._run_gate, runs=dict(self._run_gates))
+        return Rewrites(
+            rules=tuple(self._rewrite_rules), gate=self._run_gate, runs=dict(self._run_gates)
+        )
+
+    @property
+    def _tie_free(self) -> bool:
+        """Does the plan leave the order of its ties to no engine: `_exact`, or
+        each place it leaves open is a zero an engine's additions pick (kind
+        `"zero"`, ruling 411), where `Rel.detPlan` holds? The SQL writers'
+        tie-free windows and a run's tie-free sorts read this, so an open zero
+        moves no route or run (ruling 411 Z4)."""
+        places = self._tie_places
+        return self._exact or (bool(places) and all(t.kind == "zero" for t in places))
 
     @property
     def _rows(self) -> Literal["sequence", "multiset"]:
@@ -1401,7 +1464,7 @@ class Report:
             filled = shared.fill(
                 con,
                 lambda p: _run_plan(
-                    con, p, engine, finite=finite, tie_free=self._exact, rows="multiset"
+                    con, p, engine, finite=finite, tie_free=self._tie_free, rows="multiset"
                 ),
             )
         except Unsupported:
@@ -1468,7 +1531,7 @@ class Report:
         # report read back by `from_substrait`) but the conditions on the whole
         # table (keys, references, row counts, arrival).
         ranges = [
-            f"{self._table_params.get(t, t)}: {label(c)}"
+            f"{self._input_name(t)}: {label(c)}"
             for t, cs in self._conditions.items()
             for c in cs
             if not isinstance(c, TableCondition)
@@ -1592,6 +1655,22 @@ class Report:
                 continue
             table = con.table(t)
             for c, n, error in violation_counts(table, conds, engine):
+                if (n or error) and t == _context.CONTEXT:
+                    # A parameter's value: the binding breaks it, not a row.
+                    types = self._param_types()
+                    bound = ", ".join(
+                        f"{_context.shown(col, types[col], bound=False)} = {v}"
+                        for col, v in self._context_bound.items()
+                        if col in types
+                    )
+                    raise PreconditionError(
+                        f"the parameters' binding {bound} breaks {label(c)}, a "
+                        "precondition the plan was proved under: refused before the run; bind "
+                        "a value that meets it",
+                        source=t,
+                        condition=c,
+                        rows=violating_rows(table, c),
+                    )
                 if n or error:
                     what = (
                         f"{label(c)} raised on {t}: {error}"
@@ -1679,6 +1758,59 @@ class Report:
             else f". The precondition was inferred: drop those rows first, `{table}.filter({lab})`"
         )
 
+    def _param_types(self) -> dict[str, Any]:
+        """The type of each parameter the plan reads unbound, by its column
+        in the context (ruling 434)."""
+        return {
+            f.name: dt.dtype(f.type).copy(nullable=f.nullable)
+            for f in self._context or ()
+            if f.name not in _context.CLOCK
+        }
+
+    def _param_values(self, params: Mapping[Any, Any]) -> dict[str, Any]:
+        """The values of a run's `params`, by column of the context, each
+        checked against its parameter's type, before anything runs (ruling
+        434, B2 and B3).
+
+        Raises:
+            TypeError: A key is not an `ibis.param`, or a value does not fit
+                its type.
+            ValueError: A key is no parameter the plan reads unbound, a value
+                is missing, or NULL for a non-null type.
+        """
+        types = self._param_types()
+        out: dict[str, Any] = {}
+        for p, value in params.items():
+            op = p.op() if isinstance(p, ir.Expr) else None
+            if not isinstance(op, ops.ScalarParameter):
+                raise TypeError(f"params keys must be ibis.param expressions, not {p!r}")
+            name = self._unbound.get(op)
+            if name is None:
+                why = (
+                    "this report was read back from JSON, which keeps no parameter to bind"
+                    if types and not self._unbound
+                    else "verify bound it, or the plan does not read it"
+                )
+                raise ValueError(f"params: ibis.param({op.dtype}) is not unbound here: {why}")
+            if value is None and not op.dtype.nullable:
+                raise ValueError(
+                    f"params: {_context.shown(name, op.dtype, None)}, and its type is non-null"
+                )
+            try:
+                lit = ibis.literal(value, type=op.dtype)
+            except Exception as e:  # noqa: BLE001 - Ibis raises several kinds
+                raise TypeError(
+                    f"{value!r} is not a value of the parameter's type {op.dtype}"
+                ) from e
+            out[name] = lit.op().value  # pyrefly: ignore[missing-attribute]
+        if missing := [n for n in types if n not in out]:
+            shown = ", ".join(_context.shown(n, types[n], bound=False) for n in missing)
+            raise ValueError(
+                f"params: no value for {shown}: verify left it unbound, so each run binds it "
+                "(report.run(con, params={param: value}))"
+            )
+        return out
+
     def run(
         self,
         con: Connection,
@@ -1690,6 +1822,7 @@ class Report:
         check_requires: bool = True,
         streaming: Literal["allow", "require"] = "allow",
         optimize: bool = True,
+        params: Mapping[Any, Any] | None = None,
     ) -> pa.Table:
         """Run the plan this report checked (`plan`) over the tables of
         `con`, so the result is the one the report is about.
@@ -1756,10 +1889,16 @@ class Report:
                 runs it. Either way a chosen route records the nodes in
                 `Route.fallbacks`.
             optimize: Run the plan the checker rewrote with the facts of the
-                preconditions (`docs/optimizations.md`, "The gate"), where it
-                gave one and this run checks the preconditions on the data
-                (`check_requires`). Default True; False runs the plan as
-                written. The name is provisional (#1787).
+                preconditions (`docs/optimizations.md`, "When an engine runs a
+                rewrite"), where it gave one and this run checks the
+                preconditions on the data (`check_requires`): a rewrite is
+                taken by default exactly where its preconditions are checked
+                on the data. Default True; False runs the plan as written.
+            params: A value for each `ibis.param` `verify` left unbound, as
+                `verify(params=...)` and Ibis's `execute(params=...)` take
+                them. The run reads them from the context, and the report's
+                notes show the binding. Default: none, which a plan with an
+                unbound parameter refuses.
 
         Returns:
             The result as an Arrow table, with the transformation's output
@@ -1778,6 +1917,8 @@ class Report:
                 outside its profile's range (D70), and `unverified` is False.
             sverify.errors.PreconditionError: With `check_inputs`, a
                 precondition does not hold on the data: nothing ran.
+            TypeError: A key of `params` is not an `ibis.param`, or its value
+                is not of the parameter's type.
 
         Examples:
             Verify a query, then run what was verified:
@@ -1797,12 +1938,18 @@ class Report:
 
         if self.internal_plan is None:
             raise ValueError("this report has no plan to run: it was not made by sv.verify")
+        # Checked once, before anything runs; the run inside the binding skips it.
+        values = self._param_values(params or {}) if _BINDING.get() is not con else {}
         if self._context is not None and _BINDING.get() is not con:
             # The context's one row, bound afresh for this run (D80): an input
             # like the others while the run reads it. A binding the connection
             # already holds (a pipeline's) is put back afterwards.
-            row = _context.bind(self._context)
-            self._context_bound = {c: str(row[c][0].as_py()) for c in row.column_names}
+            row = _context.bind(self._context, params=values)
+            self._context_bound = {
+                c: repr(v) if c in values else str(v)
+                for c in row.column_names
+                for v in [row[c][0].as_py()]
+            }
             held = con.get(_context.CONTEXT) if con.has(_context.CONTEXT) else None
             con.put(_context.CONTEXT, row)
             token = _BINDING.set(con)
@@ -1883,6 +2030,8 @@ class Report:
             self._check_schema(con, target)
         self._check_asof_pairs(con, engine, skip=self._native_asof(plan, run_engine))
         plugin = profiles.find(target)
+        if plugin is not None and plugin.runtime is not None and chosen is not None:
+            chosen = self._record_reads(con, chosen, plugin.runtime, target, plan)
         fallbacks = plugin.runtime.fallbacks if plugin is not None and plugin.runtime else None
         if (
             plugin is not None
@@ -1936,7 +2085,7 @@ class Report:
                 # Every check kept: the theorems that let a run drop them speak
                 # of the plan as written over its checked tables.
                 return _run_plan(
-                    con, shared.plan, engine, finite=finite, tie_free=self._exact, rows=rows
+                    con, shared.plan, engine, finite=finite, tie_free=self._tie_free, rows=rows
                 )
             # A plan the table lowers with a one-sided entry (Polars's decimal
             # multiply) keeps its guards (`Engine.PolarsSide`, ruling 282).
@@ -1951,7 +2100,7 @@ class Report:
                 asof=self._native_asof(plan, run_engine),
                 # A proved report's exact level justifies Spark's windows
                 # without a row-order tiebreak (`to_sql`'s `deterministic`).
-                tie_free=self._exact and kind != "unverified",
+                tie_free=self._tie_free and kind != "unverified",
                 unchecked=self._marks_of(plan) if marked else None,
                 rows=rows,
             )
@@ -2157,6 +2306,22 @@ class Report:
         issue = self._inferred_from.get(lab)
         return " (inferred)" if issue is None else f" (inferred from {issue.what})"
 
+    def _record_reads(
+        self, con: Connection, chosen: Any, runtime: Any, target: Any, plan_text: str
+    ) -> Any:
+        """Record in the chosen route how the engine reads each input table
+        (`Runtime.read_route`, F53's N11): natively, through Arrow and why,
+        or refused."""
+        from sverify.engine import read_tables
+
+        if runtime.read_route is None:
+            return chosen
+        session = None if isinstance(target, str) else target
+        reads = {t: runtime.read_route(con, t, session) for t in read_tables(json.loads(plan_text))}
+        chosen = dataclasses.replace(chosen, read_routes=reads)
+        self.routes[chosen.engine] = chosen
+        return chosen
+
     def _streaming(
         self,
         con: Connection,
@@ -2170,12 +2335,14 @@ class Report:
         executor (`Runtime.fallbacks`: Polars's in-memory nodes of its
         streaming plan) in its route, and refuse it with
         `streaming="require"` if it has any."""
-        from sverify import routes
-        from sverify.engine import read_tables
+        from sverify import profiles, routes
+        from sverify.engine import _as_read, read_tables
 
         assert self.internal_plan is not None
+        plugin = profiles.find(engine)
+        runtime = plugin.runtime if plugin is not None else None
         plan = json.loads(plan_text)
-        tables = {t: con._arrow[t] for t in read_tables(plan)}
+        tables = _as_read(con, read_tables(plan), runtime)
         nodes = tuple(fallbacks(plan, tables))
         if chosen is not None:
             chosen = dataclasses.replace(chosen, fallbacks=nodes)
@@ -2387,6 +2554,8 @@ class Report:
                 ref = References(cols=(col,), table=s, others=(p,))
                 extra.append((t, ref, label(ref)))
         for t, c, lab in extra:
+            if t == _context.CONTEXT:
+                continue  # keyed by the parameter itself: `needs` says how (ruling 434, C6)
             have = out.setdefault(t, [])
             if c is not None and lab not in {label(x) for x in have}:
                 have.append(c)
@@ -2400,6 +2569,9 @@ class Report:
         kinds = " or ".join(dict.fromkeys(i.kind for i in issues))
         where = f", inferred from `{issues[0].what}` ({kinds} otherwise)" if issues else ""
         both = " and ".join(labs)
+        if table == _context.CONTEXT:
+            stated = _context.where(table, ", ".join(f"`{lab}`" for lab in labs))
+            return f"{both}{where}: state {stated}"
         it = "it" if len(labs) == 1 else "them"
         cond = labs[0] if len(labs) == 1 else " & ".join(labs)
         return (
@@ -2442,15 +2614,21 @@ class Report:
         out = [] if self.deterministic else [self._ties_hint()]
         if self._params:
             out.append(f"{PARAMS_NOTE}: {', '.join(self._params)}")
-        if self._context is not None:
+        types = self._param_types()
+        bound = self._context_bound
+        if self._context is not None and any(f.name in _context.CLOCK for f in self._context):
+            clock = [f"{c} = {v}" for c, v in bound.items() if c in _context.CLOCK]
             out.append(
                 "context: CURRENT_TIMESTAMP and CURRENT_DATE are read from sverify_context, "
-                "bound once per run"
-                + (
-                    "; the last run bound "
-                    + ", ".join(f"{c} = {v}" for c, v in self._context_bound.items())
-                    if self._context_bound
-                    else ""
+                "bound once per run" + ("; the last run bound " + ", ".join(clock) if clock else "")
+            )
+        if types:
+            out.append(
+                f"{UNBOUND_NOTE}: "
+                + ", ".join(
+                    _context.shown(n, t, bound=False)
+                    + (f" (the last run bound {bound[n]})" if n in bound else "")
+                    for n, t in types.items()
                 )
             )
         out += [f"dialect: {d}" for d in self.dialect_differences]
@@ -2558,8 +2736,7 @@ class Report:
             out += f" ({'; '.join(dict.fromkeys(p for p in places if p))})"
         if self.ties:
             keys = " and ".join(
-                f"{', '.join(f'`{k}`' for k in ks)} in the requires of {t!r}"
-                for t, ks in self.ties.items()
+                _context.where(t, ", ".join(f"`{k}`" for k in ks)) for t, ks in self.ties.items()
             )
             return f"{out}. For a reproducible result, declare {keys}"
         return (
@@ -2594,6 +2771,11 @@ class Report:
         if self._no_facts:
             lines.append(self._no_facts[0].upper() + self._no_facts[1:])
         return "\n".join(lines)
+
+    def _input_name(self, table: str) -> str:
+        """An input as the report names it: the context's stated conditions
+        are on its parameters (ruling 434, C5)."""
+        return "parameters" if table == _context.CONTEXT else self._table_params.get(table, table)
 
     def _rows_line(self) -> str:
         """The output's row bound, with its data size where Lean bounds a
@@ -2648,7 +2830,7 @@ class Report:
         for table, conds in self.requires.items():
             if sources is not None and table not in sources:
                 continue
-            shown = self._table_params.get(table, table)
+            shown = self._input_name(table)
             inferred = {label(c) for c in self._inferred.get(table, [])}
             checks += [
                 f"{shown}: {plain(c)}" + (self._inferred_note(c) if c in inferred else "")
@@ -2677,7 +2859,7 @@ class Report:
                 more.append(w)
             more += [
                 f"would hold if every {t}.{col} has a row in {s}.{p}: declare "
-                f"sv.references({col!r}, to=({s!r}, {p!r})) in the requires of {t!r}"
+                + _context.where(t, f"sv.references({col!r}, to=({s!r}, {p!r}))")
                 for t, col, s, p in self._fk_candidates()
             ]
             why = c.why if not c.proved else _observation.why(c.ignores)
@@ -2704,7 +2886,7 @@ class Report:
         for table, conds in self.requires.items():
             inferred = {label(c) for c in self._inferred.get(table, [])}
             lines += [
-                f"requires {self._table_params.get(table, table)}: {c}"
+                f"requires {self._input_name(table)}: {c}"
                 + (self._inferred_note(c) if c in inferred else "")
                 for c in conds
                 if c not in needed.get(table, ())
@@ -2733,6 +2915,7 @@ class Report:
         lines += self._evidence_lines()
         for e, r in self.routes.items():
             lines.append(f"route on {e}: {r}")
+            lines += [f"  reads {line}" for line in r.read_lines()]
             lines += [f"  {w}" for w in r.warnings if w.startswith(_GUARD_FREE_RUN)]
         if self.facts or self.rows is not None:
             under = " under the portable semantics" if self._reference_only else ""
@@ -2811,13 +2994,15 @@ def _would_hold(c: Postcondition) -> str | None:
     if not c.needs or c.reason == "needs":
         return None
     parts = [
-        f"{', '.join(f'`{lab}`' for lab in labs)} in the requires of {t!r}"
+        _context.where(t, ", ".join(f"`{lab}`" for lab in labs))
         for t, labs in _labels_by_table(c.needs).items()
     ]
     return "would hold with " + " and ".join(parts)
 
 
 PARAMS_NOTE = "proved for these parameter values only"
+#: The note on the parameters `verify` left unbound (ruling 434).
+UNBOUND_NOTE = "proved for every value of these parameters, which each run binds"
 
 #: The connection a `Report.run` has bound the context in, for the run it
 #: makes inside that binding (D80).
