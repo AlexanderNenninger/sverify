@@ -56,7 +56,7 @@ exact product decide a midpoint there (duckdb-round-digits-3, #2825). -/
 def Lowering.duckdbRenderings : List Rendering :=
   let test := "engines/duckdb/tests/test_duckdb_renderings.py"
   [ { construct := "BinFn.listFn", hook := "list_fn", facts := ["duckdb-list-contains-null"], test },
-    { construct := "BinFn.pair", hook := "pair", facts := ["duckdb-list-functions-nulls"], test },
+    { construct := "BinFn.pair", hook := "pair", facts := ["duckdb-list-value-null"], test },
     { construct := "BinFn.substr", hook := "substring", facts := ["duckdb-R13"], test },
     { construct := "BinFn.eq", hook := "decimal_compare",
       facts := ["duckdb-decimal-compare-scale"], test },
@@ -177,15 +177,13 @@ theorem Rel.duckdb_guardFree_sound {cat : Catalog} (hcat : cat.WF) {A : String �
   [-1000, -309, -308, -1, 0, 2, 22, 400].all fun d =>
     (Lowering.duckdb.un (.froundTo d)).any (·.tmpl == .un (.froundTo d) (.field 0))
 
--- The rendering of `round(x, d)` names native entries, at each of its digits, and
--- while 2.0.1 is probed it covers 1 to 22 digits and cites duckdb-round-digits-3.
+-- The rendering of `round(x, d)` names native entries, at each of its digits
+-- (`SubstraitLean/Engine.lean` pins its digits while 2.0.1 is probed).
 #guard letI := Boxes.Ambient.none
   Lowering.duckdbRenderings.all fun r => match r.construct, r.params with
     | "UnFn.froundTo", some (lo, hi) =>
       (List.range (hi - lo + 1).toNat).all (fun i =>
-        (Lowering.duckdb.un (.froundTo (lo + i))).any (·.tmpl == .un (.froundTo (lo + i)) (.field 0))) &&
-      (!((Profile.duckdb.table {}).alsoProbed.contains "2.0.1") ||
-        (lo, hi) == (1, 22) && r.facts.contains "duckdb-round-digits-3")
+        (Lowering.duckdb.un (.froundTo (lo + i))).any (·.tmpl == .un (.froundTo (lo + i)) (.field 0)))
     | _, _ => true
 
 end Substrait

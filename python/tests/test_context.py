@@ -88,7 +88,14 @@ def test_a_key_survives_the_context() -> None:
 
 def test_the_context_key_is_not_the_users_precondition() -> None:
     report = _verify("select id, now() as loaded_at from orders", [sv.unique("id")])
-    assert report.requires == {"orders": ["unique(id)"]}
+    # The clock's range is listed (ruling 448, C4); the context's key is not.
+    assert report.requires == {
+        "orders": ["unique(id)"],
+        _context.CONTEXT: [
+            "now >= TIMESTAMP '1900-01-01' AND now < TIMESTAMP '3000-01-01'",
+            "today >= DATE '1900-01-01' AND today < DATE '3000-01-01'",
+        ],
+    }
     assert any(n.startswith("context: ") for n in report.notes)
 
 
@@ -513,7 +520,9 @@ def test_each_context_fact_is_its_surface_s() -> None:
     from sverify import _engines, profiles
 
     surfaces = _surfaces()
-    assert set(surfaces) >= _engines.CONTEXT
+    # An engine that reads no SQL (Snowflake, #3262) has no surface to check.
+    reads_sql = {e for e in _engines.CONTEXT if profiles.plugins()[e].sql is not None}
+    assert set(surfaces) >= reads_sql
     for engine, (surface, module) in surfaces.items():
         profile = profiles.plugins()[engine].profile
         fact = profile.context_fact if profile else ""
@@ -620,3 +629,101 @@ def test_the_producer_alone_still_refuses_it() -> None:
     t = ibis.table({"id": "int64"}, name="orders")
     with pytest.raises(Unsupported, match="pass the time in"):
         to_substrait_json(t.select("id", x=ibis.now()))
+
+
+def test_a_condition_on_the_clock_is_never_suggested_in_the_parameter_form():
+    """Ruling 436, V1: a condition on the context that reads no parameter is on
+    the clock, which no contract can state yet (K7). Its suggestion names the
+    fixes that exist, never a `requires={param: ...}` nothing accepts."""
+    stated = _context.where(_context.CONTEXT, "`(_.now < 10)`")
+    assert stated == _context.ON_CLOCK
+    assert "requires=" not in stated
+    assert _context.where(_context.CONTEXT, "`(_.param1 < 10)`").startswith(
+        "requires={param1: [(_ < 10)]}"
+    )
+    mixed = _context.where(_context.CONTEXT, "`(_.now < 10)`, `(_.param1 < 10)`")
+    assert mixed.startswith("requires={param1: [(_ < 10)]}")
+    assert mixed.endswith(f"on the clock, {_context.ON_CLOCK}")
+    both = _context.where(_context.CONTEXT, "`(_.now < _.param1)`")
+    assert both == _context.ON_CLOCK
+
+
+#: Clock arithmetic, with the verdict under the clock's range (ruling 448,
+#: C7, amendment A) and whether the inference still gives a need on the
+#: clock (ruling 436, V1). Before the range, the two `today` day counts and
+#: the month of `now - 1 hour` were unproved with a need on the clock
+#: (probes at #4108's head); 10**7 days still leave the reference's dates
+#: from 2999. A timestamp moved by an interval raises only past 64 bits, so
+#: the `now` sums stay proved; the calendar is what needs the range.
+CLOCK_ARITHMETIC = {
+    "today plus": (lambda t: t.select(x=ibis.today() + ibis.interval(days=10**6)), "proved", False),
+    "today minus": (lambda t: t.select(x=ibis.today() + ibis.interval(days=-7)), "proved", False),
+    "today far": (lambda t: t.select(x=ibis.today() + ibis.interval(days=10**7)), "unproved", True),
+    "now times a column": (
+        lambda t: t.select(x=ibis.now().epoch_seconds() * t.qty),
+        "unproved",
+        False,
+    ),
+    "now plus": (
+        lambda t: t.select(x=ibis.now() + ibis.interval(seconds=10**12)),
+        "proved",
+        False,
+    ),
+    "now minus": (lambda t: t.select(x=ibis.now() + ibis.interval(hours=-1)), "proved", False),
+    "month of now minus": (
+        lambda t: t.select(x=(ibis.now() + ibis.interval(hours=-1)).month()),
+        "proved",
+        False,
+    ),
+}
+
+
+@pytest.mark.parametrize("case", CLOCK_ARITHMETIC)
+def test_arithmetic_on_the_clock_asks_for_no_condition_a_contract_cannot_state(case):
+    """Ruling 436, V1, and ruling 448, C7: each expression's verdict under the
+    clock's range; a need on the clock says no contract can state it and
+    names the fixes, and the report suggests no `requires` for the context."""
+    build, verdict, on_the_clock = CLOCK_ARITHMETIC[case]
+    t = ibis.table({"qty": "int64"}, name="t")
+    report = sv.verify(build(t), on_inferred="error")
+    assert report.verdict.value == verdict
+    on_clock = [n for n in report.needs if n.table == _context.CONTEXT]
+    assert bool(on_clock) == on_the_clock
+    assert all(n.column in _context.CLOCK and _context.ON_CLOCK in n.text for n in on_clock)
+    assert _context.CONTEXT not in report.suggested_requires
+
+
+def test_a_day_count_from_data_needs_only_an_ordinary_bound():
+    """Ruling 448, C7: with the clock's range, `today() + qty` days is proved
+    for a century of days either way; before, only 0 was safe for every
+    clock (#4109)."""
+    t = ibis.table({"qty": "int64"}, name="t")
+    expr = t.select(x=ibis.today() + t.qty.as_interval("D"))
+    report = sv.verify(expr, requires={"t": [_.qty.between(-36_500, 36_500)]})
+    assert report.verdict == sv.Verdict.PROVED
+
+
+def test_the_clocks_range_is_listed_and_a_run_outside_it_raises(monkeypatch):
+    """Ruling 448, C2 and C4: the range is a condition on the context, listed
+    under `sverify_context`, and a run whose clock is outside it raises
+    `PreconditionError` before anything runs."""
+    from sverify.errors import PreconditionError
+
+    con = sv.connect()
+    con.put("t", pa.table({"id": [1]}))
+    t = con.table("t")
+    report = sv.verify(t.select("id", d=ibis.today() + ibis.interval(days=-7)))
+    assert report.verdict == sv.Verdict.PROVED
+    assert report.requires[_context.CONTEXT] == [
+        "now >= TIMESTAMP '1900-01-01' AND now < TIMESTAMP '3000-01-01'",
+        "today >= DATE '1900-01-01' AND today < DATE '3000-01-01'",
+    ]
+    assert _context.CONTEXT not in report.suggested_requires
+    assert report.run(con).num_rows == 1
+    real = _context.bind
+    past = dt.datetime(1850, 1, 1, tzinfo=dt.UTC)
+    monkeypatch.setattr(
+        _context, "bind", lambda schema, at=None, params=None: real(schema, past, params)
+    )
+    with pytest.raises(PreconditionError, match=r"the run's clock, .*1850-01-01.* breaks now >="):
+        report.run(con)

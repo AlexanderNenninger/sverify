@@ -1,6 +1,6 @@
 """What a correlated scalar subquery may hold to be decorrelated (#3119,
 ruling 388): its aggregates, each with its value over no rows, and its keys.
-The SQL lift (`sql_lift._base._decorrelate`) and the Ibis producer
+The SQL lift (`sql_lift.parse._decorrelate`) and the Ibis producer
 (`ibis_substrait.relations._decorrelated`) both rewrite such a subquery as a
 left join with its aggregates grouped by the keys, and both read these rules,
 in SQLGlot's terms (the Ibis producer maps its operations and types to them)."""

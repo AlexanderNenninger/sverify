@@ -14,7 +14,7 @@ from sverify import _functions as fns
 from sverify import _lean_tables
 from sverify._engines import DIALECTS as SQL_DIALECTS
 from sverify.engine import checker_path
-from sverify.sql_lift import _base as lift_base
+from sverify.sql_lift import surface as lift_surface
 from sverify_duckdb.sql import DUCKDB_SQL
 
 
@@ -27,7 +27,6 @@ def _facts():
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DIALECTS = {"", *SQL_DIALECTS}
 
 
 def test_the_snapshot_is_the_checkers() -> None:
@@ -78,7 +77,7 @@ def test_checklist_options_are_lean() -> None:
 
 
 @needs_repo
-@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_engine_tables(engine: str) -> None:
     """An engine's table (#444 step 3a) chooses at every option, names the
     version its facts were probed at, cites facts that exist, and its shim
@@ -98,6 +97,26 @@ def test_engine_tables(engine: str) -> None:
     for t in tables["tools"]:
         shims = sum(1 for r in rows if r["option"] == t["option"] and r["row"]["shim"])
         assert t["shims"][engine] == shims, t["option"]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_chosen_behaviours_are_tagged(engine: str) -> None:
+    """Each behaviour a tier-1 table chooses (`oneOf`, `asked`) is the YAML's, an extra
+    tagged with its fact, or one the reference chooses at that option (D3, #3569). The
+    `loose` rows, uncharacterized, choose nothing."""
+    tables = lean_options()
+    tagged = {o["id"]: {*o["yaml"], *(b for b, _ in o["extra"])} for o in tables["options"]}
+    reference: dict[str, set[str]] = {}
+    for r in tables["choices"]["reference"]:
+        reference.setdefault(r["option"], set()).update(r["choice"].get("behaviours", []))
+    untagged = sorted(
+        (r["group"], r["option"], b)
+        for r in tables["choices"][engine]
+        if r["choice"]["kind"] in ("oneOf", "asked")
+        for b in r["choice"]["behaviours"]
+        if b not in tagged[r["option"]] | reference.get(r["option"], set())
+    )
+    assert not untagged
 
 
 @needs_repo
@@ -183,8 +202,8 @@ def test_core_semantics_groups_are_lean() -> None:
 def test_each_profile_states_its_own_double_to_decimal(engine: str, status: str) -> None:
     """A double cast to a decimal reads `decimal_rescale` (ruling 278): DuckDB's
     profile takes the reference's cast, so its generated lowering writes the
-    native one; Polars's rounds the product half to even and Spark's rounds within
-    one unit, so their lowerings refuse it rather than write the native cast."""
+    native one; Polars's rounds the product half to even and Spark's rounds the
+    double's text, so their lowerings refuse it rather than write the native cast."""
     name = {"duckdb": "DuckDB", "polars": "Polars", "spark": "Spark"}[engine]
     table = ROOT / "engines" / engine / "Sverify" / name / "LoweringOn" / "Table.lean"
     rows = re.findall(r'\("UnFn\.ftod", "([a-z]+)"', table.read_text(encoding="utf-8"))
@@ -195,12 +214,12 @@ def test_the_duckdb_lift_is_one_of_duckdbs_choices() -> None:
     """The DuckDB lift's behaviour at each option is one DuckDB's table allows:
     its own where the table leaves several (`log_zero`, `corr_degenerate`, both
     engine extras; `test_duckdbs_log_of_zero_is_its_fact` pins the first). The
-    portable lift is the reference's choices (`sql_lift._base.PORTABLE`). The
+    portable lift is the reference's choices (`sql_lift.surface.PORTABLE`). The
     DuckDB lift is a verification semantics, where D76 asks for a nonzero
     divisor, so Lean's `IEEE` row for `fp.div` is DuckDB's engine fact, not the
     lift's."""
     duckdb = DUCKDB_SQL.profiles["duckdb"]
-    for field, (group, option) in lift_base._OPTIONS.items():
+    for field, (group, option) in lift_surface._OPTIONS.items():
         if field == "float_division_by_zero":
             continue
         c = fns.choice("duckdb", group, option)
@@ -218,9 +237,15 @@ def test_duckdbs_log_of_zero_is_its_fact() -> None:
 
 
 def test_consumers_exist() -> None:
-    """The SQL dialects, SQLGlot nodes and Ibis operations the rows name exist."""
+    """The SQLGlot nodes and Ibis operations the rows name exist, and the
+    functions the SQL dialects spell or refuse are rows (#3611)."""
+    from sverify.sql import dialect_of
+
+    names = {f.name for f in fns.FUNCTIONS}
+    for d in map(dialect_of, SQL_DIALECTS):
+        assert set(d.spellings) | set(d.refusals) <= names, d.name
+        assert not set(d.spellings) & set(d.refusals), d.name
     for f in fns.FUNCTIONS:
-        assert set(f.sql) <= DIALECTS, f.name
         assert not f.expr or f.sql, f.name
         assert all(isinstance(getattr(ops, n, None), type) for n in f.ibis), f.name
         assert all(isinstance(getattr(sge, n, None), type) for n in f.lift), f.name

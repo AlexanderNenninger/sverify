@@ -31,15 +31,18 @@ from sverify import _engines
 from sverify.ibis_substrait._base import _REFUSED
 from sverify.ibis_substrait._constructs import op_construct, op_label
 from sverify.plan_json import ProducerUnsupported, Unsupported
-from sverify.profiles import SQL_DIALECT, sql_front_end
-from sverify.sql_lift._base import CONTEXT, CONTEXT_WORDS, context_column, context_schema
+from sverify.profiles import SQL_DIALECT, lift_sql, sql_front_end
+from sverify.sql_lift.surface import CONTEXT, CONTEXT_WORDS, context_column, context_schema
 
 __all__ = [
+    "CLOCK_RANGE",
     "CONTEXT",
+    "ClockRange",
     "ON_PARAMETER",
     "RECOMPUTES",
     "Stated",
     "bind",
+    "clock_ranges",
     "column_types",
     "keyed",
     "refuse_reads",
@@ -99,27 +102,45 @@ def shown(name: str, dtype: Any, value: Any = None, *, bound: bool = True) -> st
 
 #: The other fixes for a needed condition on a parameter.
 ON_PARAMETER = "or bind it at verify (params=), or take on_inferred='warn'"
+#: A need on the clock: no contract can state a condition on `now` or `today`
+#: yet (K7), so the text names the fixes that exist (ruling 436, V1).
+ON_CLOCK = (
+    "no contract can state a condition on CURRENT_TIMESTAMP or CURRENT_DATE yet; "
+    "rewrite so no value of the clock needs it, or take on_inferred='warn'"
+)
 
 
 def where(table: str, conditions: str) -> str:
     """Where the `conditions` a report suggests for `table` go: its
     `requires`, or, on the context, the `requires` keyed by each parameter
     they read, where `_` is the parameter (ruling 434, C1 and C6):
-    `_.param1 < 10` becomes `requires={param1: [_ < 10]}`."""
+    `_.param1 < 10` becomes `requires={param1: [_ < 10]}`. A condition that
+    reads the clock, or no parameter, is on the clock, which no contract can
+    state yet (K7, ruling 436 V1): its text names the fixes that exist
+    instead, after the parameters' form where the others have one."""
     if table != CONTEXT:
         return f"{conditions} in the requires of {table!r}"
     by: dict[str, list[str]] = {}
+    clock = False
     for c in re.findall(r"`([^`]*)`", conditions) or [conditions]:
         names = list(dict.fromkeys(re.findall(r"\b_\.(param\d+)\b", c)))
+        # A condition that reads the clock is not statable, even beside a
+        # parameter (K7: statable when it reads parameters only).
+        if not names or re.search(rf"\b_\.({'|'.join(CLOCK)})\b", c):
+            clock = True
+            continue
         if len(names) == 1:
             by.setdefault(names[0], []).append(re.sub(rf"\b_\.{names[0]}\b", "_", c))
         else:  # several parameters: each by its own name
-            by.setdefault(names[0] if names else "param", []).append(re.sub(r"\b_\.", "", c))
+            by.setdefault(names[0], []).append(re.sub(r"\b_\.", "", c))
+    if not by:
+        return ON_CLOCK
     entries = ", ".join(f"{n}: [{', '.join(cs)}]" for n, cs in by.items())
-    return (
+    stated = (
         f"requires={{{entries}}}, keyed by the ibis.param shown as {' and '.join(by)} "
         f"({ON_PARAMETER})"
     )
+    return f"{stated}; on the clock, {ON_CLOCK}" if clock else stated
 
 
 def keyed(requires: Any) -> tuple[Any, dict[Any, Sequence[Any]]]:
@@ -158,6 +179,42 @@ class Stated:
     def __call__(self, table: ir.Table) -> ir.BooleanValue:
         mapping = {p: table[c].op() for p, c in self._columns.items()}
         return self._expr.op().replace(mapping).to_expr()  # pyrefly: ignore[bad-return]
+
+
+#: The clock's range: a run before 1900 or from 3000 on is refused (ruling
+#: 448, C1 and C6). Inside it, a date or timestamp a query computes from the
+#: clock keeps 1,899 years below and 7,000 above before it leaves the
+#: reference's dates (D32), so ordinary clock arithmetic needs no condition.
+CLOCK_RANGE = (dt.date(1900, 1, 1), dt.date(3000, 1, 1))
+
+
+class ClockRange(Stated):
+    """The clock's range on one of its columns, as a condition on the context
+    that `verify` supplies where a plan reads the clock (ruling 448, C1 and
+    C2): the proof assumes it, the report lists it under `sverify_context`
+    with the parameters' conditions, and each run checks it on the binding.
+    No contract states it (K7)."""
+
+    def __init__(self, column: str, dtype: Any):
+        self._column = column
+        kind = "DATE" if ibis.dtype(dtype).is_date() else "TIMESTAMP"
+        lo, hi = (f"{kind} '{d}'" for d in CLOCK_RANGE)
+        self.__name__ = f"{column} >= {lo} AND {column} < {hi}"
+
+    def __call__(self, table: ir.Table) -> ir.BooleanValue:
+        c = table[self._column]
+        if c.type().is_date():
+            lo, hi = (ibis.literal(d) for d in CLOCK_RANGE)
+        else:  # midnight of each day, in the column's timestamp type
+            lo, hi = (
+                ibis.literal(dt.datetime.combine(d, dt.time())).cast(c.type()) for d in CLOCK_RANGE
+            )
+        return (c >= lo) & (c < hi)
+
+
+def clock_ranges(context: ibis.Schema | None) -> list[ClockRange]:
+    """The clock's range on each clock column `context` holds (ruling 448)."""
+    return [ClockRange(c, context[c]) for c in CLOCK if context is not None and c in context]
 
 
 def stated(
@@ -219,7 +276,7 @@ def _on_parameter(c: Any, p: Any, key: str) -> ir.BooleanValue:
     if isinstance(c, Deferred):
         c = c.resolve(p.to_expr())
     if not isinstance(c, ir.BooleanValue):
-        what = getattr(c, "label", None) or type(c).__name__
+        what = getattr(c, "_label", None) or type(c).__name__
         raise ValueError(
             f"requires: {what} under {key} is not supported: a parameter's condition is an "
             "Ibis boolean expression, such as _ > 0; unique, references and max_rows hold of "
@@ -325,7 +382,7 @@ def _types(dialect: str, semantics: str) -> Mapping[str, Any] | None:
     """The types of the context's columns in `dialect`'s SQL: a fact of the
     front-end, which its lift carries (`Lifted.context`, D80)."""
     try:
-        return sql_front_end(dialect)[1].lift(_READS_BOTH, {}, semantics).context
+        return lift_sql(dialect, _READS_BOTH, {}, semantics).context
     except ValueError:  # a dialect whose SQL reads no context
         return None
 
@@ -411,7 +468,7 @@ def of_ibis(
 def _read(ctx: ir.Table, column: str) -> Any:
     """The one value of the context's `column`: `max` of the column, an
     aggregate without groups, which the checker knows has one row, as the
-    SQL lift reads it (`sql_lift._base._from_context`). Over the one row it
+    SQL lift reads it (`sql_lift.surface._from_context`). Over the one row it
     is the row's value, NULL included."""
     return ctx.aggregate([ctx[column].max().name(column)])[column].as_scalar().op()
 
@@ -504,9 +561,9 @@ def bind(
     """The context's one row for a run: the instant `at` (now, in UTC, by
     default) and its UTC date, of the types `schema` gives (D80), and each
     parameter's value from `params`, by column. A `timestamp` without a zone
-    is the UTC wall clock. Any binding is sound, since every theorem holds
-    for every binding; this one is reproducible from the report, which shows
-    it."""
+    is the UTC wall clock. Any binding in the clock's range is sound, since
+    every theorem holds for each, and each run checks the range (ruling
+    448); this one is reproducible from the report, which shows it."""
     at = (at or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     values: dict[str, Any] = {"now": at, "today": at.date(), **(params or {})}
     columns = []

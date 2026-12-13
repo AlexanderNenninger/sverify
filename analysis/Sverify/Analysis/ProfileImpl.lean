@@ -94,7 +94,10 @@ it the statement is false. Take `a = {(1)}`, `b = {(1, -1)}` and
 The strict join pads `(1)` with NULLs, and the condition divides by zero on
 `(1, NULL, NULL)`. The loose join drops `b`'s filter and gives `(1, 1, -1)`
 alone, where nothing raises. The report still lists that zero divisor:
-`Rel.mayIssues` reads the left join's right columns as nullable. -/
+`Rel.mayIssues` reads a loose left join's right columns as nullable, whatever
+its condition. Under `ON TRUE` over a right side whose filter empties it (a
+`HAVING` on a global aggregate) that needs `Rel.loose`'s filter by `TRUE`
+(ruling 442). -/
 theorem Rel.hasIssue_of_raises {cat : Catalog} :
     ∀ {r : Rel} (u : Bool), r.looseSub = true → r.Raises Profile.reference cat →
       ∃ p, r.HasIssue cat u p ∧ p.1.assumed = false

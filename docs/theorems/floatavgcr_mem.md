@@ -17,17 +17,18 @@ range does not move with the count, and the checker's own bound for an `AVG`
 (`floatBound`, with `crBound`, D25) needs no row cap: it is the range rounded
 once. This theorem is
 [#85](https://github.com/AlexanderNenninger/sverify/issues/85)'s
-statement of a tolerance around the exact result, and that tolerance does grow
-with `N`: the theorem takes a count `N ≤ 2³²`
-(`_h32`, unused in the proof but in the statement), which a row cap or the
-plan's shape supplies. Where the bounds are finite the checker's bound
-already contains it.
+statement of a tolerance around the exact result. It holds for any `N`, with
+no row count assumed: the proof divides by the actual count, and its error is
+at most `B / 2⁵²` scaled, `B` the larger magnitude of `lo` and `hi`
+(`floatAvgCR_within`), which the count-free summand of `avgTolScaled N`
+contains. Where the bounds are finite the checker's bound already contains
+it.
 
 ## The statement, line by line
 
 ```lean
-theorem floatAvgCR_mem {cs : List Int} {N : Nat} {lo hi : Int} (hne : cs ≠ []) (hN : cs.length ≤ N)
-    (_h32 : N ≤ 2 ^ 32) (hlo : lo.natAbs ≤ 2 ^ 1474) (hhi : hi.natAbs ≤ 2 ^ 1474)
+theorem floatAvgCR_mem {cs : List Int} {N : Nat} {lo hi : Int} (hne : cs ≠ [])
+    (hlo : lo.natAbs ≤ 2 ^ 1474) (hhi : hi.natAbs ≤ 2 ^ 1474)
     (hb : ∀ c ∈ cs, lo ≤ scaled (canon c) ∧ scaled (canon c) ≤ hi) :
     lo - avgTolScaled N (max lo.natAbs hi.natAbs) ≤ scaled (floatAvgCR (cs.map .float)) ∧
       scaled (floatAvgCR (cs.map .float)) ≤ hi + avgTolScaled N (max lo.natAbs hi.natAbs)
@@ -39,10 +40,9 @@ can compute with.
 
 - `cs`, `hne`: the codes of the doubles averaged, and the assumption that
   there is at least one.
-- `N`, `hN`, `_h32`: a count of at most 2³² that bounds the rows, which the
-  tolerance `avgTolScaled N` grows with. It comes from `sv.max_rows` or from
-  the plan's shape (a `LIMIT`, `VALUES`). The checker's bound for an `AVG`
-  uses no count, so a plan with neither is still proved.
+- `N`: the count the tolerance `avgTolScaled N` is stated for, any natural
+  number. Nothing ties it to the rows: the checker's bound for an `AVG` uses
+  no count, so a plan with no row cap is proved.
 - `lo`, `hi`, `hlo`, `hhi`: bounds in scaled units, finite doubles'.
 - `hb`: every value lies between them, in canonical form.
 - The conclusion: the scaled mean, `floatAvgCR`, lies between `lo` and `hi`
@@ -67,10 +67,10 @@ can compute with.
 
 ## Its side conditions
 
-`hne` is the group being non-empty (the mean of no rows is NULL). `hN` is a
-row count the tolerance is stated for, from `sv.max_rows` or the plan's
-shape; the checker's bound for a mean uses none. `hlo`, `hhi` and `hb` are
-the column's range, a precondition checked on the data on each run.
+`hne` is the group being non-empty (the mean of no rows is NULL). `hlo`,
+`hhi` and `hb` are the column's range, a precondition checked on the data on
+each run. No row count is assumed
+([#4048](https://github.com/AlexanderNenninger/sverify/issues/4048)).
 
 ## Example
 

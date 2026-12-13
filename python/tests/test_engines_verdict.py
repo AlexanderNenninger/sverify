@@ -6,6 +6,8 @@ whether the result comes out of a sort.
 
 from __future__ import annotations
 
+import json
+
 import ibis
 import pytest
 from ibis import _
@@ -93,7 +95,6 @@ def test_the_verdict_says_what_it_rests_on() -> None:
 def _checker_out(monkeypatch: pytest.MonkeyPatch, expr, **kw) -> dict:
     """The checker's answer to the first `--contract` request `verify`
     sends, before it adds any inferred precondition."""
-    import json
 
     from sverify import contracts
 
@@ -124,12 +125,22 @@ def test_the_checker_says_which_issues_are_assumed(monkeypatch: pytest.MonkeyPat
 
 def test_an_overflow_to_infinity_is_the_reference_s_error(monkeypatch: pytest.MonkeyPatch) -> None:
     """Under DuckDB's semantics a double that overflows gives ±∞, as DuckDB
-    does: the checker reports no issue for it (#575)."""
+    does: the checker reports no issue for it (#575). Under Polars's, whose run
+    is the portable route though its table also chooses ±∞, the reference's
+    issue stays (`Request.underReference`, ruling 451)."""
     expr = T.select(y=T.x * T.x)
-    ref = _checker_out(monkeypatch, expr, on_inferred="ignore")
-    duck = _checker_out(monkeypatch, expr, semantics="duckdb", on_inferred="ignore")
-    assert "overflow to infinity" in {i["kind"] for i in ref["issues"]}
-    assert "overflow to infinity" not in {i["kind"] for i in duck["issues"]}
+    kinds = {
+        semantics: {
+            i["kind"]
+            for i in _checker_out(monkeypatch, expr, semantics=semantics, on_inferred="ignore")[
+                "issues"
+            ]
+        }
+        for semantics in ("portable", "duckdb", "polars")
+    }
+    assert "overflow to infinity" in kinds["portable"]
+    assert "overflow to infinity" not in kinds["duckdb"]
+    assert "overflow to infinity" in kinds["polars"]
 
 
 def test_an_engine_profile_keeps_the_reference_s_issues(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -165,3 +176,28 @@ def test_the_translated_evidence_says_why_it_is_tested() -> None:
         assert isinstance(v["tested_because"], list), e
         proved = v["evidence"] == "proved" and not v["tested_because"]
         assert v["translated_evidence"] == ("proved" if proved else "tested"), e
+
+
+@pytest.mark.parametrize("semantics", sv.contracts.semantics_names())
+def test_a_verdict_under_another_profile_is_refused_on_receipt(
+    monkeypatch: pytest.MonkeyPatch, semantics: str
+) -> None:
+    """The checker labels its verdict with the profile it was checked under:
+    `"substrait"` under Substrait, the reference's elsewhere (an engine's own
+    verdict comes as `meaning`). `verify` compares the label as the answer
+    arrives, under every semantics, so a verdict under another profile is
+    never read as this one (#4005)."""
+    from sverify import contracts
+
+    real = contracts.run_checker
+    wrong = "reference" if semantics == "substrait" else "substrait"
+
+    def relabelled(args, text):
+        code, out, err = real(args, text)
+        if args == ("--contract",):
+            out = json.dumps({**json.loads(out), "profile": wrong})
+        return code, out, err
+
+    monkeypatch.setattr(contracts, "run_checker", relabelled)
+    with pytest.raises(ValueError, match=f"a verdict under '{wrong}'"):
+        sv.verify(CASES["projection"][0], requires=BOUNDED, semantics=semantics)

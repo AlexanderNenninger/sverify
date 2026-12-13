@@ -24,6 +24,7 @@ from hypothesis import strategies as st
 
 import sverify as sv
 from _pipelines import integer_powers
+from _snowflake import SNOWFLAKE, needs_snowflake, snowflake_param
 from sverify._lean_eval import EPOCH, allows_rows, inline_tables, lean_values, parse_rows
 from sverify.engine import (
     connect,
@@ -40,7 +41,6 @@ from sverify.incremental import IncrementalView, arrow_rows, delta_plans, read_t
 from sverify.io import Changes
 from sverify.sql import Unsupported, parse_plan, to_sql
 from sverify.sql.core import kinds, open_choices, order_matters
-from sverify.sql.snowflake import SNOWFLAKE
 from sverify.testing import canonical, duckdb_rows
 from sverify_dev import examples
 from sverify_dev.examples import PIPELINES
@@ -699,7 +699,10 @@ def test_unsupported_constructs_raise():
     stddev = renamed(plan_of("SELECT a, max(b) AS s FROM r GROUP BY a", {"r": r}), "max", "stddev")
     is_true = renamed(plan_of("SELECT a FROM r WHERE NOT (a < 1)", {"r": r}), "not", "is_true")
     for plan, match in [
-        (stddev, "unsupported aggregate"),
+        # A name neither the model nor Substrait has runs only on an engine that
+        # lists it (ruling 409 R1-4, #3653): none does, so the support check
+        # refuses it before the writer reads it.
+        (stddev, "stddev: no installed engine runs it"),
         (is_true, "unsupported function is_true"),
     ]:
         with pytest.raises(Unsupported, match=match):
@@ -797,6 +800,7 @@ def interval_queries(events: ibis.Table) -> dict[str, ibis.Table]:
     }
 
 
+@needs_snowflake
 @pytest.mark.parametrize("name", ["lag_gap", "before_constant"])
 def test_timestamp_differences_compare_with_intervals(name):
     con = connect()
@@ -1096,7 +1100,7 @@ def marked(plan: dict, k: int = 16) -> dict:
     return plan
 
 
-@pytest.mark.parametrize("dialect", [DUCKDB, SNOWFLAKE])
+@pytest.mark.parametrize("dialect", [DUCKDB, snowflake_param()])
 def test_the_approx_mark_is_erased_from_the_written_sql(dialect):
     tables = {"r": pa.table({"x": pa.array([1.5, None, -2.0], pa.float64())})}
     plan = json.loads(plan_of("SELECT x AS y, x + 1.0 AS z FROM r", tables))

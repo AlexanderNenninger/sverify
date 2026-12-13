@@ -207,6 +207,25 @@ sums the weights and leaves out the groups of weight 0. Each engine's
 lowering groups rows as the reference compares them, so the merge gives the
 same state on every engine (`python/tests/test_state.py` runs it on each).
 
+Two kinds of view have no merge plan:
+
+- a view with an opaque column (binary or map), which no plan groups by
+  ([D67](decisions.md#d67-opaque-columns-a-kind-with-no-operations));
+- on DuckDB, a view with a struct column, which DuckDB's lowering refuses
+  ([#94](https://github.com/AlexanderNenninger/sverify/issues/94)).
+
+For these, the refresh adds the states up in the driver's memory, not on the
+engine. It compares an opaque column's values only for sameness, so the
+state holds the view's rows and counts (ruling 438). When the refresh
+builds such a view's state, it says so with a `SverifyWarning` that names
+the column. On DuckDB, Polars and a local Spark session the refresh goes on.
+On a Spark cluster or Spark Connect session the view is refused, since its
+whole state would pass through the driver. Spark refuses a view with a map
+column on any session: Spark compares no map values, and a delete or a
+sink's merge looks the state's rows up by every column. To keep such a
+state on the engine, leave the column out of the maintained view and join
+it back by key downstream.
+
 On DuckDB, a refresh changes a view's state in place, at the cost of the
 change (the store's `apply`). The refresh looks up the state rows equal to a
 row of the change, with a null-safe equality join on the canonical values.
@@ -270,21 +289,37 @@ Two exceptions:
 
 ### Sinks
 
-A node on DuckDB has DuckDB write its Delta and Iceberg sinks
-(`sverify_duckdb.sink`, its runtime's `sink_writer`). DuckDB writes the Parquet files of the state or of
-the change, cast to the sink's schema. To find the rows a change deletes,
-DuckDB joins the sink's scan to the deleted rows by the model's row
-equality. The scan carries each row's file and position, and the join takes
-one position per deleted copy.
+A sink's first write, and every write that replaces its rows, commits
+Parquet files the node's engine writes: DuckDB, Polars and Spark each write
+the state, cast to the sink's schema with its NOT NULL columns and Iceberg's
+field ids, in a new directory of the table's (the runtime's `write_files`).
+The state never comes back to the Python process. Before the commit, the
+engine checks the rows against each constraint the sink adds, by the
+guarantee's plan, and the footers' NULL counts give the NOT NULL columns. A
+refused write removes its files.
+
+A change, on DuckDB, is written by DuckDB too (`sverify_duckdb.sink`, its
+runtime's `sink_writer`): the rows the change inserts, cast to the sink's
+schema. To find the rows a change deletes, DuckDB joins the sink's scan to
+the deleted rows by the model's row equality. The scan carries each row's
+file and position, and the join takes one position per deleted copy. On
+Polars and Spark a change goes through delta-rs and pyiceberg, since it is
+the size of the change.
 
 Sverify then commits the files:
 
-- For Delta, it commits add and remove actions in one transaction, with
-  statistics as delta-rs writes them and the transaction
-  `(app_id, epoch)`. The files holding deleted rows are rewritten without
-  them.
+- For Delta, it commits add and remove actions in one transaction, with the
+  transaction `(app_id, epoch)`. The files holding deleted rows are
+  rewritten without them.
 - For Iceberg, it commits a data file with the table's field ids and a
   position delete file, in one snapshot.
+
+The statistics come from the files' footers: row and NULL counts always, and
+a column's bounds only where the engine's Parquet writer fact says its
+footers bound the values (`<engine>-parquet-writer`). Spark's footers give
+NaN as a double's maximum, so a Spark-written sink has no double bounds.
+DuckDB's take -0.0 and 0.0 as one value, which readers that skip files
+order apart, so a DuckDB-written sink has none either.
 
 Readers of the sink's change feed see the rewritten files as deleted and
 added, which nets to the change. `python/tests/test_io_engine_sinks.py`

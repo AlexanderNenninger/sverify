@@ -158,7 +158,8 @@ def transferFailures (P E : EngineProfile) (reads : List Read) : List Json :=
 def sources (es : List EngineProfile) : List EngineProfile :=
   -- The YAMLs say nothing of `libm`: no bound on an elementary function (ruling 409). Only
   -- the table is read here (`transferFailures`).
-  { table := Profile.substrait.table, obs := Profile.substrait.obs, sameLibm := false } :: es
+  { table := Profile.substrait.table, obs := Profile.substrait.obs, sameLibm := false,
+    recheckRoute := false } :: es
 
 /-- One engine's verdict, as JSON. -/
 def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (reads : List Read)

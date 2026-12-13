@@ -6,7 +6,8 @@
   "status": "in-force",
   "summary": "F3's corollary takes a decidable side condition `SumTolCovers n bs` (the exact inequality, not a threshold); track A later fixes the checker's subnormal sum ε term and then the condition is dropped; a fresh ε is ruled out.",
   "issues": [
-    1484
+    1484,
+    4008
   ],
   "amends": [
     "F130"
@@ -15,5 +16,5 @@
     "F146"
   ],
   "source": "fable-ruling-135-f3-tolerance.md",
-  "note": "Ruling 130 condition 3 stands. D35 text not amended."
+  "note": "Ruling 130 condition 3 stands. D35 text not amended. Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: what this ruling left to do is still open, listed in #4008, After 1.0."
 }

@@ -27,6 +27,10 @@ def Profile.spark.table : ProfileTable where
     -- `sqrt(-1)`, `asin(2)` are NaN; the logarithms of `x ≤ 0` are NULL
     -- (spark-math-domain, ST-16).
     (none, "on_domain_error", .oneOf ["NAN", "NULL"]),
+    -- `<<` and `>>` take the count modulo 64 (spark-int-shift); the profile keeps
+    -- the reference's value, for counts the lowering never reaches outside
+    -- `[0, 64)` (`Spark.shiftExcepted`, ruling 290's form, ruling 414).
+    (none, "shift_range", .oneOf ["DROP_BITS"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
@@ -34,9 +38,10 @@ def Profile.spark.table : ProfileTable where
     (some "int.mod", "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
     (none, "min_mod_neg_one", .oneOf ["ZERO"]),
     (none, "rounding", .asked ["TIE_TO_EVEN"] ["TIE_TO_EVEN"]),
-    -- `round(x)` rounds halves away from zero; `round(x, d)` rounds the
-    -- shortest decimal text, which the writer never calls (spark-round).
-    (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO"] ["TIE_AWAY_FROM_ZERO"]),
+    -- `round(x)` rounds halves away from zero and `bround(x)` to even, the form the
+    -- writer gives `TIE_TO_EVEN`; `round(x, d)` rounds the shortest decimal text,
+    -- which the writer never calls (spark-round).
+    (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"] ["TIE_AWAY_FROM_ZERO"]),
     -- `float_to_int` (ruling 273): a cast's conversion is the engine's own;
     -- elsewhere (`fp.round`, `fp.floor`) it stays uncharacterized.
     (none, "float_to_int", .loose ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"]),
@@ -79,14 +84,13 @@ def Profile.spark.table : ProfileTable where
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),
-    (none, "null_join_keys", .oneOf ["NO_MATCH"]),
     -- Decimals raise past their type under ANSI (spark-decimal-arith).
     (some "dec.arith", "overflow", .oneOf ["ERROR"]),
     -- `ROUND_HALF_UP` on `BigDecimal` (spark-decimal-arith).
     (none, "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     -- A double to a decimal rounds the double's shortest decimal text half up,
     -- no tie mode of the product the reference rounds (spark-double-to-decimal,
-    -- ruling 278): loose, as `Spark.doubleToDecimal` states it.
+    -- rulings 278 and 414): loose, as `Spark.doubleToDecimal` states nothing of it.
     (some "cast.dec", "decimal_rescale", .loose ["TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN", "TRUNCATE"]),
     -- `||` is NULL where an input is (spark-concat), the form the writer emits for
     -- `str_concat`; `concat_ws` skips NULLs, and no plan writes it (ruling 282).
@@ -114,6 +118,17 @@ def Profile.spark.obs : ObsTable := [
   (some "fp.div", "on_division_by_zero", (ObsRow.native ["spark-double-divide"]).proved
     "Rel.spark_sound_or_raises"),
   (none, "on_domain_error", (ObsRow.native ["spark-math-domain", "spark-double-divide", "spark-int-divide", "spark-int-pow"]).proved "Rel.spark_sound"),
+  -- Spark's `power` casts both arguments to `DOUBLE`, and neither an overflow nor a
+  -- negative exponent raises (spark-int-pow): the writer writes an integer power as
+  -- checked products, a shim, as DuckDB's does.
+  (some "int.pow", "overflow", (ObsRow.shimmed "integer power as checked products"
+      "integer power as checked products" ["spark-int-pow"]).tracking 2544),
+  (some "int.pow", "on_domain_error", (ObsRow.shimmed "integer power as checked products"
+      "integer power as checked products" ["spark-int-pow"]).tracking 2544),
+  -- `log(b, x)` is NULL for `x ≤ 0` and `+∞` for `log(1, x)` (spark-math-domain): the
+  -- writer guards its domain and raises where the reference does.
+  (some "fp.log", "on_domain_error", (ObsRow.shimmed "log(b, x) domain guard"
+      "log(b, x) domain guard" ["spark-math-domain"]).tracking 2544),
   (none, "division_type", (ObsRow.native ["spark-int-modulus", "spark-double-modulus"]).proved "Rel.spark_sound"),
   (some "int.div", "division_type", (ObsRow.native ["spark-int-divide"]).proved "Rel.spark_sound"),
   (some "int.mod", "division_type", (ObsRow.native ["spark-int-modulus"]).proved "Rel.spark_sound"),
@@ -124,9 +139,14 @@ def Profile.spark.obs : ObsTable := [
   (none, "min_mod_neg_one", (ObsRow.native ["spark-int-modulus"]).proved "Rel.spark_sound"),
   (none, "rounding", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-ieee-arith-linux-x86-64", "spark-ieee-arith-macos-arm64", "spark-var-stddev"]).proved "Rel.spark_sound"),
   (some "fp.round", "rounding", ({ ObsRow.native ["spark-round"] with
-    note := "round(x) rounds halves away from zero; round(x, d) rounds the double's shortest decimal text (round(2.675, 2) is 2.68), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the reference does (FloatCode.roundTo) and never calls it." }).proved "Rel.spark_sound"),
+    note := "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the reference's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the reference does (FloatCode.roundTo) and never calls it." }).proved "Rel.spark_sound"),
   (none, "nan_creation", (ObsRow.native ["spark-double-arith", "spark-nonfinite-aggregates", "spark-double-divide", "spark-double-modulus"]).proved "Rel.spark_sound"),
   (none, "float_overflow", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
+  -- A finite partial sum that overflows beside an infinity is NaN, as on DuckDB (ruling 417,
+  -- #3802); the written plan raises where the inputs do not explain the value.
+  (some "agg.fsum", "float_overflow",
+    (ObsRow.native ["spark-sum-partial-overflow", "spark-nonfinite-aggregates"]).proved
+      "Shim.sum_unexplained"),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (spark-nonfinite-aggregates, #1601). `Shim.makes_infinite` is about binary
   -- operations; no theorem states Spark's aggregate guard yet (#185).
@@ -237,7 +257,6 @@ def Profile.spark.obs : ObsTable := [
   (none, "negative_start", (ObsRow.native ["spark-substring"]).proved "Rel.spark_sound"),
   (none, "case_sensitivity", (ObsRow.native ["spark-match-functions"]).proved "Rel.spark_sound"),
   (none, "string_positions", (ObsRow.native ["spark-strpos", "spark-substring"]).proved "Rel.spark_sound"),
-  (none, "null_join_keys", (ObsRow.native ["spark-null-keys"]).tracking 2544),
   -- Each frame's values are added in some order, which no fact fixes between runs: within
   -- the plan's bound of each other (ruling 291).
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["spark-window-agg"] with
@@ -285,9 +304,15 @@ def Profile.spark.reruns : RerunTable := [
   rerunExactOn (some "agg.stat") "stat_degenerate" ["spark-corr"],
   rerunExactOn (some "fp.floor") "float_to_int" ["spark-floor-ceil-bigint"],
   rerunExactOn (some "fp.round") "float_to_int" ["spark-float-round-floor", "spark-cast-double-to-int"],
+  -- `<<` and `>>` take the count modulo 64 (spark-int-shift): the lowering's
+  -- `Spark.shiftTemplate` raises outside `[0, 64)`, as the reference does
+  -- (`Spark.shift_agree`).
   rerunExactOn (some "int.shift") "shift_range" ["spark-int-shift"],
   rerunExactOn (some "str.case") "case_mapping" ["spark-case"],
   rerunExactOn (some "str.case") "char_set" ["spark-case"],
+  -- A logarithm of zero is NULL (spark-math-domain), the core's `NULL` at
+  -- `on_log_zero`. The option is outside the prototype slice, so, as on
+  -- DuckDB and Polars, this rerun line states it and no row does.
   rerunExactOn (some "fp.log") "on_log_zero" ["spark-math-domain"],
   rerunExactOn (some "str.ascii") "non_ascii_text" ["spark-string-plain"],
   rerunExactOn (some "str.sub") "substring_range" ["spark-substring-range"]]
@@ -297,7 +322,8 @@ def Profile.spark.shimCosts : List (String × ShimCost) :=
   [("int_sum_decimal", .expression), ("int_avg_decimal", .expression),
    ("null_order", .argument), ("sort on the keys", .sort), ("decimal_negate_sub", .expression),
    ("decimal_cast", .expression), ("quantile_guard", .sort), ("agg_nulls", .expression),
-   ("collect_nulls_empty", .expression), ("writer_sort", .sort)]
+   ("collect_nulls_empty", .expression), ("writer_sort", .sort),
+   ("integer power as checked products", .expression), ("log(b, x) domain guard", .expression)]
 
 theorem Profile.spark_leB : Profile.spark.table.leB Profile.core.table = true := by
   decide +kernel

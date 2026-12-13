@@ -9,7 +9,7 @@ import ast
 import subprocess
 import sys
 import textwrap
-from collections.abc import Iterator
+from collections.abc import Callable
 from dataclasses import replace
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -25,7 +25,7 @@ from sverify.sql import DIALECTS
 
 BUILTIN = {"duckdb", "polars", "spark", "snowflake", "substrait"}
 #: The built-in engines that are packages of their own (`engines/<engine>/`).
-PACKAGES = {"polars", "spark", "duckdb"}
+PACKAGES = {"polars", "spark", "duckdb", "snowflake"}
 
 
 def _checker_profiles() -> dict[str, dict]:
@@ -37,14 +37,19 @@ def _engine_profiles() -> set[str]:
     return {e for e, p in _checker_profiles().items() if p.get("engine")}
 
 
+#: The engines whose package builds a checker of its own, with its profile
+#: (`engines/snowflake/`, #3856): sverify's checker does not carry it.
+OWN_CHECKER = {"snowflake"}
+
+
 def test_semantics_are_the_checker_s_profiles() -> None:
     """A plan is verified under any profile of the checker but the core: the
     reference (`"portable"` to the user), DuckDB's through its lift, and each
     plugin's that has one (`ProfilePlugin.profile`, #1189)."""
     named = {"portable" if p == "reference" else p for p in _checker_profiles()}
-    assert set(semantics_names()) == named - {"core"}
+    assert set(semantics_names()) - OWN_CHECKER == named - {"core"}
     with_profile = {e for e, p in profiles.plugins().items() if p.profile is not None}
-    assert with_profile == set(_checker_profiles()) - {"core", "reference"}
+    assert with_profile - OWN_CHECKER == set(_checker_profiles()) - {"core", "reference"}
 
 
 def test_every_engine_has_a_plugin() -> None:
@@ -73,7 +78,10 @@ def test_sverify_registers_its_engines_in_its_metadata() -> None:
     assert ours == BUILTIN - PACKAGES
     # An engine package registers from its own distribution (#1189).
     for e in PACKAGES:
-        [ep] = [ep for ep in eps if ep.name == e]
+        found = [ep for ep in eps if ep.name == e]
+        if not found and e == "snowflake":
+            continue  # not in `sverify[all]` (#3872): the wheel tests run without it
+        [ep] = found
         assert ep.dist is not None and ep.dist.name == f"sverify-{e}", ep
 
 
@@ -122,18 +130,8 @@ def test_without_the_entry_points_sverify_names_no_engine() -> None:
     assert done.returncode == 0, done.stderr
 
 
-class _EntryPoint:
-    def __init__(self, name: str, value: object) -> None:
-        self.name = name
-        self.value = "test:TWIN"
-        self._value = value
-
-    def load(self) -> object:
-        return self._value
-
-
 @pytest.fixture
-def twin(monkeypatch: pytest.MonkeyPatch) -> Iterator[ProfilePlugin]:
+def twin(install_plugins: Callable[..., None]) -> ProfilePlugin:
     """An engine from outside, `twin`, beside sverify's own: DuckDB's runner
     and dialect under another name, with a setting of its own."""
     duckdb = profiles.plugins()["duckdb"]
@@ -153,11 +151,8 @@ def twin(monkeypatch: pytest.MonkeyPatch) -> Iterator[ProfilePlugin]:
             settings=(profiles.Setting("twin_mode", ("strict",), "refuse", affects="every value"),),
         ),
     )
-    found = [*entry_points(group=profiles.GROUP), _EntryPoint("twin", plugin)]
-    monkeypatch.setattr(profiles, "entry_points", lambda group: found)
-    profiles.plugins.cache_clear()
-    yield plugin
-    profiles.plugins.cache_clear()
+    install_plugins(("twin", plugin))
+    return plugin
 
 
 def test_an_engine_from_outside_runs_as_the_built_ins_do(twin: ProfilePlugin) -> None:

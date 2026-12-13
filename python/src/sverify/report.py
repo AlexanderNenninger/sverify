@@ -58,7 +58,7 @@ from sverify.routes import RouteError
 if TYPE_CHECKING:
     from sverify._margin_input import Shared
     from sverify._proposal import Proposal
-    from sverify.profiles import Finite
+    from sverify.profiles import Finite, Reading
     from sverify.routes import Route, RouteKind
 from sverify.conditions import (
     DATA_CHECK,
@@ -646,7 +646,8 @@ class Report:
     """
 
     requires: dict[str, list[str]]
-    """The preconditions that were assumed, as labels, per input table."""
+    """The preconditions that were assumed, as labels, per input table; those
+    on unbound parameters under `sverify_context`, the context's name."""
     ensures: list[Postcondition]
     """Each postcondition, in the order given: its label, whether it was
     proved, what the checker established about it, and a counterexample if one was
@@ -932,8 +933,9 @@ class Report:
     transfer check from each other profile. None from a checker without it."""
     _checker: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
     """The checker that made this report (`sverify._checker.checker_record`,
-    #3705): `generated_proofs`, its binary's `sha256` and its `source`. Empty
-    in a report read back from one written before 1.0."""
+    #3705): `generated_proofs`, its binary's `sha256` and its `source`, and
+    the host it ran on, its `platform` and `libm` (#3794). Empty in a report
+    read back from one written before 1.0."""
 
     @property
     def _generated_proofs(self) -> bool | None:
@@ -958,10 +960,11 @@ class Report:
     """For a result not determined up to row order (`deterministic`), the
     `sv.unique(...)` per input table that would determine it: the partition
     (or grouping) and order columns of its windows and ordered aggregates."""
-    _sql_front_ends: tuple[str, ...] = field(default=(), compare=False)
-    """The SQL front-ends other than DuckDB's that read the plan's SQL
-    (`sverify.sql(dialect=)`), each as `package version (dialect)`: what the
-    SQL means is theirs (`docs/trusted-base.md`)."""
+    sql_front_ends: tuple[Reading, ...] = field(default=(), compare=False)
+    """The SQL front-ends that read the transformation's SQL, one per dialect
+    (`sverify.sql(dialect=)`, DuckDB's for a SQL string), each with its
+    package, version and what its reading assumes: what the SQL means is
+    theirs (`docs/trusted-base.md`). Empty for a transformation without SQL."""
     dialect_differences: tuple[DialectDifference, ...] = field(default=(), compare=False)
     """For SQL, where the reference reads the text differently from DuckDB, as
     a value it gives and DuckDB does not: a double or decimal cast to an
@@ -1665,6 +1668,17 @@ class Report:
                 continue
             table = con.table(t)
             for c, n, error in violation_counts(table, conds, engine):
+                if (n or error) and isinstance(c, _context.ClockRange):
+                    # The run's clock is outside the range verify proved under (ruling 448).
+                    at = self._context_bound
+                    clock = ", ".join(f"{col} = {at[col]}" for col in _context.CLOCK if col in at)
+                    raise PreconditionError(
+                        f"the run's clock, {clock}, breaks {label(c)}, the "
+                        "range the plan was proved under: refused before the run",
+                        source=t,
+                        condition=c,
+                        rows=violating_rows(table, c),
+                    )
                 if (n or error) and t == _context.CONTEXT:
                     # A parameter's value: the binding breaks it, not a row.
                     types = self._param_types()
@@ -2514,7 +2528,8 @@ class Report:
         ready to pass to `verify` or to paste into a contract."""
         out: dict[str, list[Condition]] = {}
         for t, cs in self._conditions.items():
-            out[t] = [c for c in cs if not isinstance(c, Inferred)]
+            # The clock's range is verify's own, never the caller's (ruling 448).
+            out[t] = [c for c in cs if not isinstance(c, (Inferred, _context.ClockRange))]
         # The bounds a hint names, which a proof confirmed (`_confirm_hints`).
         extra = [(n.table, n.condition, n.label) for n in self._inferred_needs()]
         for i in self.issues:
@@ -2536,14 +2551,15 @@ class Report:
     def _needs_text(self, table: str, labs: Sequence[str]) -> str:
         """Needed preconditions on one table that come from one operation,
         where they come from, and the fixes."""
-        table = self._table_params.get(table, table)
+        table = self._input_name(table)
         issues = [i for lab in labs if (i := self._inferred_from.get(lab)) is not None]
         kinds = " or ".join(dict.fromkeys(i.kind for i in issues))
         where = f", inferred from `{issues[0].what}` ({kinds} otherwise)" if issues else ""
         both = " and ".join(labs)
         if table == _context.CONTEXT:
             stated = _context.where(table, ", ".join(f"`{lab}`" for lab in labs))
-            return f"{both}{where}: state {stated}"
+            verb = "" if stated == _context.ON_CLOCK else "state "
+            return f"{both}{where}: {verb}{stated}"
         it = "it" if len(labs) == 1 else "them"
         cond = labs[0] if len(labs) == 1 else " & ".join(labs)
         return (
@@ -2604,7 +2620,7 @@ class Report:
                 )
             )
         out += [f"dialect: {d}" for d in self.dialect_differences]
-        out += [f"sql read by {f}" for f in self._sql_front_ends]
+        out += [f"sql read by {f}" for f in self.sql_front_ends if f.dialect != SQL_DIALECT]
         return out
 
     def route(
@@ -2746,8 +2762,8 @@ class Report:
 
     def _input_name(self, table: str) -> str:
         """An input as the report names it: the context's stated conditions
-        are on its parameters (ruling 434, C5)."""
-        return "parameters" if table == _context.CONTEXT else self._table_params.get(table, table)
+        are listed under its name, `sverify_context` (ruling 436)."""
+        return self._table_params.get(table, table)
 
     def _rows_line(self) -> str:
         """The output's row bound, with its data size where Lean bounds a
@@ -2974,7 +2990,7 @@ def _would_hold(c: Postcondition) -> str | None:
 
 PARAMS_NOTE = "proved for these parameter values only"
 #: The note on the parameters `verify` left unbound (ruling 434).
-UNBOUND_NOTE = "proved for every value of these parameters, which each run binds"
+UNBOUND_NOTE = "proved for every value of these parameters, which each run binds in sverify_context"
 
 #: The connection a `Report.run` has bound the context in, for the run it
 #: makes inside that binding (D80).
@@ -3112,8 +3128,11 @@ class ColumnFacts:
 
 
 def _beyond(k: int, span: tuple[int, int], upper: bool) -> bool:
-    """Whether a bound reaches the edge of `span` on its own side."""
-    return k >= span[1] if upper else k <= span[0]
+    """Whether a bound reaches the edge of `span` on its own side, or lies
+    past its other edge, where no value of the type is (an output that always
+    raises, such as `now() + 10**12` seconds, ruling 436 V1)."""
+    lo, hi = span
+    return (k >= hi or k < lo) if upper else (k <= lo or k > hi)
 
 
 def _bound_value(k: int | None, abstract: Mapping[str, Any], dtype: Any, upper: bool) -> Any:
@@ -3271,7 +3290,8 @@ class Needed:
     which an unproved postcondition is proved."""
 
     table: str
-    """The input table."""
+    """The input table, or `sverify_context` for a bound on an unbound
+    parameter or the clock."""
     column: str | None
     """The input column it is on."""
     op: str | None
@@ -3490,11 +3510,11 @@ def _table_counts(
         # on a connection's tables).
         backend = ibis.get_backend(table)
         return [
-            c.settle(c.count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())
+            c._settle(c._count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())
             for c in conds
         ]
     on = engine or con.engine
-    queries = [c.count_query(table, con.table) for c in conds]
+    queries = [c._count_query(table, con.table) for c in conds]
     if len(queries) > 1:
         tagged = [
             q.select(i=ibis.literal(i, "int64"), v=q.v.cast("int64")) for i, q in enumerate(queries)
@@ -3506,9 +3526,9 @@ def _table_counts(
             pass  # a writer that takes one count at a time, below
         else:
             got = dict(zip(out.column(0).to_pylist(), out.column(1).to_pylist(), strict=True))
-            return [c.settle(got[i]) for i, c in enumerate(conds)]
+            return [c._settle(got[i]) for i, c in enumerate(conds)]
     return [
-        c.settle(run_plan(con, written_plan(plan_json(con, q)), on).column(0)[0].as_py())
+        c._settle(run_plan(con, written_plan(plan_json(con, q)), on).column(0)[0].as_py())
         for c, q in zip(conds, queries, strict=True)
     ]
 

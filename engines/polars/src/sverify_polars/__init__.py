@@ -25,7 +25,7 @@ from typing import Any, Literal
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 12:
+if getattr(_profiles, "PLUGIN_API", None) != 17:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -105,8 +105,8 @@ def _kept(
 
 
 #: Why a table the connection holds as Arrow is read as Arrow: it was given
-#: as one, or sverify's own reader read it, as for an Iceberg table in object
-#: storage until #3760.
+#: as one, or sverify's own reader read it, as for an Iceberg table in an
+#: object store other than S3 (#3760).
 _GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
 
 

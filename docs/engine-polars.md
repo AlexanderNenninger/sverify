@@ -43,7 +43,7 @@ The profile stands beside the others; it refines neither DuckDB's nor the refere
 ## Shims
 
 <!-- shims:start -->
-Polars gives the reference's value natively for 22 options. For the rest, the translation applies 16 shims, each proved to give the reference's value:
+Polars gives the reference's value natively for 21 options. For the rest, the translation applies 16 shims, each proved to give the reference's value:
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -71,6 +71,7 @@ The counts and each option's class are in the [realizability table](realizabilit
 
 - A float `SUM` on the streaming engine adds in the order the scheduler delivers, so a grouped result can vary between runs ([sum-float-streaming](../engines/polars/facts/polars-sum-float-streaming.json)). Sums, means and variances of doubles are checked within the plan's float bound ([float bounds](float-bounds.md)).
 - Dividing a double column by a one-row divisor multiplies by the divisor's reciprocal, which rounds differently ([scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json)). A grouping key, arithmetic over one, or any divisor over a relation of at most one row divides exactly; a table's column doesn't, since a caller's frame or a partition can hold it as one value ([materialized-divisor](../engines/polars/facts/polars-materialized-divisor.json)). Every other divisor carries the reciprocal's bound, and sverify refuses `%` and `//` of doubles by it under `semantics="polars"` ([float bounds](float-bounds.md)).
+- `x ** n` with a literal integer `n` from 2 to 9 multiplies `x` by itself `n − 1` times, up to `n − 1` ulp from the reference's `pow` ([ulp-arith](../engines/polars/facts/polars-ulp-arith.json)). Every `pow` on Polars carries that bound, and sverify refuses a filter, key or comparison on a power that lies within it of its threshold.
 - Streaming `sort` is unstable above the partition threshold without `maintain_order` ([sort-stability-streaming](../engines/polars/facts/polars-sort-stability-streaming.json)); the translation orders ties as the reference allows.
 - Streaming hands some operations to the in-memory engine ([exec-streaming-fallback](../engines/polars/facts/polars-exec-streaming-fallback.json)), and a strict cast raises on the rows left after predicate pushdown ([exec-predicate-pushdown](../engines/polars/facts/polars-exec-predicate-pushdown.json)).
 - A decimal has at most 38 digits, and Polars raises `ComputeError` on overflow, as the reference raises ([exec-size-limits](../engines/polars/facts/polars-exec-size-limits.json)).

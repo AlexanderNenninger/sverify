@@ -2,7 +2,7 @@ import SubstraitLean.ShardCheck
 import SubstraitLean.EngineTables
 import Sverify.Polars.Held
 import Sverify.Core.MarginCheck
-import Sverify.Analysis.AsofExact
+import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
 import Sverify.Core.ExactBound
 
@@ -385,6 +385,20 @@ def opExtra (es : List EngineProfile) (engine : String) (e : Expr) : Option Rat 
     | some v => some (2 * v)
     | none => if ep.sameLibm then some 0 else none
 
+/-- Does `engine`'s table allow `RECIPROCAL` at `fp.div` `rounding`: may it divide by
+multiplying with the divisor's reciprocal (polars-scalar-divisor)? -/
+def divRecip (es : List EngineProfile) (engine : String) : Bool :=
+  (engineNamed? es engine).any fun ep =>
+    (ep.table.allows "fp.div" "rounding" []).contains "RECIPROCAL"
+
+#guard (builtinEngines.filter fun ep => divRecip builtinEngines ep.name).map (·.name) == ["polars"]
+
+/-- The bound on an engine's own error at one call: `extra` times `u` per unit of the
+result's magnitude `m`, and the same multiple of `u · 2⁻¹⁰²²` absolute, since a rounding
+below the smallest normal loses up to half an ulp there whatever `m` is, `2⁻¹⁰⁷⁵`, as the
+sum and product rules charge it (#3958). -/
+def elemErr (extra m : Rat) : Rat := extra * unitRound * (m + tiny)
+
 /-- The largest `|x|` for which an engine's `sin`, `cos` and `tan` are bounded:
 Java gives them one ulp for every argument, where glibc's large-argument
 reduction, the reference's side, errs by more (ruling 132). -/
@@ -418,14 +432,15 @@ that, say, a mean guarded by `0 < count` reads a count of at least one. -/
 def thenEnv (env : List AVal) (ec : Option (Rat × Bool)) (c : Expr) : List AVal :=
   if exactP ec then c.refine env else env
 
-/-- Does `engine` divide by `b` through its reciprocal, `fl(x · fl(1/b))`? Polars does for a
-length-1 divisor against a longer dividend (polars-scalar-divisor), and a plan shows which
-divisors Polars holds at the frame's height only through Polars's flags `held`
-(`Rel.polarsHeld`, ruling 441): every other Polars division, IEEE division included
-(#3691), takes the reciprocal's bound, which `rule_div_le_recip` says also covers the exact
-kernel. The one place an engine's name decides a division's kernel. -/
-def reciprocal (engine : String) (held : List Bool) (b : Expr) : Bool :=
-  engine == "polars" && !Polars.Expr.held held b
+/-- Does `engine` divide by `b` through its reciprocal, `fl(x · fl(1/b))`? An engine whose
+table allows `RECIPROCAL` at `fp.div` `rounding` (Polars, for a length-1 divisor against a
+longer dividend, polars-scalar-divisor) may, and the plan shows which divisors it holds at
+the frame's height only through the flags `held` (`Rel.polarsHeld`, ruling 441). Every
+other such division, IEEE division included (#3691), takes the reciprocal's bound, which
+`rule_div_le_recip` says also covers the exact kernel. The table decides, not the engine's
+name (#3572). -/
+def reciprocal (es : List EngineProfile) (engine : String) (held : List Bool) (b : Expr) : Bool :=
+  divRecip es engine && !Polars.Expr.held held b
 
 /-- How far an engine's value of `e` may be from the reference's, from the
 columns' errors `cols` (`none`: not bounded), and whether a rule of
@@ -463,7 +478,7 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let (ea, pa) ← exprEps es engine env cols a held
     let (eb, pb) ← exprEps es engine env cols b held
     let u := unitRound
-    let recip := (f == .fdiv || f == .fdivIeee) && reciprocal engine held b
+    let recip := (f == .fdiv || f == .fdivIeee) && reciprocal es engine held b
     match f with
     | .fadd | .fsub =>
       if ea == 0 && eb == 0 then return (0, pa && pb)
@@ -503,7 +518,7 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       let extra ← opExtra es engine e
       if ea == 0 && eb == 0 && extra == 0 then return (0, pa && pb && !inexact e)
       guard (ea == 0 && eb == 0)
-      return (extra * u * (← resultMag env e), false)
+      return (elemErr extra (← resultMag env e), false)
   | .un (.fmath .sqrt) a, held => do
     -- `rule_sqrt`: correctly rounded on both sides.
     let (ea, pa) ← exprEps es engine env cols a held
@@ -542,7 +557,7 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       | some a' => guard ((magOf env a').any (· ≤ trigArgMax))
       | none => pure ()
     if ea == 0 && extra == 0 then return (0, pa && !inexact e)
-    if ea == 0 then return (extra * unitRound * (← resultMag env e), false)
+    if ea == 0 then return (elemErr extra (← resultMag env e), false)
     none
   | .ifThen c@(.bin .lt a (.lit (.float 0))) t@(.un .fneg a₁) f, held => do
     -- `abs` as the parser writes it: `rule_abs`, whatever the sign of `a`.
@@ -579,6 +594,33 @@ private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : E
     (divBy49 "polars" f [] lit).any (0 < ·) &&
     divBy49 "polars" f env (.field 0) == divBy49 "polars" f [] lit &&
     divBy49 "polars" f [tenth.absD [] []] (.field 0) != some 0
+
+-- An engine from outside whose table allows `RECIPROCAL` takes the reciprocal's bound too:
+-- Polars's table under another name divides `98 / 49` as Polars does (#3572).
+#guard letI := Boxes.Ambient.none
+  let outside := builtinEngines.filterMap fun ep =>
+    if ep.name == "polars" then some { ep with table := { ep.table with name := "outside" } }
+    else none
+  let lit : Expr := .lit (.float (FloatCode.ofInt 49))
+  let q (es : List EngineProfile) (engine : String) :=
+    (exprEps es engine [] [some (0, true)]
+      (.bin .fdiv (.lit (.float (FloatCode.ofInt 98))) lit)).map (·.1)
+  q (builtinEngines ++ outside) "outside" == q builtinEngines "polars" &&
+    (q builtinEngines "polars").any (0 < ·)
+
+-- An engine's extra error keeps its absolute term where the result's bound is 0 (#3958):
+-- `elemErr` at magnitude 0 is the entry's ulps at subnormal spacing, not 0. No call reaches
+-- it yet: the analysis bounds no elementary result (`Bound.top`), so `resultMag` is one of
+-- its constants, all at least 1, or none, and `x ** 3` at `x = 0` has no bound on Polars
+-- rather than a zero one. The term keeps `opExtra` sound once a smaller magnitude reaches it;
+-- #4110 pins it on a plan then.
+#guard elemErr 18 0 == 18 * unitRound * tiny && 0 < elemErr 18 0
+#guard letI := Boxes.Ambient.none
+  let env := [(Expr.lit (.float (FloatCode.ofInt 0))).absD [] []]
+  let e : Expr := .bin .fpow (.field 0) (.lit (.float (FloatCode.ofInt 3)))
+  resultMag env e == none &&
+    exprEps builtinEngines "polars" env [some (0, true)] e == none &&
+    (exprEps builtinEngines "duckdb" env [some (0, true)] e).map (·.1) == some 0
 
 /-- A source mark over `x / y`, for `x = 98` and `y = 49` projected, as each engine computes it. -/
 private def markedQuotient (engine : String) : Option (Rat × Bool) :=
@@ -930,7 +972,7 @@ def floorsReciprocal (es : List EngineProfile) (engine : String) (schemas : Writ
     xs.any fun x => !(cs.any fun cs => jumpsExact es engine kinds env cs x held) &&
       (subExprs x).any fun
         | .un .ffloor (.bin .fdiv _ b) | .un .ffloor (.bin .fdivIeee _ b) =>
-          reciprocal engine held b
+          reciprocal es engine held b
         | _ => false
 
 /-- Does the plan read or write a single-precision column? Polars sums
@@ -1151,7 +1193,10 @@ keys as (left column, right column) pairs, `lon` and `ron` (the left columns
 are the join's left input's, the right ones the right input's own), whether
 it is a LEFT join, whether it has a tolerance (`AsofSite.tolerance`) and
 whether it has the shape that keeps one row per left row (`left_exact`,
-`AsofSite.left_exactly_one`). A writer writes each as its engine's own as-of
+`AsofSite.left_exactly_one`), and whether a tolerance's native form is
+proved for it (#3833): the builder's ranking (`ranked`, `AsofSite.ranked`)
+with the bound and the `on` column numbers of one kind (`tolerance_kinded`,
+`AsofSite.toleranceKinded`), which `Rel.tolerateSites_refines` covers. A writer writes each as its engine's own as-of
 join or refuses it; a site that is not `written` is the user's own range
 join and is not listed. -/
 def asofSitesJson (plan : Plan) (cat : Catalog) (sites : List (List Nat × AsofSite)) : Json :=
@@ -1160,7 +1205,9 @@ def asofSitesJson (plan : Plan) (cat : Catalog) (sites : List (List Nat × AsofS
       ("form", toJson s.form.name),
       ("keys", toJson (s.keys.map fun (l, r) => [l, r])), ("lon", toJson s.lon),
       ("ron", toJson s.ron), ("outer", toJson (s.type == .left)),
-      ("tolerance", toJson (s.tolerance cat).isSome), ("left_exact", toJson (s.leftExact cat))]
+      ("tolerance", toJson (s.tolerance cat).isSome), ("left_exact", toJson (s.leftExact cat)),
+      ("ranked", toJson (s.ranked cat)),
+      ("tolerance_kinded", toJson (s.toleranceKinded cat plan.tableKinds))]
 
 /-- `"asof_checks"` of a `--contract` request: `asofSitesJson` of its plan's
 as-of joins, one per join, at its outermost node (`Rel.asofSites`). -/

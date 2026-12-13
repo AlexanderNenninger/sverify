@@ -36,9 +36,10 @@ from sverify.engines.plan import substrait_json
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import delta_plans
 from sverify.sql import Dialect, Unsupported, to_sql
-from sverify.sql.snowflake import SNOWFLAKE
 from sverify_dev import examples
 from sverify_dev.examples import PIPELINES, create_tables
+
+SNOWFLAKE = pytest.importorskip("sverify_snowflake.dialect").SNOWFLAKE
 
 pytestmark = pytest.mark.backend("snowflake")
 
@@ -274,7 +275,7 @@ def test_zero_sign_readers_are_refused_or_guarded():
     operation that tells the zeros apart (`ZERO_SIGN_READERS`) is refused, or
     raises before a result that would tell them apart. A name added to the
     list needs a check here."""
-    from sverify._functions import BY_NAME, ZERO_SIGN_READERS, No
+    from sverify._functions import ZERO_SIGN_READERS
     from sverify.engine import connect, put_table, written_plan
 
     con = connect()
@@ -285,8 +286,8 @@ def test_zero_sign_readers_are_refused_or_guarded():
         return to_sql(json.loads(plan), SNOWFLAKE)
 
     def atan2() -> None:
-        # Refused: the function table has no Snowflake SQL for it.
-        assert isinstance(BY_NAME["atan2"].sql["snowflake"], No)
+        # Refused: Snowflake's dialect does not write it.
+        assert "atan2" in SNOWFLAKE.refusals
 
     def fdiv_ieee() -> None:
         # The plain `/`, which raises at a zero divisor of either sign.
@@ -317,10 +318,16 @@ def test_moving_window_sums_of_doubles_add_the_frame_anew(label, native):
     case = next(c for c in coverage.CASES if c.label == label)
     plan = json.loads(written_plan(to_substrait_json(case.build())))
     sql = to_sql(plan, SNOWFLAKE, deterministic=True, rows="sequence")
-    reduce = re.compile(
-        r"REDUCE\(ARRAY_AGG\(s\d+\.\"c2\"\) OVER \([^)]*ROWS BETWEEN 2 PRECEDING AND CURRENT ROW\),"
-        r" CAST\(0 AS FLOAT\), \(acc FLOAT, x VARIANT\) -> acc \+ CAST\(x AS FLOAT\)\)"
+    # The frame's values, collected (the writer may name the window a column
+    # of its own, which `REDUCE` reads), and added anew.
+    collect = re.compile(
+        r"ARRAY_AGG\(s\d+\.\"c2\"\) OVER \([^)]*ROWS BETWEEN 2 PRECEDING AND CURRENT ROW\)"
     )
+    reduce = re.compile(
+        r"REDUCE\([^,]+, CAST\(0 AS FLOAT\),"
+        r" \(acc FLOAT, x VARIANT\) -> acc \+ CAST\(x AS FLOAT\)\)"
+    )
+    assert bool(collect.search(sql)) is not native
     assert bool(reduce.search(sql)) is not native
     assert ("SUM(" in sql) is native
     sqlglot.parse_one(sql, read="snowflake")
@@ -596,7 +603,7 @@ def run_differential(
             sql = to_sql(plan, d, rows="sequence")
         except Unsupported as e:
             # `UPPER` and `LOWER` of a column wait for Snowflake's case-mapping facts (D51).
-            if "case mapping is recorded privately" not in str(e):
+            if "case mapping is not stated" not in str(e):
                 raise
             continue
         assert canonical(run(sql)) == canonical(lean_rows(plan, {})), path.stem
@@ -685,7 +692,7 @@ def snowflake_connection():
 
 
 #: The session parameters the written SQL's results depend on (the module
-#: docstring of `sverify.sql.snowflake`), pinned at connect time and asserted.
+#: docstring of `sverify_snowflake.dialect`), pinned at connect time and asserted.
 SESSION = {
     "TIMEZONE": "UTC",
     "TIMESTAMP_TYPE_MAPPING": "TIMESTAMP_NTZ",

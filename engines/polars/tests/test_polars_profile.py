@@ -336,6 +336,20 @@ def test_double_modulus_is_the_floor_formula_over_divide() -> None:
             assert (both["m"] == both["f"]).all(), (divisor, engine)
 
 
+def test_power_by_a_literal_takes_polars_products_bound() -> None:
+    """Polars computes `x ** n` for a literal `n` from 2 to 9 as `n - 1` products, up to
+    `n - 1` ulp from the reference's libm `pow` (polars-ulp-arith, #3692). A filter at that
+    distance from its threshold keeps other rows on Polars: refused there, not on DuckDB."""
+    # math.pow(x, 3) is 7.3901196592786675, and Polars's x ** 3 is 7.390119659278668.
+    x = 1.9478274870593495
+    t = ibis.table({"x": "!float64"}, name="t")
+    report = sv.verify(
+        t.filter(t.x**3 <= math.pow(x, 3)).select(q=t.x), requires=[_.x == x], counterexamples=0
+    )
+    assert report.route("polars").cls == "refused"
+    assert report.route("duckdb").cls != "refused"
+
+
 def test_double_modulus_by_a_literal_is_refused() -> None:
     """A literal divisor is `/` by a scalar (`approx`, polars-scalar-divisor), and the
     `floor` of that quotient jumps where it lands an ulp below an integer: on a long

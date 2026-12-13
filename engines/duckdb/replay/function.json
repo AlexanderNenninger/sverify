@@ -1,6 +1,6 @@
 {
-  "duckdb": "2.0.0",
-  "source": "duckdb/duckdb@v2.0.0 (d54cbbe3df17e8e5ce68312f483b4155836112aa)",
+  "duckdb": "2.0.1",
+  "source": "duckdb/duckdb@v2.0.1 (8d78114e90a53823803660bf821f6073ac87da8c)",
   "license": "test/sql \u00a9 Stichting DuckDB Foundation, MIT (LICENSE-duckdb)",
   "area": "function",
   "summary": {"agree": 1, "disagree": 0, "refused": 4, "skipped": 0},
@@ -8,10 +8,10 @@
   "disagree_sides": {},
   "skipped_files": {},
   "results": [
-    {"file": "function/test_scalar_executor.test", "line": 12, "sql": "SELECT abs(i), upper(s), i + 10 FROM executor_input ORDER BY rowid;", "cls": "refused", "reason": "lift: cannot resolve the SQL's names: Column 'rowid' could not be resolved. Line: 1, Col: 66"},
+    {"file": "function/test_scalar_executor.test", "line": 12, "sql": "SELECT abs(i), upper(s), i + 10 FROM executor_input ORDER BY rowid;", "cls": "refused", "reason": "lift: SqlUnsupported: cannot resolve the SQL's names: Column 'rowid' could not be resolved. Line: 1, Col: 66; check the…"},
     {"file": "function/test_scalar_executor.test", "line": 21, "sql": "SELECT abs(i), upper(s) FROM executor_input WHERE i > 0 ORDER BY i;", "expected": "[\"2\", \"BETA\", \"5\", \"GAMMA\"]", "duckdb": "[[\"2\", \"BETA\"], [\"5\", \"GAMMA\"]]", "lean": "[[\"2\", \"BETA\"], [\"5\", \"GAMMA\"]]", "engine": "[[\"2\", \"BETA\"], [\"5\", \"GAMMA\"]]", "cls": "agree"},
-    {"file": "function/test_scalar_executor.test", "line": 28, "sql": "SELECT replace(s, 'a', 'x') FROM executor_input ORDER BY rowid;", "cls": "refused", "reason": "lift: cannot resolve the SQL's names: Column 'rowid' could not be resolved. Line: 1, Col: 62"},
-    {"file": "function/test_scalar_executor.test", "line": 37, "sql": "SELECT try_strptime(s, '%Y-%m-%d') FROM (VALUES ('2024-01-02'), ('invalid'), (NULL)) input(s);", "cls": "refused", "reason": "lift: unknown function try_strptime(): DuckDB SQL here has no such function"},
-    {"file": "function/test_scalar_executor.test", "line": 45, "sql": "SELECT make_timestamp(2024, 1, 2, 3, 4, 5);", "cls": "refused", "reason": "lift: MAKE_TIMESTAMP(2024, 1, 2, 3, 4, 5) is not supported yet"}
+    {"file": "function/test_scalar_executor.test", "line": 28, "sql": "SELECT replace(s, 'a', 'x') FROM executor_input ORDER BY rowid;", "cls": "refused", "reason": "lift: SqlUnsupported: cannot resolve the SQL's names: Column 'rowid' could not be resolved. Line: 1, Col: 62; check the…"},
+    {"file": "function/test_scalar_executor.test", "line": 37, "sql": "SELECT try_strptime(s, '%Y-%m-%d') FROM (VALUES ('2024-01-02'), ('invalid'), (NULL)) input(s);", "cls": "refused", "reason": "lift: SqlUnsupported: unknown function try_strptime(): DuckDB SQL here has no such function; check the name against Duc…"},
+    {"file": "function/test_scalar_executor.test", "line": 45, "sql": "SELECT make_timestamp(2024, 1, 2, 3, 4, 5);", "cls": "refused", "reason": "lift: SqlUnsupported: MAKE_TIMESTAMP(2024, 1, 2, 3, 4, 5) is not supported yet; write this step in Ibis"}
   ]
 }

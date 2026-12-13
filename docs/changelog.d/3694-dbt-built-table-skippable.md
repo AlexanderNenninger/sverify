@@ -1,0 +1,5 @@
+### sverify-dbt skips only tests proved of the table dbt builds
+
+`sverify-dbt check --selectors` listed some tests as skippable that hold of a model's SELECT but not of the table dbt builds from it. The tests of an incremental model under `merge` or `delete+insert` were skippable, though a `merge_update_columns`, a NULL in the key, `incremental_predicates` or rows of an older model version break them ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). A model's post-hook, which runs on the built table before dbt tests it, was not read ([#3701](https://github.com/AlexanderNenninger/sverify/issues/3701)). A non-blocking test (severity warn, or a threshold) of an incremental model was assumed by the models downstream ([#3693](https://github.com/AlexanderNenninger/sverify/issues/3693)).
+
+The tests of an incremental model, of a model with a post-hook and of a model with another materialization than table, view or ephemeral are now listed as proved of its SELECT, and `dbt build` keeps running them. Downstream, such a test is a precondition only where it blocks `dbt build`.

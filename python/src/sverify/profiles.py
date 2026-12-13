@@ -39,7 +39,8 @@ when sverify reads the plugins and raises wherever its name is used; the
 reference and the other engines work as before.
 
 `plugins` returns the installed engines by name; `Profile`, `Runtime` and
-`SQLFrontEnd` are the parts, and `Setting` a setting a profile assumes.
+`SQLFrontEnd` are the parts, `Lifted` what a front-end's lift returns, and
+`Setting` a setting a profile assumes.
 `Finite` says which overflows to ±∞ a run checks (`Runtime.run`).
 `PLUGIN_API` is the revision of this interface, which an engine package
 checks against the one it was built for. A runtime's weighted tables carry
@@ -57,7 +58,13 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
-from importlib.metadata import PackageNotFoundError, entry_points, packages_distributions, version
+from importlib.metadata import (
+    PackageNotFoundError,
+    distribution,
+    entry_points,
+    packages_distributions,
+    version,
+)
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
@@ -67,11 +74,15 @@ from sverify._unsupported import (
     MIN_MOD_GUARD,
     RANGE_GUARD,
     EngineMissingError,
+    PluginConflictError,
     SverifyWarning,
 )
 
 if TYPE_CHECKING:
+    import ibis
     import pyarrow as pa
+
+    from sverify._dialect import DialectDifference
 
 Finite = Literal[True, False, "aggregates"]
 """Which overflows to ±∞ a run checks: all, none, or only an aggregate's."""
@@ -88,9 +99,11 @@ __all__ = [
     "Profile",
     "ProfilePlugin",
     "Runtime",
+    "Lifted",
     "SQLFrontEnd",
     "Setting",
     "plugins",
+    "probed_footer_type",
 ]
 
 
@@ -153,17 +166,14 @@ class SQLFrontEnd:
     the tables a query reads before any schema is known and to split a `.sql`
     file into statements. A dialect SQLGlot lacks subclasses the closest one,
     which SQLGlot registers under its class name in lower case."""
-    lift: Callable[[str, Mapping[str, Any], str], Any]
-    """`lift(query, schemas, semantics)`: the plan of `query` over the Ibis
-    schemas `schemas` (by table name), under the profile `semantics` names,
-    as what `sverify.sql_lift.Lifted` is. Sverify reads its `.plan` (protobuf
-    JSON), `.schema` (Ibis), `.differences` (where the reading differs from
-    DuckDB's), `.context` (the Ibis types of the context columns the plan
-    reads, None for none) and, where it has one, `.partial_sums` (the partial
-    sums the plan states, which a report names). It reads the semantics
-    its dialect has and refuses any other by name (`Unsupported`, or
-    `ValueError` for a name it does not know), never by reading the query as
-    another dialect."""
+    lift: Callable[[str, Mapping[str, Any], str], Lifted]
+    """`lift(query, schemas, semantics)`: the `Lifted` query, its plan over
+    the Ibis schemas `schemas` (by table name) under the profile `semantics`
+    names, with its `plan`, `schema`, `differences`, `context` and
+    `partial_sums`. Sverify calls it with `semantics` the plugin's engine or
+    `"portable"` and refuses any other before the lift; the lift may refuse
+    `"portable"` (`Unsupported`), never by reading the query as another
+    dialect."""
     assumes: str = ""
     """The engine version and settings the reading assumes, as a report
     names them after the front-end (`Spark 4.3.0, spark.sql.ansi.enabled=true,
@@ -173,6 +183,28 @@ class SQLFrontEnd:
     names of a schema file (`sverify check FILE.sql --schema`) as the dialect
     names them: `INT8` is DuckDB's BIGINT and Spark's TINYINT. None reads them
     as `sverify.verify(tables=)` does."""
+
+
+@dataclass(frozen=True)
+class Lifted:
+    """A query its front-end lifted (`SQLFrontEnd.lift`): its plan and output
+    schema, and what the reading states beside them. Each optional field's
+    default claims nothing: no dialect difference, no context read, no
+    partial sum."""
+
+    plan: dict[str, Any]
+    """The Substrait plan, as protobuf JSON."""
+    schema: ibis.Schema
+    """The query's output schema."""
+    differences: tuple[DialectDifference, ...] = ()
+    """Where the reference reads the text differently from DuckDB (`sverify._dialect`)."""
+    context: Mapping[str, Any] | None = None
+    """The Ibis types of `sverify_context`'s columns where the plan reads it
+    (D80): the caller supplies that input, one row, bound once per run."""
+    partial_sums: Mapping[str, tuple[tuple[str, str, str], ...]] = field(default_factory=dict)
+    """The partial sums the plan states (`Surface.partial_sums`), by the width
+    they raise past (`64 bits`, `38 digits`): the aggregate's name, the engine
+    and the fact, by which a report names their issue (ruling 400)."""
 
 
 @dataclass(frozen=True)
@@ -220,6 +252,25 @@ class Profile:
     the profile, whatever its frontend (ruling 403, amendment A2): DuckDB's
     refuses `round(x, d)` of a double where its version decides a midpoint
     otherwise. None: the profile refuses no plan."""
+
+
+def probed_footer_type(t: pa.DataType) -> bool:
+    """The types the Parquet writer facts probe for footer bounds
+    (`python/scripts/probes/parquet_writer_bounds.py`): integers, doubles,
+    strings, booleans, dates, microsecond timestamps and decimals. A
+    runtime's `footer_bounds` takes at most these."""
+    import pyarrow as pa
+
+    return (
+        pa.types.is_integer(t)
+        or pa.types.is_float64(t)
+        or pa.types.is_string(t)
+        or pa.types.is_large_string(t)
+        or pa.types.is_boolean(t)
+        or pa.types.is_date32(t)
+        or (pa.types.is_timestamp(t) and t.unit == "us")
+        or pa.types.is_decimal(t)
+    )
 
 
 class Runtime[S](ABC):
@@ -349,6 +400,28 @@ class Runtime[S](ABC):
         `_SinkWriter`). Default: None, and a sink writes the Arrow tables
         through delta-rs or pyiceberg."""
         return None
+
+    def write_files(
+        self, rows: S | pa.Table, schema: pa.Schema, directory: str
+    ) -> list[str] | None:
+        """The rows of the weighted state `rows`, each as many times as its
+        weight, written by the engine as Parquet files in `directory`, which
+        it creates and which must not exist: a sink's files (#3746, ruling
+        449). The files take `schema`'s columns and types, NOT NULL where its
+        fields are, and Iceberg's field ids where its fields' metadata has
+        `PARQUET:field_id`. Returns the files written. Default: None, and a
+        sink writes the Arrow tables through delta-rs or pyiceberg."""
+        return None
+
+    def footer_bounds(self, t: pa.DataType) -> bool:
+        """Whether the footers of the files `write_files` writes bound the
+        values of a column of type `t`, NaN left out and -0.0 below 0.0, as
+        the engine's Parquet writer fact says: only then does a sink record
+        a footer's bounds, which every reader that skips files trusts
+        (ruling 449). -0.0 sits below 0.0 because Iceberg orders doubles so,
+        and arrow-rs's kernels, through which delta-rs and DataFusion prune,
+        do too. Default: False."""
+        return False
 
     @abstractmethod
     def merge(self, plan: str, schema: pa.Schema, a: S, b: S, *, keep: bool) -> S | pa.Table:
@@ -577,14 +650,38 @@ def _dist(ep: Any) -> str:
 class _Registry(dict[str, ProfilePlugin]):
     """The installed engines, by name, and the names no record may stand for
     (ruling 403, amendment B): an engine two installed records claim, or whose
-    record did not load. Looking one up raises `ValueError` with the reason;
-    every other engine, and the reference, work as before."""
+    record did not load. Looking one up raises `PluginConflictError` with the
+    reason; every other engine, and the reference, work as before.
+
+    `fronts` are the SQL front-ends by the dialect they read, and
+    `blocked_dialects` the dialects two engines claim, refused the same way.
+    `packages` names the package (`name==version`) that registered each
+    engine from outside sverify."""
 
     def __init__(
-        self, found: dict[str, ProfilePlugin], blocked: dict[str, str], failed: set[str]
+        self,
+        found: dict[str, ProfilePlugin],
+        blocked: dict[str, str],
+        failed: set[str],
+        packages: dict[str, str],
     ) -> None:
         super().__init__(sorted(found.items()))
-        self.blocked, self.failed = blocked, failed
+        self.blocked, self.failed, self.packages = blocked, failed, packages
+        self.fronts: dict[str, tuple[ProfilePlugin, SQLFrontEnd]] = {}
+        self.blocked_dialects: dict[str, str] = {}
+        for e, p in self.items():
+            if p.sql is None:
+                continue
+            if (other := self.fronts.get(p.sql.read)) is not None:
+                msg = (
+                    f"the engines {other[0].engine!r} and {e!r} both read the SQL dialect "
+                    f"{p.sql.read!r}; a dialect has one front-end, so uninstall one of them"
+                )
+                warnings.warn(msg, ProfilePluginWarning, stacklevel=3)
+                self.blocked_dialects[p.sql.read] = msg
+            self.fronts[p.sql.read] = (p, p.sql)
+        for d in self.blocked_dialects:
+            del self.fronts[d]
 
     def _refuse(self, engine: str) -> None:
         if engine not in self.blocked:
@@ -592,7 +689,7 @@ class _Registry(dict[str, ProfilePlugin]):
         # A record that did not load because its engine is missing names the extra.
         if engine in self.failed and (missing := not_installed(engine)) is not None:
             raise type(missing)(f"{missing} ({self.blocked[engine]})")
-        raise ValueError(self.blocked[engine])
+        raise PluginConflictError(self.blocked[engine])
 
     def __getitem__(self, engine: str) -> ProfilePlugin:
         self._refuse(engine)
@@ -609,8 +706,9 @@ def plugins() -> dict[str, ProfilePlugin]:
     point that loads no `ProfilePlugin` warns and is skipped. An installed
     package's record replaces a built-in one of the same engine. An engine
     two installed records claim, or whose record does not load, warns here
-    and raises `ValueError` wherever its name is used: neither record is
-    registered (ruling 403, amendment B)."""
+    and raises `sverify.errors.PluginConflictError` wherever its name is
+    used: neither record is registered (ruling 403, amendment B). So does a
+    SQL dialect two engines read, wherever it is read (`sql_front_end`)."""
     found: dict[str, ProfilePlugin] = {}
     source: dict[str, Any] = {}
     blocked: dict[str, str] = {}
@@ -652,7 +750,23 @@ def plugins() -> dict[str, ProfilePlugin]:
         found[e], source[e] = plugin, ep
     for e in blocked:
         found.pop(e, None)
-    return _Registry(found, blocked, failed)
+    packages = {
+        e: f"{dist.name}=={dist.version}"
+        for e, ep in source.items()
+        if e in found
+        and (dist := getattr(ep, "dist", None)) is not None
+        and dist.name.lower().replace("_", "-") != "sverify"
+    }
+    return _Registry(found, blocked, failed, packages)
+
+
+def _registry() -> _Registry:
+    """`plugins()` with its front-ends and packages. A plain mapping in its
+    place (a test's stand-in) is read as a registry with no conflicts."""
+    found = plugins()
+    if isinstance(found, _Registry):
+        return found
+    return _Registry(dict(found), {}, set(), {})
 
 
 def _engine_extras() -> dict[str, str]:
@@ -691,8 +805,9 @@ def not_installed(name: object) -> EngineMissingError | None:
 
 
 def sql_front_ends() -> dict[str, tuple[ProfilePlugin, SQLFrontEnd]]:
-    """The installed SQL front-ends by dialect name (`SQLFrontEnd.read`)."""
-    return {p.sql.read: (p, p.sql) for p in plugins().values() if p.sql is not None}
+    """The installed SQL front-ends by dialect name (`SQLFrontEnd.read`). A
+    dialect two engines read is left out (`sql_front_end` refuses it)."""
+    return dict(_registry().fronts)
 
 
 def sql_front_end(dialect: str) -> tuple[ProfilePlugin, SQLFrontEnd]:
@@ -701,13 +816,43 @@ def sql_front_end(dialect: str) -> tuple[ProfilePlugin, SQLFrontEnd]:
     Raises:
         EngineMissingError: `dialect` is an engine's whose extra is not installed.
         ValueError: No installed package reads it; the message lists those that do.
+        PluginConflictError: Two installed engines read it, or two records
+            claim the engine of that name.
     """
-    plugins().get(dialect)  # an engine two records claim raises here
-    found = sql_front_ends()
+    registry = _registry()
+    registry.get(dialect)  # an engine two records claim raises here
+    if dialect in registry.blocked_dialects:
+        raise PluginConflictError(registry.blocked_dialects[dialect])
+    found = registry.fronts
     if dialect not in found:
         names = ", ".join(repr(n) for n in sorted(found)) or "none installed"
         raise not_installed(dialect) or ValueError(f"dialect must be {names}, not {dialect!r}")
     return found[dialect]
+
+
+def dialect_semantics(plugin: ProfilePlugin) -> tuple[str, str]:
+    """The semantics a dialect's text is read under: its engine's and the
+    portable one (D73). Reading it under another engine's would read the
+    query as that engine's dialect."""
+    return (plugin.engine, "portable")
+
+
+def lift_sql(dialect: str, query: str, schemas: Mapping[str, Any], semantics: str) -> Lifted:
+    """`query`, in `dialect`, lifted by its front-end (`SQLFrontEnd.lift`)
+    over the Ibis schemas `schemas` under the profile `semantics` names.
+
+    Raises:
+        ValueError: `semantics` is not one of the dialect's
+            (`dialect_semantics`); the front-end is not called. Also as
+            `sql_front_end`.
+    """
+    plugin, front = sql_front_end(dialect)
+    if semantics not in (own := dialect_semantics(plugin)):
+        raise ValueError(
+            f"{dialect} SQL is read under semantics {' or '.join(map(repr, own))}, "
+            f"not {semantics!r}"
+        )
+    return front.lift(query, schemas, semantics)
 
 
 @functools.cache
@@ -716,19 +861,42 @@ def _distributions() -> dict[str, list[str]]:
     return dict(packages_distributions())
 
 
-def front_end_label(dialect: str) -> str:
-    """The package and version that read `dialect`, as a report names them:
-    `sverify-snowflake 0.9.0 (snowflake)`. The front-end decides what the SQL
-    means, so a result names who read it (`docs/trusted-base.md`)."""
+@dataclass(frozen=True)
+class Reading:
+    """The SQL front-end that read a dialect's text (`Report.sql_front_ends`).
+    The front-end decides what the SQL means, so a result names who read it
+    (`docs/trusted-base.md`)."""
+
+    dialect: str
+    """The dialect's name, as `sverify.sql(dialect=)` takes it."""
+    package: str
+    """The distribution that provides the front-end."""
+    version: str | None
+    """That distribution's version; None where it is not installed as one."""
+    assumes: str
+    """The engine version and settings the reading assumes
+    (`SQLFrontEnd.assumes`); empty where it states none."""
+
+    def __str__(self) -> str:
+        version = f" {self.version}" if self.version else ""
+        assumes = f", reading {self.assumes}" if self.assumes else ""
+        return f"{self.package}{version} ({self.dialect}){assumes}"
+
+
+def read_by(dialect: str) -> Reading:
+    """The front-end that reads `dialect`, as a report names it
+    (`Raises` as `sql_front_end`)."""
     _, front = sql_front_end(dialect)
     module = getattr(front.lift, "__module__", "") or ""
     top = module.partition(".")[0]
     dist = next(iter(_distributions().get(top, [])), top)
-    assumes = f", reading {front.assumes}" if front.assumes else ""
     try:
-        return f"{dist} {version(dist)} ({dialect}){assumes}"
+        meta = distribution(dist).metadata
     except PackageNotFoundError:
-        return f"{dist} ({dialect}){assumes}"
+        return Reading(dialect, dist, None, front.assumes)
+    # The project's name as it publishes it (`sverify-duckdb`), not as the
+    # installer spells its directory (`sverify_duckdb`).
+    return Reading(dialect, meta["Name"], meta["Version"], front.assumes)
 
 
 def find(engine: Any) -> ProfilePlugin | None:
@@ -770,17 +938,7 @@ def runtime(engine: Any) -> dict[str, str | None]:
             break
         except PackageNotFoundError:
             continue
-    for ep in entry_points(group=GROUP):
-        dist = getattr(ep, "dist", None)
-        if dist is None or dist.name.lower().replace("_", "-") == "sverify":
-            continue
-        try:
-            loaded = ep.load()
-        except Exception:  # noqa: BLE001 - a broken plugin is skipped, as in `plugins`
-            continue
-        if isinstance(loaded, ProfilePlugin) and loaded.engine == plugin.engine:
-            out["package"] = f"{dist.name}=={dist.version}"
-            break
+    out["package"] = _registry().packages.get(plugin.engine)
     return out
 
 
@@ -789,8 +947,8 @@ def checker() -> tuple[Path, str] | None:
     name) whose profile names it; None where none names one.
 
     Raises:
-        ValueError: Two profiles name different checkers: neither is a
-            superset of the other, so set `SVERIFY_CHECKER`.
+        PluginConflictError: Two profiles name different checkers: neither
+            is a superset of the other, so set `SVERIFY_CHECKER`.
     """
     named = {
         e: Path(p.profile.checker)
@@ -799,7 +957,7 @@ def checker() -> tuple[Path, str] | None:
     }
     paths = set(named.values())
     if len(paths) > 1:
-        raise ValueError(
+        raise PluginConflictError(
             "the engine profiles "
             + ", ".join(sorted(named))
             + " each name a checker of their own; set SVERIFY_CHECKER to one built over all of them"

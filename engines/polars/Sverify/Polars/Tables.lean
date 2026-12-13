@@ -21,7 +21,12 @@ def Profile.polars.table : ProfileTable where
     (none, "overflow", .oneOf ["SILENT"]),
     (none, "on_division_by_zero", .oneOf ["NULL"]),
     (some "fp.div", "on_division_by_zero", .oneOf ["IEEE"]),
+    -- `%` of doubles by a zero is NaN, IEEE's (polars-double-modulus).
+    (some "fp.mod", "on_division_by_zero", .oneOf ["IEEE"]),
     (none, "on_domain_error", .oneOf ["NAN"]),
+    -- `arctan2(0, 0)` is 0 and `arctan2(±0, x < 0)` is `±π` (polars-atan2), a finite
+    -- value no behaviour of the option names: uncharacterized.
+    (some "fp.atan2", "on_domain_error", .loose ["NAN", "NULL", "ERROR"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "division_type", .oneOf ["FLOOR"]),
@@ -106,7 +111,6 @@ def Profile.polars.table : ProfileTable where
     (some "str.sub", "string_positions", .oneOf ["ZERO_BASED_CHARS"]),
     -- `str.find` counts characters from 0 (polars-strpos-2), which the lowering never calls.
     (some "str.match", "string_positions", .oneOf ["ZERO_BASED_CHARS"]),
-    (none, "null_join_keys", .oneOf ["NO_MATCH"]),
     -- Decimals are `Decimal(38, max(s₁, s₂))`: they raise past 38 digits, and
     -- round a product, a quotient and a rescale half to even
     -- (polars-decimal-arith, polars-decimal-casts).
@@ -118,11 +122,6 @@ def Profile.polars.table : ProfileTable where
     -- `pl.concat_str` without `ignore_nulls` is NULL where an input is
     -- (polars-concat), the form the translation writes for `str_concat` (ruling 282).
     (some "str.concat", "null_handling", .oneOf ["ACCEPT_NULLS"])] ++ uncharacterized prototypeSlice
-  -- What Polars cannot run: `ascii` and `repeat` are renderings of its
-  -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
-  -- literal pattern a regular expression (`test_trusted_base`).
-  missing := (["md5", "sha256", "levenshtein", "like", "ilike"].map
-    (·, ["polars-string-functions-missing"]))
 
 def Profile.polars.obs : ObsTable := [
   -- `concat_str` propagates NULL (polars-concat), the reference's ACCEPT_NULLS (ruling 282).
@@ -217,8 +216,9 @@ def Profile.polars.obs : ObsTable := [
   -- DuckDB's `lo · (1 - w) + hi · w` has neither.
   (none, "quantile_interp",
     { ObsRow.quantGuard "Polars's" "polars-quantile" with engine := some "in-memory" }),
-  -- `max` is NaN where the group holds one; `min`, which skips NaN, agrees
-  -- with NaN as the greatest double (`Polars.min_ignore_nan`).
+  -- `min` and `max` skip NaN unless every value is NaN (polars-min-max-nan): `min`
+  -- agrees with NaN as the greatest double (`Polars.min_ignore_nan`), and the
+  -- `max_nan_greatest` shim makes `max` NaN where the group holds one.
   (some "agg.order", "nan_order", ({ ObsRow.shimmed "max_nan_greatest"
       "MAX written as NaN where the group holds one" ["polars-min-max-nan"] with
     note := "MIN and MAX. Over a window, the fold skips NaN and `shims.min_ignore_nan` reads NaN where every value of the frame is NaN (`Polars.min_ignore_nan`); MAX reads `shims.max_nan_greatest` of the frame." }).proved
@@ -280,6 +280,11 @@ def Profile.polars.obs : ObsTable := [
   (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
     precondition := "every divisor of a double division Polars may hold as one value is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
     note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
+  -- `x ** n` with a literal `n` from 2 to 9 is `n - 1` chained products (polars-ulp-arith,
+  -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
+  -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).
+  (some "fp.pow", "rounding", ({ ObsRow.approxWithin "plan" ["polars-ulp-arith", "polars-elem-rounding", "polars-ulp-libm"] with
+    note := "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the reference's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved." }).tracking 2544),
   -- `log10` and `log2` are `ln x / ln b` (polars-log-base), where the
   -- reference takes the platform's `libm`: within 2.1 ulp (polars-ulp-libm),
   -- which the plan's bound adds per call (`Epsilon.opExtra`). Tested, not
@@ -306,6 +311,11 @@ def Profile.polars.obs : ObsTable := [
   (none, "float_overflow", (ObsRow.native ["polars-double-arith", "polars-double-divide", "polars-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (polars-nonfinite-aggregates, #1601); the guard flags it (`Polars.agg_makes_infinite`).
+  -- A finite partial sum that overflows beside an infinity is NaN, in an order the morsels
+  -- pick (ruling 417, #3802); the guard flags a value the inputs do not explain.
+  (some "agg.fsum", "float_overflow",
+    (ObsRow.native ["polars-sum-partial-overflow", "polars-nonfinite-aggregates"]).proved
+      "Shim.sum_unexplained"),
   (some "agg.var", "float_overflow", (ObsRow.native ["polars-nonfinite-aggregates"]).proved
     "Polars.agg_makes_infinite"),
   (some "agg.stat", "float_overflow", (ObsRow.native ["polars-nonfinite-aggregates"]).proved
@@ -320,7 +330,6 @@ def Profile.polars.obs : ObsTable := [
   (some "str.match", "string_positions", (ObsRow.shimmed "strpos from the split"
       "string positions counted in characters"
     ["polars-strpos-2", "polars-split-first"]).proved "Polars.strpos_agree"),
-  (none, "null_join_keys", (ObsRow.native ["polars-null-keys"]).tracking 2544),
   -- Past 38 digits, where the reference raises past the result's precision,
   -- which the translation checks (`fit_decimal`).
   (some "dec.arith", "overflow", (ObsRow.native ["polars-decimal-arith"]).tracking 2544),
@@ -351,8 +360,8 @@ def Profile.polars.reruns : RerunTable := [
   (some "agg.stat", "stat_degenerate", .upTo Obs.exact,
     .proved "Polars.corr_degenerate_null" ["polars-corr-2", "polars-corr-degenerate-ungrouped"]),
   rerunExactOn (some "agg.var") "stat_degenerate"
-    ["polars-var-std", "polars-corr-degenerate-ungrouped"],
-  rerunExactOn (some "agg.var") "distribution" ["polars-var-std"],
+    ["polars-var-std-streaming", "polars-corr-degenerate-ungrouped"],
+  rerunExactOn (some "agg.var") "distribution" ["polars-var-std-streaming"],
   rerunExactOn (some "time.arith") "date_range" ["polars-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["polars-month-arith"],
   rerunExactOn (some "fp.floor") "float_to_int" ["polars-cast-double-to-int"],

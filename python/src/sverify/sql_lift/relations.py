@@ -21,7 +21,9 @@ from sverify.plan_json import (
     literal,
     values_rel,
 )
-from sverify.sql_lift._base import (
+from sverify.sql_lift._base import _Lift
+from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
+from sverify.sql_lift.toolkit import (
     JOIN_METHODS,
     PARSE_REWRITES,
     SOURCES,
@@ -29,14 +31,10 @@ from sverify.sql_lift._base import (
     Column,
     E,
     Sub,
-    _Lift,
-    _normalized,
-    _numbered,
-    _shown,
-    _sql,
     fn,
     register,
 )
+from sverify.sql_lift.windows import _numbered
 
 
 def _scalar_subquery(lf: _Lift, node: sge.Subquery, sub: Sub, scope: list[Column]) -> E:
@@ -128,11 +126,89 @@ def _values_names(tree: sge.Expr) -> sge.Expr:
     return tree
 
 
+def _encloses(node: sge.Expr, cte: sge.CTE) -> bool:
+    """`cte` is in the `WITH` of a select around `node`, so `node` reads it.
+    Not inside `cte`'s own body: there its name is the outer table's."""
+    up = node.parent
+    while up is not None:
+        if up is cte:
+            return False
+        w = up.args.get("with_")
+        if isinstance(w, sge.With) and any(c is cte for c in w.expressions):
+            return True
+        up = up.parent
+    return False
+
+
+def _declared_names(
+    tree: sge.Expr, src: sge.Expr, seen: frozenset[int] = frozenset()
+) -> list[tuple[str, bool]] | None:
+    """The column names `src` declares, each with whether its spelling is read
+    here: an input table's schema, or a CTE's or a subquery's selects
+    (`_select_name`). None where the names can't be read at all
+    (a `*`, an unknown table, a `WITH RECURSIVE`, a CTE read again on the way
+    (`seen`), a CTE name in scope twice, or a CTE of the name out of scope
+    that isn't the one being read: DuckDB takes the innermost in scope)."""
+    if isinstance(src, sge.Subquery):
+        inner = src.this
+    elif isinstance(src, sge.Table) and not src.args.get("db"):
+        if any(w.args.get("recursive") for w in tree.find_all(sge.With)):
+            return None
+        ctes = [c for c in tree.find_all(sge.CTE) if c.alias.lower() == src.name.lower()]
+        scope = [c for c in ctes if _encloses(src, c)]
+        if len(scope) > 1 or any(id(c) in seen for c in scope):
+            return None
+        if scope:
+            inner, seen = scope[0].this, seen | {id(scope[0])}
+        elif any(all(n is not src for n in c.this.walk()) for c in ctes):
+            return None  # a CTE of this name elsewhere, out of scope
+        else:
+            schemas = PARSE_SCHEMAS.get() or {}
+            found = [v for k, v in schemas.items() if k.lower() == src.name.lower()]
+            if len(found) != 1:
+                return None
+            return [(n, True) for n in getattr(found[0], "names", None) or found[0]]
+    else:
+        return None
+    if not isinstance(inner, sge.Select) or any(
+        isinstance(e, sge.Star) or (isinstance(e, sge.Column) and e.is_star)
+        for e in inner.expressions
+    ):
+        return None
+    return [_select_name(tree, inner, e, seen) for e in inner.expressions]
+
+
+def _select_name(
+    tree: sge.Expr, select: sge.Select, e: sge.Expr, seen: frozenset[int]
+) -> tuple[str, bool]:
+    """A select's output name, and whether its spelling is read: an alias as
+    written, or a column of the select's one source (a table or a CTE in
+    scope, no join) as that source declares it, as DuckDB spells it."""
+    if isinstance(e, sge.Alias):
+        return e.alias, True
+    src = select.args.get("from_")
+    src = src.this if isinstance(src, sge.From) else None
+    if not isinstance(e, sge.Column) or select.args.get("joins") or not isinstance(src, sge.Table):
+        return e.alias_or_name, False
+    if e.table and e.table.lower() != src.alias_or_name.lower():
+        return e.alias_or_name, False
+    names = _declared_names(tree, src, seen)
+    found = [(d, ok) for d, ok in names or [] if d.lower() == e.name.lower()]
+    return found[0] if len(found) == 1 else (e.name, False)
+
+
 def _unpivot(tree: sge.Expr) -> sge.Expr:
     """`src UNPIVOT [INCLUDE NULLS] (v FOR k IN (a, b AS 'x'))` (#804) as the
     `UNION ALL` it means: one branch per column, `SELECT * EXCLUDE (a, b),
     'a' AS k, a AS v FROM src WHERE a IS NOT NULL`. The set operation casts
-    the values to their common type, as DuckDB does."""
+    the values to their common type, as DuckDB does.
+
+    An unlabelled column's row is named as `src` declares the column, not as
+    the `IN` list spells it: DuckDB resolves names without case, and names the
+    row by the declaration (#4076). Where the declaration can't be read (a
+    `*`, a column selected over a join, a CTE name used twice or out of
+    scope), or matches the name more than once, an unlabelled column is
+    refused."""
 
     def node(n: sge.Expr) -> sge.Expr:
         pivots = n.args.get("pivots") if isinstance(n, sge.Table | sge.Subquery) else None
@@ -157,7 +233,19 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
                 raise Unsupported(
                     f"UNPIVOT of {_shown(col)} is not supported; only columns", construct="UNPIVOT"
                 )
-            text = label.name if isinstance(label, sge.Expression) else col.name
+            if isinstance(label, sge.Expression):
+                text = label.name
+            else:
+                names = _declared_names(tree, n)
+                found = [(d, ok) for d, ok in names or [] if d.lower() == col.name.lower()]
+                if len(found) != 1 or not found[0][1]:
+                    raise SqlUnsupported(
+                        f"UNPIVOT of {col.name}: the row's name is the column's name as its "
+                        "input declares it, which cannot be read here",
+                        hint=f"label the column: IN ({col.name} AS '{col.name}')",
+                        construct="UNPIVOT",
+                    )
+                text = found[0][0]
             cols.append((col, text))
         src = n.copy()
         src.set("pivots", None)

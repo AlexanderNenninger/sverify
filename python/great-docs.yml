@@ -86,6 +86,7 @@ reference:
       - approx
       - threshold
       - DATASET_KINDS
+      - label
       - within
       - equivalent
       - types.Unique
@@ -118,6 +119,7 @@ reference:
       - types.Meaning
       - types.Rewrites
       - types.DialectDifference
+      - types.Reading
 
   - title: Transforms, nodes and refresh
     desc: >
@@ -315,9 +317,11 @@ reference:
       - profiles.Runtime
       - profiles.Setting
       - profiles.SQLFrontEnd
+      - profiles.Lifted
       - profiles.plugins
       - profiles.PLUGIN_API
       - profiles.Finite
+      - profiles.probed_footer_type
       - engines.parts.PartsStore
       - engines.parts.PartsRows
       - engines.parts.Backend
@@ -352,10 +356,12 @@ reference:
       - errors.SQLError
       - errors.ExportError
       - errors.MemoryLimitError
+      - errors.NotShardable
       - errors.CheckerVersionError
       - errors.EngineMissingError
       - errors.EngineVersionError
       - errors.EngineSettingsError
+      - errors.PluginConflictError
       - errors.SecretError
 
   - title: Warnings
