@@ -2465,6 +2465,11 @@ narrower values cast up into it (ruling 339, `kept_schema`). A new sink takes th
 
 ### D80. Environment values are inputs: the context source
 
+Amended 2026-12-12 (ruling 434, [#354](https://github.com/AlexanderNenninger/sverify/issues/354)):
+a parameter of the transformation is an input of the same kind: a column of the context source,
+bound once per run by the caller. No engine computes it, so no engine fact gates it, and its
+nullability is its type's. Recomputes sinks: no.
+
 Decided 2026-12-10 by the theory advisor (rulings 385 and 386), on the maintainer's milestone
 decision of 2026-12-10 ("Bring it into M4";
 [#1098](https://github.com/AlexanderNenninger/sverify/issues/1098)).
