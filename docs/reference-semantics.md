@@ -523,7 +523,11 @@ DuckDB's SQL:
   `dayname`, `monthname`, `last_day`, `make_date`, a constant `INTERVAL` added
   or subtracted, `DATE - DATE`, `datediff`, `epoch`, `epoch_ms`, `epoch_us`,
   `strftime`, `time_bucket`, `AT TIME ZONE`, `CURRENT_DATE` and
-  `CURRENT_TIMESTAMP`.
+  `CURRENT_TIMESTAMP`. A plan that reads the clock is proved for a clock
+  from 1900-01-01 to before 3000-01-01, which the report lists under
+  `sverify_context` and each run checks, so `CURRENT_DATE - INTERVAL 7 DAY`
+  needs no condition
+  ([#4109](https://github.com/AlexanderNenninger/sverify/issues/4109)).
 - Lists: `[a, b]` (`array_value`), `l[i]` (`list_extract`), `len`,
   `list_contains`, `list_concat`, `list_append`, `list_prepend`, `flatten`,
   `list_position`, `list_first` and `list_last`.

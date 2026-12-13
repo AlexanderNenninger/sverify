@@ -35,11 +35,14 @@ from sverify.profiles import SQL_DIALECT, sql_front_end
 from sverify.sql_lift._base import CONTEXT, CONTEXT_WORDS, context_column, context_schema
 
 __all__ = [
+    "CLOCK_RANGE",
     "CONTEXT",
+    "ClockRange",
     "ON_PARAMETER",
     "RECOMPUTES",
     "Stated",
     "bind",
+    "clock_ranges",
     "column_types",
     "keyed",
     "refuse_reads",
@@ -176,6 +179,42 @@ class Stated:
     def __call__(self, table: ir.Table) -> ir.BooleanValue:
         mapping = {p: table[c].op() for p, c in self._columns.items()}
         return self._expr.op().replace(mapping).to_expr()  # pyrefly: ignore[bad-return]
+
+
+#: The clock's range: a run before 1900 or from 3000 on is refused (ruling
+#: 448, C1 and C6). Inside it, a date or timestamp a query computes from the
+#: clock keeps 1,899 years below and 7,000 above before it leaves the
+#: reference's dates (D32), so ordinary clock arithmetic needs no condition.
+CLOCK_RANGE = (dt.date(1900, 1, 1), dt.date(3000, 1, 1))
+
+
+class ClockRange(Stated):
+    """The clock's range on one of its columns, as a condition on the context
+    that `verify` supplies where a plan reads the clock (ruling 448, C1 and
+    C2): the proof assumes it, the report lists it under `sverify_context`
+    with the parameters' conditions, and each run checks it on the binding.
+    No contract states it (K7)."""
+
+    def __init__(self, column: str, dtype: Any):
+        self._column = column
+        kind = "DATE" if ibis.dtype(dtype).is_date() else "TIMESTAMP"
+        lo, hi = (f"{kind} '{d}'" for d in CLOCK_RANGE)
+        self.__name__ = f"{column} >= {lo} AND {column} < {hi}"
+
+    def __call__(self, table: ir.Table) -> ir.BooleanValue:
+        c = table[self._column]
+        if c.type().is_date():
+            lo, hi = (ibis.literal(d) for d in CLOCK_RANGE)
+        else:  # midnight of each day, in the column's timestamp type
+            lo, hi = (
+                ibis.literal(dt.datetime.combine(d, dt.time())).cast(c.type()) for d in CLOCK_RANGE
+            )
+        return (c >= lo) & (c < hi)
+
+
+def clock_ranges(context: ibis.Schema | None) -> list[ClockRange]:
+    """The clock's range on each clock column `context` holds (ruling 448)."""
+    return [ClockRange(c, context[c]) for c in CLOCK if context is not None and c in context]
 
 
 def stated(
@@ -522,9 +561,9 @@ def bind(
     """The context's one row for a run: the instant `at` (now, in UTC, by
     default) and its UTC date, of the types `schema` gives (D80), and each
     parameter's value from `params`, by column. A `timestamp` without a zone
-    is the UTC wall clock. Any binding is sound, since every theorem holds
-    for every binding; this one is reproducible from the report, which shows
-    it."""
+    is the UTC wall clock. Any binding in the clock's range is sound, since
+    every theorem holds for each, and each run checks the range (ruling
+    448); this one is reproducible from the report, which shows it."""
     at = (at or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     values: dict[str, Any] = {"now": at, "today": at.date(), **(params or {})}
     columns = []

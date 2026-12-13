@@ -1668,6 +1668,17 @@ class Report:
                 continue
             table = con.table(t)
             for c, n, error in violation_counts(table, conds, engine):
+                if (n or error) and isinstance(c, _context.ClockRange):
+                    # The run's clock is outside the range verify proved under (ruling 448).
+                    at = self._context_bound
+                    clock = ", ".join(f"{col} = {at[col]}" for col in _context.CLOCK if col in at)
+                    raise PreconditionError(
+                        f"the run's clock, {clock}, breaks {label(c)}, the "
+                        "range the plan was proved under: refused before the run",
+                        source=t,
+                        condition=c,
+                        rows=violating_rows(table, c),
+                    )
                 if (n or error) and t == _context.CONTEXT:
                     # A parameter's value: the binding breaks it, not a row.
                     types = self._param_types()
@@ -2555,7 +2566,8 @@ class Report:
         ready to pass to `verify` or to paste into a contract."""
         out: dict[str, list[Condition]] = {}
         for t, cs in self._conditions.items():
-            out[t] = [c for c in cs if not isinstance(c, Inferred)]
+            # The clock's range is verify's own, never the caller's (ruling 448).
+            out[t] = [c for c in cs if not isinstance(c, (Inferred, _context.ClockRange))]
         # The bounds a hint names, which a proof confirmed (`_confirm_hints`).
         extra = [(n.table, n.condition, n.label) for n in self._inferred_needs()]
         for i in self.issues:

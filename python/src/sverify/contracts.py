@@ -911,7 +911,10 @@ def verify(
     _distinct(by_input, ensures)
     if context is not None:
         tables = {**(tables or {}), _context.CONTEXT: context}
-        by_input = {**by_input, _context.CONTEXT: [_unique(), *stated]}
+        by_input = {
+            **by_input,
+            _context.CONTEXT: [_unique(), *stated, *_context.clock_ranges(context)],
+        }
     report = infer_bounds(
         transform,
         requires=by_input,
