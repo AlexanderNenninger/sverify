@@ -1,7 +1,15 @@
 # Lenses
 
 Sverify's lenses let you choose what counts as equal when it compares
-results. Each lens relaxes one part of a result, such as the order of the
+results.
+
+Two receipts for the same purchase can list the items in another order, or
+show a total a cent apart after rounding, and you may still count them as the
+same purchase. A different item never is. A lens is that choice of which
+differences pass: `rows` decides whether the order of the items counts, and
+`floats` how much rounding passes.
+
+Each lens relaxes one part of a result, such as the order of the
 rows or the last bits of a double. An engine's result is correct when it
 equals, up to the lenses, a result the reference allows
 ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)),
