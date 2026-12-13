@@ -543,6 +543,14 @@
                     "null"
                   ]
                 },
+                "open_measure": {
+                  "description": "With ruleId open_measure: why the proof covers one result of the plan's open measures (QUANTILE_CONT, a black box) and not every result the reference allows, one clause per measure.",
+                  "type": "string"
+                },
+                "allowed": {
+                  "description": "Proved on every result the reference allows, whichever values the plan's open measures take. Absent: false.",
+                  "type": "boolean"
+                },
                 "checked": {
                   "description": "Checked on the output data instead (on_unproved=\"check\").",
                   "type": "boolean"
