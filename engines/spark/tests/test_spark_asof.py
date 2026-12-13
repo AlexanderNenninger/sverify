@@ -389,9 +389,17 @@ def test_a_callers_session_needs_no_setting(spark):
     """The form is Spark's union, sort and window: a session with
     `spark.sql.join.asofJoin.enabled` off, Spark 4.3's default, runs the
     plan."""
+    from sverify_spark.dialect import SPARK_CONF
+
     setting = "spark.sql.join.asofJoin.enabled"
-    assert spark.conf.get(setting) == "false"
+    assert setting not in SPARK_CONF
     con = connect()
     lt, rt = _tables(con)
     expr = sv.asof_join(lt, rt, on="t", by="k")
-    assert canonical(_rows(sv.verify(expr), con)) == canonical(_lean(expr, {"l": LEFT, "r": RIGHT}))
+    old = spark.conf.get(setting)
+    spark.conf.set(setting, "false")
+    try:
+        rows = _rows(sv.verify(expr), con)
+    finally:
+        spark.conf.set(setting, old)
+    assert canonical(rows) == canonical(_lean(expr, {"l": LEFT, "r": RIGHT}))
