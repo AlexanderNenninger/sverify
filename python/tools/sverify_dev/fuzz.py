@@ -58,7 +58,6 @@ from hypothesis.errors import NoSuchExample
 from sverify._checker import CheckerMemoryError
 from sverify._lean_eval import EPOCH, LeanRaised, inline_tables, lean_assumed, lean_values
 from sverify._lean_tables import export, issue_name
-from sverify._unsupported import UnsupportedError
 from sverify.contracts import verify
 from sverify.engine import (
     ENGINES,
@@ -69,6 +68,7 @@ from sverify.engine import (
     substrait_json,
     written_plan,
 )
+from sverify.errors import UnsupportedError
 from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql
 from sverify_dev.checked import checked
