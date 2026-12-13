@@ -620,3 +620,35 @@ def test_the_producer_alone_still_refuses_it() -> None:
     t = ibis.table({"id": "int64"}, name="orders")
     with pytest.raises(Unsupported, match="pass the time in"):
         to_substrait_json(t.select("id", x=ibis.now()))
+
+
+def test_a_condition_on_the_clock_is_never_suggested_in_the_parameter_form():
+    """Ruling 436, V1: a condition on the context that reads no parameter is on
+    the clock, which no contract can state yet (K7). Its suggestion names the
+    fixes that exist, never a `requires={param: ...}` nothing accepts."""
+    stated = _context.where(_context.CONTEXT, "`(_.now < 10)`")
+    assert stated == _context.ON_CLOCK
+    assert "requires=" not in stated
+    assert _context.where(_context.CONTEXT, "`(_.param1 < 10)`").startswith(
+        "requires={param1: [(_ < 10)]}"
+    )
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda t: t.select(x=ibis.now() + ibis.interval(seconds=10**12)),
+        lambda t: t.select(x=ibis.today() + ibis.interval(days=10**6)),
+        lambda t: t.select(x=ibis.now().epoch_seconds() * t.qty),
+    ],
+    ids=["now plus", "today plus", "now times a column"],
+)
+def test_arithmetic_on_the_clock_asks_for_no_condition_a_contract_cannot_state(build):
+    """Ruling 436, V1: where the clock's arithmetic can overflow, a need on
+    the clock, if the inference gives one, says no contract can state it, and
+    the report suggests no `requires` for the context."""
+    t = ibis.table({"qty": "int64"}, name="t")
+    report = sv.verify(build(t), on_inferred="error")
+    on_clock = [n for n in report.needs if n.table == _context.CONTEXT]
+    assert all(_context.ON_CLOCK in n.text for n in on_clock)
+    assert _context.CONTEXT not in report.suggested_requires

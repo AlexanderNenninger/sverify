@@ -646,7 +646,8 @@ class Report:
     """
 
     requires: dict[str, list[str]]
-    """The preconditions that were assumed, as labels, per input table."""
+    """The preconditions that were assumed, as labels, per input table; those
+    on unbound parameters under `sverify_context`, the context's name."""
     ensures: list[Postcondition]
     """Each postcondition, in the order given: its label, whether it was
     proved, what the checker established about it, and a counterexample if one was
@@ -2576,14 +2577,15 @@ class Report:
     def _needs_text(self, table: str, labs: Sequence[str]) -> str:
         """Needed preconditions on one table that come from one operation,
         where they come from, and the fixes."""
-        table = self._table_params.get(table, table)
+        table = self._input_name(table)
         issues = [i for lab in labs if (i := self._inferred_from.get(lab)) is not None]
         kinds = " or ".join(dict.fromkeys(i.kind for i in issues))
         where = f", inferred from `{issues[0].what}` ({kinds} otherwise)" if issues else ""
         both = " and ".join(labs)
         if table == _context.CONTEXT:
             stated = _context.where(table, ", ".join(f"`{lab}`" for lab in labs))
-            return f"{both}{where}: state {stated}"
+            verb = "" if stated == _context.ON_CLOCK else "state "
+            return f"{both}{where}: {verb}{stated}"
         it = "it" if len(labs) == 1 else "them"
         cond = labs[0] if len(labs) == 1 else " & ".join(labs)
         return (
@@ -2786,8 +2788,8 @@ class Report:
 
     def _input_name(self, table: str) -> str:
         """An input as the report names it: the context's stated conditions
-        are on its parameters (ruling 434, C5)."""
-        return "parameters" if table == _context.CONTEXT else self._table_params.get(table, table)
+        are listed under its name, `sverify_context` (ruling 436)."""
+        return self._table_params.get(table, table)
 
     def _rows_line(self) -> str:
         """The output's row bound, with its data size where Lean bounds a
@@ -3014,7 +3016,7 @@ def _would_hold(c: Postcondition) -> str | None:
 
 PARAMS_NOTE = "proved for these parameter values only"
 #: The note on the parameters `verify` left unbound (ruling 434).
-UNBOUND_NOTE = "proved for every value of these parameters, which each run binds"
+UNBOUND_NOTE = "proved for every value of these parameters, which each run binds in sverify_context"
 
 #: The connection a `Report.run` has bound the context in, for the run it
 #: makes inside that binding (D80).
@@ -3311,7 +3313,8 @@ class Needed:
     which an unproved postcondition is proved."""
 
     table: str
-    """The input table."""
+    """The input table, or `sverify_context` for a bound on an unbound
+    parameter or the clock."""
     column: str | None
     """The input column it is on."""
     op: str | None

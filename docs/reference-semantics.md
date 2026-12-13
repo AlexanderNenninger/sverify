@@ -811,7 +811,7 @@ time zone, `binary`, arrays, intervals).
 table's by the table's name: `requires={threshold: [_ > 0]}`, where `_` is
 the parameter. A condition there is an Ibis boolean expression that reads
 parameters only, the key's and others (`lo <= hi`). The report lists it
-under `parameters`, and each run checks it on the binding before anything
+under `sverify_context`, the context's name, and each run checks it on the binding before anything
 runs. `requires` refuses there a SQL string, `unique`, `references` and
 `max_rows`, and a key that `verify` binds with `params=`. A condition on a
 table, or a postcondition, that reads an unbound parameter relates two

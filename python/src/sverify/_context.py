@@ -99,22 +99,32 @@ def shown(name: str, dtype: Any, value: Any = None, *, bound: bool = True) -> st
 
 #: The other fixes for a needed condition on a parameter.
 ON_PARAMETER = "or bind it at verify (params=), or take on_inferred='warn'"
+#: A need on the clock: no contract can state a condition on `now` or `today`
+#: yet (K7), so the text names the fixes that exist (ruling 436, V1).
+ON_CLOCK = (
+    "no contract can state a condition on CURRENT_TIMESTAMP or CURRENT_DATE yet; "
+    "rewrite so no value of the clock needs it, or take on_inferred='warn'"
+)
 
 
 def where(table: str, conditions: str) -> str:
     """Where the `conditions` a report suggests for `table` go: its
     `requires`, or, on the context, the `requires` keyed by each parameter
     they read, where `_` is the parameter (ruling 434, C1 and C6):
-    `_.param1 < 10` becomes `requires={param1: [_ < 10]}`."""
+    `_.param1 < 10` becomes `requires={param1: [_ < 10]}`. A condition that
+    reads no parameter is on the clock, which no contract can state yet (K7,
+    ruling 436 V1): its text names the fixes that exist instead."""
     if table != CONTEXT:
         return f"{conditions} in the requires of {table!r}"
     by: dict[str, list[str]] = {}
     for c in re.findall(r"`([^`]*)`", conditions) or [conditions]:
         names = list(dict.fromkeys(re.findall(r"\b_\.(param\d+)\b", c)))
+        if not names:
+            return ON_CLOCK
         if len(names) == 1:
             by.setdefault(names[0], []).append(re.sub(rf"\b_\.{names[0]}\b", "_", c))
         else:  # several parameters: each by its own name
-            by.setdefault(names[0] if names else "param", []).append(re.sub(r"\b_\.", "", c))
+            by.setdefault(names[0], []).append(re.sub(r"\b_\.", "", c))
     entries = ", ".join(f"{n}: [{', '.join(cs)}]" for n, cs in by.items())
     return (
         f"requires={{{entries}}}, keyed by the ibis.param shown as {' and '.join(by)} "
