@@ -184,10 +184,15 @@ theorem pickFold_max_one :
     simp only [List.mem_singleton] at h1
     simp [pickFold, h1]
   | v, w :: vs, hall, h1 => by
-    have g00 : (Value.int 0).geT (.int 0) = true := by decide
-    have g01 : (Value.int 0).geT (.int 1) = false := by decide
-    have g10 : (Value.int 1).geT (.int 0) = true := by decide
-    have g11 : (Value.int 1).geT (.int 1) = true := by decide
+    have h01 : (Value.int 0).le (.int 1) = true := Value.le_int.mpr (by omega)
+    have h10 : (Value.int 1).le (.int 0) = false := by
+      cases h : (Value.int 1).le (.int 0)
+      · rfl
+      · exact absurd (Value.le_int.mp h) (by omega)
+    have g00 : (Value.int 0).geT (.int 0) = true := Value.geT_totalPre.refl _
+    have g01 : (Value.int 0).geT (.int 1) = false := by simp [Value.geT, lexLe, h10]
+    have g10 : (Value.int 1).geT (.int 0) = true := by simp [Value.geT, lexLe, h01, h10]
+    have g11 : (Value.int 1).geT (.int 1) = true := Value.geT_totalPre.refl _
     have rest : ∀ x ∈ vs, x = .int 0 ∨ x = .int 1 := fun x hx => hall x (by simp [hx])
     show List.foldl _ (if !v.geT w then w else v) vs = _
     rcases hall v (by simp) with rfl | rfl <;> rcases hall w (by simp) with rfl | rfl
@@ -243,7 +248,7 @@ theorem crossProd_ne_nil : ∀ {xs : List Relation}, (∀ x ∈ xs, x ≠ []) �
   | [], _ => by simp [crossProd]
   | x :: xs, h => by
     obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil x (h x (by simp))
-    obtain ⟨b, hb⟩ := List.exists_mem_of_ne_nil _ (crossProd_ne_nil fun y hy => h y (by simp [hy]))
+    obtain ⟨b, hb⟩ := List.exists_mem_of_ne_nil _ (crossProd_ne_nil (xs := xs) fun y hy => h y (List.mem_cons_of_mem _ hy))
     exact List.ne_nil_of_mem (mem_crossRows.mpr ⟨a, ha, b, hb, rfl⟩)
 
 omit [Boxes.Ambient] in
@@ -294,9 +299,10 @@ theorem assumedCheck_sound {cat : Catalog} {r : Rel} {ps : List (Issue × Expr)}
     rw [eval_crossTree] at hpass
     have hne : ∀ x ∈ (((s0, i0) :: rest).map (·.1.verdict)).map (·.eval cat), x ≠ [] := by
       intro x hx
-      obtain ⟨_, -, rfl⟩ := List.mem_map.mp hx
-      obtain ⟨v, hv⟩ := Site.verdict_eval_single cat _
-      simp [hv]
+      obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hx
+      obtain ⟨a, -, rfl⟩ := List.mem_map.mp hw
+      obtain ⟨v, hv⟩ := Site.verdict_eval_single cat a.1
+      rw [hv]; simp
     have hx : [[Value.int 1]] ∈ (((s0, i0) :: rest).map (·.1.verdict)).map (·.eval cat) :=
       List.mem_map.mpr ⟨s.verdict, List.mem_map.mpr ⟨(s, i), hmem, rfl⟩,
         Site.verdict_eval_one hrow ht⟩
