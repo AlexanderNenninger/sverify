@@ -1896,6 +1896,29 @@ at `10^28`, so a plan the reference accepted there would return a value that
 DuckDB cannot run. A raise the preconditions name is visible; a value the
 engine does not give is not.
 
+### D57. A double's `abs` clears the sign
+
+Decided 2026-11-19 (theory advisor, ruling 133).
+
+`abs(x)` of a double is IEEE's: it clears the sign, so `abs(-0.0)` is `+0.0`. A
+code below zero (a negative number or `-∞`) is negated, a zero of either sign
+is `0.0`, and NaN and `NULL` stay as they are (`Expr.absOf`). The parser reads
+`abs` of a double as that expression, and the writers write it back as the
+engine's native `abs`.
+
+Before, the reference negated only the codes below zero, so `abs(-0.0)` kept
+its sign. What changes for a plan: a `-0.0` argument now gives `+0.0`. The
+default observation (`zeros="canon"`) does not tell the two apart; an observation
+that keeps the sign of a zero does.
+
+Recomputes sinks: yes
+
+Why: DuckDB, Polars and Spark all clear the sign natively
+([`duckdb-float-signs`](../engines/duckdb/facts/duckdb-float-signs.json),
+[`polars-abs-zero`](../engines/polars/facts/polars-abs-zero.json),
+[`spark-zero-sign`](../engines/spark/facts/spark-zero-sign.json)), so the reference's
+value is each engine's own and the writers need no shim.
+
 ### D58. A timestamp's delta counts the unit boundaries crossed
 
 Decided 2026-11-19 (theory advisor, ruling 137).
