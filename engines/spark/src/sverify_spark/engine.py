@@ -256,7 +256,7 @@ def run(
             under a profile that allows `±∞`, as Spark's does. Default True.
         issue_free: The plan's report found no runtime error in it, and
             its preconditions were checked on these tables: an as-of
-            join with a tolerance is then written as `ASOF JOIN` and a
+            join with a tolerance is then written as the as-of join and a
             condition on the matched pair (`Dialect.issue_free`).
             Default False.
 

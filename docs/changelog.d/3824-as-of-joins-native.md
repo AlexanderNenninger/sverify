@@ -1,14 +1,19 @@
-### As-of joins run as each engine's own
+### As-of joins run in one sorted pass on every engine
 
-- `sv.asof_join` and a lifted `ASOF JOIN` run as the engine's sorted as-of
-  join on every engine: DuckDB's and Spark's `ASOF JOIN` and Polars's
-  `join_asof`
+- `sv.asof_join` and a lifted `ASOF JOIN` run in one sorted pass on every
+  engine: as DuckDB's `ASOF JOIN`, as Polars's `join_asof`, and on Spark as a
+  union of both tables and one window
   ([duckdb-asof-join](../engines/duckdb/facts/duckdb-asof-join.json),
-  [spark-asof-join](../engines/spark/facts/spark-asof-join.json),
-  [polars-join-asof](../engines/polars/facts/polars-join-asof.json)). Before,
-  Polars and Spark compared each left row with every right row of its `by`
-  group, and so did DuckDB for a join on doubles
+  [polars-join-asof](../engines/polars/facts/polars-join-asof.json),
+  [spark-asof-union-window](../engines/spark/facts/spark-asof-union-window.json)).
+  Before, Polars and Spark compared each left row with every right row of
+  its `by` group, and so did DuckDB for a join on doubles
   ([#3824](https://github.com/AlexanderNenninger/sverify/issues/3824)).
+- Spark 4.3's own `ASOF JOIN` is not used: it reads a key group again for
+  each left row, so a join with many rows per `by` group does not finish
+  ([spark-asof-join-scan](../engines/spark/facts/spark-asof-join-scan.json),
+  [#3933](https://github.com/AlexanderNenninger/sverify/issues/3933)). Your
+  own Spark session needs no setting for an as-of join.
 - Breaking: `sv.asof_join` has no `max_pairs`, and no run counts pairs or
   refuses a join for their number. Remove the argument
   ([Upgrading](upgrading.md#after-010)).
@@ -34,11 +39,6 @@
 - At a tie on the right side an engine picks one of the tied rows, which may
   be another one than before. The report already says `deterministic` is
   false there.
-- On Spark the join needs `spark.sql.join.asofJoin.enabled`, which is off by
-  default in 4.3
-  ([spark-asof-join](../engines/spark/facts/spark-asof-join.json)). Sverify's
-  own session sets it. On your session, set it with
-  `spark.conf.set("spark.sql.join.asofJoin.enabled", "true")`.
 - A report's JSON keeps the key `run_checks.asof_max_pairs`, which is always
   null now.
 - The checker protocol is now 5: `substrait-check` has a new mode,

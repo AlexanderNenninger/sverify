@@ -1,0 +1,198 @@
+{
+  "id": "spark-asof-union-window",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "A union of both sides and one window gives the rows of sverify.asof_join",
+  "verdict": "no-finding: the form returns a result the as-of shape allows, in one sort; it is what sverify writes for Spark",
+  "area": "relations",
+  "options": [],
+  "rows": [],
+  "constructs": [
+    "UNION ALL",
+    "last_value",
+    "struct",
+    "window"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": [
+      "true"
+    ]
+  },
+  "description": [
+    "The form (`SparkDialect.asof_join`): both sides in one relation by `UNION ALL`, each row whole in a struct of its side beside its keys and its `t`, cast on both sides to the type they are compared at, and beside an untyped NULL in the other side's place; then `last_value(<right struct>, true) OVER (PARTITION BY <keys> ORDER BY t ASC NULLS FIRST, side ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`, with the right rows as side 0 and the left rows as side 1; the left rows are kept, each with its struct of the matched right row.",
+    "Per left row it gives the right row of its key group with the greatest `t` at or before its own (equal values match, since a right row sorts before a left row of its time). A right row with a NULL key or a NULL `t` is left out of the union, so a NULL key matches nothing; a left row with a NULL `t` sorts first and matches nothing. A left row without a match has a NULL struct, and each of its right columns reads NULL; a matched right row whose other columns are all NULL has a struct that is not NULL, so an inner join, which keeps the rows whose struct is not NULL, keeps it. Equal left rows each keep their match. At a tie on `t` on the right the result is one of the tied rows, whole. Without keys the window has no partition and there is one group. An empty right side matches nothing; an empty left side gives no rows.",
+    "Doubles compare as the reference's do, in the key and in `t`: NaN equals NaN and is the greatest value, and the two zeros are one value, also where a left zero's only candidate is the other zero. Probed on INT and BIGINT (their bounds included), FLOAT, DOUBLE, DECIMAL, STRING, DATE, TIMESTAMP and TIMESTAMP_NTZ `t`, and on INT, DOUBLE, BOOLEAN and STRING keys (strings by code point: case and a trailing space tell keys apart). An INT side against a BIGINT side and a FLOAT side against a DOUBLE side, with the casts, compare by value.",
+    "On 55 comparisons the form gives the rows of Spark's own `ASOF JOIN` (spark-asof-join), which it replaces (spark-asof-join-scan): each case as LEFT and as the plain join, a chain of two joins, and both sides shuffled. At a tie the two may pick different tied rows, so there the matched `t` is compared and the matched value is not.",
+    "Every carried column comes back at its type and value, on the left side and on the right: TINYINT, SMALLINT, INT, BIGINT, FLOAT, DOUBLE, DECIMAL(5,2), DECIMAL(38,10), STRING, DATE, TIMESTAMP, TIMESTAMP_NTZ, ARRAY<INT>, BINARY, MAP<STRING,INT>, BOOLEAN, a struct and a day interval. The union widens nothing: each side's columns are in a struct of their own, and the NULL beside it takes that struct's type.",
+    "Spark plans it as `Union`, one `Exchange` by the keys, one `Sort` by keys, `t` and side, one `Window`, a `Filter` and a `Project`: no join. Without keys the window has no partition, and Spark moves every row into one task for the sort.",
+    "At 1,000,000 rows a side on a laptop (local[2]) the form took about a second with 100 key groups, with half the rows in one group, and with no key at all.",
+    "Not covered: the strict and mirrored comparisons (`>`, `<=`, `<`), which the writer does not emit, and a time-of-day or list `t`, which the writer refuses."
+  ],
+  "reference": [
+    "`sverify.asof_join` writes the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. At a tie on `r.t` any tied row is allowed, and the report says `deterministic` is false there. The writer runs the shape as this form (#3933, ruling 440). A tolerance is the form and the conjunct `r.t >= l.t - tolerance` on the matched pair (ruling 424, amendments D to G).",
+    "That the form returns a result the shape allows is a translation the trusted base lists (`docs/trusted-base.md`); the tests compare it with `Rel.eval` (`engines/spark/tests/test_spark_asof.py`)."
+  ],
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-13",
+      "method": "probe",
+      "checked_by": "Claude session for #3933 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/asof_window.py",
+          "note": "each case against `ASOF JOIN` as rows `(id, matched v, matched t)` sorted as text, then the carried columns, the opaque values, the operators and the timings: python engines/spark/probes/asof_window.py 20000 40000 80000 --large"
+        },
+        {
+          "sql": "asof_window.py: grid by k, LEFT",
+          "observed": "[(1, 100, 5), (2, 102, 8), (3, 102, 8), (4, None, None), (5, 103, 7), (6, None, None), (7, None, None), (8, None, None), (9, None, None)]"
+        },
+        {
+          "sql": "asof_window.py: grid by k, INNER",
+          "observed": "[(1, 100, 5), (2, 102, 8), (3, 102, 8), (5, 103, 7)]"
+        },
+        {
+          "sql": "asof_window.py: grid, no key, LEFT",
+          "observed": "[(1, 100, 5), (2, 104, 9), (3, 104, 9), (4, 107, 1), (5, 105, 7), (6, 105, 7), (7, None, None), (8, 104, 9), (9, None, None)]"
+        },
+        {
+          "sql": "asof_window.py: grid by k, both sides shuffled, LEFT",
+          "observed": "[(1, 100, 5), (2, 102, 8), (3, 102, 8), (4, None, None), (5, 103, 7), (6, None, None), (7, None, None), (8, None, None), (9, None, None)]"
+        },
+        {
+          "sql": "asof_window.py: empty right, LEFT",
+          "observed": "[(1, None, None), (2, None, None), (3, None, None), (4, None, None), (5, None, None), (6, None, None), (7, None, None), (8, None, None), (9, None, None)]"
+        },
+        {
+          "sql": "asof_window.py: empty left, LEFT",
+          "observed": "[]"
+        },
+        {
+          "sql": "asof_window.py: equal left rows, LEFT",
+          "observed": "[(1, 100, 5), (1, 100, 5)]"
+        },
+        {
+          "sql": "asof_window.py: doubles by k, LEFT",
+          "observed": "[(1, 100, nan), (10, 104, 0.0), (11, 107, nan), (2, 101, inf), (3, 103, 4.0), (4, 104, 0.0), (5, 104, 0.0), (6, 106, 0.0), (7, 106, 0.0), (8, None, None), (9, 104, 0.0)]"
+        },
+        {
+          "sql": "asof_window.py: doubles, no key, LEFT",
+          "observed": "[(1, 107, nan), (10, 106, 0.0), (11, 107, nan), (2, 101, inf), (3, 103, 4.0), (4, 106, 0.0), (5, 106, 0.0), (6, 106, 0.0), (7, 103, 4.0), (8, None, None), (9, 106, 0.0)]"
+        },
+        {
+          "sql": "asof_window.py: left -0.0, right 0.0, in t, INNER",
+          "observed": "[(1, 100, 0.0)]"
+        },
+        {
+          "sql": "asof_window.py: left 0.0, right -0.0, in t, INNER",
+          "observed": "[(1, 100, -0.0)]"
+        },
+        {
+          "sql": "asof_window.py: left -0.0, right 0.0, in k, INNER",
+          "observed": "[(1, 100, 4)]"
+        },
+        {
+          "sql": "asof_window.py: left 0.0, right -0.0, in k, INNER",
+          "observed": "[(1, 100, 4)]"
+        },
+        {
+          "sql": "asof_window.py: left NaN, right NaN, in k and t, INNER",
+          "observed": "[(1, 100, nan)]"
+        },
+        {
+          "sql": "asof_window.py: two keys, LEFT",
+          "observed": "[(1, 100, 4), (2, None, None), (3, None, None), (4, None, None), (5, 104, 1)]"
+        },
+        {
+          "sql": "asof_window.py: INT left, BIGINT right, LEFT",
+          "observed": "[(1, 100, 4), (2, 102, 2147483647)]"
+        },
+        {
+          "sql": "asof_window.py: FLOAT left, DOUBLE right, LEFT",
+          "observed": "[(1, 100, 0.1), (2, 103, 16777215.0)]"
+        },
+        {
+          "sql": "asof_window.py: a matched right row of NULLs, LEFT",
+          "observed": "[(1, None, 4), (2, None, None)]"
+        },
+        {
+          "sql": "asof_window.py: a matched right row of NULLs, INNER",
+          "observed": "[(1, None, 4)]"
+        },
+        {
+          "sql": "asof_window.py: BIGINT bounds, LEFT",
+          "observed": "[(1, 11, 9223372036854775807), (2, 10, -9223372036854775808), (3, 10, -9223372036854775808)]"
+        },
+        {
+          "sql": "asof_window.py: INT bounds, LEFT",
+          "observed": "[(1, 11, -5), (2, 11, -5)]"
+        },
+        {
+          "sql": "asof_window.py: string t, LEFT",
+          "observed": "[(1, 3, 'b'), (2, 1, 'a'), (3, 2, 'bb'), (4, 4, '')]"
+        },
+        {
+          "sql": "asof_window.py: date t, LEFT",
+          "observed": "[(1, 1, datetime.date(2024, 1, 1)), (2, 2, datetime.date(1, 1, 1)), (3, 1, datetime.date(2024, 1, 1))]"
+        },
+        {
+          "sql": "asof_window.py: timestamp t, LEFT",
+          "observed": "[(1, 1, datetime.datetime(2024, 1, 1, 0, 0)), (2, 1, datetime.datetime(2024, 1, 1, 0, 0))]"
+        },
+        {
+          "sql": "asof_window.py: timestamp_ntz t, LEFT",
+          "observed": "[(1, 1, datetime.datetime(2024, 1, 1, 0, 0))]"
+        },
+        {
+          "sql": "asof_window.py: decimal t, LEFT",
+          "observed": "[(1, 1, Decimal('5.49')), (2, 2, Decimal('5.51'))]"
+        },
+        {
+          "sql": "asof_window.py: float t, LEFT",
+          "observed": "[(1, 10, nan), (2, 11, 0.0), (3, 11, 0.0), (4, 11, 0.0)]"
+        },
+        {
+          "sql": "asof_window.py: bool key with a NULL, LEFT",
+          "observed": "[(1, 1, 4), (2, 2, 5), (3, None, None)]"
+        },
+        {
+          "sql": "asof_window.py: string key, case and spaces, LEFT",
+          "observed": "[(1, 10, 4), (2, 11, 3), (3, 12, 2), (4, 13, 1)]"
+        },
+        {
+          "sql": "asof_window.py: chained, LEFT",
+          "observed": "[(1, 100, 3), (2, 102, 9), (3, 102, 9), (4, None, 3), (5, 103, 7), (6, None, None), (7, None, None), (8, None, None), (9, None, None)]"
+        },
+        {
+          "sql": "asof_window.py: cases that differ",
+          "observed": "0 of 55"
+        },
+        {
+          "sql": "asof_window.py: carried columns, types of each left and right column",
+          "observed": "[('tinyint', 'tinyint', 'smallint', 'smallint', 'int', 'int', 'bigint', 'bigint', 'float', 'float', 'double', 'double', 'decimal(5,2)', 'decimal(5,2)', 'decimal(38,10)', 'decimal(38,10)', 'string', 'string', 'date', 'date', 'timestamp', 'timestamp', 'timestamp_ntz', 'timestamp_ntz', 'array<int>', 'array<int>', 'binary', 'binary', 'map<string,int>', 'map<string,int>', 'boolean', 'boolean', 'struct<x:int,y:string>', 'struct<x:int,y:string>', 'interval day', 'interval day')]"
+        },
+        {
+          "sql": "asof_window.py: operators",
+          "observed": "['AdaptiveSparkPlan', 'Project', 'Filter', 'Window', 'Sort', 'Exchange', 'Union', 'LocalTableScan', 'LocalTableScan']"
+        },
+        {
+          "sql": "asof_window.py: at size",
+          "observed": "1,000,000 rows a side, 100 groups: union and window 0.90 s, (1000000, 998867, 760458440010, 498876864801)"
+        },
+        {
+          "sql": "asof_window.py: at size",
+          "observed": "1,000,000 rows a side, half in one group: union and window 1.17 s, (1000000, 999424, 589312275502, 499437846825)"
+        },
+        {
+          "sql": "asof_window.py: at size",
+          "observed": "1,000,000 rows a side, no key: union and window 1.03 s, (1000000, 1000000, 500000114678, 499999547505)"
+        }
+      ],
+      "notes": "The times are one laptop run beside other work; #3933 has a quiet machine's."
+    }
+  ],
+  "issues": [
+    3933
+  ]
+}

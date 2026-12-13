@@ -307,6 +307,40 @@ for form, label in ((asof, "ASOF JOIN"), (window, "union and window")):
     print(f"carried columns, {label}: types {[tuple(r) for r in types]}")
     print(f"carried columns, {label}: rows {out}")
 
+# Opaque values by themselves (D67), the ones spark-opaque-carry lists: each row of
+# `o` on the left and on the right of the form, matched with itself, against `o` as it is.
+OPAQUE = " UNION ALL ".join(
+    f"SELECT {i} AS k, 5 AS t, {i} AS id, {b} AS b, {m} AS m"
+    for i, (b, m) in enumerate(
+        [
+            ("CAST('ab' AS BINARY)", "map('a', 1L)"),
+            ("CAST(NULL AS BINARY)", "CAST(NULL AS MAP<STRING, BIGINT>)"),
+            ("CAST('' AS BINARY)", "CAST(map() AS MAP<STRING, BIGINT>)"),
+            ("X'00'", "map(concat('z', chr(0)), 0L)"),
+            (
+                "CAST(repeat('x', 1048576) AS BINARY)",
+                "map_from_arrays(transform(sequence(1, 1000), i -> CAST(i AS STRING)), "
+                "sequence(1L, 1000L))",
+            ),
+        ],
+        start=1,
+    )
+)
+spark.sql(OPAQUE).createOrReplaceTempView("o")
+carried = spark.sql(
+    "SELECT la.id, la.b AS lb, ra.b AS rb, la.m AS lm, ra.m AS rm, "
+    "typeof(la.b), typeof(ra.b), typeof(la.m), typeof(ra.m) "
+    f"FROM {window('SELECT * FROM o', 'SELECT * FROM o', ['k'])} ORDER BY la.id"
+).collect()
+given = {r.id: (r.b, r.m) for r in spark.sql("SELECT id, b, m FROM o").collect()}
+unchanged = all((r.lb, r.lm) == given[r.id] and (r.rb, r.rm) == given[r.id] for r in carried)
+print(
+    f"opaque values through the form: {len(carried)} rows, every binary and map equal to "
+    f"the input's on both sides: {unchanged}; NULL rows: "
+    f"{[r.id for r in carried if r.lb is None and r.rb is None and r.lm is None]}; "
+    f"types {sorted({tuple(r)[5:] for r in carried})}"
+)
+
 plan = spark.sql(f"SELECT {ITEMS} FROM {window(L, R, ['k'], False, BIG)}")
 tree = plan._jdf.queryExecution().executedPlan().toString()
 print("operators, union and window:", [ln.strip(" +-:").split(" ")[0] for ln in tree.splitlines()])
