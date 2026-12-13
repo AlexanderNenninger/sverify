@@ -56,55 +56,55 @@ class TableCondition:
     its label, how it is counted on data, its entry in the checker's contract
     and how a source's batch checks it."""
 
-    entry: ClassVar[str | None] = None
+    _entry: ClassVar[str | None] = None
     """The checker contract's entry for it in `requires` (None: none)."""
-    on_state: ClassVar[bool] = False
+    _on_state: ClassVar[bool] = False
     """A view checks it on its whole new state, not on the rows it inserts."""
-    batched: ClassVar[bool] = False
-    """A source's batch checks it by `check_batch` (or against the
+    _batched: ClassVar[bool] = False
+    """A source's batch checks it by `_check_batch` (or against the
     watermark), not as a row condition on the inserted rows."""
 
     @property
-    def label(self) -> str:
+    def _label(self) -> str:
         raise NotImplementedError
 
-    def count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
+    def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
         """A relation of one row and one column, `v`, that counts how many rows
-        of the bound `table` break it, before `settle`; `tables` gives the other
+        of the bound `table` break it, before `_settle`; `tables` gives the other
         tables of the connection by name. It is an ordinary Ibis relation: the
         engine that runs the plan counts it, with the reference's meaning
         (`sverify.report.violations`)."""
         raise NotImplementedError
 
-    def settle(self, v: int | None) -> int:
-        """The number of violations from the `v` its `count_query` gives (NULL
+    def _settle(self, v: int | None) -> int:
+        """The number of violations from the `v` its `_count_query` gives (NULL
         for a sum over no groups)."""
         return int(v or 0)
 
-    def violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
+    def _violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
         """The `rows` that break it, with values compared by `key`, and
         `other` the rows of another table."""
         raise NotImplementedError
 
-    def plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
-        """Its value in the checker contract's `entry` for table `t`, by
+    def _plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
+        """Its value in the checker contract's `_entry` for table `t`, by
         column positions; `names` gives a table's column names."""
         return None
 
-    def per_key(self) -> tuple[tuple[str, ...], int] | None:
+    def _per_key(self) -> tuple[tuple[str, ...], int] | None:
         """At most so many rows per combination of these columns, if it says so."""
         return None
 
-    def capped_by(self, rows: int) -> bool:
+    def _capped_by(self, rows: int) -> bool:
         """A table of at most `rows` rows meets it."""
         return False
 
-    def ensured(self, out: dict, key: _KeyResult) -> Postcondition:
+    def _ensured(self, out: dict, key: _KeyResult) -> Postcondition:
         """What the checker's output `out` proved of it as a postcondition;
         `key` gives the next key result and its counterexample."""
         raise NotImplementedError
 
-    def check_batch(
+    def _check_batch(
         self, t: str, inserts: pa.Table, new: pa.Table | Any, *, runtime: Runtime
     ) -> Discharged | None:
         """Check it on a batch of source `t` that inserts `inserts`, against
@@ -138,45 +138,45 @@ class Unique(TableCondition):
 
     cols: tuple[str, ...]
 
-    entry: ClassVar[str | None] = "keys"
-    on_state: ClassVar[bool] = True
-    batched: ClassVar[bool] = True
+    _entry: ClassVar[str | None] = "keys"
+    _on_state: ClassVar[bool] = True
+    _batched: ClassVar[bool] = True
 
     @property
-    def label(self) -> str:
+    def _label(self) -> str:
         return f"unique({', '.join(self.cols)})"
 
-    def count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
+    def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
         # Rows beyond the first of each key (NULLs are one key).
         keys = table.group_by(list(self.cols)).aggregate(n=ibis._.count())
         return keys.aggregate(v=(keys.n - 1).sum())
 
-    def violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
+    def _violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
         keys = Counter(key(tuple(r[c] for c in self.cols)) for r in rows)
         return [r for r in rows if keys[key(tuple(r[c] for c in self.cols))] > 1]
 
-    def plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
+    def _plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
         return _positions(self.cols, names(t))
 
-    def per_key(self) -> tuple[tuple[str, ...], int] | None:
+    def _per_key(self) -> tuple[tuple[str, ...], int] | None:
         return self.cols, 1
 
-    def ensured(self, out: dict, key: _KeyResult) -> Postcondition:
+    def _ensured(self, out: dict, key: _KeyResult) -> Postcondition:
         ok, cex = key()
         value = "a key" if ok else "not shown to be a key"
-        return Postcondition(self.label, ok, value, cex)
+        return Postcondition(self._label, ok, value, cex)
 
-    def check_batch(
+    def _check_batch(
         self, t: str, inserts: pa.Table, new: pa.Table | Any, *, runtime: Runtime
     ) -> Discharged | None:
         if inserts.num_rows and (clash := runtime.duplicate_keys(new, self.cols, inserts)):
             raise PreconditionError(
-                f"{clash} inserted key(s) of {t} violate {self.label}{ROWS_ASIDE}",
+                f"{clash} inserted key(s) of {t} violate {self._label}{ROWS_ASIDE}",
                 source=t,
                 condition=self,
                 rows=_duplicate_rows(inserts, new, self.cols, runtime=runtime),
             )
-        return Discharged(t, self.label, ON_DATA)
+        return Discharged(t, self._label, ON_DATA)
 
 
 def unique(*cols: str) -> Unique:
@@ -413,23 +413,23 @@ class References(TableCondition):
     table: str
     others: tuple[str, ...]
 
-    entry: ClassVar[str | None] = "references"
+    _entry: ClassVar[str | None] = "references"
 
     @property
-    def label(self) -> str:
+    def _label(self) -> str:
         if len(self.cols) == 1:
             return f"references({self.cols[0]}, {self.table}.{self.others[0]})"
         cols, others = ", ".join(self.cols), ", ".join(self.others)
         return f"references(({cols}), {self.table}.({others}))"
 
-    def count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
+    def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
         other = tables(self.table)
         present = table.filter([table[c].notnull() for c in self.cols])
         on = [present[c] == other[o] for c, o in zip(self.cols, self.others, strict=True)]
         missing = present.anti_join(other, on)
         return missing.aggregate(v=missing.count())
 
-    def violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
+    def _violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
         present = {tuple(key(r[o]) for o in self.others) for r in other(self.table)}
         return [
             r
@@ -438,7 +438,7 @@ class References(TableCondition):
             and tuple(key(r[c]) for c in self.cols) not in present
         ]
 
-    def plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
+    def _plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
         try:
             other = names(self.table)
         except KeyError:
@@ -457,12 +457,12 @@ class References(TableCondition):
             b = schemas[self.table][o] if o in schemas[self.table].names else None
             if a is not None and b is not None and not (dt.castable(a, b) or dt.castable(b, a)):
                 raise TypeError(
-                    f"{self.label} on {t}: {t}.{c} is {a} and {self.table}.{o} is {b}, "
+                    f"{self._label} on {t}: {t}.{c} is {a} and {self.table}.{o} is {b}, "
                     "which do not compare"
                 )
 
-    def ensured(self, out: dict, key: _KeyResult) -> Postcondition:
-        return Postcondition(self.label, False, "foreign keys are not proved")
+    def _ensured(self, out: dict, key: _KeyResult) -> Postcondition:
+        return Postcondition(self._label, False, "foreign keys are not proved")
 
 
 def references(
@@ -550,23 +550,23 @@ class ArrivesWithin(TableCondition):
     col: str
     lateness: timedelta
 
-    batched: ClassVar[bool] = True
+    _batched: ClassVar[bool] = True
 
     @property
-    def label(self) -> str:
+    def _label(self) -> str:
         return f"arrives_within({self.col}, {show_duration(self.lateness)})"
 
-    def count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
+    def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
         # On one snapshot, only the NULLs break it; batches are checked by
         # the pipeline against the watermark.
         nulls = table.filter(table[self.col].isnull())
         return nulls.aggregate(v=nulls.count())
 
-    def violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
+    def _violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
         return [r for r in rows if r[self.col] is None]
 
-    def ensured(self, out: dict, key: _KeyResult) -> Postcondition:
-        return Postcondition(self.label, False, "lateness is checked on a source's batches")
+    def _ensured(self, out: dict, key: _KeyResult) -> Postcondition:
+        return Postcondition(self._label, False, "lateness is checked on a source's batches")
 
 
 def arrives_within(col: str, within: Duration) -> ArrivesWithin:
@@ -611,44 +611,44 @@ class MaxRows(TableCondition):
 
     n: int
 
-    entry: ClassVar[str | None] = "max_rows"
-    on_state: ClassVar[bool] = True
-    batched: ClassVar[bool] = True
+    _entry: ClassVar[str | None] = "max_rows"
+    _on_state: ClassVar[bool] = True
+    _batched: ClassVar[bool] = True
 
     @property
-    def label(self) -> str:
+    def _label(self) -> str:
         return f"max_rows({self.n})"
 
-    def count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
+    def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
         return table.aggregate(v=table.count())
 
-    def settle(self, v: int | None) -> int:
+    def _settle(self, v: int | None) -> int:
         return max(0, int(v or 0) - self.n)
 
-    def violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
+    def _violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
         return rows[self.n :]
 
-    def plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
+    def _plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
         return self.n
 
-    def capped_by(self, rows: int) -> bool:
+    def _capped_by(self, rows: int) -> bool:
         return rows <= self.n
 
-    def ensured(self, out: dict, key: _KeyResult) -> Postcondition:
+    def _ensured(self, out: dict, key: _KeyResult) -> Postcondition:
         n = out.get("rows")
         value = "no bound on the rows" if n is None else f"at most {n:,} rows"
-        return Postcondition(self.label, n is not None and n <= self.n, value)
+        return Postcondition(self._label, n is not None and n <= self.n, value)
 
-    def check_batch(
+    def _check_batch(
         self, t: str, inserts: pa.Table, new: pa.Table | Any, *, runtime: Runtime
     ) -> Discharged | None:
         if (n := runtime.row_count(new)) > self.n:
             raise PreconditionError(
-                f"{n - self.n} row(s) of {t} violate {self.label}{ROWS_HELD}",
+                f"{n - self.n} row(s) of {t} violate {self._label}{ROWS_HELD}",
                 source=t,
                 condition=self,
             )
-        return Discharged(t, self.label, ON_DATA)
+        return Discharged(t, self._label, ON_DATA)
 
 
 def max_rows(n: int) -> MaxRows:
@@ -697,13 +697,13 @@ class RowsPer(TableCondition):
     cols: tuple[str, ...]
     n: int
 
-    entry: ClassVar[str | None] = "rows_per"
+    _entry: ClassVar[str | None] = "rows_per"
 
     @property
-    def label(self) -> str:
+    def _label(self) -> str:
         return f"rows_per({''.join(c + ', ' for c in self.cols)}at_most={self.n})"
 
-    def count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
+    def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
         if not self.cols:
             return table.aggregate(v=table.count())
         # Rows beyond the bound in each key's group.
@@ -711,10 +711,10 @@ class RowsPer(TableCondition):
         big = sizes.filter(sizes.rows > self.n)
         return big.aggregate(v=(big.rows - self.n).sum())
 
-    def settle(self, v: int | None) -> int:
+    def _settle(self, v: int | None) -> int:
         return int(v or 0) if self.cols else max(0, int(v or 0) - self.n)
 
-    def violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
+    def _violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
         # The rows beyond the first `n` of each key.
         seen: Counter[object] = Counter()
         over = []
@@ -725,17 +725,17 @@ class RowsPer(TableCondition):
                 over.append(r)
         return over
 
-    def plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
+    def _plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
         return [_positions(self.cols, names(t)), self.n]
 
-    def per_key(self) -> tuple[tuple[str, ...], int] | None:
+    def _per_key(self) -> tuple[tuple[str, ...], int] | None:
         return self.cols, self.n
 
-    def capped_by(self, rows: int) -> bool:
+    def _capped_by(self, rows: int) -> bool:
         return rows <= self.n
 
-    def ensured(self, out: dict, key: _KeyResult) -> Postcondition:
-        return Postcondition(self.label, False, "rows per key are checked on inputs only")
+    def _ensured(self, out: dict, key: _KeyResult) -> Postcondition:
+        return Postcondition(self._label, False, "rows per key are checked on inputs only")
 
 
 def rows_per(*cols: str, at_most: int | None = None) -> RowsPer:
@@ -794,10 +794,10 @@ class NonOverlapping(TableCondition):
     hi: str
     by: tuple[str, ...] = ()
 
-    entry: ClassVar[str | None] = "ranges"
+    _entry: ClassVar[str | None] = "ranges"
 
     @property
-    def label(self) -> str:
+    def _label(self) -> str:
         by = f", by=[{', '.join(self.by)}]" if self.by else ""
         return f"non_overlapping({self.lo}, {self.hi}{by})"
 
@@ -817,7 +817,7 @@ class NonOverlapping(TableCondition):
         flagged = lo.isnull() | (hi < lo) | (next_lo.notnull() & (hi.isnull() | (hi > next_lo)))
         return _count(table.filter(flagged).count())
 
-    def violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
+    def _violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
         def before(a: dict, b: dict) -> bool:
             return a[self.hi] is not None and b[self.lo] is not None and a[self.hi] <= b[self.lo]
 
@@ -850,12 +850,12 @@ class NonOverlapping(TableCondition):
                 or dtype.is_time()
             ):
                 raise UnsupportedError(
-                    f"{self.label} on {t}: column {c!r} is {dtype}; the ranges' columns must be "
+                    f"{self._label} on {t}: column {c!r} is {dtype}; the ranges' columns must be "
                     "integers, decimals, dates, timestamps or times (cast the column in the "
                     "source query)"
                 )
 
-    def plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
+    def _plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
         cols = names(t)
         missing = [c for c in (self.lo, self.hi, *self.by) if c not in cols]
         if missing:
@@ -866,8 +866,8 @@ class NonOverlapping(TableCondition):
             "hi": list(cols).index(self.hi),
         }
 
-    def ensured(self, out: dict, key: _KeyResult) -> Postcondition:
-        return Postcondition(self.label, False, "ranges are checked on inputs only")
+    def _ensured(self, out: dict, key: _KeyResult) -> Postcondition:
+        return Postcondition(self._label, False, "ranges are checked on inputs only")
 
 
 def non_overlapping(lo: str, hi: str, *, by: str | Sequence[str] = ()) -> NonOverlapping:
@@ -1424,7 +1424,7 @@ def label(cond: Condition) -> str:
     if isinstance(cond, Inferred | PlannedCondition):
         return cond.text
     if isinstance(cond, TableCondition):
-        return cond.label
+        return cond._label
     if isinstance(cond, Approx):
         tol = (("rel", cond.rel), ("abs", cond.abs), ("ulps", cond.ulps))
         given = ", ".join(f"{k}={v:g}" for k, v in tol if v is not None)

@@ -494,7 +494,9 @@ def _request_labels(
     out: dict[str, Any] = {"requires": [f"{t}: {label(c)}" for t, c in planned]}
     for kind in ("keys", "references", "max_rows", "rows_per", "ranges"):
         out[kind] = {
-            t: [f"{t}: {label(c)}" for c in cs if isinstance(c, TableCondition) and c.entry == kind]
+            t: [
+                f"{t}: {label(c)}" for c in cs if isinstance(c, TableCondition) and c._entry == kind
+            ]
             for t, cs in requires.items()
         }
     out["text"] = {
@@ -1457,9 +1459,9 @@ def _key_reasons(
             where = ", ".join(f"{t}.{b}" for b in base)
             stated = {label(x) for x in requires.get(t, [])}
             came = f"{out} {'comes' if len(key.cols) == 1 else 'come'} from {where}"
-            if want.label in stated:
+            if want._label in stated:
                 reason = (
-                    f"{came}, whose key {want.label} is lost on the way: a join, a union "
+                    f"{came}, whose key {want._label} is lost on the way: a join, a union "
                     "or an UNNEST can repeat a value"
                 )
             elif inputs is not None and t not in inputs:
@@ -1750,9 +1752,9 @@ def _prove_once(
     def entries(kind: str) -> dict[str, list]:
         return {
             t: [
-                c.plan_entry(t, names)
+                c._plan_entry(t, names)
                 for c in cs
-                if isinstance(c, TableCondition) and c.entry == kind
+                if isinstance(c, TableCondition) and c._entry == kind
             ]
             for t, cs in requires.items()
         }
@@ -1920,7 +1922,7 @@ def _prove_once(
     for c in ensures:
         if isinstance(c, TableCondition):
             key_allowed[0] = False
-            checked.append(c.ensured(out, next_key))
+            checked.append(c._ensured(out, next_key))
             if key_allowed[0] and checked[-1].proved:
                 checked[-1] = replace(checked[-1], allowed=True)
             if key_open and not checked[-1].proved:
@@ -2901,7 +2903,7 @@ def discharge(
         id(c): source
         for c in todo
         if isinstance(c, TableCondition)
-        for source in [next((s for n, s in counts if c.capped_by(n)), None)]
+        for source in [next((s for n, s in counts if c._capped_by(n)), None)]
         if source is not None
     }
     out += [

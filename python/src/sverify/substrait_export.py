@@ -1944,7 +1944,7 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
             # A key proved on every allowed result proves its condition there
             # too, as in `verify` (D1).
             key_allowed[0] = False
-            checked.append(_table_condition(e["entry"]).ensured(out, next_key))
+            checked.append(_table_condition(e["entry"])._ensured(out, next_key))
             if key_allowed[0] and checked[-1].proved:
                 checked[-1] = dataclasses.replace(checked[-1], allowed=True)
     requires: dict[str, list[str]] = {}

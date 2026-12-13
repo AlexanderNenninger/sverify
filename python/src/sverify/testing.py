@@ -355,7 +355,7 @@ def _violations(
     out = []
     for i, c in enumerate(conds):
         if isinstance(c, TableCondition):
-            bad = c.violating(rows, _key, lambda t: con._arrow[t].to_pylist())
+            bad = c._violating(rows, _key, lambda t: con._arrow[t].to_pylist())
         elif isinstance(c, str):
             sql = f"SELECT * FROM {quote(name)} WHERE NOT coalesce(({c}), FALSE)"
             cur = con._ibis.raw_sql(sql)
@@ -726,10 +726,10 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
     }
     for t, cs in whole.items():
         for c in cs:
-            if type(c).violating is TableCondition.violating:
+            if type(c)._violating is TableCondition._violating:
                 raise TypeError(f"cases() cannot meet {label(c)} on {t}")
     foreign: list[tuple[str, list[int], str, list[int]]] = [
-        (t, *c.plan_entry(t, lambda n: schemas[n].names))
+        (t, *c._plan_entry(t, lambda n: schemas[n].names))
         for t, cs in requirements.items()
         for c in cs
         if isinstance(c, References)
@@ -765,7 +765,7 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         kept: list[dict] = []
         for r in rows:
             row = dict(zip(names, r, strict=True))
-            if not any(c.violating([*kept, row], _key, lambda _: []) for c in whole[t]):
+            if not any(c._violating([*kept, row], _key, lambda _: []) for c in whole[t]):
                 kept.append(row)
         return [tuple(r.values()) for r in kept]
 

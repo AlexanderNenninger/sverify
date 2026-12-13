@@ -164,8 +164,8 @@ def _rows(fetch: Callable[..., pa.Table], *args: Any) -> pa.Table | None:
 
 
 def _on_state(c: Condition) -> bool:
-    """A view checks `c` on its whole new state (`TableCondition.on_state`)."""
-    return isinstance(c, TableCondition) and c.on_state
+    """A view checks `c` on its whole new state (`TableCondition._on_state`)."""
+    return isinstance(c, TableCondition) and c._on_state
 
 
 def _value_key(x: object) -> object:
@@ -2489,7 +2489,7 @@ class Pipeline:
         found: list[Discharged] = []
         for t, ch in changes.items():
             conds = self.requires.get(t, [])
-            rowwise = [c for c in conds if not (isinstance(c, TableCondition) and c.batched)]
+            rowwise = [c for c in conds if not (isinstance(c, TableCondition) and c._batched)]
             inserts = rows_of(positive(ch))
             for v in self._views:
                 if t in v.tables:
@@ -2511,7 +2511,7 @@ class Pipeline:
             for c in conds:
                 if isinstance(c, TableCondition):
                     found += filter(
-                        None, [c.check_batch(t, inserts, new_tables[t], runtime=self.runtime)]
+                        None, [c._check_batch(t, inserts, new_tables[t], runtime=self.runtime)]
                     )
         return found
 
