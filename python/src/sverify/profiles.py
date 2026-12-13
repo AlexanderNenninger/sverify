@@ -103,6 +103,7 @@ __all__ = [
     "SQLFrontEnd",
     "Setting",
     "plugins",
+    "probed_footer_type",
 ]
 
 
