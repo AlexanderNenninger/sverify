@@ -775,7 +775,7 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
   planMode "--assumed" .diagnostics "the first assumed issue the plan runs into (#2018)"
     (assumed false),
   planMode "--may-raise" .diagnostics
-    "the first assumed issue an engine may raise on the plan's data (ruling 417)" (assumed true),
+    "the first assumed issue an engine may raise on the plan's data (ruling 417); for sverify_dev's oracles only" (assumed true),
   { flag := "--entry", group := .tables, arg := "<request.json>",
     help := "one lowering table's entry, {\"engine\", \"fn\", \"params\"} in, its template as JSON out (null where there is none)",
     run := entryRequest },

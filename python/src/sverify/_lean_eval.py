@@ -279,7 +279,9 @@ def lean_may_raise(plan_json: str) -> str | None:
     tables (`--may-raise`): `lean_assumed`'s, and where some order of an
     aggregate's finite doubles overflows (`Measure.finiteMayOverflow`, ruling
     417), which an engine may raise though the reference has a value. None
-    where there is none. The oracle that accepts a run's raise of `infinite`."""
+    where there is none. The oracle that accepts a run's raise of `infinite`.
+    Dev-only: `sverify_dev.checked` reads it, and a checker without the mode
+    raises its usage error here."""
     return _checked(plan_json, ("--may-raise",)).strip() or None
 
 
