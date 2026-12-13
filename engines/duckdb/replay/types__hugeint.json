@@ -1,13 +1,12 @@
 {
-  "duckdb": "2.0.0",
-  "source": "duckdb/duckdb@v2.0.0 (d54cbbe3df17e8e5ce68312f483b4155836112aa)",
+  "duckdb": "2.0.1",
+  "source": "duckdb/duckdb@v2.0.1 (8d78114e90a53823803660bf821f6073ac87da8c)",
   "license": "test/sql \u00a9 Stichting DuckDB Foundation, MIT (LICENSE-duckdb)",
   "area": "types/hugeint",
   "summary": {"agree": 3, "disagree": 0, "refused": 205, "skipped": 132},
   "agree_eval_only": 0,
   "disagree_sides": {},
   "skipped_files": {},
-  "refreshed": {"types/hugeint/hugeint_multiply.test": "2.0.1", "types/hugeint/hugeint_try_cast.test": "2.0.1", "types/hugeint/test_hugeint_arithmetic.test": "2.0.1", "types/hugeint/test_hugeint_cast_from_floating_bounds.test": "2.0.1", "types/hugeint/test_hugeint_to_floating_rounding.test": "2.0.1"},
   "results": [
     {"file": "types/hugeint/hugeint_multiply.test", "line": 14, "sql": "SELECT 251658240::HUGEINT * 251658240::HUGEINT", "cls": "refused", "reason": "lift: SqlUnsupported: CAST to INT128 (HUGEINT) is not supported; tracked in #350 (https://github.com/AlexanderNenninger…"},
     {"file": "types/hugeint/hugeint_multiply.test", "line": 19, "sql": "SELECT 251658240::HUGEINT * 1080863910568919040::HUGEINT", "cls": "refused", "reason": "lift: SqlUnsupported: CAST to INT128 (HUGEINT) is not supported; tracked in #350 (https://github.com/AlexanderNenninger…"},
