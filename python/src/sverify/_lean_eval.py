@@ -274,6 +274,17 @@ def lean_assumed(plan_json: str) -> str | None:
     return _checked(plan_json, ("--assumed",)).strip() or None
 
 
+def lean_may_raise(plan_json: str) -> str | None:
+    """The first assumed issue an engine may raise on the plan's virtual
+    tables (`--may-raise`): `lean_assumed`'s, and where some order of an
+    aggregate's finite doubles overflows (`Measure.finiteMayOverflow`, ruling
+    417), which an engine may raise though the reference has a value. None
+    where there is none. The oracle that accepts a run's raise of `infinite`.
+    Dev-only: `sverify_dev.checked` reads it, and a checker without the mode
+    raises its usage error here."""
+    return _checked(plan_json, ("--may-raise",)).strip() or None
+
+
 def lean_values(plan_json: str, rows_only: bool = False) -> list[tuple]:
     """Like `lean_rows`, but reads doubles too, which Lean prints with six
     decimals and a `d` (so only approximately). The rows are `Rel.eval`'s,

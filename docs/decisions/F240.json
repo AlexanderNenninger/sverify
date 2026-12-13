@@ -4,15 +4,16 @@
   "decided_by": "fable",
   "scope": "api",
   "status": "in-force",
-  "summary": "A SQL dialect is `ProfilePlugin.sql = SqlFrontEnd(read, lift)`: its own semantics is the plugin's engine, any other semantics is the front-end's to lift or refuse, and the front-end is in the trusted base, named on the route.",
+  "summary": "A SQL dialect is `ProfilePlugin.sql = SqlFrontEnd(read, lift)`: its own semantics is the plugin's engine, any other semantics is the front-end's to lift or refuse, and the front-end is in the trusted base, named in the report.",
   "issues": [
     933,
-    1362
+    1362,
+    4006
   ],
   "amended_by": [
     "F403",
     "F427"
   ],
   "source": "fable-ruling-240-1362-sql-file-and-933.md",
-  "note": "#1362's PR A goes with U1-U3 and C1, PR B with S1, S2 and U4. #933 was After 1.0 as ruled, for the maintainer to confirm; the maintainer answered that it can be worked on and does not block 1.0. No D-number. The front end is named `SQLFrontEnd` since F263's naming sweep and is one of F403's four parts; #933, the refresh protocol as a Lean transition system, closed as completed on 2026-11-23. F427: the core refuses a semantics other than the dialect's engine or the portable one before the lift, so only the portable semantics is the front end's to lift or refuse."
+  "note": "#1362's PR A goes with U1-U3 and C1, PR B with S1, S2 and U4. #933 was After 1.0 as ruled, for the maintainer to confirm; the maintainer answered that it can be worked on and does not block 1.0. No D-number. The front end is named `SQLFrontEnd` since F263's naming sweep and is one of F403's four parts; #933, the refresh protocol as a Lean transition system, closed as completed on 2026-11-23. F427: the core refuses a semantics other than the dialect's engine or the portable one before the lift, so only the portable semantics is the front end's to lift or refuse. Corrected by the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2 and #4006: the summary said the front end is named on the route. It is named in the report, as `Report.sql_front_ends` and the report JSON's `sql_front_ends` (F427's amendment A): the reading belongs to the transformation, which every route of one report shares, so a field on `Route` would be a second home for it."
 }

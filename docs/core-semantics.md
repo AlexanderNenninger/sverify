@@ -425,7 +425,8 @@ states the cast's `failureBehavior`
 
 Each engine's profile states its own rounding for these casts. For `ftod`,
 Polars rounds the product half to even. Spark's native cast rounds the
-double's shortest decimal text, within one unit of the product's rounding.
+double's shortest decimal text half up, and its profile states no bound
+against the product's rounding (ruling 414).
 For `dround`, Polars rounds half to even too, and DuckDB and Spark round
 half away from zero, as the reference does (ruling 278's addendum,
 [#2566](https://github.com/AlexanderNenninger/sverify/issues/2566)).

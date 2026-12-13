@@ -1,0 +1,52 @@
+{
+  "id": "duckdb-sum-partial-overflow",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "A double `SUM` whose finite partial sum overflows beside an infinity: NaN",
+  "verdict": "NaN where the finite values are added before the infinity and overflow to the other infinity; the reference gives the infinity",
+  "area": "aggregates",
+  "options": [
+    "float_overflow"
+  ],
+  "rows": [
+    {
+      "group": "agg.fsum",
+      "option": "float_overflow",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "sum",
+    "avg",
+    "sum window"
+  ],
+  "settings": {},
+  "description": [
+    "`SUM` and `AVG` of doubles, ungrouped, grouped and over a window, add the values in table order: [1.7e308, 1.7e308, -inf] gives NaN (1.7e308 + 1.7e308 overflows to `+inf`, and `+inf + -inf` is NaN), and any order with the infinity before the second finite value gives `-inf`. The mirror [-1.7e308, -1.7e308, inf] gives NaN and `inf` the same way. Nothing raises.",
+    "With one kind of infinity of the same sign as the overflow ([1.7e308, 1.7e308, inf]) every order gives `inf`; finite values alone that overflow ([1.7e308, 1.7e308]) give `inf` (duckdb-sum-double)."
+  ],
+  "reference": "The reference's sum is the exact sum rounded once (`floatSumCR`): beside one kind of infinity, that infinity, so `-inf` for [1.7e308, 1.7e308, -inf] (ruling 417). Every `sum_order` but `EXACT` allows the NaN already (`SumOrder`: a permutation or a tree of IEEE additions, and `SumBound` needs finite inputs), so no model widens. The written plan flags a value its inputs do not explain (`Shim.sum_unexplained`) and raises \"overflow to infinity\", one-sided as F249.",
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "session for #3802 (ruling 417), duckdb 2.0.1 Python, macOS arm64",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/sum_partial_overflow.py"
+        },
+        {
+          "sql": "SUM(x), AVG(x), SUM(x) GROUP BY g, SUM(x) OVER () over every order of [1.7e308, 1.7e308, -inf], [-1.7e308, -1.7e308, inf], [1.7e308, 1.7e308, inf] and [1.7e308, 1.7e308]",
+          "observed": "partial-overflow: NaN with -inf last, -inf otherwise; mirrored: NaN with inf last, inf otherwise; same-sign and finite-only: inf in every order; sum, avg, grouped and window alike"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    3802
+  ]
+}

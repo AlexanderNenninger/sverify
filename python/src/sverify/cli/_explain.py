@@ -251,6 +251,15 @@ CODES: dict[str, str] = {
         "A secret could not be read (`SecretError`). The message names it, never its value; "
         "check the environment variable or the store it points to."
     ),
+    "plugin_conflict": (
+        "The installed engine packages disagree (`PluginConflictError`): two register one "
+        "engine or read one SQL dialect, or an engine's record did not load. Uninstall or "
+        "set what the message names."
+    ),
+    "not_shardable": (
+        "The plan's result would depend on how the rows are split (`NotShardable`), for "
+        "example a `SUM` of doubles. Run it unsharded, or split on the key the message names."
+    ),
 }
 
 

@@ -8,5 +8,8 @@
   "issues": [
     1958
   ],
+  "amended_by": [
+    "F438"
+  ],
   "note": "Signed in ruling 187; its section is in #2063, and its implementation is tracked in #1958."
 }

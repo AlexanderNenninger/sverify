@@ -42,13 +42,15 @@ The profile stands beside the others; it refines neither DuckDB's nor Polars's n
 ## Shims
 
 <!-- shims:start -->
-Spark gives the reference's value natively for 32 options. For the rest, the translation applies 10 shims, each proved to give the reference's value:
+Spark gives the reference's value natively for 32 options. For the rest, the translation applies 12 shims, each proved to give the reference's value:
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
 | `decimal_negate_sub` | negates a decimal as `0 - x`, since Spark's `-x` rounds past 34 digits ([SP-1](upstream/bugs/SP-1.json)) | expression | dec.arith: `overflow` |
 | `int_sum_decimal` | sums an integer column as exact `DECIMAL(38,0)` values, since Spark raises as soon as a partial sum leaves 64 bits | expression | agg.isum: `overflow` |
+| `integer power as checked products` | writes integer `POWER` as products that raise on overflow | expression | int.pow: `on_domain_error`, int.pow: `overflow` |
 | `decimal_cast` | writes a double-to-decimal cast as the reference rounds it | expression | cast.dec: `decimal_rescale` |
+| `log(b, x) domain guard` | guards a logarithm's domain | expression | fp.log: `on_domain_error` |
 | `int_avg_decimal` | computes an integer `AVG` as the exact sum divided by the count | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | sort | `quantile_interp` |
 | `writer_sort` | sorts on the keys, so that ties are picked by the reference's order | sort | agg.first: `tie_pick`, agg.list: `tie_order` |

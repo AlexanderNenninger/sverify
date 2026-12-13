@@ -126,6 +126,17 @@ def _decimal_text_38(node: Any) -> bool:
 
 @dataclass(frozen=True)
 class DuckDBDialect(Dialect):
+    # The functions DuckDB spells its own way (`sverify._functions`). Its `<<` is
+    # its lowering's (`Dialect.lowered`): it raises where bits are shifted out.
+    spellings: ClassVar[Mapping[str, str]] = {
+        "bitwise_and": "({0} & {1})",
+        "bitwise_or": "({0} | {1})",
+        "bitwise_xor": "xor({0}, {1})",
+        "bitwise_shift_right": "({0} >> {1})",
+        "character_length": "length({0})",
+        "strpos": "strpos({0}, {1})",
+        "ends_with": "suffix({0}, {1})",
+    }
     # DuckDB computes decimals exactly (#27): `+`, `-` and `×` at the types the
     # reference gives them, casts rounding half away from zero.
     decimals: bool = True
@@ -148,6 +159,8 @@ class DuckDBDialect(Dialect):
         return "DOUBLE" if kind == "float" else super().type_name(kind)
 
     def cte_hint(self, materialized: bool) -> str:
+        # DuckDB materializes a CTE once by default, and evaluates a NOT MATERIALIZED
+        # one per reference (duckdb-exec-cte-shared): the writer says which.
         return "MATERIALIZED " if materialized else "NOT MATERIALIZED "
 
     def interval_lit(self, micros: int) -> str:
