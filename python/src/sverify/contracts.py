@@ -643,7 +643,8 @@ def _refuse_context_named(tables: Mapping[str, Any] | None, *conditions: Any) ->
     if tables is not None and _context.CONTEXT in tables:
         raise ValueError(
             f"tables: {_context.CONTEXT} is the name of the context, the input sverify "
-            "supplies for CURRENT_TIMESTAMP and CURRENT_DATE; give the input another name"
+            "supplies for CURRENT_TIMESTAMP, CURRENT_DATE and the unbound parameters; give the "
+            "input another name"
         )
     for c in _flat_conditions(conditions):
         table = getattr(c, "table", None)  # a `references`' target, else no string
@@ -915,7 +916,10 @@ def verify(
     _distinct(by_input, ensures)
     if context is not None:
         tables = {**(tables or {}), _context.CONTEXT: context}
-        by_input = {**by_input, _context.CONTEXT: [_unique(), *stated]}
+        by_input = {
+            **by_input,
+            _context.CONTEXT: [_unique(), *stated, *_context.clock_ranges(context)],
+        }
     report = infer_bounds(
         transform,
         requires=by_input,
