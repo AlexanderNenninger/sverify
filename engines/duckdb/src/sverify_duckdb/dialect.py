@@ -34,12 +34,12 @@ BC), which `date_trunc` leaves as it is.
 """
 
 import functools
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass
 from fractions import Fraction
 from typing import Any, ClassVar
 
-from sverify._unsupported import DECIMAL_38_38
 from sverify.black_box import BlackBox
 from sverify.sql.core import (
     I64_MAX,
@@ -51,8 +51,10 @@ from sverify.sql.core import (
     Lst,
     Un,
     Unsupported,
+    entry,
     parse_plan,
     raised_issue,
+    render,
 )
 
 
@@ -67,6 +69,13 @@ def _order_by(order: Sequence[str]) -> str:
 #: values, and there is no proved table for them (#241).
 TABLE = "on"
 
+#: Why DuckDB refuses the text of a `DECIMAL(38, 38)` (D72, ruling 245): it prints a
+#: `DECIMAL(p, p)` without its integer part, and has no wider type to print this one from.
+DECIMAL_38_38 = (
+    "a DECIMAL(38, 38) cast to VARCHAR is not supported on DuckDB: DuckDB prints it without its "
+    "integer part and has no wider decimal to print it from; cast it to DECIMAL(38, 37) first"
+)
+
 
 def _no_raise(message: str, dep: str) -> str:
     raise ValueError(f"lowering table: an entry raises where none should ({message})")
@@ -78,9 +87,7 @@ def _no_float(v: float) -> str:
 
 @functools.cache
 def _dtrunc_entry() -> Any:
-    from sverify.sql import lowering
-
-    tmpl = lowering.entry("duckdb", "Substrait.UnFn.dtrunc", k=0)
+    tmpl = entry("duckdb", "Substrait.UnFn.dtrunc", k=0)
     assert tmpl is not None, "DuckDB's table has a dtrunc entry at every scale"
     return tmpl
 
@@ -122,9 +129,6 @@ class DuckDBDialect(Dialect):
     # DuckDB computes decimals exactly (#27): `+`, `-` and `×` at the types the
     # reference gives them, casts rounding half away from zero.
     decimals: bool = True
-    # DuckDB keeps the zero it read last (duckdb-minmax-zero-sign), also between a
-    # `QUANTILE_CONT`'s neighbours.
-    quantile_zero_rep: ClassVar[bool] = True
     # NaN equals NaN and sorts above `+inf` (duckdb-nan-order).
     nan_orders: ClassVar[bool] = True
     # Never NULL too, by duckdb-current-timestamp-per-statement's probe (ruling
@@ -153,6 +157,8 @@ class DuckDBDialect(Dialect):
         return f"epoch_us({iv})"
 
     native_asof: ClassVar[bool] = True
+    # A tolerance keeps the plan's range join, which skips most pairs (#1463).
+    asof_range: ClassVar[bool] = True
     # The checker's engine plan, its aggregate shims written (#2902).
     engine_plan: ClassVar[bool] = True
 
@@ -222,9 +228,7 @@ class DuckDBDialect(Dialect):
         self, fn: str, args: list[str], kind: Kind, consts: Sequence[float | int | None] = ()
     ) -> str | None:
         # The generated, proved templates (`engines/duckdb/Sverify/DuckDB/Lowering.lean`).
-        from sverify.sql import lowering
-
-        sql = lowering.render(
+        sql = render(
             fn,
             args,
             lambda message, dep: self.raise_(message, dep, kind, raised_issue(message)),
@@ -642,3 +646,17 @@ class DuckDBDialect(Dialect):
 DUCKDB: Dialect = DuckDBDialect("duckdb")
 
 __all__ = ["DUCKDB"]
+
+
+#: DuckDB's error for `raise_`'s guard (`ProfilePlugin.fired_check`): the guard
+#: writes `sverify: <message>: <value>` and DuckDB puts its own prefix before
+#: it. Anchored at the start of the error's text: DuckDB quotes the SQL around
+#: another error's position, and that SQL contains the guard's literal. The
+#: value is data, so only the message is kept.
+_FIRED = re.compile(r"\AInvalid Input Error: sverify: (?P<message>[^:\n]+): ")
+
+
+def fired_check(error: BaseException) -> str | None:
+    """The message of a guard `raise_` wrote, where DuckDB raised it."""
+    m = _FIRED.match(str(error))
+    return m["message"] if m else None

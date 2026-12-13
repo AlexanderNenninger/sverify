@@ -9,7 +9,9 @@
     1329
   ],
   "amends": [
-    "F327"
+    "F327",
+    "F176",
+    "F173"
   ],
   "source": "fable-ruling-328-staticsource-vouches.md",
   "note": "Asked by the maintainer through the coordinator, after reading StaticSource's code. No D-number.",

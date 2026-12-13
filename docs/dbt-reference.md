@@ -13,13 +13,15 @@ Sverify-dbt reads a project whose adapter has a SQL front-end in an installed sv
 
 A dbt-spark project needs Spark's front-end beside sverify-dbt (`pip install sverify-dbt sverify-spark`). Its lift runs without a JVM. The Spark lift reads the SQL as Spark 4.3 does, under the settings of [Spark's profile](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md). It refuses a function that no Spark fact covers yet ([#3499](https://github.com/AlexanderNenninger/sverify/issues/3499)).
 
+A test is proved only from the verdict on its adapter's engine ([F375](ledger.md#f375)). Under DuckDB's profile sverify gives that verdict for each test. Under Spark's, a test keeps the portable route's verdict where Spark's profile leaves no option of the model open (`Report.meaning`). Where it leaves one open, such as the order of a sum over doubles, each test the portable route proves is not proved, with the reason `profile_open` and the open options ([#3696](https://github.com/AlexanderNenninger/sverify/issues/3696)).
+
 On Spark, sverify-dbt checks a test's own SQL only within a subset. A test's own SQL is an `expression_is_true` expression, a `where` or a `check` constraint. The subset is columns, literals, comparisons, `AND`, `OR`, `NOT`, `IS`, `IN`, `BETWEEN`, `+`, `-`, `*` and `coalesce`. Those read alike in DuckDB's SQL, the language of sverify's conditions. dbt still runs any other.
 
 Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. A profile plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [engines from outside](how-to-engine-from-outside.md)).
 
 ## How a project becomes contracts
 
-Each model is checked on its own, the way dbt builds it. Its compiled SQL is `sverify.verify`'s query over its `ref`s and `source`s, under the engine's profile ([adapters](#adapters)). The column types of a `ref` or `source` come from `target/catalog.json` when `dbt docs generate` wrote one. Without it they come from the `data_type`s in the YAML, a seed's `column_types` among them. A model's own types are the engine's types for its SQL.
+Each model is checked on its own, the way dbt builds it. Its compiled SQL is `sverify.verify`'s query over its `ref`s and `source`s, under the engine's profile ([adapters](#adapters)). The column types of a `ref` or `source` come from `target/catalog.json` when `dbt docs generate` wrote one. Without it they come from the `data_type`s in the YAML, a seed's `column_types` among them. A seed's columns are those of its CSV, so it needs a type for each of them. Each version of a versioned model is an input of its own. A model's own types are the engine's types for its SQL.
 
 - The tests on what a model reads are its preconditions (`requires`). `dbt build` runs them first and skips the models downstream of a failure, so they hold whenever the model runs. A test with severity `warn`, or with thresholds (`error_if`, `fail_calc`), lets the build go on, and counts only once it is proved.
 - The model's own tests are its postconditions (`ensures`). A proved test holds on every run whose inputs pass their tests, as long as the engine computes as its profile states ([what is trusted](trusted-base.md)).
@@ -61,14 +63,17 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 
 - A table or view is checked.
 - An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`.
-- An incremental model's tests are skippable (`--selectors`) only under `merge` or `delete+insert` on a `unique_key` that a proved `unique` test names. Then the row-level tests are skippable (`not_null`, `accepted_values`, `accepted_range`, `expression_is_true`), and so is `unique` over that key or more columns. Its other proved tests are listed as proved for the full refresh, and `dbt build` still runs them.
+- An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a `merge` that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
+- A model with a post-hook, or with a materialization other than table, view, incremental or ephemeral, is checked as its SELECT. The hook or the materialization may change the table before dbt tests it, so its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
+- A test proved of a SELECT only is a precondition downstream only where it blocks `dbt build` (severity error, no threshold).
 - An ephemeral model is inlined, so its readers are read through it. It prints a note, and no test runs on it.
 - A snapshot is an input only.
 - A Python model is refused.
 
 ## Limits
 
-- Generic data tests only. Singular tests and unit tests (`given`/`expect`) are listed as not checked.
+- Generic data tests only. Singular tests and unit tests (`given`/`expect`) are listed as not checked. A singular test that reads several models is listed once, under the project.
+- A generic test is read as the macro dbt runs for it: dbt's own, or dbt_utils', dbt_expectations' or dbt_constraints'. A test macro of the project or another package, or the project's `default__test_<name>` or `<adapter>__test_<name>`, leaves the test to dbt. A `dispatch:` setting in `dbt_project.yml` that puts another package first is not read ([#3700](https://github.com/AlexanderNenninger/sverify/issues/3700)).
 - A model is refused, with the reason named, where:
   - sverify cannot read its SQL, such as `WITH RECURSIVE`;
   - it reads a table that is no `ref` or `source`;

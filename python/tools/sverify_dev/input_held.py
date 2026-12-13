@@ -5,7 +5,10 @@ by the source object, by the connection (as an Arrow table) and by the store
 (the sealed copy's Arrow size), and the driver's peak resident memory after
 the first load and after a small change (`ru_maxrss`).
 
-    python -m sverify_dev.input_held ENGINE KIND ROWS
+    python -m sverify_dev.input_held ENGINE KIND ROWS [delete] [profile]
+
+The change inserts `CHANGE` rows, or with `delete` deletes `CHANGE` rows the
+input holds (every kind but `append`, whose source only appends).
 
 `KIND` is `delta` (files the engine reads itself), `direct` (a source that
 makes its rows per call and holds no table), `append` (`sverify.io.Source`
@@ -50,13 +53,24 @@ def rows(lo: int, hi: int) -> pa.Table:
     )
 
 
+def inserted(n: int) -> pa.Table:
+    """The change's rows, for an input of `n` rows: the next `CHANGE` ids."""
+    return rows(n, n + CHANGE)
+
+
+def deleted(n: int) -> pa.Table:
+    """The rows a delete removes from an input of `n` rows: its first
+    `CHANGE`, as the input holds them."""
+    return rows(0, n).slice(0, CHANGE)
+
+
 class Direct:
     """The rows `0..n` of `rows`, made on each call: no table held."""
 
     name = "t"
 
-    def __init__(self, n: int):
-        self.n, self.v = n, 0
+    def __init__(self, n: int, delete: bool = False):
+        self.n, self.v, self.delete = n, 0, delete
 
     def schema(self) -> pa.Schema:
         return rows(0, 0).schema
@@ -65,17 +79,21 @@ class Direct:
         return self.v
 
     def snapshot(self, version: int | None = None) -> Snapshot:
-        return Snapshot(
-            version=self.v if version is None else version, table=rows(0, self.n), facts=[]
-        )
+        v = self.v if version is None else version
+        table = rows(0, self.n)
+        if v and self.delete:
+            table = table.slice(CHANGE)
+        elif v:
+            table = pa.concat_tables([table, inserted(self.n)])
+        return Snapshot(version=v, table=table, facts=[])
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         end = self.v if until is None else until
         if end == since:
             return SourceBatch.unchanged(since)
-        return SourceBatch.from_changes(
-            since, end, inserts=rows(self.n, self.n + CHANGE), assumes="Δ"
-        )
+        if self.delete:
+            return SourceBatch.from_changes(since, end, deletes=deleted(self.n), assumes="Δ")
+        return SourceBatch.from_changes(since, end, inserts=inserted(self.n), assumes="Δ")
 
 
 class Appended(Source):
@@ -193,14 +211,16 @@ def profile_calls(engine: str, out: list, sampler: Sampler) -> None:
             profiled(store, m, f"{store.__name__}.{m}", sampler, out)
 
 
-def main(engine: str, kind: str, n: int, profile: bool = False) -> dict:
+def main(engine: str, kind: str, n: int, profile: bool = False, delete: bool = False) -> dict:
+    if delete and kind == "append":
+        raise ValueError("an append source only appends: no delete")
     path = ""
     if kind == "delta":
         path = tempfile.mkdtemp() + "/t"
         write_deltalake(path, rows(0, n), configuration={"delta.enableChangeDataFeed": "true"})
         src = DeltaSource(path)
     elif kind == "direct":
-        src = Direct(n)
+        src = Direct(n, delete)
     elif kind == "append":
         src = Appended(n)
     else:
@@ -209,14 +229,19 @@ def main(engine: str, kind: str, n: int, profile: bool = False) -> dict:
     node.refresh(engine=engine)
     gc.collect()
     first = peak_mb()
-    if kind == "delta":
-        write_deltalake(path, rows(n, n + CHANGE), mode="append")
+    if kind == "delta" and delete:
+        from deltalake import DeltaTable
+
+        DeltaTable(path).delete(f"id < {CHANGE}")
+    elif kind == "delta":
+        write_deltalake(path, inserted(n), mode="append")
     elif kind == "direct":
         assert isinstance(src, Direct)
         src.v = 1
     elif kind == "static":
         assert isinstance(src, StaticSource)
-        src.apply(sv.io.Changes(inserts=rows(n, n + CHANGE)))
+        change = sv.io.Changes(deletes=deleted(n)) if delete else sv.io.Changes(inserts=inserted(n))
+        src.apply(change)
     calls: list = []
     started = time.perf_counter()
     sampler = Sampler() if profile else None
@@ -242,8 +267,10 @@ def main(engine: str, kind: str, n: int, profile: bool = False) -> dict:
     pipe = node._stage.pipe
     held = pipe.con.get("t")
     out = {
+        "protocol": "B",
         "engine": engine,
         "kind": kind,
+        "change": "delete" if delete else "insert",
         "rows": n,
         "source_mb": source_held(src) / 2**20,
         "connection_mb": nbytes(held) / 2**20,
@@ -259,4 +286,10 @@ def main(engine: str, kind: str, n: int, profile: bool = False) -> dict:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]), "profile" in sys.argv[4:])
+    main(
+        sys.argv[1],
+        sys.argv[2],
+        int(sys.argv[3]),
+        profile="profile" in sys.argv[4:],
+        delete="delete" in sys.argv[4:],
+    )

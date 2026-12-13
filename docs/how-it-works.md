@@ -207,6 +207,25 @@ sums the weights and leaves out the groups of weight 0. Each engine's
 lowering groups rows as the reference compares them, so the merge gives the
 same state on every engine (`python/tests/test_state.py` runs it on each).
 
+Two kinds of view have no merge plan:
+
+- a view with an opaque column (binary or map), which no plan groups by
+  ([D67](decisions.md#d67-opaque-columns-a-kind-with-no-operations));
+- on DuckDB, a view with a struct column, which DuckDB's lowering refuses
+  ([#94](https://github.com/AlexanderNenninger/sverify/issues/94)).
+
+For these, the refresh adds the states up in the driver's memory, not on the
+engine. It compares an opaque column's values only for sameness, so the
+state holds the view's rows and counts (ruling 438). When the refresh
+builds such a view's state, it says so with a `SverifyWarning` that names
+the column. On DuckDB, Polars and a local Spark session the refresh goes on.
+On a Spark cluster or Spark Connect session the view is refused, since its
+whole state would pass through the driver. Spark refuses a view with a map
+column on any session: Spark compares no map values, and a delete or a
+sink's merge looks the state's rows up by every column. To keep such a
+state on the engine, leave the column out of the maintained view and join
+it back by key downstream.
+
 On DuckDB, a refresh changes a view's state in place, at the cost of the
 change (the store's `apply`). The refresh looks up the state rows equal to a
 row of the change, with a null-safe equality join on the canonical values.
@@ -254,6 +273,19 @@ pay the merge over the whole state.
 `SVERIFY_STATE_LOCATION` names where the parts live: a directory, or a URI
 that the driver and every executor read and write
 ([Environment variables](how-to-command-line.md#environment-variables)).
+sverify doesn't write into that location directly. Each process keeps its
+parts in a run directory of its own inside it, `run-<host>-<pid>-<id>`, and
+removes that directory at exit. While the process runs, it holds a lock on
+a file in its run directory. A process that crashes leaves its run
+directory behind, and the system frees its lock. In a directory, the next
+process to start on the same host removes every run directory of that host
+whose lock no process holds.
+Two exceptions:
+
+- Under a URI there is no lock. Delete the run directories of processes
+  that have ended yourself, for example with a lifecycle rule on the
+  bucket.
+- Windows has no `flock`, so nothing is swept there.
 
 ### Sinks
 
@@ -362,13 +394,18 @@ Ibis writes a `LIMIT` that is not an integer as a subquery over the table,
 and sverify refuses it.
 
 A correlated `[NOT] EXISTS` subquery in a filter becomes a semi (anti) join
-on the subquery's condition. A correlated scalar subquery can aggregate with
-`count`, `sum`, `avg`, `min` and `max`, correlated by equalities of its
-columns with the outer query's. It becomes a left join with those aggregates
-grouped by its keys. That gives one row per key, so each outer row is kept
-once. A key with no rows reads NULL, or 0 for `count`, as the subquery does
-([#3119](https://github.com/AlexanderNenninger/sverify/issues/3119)). Other
-correlated subqueries are refused.
+on the subquery's condition. A correlated scalar subquery can reduce with
+`count`, `sum`, `mean`, `min` and `max`, its table filtered by equalities of
+its columns with the outer table's, as in
+`t.filter(t.amount > p.filter(p.name == t.name).amount.mean().as_scalar())`.
+It becomes a left join with those aggregates grouped by its keys, as the SQL
+lift's does. That gives one row per key, so each outer row is kept once. A
+key with no rows reads NULL, or 0 for `count`, as the subquery does
+([#3119](https://github.com/AlexanderNenninger/sverify/issues/3119),
+[#813](https://github.com/AlexanderNenninger/sverify/issues/813)). Other
+correlated subqueries are refused. A filter against a mean of doubles runs
+on an engine only as an exact compare, `x * COUNT(y) > SUM(y)`, correlated or
+not ([the doubles' threshold rule](float-bounds.md#what-a-postcondition-on-a-double-asks-of-the-route)).
 
 Uncorrelated subqueries go into the plan as Substrait subquery expressions.
 The checker lifts them into joins (`liftSubquery` in

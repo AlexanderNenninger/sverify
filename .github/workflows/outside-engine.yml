@@ -51,8 +51,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-lean
-        with:
-          save: "false"
       - name: Lay out the outside package
         env:
           SHA: ${{ github.sha }}

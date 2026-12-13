@@ -10,26 +10,26 @@ construct in `RULES`, one of these holds, with the fact it names behind it:
 * the reference already agrees, and the lift reads the construct as it is:
   `AND`, `OR`, `NOT`, `IS NULL`, `WHERE` and integer comparisons
   (fabric-kleene), `int` and `bigint` `+`, `-`, `*` and negation
-  (fabric-int-arith), `[INNER] JOIN` and `LEFT [OUTER] JOIN` with an `ON`
-  (fabric-joins), `MIN` and `MAX` of integers (fabric-min-max), `COALESCE`
-  of integers (fabric-coalesce-type) and scalar subqueries
-  (fabric-scalar-subquery);
-* a translation (`TRANSLATIONS`) writes the core expression a ruling sets:
-  string `=` and `<>` as `rtrim(a, ' ') = rtrim(b, ' ')`
-  (fabric-string-pad, F370 K1), `bit = 0` and `bit = 1` as a boolean
-  (fabric-bit, B1 to B3), and `%` with a raise at `MIN % -1` kept in the
-  plan (fabric-int-modulus, F371 M1 and M2).
-
-`/` is refused while fabric-int-divide is open.
+  (fabric-int-arith), `/` (fabric-int-divide), `[INNER] JOIN` and
+  `LEFT [OUTER] JOIN` with an `ON` (fabric-joins), `MIN` and `MAX` of
+  integers (fabric-min-max), `COALESCE` of integers (fabric-coalesce-type),
+  scalar subqueries (fabric-scalar-subquery), a searched `CASE`, whose
+  branch not taken is not evaluated, as in the reference's `ifThen`
+  (fabric-case), a CTE that doesn't read itself (fabric-cte) and
+  `UNION ALL` (fabric-union-all);
+* a translation (`TRANSLATIONS`, `_searched`) writes the core expression a
+  ruling or a fact sets: string `=` and `<>` as
+  `rtrim(a, ' ') = rtrim(b, ' ')` (fabric-string-pad, F370 K1), `bit = 0`
+  and `bit = 1` as a boolean (fabric-bit, B1 to B3), `%` with a raise at
+  `MIN % -1` kept in the plan (fabric-int-modulus, F371 M1 and M2), and a
+  simple `CASE x WHEN v` as the searched `CASE WHEN x = v` (fabric-case).
 
 It reads under the reference only (`semantics="portable"`): the Warehouse has
 no Lean profile, so `semantics="fabric"` is refused (F370 C4). A string
 comparison reads the collation `Latin1_General_100_BIN2_UTF8`
 (fabric-collation-default), which `ASSUMES` names in every report; a
-`COLLATE` clause is refused. This is slices 1 and 2 of #3016: a `SELECT`
-over tables joined by `JOIN` or `LEFT JOIN`, with bracketed and two-part
-names, and no `GROUP BY`, after an incremental item's `IF object_id(…)`
-preamble, which `preamble` reads as its `SET` (ruling 396).
+`COLLATE` clause is refused. An item may open with the incremental
+`IF object_id(…)` preamble, which `preamble` reads as its `SET` (ruling 396).
 """
 
 from __future__ import annotations
@@ -43,15 +43,16 @@ import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 from ibis.backends.sql.datatypes import MSSQLType
 
-from sverify.plan_json import SqlUnsupported, literal
 from sverify.sql_lift import (
     IS_PREDICATES,
     PORTABLE,
     E,
     Lifted,
+    SqlUnsupported,
     Surface,
-    _fn,
+    fn,
     lift,
+    literal,
     modulus,
     read_once,
 )
@@ -91,6 +92,7 @@ RULES: Mapping[str, str] = {
     "Add": "fabric-int-arith",
     "Sub": "fabric-int-arith",
     "Mul": "fabric-int-arith",
+    "Div": "fabric-int-divide",
     "Neg": "fabric-int-arith",
     "Mod": "fabric-int-modulus",
     # Relations and aggregates (slice 2a)
@@ -99,6 +101,12 @@ RULES: Mapping[str, str] = {
     "Min": "fabric-min-max",
     "Coalesce": "fabric-coalesce-type",
     "Subquery": "fabric-scalar-subquery",
+    # Slice 3b: CASE, CTEs and UNION ALL
+    "Case": "fabric-case",
+    "If": "fabric-case",
+    "With": "fabric-cte",
+    "CTE": "fabric-cte",
+    "Union": "fabric-union-all",
     # The preamble, read as its SET (ruling 396, `preamble`)
     "IfBlock": "fabric-object-id-guard",
 }
@@ -125,7 +133,7 @@ def _bit_constant(node: sge.Expression) -> int | None:
 
 def _rtrim(lf: Any, e: E) -> Any:
     """`rtrim(e, ' ')`: the string key F370 K1 sets for `=` and `<>`."""
-    return _fn("rtrim", [lf.to(e, dt.string).json, literal(" ", dt.string)], dt.string)
+    return fn("rtrim", [lf.to(e, dt.string).json, literal(" ", dt.string)], dt.string)
 
 
 def _equality(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
@@ -145,7 +153,7 @@ def _equality(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
         for x, other in ((a, node.expression), (b, node.this)):
             if x.type.is_boolean() and (one := _bit_constant(other)) is not None:
                 negate = ne == (one == 1)
-                return E(_fn("not", [x.json], dt.boolean), dt.boolean) if negate else x
+                return E(fn("not", [x.json], dt.boolean), dt.boolean) if negate else x
         if not all(x.type.is_boolean() or x.type.is_null() for x in (a, b)):
             raise _refused(
                 f"{node.sql('tsql')} compares a bit with a value other than 0 or 1, which "
@@ -157,7 +165,7 @@ def _equality(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
         x.type.is_null() for x in (a, b)
     ):
         name = "not_equal" if ne else "equal"
-        return E(_fn(name, [_rtrim(lf, a), _rtrim(lf, b)], dt.boolean), dt.boolean)
+        return E(fn(name, [_rtrim(lf, a), _rtrim(lf, b)], dt.boolean), dt.boolean)
     return SHARED[type(node)](lf, node, sub, scope)
 
 
@@ -168,41 +176,95 @@ def _modulus(lf: Any, node: sge.Mod, sub: Any, scope: Any) -> E:
     return modulus(lf, node, sub, scope, min_raises=True)
 
 
+def _divide(lf: Any, node: sge.Div, sub: Any, scope: Any) -> E:
+    """`/` of `int` and `bigint`: the reference's `divide`, which truncates toward zero and
+    raises by zero and at `MIN / -1`, as the Warehouse does
+    (fabric-int-divide). SQLGlot marks T-SQL's `/` typed, its operands'
+    type, which the shared `/` refuses as another dialect's."""
+    sub = read_once(sub)
+    a, b = sub(node.this), sub(node.expression)
+    if not all(x.type.is_int32() or x.type.is_int64() or x.type.is_null() for x in (a, b)):
+        raise _refused(
+            f"{node.sql('tsql')} divides {a.type} by {b.type}, which is not read: "
+            "the lift reads / of int and bigint (fabric-int-divide)",
+            "DIVISION",
+        )
+    return SHARED[sge.IntDiv](lf, node, sub, scope)
+
+
+#: The refusal of `CONCAT` and `+` on strings (fabric-concat-null).
+_CUT = (
+    "the Warehouse cuts its result at 8,000 bytes where no argument is a varchar(max), "
+    "and the lift's strings carry no declared length (fabric-concat-null)"
+)
+
+
+def _add(lf: Any, node: sge.Add, sub: Any, scope: Any) -> E:
+    """`+`: of strings refused, naming the cut (`_CUT`); else the shared `+`."""
+    sub = read_once(sub)
+    if any(sub(x).type.is_string() for x in (node.this, node.expression)):
+        raise _refused(f"{node.sql('tsql')} is not read: {_CUT}", "+")
+    return SHARED[sge.Add](lf, node, sub, scope)
+
+
 #: The T-SQL hand rules, read in place of the shared rules (F370 C1).
 TRANSLATIONS: Mapping[type, Any] = {
     sge.EQ: _equality,
     sge.NEQ: _equality,
     sge.Mod: _modulus,
+    sge.Div: _divide,
+    sge.Add: _add,
 }
 
 
 #: The nodes that are conditions, and those that take conditions as operands.
 _CONDITIONS = (sge.Predicate, sge.Connector, sge.Not)
-_TAKES_CONDITIONS = (sge.Where, sge.Connector, sge.Not, sge.Join)
+_TAKES_CONDITIONS = (sge.Where, sge.Connector, sge.Not, sge.Join, sge.If)
 
 
 def _outer(node: sge.Expr) -> sge.Expr | None:
-    """`node`'s parent, past parentheses."""
+    """`node`'s parent, past parentheses. A `CASE`'s `WHEN` takes its
+    condition, and a `THEN` is a value."""
     parent = node.parent
     while isinstance(parent, sge.Paren):
-        parent = parent.parent
+        node, parent = parent, parent.parent
+    if isinstance(parent, sge.If) and parent.this is not node:
+        return parent.parent
     return parent
 
 
 def _held(node: sge.Expr) -> tuple[Any, ...]:
     """The conditions `node` takes, past parentheses: a join's `ON`, the
     operands of `WHERE`, `AND`, `OR` and `NOT`."""
-    held = (
-        (node.args.get("on"),)
-        if isinstance(node, sge.Join)
-        else (node.this, node.args.get("expression"))
-    )
+    if isinstance(node, sge.Join):
+        held: tuple[Any, ...] = (node.args.get("on"),)
+    elif isinstance(node, sge.If):
+        held = (node.this,)
+    else:
+        held = (node.this, node.args.get("expression"))
     inner = []
     for operand in held:
         while isinstance(operand, sge.Paren):
             operand = operand.this
         inner.append(operand)
     return tuple(inner)
+
+
+def _searched(tree: Any) -> Any:
+    """A simple `CASE x WHEN v THEN …` as the searched `CASE WHEN x = v THEN
+    …`, which the case page states it means (fabric-case), so `=` reads by its
+    translation: strings by their padded key (F370 K1)."""
+
+    def searched(node: Any) -> Any:
+        if not isinstance(node, sge.Case) or node.this is None:
+            return node
+        ifs = [
+            sge.If(this=sge.EQ(this=node.this.copy(), expression=i.this), true=i.args["true"])
+            for i in node.args.get("ifs") or []
+        ]
+        return sge.Case(ifs=ifs, default=node.args.get("default"))
+
+    return tree.transform(searched)
 
 
 def _shapes_read(tree: Any) -> Any:
@@ -215,6 +277,13 @@ def _shapes_read(tree: Any) -> Any:
       `USING` wait for a later slice;
     * a derived table, a subquery in `FROM` or `JOIN`: fabric-scalar-subquery
       covers a subquery as a value only;
+    * `UNION` without `ALL`, whose keys compare strings padded
+      (fabric-string-pad-keys), and a recursive CTE: fabric-union-all and
+      fabric-cte cover `UNION ALL` and a CTE that names no CTE of its own;
+    * `CONCAT` and `CONCAT_WS`, as `_add` refuses `+` on strings: the
+      Warehouse cuts their result at 8,000 bytes where no argument is a
+      `varchar(max)` (fabric-concat-null), and the lift's strings carry no
+      declared length;
     * `ISNULL`, which SQLGlot reads as `COALESCE`: it takes its first
       argument's type (F371 I1 and I2), which no public fact states yet;
     * a condition where T-SQL takes a value, and a value where it takes a
@@ -249,6 +318,20 @@ def _shapes_read(tree: Any) -> Any:
                 "DERIVED TABLE",
                 "read the table by its name, or write the step in Ibis",
             )
+        if isinstance(node, sge.Union) and node.args.get("distinct") is not False:
+            raise _refused(
+                "UNION is not read: its keys compare strings padded, which waits for a "
+                "later slice (fabric-string-pad-keys)",
+                "UNION",
+                "write UNION ALL",
+            )
+        if isinstance(node, sge.CTE) and _recursive(node):
+            raise _refused(
+                f"the CTE {node.alias} reads itself, which is not read (fabric-cte)",
+                "RECURSIVE CTE",
+            )
+        if isinstance(node, sge.Concat | sge.ConcatWs):
+            raise _refused(f"{node.sql('tsql')} is not read: {_CUT}", "CONCAT")
         if isinstance(node, sge.Coalesce) and (node.args.get("is_null") or node.args.get("is_nvl")):
             raise _refused(
                 f"{node.sql('tsql')} is not read: ISNULL takes its first argument's type",
@@ -273,6 +356,12 @@ def _shapes_read(tree: Any) -> Any:
     return tree
 
 
+def _recursive(cte: sge.CTE) -> bool:
+    """Whether `cte` names itself in its body."""
+    name = cte.alias_or_name
+    return any(not t.db and t.name == name for t in cte.this.find_all(sge.Table))
+
+
 #: The pass-through types: a column of each is read as the value it holds.
 def _carried(t: Any) -> bool:
     return (
@@ -287,7 +376,7 @@ def _carried(t: Any) -> bool:
 
 
 #: The arithmetic the lift reads, of integers only.
-_ARITHMETIC = frozenset({"Add", "Sub", "Mul", "Mod"})
+_ARITHMETIC = frozenset({"Add", "Sub", "Mul", "Div", "Mod"})
 _COMPARISONS = frozenset({"EQ", "NEQ", "LT", "LTE", "GT", "GTE"})
 
 
@@ -317,6 +406,14 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return ints and (result.is_int32() or result.is_int64())
     if construct == "Neg":
         return result.is_integer()
+    if construct == "Union":
+        # fabric-union-all: each column at its branches' common type. `UNION`
+        # without `ALL` compares rows, which `_shapes_read` refuses.
+        return all(_carried(t) for t in [*operands, result])
+    if construct in ("Case", "If"):
+        # fabric-case: its value at the results' common type, which `coerces`
+        # limits to integers widening.
+        return all(_carried(t) for t in [*operands, result])
     if construct == "Subquery":
         # fabric-scalar-subquery: its one value, as it is.
         return all(_carried(t) for t in [*operands, result])
@@ -366,7 +463,7 @@ def tsql() -> Surface:
         orders=orders,
         case_sensitive=True,
         loose=IS_PREDICATES,
-        rewrites=(_shapes_read,),
+        rewrites=(_searched, _shapes_read),
         translations=TRANSLATIONS,
         issue=ISSUE,
     )

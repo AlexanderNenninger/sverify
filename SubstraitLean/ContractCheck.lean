@@ -67,9 +67,12 @@ Input (JSON):
 
 Output: a JSON report (`Report.json`). Besides what is proved, it carries
 `optimized`, the transformation rewritten with the facts and keys of the
-preconditions (`Rel.optimize`, sound by `Rel.optimize_sound` on data meeting
-them), in Lean's written form, and `rewrites`, the names of the rewrites
-applied.
+preconditions by every rule (`Rel.optimize`), in Lean's written form, and
+`rewrites`, the names of the rewrites applied. On data meeting the
+preconditions `optimized` gives the transformation's rows (`Rel.optimize_sound`,
+`check_optimized_sound`), which says nothing of the errors it raises: it is
+for inspection. The plan an engine runs is `run_plan` (`Request.runPlanIn`,
+`check_run_plan_sound`).
 
 A postcondition is **proved** when its column of `ensures` is certainly TRUE
 under `Rel.aeval` with each table described by its schema refined by its
@@ -153,6 +156,21 @@ def typeEnv : Nat → Json → AVal
 def schemaEnv (schema : Json) : List AVal :=
   match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
   | some tys => tys.toList.map (typeEnv 8)
+  | none => []
+
+/-- A type without its `typeVariationReference`s, which sverify doesn't read
+and producers may leave out or spell `0`. -/
+partial def dropVariations : Json → Json
+  | .obj kvs => Json.mkObj (kvs.toList.filterMap fun (k, v) =>
+      if k == "typeVariationReference" then none else some (k, dropVariations v))
+  | .arr vs => .arr (vs.map dropVariations)
+  | j => j
+
+/-- A `baseSchema`'s column types, each with its nullability, without the
+column names: what two reads of one table must agree on (#3604). -/
+def schemaTypes (schema : Json) : List Json :=
+  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
+  | some tys => tys.toList.map dropVariations
   | none => []
 
 /-- Bounds near the 64-bit limits every `BIGINT` has go without saying
@@ -330,8 +348,10 @@ structure Report where
   /-- Requested output keys, and whether `Rel.keys_sound` proves them. -/
   keys : List (List Nat × Bool)
   /-- Does the transformation leave the engine no choice but the order of its
-  rows (`Rel.detPlan`): then every result the reference allows is `Rel.eval`'s
-  up to that order (`check_deterministic_sound`). -/
+  rows (`Rel.detPlan`), and no zero to its order of additions (`Rel.zeroFree`,
+  ruling 411), or is each tied down (`Request.deterministicIn`): then every
+  result the reference allows is `Rel.eval`'s up to that order
+  (`check_deterministic_sound`). -/
   deterministic : Bool := true
   /-- Is the transformation closed (`Rel.closedB`): no measure the reference
   leaves open (`VAR_*`, `STDDEV_*`, `COVAR_*`, `CORR`, `QUANTILE_CONT`), so
@@ -383,7 +403,9 @@ structure Report where
   `Rel.duckdb_marks_written`), as `Rel.marksJson`; `.null` when none is
   known. -/
   unchecked : Json := .null
-  /-- The transformation after `Rel.optimize`, as Substrait JSON. -/
+  /-- The transformation after `Rel.optimize` with every rule, as Substrait
+  JSON, for inspection: it gives the transformation's rows
+  (`check_optimized_sound`), and no theorem runs it on an engine. -/
   optimized : Json := .null
   /-- The rewrites `Rel.optimize` applied. -/
   rewrites : List String := []
@@ -787,6 +809,67 @@ theorem tiePlaces_eq_nil (cat : Catalog) (A : String → List AVal) (F : String 
   · intro h n i hi
     exact h n (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hi))
 
+/-- A double `SUM` or `AVG` whose zero the engine's order of additions picks
+(`AggFn.zeroOpen`, ruling 411), and the tie-down that fixes it (ruling 301).
+The suggestion tests for NaN too: a column without its flag is read up to its
+class (`Row.view`), which holds both zeros and the NaNs, so the `ELSE` passes a
+member through only where both are ruled out (`Expr.fixedIn`). -/
+def zeroTies (what col : String) : String :=
+  s!"{what} gives -0.0 or 0.0 by the engine's order of additions; a projection above " ++
+    s!"it fixes the zero: {tieDownSql "c"}, with c {col}"
+
+/-- The open zeros of the relation `r` itself (`Rel.zeroFree`). -/
+def zerosHere : Rel → List (String × String)
+  | .aggregate _ _ ms => (ms.filter (·.fn.zeroOpen)).map fun m =>
+      ("zero", zeroTies m.render s!"the column of {m.render}")
+  | .window _ _ _ fns => (fns.filter (·.zeroOpen)).map fun f =>
+      ("zero", zeroTies f.render s!"the column of {f.render}")
+  | _ => []
+
+omit [Boxes.Ambient] in
+/-- **The zero places are the flag's**: `r` computes no open zero
+(`Rel.zeroFree`) exactly where no relation of it names one. -/
+theorem zerosIn_eq_nil : ∀ r : Rel, (preorder r).flatMap zerosHere = [] ↔ r.zeroFree = true
+  | .read _ | .values _ _ => by simp [preorder, zerosHere, Rel.zeroFree]
+  | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .unnest r _ | .distinct r
+  | .fetch r _ _ => by
+    simp [preorder, zerosHere, Rel.zeroFree, zerosIn_eq_nil r]
+  | .window r _ _ _ => by
+    simp [preorder, zerosHere, Rel.zeroFree, zerosIn_eq_nil r, List.filter_eq_nil_iff, and_comm]
+  | .aggregate r _ _ => by
+    simp [preorder, zerosHere, Rel.zeroFree, zerosIn_eq_nil r, List.filter_eq_nil_iff, and_comm]
+  | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => by
+    simp [preorder, zerosHere, Rel.zeroFree, zerosIn_eq_nil a, zerosIn_eq_nil b]
+
+/-- Where `r` leaves a zero to the engine (`zerosHere`), as `tiePlaces` lists
+its places: each relation's index in `preorder r`, its operator, `"zero"` and
+what is open. -/
+def zeroPlaces (r : Rel) : List (Nat × String × String × String) :=
+  (preorder r).zipIdx.flatMap fun (n, i) => (zerosHere n).map fun (k, w) => (i, opName n, k, w)
+
+omit [Boxes.Ambient] in
+/-- No zero place exactly where `r` computes no open zero. -/
+theorem zeroPlaces_eq_nil (r : Rel) : zeroPlaces r = [] ↔ r.zeroFree = true := by
+  rw [← zerosIn_eq_nil]
+  simp only [zeroPlaces, List.flatMap_eq_nil_iff, List.map_eq_nil_iff, Prod.forall]
+  constructor
+  · intro h n hn
+    obtain ⟨i, hi, he⟩ := List.getElem_of_mem hn
+    exact h n i (List.mem_zipIdx_iff_getElem?.mpr (by rw [List.getElem?_eq_getElem hi, he]))
+  · intro h n i hi
+    exact h n (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hi))
+
+/-- Where `r` leaves its result open at the exact level: its ties and class
+picks (`tiePlaces`), then its open zeros (`zeroPlaces`). -/
+def exactPlaces (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (K : TableCond) (r : Rel) : List (Nat × String × String × String) :=
+  tiePlaces cat A F K r ++ zeroPlaces r
+
+theorem exactPlaces_eq_nil (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (K : TableCond) (r : Rel) :
+    exactPlaces cat A F K r = [] ↔ (r.detPlan cat A F K && r.zeroFree) = true := by
+  rw [exactPlaces, List.append_eq_nil_iff, tiePlaces_eq_nil, zeroPlaces_eq_nil, Bool.and_eq_true]
+
 /-- A column's kind as an observation sees it (`ColKind`). -/
 def colKindOf : Kind → ColKind
   | .float => .double
@@ -1042,8 +1125,10 @@ def parse (input : Json) : Except String Request := do
   let reads : Tables := plans.flatMap (·.tables)
   let tables : Tables := (reads.foldl (init := [])
     fun acc e => if acc.any (·.1 == e.1) then acc else e :: acc).reverse
-  for (t, n, _) in tables do
-    if reads.any fun (t', n', _) => t' == t && n' != n then
+  -- Every read of a table declares the same column types and nullability:
+  -- the first read's schema is the table's environment for every analysis.
+  for (t, n, s) in reads do
+    if (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaTypes s₀ != schemaTypes s then
       throw s!"table {t} has different schemas in different plans"
   let mut pre : List (String × List Expr) := []
   for p in requires do
@@ -1267,8 +1352,8 @@ def closedIn : Bool := R.transform.any (·.root.closedB)
 
 /-- The transformation rewritten under `K` with the inputs' facts, keys and
 foreign keys by every rule (`Rel.optimize`, `check_optimized_sound`), and the
-rules applied. The report shows it; the plan an engine runs is gated
-(`Request.runPlanIn`, `SubstraitLean/RunPlan.lean`). -/
+rules applied. The report shows it for inspection; the plan an engine runs is
+gated (`Request.runPlanIn`, `check_run_plan_sound`, `SubstraitLean/RunPlan.lean`). -/
 def optimizedIn (K : KnowledgeEnv) : Option (Rel × List Rule) :=
   R.transform.map fun p => p.root.optimize R.cat K.cols K.facts K.keys R.foreignKeysOf fun _ => true
 
@@ -1444,22 +1529,25 @@ theorem classPlaces_eq_nil (cat : Catalog) (A : String → List AVal) (F : Strin
 
 /-- Is the transformation well-formed and without choices but the order of
 its rows under the description `K` of the inputs: without choices at all
-(`Rel.detPlan`), or with every class pick tied down above it, so that every
-output column has one member (`Rel.allFixed`, ruling 301). The report's
-`deterministic` (`check_deterministic_sound`). -/
+(`Rel.detPlan`) and without a zero an engine's additions pick
+(`Rel.zeroFree`, ruling 411), or with every class pick and open zero tied
+down above it, so that every output column has one member (`Rel.allFixed`,
+ruling 301). The report's `deterministic` (`check_deterministic_sound`), which
+the exact rerun (`Realize.rerunCheck`) and the `zeros="exact"` lens read. -/
 def Request.deterministicIn (R : Request) (K : KnowledgeEnv) : Bool := match R.transform with
-  | some T => T.root.checkWF R.cat && (T.root.detPlan R.cat K.cols K.facts K.keys ||
-      T.root.allFixed R.cat K.cols K.facts K.keys)
+  | some T => T.root.checkWF R.cat &&
+      (T.root.detPlan R.cat K.cols K.facts K.keys && T.root.zeroFree ||
+        T.root.allFixed R.cat K.cols K.facts K.keys)
   | none => false
 
-/-- Where the transformation leaves its result open (`tiePlaces`): the
-report's `tie_places`, none where every class pick is tied down
+/-- Where the transformation leaves its result open (`exactPlaces`): the
+report's `tie_places`, none where every class pick and open zero is tied down
 (`Rel.allFixed`). A transformation that is not well-formed is open as a whole
 (`check` refuses it). -/
 def Request.tiePlacesIn (R : Request) (K : KnowledgeEnv) : List (Nat × String × String × String) :=
   match R.transform with
   | some T => if T.root.checkWF R.cat then
-      let ps := tiePlaces R.cat K.cols K.facts K.keys T.root
+      let ps := exactPlaces R.cat K.cols K.facts K.keys T.root
       if !ps.isEmpty && T.root.allFixed R.cat K.cols K.facts K.keys then [] else ps
     else [(0, opName T.root, "tie", "the transformation plan is not well-formed")]
   | none => []
@@ -1476,11 +1564,11 @@ theorem Request.deterministicIn_eq (R : Request) (K : KnowledgeEnv) :
     cases hw : T.root.checkWF R.cat
     · simp [hw]
     · simp only [hw, Option.isSome_some, Bool.true_and, ↓reduceIte]
-      have he : (tiePlaces R.cat K.cols K.facts K.keys T.root).isEmpty =
-          T.root.detPlan R.cat K.cols K.facts K.keys :=
-        Bool.eq_iff_iff.mpr (by rw [List.isEmpty_iff, tiePlaces_eq_nil])
+      have he : (exactPlaces R.cat K.cols K.facts K.keys T.root).isEmpty =
+          (T.root.detPlan R.cat K.cols K.facts K.keys && T.root.zeroFree) :=
+        Bool.eq_iff_iff.mpr (by rw [List.isEmpty_iff, exactPlaces_eq_nil])
       rw [← he]
-      cases h₁ : (tiePlaces R.cat K.cols K.facts K.keys T.root).isEmpty <;>
+      cases h₁ : (exactPlaces R.cat K.cols K.facts K.keys T.root).isEmpty <;>
         cases T.root.allFixed R.cat K.cols K.facts K.keys <;> simp [h₁]
 
 /-- Is the transformation well-formed and determined up to the class
@@ -1627,12 +1715,13 @@ def Request.analyses (R : Request) (envs : List (List AVal)) (kenv : KnowledgeEn
   -- The marks of the root the checker writes (`--write`), the plan a run
   -- sends (ruling 228, `Rel.duckdb_marks_written`): given where the theorem's
   -- decidable hypotheses hold on that root and on the transform (B2), and where
-  -- the root is the transform or the transform bound at this catalog (B3).
+  -- the root is the transform or the transform bound at this catalog (B3),
+  -- which is well formed with it (`Rel.WF_bindArgs`).
   let unchecked := match transform with
     | some p =>
       if p.root.checkWF cat then
         let w := p.writtenRoot
-        if w.checkWF cat && w.looseSub && (w == p.root || w == p.root.bindArgs cat) then
+        if w.looseSub && (w == p.root || w == p.root.bindArgs cat) then
           w.marksJson (w.marks cat A F T caps false)
         else .null
       else .null
@@ -2067,8 +2156,9 @@ theorem check_deterministic_sound {input : Json} {R : Request} {rep : Report}
     {T : Plan} (hT : R.transform = some T) (hdet : rep.deterministic = true) :
     ∀ {out : Relation}, T.root.Allowed data out → out.Perm (T.root.eval data) := by
   rw [check_deterministic hR hc] at hdet
-  simp only [Request.deterministicIn, hT, Bool.and_eq_true] at hdet
-  exact hD.allowed_perm_of_exact hdet.1 hdet.2
+  simp only [Request.deterministicIn, hT, Bool.and_eq_true, Bool.or_eq_true] at hdet
+  obtain ⟨hw, hx⟩ := hdet
+  exact hD.allowed_perm_of_exact hw (Bool.or_eq_true_iff.mpr (hx.imp And.left id))
 
 /-- **A deterministic report means one result up to `Obs.members`** (the instance
 of `Rel.DeterminedUpTo` at the exact level, in every context: a multiset of rows
@@ -2286,7 +2376,9 @@ theorem check_guard_free_sound {input : Json} {R : Request} {rep : Report}
 on data that meets the request and its foreign keys (`references`), the plan
 `check` rewrites the transformation into is well-formed, has its arity and
 gives the same rows. The report's `optimized` is this plan in the writer's
-JSON (`Request.CheckOk.optimized`). -/
+JSON (`Request.CheckOk.optimized`). `Same` says nothing of the errors the plan
+raises, so this licenses no run: the plan an engine runs is the run plan
+(`check_run_plan_sound`). -/
 theorem check_optimized_sound {input : Json} {R : Request} {rep : Report}
     (hR : parse input = .ok R) (hc : check input = .ok rep)
     {data : Catalog} (hD : DataMeets R data) {T : Plan} (hT : R.transform = some T)

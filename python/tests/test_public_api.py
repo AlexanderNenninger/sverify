@@ -89,6 +89,41 @@ def test_the_top_level_is_small():
     ]
 
 
+def _lists_of(source: str) -> tuple[set[tuple[str, str]], set[tuple[str, str]], set[str]]:
+    """`sverify/__init__.py`'s three lists of its names: the type checkers'
+    imports and the lazy imports, each as (name, module), and `__all__`."""
+    tree = ast.parse(source)
+    typed = {
+        (a.name, node.module)
+        for top in tree.body
+        if isinstance(top, ast.If) and ast.unparse(top.test) == "_TYPE_CHECKING"
+        for node in top.body
+        if isinstance(node, ast.ImportFrom) and node.module
+        for a in node.names
+    }
+    values = {
+        t.id: top.value
+        for top in tree.body
+        if isinstance(top, ast.Assign)
+        for t in top.targets
+        if isinstance(t, ast.Name)
+    }
+    lazy = set(ast.literal_eval(values["_LAZY"]).items())
+    return typed, lazy, set(ast.literal_eval(values["__all__"]))
+
+
+def test_the_top_level_names_are_listed_alike():
+    """`import sverify` imports its names on first use (`_LAZY`), type
+    checkers read them from the `TYPE_CHECKING` imports, and `__all__`
+    (which the API reference reads, so it stays a literal) lists them: the
+    three agree, each name from one module (#3628)."""
+    import sverify as sv
+
+    typed, lazy, listed = _lists_of(inspect.getsource(sv))
+    assert typed == lazy
+    assert {name for name, _ in lazy} == listed == set(sv.__all__)
+
+
 UNLISTED: set[str] = set()
 """In an `__all__` and out of the reference."""
 
@@ -103,6 +138,10 @@ EXCLUDED = {
     # exception in `docs/stability.md` that keeps `Native`'s members outside
     # the promise while the native scans move into the engine packages.
     "sverify._scan.Resident": "a Native, under Native's stability exception",
+    # Reached through `Report.rewrites.proposals`, a record outside the promise
+    # as `sverify.proposers` is (`docs/stability.md`, #2245).
+    "sverify._proposal.Proposal": "Report.rewrites.proposals, outside the promise",
+    "sverify._proposal.Confirmation": "Report.rewrites.proposals, outside the promise",
 }
 """Sverify classes a public name reaches that are not public, with why."""
 
@@ -387,3 +426,39 @@ def test_every_public_member_is_documented():
             if inspect.isclass(obj) and name not in UNPROMISED and (u := _undocumented(obj)):
                 missing[name] = u
     assert missing == {}
+
+
+def test_deprecation_warning_is_quiet_outside_tests_and_named_by_the_base():
+    """A deprecation is a `DeprecationWarning`, which Python hides outside
+    tests and `__main__`, and a `SverifyWarning`, which a CI job's filter
+    turns into a failure (docs/stability.md, "Deprecations")."""
+    import sverify.errors
+
+    cls = sverify.errors.SverifyDeprecationWarning
+    assert issubclass(cls, DeprecationWarning)
+    assert issubclass(cls, sverify.errors.SverifyWarning)
+
+
+def test_warn_deprecated_names_the_replacement_and_the_earliest_removal():
+    """One helper words every deprecation: the old form, the release that
+    deprecated it, the replacement, and the earliest release that may
+    remove it, two minor releases and six months on. The warning points at
+    the caller's line."""
+    import warnings
+
+    from sverify._unsupported import warn_deprecated
+
+    def old_api() -> None:
+        warn_deprecated("`sv.old`", "`sv.new`", "1.3")
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        line = sys._getframe().f_lineno + 1
+        old_api()
+    (warning,) = caught
+    assert str(warning.message) == (
+        "`sv.old` is deprecated since sverify 1.3; use `sv.new`. "
+        "Sverify 1.5 at the earliest removes it, "
+        "and no sooner than six months after 1.3."
+    )
+    assert (warning.filename, warning.lineno) == (__file__, line)

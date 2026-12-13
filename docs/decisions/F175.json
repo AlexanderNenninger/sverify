@@ -13,8 +13,9 @@
     1795
   ],
   "amended_by": [
-    "F180"
+    "F180",
+    "F261"
   ],
   "source": "fable-ruling-175-886-public-api.md",
-  "note": "Report member questions left to #1288 API-5. The name sverify.types goes on the user's notice list."
+  "note": "Report member questions left to #1288 API-5. The name sverify.types goes on the user's notice list. F261 drops the count of top-level names; its naming list checks that each top-level name is needed."
 }

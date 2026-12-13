@@ -134,7 +134,7 @@ name or by id is followed, so a renamed column is found. Iceberg files are
 read by field id, and equality deletes apply to the files written before
 them.
 
-S3 tables are read through DuckDB's `httpfs` with a temporary secret made
+DuckDB reads S3 tables through its `httpfs` extension, with a temporary secret made
 from the `Storage`, kept out of SQL text and logs. With no explicit key,
 DuckDB's `aws` extension is needed. Without that extension the table reads
 through Arrow (sverify installs nothing). A table the scan cannot describe
@@ -145,6 +145,10 @@ also reads through Arrow:
   exactly, or deletion vectors on S3;
 - a store other than S3;
 - an Iceberg table whose files are not local Parquet or have no field ids.
+
+Spark reads S3 files with its own settings and credentials, never the
+`Storage`, and needs Hadoop's S3A for `s3://`
+([Reading tables in object stores](engine-spark.md#reading-tables-in-object-stores)).
 
 ### Proving preconditions from table metadata
 
@@ -229,21 +233,13 @@ the nodes that read it.
 
 ## Writing your own sources and sinks
 
-Your own sources and sinks take one method each. A `sverify.io.Source`
-implements `read(since)`, which returns the new rows and a cursor.
-`from_query(fn, cursor_on="ts")`, `from_frame(fn)` and `from_files(path)`
-build a source from a function or a directory. Sverify numbers the reads as
-versions and works out the change. The report says what the reads assume
-("rows only arrive with a greater ts"), and `refresh(audit=True)` checks
-that assumption.
-
-A `sverify.io.Sink` implements `write(change)` and optionally `contract()`.
-Sverify writes each state once, with its contract. `sink_from(fn)` hands
-the whole table to a function. [Notebook 5](notebooks/05_pipelines_and_engines.py)
-of the tour walks through sources and sinks of your own.
-
-`Storage` holds object store options and credentials by name for every
-table that needs them ([Credentials](how-to-credentials.md#credentials)).
+A table outside Delta, Iceberg and Arrow Flight is read by a source of your
+own, which implements `read(since)`, and written by a sink of your own,
+which implements `write(change)` and `contract()`. The helpers
+`from_query`, `from_frame`, `from_files` and `sink_from` cover the common
+cases. [Writing your own sources and sinks](how-to-custom-io.md) shows both
+in a job that runs, with what the report assumes, the exactly-once writes,
+resuming after a restart and credentials.
 
 ## Reading from Arrow Flight
 
@@ -317,14 +313,14 @@ log.shutdown()
 
 A restarted job resumes from its sink and skips the recompute. To restart,
 build the same nodes again and refresh. A stored node takes the stored rows
-only if its plan and source versions match what the sink recorded.
-Otherwise the node is computed, and the report says why.
+only if its plan, its source versions and each source's `where` match what
+the sink recorded. Otherwise the node is computed, and the report says why.
+A node that reads the current time (`ibis.now()`) is computed on every
+refresh, and its sink takes the new rows.
 
-A source of your own resumes too if it implements `restore(cursor)`. The
-sink records the source's cursor next to its version. The restarted job
-starts from the table as of that cursor and reads only what is new since.
-`from_query` and `from_files` do this. A cursor whose rows are gone
-(`restore` returns None) reads the whole table again:
+A source of your own resumes too if it implements `restore(cursor)`
+([Resuming after a restart](how-to-custom-io.md#resuming-after-a-restart)).
+A Delta source resumes from its version:
 
 ```python
 restarted = DeltaSource(str(lake / "transactions")).pipe(duplicate_payments).write(

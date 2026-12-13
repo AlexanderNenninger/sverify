@@ -107,15 +107,13 @@ def obsAt (obs : ObsTable) : Option String → String → Option ObsRow
 /-- Behaviours of an open option that are one of the reference's, though
 named apart: `(option, engine's, reference's, why)`. The reference's `ANY`
 sum order allows every order of the additions, a sequential one among them;
-`ANY_ROW` allows the first row read; `DECLARED_TYPE` for an integer `AVG`
-(declared `i64`) is the exact mean truncated; `GENERIC` allows Welford with
+`ANY_ROW` allows the first row read; `GENERIC` allows Welford with
 Chan's merge. -/
 def behaviourRefines : List (String × Behaviour × Behaviour × String) := [
   ("sum_order", "SEQUENTIAL", "ANY", "FloatSums: a sequential sum is one order of the additions"),
   ("tie_pick", "FIRST_READ", "ANY_ROW", "the first row read is a row of the tie"),
   ("round_zero_sign", "IEEE", "ANY", "-0.0 is one of the zeros the reference leaves open (duckdb-R15-round, polars-round)"),
   ("round_zero_sign", "POSITIVE", "ANY", "+0.0 is one of the zeros the reference leaves open (spark-round)"),
-  ("avg_int_result", "EXACT_TRUNCATE", "DECLARED_TYPE", "AggFn.iavg: the exact mean, truncated (duckdb-avg-int-rendering)"),
   ("stat_algo", "WELFORD_CHAN", "GENERIC", "Welford with Chan's merge meets the generic properties (duckdb-var-stddev, polars-var-std-streaming)")]
 
 /-- Each behaviour of `a` is one of `b`'s, or refines one of them. -/
@@ -323,7 +321,7 @@ open Lean Elab Command Meta in
 of every engine of `es` name exist (in `Substrait` or at the root, or
 `float-bounds`'s, `floatBoundsTheorems`), and its rows are well-formed
 (`EngineProfile.rowsWf`), within the core (`leCore`), consistent, evidenced
-and tracked. That the engine is sound is the entry's type (`EngineEntry.sound`).
+and tracked, with a bound on every elementary function (`elemBounded`, ruling 409). That the engine is sound is the entry's type (`EngineEntry.sound`).
 For this repository's engines the checks are also theorems, by `decide`; a
 profile from outside states its own. -/
 elab "#check_engine_profiles " t:term : command => do
@@ -350,6 +348,8 @@ elab "#check_engine_profiles " t:term : command => do
     unless e.consistent do throwError "{e.name}: a row differs from the reference with no shim"
     unless e.evidenced do throwError "{e.name}: a shim or row without evidence or cost"
     unless e.tracked do throwError "{e.name}: a tested or probed row names no issue tracking its proof"
+    unless e.elemBounded do
+      throwError "{e.name}: an elementary function with no bound: state sameLibm or its elemUlps"
 
 
 /-! ## For Python -/

@@ -59,9 +59,17 @@ def test_the_summary_counts_the_proved_selector_only(tmp_path):
         "selectors:\n"
         "- name: mine\n  definition: {method: fqn, value: x}\n"
         "- name: sverify_proved\n  definition:\n    union:\n"
-        "    - {method: fqn, value: t1}\n    - {method: fqn, value: t2}\n",
+        "    - intersection: [{method: resource_type, value: test}, {method: fqn, value: p.t1}]\n"
+        "    - intersection: [{method: resource_type, value: test}, {method: fqn, value: p.t2}]\n",
         encoding="utf-8",
     )
     proved = script("dbt_summary").proved
-    assert proved(str(selectors)) == ["t1", "t2"]
+    assert proved(str(selectors)) == ["p.t1", "p.t2"]
     assert proved(str(tmp_path / "missing.yml")) == []
+    # sverify-dbt 0.10's shape, which the action meets when it runs that release.
+    selectors.write_text(
+        "selectors:\n- name: sverify_proved\n  definition:\n    union:\n"
+        "    - {method: fqn, value: p.t1}\n",
+        encoding="utf-8",
+    )
+    assert proved(str(selectors)) == ["p.t1"]

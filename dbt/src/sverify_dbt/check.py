@@ -11,13 +11,14 @@ whenever it runs: they are its preconditions, proved or not.
 
 from __future__ import annotations
 
-import re
 import warnings
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 import sqlglot as sg
+from sqlglot.optimizer.scope import Scope, traverse_scope
 from sverify.errors import ConditionError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
@@ -73,11 +74,17 @@ class _Checker:
         self.p = project
         self.counterexamples = counterexamples
         self.names = _input_names(project.relations.values())
+        self.by_input = {n: uid for uid, n in self.names.items()}
+        """The relation of each input table name (`names` inverted)."""
         self.engine = adapters.engine(project.adapter)
         self.dialect = self.engine.dialect
         self.results: dict[str, ModelResult] = {}
         self.proved: set[str] = set()
-        """Unique ids of the tests proved so far, upstream first."""
+        """Unique ids of the tests proved of the built table so far, upstream
+        first: proved, and skippable (`_settle`)."""
+        self.select_only: set[str] = set()
+        """Unique ids of the tests proved of a model's SELECT only, not of
+        the table dbt builds from it (an incremental run, a post-hook)."""
         self.created: dict[str, str | None] = {}
         """Per relation, None once it is a table or view of the scratch
         database, else why not."""
@@ -106,13 +113,29 @@ class _Checker:
             project=self.p.name,
             root=str(self.p.root),
             models=shown,
-            _tests={t.unique_id: t for t in self.p.tests.values()},
+            project_tests=self._project_tests({r.unique_id for r in shown}),
+            _tests=self.p.tests,
             unit_tests=self.p.unit_tests,
             _relations=self.p.relations,
             selected=bool(select),
             adapter=self.p.adapter,
             dbt_version=self.p.dbt_version,
         )
+
+    def _project_tests(self, shown: set[str]) -> list[TestResult]:
+        """The tests on no single relation that read a shown model: a
+        singular test reading several (a reconciliation), not checked (#3723)."""
+        out = []
+        for t in self.p.tests_on(None):
+            if shown.intersection(t.depends_on):
+                tr = TestResult(test=t.unique_id, name=t.name, label=t.name, kind="test")
+                tr.skip(
+                    "a singular test: sverify-dbt reads generic tests only"
+                    if t.kind is None
+                    else "it is on no single model: sverify-dbt reads a test on one model"
+                )
+                out.append(tr)
+        return out
 
     def _upstream(self, uids: set[str]) -> set[str]:
         out = set(uids)
@@ -147,7 +170,7 @@ class _Checker:
             add(d)
         return list(out.values())
 
-    def _read_by_name(self, sql: str, inputs: list[Relation]) -> list[Relation]:
+    def _read_by_name(self, tree: sg.exp.Expr, inputs: list[Relation]) -> list[Relation]:
         """The sources `sql` reads by their relation name without `source()`,
         as a package macro writes them (Fivetran's `union_data`, #3170). dbt
         builds no source, so its tests hold of the table read, and it is an
@@ -155,10 +178,6 @@ class _Checker:
         refused: dbt builds those in order, and without `ref()` the model may
         read one before its refresh while its tests check the new table. A
         name no relation has (a view a macro points at) stays refused too."""
-        try:
-            tree = sg.parse_one(sql, read=self.dialect)
-        except sg.errors.SqlglotError:
-            return []  # `_rewrite` refuses it
         # A name an input already has is that input, whichever relation
         # `by_name` holds for it.
         have = {
@@ -204,8 +223,11 @@ class _Checker:
                 if types is not None:
                     self.file_typed.add(r.unique_id)
             if types is None:
+                untyped = r.untyped()
+                some = untyped and any(c.data_type for c in r.columns.values())
+                what = f"no column type for {', '.join(untyped)}" if some else "no column types"
                 why = why or (
-                    f"{r.ref} has no column types: give each of its columns a data_type in "
+                    f"{r.ref} has {what}: give each of its columns a data_type in "
                     "its YAML, or run `dbt seed` (for a seed) and then `dbt docs generate`, so "
                     "that target/catalog.json has the types of the loaded table"
                 )
@@ -255,7 +277,12 @@ class _Checker:
             for t in self.p.tests_on(r.unique_id):
                 if not self._holds(t):
                     sev = t.severity.lower()
-                    skipped.append(f"{r.ref}: {t.short} (severity {sev}, not proved)")
+                    why = (
+                        "proved of its SELECT only, not of the built table"
+                        if t.unique_id in self.select_only
+                        else "not proved"
+                    )
+                    skipped.append(f"{r.ref}: {t.short} (severity {sev}, {why})")
                     continue
                 got = mapping.test_conditions(
                     t, side="requires", table_of=table_of, not_null=nn, siblings=held
@@ -307,8 +334,12 @@ class _Checker:
                 "no compiled SQL in the manifest: run `dbt compile` (or `dbt build`) first; "
                 "`dbt parse`, `dbt ls` and a `dbt test` without the model leave it out",
             )
+        try:
+            tree = _parse(m.compiled_code, self.dialect)
+        except _Unreadable as e:
+            return self._refuse(res, m, str(e))
         inputs = self._inputs(m)
-        inputs += self._read_by_name(m.compiled_code, inputs)
+        inputs += self._read_by_name(tree, inputs)
         for r in inputs:
             why = self._ensure_relation(r)
             if why:
@@ -320,7 +351,7 @@ class _Checker:
                 )
         try:
             res.sql = _rewrite(
-                m.compiled_code,
+                tree,
                 {r.relation_name: self.names[r.unique_id] for r in inputs if r.relation_name},
                 own=m.relation_name,
                 dialect=self.dialect,
@@ -340,11 +371,55 @@ class _Checker:
         requires, res.not_assumed = self._requires(m, inputs)
         ensures = self._ensures(m, res)
         report = self._verify(res, tables, requires, ensures)
-        if report is None:
-            return res
-        self._read(report, m, res, ensures)
-        self._blame_nulls(res, inputs, tables, requires, ensures)
+        if report is not None:
+            self._read(report, m, res, ensures)
+            self._blame_nulls(res, inputs, tables, requires, ensures)
+        self._settle(m, res)
         return res
+
+    def _settle(self, m: Relation, res: ModelResult) -> None:
+        """Mark `m`'s tests not skippable where the table dbt builds is not
+        its SELECT, then record the tests proved of the built table: readers
+        downstream assume those, and only those, when they do not block
+        `dbt build` (#3693)."""
+        why = self._not_the_select(m)
+        if why:
+            for t in res.tests:
+                t.skippable = False
+            res.notes.append(why)
+        for t in res.tests:
+            if t.status == "proved" and t.test:
+                (self.proved if t.skippable else self.select_only).add(t.test)
+
+    @staticmethod
+    def _not_the_select(m: Relation) -> str | None:
+        """Why the table dbt builds for `m` may hold rows its SELECT does not
+        give, so a test proved of the SELECT stays in `dbt build`; None for a
+        table or view with no post-hook."""
+        keeps = "so dbt build keeps running them"
+        if m.materialized == "incremental":
+            key = m.unique_key or []
+            return (
+                "an incremental model, checked as its full refresh (its "
+                "`is_incremental()` block only filters it): its tests hold for the full "
+                f"refresh; an incremental run ({m.incremental_strategy or 'default strategy'}"
+                + (f" on {', '.join(sorted(key))}" if key else "")
+                + f") can still break them, {keeps} (proving the incremental branch is a "
+                "follow-up)"
+            )
+        if m.post_hook:
+            hook = " ".join(m.post_hook[0].split())
+            hook = hook if len(hook) <= 60 else hook[:57] + "..."
+            return (
+                f"a post-hook (`{hook}`) runs on the built table before its tests and may "
+                f"change it: its tests hold for its SELECT, {keeps}"
+            )
+        if m.materialized not in ("table", "view", None):  # None: dbt's default, a view
+            return (
+                f"materialized as {m.materialized}, which may write rows its SELECT does not "
+                f"give: its tests hold for its SELECT, {keeps}"
+            )
+        return None
 
     def _refuse(self, res: ModelResult, m: Relation, why: str) -> ModelResult:
         """Refuse `m` before its tests are read: they are listed as not
@@ -361,11 +436,12 @@ class _Checker:
         none for a NULL that comes through an expression. Tries every input
         column no test covers at once, then drops each that the proof does not
         need (`would_hold`)."""
+        covered = {r.unique_id: self._not_null(r) for r in inputs}
         candidates = [
             (r, c)
             for r in inputs
             for c in tables[self.names[r.unique_id]]
-            if c not in self._not_null(r)
+            if c not in covered[r.unique_id]
         ]
         budget = [_BLAME_CALLS]
         for tr, cs in ensures:
@@ -414,7 +490,34 @@ class _Checker:
                 )
         except UnsupportedError:
             return None
-        return extra if all(c.portable for c in report.ensures) and not report.needs else None
+        proved = all(c.portable for c in report.ensures) and not report.needs
+        return extra if proved and self._engine_open(report) is None else None
+
+    def _engine_open(self, report: Any) -> str | None:
+        """Why the engine's own profile leaves the model's tests unproved,
+        though the portable route proves them; None when it does not. A test
+        is proved only from the verdict on its adapter's engine (F375, #3696).
+        Under `semantics="duckdb"` the report's verdict is the engine's own,
+        per condition. Under Spark's it is the portable route's, and the
+        engine's own is `Report.meaning`: where it leaves no option open,
+        every option the plan reads has a basis, and the portable verdict of
+        each condition is the engine's (the checker's `profileMeaning`).
+        Where it leaves one open, no test is proved."""
+        if report.semantics == self.engine.semantics:
+            return None
+        m = report.meaning
+        if m is None or m.semantics != self.engine.semantics:
+            return (
+                f"it holds in sverify's portable semantics, but sverify gave no verdict under "
+                f"{self.engine.title}'s own profile"
+            )
+        if not m.open:
+            return None
+        opts = f" ({', '.join(m.open)})"
+        return (
+            f"it holds in sverify's portable semantics, but {self.engine.title}'s own profile "
+            f"leaves options open{opts} that the proof does not cover yet"
+        )
 
     def _ensures(self, m: Relation, res: ModelResult) -> list[tuple[Any, list]]:
         """The conditions to prove, each with its test or constraint result."""
@@ -428,8 +531,6 @@ class _Checker:
             if got.schema:
                 bad = got.schema(list(res.types))
                 tr.status, tr.why = ("proved", None) if bad is None else ("not_proved", bad)
-                if bad is None:
-                    self.proved.add(t.unique_id)
             elif missing:
                 tr.skip(f"the model has no column {', '.join(missing)}")
             elif not got.conditions:
@@ -554,6 +655,7 @@ class _Checker:
                 f"{self.engine.title} picks the order: a test that depends on it is not proved"
             )
         res.assumed = [i.shown or i.expr for i in report.assumed]
+        engine_open = self._engine_open(report)
         for tr, cs in ensures:
             if tr.status == "not_checked":
                 continue
@@ -565,7 +667,9 @@ class _Checker:
             # model may fail first. One whose proof used an inferred bound
             # says so (#701).
             bad = [c for c in checked if not c.portable]
-            if not bad and not needed:
+            if not bad and engine_open:
+                tr.status, tr.why, tr.reason = "not_proved", engine_open, "profile_open"
+            elif not bad and not needed:
                 tr.status = "proved"
             elif not bad:
                 tr.status = "not_proved"
@@ -583,60 +687,8 @@ class _Checker:
                 for n in c.needs:
                     tests = tr.would_hold.setdefault(_user_table(n.table, self), [])
                     tests.append(mapping.needed_test(n))
-            if tr.status == "proved" and tr.test:
-                self.proved.add(tr.test)
-        if m.materialized == "incremental":
-            self._incremental(m, res)
         if m.contract:
             res.contract = self._contract(report, m, res)
-
-    def _incremental(self, m: Relation, res: ModelResult) -> None:
-        """An incremental model is checked as its full refresh, as compiled; its
-        `is_incremental()` block is taken to only filter that query. An
-        incremental run writes rows the full-refresh proof does not cover, so a
-        proved test stays out of the skippable set unless the strategy keeps
-        the model's key unique: `merge` or `delete+insert` on a `unique_key`
-        that a proved `unique` test of the model names (the batch is unique on
-        it, and each key is replaced). Then only the tests the old rows plus the
-        batch still satisfy stay skippable: a row-level test (each row is
-        checked alone) and a `unique` over a superset of the key."""
-        key = set(m.unique_key or [])
-        by_key = m.incremental_strategy in ("merge", "delete+insert") and key
-        unique = by_key and any(
-            t.status == "proved" and _unique_on(self.p.tests.get(t.test or "")) == key
-            for t in res.tests
-        )
-        head = (
-            "an incremental model, checked as its full refresh "
-            "(its `is_incremental()` block only filters it)"
-        )
-        if unique:
-            for t in res.tests:
-                test = self.p.tests.get(t.test or "")
-                cols = _unique_on(test)
-                t.skippable = (cols is not None and key <= cols) or (
-                    cols is None and _row_level(test)
-                )
-            kept = [t.name for t in res.tests if t.status == "proved" and not t.skippable]
-            res.notes.append(
-                f"{head}: {m.incremental_strategy} on {', '.join(sorted(key))} keeps that key "
-                "unique, so its row-level tests and `unique` over that key may be skipped"
-                + (
-                    f"; dbt build still runs {', '.join(sorted(n for n in kept if n))}"
-                    if kept
-                    else ""
-                )
-            )
-            return
-        for t in res.tests:
-            t.skippable = False
-        res.notes.append(
-            f"{head}: its tests hold for the full refresh; an incremental run "
-            f"({m.incremental_strategy or 'default strategy'}"
-            + (f" on {', '.join(sorted(key))}" if key else "")
-            + ") can still break them, so dbt build keeps running them (proving the "
-            "incremental branch is a follow-up)"
-        )
 
     def _contract(self, report: Any, m: Relation, res: ModelResult) -> list[ContractIssue]:
         """The declared columns and types against the proved output schema
@@ -684,19 +736,18 @@ class _Unreadable(Exception):
 
 def _input_names(relations: Iterable[Relation]) -> dict[str, str]:
     """A table name per relation, unique across the project: the model's or
-    seed's name, a source's table name, or `<source>__<table>` where two
-    collide."""
+    seed's name, `<model>_v<version>` for a versioned model's versions, a
+    source's table name, or `<source>__<table>` where two collide."""
     rels = list(relations)
-    counts: dict[str, int] = {}
-    for r in rels:
-        counts[r.name] = counts.get(r.name, 0) + 1
+    base = {r.unique_id: r.name if r.version is None else f"{r.name}_v{r.version}" for r in rels}
+    counts = Counter(base.values())
     out = {}
     for r in rels:
-        name = r.name
+        name = base[r.unique_id]
         if counts[name] > 1 and r.resource_type == "source":
-            name = f"{r.source_name}__{r.name}"
-        if counts[r.name] > 1 and r.resource_type in ("seed", "snapshot"):
-            name = f"{r.resource_type}__{r.name}"
+            name = f"{r.source_name}__{name}"
+        elif counts[name] > 1 and r.resource_type in ("seed", "snapshot"):
+            name = f"{r.resource_type}__{name}"
         out[r.unique_id] = name
     return out
 
@@ -705,19 +756,27 @@ def _parts(t: sg.exp.Table) -> tuple[str, ...]:
     return tuple(p.lower() for p in (t.catalog, t.db, t.name) if p)
 
 
-def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None = None) -> str:
-    """`sql`, in `dialect`, with each relation of `inputs` (dbt's
-    `relation_name`) read by its input name, keeping what the query calls it
-    (its alias, else its table name)."""
+def _parse(sql: str, dialect: str) -> sg.exp.Expr:
+    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse."""
     try:
-        tree = sg.parse_one(sql, read=dialect)
+        return sg.parse_one(sql, read=dialect)
     except sg.errors.SqlglotError as e:  # a ParseError, or a TokenError
         raise _Unreadable(f"the compiled SQL does not parse: {_first_line(e)}") from e
+
+
+def _rewrite(
+    tree: sg.exp.Expr, inputs: dict[str, str], *, dialect: str, own: str | None = None
+) -> str:
+    """`tree`, a query in `dialect`, as SQL with each relation of `inputs`
+    (dbt's `relation_name`) read by its input name, keeping what the query
+    calls it (its alias with its column names, else its table name). A CTE
+    named like an input is renamed, so the input's bare name reads the input
+    and not the CTE (#3697). Changes `tree`."""
     wanted = {}
     for rel, name in inputs.items():
         t = sg.exp.to_table(rel, dialect=dialect)
         wanted[_parts(t)] = name
-    ctes = {c.alias_or_name.lower() for c in tree.find_all(sg.exp.CTE)}
+    ctes = _cte_reads(tree)
 
     def find(t: sg.exp.Table) -> str | None:
         parts = _parts(t)
@@ -739,7 +798,7 @@ def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None 
                 "the refs and sources of the model, never a file or URL: load it as a "
                 "seed or a source and read it with {{ ref() }} or {{ source() }}"
             )
-        if not t.db and not t.catalog and t.name.lower() in ctes:
+        if id(t) in ctes:
             continue
         name = find(t)
         if name is None and own_parts and _parts(t) == own_parts:
@@ -751,10 +810,17 @@ def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None 
         if name is None:
             unknown.append(t.sql(dialect))
             continue
-        alias = t.alias or t.name
-        new = sg.exp.Table(this=sg.exp.to_identifier(name, quoted=True))
-        if alias != name:
-            new.set("alias", sg.exp.TableAlias(this=sg.exp.to_identifier(alias)))
+        alias = t.args.get("alias")
+        alias = alias.copy() if alias else sg.exp.TableAlias()
+        if not alias.this and (alias.columns or t.name != name):
+            alias.set("this", sg.exp.to_identifier(t.name))
+        new: sg.exp.Expr = sg.exp.Table(this=sg.exp.to_identifier(name, quoted=True))
+        if alias.columns:
+            # sverify reads a column list on a table by the table's own column
+            # names, and on a subquery by position as the engines do (#3773).
+            new = sg.exp.select("*").from_(new).subquery()
+        if alias.this:
+            new.set("alias", alias)
         t.replace(new)
     if unknown:
         raise _Unreadable(
@@ -762,7 +828,50 @@ def _rewrite(sql: str, inputs: dict[str, str], *, dialect: str, own: str | None 
             "model (a hard-coded table name, or one a macro wrote); read it with "
             "{{ ref() }} or {{ source() }}"
         )
+    _rename_ctes(tree, ctes, {n.lower() for n in inputs.values()})
     return tree.sql(dialect)
+
+
+def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]:
+    """The tables of `tree` that read a CTE, by `id`, each with the CTE it
+    reads: sqlglot's scopes resolve its name to the CTE. A CTE's own body
+    reads the table of that name."""
+    out: dict[int, tuple[sg.exp.Table, sg.exp.Expr]] = {}
+    try:
+        scopes = traverse_scope(tree)
+    except sg.errors.SqlglotError as e:
+        raise _Unreadable(f"sverify-dbt cannot tell its CTEs apart: {_first_line(e)}") from e
+    for scope in scopes:
+        for t in scope.tables:
+            src = scope.sources.get(t.alias_or_name)
+            if isinstance(src, Scope) and (cte := src.expression.parent) is not None:
+                out[id(t)] = (t, cte)
+    return out
+
+
+def _rename_ctes(tree: sg.exp.Expr, reads: dict, taken: set[str]) -> None:
+    """Rename each CTE of `tree` whose name is in `taken` (an input's), and the
+    tables in `reads` that read it, keeping what the query calls them."""
+    ctes = list(tree.find_all(sg.exp.CTE))
+    names = {c.alias_or_name.lower() for c in ctes} | taken
+    renamed: dict[int, str] = {}
+    for c in ctes:
+        old = c.alias_or_name
+        if old.lower() not in taken:
+            continue
+        new = f"{old}__cte"
+        while new.lower() in names:
+            new += "_"
+        names.add(new.lower())
+        renamed[id(c)] = new
+        c.args["alias"].set("this", sg.exp.to_identifier(new))
+    for t, cte in reads.values():
+        new = renamed.get(id(cte))
+        if new is None:
+            continue
+        if not t.alias:
+            t.set("alias", sg.exp.TableAlias(this=sg.exp.to_identifier(t.name)))
+        t.set("this", sg.exp.to_identifier(new))
 
 
 def _checked(ensures: list) -> list:
@@ -770,12 +879,32 @@ def _checked(ensures: list) -> list:
     return [c for tr, cs in ensures if tr.status != "not_checked" for c in cs]
 
 
-# A clock function's refusal (`CURRENT_TIME`, `NOW()`, `TRANSACTION_TIMESTAMP()`)
-# up to its hint, which `_refusal` replaces.
-_CLOCK_HINT = re.compile(
-    r"(\b\w*(?:time|date|now|today)\w*(?:\(\d*\))? gives another value on every run, "
-    r"so no proof covers its result; )pass the value in as a column or a constant",
-    re.IGNORECASE,
+#: What a refusal of a clock function (`CURRENT_TIME`, `NOW()`,
+#: `TRANSACTION_TIMESTAMP()`) says to do instead, in dbt's terms: dbt renders
+#: the run's start, or a var, as a constant the lift reads.
+_CLOCK_HINT = (
+    "write `'{{ run_started_at }}'::timestamptz` (the run's start, in UTC), "
+    "`'{{ run_started_at.date() }}'::date` (its date) or a `{{ var() }}`, "
+    "which dbt compiles to a constant"
+)
+
+
+#: The constructs of the clock functions the lift refuses as giving another
+#: value on every run (`sql_lift`'s `_NONDETERMINISTIC` and
+#: `_NONDETERMINISTIC_NAMES`, less `random()` and `uuid()`).
+_CLOCKS = frozenset(
+    f"function {name}"
+    for name in (
+        "current_timestamp",
+        "current_date",
+        "current_time",
+        "current_datetime",
+        "now",
+        "today",
+        "get_current_timestamp",
+        "get_current_time",
+        "transaction_timestamp",
+    )
 )
 
 
@@ -783,20 +912,16 @@ def _refusal(e: BaseException) -> str:
     """sverify's refusal of a model, in the user's terms: all of its message,
     so the exit sverify names at its end stays."""
     msg = " ".join(str(e).split()) or type(e).__name__
-    # The lift's hint for a clock function sverify refuses, in dbt's terms:
-    # dbt renders the run's start, or a var, as a constant the lift reads.
-    # `random()` and `uuid()` keep the lift's own hint.
-    msg = _CLOCK_HINT.sub(
-        r"\1write `'{{ run_started_at }}'::timestamptz` "
-        "(the run's start, in UTC), `'{{ run_started_at.date() }}'::date` (its date) "
-        "or a `{{ var() }}`, which dbt compiles to a constant",
-        msg,
-    )
+    construct, hint = (e.construct, e.hint) if isinstance(e, UnsupportedError) else (None, None)
+    # The lift's hint for a clock function, in dbt's terms; `random()` and
+    # `uuid()` keep the lift's own.
+    if hint and construct in _CLOCKS:
+        msg = msg.removesuffix(" ".join(hint.split())) + _CLOCK_HINT
     head, sep, tail = msg.partition(" is not supported")
     if sep:
         # The refusal names its construct (`UnsupportedError.construct`); what
         # follows the sentence "… is not supported yet" is the lift's own hint.
-        what = (getattr(e, "construct", None) or head).strip()
+        what = (construct or head).strip()
         if len(what) > 70:
             what = what[:67] + "..."
         hint = tail.removeprefix(" yet").lstrip("; ").strip()
@@ -815,11 +940,6 @@ _WHY = {
     "may_be_false": "sverify cannot rule out a row that fails it, from the tests upstream",
     "may_be_null": "sverify cannot rule out a row that fails it, from the tests upstream",
     "not_proved_kind": "sverify checks this kind of condition on data only",
-    "profile_open": (
-        "it holds in sverify's portable semantics, and {engine} sets an option the model "
-        "reads differently, which the proof does not cover yet, or may compute other "
-        "values there"
-    ),
 }
 
 
@@ -840,50 +960,8 @@ def _label(c: Any) -> str:
 
 
 def _user_table(name: str, checker: _Checker) -> str:
-    for uid, n in checker.names.items():
-        if n == name:
-            return checker.p.relations[uid].ref
-    return name
-
-
-#: Tests that judge each row alone: the old rows and a batch satisfy them
-#: whatever the strategy, as the batch's rows do.
-_ROW_LEVEL = frozenset(
-    {
-        "not_null",
-        "expect_column_values_to_not_be_null",
-        "expect_column_values_to_be_null",
-        "accepted_values",
-        "expect_column_values_to_be_in_set",
-        "expect_column_values_to_not_be_in_set",
-        "accepted_range",
-        "expect_column_values_to_be_between",
-        "expression_is_true",
-        "not_accepted_values",
-        "not_empty_string",
-        "expect_column_values_to_match_regex",
-        "expect_column_values_to_not_match_regex",
-        "expect_column_values_to_match_regex_list",
-        "expect_column_values_to_not_match_regex_list",
-        "expect_column_values_to_match_like_pattern",
-        "expect_column_values_to_not_match_like_pattern",
-        "expect_column_values_to_match_like_pattern_list",
-        "expect_column_values_to_not_match_like_pattern_list",
-        "expect_column_value_lengths_to_equal",
-        "expect_column_value_lengths_to_be_between",
-        "expect_column_pair_values_A_to_be_greater_than_B",
-        "expect_column_pair_values_to_be_equal",
-    }
-)
-
-
-def _row_level(t: Any) -> bool:
-    return t is not None and bool(t.kind) and t.kind.split(".")[-1] in _ROW_LEVEL
-
-
-def _unique_on(t: Any) -> set[str] | None:
-    """The columns a test (`unique`, a primary key) says are a key."""
-    return None if t is None else mapping.key_columns(t)
+    uid = checker.by_input.get(name)
+    return checker.p.relations[uid].ref if uid else name
 
 
 def _needed(report: Any, checker: _Checker, m: Relation) -> list[NeededTest]:

@@ -38,7 +38,6 @@ from sverify.sql_lift._base import (
     _decimal,
     _digits,
     _fits,
-    _fn,
     _generated,
     _Lift,
     _numeric,
@@ -46,6 +45,7 @@ from sverify.sql_lift._base import (
     _overflow,
     _same,
     _shown,
+    fn,
     register,
 )
 from sverify.sql_lift.temporal import (
@@ -123,7 +123,7 @@ def _neg(lf: _Lift, node: sge.Neg, sub: Sub, scope: list[Column]) -> E:
     a = sub(inner)
     if not _numeric(a.type):
         raise SqlUnsupported(f"-{a.type} is not supported", construct="NEGATION")
-    return E(_fn("negate", [a.json], a.type, _overflow(lf, a.type)), a.type)
+    return E(fn("negate", [a.json], a.type, _overflow(lf, a.type)), a.type)
 
 
 def _date_plus_days(name: str, a: E, b: E) -> E:
@@ -183,7 +183,7 @@ def _arith(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
                 issue=342,
                 construct="SUBTRACT",
             )
-        return E(_fn("date_diff", [a.json, b.json], dt.int64), dt.int64)
+        return E(fn("date_diff", [a.json, b.json], dt.int64), dt.int64)
     if not (_numeric(a.type) or a.type.is_null()) or not (_numeric(b.type) or b.type.is_null()):
         # Arithmetic of a FLOAT rounds to 32 bits, which the model lacks (#417).
         raise SqlUnsupported(
@@ -208,11 +208,11 @@ def _arith(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
                 p = 18
             t = _decimal(p, s1 + s2)
         args = [x if not x.type.is_null() else lf.to(x, t) for x in (a, b)]
-        return E(_fn(name, [x.json for x in args], t, _overflow(lf, t)), t)
+        return E(fn(name, [x.json for x in args], t, _overflow(lf, t)), t)
     # DuckDB's: NaN for `inf - inf` and `0 * inf`, where the reference raises.
     if t.is_float64() and (g := _generated(lf, f"DOUBLE {_SYMBOLS[name]} DOUBLE", [a, b])):
         return g
-    return E(_fn(name, [lf.to(a, t).json, lf.to(b, t).json], t, _overflow(lf, t)), t)
+    return E(fn(name, [lf.to(a, t).json, lf.to(b, t).json], t, _overflow(lf, t)), t)
 
 
 def _div(lf: _Lift, node: sge.Div, sub: Sub, scope: list[Column]) -> E:
@@ -244,7 +244,7 @@ def _int_div(lf: _Lift, node: sge.IntDiv, sub: Sub, scope: list[Column]) -> E:
         _option("overflow", lf.profile.overflow),
         _option("on_division_by_zero", lf.profile.on_division_by_zero),
     ]
-    return E(_fn("divide", [lf.to(a, t).json, lf.to(b, t).json], t, opts), t)
+    return E(fn("divide", [lf.to(a, t).json, lf.to(b, t).json], t, opts), t)
 
 
 def _decimal_mod(lf: _Lift, a: E, b: E) -> E:
@@ -255,7 +255,7 @@ def _decimal_mod(lf: _Lift, a: E, b: E) -> E:
     DuckDB computes a DOUBLE: refused."""
     ts = [x.type if not x.type.is_null() else y.type for x, y in ((a, b), (b, a))]
     d1, d2 = (_digits(t) for t in ts)
-    if (ref := _decimals.mod(d1, d2)) is None:
+    if (ref := _decimals.mod_digits(d1, d2)) is None:
         raise SqlUnsupported(DECIMAL_MOD_38, construct="MODULO")
     s = ref[1]
     duck = _decimal(max(d1[0] - d1[1], d2[0] - d2[1]) + s, s)
@@ -264,7 +264,7 @@ def _decimal_mod(lf: _Lift, a: E, b: E) -> E:
         _option("on_division_by_zero", lf.profile.on_division_by_zero),
         _option("division_type", "TRUNCATE"),
     ]
-    mod = E(_fn("modulus", args, _decimal(*ref), opts), _decimal(*ref))
+    mod = E(fn("modulus", args, _decimal(*ref), opts), _decimal(*ref))
     return lf.to(mod, duck)
 
 
@@ -295,17 +295,17 @@ def modulus(
         _option("division_type", "TRUNCATE"),
     ]
     x, y = lf.to(a, t).json, lf.to(b, t).json
-    mod = _fn("modulus", [x, y], t, opts)
+    mod = fn("modulus", [x, y], t, opts)
     positive = isinstance(node.expression, sge.Literal) and node.expression.is_int
     if min_raises is None:
         min_raises = lf.profile.min_mod_neg_one == "ERROR"
     if min_raises and not positive:
         low = -(1 << (8 * t.nbytes - 1))
-        hit = logical("and", [_fn("equal", [y, literal(-1, t)], dt.boolean),
-                              _fn("equal", [x, literal(low, t)], dt.boolean)],
+        hit = logical("and", [fn("equal", [y, literal(-1, t)], dt.boolean),
+                              fn("equal", [x, literal(low, t)], dt.boolean)],
                       eager=True)  # fmt: skip
         msg = literal(MIN_MOD_GUARD, dt.string)
-        mod = if_then([(hit, _fn("sverify_raise", [hit, msg], t))], mod)
+        mod = if_then([(hit, fn("sverify_raise", [hit, msg], t))], mod)
     return E(mod, t)
 
 
@@ -377,7 +377,7 @@ def _compare(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> 
     if name not in ("equal", "not_equal") and (a.type.is_array() or b.type.is_array()):
         _list_order(lf, node, [node.this, node.expression])
     args = _operands(lf, [a, b], name)
-    return E(_fn(name, args, dt.boolean), dt.boolean)
+    return E(fn(name, args, dt.boolean), dt.boolean)
 
 
 def _chain_operands(node: sge.Expression, kind: type) -> list[sge.Expression]:
@@ -408,11 +408,11 @@ def _logical(name: str) -> Callable[..., E]:
 def _not(lf: _Lift, node: sge.Not, sub: Sub, scope: list[Column]) -> E:
     inner = node.this
     if isinstance(inner, sge.Is) and isinstance(inner.expression, sge.Null):
-        return E(_fn("is_not_null", [sub(inner.this).json], dt.boolean), dt.boolean)
+        return E(fn("is_not_null", [sub(inner.this).json], dt.boolean), dt.boolean)
     a = sub(inner)
     if not (a.type.is_boolean() or a.type.is_null()):
         raise SqlUnsupported(f"NOT of a {a.type} is not supported", construct="NOT")
-    return E(_fn("not", [lf.to(a, dt.boolean).json], dt.boolean), dt.boolean)
+    return E(fn("not", [lf.to(a, dt.boolean).json], dt.boolean), dt.boolean)
 
 
 def _is(lf: _Lift, node: sge.Is, sub: Sub, scope: list[Column]) -> E:
@@ -427,7 +427,7 @@ def _is(lf: _Lift, node: sge.Is, sub: Sub, scope: list[Column]) -> E:
             f"IS {_shown(node.expression)} is not supported; only IS [NOT] NULL, TRUE or FALSE is",
             construct="IS",
         )
-    return E(_fn("is_null", [sub(node.this).json], dt.boolean), dt.boolean)
+    return E(fn("is_null", [sub(node.this).json], dt.boolean), dt.boolean)
 
 
 def _between(lf: _Lift, node: sge.Between, sub: Sub, scope: list[Column]) -> E:
@@ -509,7 +509,7 @@ def _case(lf: _Lift, node: sge.Case, sub: Sub, scope: list[Column]) -> E:
     conds = []
     for i in ifs:
         if base is not None:
-            conds.append(_fn("equal", _operands(lf, [sub(base), sub(i.this)], "CASE"), dt.boolean))
+            conds.append(fn("equal", _operands(lf, [sub(base), sub(i.this)], "CASE"), dt.boolean))
         else:
             c = sub(i.this)
             if not (c.type.is_boolean() or c.type.is_null()):
@@ -544,7 +544,7 @@ def _coalesce(lf: _Lift, node: sge.Coalesce, sub: Sub, scope: list[Column]) -> E
     if t.is_null():
         t = dt.int32
     midnight = t.is_date() and any(e.midnight for e in es)
-    return E(_fn("coalesce", [lf.to(e, t).json for e in es], t), t, midnight=midnight)
+    return E(fn("coalesce", [lf.to(e, t).json for e in es], t), t, midnight=midnight)
 
 
 # -- numbers ------------------------------------------------------------------
@@ -583,7 +583,7 @@ def _elementary_call(lf: _Lift, name: str, args: list[Json]) -> E:
     """`name` of `args`, with the options of its group that DuckDB fixes."""
     fixed = {"on_domain_error": lf.profile.domain_error, "on_log_zero": lf.profile.log_zero}
     opts = [_prefer(o, fixed[o]) for o in _functions.BY_NAME[name].options if o in fixed]
-    return E(_fn(name, args, dt.float64, opts), dt.float64)
+    return E(fn(name, args, dt.float64, opts), dt.float64)
 
 
 def _elementary(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
@@ -633,7 +633,7 @@ def _pow(lf: _Lift, node: sge.Pow, sub: Sub, scope: list[Column]) -> E:
     # DuckDB's `power` is of doubles, whatever its arguments.
     args = _doubles(lf, [sub(node.this), sub(node.expression)], "power")
     opts = [_prefer("on_domain_error", lf.profile.domain_error)]
-    return E(_fn("power", args, dt.float64, opts), dt.float64)
+    return E(fn("power", args, dt.float64, opts), dt.float64)
 
 
 def _angle(factor: float) -> Callable[..., E]:
@@ -654,7 +654,7 @@ def _abs(lf: _Lift, node: sge.Abs, sub: Sub, scope: list[Column]) -> E:
     if not (_numeric(a.type) or a.type.is_null()):
         raise SqlUnsupported(f"abs of a {a.type} is not supported", construct="function abs")
     t = dt.int32 if a.type.is_null() else a.type
-    return E(_fn("abs", [lf.to(a, t).json], t, _overflow(lf, t)), t)
+    return E(fn("abs", [lf.to(a, t).json], t, _overflow(lf, t)), t)
 
 
 def _rounding(name: str) -> Callable[..., E]:
@@ -685,7 +685,7 @@ def _rounding(name: str) -> Callable[..., E]:
                     "round of an integer to digits is not supported yet", construct="function round"
                 )
             args.append(literal(d.value, dt.int32))
-        return E(_fn(name, args, dt.float64), dt.float64)
+        return E(fn(name, args, dt.float64), dt.float64)
 
     return rule
 
@@ -707,7 +707,7 @@ def _extremum(name: str) -> Callable[..., E]:
                 g = _generated(lf, f"{name}({sql}, {sql})", [lf.to(g, t), lf.to(e, t)])
             return g
         # Other types: pending generation (#268).
-        return E(_fn(f"{name}_skip_null", [lf.to(e, t).json for e in es], t), t)
+        return E(fn(f"{name}_skip_null", [lf.to(e, t).json for e in es], t), t)
 
     return rule
 
@@ -718,12 +718,12 @@ def _nullif(lf: _Lift, node: sge.Nullif, sub: Sub, scope: list[Column]) -> E:
     if t.is_null():
         t = dt.int32
     if a.type.is_null() or _same(a.type, t):
-        return E(_fn("nullif", [lf.to(a, t).json, lf.to(b, t).json], t), t)
+        return E(fn("nullif", [lf.to(a, t).json, lf.to(b, t).json], t), t)
     # DuckDB's `NULLIF(a, b)` is `CASE WHEN a = b THEN NULL ELSE a END`
     # (`default_functions.cpp`): it compares in the common type and returns `a`
     # itself, at `a`'s type, never cast to the common one and back
     # (`duckdb-nullif-type`).
-    same = _fn("equal", _operands(lf, [a, b], "equal"), dt.boolean)
+    same = fn("equal", _operands(lf, [a, b], "equal"), dt.boolean)
     return E(if_then([(same, literal(None, a.type))], a.json), a.type, midnight=a.midnight)
 
 
@@ -739,14 +739,14 @@ def _sign(lf: _Lift, node: sge.Sign, sub: Sub, scope: list[Column]) -> E:
 def _isnan(lf: _Lift, node: sge.IsNan, sub: Sub, scope: list[Column]) -> E:
     # NULL for NULL, as in DuckDB.
     (x,) = _doubles(lf, [sub(node.this)], "isnan")
-    return E(_fn("is_nan", [x], dt.boolean), dt.boolean)
+    return E(fn("is_nan", [x], dt.boolean), dt.boolean)
 
 
 def _distinct_from(negate: bool) -> Callable[..., E]:
     def rule(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
         args = _operands(lf, [sub(node.this), sub(node.expression)], "IS DISTINCT FROM")
-        same = _fn("is_not_distinct_from", args, dt.boolean)
-        return E(_fn("not", [same], dt.boolean) if negate else same, dt.boolean)
+        same = fn("is_not_distinct_from", args, dt.boolean)
+        return E(fn("not", [same], dt.boolean) if negate else same, dt.boolean)
 
     return rule
 

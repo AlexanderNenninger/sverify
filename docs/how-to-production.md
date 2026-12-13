@@ -60,9 +60,10 @@ sverify refuses `sv.equivalent()` over a double `SUM` or `AVG`. The default
 the reference leaves the class open
 ([D47](decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine
 may give either zero. Where the engine's zero can change from run to run,
-sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX` and
-keys of doubles on every engine. On Polars it also covers `+` and `-` of
-doubles, whose literal kernels pick the zero by morsel.
+sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`,
+keys of doubles, and a double `SUM`, `AVG` or `QUANTILE_CONT`, on every
+engine. On Polars it also covers `+` and `-` of doubles, whose literal kernels
+pick the zero by morsel.
 
 `zeros="canon"` meets these cases. `zeros="exact"` meets them once a
 tie-down above the pick fixes its member on the engine
@@ -170,17 +171,10 @@ Each kind of plan combines its own way:
 
 Anything else raises `NotShardable` with the reason.
 
-The checker also proves where the per-row overflow checks can go. It
-rewrites the transformation with what the preconditions establish:
-
-- a `DISTINCT` over a key goes;
-- a filter the preconditions imply goes;
-- a left join on a NOT NULL foreign key becomes an inner join;
-- an unread join to a dimension goes.
-
-The report keeps both the original and the rewritten transformation
-internally. [Optimizations](optimizations.md) describes the rewrites and
-compares them with what the engines already do.
+The checker also rewrites the transformation with what the preconditions
+establish, such as dropping a `DISTINCT` over a key.
+[Proved rewrites](how-to-rewrites.md) shows which rules applied and how to
+turn them on or off per run.
 
 ## Testing with pytest
 

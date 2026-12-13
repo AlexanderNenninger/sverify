@@ -62,6 +62,9 @@ Running:
   DuckDB past its `memory_limit` (`SVERIFY_MEMORY_LIMIT`) during a run or a
   refresh, which then commits nothing. `.stage`, `.limit` and `.setting`
   say which. A `MemoryError`.
+* `NotShardable` (`not_shardable`): a plan's result would depend on how
+  its rows are split (`sverify.engines.run_sharded`); the message says
+  why. A `ValueError`.
 
 Setup:
 
@@ -76,6 +79,10 @@ Setup:
 * `EngineSettingsError` (`engine_settings`), `EngineSettingsWarning`: an
   engine setting differs from the one its profile's facts were probed
   under.
+* `PluginConflictError` (`plugin_conflict`): the installed engine
+  packages disagree: two register one engine or one SQL dialect, an
+  engine's record did not load, or two profiles name different checkers.
+  A `ValueError`.
 * `SecretError` (`secret_unreadable`): a secret could not be read;
   the message names it, never its value. A `LookupError`.
 
@@ -91,6 +98,10 @@ Warnings:
   (`on_inferred="warn"`); `.report` has the details.
 * `ProfilePluginWarning`: an entry point of `sverify.profiles` did not load
   a `ProfilePlugin`, and is skipped.
+* `SverifyDeprecationWarning`: a deprecated name or form is used; the
+  message names its replacement and the earliest release that may remove it
+  (docs/stability.md, "Deprecations"). Also a `DeprecationWarning`, so
+  Python hides it outside tests and `__main__`.
 """
 
 import importlib as _importlib
@@ -101,6 +112,8 @@ from sverify._unsupported import (
     ConditionError,
     EngineMissingError,
     MemoryLimitError,
+    PluginConflictError,
+    SverifyDeprecationWarning,
     SverifyError,
     SverifyWarning,
     UnsupportedError,
@@ -114,6 +127,7 @@ if _TYPE_CHECKING:
     from sverify.incremental import SchemaError
     from sverify.io._common import ConcurrentWriteError
     from sverify.io._secrets import SecretError
+    from sverify.partition import NotShardable
     from sverify.profiles import ProfilePluginWarning
     from sverify.report import (
         InferredWarning,
@@ -146,6 +160,7 @@ _HOME = {
     "ExportError": "sverify.substrait_export",
     "InferredWarning": "sverify.report",
     "NotIncrementalError": "sverify.engine",
+    "NotShardable": "sverify.partition",
     "PostconditionError": "sverify.report",
     "PreconditionError": "sverify.conditions",
     "ProfilePluginWarning": "sverify.profiles",
@@ -184,12 +199,15 @@ __all__ = [
     "InferredWarning",
     "MemoryLimitError",
     "NotIncrementalError",
+    "NotShardable",
+    "PluginConflictError",
     "PostconditionError",
     "PreconditionError",
     "RouteError",
     "SchemaError",
     "SecretError",
     "SQLError",
+    "SverifyDeprecationWarning",
     "SverifyError",
     "ProfilePluginWarning",
     "SverifyWarning",

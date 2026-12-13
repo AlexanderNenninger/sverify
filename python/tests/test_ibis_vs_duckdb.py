@@ -3,12 +3,14 @@ with NULLs and edge values, where the reference gives a value, give Ibis's DuckD
 value too, on Lean and on DuckDB running the written plan.
 
 A seeded, small differential: a plan the checker refuses, or one the reference raises on
-(D74 lets Ibis give a value there), is skipped. The expressions leave out D74's first two
-listed exceptions: no cast of a double or decimal to an integer (R9, D54), and `//` only of
-operands below 2⁵³ in magnitude (ruling 294). The third, a decimal `+`, `-` or `*` where Ibis
+(D74 lets Ibis give a value there), is skipped. The expressions leave out D74 rows 1 and 2:
+no cast of a double or decimal to an integer (R9, D54), and `//` only of
+operands below 2⁵³ in magnitude (ruling 294). Row 3, a decimal `+`, `-` or `*` where Ibis
 on DuckDB raises (ruling 297), is the one skip of a case where the reference gives a value;
-any other raise of Ibis on DuckDB alone fails. Tests of their own cover `//` and the decimals
-at the edge."""
+any other raise of Ibis on DuckDB alone fails. Row 4, a cast to `timestamp(0)` or
+`timestamp(3)` (D61, ruling 421), is never generated: the expressions cast to no timestamp.
+Tests of their own cover `//` and the decimals at the edge, and `test_timestamp_precisions.py`
+row 4. The expressions build none of rows 5 to 10 (`test_ibis_d74_rows.py`)."""
 
 import datetime as dt
 import json
@@ -25,11 +27,10 @@ import ibis.expr.operations as ops
 import pyarrow as pa
 import pytest
 
-from sverify._lean_eval import LeanRaised
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.plan_json import Unsupported
-from sverify.testing import inline_tables, lean_values
 from sverify_dev import slt
 from sverify_duckdb import engine as duckdb_engine
 
@@ -167,7 +168,7 @@ def _shape(rng: random.Random) -> Any:
 
 
 #: What Ibis on DuckDB raises on a decimal `+`, `-` or `*` where the reference gives the exact
-#: result (D74's third exception, ruling 297): its own result cast (IB-6), or DuckDB's
+#: result (D74 row 3, ruling 297): its own result cast (IB-6), or DuckDB's
 #: 18-digit product (duckdb-decimal-arith).
 RULING_297 = (
     "Decimal value does not fit in precision",
@@ -177,7 +178,7 @@ RULING_297 = (
 
 
 def _ruling_297(expr: Any, err: Exception) -> bool:
-    """Whether `err` is one of D74's third exception's, raised by an expression that holds a
+    """Whether `err` is one of D74 row 3's, raised by an expression that holds a
     decimal `+`, `-` or `*`."""
     arith = expr.op().find((ops.Add, ops.Subtract, ops.Multiply))
     return any(n.dtype.is_decimal() for n in arith) and any(m in str(err) for m in RULING_297)
@@ -273,7 +274,7 @@ def test_an_isnan_contract_on_a_nullable_column_names_the_spelling():
 
 
 def test_floor_division_is_ibis_on_duckdbs_below_two_to_the_53_and_exact_past_it():
-    """D74's `//` exception (ruling 294): Ibis on DuckDB divides in doubles, so it agrees
+    """D74 row 2, `//` (ruling 294): Ibis on DuckDB divides in doubles, so it agrees
     with the exact floor wherever both operands are below 2⁵³ in magnitude and may round
     where one is at or past it, as `2⁵³ // (2⁵³ + 1)` shows; the frontend is exact."""
     edge = [2**53 - 1, 2**53, 2**53 + 1]
@@ -295,7 +296,7 @@ def test_floor_division_is_ibis_on_duckdbs_below_two_to_the_53_and_exact_past_it
 
 
 def test_decimal_arithmetic_is_ibis_on_duckdbs_where_it_gives_a_value_and_exact_where_it_raises():
-    """D74's third exception (ruling 297): a decimal sum, difference or product that fits Ibis's
+    """D74 row 3 (ruling 297): a decimal sum, difference or product that fits Ibis's
     type for it (`decimal(15,2)` here, its operands' highest-precedence type) is the same on Ibis
     on DuckDB, on Lean and on DuckDB running the written plan. Past that type Ibis's own result
     cast raises (IB-6), and past 18 digits DuckDB's product does; the frontend gives the exact

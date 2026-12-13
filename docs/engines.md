@@ -50,17 +50,19 @@ pip install 'sverify[all]'             # every engine in the promise, Delta, Ice
   profile and writes Spark SQL without PySpark.
 - Sverify finds every installed engine through its plugin
   (`sverify.profiles.ProfilePlugin`). The plugin is registered in the
-  entry-point group `sverify.profiles`.
+  entry-point group `sverify.profiles`. A package of your own adds an
+  engine ([Add an engine from outside](how-to-engine-from-outside.md)) or
+  a SQL dialect to read
+  ([Add a SQL dialect from outside](how-to-sql-dialect-plugin.md)).
 - [Install](how-to-install.md#extras) lists the other extras by group.
 
 ## What each engine does
 
 An engine's facts say what it computes, option by option. Each fact has
-its evidence and the engine version it was probed at:
-
-- DuckDB: [`engines/duckdb/facts/`](../engines/duckdb/facts/)
-- Polars: [`engines/polars/facts/`](../engines/polars/facts/)
-- Spark: [`engines/spark/facts/`](../engines/spark/facts/)
+its evidence and the engine version it was probed at. DuckDB's are in
+[`engines/duckdb/facts/`](../engines/duckdb/facts/), Polars's in
+[`engines/polars/facts/`](../engines/polars/facts/) and Spark's in
+[`engines/spark/facts/`](../engines/spark/facts/).
 
 The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/)
 render the facts, searchable by id, function and option. The
@@ -74,7 +76,7 @@ names the fact
 ([`spark-exec-parser-depth`](../engines/spark/facts/spark-exec-parser-depth.json)).
 
 The writers turn a plan into an engine's SQL or a Polars query. They
-recurse once per level of nested relations. So a plan more than about 400
+recurse once per level of nested relations, so a plan more than about 400
 relations deep raises `RecursionError` before it runs, for example hundreds
 of filters or joins stacked on each other. A chain of `UNION ALL`s, as
 `a.union(b).union(c)` builds it, counts as one level however many inputs it

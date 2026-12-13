@@ -3,10 +3,14 @@
 Property 5.1 of the design note: the engine's scan of a descriptor equals the
 engine's ingestion of the descriptor's `to_arrow()`, as a multiset, over
 generated table histories, and for position deletes, equality deletes and
-renamed Iceberg columns. Files whose column types do not widen must raise."""
+renamed Iceberg columns, with the driver opening no data file (N12, #3684).
+Files outside `Scan`'s precondition are not claimed (ruling 420); what Spark
+reads from them is the fact `spark-parquet-read-widths`."""
 
 import warnings
 from collections import Counter
+from datetime import date, datetime
+from decimal import Decimal
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -27,11 +31,14 @@ from test_io_native import FIXTURE_DV
 pytestmark = pytest.mark.backend("spark")
 
 
+def key(v):
+    if isinstance(v, float) and v != v:
+        return "nan"
+    return tuple(map(key, v)) if isinstance(v, list) else v
+
+
 def bag(t: pa.Table) -> Counter:
-    return Counter(
-        tuple("nan" if isinstance(v, float) and v != v else v for v in r.values())
-        for r in t.to_pylist()
-    )
+    return Counter(tuple(map(key, r.values())) for r in t.to_pylist())
 
 
 def agree(scan: Scan) -> None:
@@ -111,11 +118,16 @@ def test_equality_deletes_and_a_rename(tmp_path):
     assert sorted(got.column("id").to_pylist()) == [2, 3, 4]
 
 
-def test_a_type_that_does_not_widen_raises(tmp_path):
+def test_an_unsigned_64_bit_column_raises_past_bigint(tmp_path):
+    """W1 (ruling 413): read as BIGINT, Spark wraps 2^64-1 to -1; read as
+    DECIMAL(20,0) and cast, it raises, as the Arrow route does."""
     f = tmp_path / "a.parquet"
-    pq.write_table(pa.table({"id": pa.array(["x"], pa.string())}), f)
-    with pytest.raises(Unsupported, match="column 'id'"):
-        spark_scan(session(), Scan((str(f),), pa.schema([("id", pa.int64())])))
+    schema = pa.schema([("v", pa.uint64())])
+    pq.write_table(pa.table({"v": pa.array([5], pa.uint64())}), f)
+    assert spark_scan(session(), Scan((str(f),), schema)).toArrow()["v"].to_pylist() == [5]
+    pq.write_table(pa.table({"v": pa.array([2**64 - 1], pa.uint64())}), f)
+    with pytest.raises(Exception, match="(?i)overflow"):
+        spark_scan(session(), Scan((str(f),), schema)).toArrow()
 
 
 def test_a_narrower_integer_widens(tmp_path):
@@ -125,23 +137,94 @@ def test_a_narrower_integer_widens(tmp_path):
     assert sorted(df.toArrow().column("id").to_pylist()) == [1, 2]
 
 
-def test_a_string_column_is_not_read_as_a_date(tmp_path):
+def test_the_driver_opens_no_data_file(tmp_path, monkeypatch):
+    """N12: the read is built from the descriptor alone, by field id, with an
+    equality delete, while every Parquet open in the driver raises."""
+    from sverify._scan import EqualityDelete
+
+    schema = pa.schema(
+        [
+            pa.field("old", pa.int32(), metadata={"PARQUET:field_id": "1"}),
+            pa.field("k", pa.string(), metadata={"PARQUET:field_id": "2"}),
+        ]
+    )
+    data, dele = tmp_path / "a.parquet", tmp_path / "d.parquet"
+    pq.write_table(pa.table({"old": pa.array([1, 2, 3], pa.int32()), "k": ["x", "y", None]},
+                            schema=schema), data)  # fmt: skip
+    pq.write_table(pa.table({"k": [None]}, schema=pa.schema([schema.field("k")])), dele)
+    scan = Scan(
+        (str(data),),
+        pa.schema([("id", pa.int64()), ("key", pa.string()), ("gone", pa.float64())]),
+        field_ids=(1, 2, 3),
+        equality=(EqualityDelete(str(dele), (2,), ("key",), (str(data),)),),
+    )
+
+    def no_driver_read(*args, **kwargs):
+        raise AssertionError("the driver opened a data file")
+
+    for name in ("read_schema", "read_table", "read_metadata", "ParquetFile"):
+        monkeypatch.setattr(pq, name, no_driver_read)
+    spark = session()
+    got = spark_scan(spark, scan).toArrow().to_pylist()
+    assert sorted(got, key=lambda r: r["id"]) == [
+        {"id": 1, "key": "x", "gone": None},
+        {"id": 2, "key": "y", "gone": None},
+    ]
+
+
+@pytest.mark.parametrize("off", [("enabled", "false"), ("ignoreMissing", "true")])
+def test_a_scan_by_field_id_needs_the_session_s_settings(tmp_path, off):
+    """Ruling 413 A1, A2: Spark matches by name without the field-id setting, and
+    reads a file without ids as NULLs with `ignoreMissing`, silently either way.
+    On such a session sverify reads the scan through Arrow when it is local,
+    saying so once, and refuses to build the read; it never returns the NULLs."""
+    from sverify.routes import EngineSettingsWarning
+    from sverify_spark import _table
+    from sverify_spark.scan import FIELD_IDS
+
     f = tmp_path / "a.parquet"
-    pq.write_table(pa.table({"d": pa.array(["2024-01-01"], pa.string())}), f)
-    for want in (pa.date32(), pa.timestamp("us"), pa.bool_()):
-        with pytest.raises(Unsupported, match="column 'd'"):
-            spark_scan(session(), Scan((str(f),), pa.schema([("d", want)])))
+    schema = pa.schema([pa.field("old", pa.int64(), metadata={"PARQUET:field_id": "1"})])
+    pq.write_table(pa.table({"old": [7]}, schema=schema), f)
+    scan = Scan((str(f),), pa.schema([("id", pa.int64())]), field_ids=(1,))
+
+    class Con:
+        def get(self, name):
+            return scan
+
+        _arrow = {"t": pa.table({"id": [7]})}
+
+    spark = session()
+    key = f"spark.sql.parquet.fieldId.read.{off[0]}"
+    before = spark.conf.get(key)
+    spark.conf.set(key, off[1])
+    try:
+        with pytest.warns(EngineSettingsWarning, match=FIELD_IDS):
+            assert _table(Con(), "t", spark).column("id").to_pylist() == [7]
+        with pytest.raises(Unsupported, match=FIELD_IDS):
+            spark_scan(spark, scan)
+    finally:
+        spark.conf.set(key, before)
+    assert spark_scan(spark, scan).toArrow().column("id").to_pylist() == [7]
 
 
-def test_doubles_are_as_the_model_has_them(tmp_path):
+def test_doubles_are_read_raw(tmp_path):
     f = tmp_path / "a.parquet"
     pq.write_table(pa.table({"x": pa.array([-0.0, float("nan"), None, 1.5])}), f)
     got = spark_scan(session(), Scan((str(f),), pa.schema([("x", pa.float64())]))).toArrow()
-    assert sorted(str(v) for v in got.column("x").to_pylist() if v == v and v is not None) == [
-        "0.0",
-        "1.5",
-    ]
-    assert str(got.column("x").to_pylist()[0]) in ("0.0", "nan")
+    xs = sorted((v for v in got.column("x").to_pylist() if v == v and v is not None), key=str)
+    assert [str(v) for v in xs] == ["-0.0", "1.5"]
+
+
+def test_nans_beyond_the_file_statistics(tmp_path):
+    """Parquet statistics leave NaN out (min = max = 0.5 here), and Spark skips
+    row groups by them on a bare column (docs/upstream/bugs/DD-4.json): the scan's
+    columns hide them, so a NaN stays above every double."""
+    from pyspark.sql import functions as F
+
+    f = tmp_path / "a.parquet"
+    pq.write_table(pa.table({"x": pa.array([0.5, float("nan")])}), f)
+    got = spark_scan(session(), Scan((str(f),), pa.schema([("x", pa.float64())])))
+    assert got.filter(F.col("x") > 100.0).count() == 1
 
 
 def test_a_where_is_duckdb_sql_and_stays_on_the_arrow_route(tmp_path):
@@ -220,22 +303,7 @@ class _Connect:
 _Connect.__module__ = "pyspark.sql.connect.session"
 
 
-def test_a_path_the_driver_cannot_open_is_refused_by_session_kind(tmp_path):
-    scan = Scan((str(tmp_path / "missing.parquet"),), pa.schema([("id", pa.int64())]))
-    with pytest.raises(Unsupported, match="does not see the server's filesystem"):
-        spark_scan(_Connect(), scan)
-    with pytest.raises(Unsupported, match="driver cannot open it"):
-        spark_scan(_Classic("local[2]"), scan)
-
-
-def test_a_path_with_a_scheme_is_refused_before_any_open():
-    scan = Scan(("s3://bucket/a.parquet",), pa.schema([("id", pa.int64())]))
-    for spark in (_Connect(), _Classic("local[2]")):
-        with pytest.raises(Unsupported, match="N12"):
-            spark_scan(spark, scan)
-
-
-def test_a_scan_the_route_does_not_cover_depends_on_the_session(tmp_path):
+def test_a_scan_with_a_where_depends_on_the_session(tmp_path):
     from sverify_spark import _table
 
     f = tmp_path / "a.parquet"
@@ -250,16 +318,13 @@ def test_a_scan_the_route_does_not_cover_depends_on_the_session(tmp_path):
 
     assert isinstance(_table(Con(), "t", _Classic("local[2]")), pa.Table)
     for spark in (_Connect(), _Classic("spark://cluster:7077")):
-        with pytest.raises(Unsupported, match="N12"):
+        with pytest.raises(Unsupported, match="DuckDB SQL"):
             _table(Con(), "t", spark)
 
 
-def test_a_scan_of_remote_files_reads_through_arrow_on_a_local_session(tmp_path):
-    from sverify_spark import _table
-
-    f = tmp_path / "a.parquet"
-    pq.write_table(pa.table({"id": [1, 2]}), f)
+def remote_con():
     remote = Scan(("s3://bucket/a.parquet",), pa.schema([("id", pa.int64())]))
+    remote.readable = lambda: True  # type: ignore[method-assign]
 
     class Con:
         def get(self, name):
@@ -267,10 +332,45 @@ def test_a_scan_of_remote_files_reads_through_arrow_on_a_local_session(tmp_path)
 
         _arrow = {"t": pa.table({"id": [1, 2]})}
 
-    remote.readable = lambda: True  # type: ignore[method-assign]
-    assert isinstance(_table(Con(), "t", _Classic("local[2]")), pa.Table)
-    with pytest.raises(Unsupported, match="N12"):
-        _table(Con(), "t", _Connect())
+    return remote, Con()
+
+
+def test_a_scan_of_remote_files_goes_to_a_remote_session_as_it_is():
+    """N12: a Connect or cluster session reads an object store's files itself."""
+    from sverify_spark import _table
+
+    remote, con = remote_con()
+    for spark in (_Connect(), _Classic("spark://cluster:7077")):
+        assert _table(con, "t", spark) is remote
+
+
+def test_a_session_without_the_scheme_s_filesystem_is_told_the_setting():
+    """Ruling 413: where the session has no filesystem for `s3://`, sverify
+    names the setting that gives it one instead of Hadoop's error."""
+    remote = Scan(("s3://bucket/a.parquet",), pa.schema([("id", pa.int64())]), origin="o@v1")
+    with pytest.raises(Unsupported, match=r"o@v1: .*`spark\.hadoop\.fs\.s3\.impl`"):
+        spark_scan(session(), remote)
+
+
+def test_a_local_session_reads_remote_files_where_it_has_their_filesystem():
+    """A local session without a Hadoop filesystem for `s3` reads the table
+    through Arrow, as before (no file is opened to decide); with one, it reads
+    the files itself."""
+    from sverify.routes import EngineSettingsWarning
+    from sverify_spark import _table
+    from sverify_spark.scan import reads
+
+    remote, con = remote_con()
+    spark = session()
+    assert not reads(spark, remote)
+    with pytest.warns(EngineSettingsWarning, match="filesystem"):
+        assert isinstance(_table(con, "t", spark), pa.Table)
+    spark.conf.set("fs.s3.impl", "org.apache.hadoop.fs.RawLocalFileSystem")
+    try:
+        assert reads(spark, remote)
+        assert _table(con, "t", spark) is remote
+    finally:
+        spark.conf.unset("fs.s3.impl")
 
 
 def test_partition_values_with_awkward_characters_reach_their_rows(tmp_path):
@@ -338,8 +438,9 @@ def test_a_pipeline_on_spark_reads_a_delta_source_as_its_files(tmp_path):
 
 
 def test_a_scan_of_remote_files_keeps_the_store_copy():
-    """A `Scan` in an object store is not one Spark's route reads (`spark_scan`),
-    so `SparkStore.reads` says no and the pipeline keeps its copy."""
+    """A `Scan` in an object store that sverify's local session has no
+    filesystem for is not one it reads, so `SparkStore.reads` says no and the
+    pipeline keeps its copy."""
     from sverify_spark.store import SparkStore
 
     remote = Scan(("s3://bucket/a.parquet",), pa.schema([("id", pa.int64())]))
@@ -403,6 +504,8 @@ def test_the_view_s_own_session_decides(tmp_path):
     passed as the engine that does not share the driver's filesystem (Spark
     Connect, a cluster) is not handed files it refuses, while sverify's own
     local session is."""
+    from dataclasses import replace
+
     from sverify_spark.store import SparkStore
 
     f = tmp_path / "a.parquet"
@@ -412,5 +515,63 @@ def test_the_view_s_own_session_decides(tmp_path):
     assert store.reads(scan, "spark")
     assert store.reads(scan, session())
     cluster = type("SparkSession", (_Classic,), {"__module__": "pyspark.sql.session"})
+    in_s3 = Scan(("s3://bucket/a.parquet",), scan.schema)
     for remote in (_Connect(), cluster("spark://cluster:7077")):
         assert not store.reads(scan, remote)
+        assert store.reads(in_s3, remote)
+        assert not store.reads(replace(in_s3, where="id > 0"), remote)
+
+
+SINK_TYPES = {
+    "i8": (pa.int8(), [-128, 127, None]),
+    "i16": (pa.int16(), [-(2**15), 2**15 - 1, None]),
+    "i32": (pa.int32(), [-(2**31), 2**31 - 1, None]),
+    "i64": (pa.int64(), [-(2**63), 2**63 - 1, None]),
+    "f32": (pa.float32(), [-0.0, 3.4e38, None]),
+    "f64": (pa.float64(), [float("nan"), float("-inf"), None]),
+    "d8": (pa.decimal128(8, 2), [Decimal("999999.99"), Decimal("-0.01"), None]),
+    "d18": (pa.decimal128(18, 0), [Decimal("999999999999999999"), Decimal(-1), None]),
+    "d38": (pa.decimal128(38, 6), [Decimal("12345678901234567890.123456"), Decimal(0), None]),
+    "s": (pa.string(), ["", "é", None]),
+    "b": (pa.binary(), [b"", b"\x00\xff", None]),
+    "ok": (pa.bool_(), [True, False, None]),
+    "day": (pa.date32(), [date(1, 1, 1), date(2024, 2, 29), None]),
+    "ts": (pa.timestamp("us"), [datetime(1970, 1, 1), datetime(2024, 1, 1, 12), None]),
+    "tags": (pa.list_(pa.int64()), [[1, None], [], None]),
+}
+
+
+def meets_precondition(scan: Scan) -> None:
+    """Each file stores each column at its type or one that widens to it (ruling 420)."""
+    for f in scan.files:
+        stored = pq.read_schema(f)
+        for field in scan.schema:
+            assert Scan.widens(stored.field(field.name).type, field.type), (f, field)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+def test_tables_sverify_s_sinks_write_meet_the_scan_s_precondition(engine, tmp_path):
+    """Ruling 420 T3: tables `DeltaSink` and `IcebergSink` wrote, with every
+    column type a view's output has, store each column at the table's type,
+    and Spark's read of them is the reference reader's. A view's output has no
+    unsigned column (Substrait has none), so no sink writes one."""
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource
+
+    warnings.filterwarnings("ignore", module="pyiceberg")
+    table = pa.table({c: pa.array(v, t) for c, (t, v) in SINK_TYPES.items()})
+    write_deltalake(str(tmp_path / "src"), table)
+    cat = SqlCatalog("test", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}")
+    cat.create_namespace("db")
+    sinks = {
+        "delta": (DeltaSink(str(tmp_path / "out")), lambda: DeltaSource(str(tmp_path / "out"))),
+        "iceberg": (IcebergSink(cat, "db.out"), lambda: IcebergSource(cat, "db.out")),
+    }
+    for sink, source in sinks.values():
+        src = DeltaSource(str(tmp_path / "src"))
+        src.pipe(lambda o: o.select(*SINK_TYPES)).write(sink).refresh(engine=engine)
+        snap = source()._native()
+        assert snap is not None and snap.scan.files
+        meets_precondition(snap.scan)
+        agree(snap.scan)

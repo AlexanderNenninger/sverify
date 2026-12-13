@@ -74,7 +74,7 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
     assert rows[(None, "null_order")]["choice"]["default"] == ["NULLS_FIRST"]
     assert rows[(None, "avg_int_result")]["choice"]["behaviours"] == ["FP64"]
     assert rows[(None, "sum_order")]["choice"]["behaviours"] == ["ANY"]
-    # Each shim but two is proved in Lean.
+    # Spark's shims; the ones proved in Lean are below.
     shims = {r["shim"]: r for r in rows.values() if r.get("shim")}
     assert set(shims) == {
         "int_sum_decimal",
@@ -90,6 +90,9 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         # The writer's own sort in an ordered `first`, `last` and `array_agg`: a named
         # exception, tested and not proved (#2824).
         "writer_sort",
+        # Integer `power` and `log(b, x)` outside their domains, tested and tracked by #2544.
+        "integer power as checked products",
+        "log(b, x) domain guard",
     }
     # A shim Polars writes the same way cites the shared lemma (`Shims.lean`).
     proofs = {
@@ -112,6 +115,23 @@ def test_semantics_spark_reaches_spark_as_the_reference_does(report: sv.Report) 
     # (`Engine.spark_sound`) until a report under Spark's profile (#1288).
     route = routes.choose(report, "spark")
     assert (route.taken, route.cls) == ("translated", "shim"), route
+
+
+def test_a_shift_with_its_count_in_range_is_checkable_under_spark() -> None:
+    """Spark's `<<` takes the count modulo 64 where the reference raises outside
+    0 to 63. Spark's profile keeps the reference's value there, an input the
+    lowering never reaches (`Spark.shiftExcepted`, ruling 414), so a shift whose
+    count is proved in range stays checkable under `semantics="spark"`."""
+    con = sv.connect()
+    con.create("t", ibis.schema({"i": "int64", "c": "int64"}), [])
+    t = con.table("t")
+    r = sv.verify(
+        t.select(y=t.i << t.c),
+        requires={"t": [_.i.between(-100, 100), _.c.between(0, 8)]},
+        semantics="spark",
+    )
+    assert r.meaning is not None and r.meaning.semantics == "spark", str(r)
+    assert r.meaning.proved, str(r.meaning)
 
 
 def test_the_reference_reaches_spark_with_its_shims() -> None:

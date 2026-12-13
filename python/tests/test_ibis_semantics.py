@@ -10,15 +10,18 @@ producer or the checker must refuse.
 
 import json
 import math
+from typing import cast
 
 import ibis
+import ibis.expr.types as ir
 import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_checker
 from sverify.ibis_substrait import Unsupported, to_substrait_json
-from sverify.testing import duckdb_sql, inline_tables, lean_values
+from sverify.testing import duckdb_sql
 
 T = pa.table(
     {
@@ -199,6 +202,16 @@ def test_day_of_week_index_starts_on_monday(con):
     assert lean(con, expr) == [(6, 0)] * 3
 
 
+def test_a_cast_to_a_millisecond_or_second_timestamp_floors(con):
+    """D61; Ibis on DuckDB rounds or keeps the finer part (`test_timestamp_precisions.py`)."""
+    t = con.table("t")
+    x = ibis.timestamp("1969-12-31 23:59:59.9985")
+    # Ibis's stubs type a scalar's `cast` as a string.
+    ms, s = (cast("ir.TimestampValue", x.cast(f"timestamp({p})")) for p in (3, 0))
+    expr = t.select(a=ms.second(), b=ms.millisecond(), c=s.second(), d=s.millisecond())
+    assert lean(con, expr) == [(59, 998, 59, 0)] * 3  # 23:59:59.998 and 23:59:59
+
+
 # #58: `ibis.param`s are bound at verification time, as Ibis's
 # `execute(params=...)` binds them.
 def test_params_are_bound_for_verify():
@@ -214,8 +227,11 @@ def test_params_are_bound_for_verify():
         sv.verify(expr, params={p: 0, q: "x"}, ensures=[ibis._.qty > 5]).verdict
         == sv.Verdict.UNPROVED
     )
-    with pytest.raises(ValueError, match="pass params"):
-        sv.verify(expr, params={p: 5})
+    # A parameter left out is any value of its type (#354, ruling 434).
+    half = sv.verify(expr, params={p: 5}, ensures=[ibis._.qty > 5])
+    assert half.verdict == sv.Verdict.PROVED, str(half)
+    assert half._params == ["param1 (int64) = 5"]
+    assert "param2 (string)" in str(half)
     with pytest.raises(TypeError, match="parameter's type"):
         sv.verify(expr, params={p: "five", q: "x"})
     with pytest.raises(TypeError, match="ibis.param"):

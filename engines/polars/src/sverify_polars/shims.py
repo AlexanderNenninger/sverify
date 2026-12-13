@@ -96,6 +96,9 @@ GUARDS: tuple[Guard, ...] = (
     Guard("domain error", "sum_makes_nan", "NaN from +inf and -inf",
           "polars-nonfinite-aggregates"),
     Guard("overflow to infinity", "makes_infinite", "±inf (IEEE)", "polars-double-arith"),
+    Guard("overflow to infinity", "sum_unexplained",
+          "a partial sum overflows to ±inf, NaN beside the other infinity",
+          "polars-sum-partial-overflow"),
     Guard("domain error", "fractional_power_of_negative",
           "x ** 0.5 is sqrt(x): NaN for -inf, where IEEE pow gives +inf", "polars-double-arith"),
 )  # fmt: skip
@@ -281,36 +284,29 @@ def float_avg(values: pl.Expr) -> pl.Expr:
     return values.mean()
 
 
-def reference_zero(total: pl.Expr, value: pl.Expr | None = None) -> pl.Expr:
-    """`+0.0` where a double `SUM`'s `total` is a zero, else `value` (the total
-    itself, or the mean of an `AVG`): the reference's sum is the exact sum
-    rounded once (D25), so an exact zero is `+0.0` (ruling 285, ruling 367).
-    Polars's own zero depends on the path and the morsels: a one-row group
-    keeps `-0.0` (polars-sum-negative-zero), and `0.0 + x` is `x` in a morsel
-    of two rows or more (polars-zero-add), which a `+ 0.0` shim would meet.
-    `==` reads `-0.0` as `0.0` (polars-zero-order), and `when/then` returns
-    its branch's bits (polars-literal-sign). An `AVG` passes its mean as
-    `value`: a nonzero sum whose mean underflows keeps the mean's sign, as the
-    reference's does, and a mean of no values stays NULL, where Polars's sum of
-    them is 0 (an `AVG` of nothing is NULL before the plan's own shim,
-    `Rel.aggShims`, reads it too). The one place this rule is written."""
-    if value is None:
-        return pl.when(total == 0.0).then(pl.lit(0.0)).otherwise(total)
-    zero = (total == 0.0) & value.is_not_null()
-    return pl.when(zero).then(pl.lit(0.0)).otherwise(value)
-
-
-def sum_makes_nan(values: pl.Expr) -> pl.Expr:
+def sum_makes_nan(pos: pl.Expr, neg: pl.Expr) -> pl.Expr:
     """Do the values hold both `+∞` and `-∞`, whose sum Polars makes NaN
-    (`nan_creation`, polars-nonfinite-aggregates)? The reference raises."""
-    return (values == float("inf")).any() & (values == float("-inf")).any()
+    (`nan_creation`, polars-nonfinite-aggregates)? The reference raises.
+    `pos` and `neg` are whether the group holds each, aggregated already
+    (`sum_unexplained` reads them too)."""
+    return pos & neg
 
 
-def agg_makes_infinite(total: pl.Expr, finite: pl.Expr) -> pl.Expr:
-    """Do finite values give a `±∞` `SUM` or `AVG` (`Measure.makesInf`,
-    #575)? `total` is the group's sum and `finite` whether all its values are
-    finite, both aggregated already: the flag reads the sum the result reads."""
-    return finite & total.is_infinite()
+def sum_unexplained(total: pl.Expr, pos: pl.Expr, neg: pl.Expr, nan_in: pl.Expr) -> pl.Expr:
+    """Is a double `SUM` or `AVG` one its values do not explain
+    (`Shim.sumUnexplained`, ruling 417)? Where a value is not finite, IEEE
+    gives `+∞` only for a `+∞` (`pos`) with no `-∞` (`neg`) and no NaN
+    (`nan_in`), `-∞` likewise, and NaN for a NaN or both infinities; where
+    every value is finite, a finite sum. Anything else is a finite partial
+    sum that overflowed. All four are aggregated already, so the flag reads
+    the sum the result reads."""
+    inf = float("inf")
+    return (
+        ((total == inf) & ~(pos & ~neg & ~nan_in))
+        | ((total == -inf) & ~(neg & ~pos & ~nan_in))
+        | (total.is_nan() & ~nan_in & ~(pos & neg))
+        | (total.is_finite() & (pos | neg | nan_in))
+    )
 
 
 def max_nan_greatest(maximum: pl.Expr, has_nan: pl.Expr) -> pl.Expr:

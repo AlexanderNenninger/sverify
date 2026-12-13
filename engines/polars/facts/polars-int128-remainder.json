@@ -1,7 +1,7 @@
 {
   "id": "polars-int128-remainder",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Int128 `%` by a positive constant is the floor remainder",
   "verdict": "native",
   "area": "integers",

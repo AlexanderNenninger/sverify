@@ -3,6 +3,7 @@
 restarted against what its sinks recorded."""
 
 import pickle
+from dataclasses import replace
 from pathlib import Path
 
 import pyarrow as pa
@@ -89,10 +90,13 @@ def test_audit_catches_a_row_the_cursor_missed():
     f.add({"id": 3, "ts": 5, "amount": 70})  # late: below the cursor
     node.refresh()
     assert rows(node) == [(1, 10, 30)]  # missed, as the report warned
-    with pytest.raises(AuditError, match="read again in full"):
+    # The error names the source and the assumption that broke, not sverify.
+    named = "'payments'.*assumption broke: rows only arrive with a greater ts"
+    with pytest.raises(AuditError, match=f"payments@v1: .*{named}") as e:
         node.refresh(audit=True)
+    assert "issues" not in str(e.value)
     f.add({"id": 4, "ts": 40, "amount": 80})
-    with pytest.raises(AuditError, match="does not turn the state"):
+    with pytest.raises(AuditError, match=f"payments@v1→v2: .*{named}"):
         node.refresh(audit=True)
     # Rows arriving after the cursor are not a mismatch.
     g = feed()
@@ -231,6 +235,18 @@ def test_from_files_reads_new_files(tmp_path):
         node.refresh(audit=True)
 
 
+def test_from_files_reads_a_relative_path(tmp_path, monkeypatch):
+    drop = tmp_path / "drop"
+    drop.mkdir()
+    pq.write_table(pa.table({"id": [1], "ts": [1], "amount": [30]}), drop / "a.parquet")
+    monkeypatch.chdir(tmp_path)
+    src = from_files("drop", name="payments")
+    monkeypatch.chdir(drop)  # read from the directory named when built
+    node = big(src)
+    node.refresh()
+    assert rows(node) == [(1, 1, 30)]
+
+
 class Versioned:
     """A table format of its own: the full protocol, with the helpers."""
 
@@ -337,6 +353,72 @@ def test_a_restarted_job_skips_what_its_sink_committed(tmp_path):
     node = big(payments_source()).write(again)
     assert node.refresh().writes[0].mode == "skipped"
     assert again.changes == []
+
+
+class AtomicParquetSink(ParquetSink):
+    """A sink that opts in to resume (ruling 430): its `source()` reads the
+    rows it wrote, and its write is taken to commit rows and record together."""
+
+    writes_atomically = True
+
+    def source(self):
+        if not self.path.exists():
+            return None
+        return StaticSource(pq.read_table(self.path), name=self.name)
+
+
+def test_a_sink_with_writes_atomically_resumes_a_restarted_job(tmp_path):
+    big(payments_source()).write(AtomicParquetSink(tmp_path / "big.parquet")).refresh()
+    node = big(payments_source()).write(AtomicParquetSink(tmp_path / "big.parquet"))
+    out = node.refresh()["big"]
+    assert out.started is not None and out.started.startswith("resumed from")
+    assert out.write is not None and out.write.mode == "skipped"
+    fresh = big(payments_source())
+    fresh.refresh()
+    assert rows(node) == rows(fresh) == [(1, 1, 30)]
+
+
+def test_a_record_without_conditions_is_computed_once_and_then_resumed(tmp_path):
+    """A record an older sverify wrote, without `conditions`, is computed
+    again once; the write records the conditions, so the next restart
+    resumes (ruling 412, ruling 430 S5)."""
+    path = tmp_path / "big.parquet"
+    big(payments_source()).write(AtomicParquetSink(path)).refresh()
+    sink = AtomicParquetSink(path)
+    record = sink.contract()
+    assert record is not None and record.conditions is not None
+    sink.record.write_text(replace(record, conditions=None).to_json())
+    out = big(payments_source()).write(AtomicParquetSink(path)).refresh()["big"]
+    assert out.started is not None
+    assert out.started.startswith("computed: the record predates the conditions")
+    record = sink.contract()
+    assert record is not None and record.conditions is not None
+    again = big(payments_source()).write(AtomicParquetSink(path)).refresh()["big"]
+    assert again.started is not None and again.started.startswith("resumed from")
+
+
+def test_a_sink_without_writes_atomically_computes_a_restarted_job_again(tmp_path):
+    big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()
+    out = big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()["big"]
+    assert out.started == "computed"
+
+
+def test_a_record_that_changes_while_the_rows_are_read_is_not_resumed(tmp_path):
+    big(payments_source()).write(AtomicParquetSink(tmp_path / "big.parquet")).refresh()
+
+    class Raced(AtomicParquetSink):
+        reads = 0
+
+        def contract(self, version=None):
+            c = super().contract(version)
+            Raced.reads += 1
+            # Another commit lands while the rows are read: the read after
+            # them sees another record.
+            return replace(c, epoch=c.epoch + 1) if c is not None and Raced.reads == 3 else c
+
+    out = big(payments_source()).write(Raced(tmp_path / "big.parquet")).refresh()["big"]
+    assert Raced.reads >= 3
+    assert out.started == "computed"
 
 
 def test_a_restarted_job_with_another_plan_overwrites_its_sink(tmp_path):
@@ -688,3 +770,14 @@ def test_a_new_process_resumes_a_static_source_from_its_sink(tmp_path):
     again = job().refresh()["big"]
     assert again.started.startswith("resumed from")
     assert again.write is not None and again.write.mode == "skipped"
+
+
+def test_the_content_digest_hashes_every_column_whatever_their_names():
+    """#3753: a column named like the table the digest registers is not taken
+    for the whole row."""
+    from sverify.incremental import content_digest
+
+    for name in ("t", "u", "__sverify_digest"):
+        a, b = (pa.table({name: [1], "value": [v]}) for v in (10, 20))
+        assert content_digest(a) != content_digest(b)
+        assert content_digest(a) == content_digest(pa.table({name: [1], "value": [10]}))

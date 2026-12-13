@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections.abc import Mapping, Sequence
 
 # An engine built from main beside PyPI's sverify of the same version number
@@ -24,16 +25,18 @@ from typing import Any, Literal
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 9:
+if getattr(_profiles, "PLUGIN_API", None) != 13:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
         "install both from the same release (`pip install -U sverify sverify-polars`)"
     )
 
-from sverify._unsupported import ISSUE_2849, MIN_MOD_GUARD
-from sverify.profiles import Finite, Profile, ProfilePlugin, Setting
+from sverify.profiles import MIN_MOD_GUARD, Finite, Profile, ProfilePlugin, Setting
 from sverify_polars.store import PolarsStore
+
+#: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
+ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
 
 #: The settings Polars's profile assumes.
 SETTINGS: tuple[Setting, ...] = (
@@ -101,16 +104,34 @@ def _kept(
     return lazy_plan(engine.to_lazy(plan_json, tables, guards=guards, rows=rows))
 
 
-def _table(con: Any, name: str) -> Any:
-    """Table `name` of the connection for Polars: a `Scan` of local files without a
-    `where` as a lazy scan (`sverify_polars.scan`), any other table as Arrow."""
-    from sverify.engines import Scan
+#: Why a table the connection holds as Arrow is read as Arrow: it was given
+#: as one, or sverify's own reader read it, as for an Iceberg table in object
+#: storage until #3760.
+_GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
+
+
+def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
+    """How Polars reads table `name` of the connection (`Runtime.read_route`):
+    a `Scan` of files without a `where` as a lazy scan
+    (`sverify_polars.scan`), any other table through Arrow."""
+    from sverify.engines import Native, Scan
 
     table = con.get(name)
-    if isinstance(table, Scan) and table.readable() and table.where is None:
-        from sverify_polars.scan import lazy_scan
+    if isinstance(table, Native) and not isinstance(table, Scan):
+        return "arrow", "a table DuckDB holds"
+    if not isinstance(table, Scan):
+        return "arrow", _GIVEN_AS_ARROW
+    if not table.readable():
+        return "arrow", "some of its files are gone"
+    if table.where is not None:
+        return "arrow", "a `where`, which Polars's scan doesn't apply"
+    return "native", "Parquet files, scanned lazily"
 
-        return lazy_scan(table)
+
+def _table(con: Any, name: str) -> Any:
+    """Table `name` of the connection for Polars, read as `_read_route` says."""
+    if _read_route(con, name)[0] == "native":
+        return _lazy({name: con.get(name)})[name]
     return con._arrow[name]
 
 
@@ -125,13 +146,22 @@ def _run_tables(
     from sverify_polars import engine
 
     checks = engine.NO_GUARDS if guard_free else engine.ALL_GUARDS
-    return engine.run(plan_json, tables, guards=_checks(checks, finite), rows=rows)
+    return engine.run(plan_json, _lazy(tables), guards=_checks(checks, finite), rows=rows)
+
+
+def _lazy(tables: Mapping[str, Any]) -> dict[str, Any]:
+    """`tables` with each `Scan` (a table read natively, `_read_route`) as
+    the lazy scan `_run` reads it by."""
+    from sverify.engines import Scan
+    from sverify_polars.scan import lazy_scan
+
+    return {t: lazy_scan(v) if isinstance(v, Scan) else v for t, v in tables.items()}
 
 
 def _fallbacks(plan: Mapping[str, Any], tables: Mapping[str, Any]) -> Sequence[str]:
     from sverify_polars import engine
 
-    return tuple(engine.plan_fallbacks(dict(plan), tables))
+    return tuple(engine.plan_fallbacks(dict(plan), _lazy(tables)))
 
 
 def _version() -> str | None:
@@ -163,6 +193,7 @@ class PolarsRuntime(PolarsStore):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    read_route = staticmethod(_read_route)
     # Running plans needs Polars (`pip install sverify[polars]`), which loads
     # only where a plan runs.
     local = find_spec("polars") is not None
@@ -175,6 +206,13 @@ class PolarsRuntime(PolarsStore):
     def limits(cls, budget: str) -> str | None:
         # Polars has no memory cap sverify can set (#783).
         return "the memory limit bounds DuckDB and Spark's driver; it does not reach Polars"
+
+
+def _fired_check(error: BaseException) -> str | None:
+    # Only `sverify_polars.engine` raises a `RuntimeIssue`: where it is not
+    # loaded, nothing raised one, and Polars is not imported to say so.
+    engine = sys.modules.get("sverify_polars.engine")
+    return None if engine is None else engine.fired_check(error)
 
 
 #: Polars's plugin, registered under the entry-point group `sverify.profiles`.
@@ -235,6 +273,7 @@ PLUGIN = ProfilePlugin(
     },
     # Only the integer `%` guard (#2058); the date and RANGE guards stay refused.
     guards=(MIN_MOD_GUARD,),
+    fired_check=_fired_check,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

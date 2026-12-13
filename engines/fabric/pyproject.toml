@@ -7,8 +7,8 @@ license = "MPL-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
-    # Released with sverify, at its version (#1189;
-    # .claude/skills/release-sverify/SKILL.md bumps both).
+    # At sverify's version (#1189; `set_version.py` bumps both), but not
+    # released yet: no workflow builds or publishes it.
     "sverify==0.11.0.dev0",
 ]
 

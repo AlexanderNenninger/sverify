@@ -11,8 +11,10 @@
   `COUNT`, `MIN`/`MAX` and the sign of a `SUM`.
 """
 
+import itertools
 import json
 import math
+import re
 from fractions import Fraction
 
 import duckdb
@@ -25,12 +27,13 @@ from ibis import _
 
 import sverify as sv
 from sverify import routes
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.contracts import decode_double
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.engines import ENGINES
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import arrow_rows
-from sverify.testing import canonical, duckdb_sql, inline_tables, lean_values
+from sverify.testing import canonical, duckdb_sql
 from sverify_dev.examples import orders
 from sverify_polars import engine as polars_engine
 
@@ -596,6 +599,50 @@ def test_variance_of_an_infinity_raises(engine):
     assert "domain error" in [i.kind for i in report.issues]
     bounded = sv.verify(var_expr(), requires={"t": [_.x < 1e300, _.x > -1e300]})
     assert "domain error" not in [i.kind for i in bounded.issues]
+
+
+#: #3802's groups (ruling 417): a finite partial sum that overflows beside an
+#: infinity, its mirror, both infinities and a NaN among finite values.
+PARTIAL_OVERFLOWS = [
+    [1.7e308, 1.7e308, -math.inf],
+    [-1.7e308, -1.7e308, math.inf],
+    [1.7e308, 1.7e308, math.inf],
+    [1.7e308, -math.inf, math.inf],
+    [1.7e308, 1.7e308, math.nan],
+]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("xs", PARTIAL_OVERFLOWS, ids=str)
+@pytest.mark.parametrize("fn", ["sum", "mean", "window"])
+def test_a_sum_is_the_reference_s_or_raises_in_every_order(target, engine, xs, fn):
+    """In every order of its values, a double `SUM`, `AVG` or window `SUM`
+    gives the reference's value or raises: a NaN or an infinity the values do
+    not explain is a partial sum that overflowed (`Shim.sum_unexplained`,
+    ruling 417), which raises "overflow to infinity" (#3802)."""
+    t = ibis.table({"i": "int64", "x": "float64"}, name="t")
+    expr = (
+        t.aggregate(v=getattr(t.x, fn)())
+        if fn != "window"
+        else t.select(v=t.x.sum().over(ibis.window()))
+    )
+    plan = to_substrait_json(expr)
+    written = written_plan(plan)
+    for order in itertools.permutations(xs):
+        rows = list(enumerate(order))
+        try:
+            data = json.dumps(inline_tables(json.loads(plan), {"t": rows}))
+            want = {repr(v) for (v,) in lean_values(data)}
+        except Exception:  # noqa: BLE001 - the reference raises: so must the engine
+            want = None
+        con = connect()
+        con.create("t", t.schema(), rows)
+        try:
+            got = {repr(v) for v in run_plan(con, written, target).column("v").to_pylist()}
+        except Exception as e:  # noqa: BLE001 - an engine's raise, by its message
+            assert re.search("(?i)overflow|infinit|domain|NaN", str(e)), (order, e)
+            continue
+        assert got == want, (order, got, want)
 
 
 # #55: FIRST and LAST in a given order, NULLs skipped; ties in list order.

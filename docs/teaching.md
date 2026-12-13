@@ -53,7 +53,7 @@ theorem.
 | SQL in sverify: `sv.sql`, `verify` of a SQL string | Half your rules are SQL already; sverify reads DuckDB SQL into the same plan an Ibis expression gives and proves it the same way. | `sv.verify("SELECT ...", tables=...)`, `sv.sql(query, tables={"name": people})`, `.pipe(sv.sql(query))`; `UnsupportedError` for what the lift does not read yet, naming the rewrite or the issue that adds it | [03](notebooks/03_orders_mart.py), "The same model in SQL". `sv.sql` in no notebook: [#1049] | The `agree` field of each `LiftEntry` ([DuckDB/LiftSearch.lean](../engines/duckdb/Sverify/DuckDB/LiftSearch.lean)); no row in proofs.md: [#1049] |
 | Typed values and kinds | A decimal added to a double, or a scale that silently drops a cent, is a wrong answer that looks right; sverify checks each expression's kind and refuses a mix it cannot type. Changes with [#1039] | The checker's refusal reaches you as an `UnsupportedError`, "substrait-check --contract refuses the plan: ...", naming the open coverage issues; unsigned integers and zoned timestamps name a cast and [#350], [#323] | [04](notebooks/04_contracts.py), "Typed values" | `Rel.kinds_sound`, `Expr.kindT_sound` ([Kinds.lean](../core/Sverify/Core/Kinds.lean)); a decimal's `SUM` has its kind by `Rel.kinds_sound`, and its partial sums keep the scale by `sum_partials` ([the map of the proofs](proofs.md)) |
 | Timestamps and intervals | A month bucket of a timestamp near the year 1 or 9999 overflows; sverify bounds the timestamps a truncation needs and reads intervals in the units it models. | The report's `needs:` for a timestamp bound; "interval of days or months is not modelled yet (#342); write it in hours or seconds" | [05](notebooks/05_pipelines_and_engines.py), "Timestamps and intervals" | `Rel.mayIssues_sound` ([Safety.lean](../analysis/Sverify/Analysis/Safety.lean)) |
-| `sv.asof_join` | A trade matched to a quote from after it is a look-ahead bug; `sv.asof_join` matches each row with the latest earlier row of another table, and sverify checks the join's tolerance. | `sv.asof_join(left, right, on=, by=, tolerance=, how=)`; "only ASOF [LEFT] JOIN", "needs an ON condition" | [04](notebooks/04_contracts.py), "ASOF joins" | None of its own: a range join and a ranking window, proved as any plan by `contract_sound_all` and `Rel.keys_sound_all` ([the map of the proofs](proofs.md)). DuckDB runs a join without a tolerance as its `ASOF JOIN` ([`duckdb-asof-join`](../engines/duckdb/facts/duckdb-asof-join.json)) |
+| `sv.asof_join` | A trade matched to a quote from after it is a look-ahead bug; `sv.asof_join` matches each row with the latest earlier row of another table, and sverify checks the join's tolerance. | `sv.asof_join(left, right, on=, by=, tolerance=, how=)`; "only ASOF [LEFT] JOIN", "needs an ON condition" | [04](notebooks/04_contracts.py), "ASOF joins" | None of its own: a range join and a ranking window, proved as any plan by `contract_sound_all` and `Rel.keys_sound_all` ([the map of the proofs](proofs.md)). Each engine runs the join as its own as-of join: DuckDB's and Spark's `ASOF JOIN` and Polars's `join_asof` ([`duckdb-asof-join`](../engines/duckdb/facts/duckdb-asof-join.json), [`spark-asof-join`](../engines/spark/facts/spark-asof-join.json), [`polars-join-asof`](../engines/polars/facts/polars-join-asof.json)) |
 | `sv.connect` | You want to try a contract on a few rows before wiring a pipeline; `sv.connect` holds named in-memory tables for Ibis expressions. | `con = sv.connect(); con.create(...)` or `con.put(...)` | [04](notebooks/04_contracts.py), "Contracts on real data" | It holds data and makes no claim |
 
 ## Pipelines
@@ -78,7 +78,7 @@ theorem.
 | ODCS contracts | A data contract in a standard format lets another team build on your table; sverify writes the proved contract as ODCS. | The task page's [ODCS contracts](how-to-export.md#odcs-contracts) section | [04](notebooks/04_contracts.py), "Handing the contract to another team" | No theorem: ODCS carries the proved guarantees as a document, and `odcs.read` gives them back as conditions the next team checks on its data |
 | The `sverify` command | You want the proof in CI and on the pull request, without a notebook; `sverify check` proves every transform and node in a file and prints the contract in plain words. | `sverify check file.py --diff` and `--fix`; each finding carries a code that `sverify explain` describes; "time budget exceeded" does not name `SVERIFY_TIMEOUT`: [#1056] | [06](notebooks/06_running_in_production.py), "1. Check the file before it merges" | `contract_sound` ([Contracts.lean](../analysis/Sverify/Analysis/Contracts.lean)) for what it reports |
 | The pytest plugin | A contract belongs in the test suite you already run; the plugin's `assert_contract(node)` asserts a node's contract is proved and, with rows, checks it on them. | The task page's [Testing with pytest](how-to-production.md#testing-with-pytest) section | [06](notebooks/06_running_in_production.py), "2. A test for CI" | `contract_sound` ([Contracts.lean](../analysis/Sverify/Analysis/Contracts.lean)) |
-| sverify-dbt | A dbt test that always holds still costs a query on every build; sverify-dbt proves a project's tests from the tests upstream and lists those `dbt build` can skip. | `sverify-dbt check`, `suggest`, `--selectors`; the report's `needs` lists the source test to add; each model refusal names what dbt still runs or the rewrite | [08](notebooks/08_dbt.py); [03](notebooks/03_orders_mart.py) proves dbt-style tests with sverify itself | `contract_sound`, `Rel.keys_sound` under `semantics="duckdb"`; named in [sverify-dbt's README](../dbt/README.md) |
+| sverify-dbt | A dbt test that always holds still costs a query on every build; sverify-dbt proves a project's tests from the tests upstream and lists those `dbt build` can skip. | `sverify-dbt check`, `suggest`, `--selectors`; the report's `needs` lists the source test to add; each model refusal names what dbt still runs or the rewrite | [08](notebooks/08_dbt.py); [03](notebooks/03_orders_mart.py) proves dbt-style tests with sverify itself | `contract_sound_profile`, `keys_sound_profile` under the adapter's engine profile (`semantics="duckdb"` or `"spark"`); named in [What sverify-dbt reads](dbt-reference.md) |
 
 ## Refusals and their exits
 
@@ -98,7 +98,7 @@ on 2026-11-07.
 | `UnverifiedRunError`, "refused on E: not verified" | Unproved plans | `unverified=True`; for refresh, `on_unproved="warn"` |
 | `RouteError`, "verify with semantics='portable' to run on E" | Routes | `semantics="portable"` |
 | `RouteError` for an explicit `route=` that does not apply | Routes | `semantics="portable"`, or `route="auto"` |
-| "this checker cannot check under semantics=X yet" | Profiles | `semantics="portable"`; lifted by [#444] step 3a |
+| "a contract checked under semantics=E carries the reference's verdict" | Routes | `semantics="portable"`; lifted by [#3811] |
 | An option of class `refused` in an engine's table | Routes | The facts; no table row is `refused` today |
 | "E agrees with the reference only up to q" | Lenses | State it in `sv.equivalent(...)` |
 | "the postcondition X reads c, which is within ..." | Tolerance | `sv.approx(X)` or `sv.equivalent(floats=...)` |
@@ -137,7 +137,7 @@ on 2026-11-07.
 | An aggregate of a DATE at midnight | SQL in sverify | CAST it to DATE first |
 | "interval of days or months is not modelled yet" | Timestamps | Write it in hours or seconds; lifted by [#342] |
 | random, row ids, hashes, `approx_*`; `now()` with a precision, or in another dialect | Contracts | Pass the value in |
-| An unbound Ibis parameter | Contracts | `params={param: value}` ([#354]) |
+| An unbound Ibis parameter in `to_sql`, a transform or a sink, or of a type such as `time` | Contracts | `params={param: value}` at `verify` ([#354]) |
 | Other Ibis operations: translate, array_value, lambdas, typeof | SQL in sverify | [#60] and [#327] as named; typeof of a column, or the type's name as a constant |
 | ASOF joins other than ASOF [LEFT] JOIN, or without ON | `asof_join` | Rewrite as named |
 | `NotIncrementalError` | Refresh | A node in a `Pipeline` (`.pipe`), which recomputes and diffs it |
@@ -170,7 +170,6 @@ on 2026-11-07.
 [#342]: https://github.com/AlexanderNenninger/sverify/issues/342
 [#350]: https://github.com/AlexanderNenninger/sverify/issues/350
 [#354]: https://github.com/AlexanderNenninger/sverify/issues/354
-[#444]: https://github.com/AlexanderNenninger/sverify/issues/444
 [#575]: https://github.com/AlexanderNenninger/sverify/issues/575
 [#813]: https://github.com/AlexanderNenninger/sverify/issues/813
 [#851]: https://github.com/AlexanderNenninger/sverify/issues/851
@@ -185,3 +184,4 @@ on 2026-11-07.
 [#1051]: https://github.com/AlexanderNenninger/sverify/issues/1051
 [#1054]: https://github.com/AlexanderNenninger/sverify/issues/1054
 [#1056]: https://github.com/AlexanderNenninger/sverify/issues/1056
+[#3811]: https://github.com/AlexanderNenninger/sverify/issues/3811

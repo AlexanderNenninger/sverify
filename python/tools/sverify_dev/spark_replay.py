@@ -459,8 +459,7 @@ def _evaluate(plan: Any, rows: Mapping[str, list[tuple]]) -> list[tuple]:
     Raises:
         LeanRaised: The reference raises.
     """
-    from sverify._lean_eval import with_tables
-    from sverify.testing import lean_values
+    from sverify._lean_eval import lean_values, with_tables
 
     return lean_values(json.dumps(with_tables(plan, rows)))
 

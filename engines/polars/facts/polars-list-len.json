@@ -1,7 +1,7 @@
 {
   "id": "polars-list-len",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`list.len` counts every element, NULL elements included",
   "verdict": "native",
   "area": "nested",

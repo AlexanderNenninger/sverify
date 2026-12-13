@@ -169,7 +169,9 @@ def _sites(root: Path) -> tuple[Site, ...]:
                     if k.arg in ("message", "reason", "msg")
                 )
             hint = next((_text(k.value, consts) for k in n.exc.keywords if k.arg == "hint"), "")
-            if not re.sub(r"[{}\s]|\w+(?=})", "", msg) and not hint:
+            if not _literal(hint):
+                hint = ""  # forwards a hint another site gave (`hint=e.hint`)
+            if not _literal(msg) and not hint:
                 continue  # forwards a message another site built (`raise RouteError(refused)`)
             if _wraps_caught(n.exc.args[0] if n.exc.args else None) and not hint:
                 continue  # a prefix on the caught error (`f"condition {c!r}: {e}"`)
@@ -178,6 +180,11 @@ def _sites(root: Path) -> tuple[Site, ...]:
             )
             out.append(Site(str(p.relative_to(root)), n.lineno, name, msg.strip(), hint, construct))
     return tuple(out)
+
+
+def _literal(text: str) -> str:
+    """The text's literal part: none where every part is computed (`{}`, `{e}`)."""
+    return re.sub(r"[{}\s]|\w+(?=})", "", text)
 
 
 def _wraps_caught(node: ast.AST | None) -> bool:

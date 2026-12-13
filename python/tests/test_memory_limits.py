@@ -18,7 +18,7 @@ def test_the_checkers_cap_is_a_memory_limit_error():
     assert isinstance(e, MemoryLimitError) and isinstance(e, MemoryError)
     assert (e.stage, e.limit, e.setting) == ("proof", "100 MB", "SVERIFY_CHECKER_MEMORY_MB")
     assert e.code == "memory_limit"
-    assert _classify(e) == (ExitCode.BUDGET, "memory")
+    assert _classify(e) == (ExitCode.BUDGET, "memory_limit")
 
 
 def test_duckdb_out_of_memory_becomes_a_memory_limit_error():
@@ -31,7 +31,7 @@ def test_duckdb_out_of_memory_becomes_a_memory_limit_error():
     assert (e.stage, e.setting) == ("refresh", "SVERIFY_MEMORY_LIMIT")
     assert "MiB" in e.limit or "MB" in e.limit
     assert "nothing was committed" in str(e)
-    assert _classify(e) == (ExitCode.BUDGET, "memory")
+    assert _classify(e) == (ExitCode.BUDGET, "memory_limit")
     # Any other error stays as it is.
     assert _duckdb.memory_limit_error(ValueError("x"), "run", db) is None
 
@@ -89,5 +89,25 @@ def test_the_cli_exits_4_on_the_checkers_memory_cap(tmp_path):
     done = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=60)
     assert done.returncode == ExitCode.BUDGET, done.stdout + done.stderr
     error = json.loads(done.stdout)["error"]
-    assert (error["code"], error["type"]) == ("memory", "CheckerMemoryError")
+    assert (error["code"], error["type"]) == ("memory_limit", "CheckerMemoryError")
     assert "SVERIFY_CHECKER_MEMORY_MB" in error["message"]
+
+
+def test_the_spill_directory_is_private_and_not_guessable(monkeypatch):
+    """Without `SVERIFY_TEMP_DIRECTORY`, DuckDB spills to a directory this
+    process made for itself, not to a name another user can create first (#3709)."""
+    import os
+    import stat
+    import tempfile
+
+    monkeypatch.setenv("SVERIFY_MEMORY_LIMIT", "1GB")
+    monkeypatch.delenv("SVERIFY_TEMP_DIRECTORY", raising=False)
+    spill = _duckdb.limits()["temp_directory"]
+    assert isinstance(spill, str)
+    assert spill != os.path.join(tempfile.gettempdir(), f"sverify-spill-{os.getpid()}")
+    assert os.path.isdir(spill) and os.stat(spill).st_uid == os.getuid()
+    assert stat.S_IMODE(os.stat(spill).st_mode) == 0o700
+    assert _duckdb.limits()["temp_directory"] == spill  # one per process
+    # A forked child inherits the exit handler and leaves this directory alone.
+    _duckdb._remove_spill(os.getpid() + 1, spill)
+    assert os.path.isdir(spill)

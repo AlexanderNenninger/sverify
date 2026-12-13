@@ -1,0 +1,14 @@
+{
+  "id": "F230",
+  "date": "2026-11-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#2162: under `semantics=\"duckdb\"` the written integer `SUM`'s 64-bit guard stays at 1.0. It is the run-time check of an assumption the report names (SUM overflow), neither a lens deviation nor an unannounced failure; a 128-bit sum is #350, After 1.0.",
+  "issues": [
+    2162,
+    350
+  ],
+  "source": "fable-ruling-230-2162-duckdb-lens-sum-guard.md",
+  "note": "F236 builds on this class of announced checks. Recorded by the audit of 2026-12-12 (F410)."
+}

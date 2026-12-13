@@ -6,13 +6,18 @@
   "status": "in-force",
   "summary": "Under `semantics=\"duckdb\"` the verdict is the checker's under `Profile.duckdb`, per postcondition, and the run stays native; a run cites the verdict of the profile its route realizes, Python checks the checker's profile label for every semantics, and in dbt a test is proved or skippable only from the native run's verdict on its adapter's engine.",
   "issues": [
-    3086
+    3086,
+    4005
   ],
   "prs": [
     3108
   ],
+  "amends": [
+    "F308"
+  ],
   "amended_by": [
     "F378"
   ],
-  "source": "fable-ruling-375-3086-duckdb-semantics-verdict.md"
+  "source": "fable-ruling-375-3086-duckdb-semantics-verdict.md",
+  "note": "Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: the profile label is compared on receipt only for a named engine's semantics; #4005."
 }

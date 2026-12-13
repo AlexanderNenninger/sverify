@@ -14,10 +14,13 @@ from typing import Any, Optional
 import ibis
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
+import sqlglot.expressions as sge
+from ibis.backends.sql.datatypes import DuckDBType
 from ibis.common.collections import FrozenOrderedDict
 from ibis.common.typing import VarTuple
 from ibis.expr.schema import Schema
 
+from sverify import _decorrelation
 from sverify._plan_read import function_names
 from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
 from sverify.ibis_substrait.aggregates import measure, split_multi_quantiles
@@ -41,13 +44,15 @@ from sverify.plan_json import (
     project_rel,
     read_rel,
     select,
+    semantics,
     values_rel,
 )
 from sverify.plan_json import anchor as _anchor
 
 # Subqueries are uncorrelated here (a column of the outer query is outside
 # their input); the checker lifts them into joins. A correlated EXISTS in a
-# filter becomes a semi or anti join (`_filter`).
+# filter becomes a semi or anti join (`_filter`), and a correlated scalar
+# subquery of aggregates a left join with them grouped (`_decorrelated`).
 
 
 def _scalar_subquery(x: Exprs, op: Any) -> Json:
@@ -68,6 +73,169 @@ def _in_subquery(x: Exprs, op: Any) -> Json:
     return {"subquery": {"inPredicate": {"needles": [x(op.needle)], "haystack": rel(op.rel)}}}
 
 
+#: Ibis's reductions that a correlated scalar subquery may compute, as the
+#: aggregates of `_decorrelation.AGGREGATES`.
+_AS_SQL: dict[type, type] = {
+    ops.CountStar: sge.Count,
+    ops.Count: sge.Count,
+    ops.Sum: sge.Sum,
+    ops.Mean: sge.Avg,
+    ops.Min: sge.Min,
+    ops.Max: sge.Max,
+}
+
+
+def _correlation(sq: Any) -> tuple[Any, Any] | None:
+    """The filter and the aggregation of `sq`, a scalar subquery of an
+    aggregation over a filter, if the filter's predicates or the aggregates
+    read a relation outside it: a correlated scalar subquery. `None` for any
+    other subquery, which `_scalar_subquery` plans as it stands."""
+    agg = sq.rel
+    if not isinstance(agg, ops.Aggregate) or not isinstance(agg.parent, ops.Filter):
+        return None
+    f = agg.parent
+    return (f, agg) if _reads_outside(f, [*f.predicates, *agg.metrics.values()]) else None
+
+
+def _reads_outside(f: Any, values: Iterable[Any]) -> bool:
+    """Whether `values`, over the filter `f`, read a relation other than `f`
+    and its input: a column of an enclosing query."""
+    return any(
+        c.rel not in (f, f.parent) for v in values for c in v.find(ops.Field, filter=ops.Value)
+    )
+
+
+def _conjuncts(p: Any) -> list[Any]:
+    return [*_conjuncts(p.left), *_conjuncts(p.right)] if isinstance(p, ops.And) else [p]
+
+
+def _subqueries(values: Iterable[Any]) -> dict[Any, bool]:
+    """The scalar subqueries in `values`, outside the relations they read,
+    each with whether it is inside an aggregate or a window. A walk of the
+    values alone: most hold none, and Ibis's `find` builds a graph of each."""
+    found: dict[Any, bool] = {}
+
+    def walk(node: Any, inside: bool) -> None:
+        if isinstance(node, ops.ScalarSubquery):
+            found[node] = found.get(node, False) or inside
+        elif isinstance(node, ops.Value):
+            inside = inside or isinstance(node, ops.Reduction | ops.WindowFunction)
+            for a in node.__args__:
+                for v in a if isinstance(a, tuple) else (a,):
+                    walk(v, inside)
+
+    for v in values:
+        walk(v, False)
+    return found
+
+
+def _decorrelated(op: Any) -> Any | None:
+    """`op`, a filter or a projection, with each correlated scalar subquery
+    in its predicates or values read from a left join of its input with the
+    subquery's aggregates grouped by the correlated keys (#813), as the SQL
+    lift rewrites one (`sql_lift._base._decorrelate`, ruling 388):
+
+        t.filter(t.x > u.filter(u.k == t.a).y.mean().as_scalar())
+
+    reads `t.x > g.a0` over `t LEFT JOIN (u GROUP BY k: a0 = mean(y)) AS g ON
+    g.k0 = t.a`. The grouped side has one row per key, so each row of `t` is
+    kept once; a key with no rows reads NULL, or 0 for a count, and the
+    expression around the aggregates is evaluated per row of `t`. The grouped
+    side reads every row of `u` the subquery's other predicates keep, so it
+    raises on no fewer inputs than the subquery. `None` if `op` has no
+    correlated scalar subquery; one of another shape is refused by name."""
+    outer = op.parent
+    values = list(op.predicates if isinstance(op, ops.Filter) else op.values.values())
+    subqueries = _subqueries(values)
+    found = [(s, c) for s in subqueries if (c := _correlation(s)) is not None]
+    if not found:
+        return None
+    for p in values if isinstance(op, ops.Filter) else ():
+        sub = (_exists(p) or (None,))[0]
+        if isinstance(sub, ops.Filter) and _reads_outside(sub, sub.predicates):
+            raise _unlifted("beside a correlated EXISTS in one filter")
+    left = outer.to_expr()
+    taken = set(outer.schema.names)
+
+    def fresh(name: str) -> str:
+        while name in taken:
+            name = f"_{name}"
+        taken.add(name)
+        return name
+
+    groups: list[tuple[Any, list[Any]]] = []
+    for n, (sq, (f, agg)) in enumerate(found):
+        if subqueries[sq]:
+            raise _unlifted("inside an aggregate or a window")
+        (metric,) = agg.metrics.values()
+        reductions = _reductions([metric])
+        if not reductions or any(type(r) not in _AS_SQL for r in reductions):
+            raise _unlifted(
+                f"of {metric.name} (an expression of count, sum, mean, min and max lifts)"
+            )
+        inner = f.parent
+        kept: list[Any] = []
+        keys: dict[str, Any] = {}  # the inner key's name, its column of the outer query
+        pairs: list[tuple[str, Any]] = []
+        for p in (c for q in f.predicates for c in _conjuncts(q)):
+            fields = p.find(ops.Field, filter=ops.Value)
+            if all(c.rel is inner for c in fields):
+                kept.append(p)
+                continue
+            sides = [p.left, p.right] if isinstance(p, ops.Equals) else []
+            mine = [s for s in sides if isinstance(s, ops.Field) and s.rel is inner]
+            theirs = [s for s in sides if isinstance(s, ops.Field) and s.rel is outer]
+            if len(mine) != 1 or len(theirs) != 1:
+                raise _unlifted(
+                    f"with the predicate {p.name} (only an equality of a column of the "
+                    "subquery and one of the outer table may read the outer table)"
+                )
+            a, b = (DuckDBType.from_ibis(s.dtype) for s in (mine[0], theirs[0]))  # pyrefly: ignore
+            if not _decorrelation.keys_agree(a, b):
+                why = _decorrelation.key_mismatch(a, b)
+                raise _unlifted(f"with the predicate {p.name}, {why}")
+            keys.setdefault(mine[0].name, mine[0])
+            pairs.append((mine[0].name, theirs[0]))
+        kept_rel = ops.Filter(inner, tuple(kept)) if kept else inner
+        names = {k: fresh(f"__sq{n}_k{i}") for i, k in enumerate(keys)}
+        aggs = {r: fresh(f"__sq{n}_a{j}") for j, r in enumerate(reductions)}
+        grouped = ops.Aggregate(
+            kept_rel,
+            {names[k]: ops.Field(kept_rel, k) for k in keys},
+            {a: r.replace({f: kept_rel}) for r, a in aggs.items()},
+        ).to_expr()
+        left = left.left_join(grouped, [left[o.name] == grouped[names[k]] for k, o in pairs])
+        groups.append((sq, list(aggs.items())))
+    joined = left.select(*outer.schema.names, *(a for _, rs in groups for _, a in rs)).op()
+    # Each subquery's value over the grouped columns, and the input's columns.
+    reads: dict[Any, Any] = {ops.Field(outer, c): ops.Field(joined, c) for c in outer.schema.names}
+    for sq, rs in groups:
+        (metric,) = sq.rel.metrics.values()
+        to = {}
+        for r, a in rs:
+            col: Any = ops.Field(joined, a)
+            if (empty := _decorrelation.AGGREGATES[_AS_SQL[type(r)]]) is not None:
+                col = ops.Coalesce((col, ops.Literal(empty, r.dtype)))
+            to[r] = col
+        reads[sq] = metric.replace(to)
+    # Not inside a subquery's relation, which reads its own columns.
+    rebuilt = [v.replace(reads, filter=ops.Value) for v in values]
+    if isinstance(op, ops.Project):
+        return ops.Project(joined, dict(zip(op.values, rebuilt, strict=True)))
+    kept_rows = ops.Filter(joined, tuple(rebuilt))
+    return ops.Project(kept_rows, {c: ops.Field(kept_rows, c) for c in outer.schema.names})
+
+
+def _unlifted(why: str) -> ProducerUnsupported:
+    return ProducerUnsupported(
+        _decorrelation.unlifted(why),
+        hint="filter the subquery's table only by equalities with the outer table's columns "
+        "and reduce it with count, sum, mean, min or max, or aggregate it per key and join it",
+        construct="CORRELATED SUBQUERY",
+        issue=813,
+    )
+
+
 def _read(op: Any) -> Json:
     return read_rel(op.name, op.schema)
 
@@ -84,6 +252,8 @@ def _exists(p: Any) -> tuple[Any, bool] | None:
 def _filter(op: Any) -> Json:
     # `[NOT] EXISTS (SELECT … FROM s WHERE c)` conjuncts become semi (anti)
     # joins with `s` on `c`, which may refer to the outer row.
+    if (plain := _decorrelated(op)) is not None:
+        return rel(plain)
     x = Exprs({op.parent: 0})
     n = len(op.parent.schema)
     conds: list[Json] = []
@@ -175,6 +345,8 @@ def _stage(input: Json, parent: Any, staged: dict[Any, int]) -> Json:
 def _project(op: Any) -> Json:
     if (unpivot := _pivot_longer(op)) is not None:
         return rel(unpivot)
+    if (plain := _decorrelated(op)) is not None:
+        return rel(plain)
     input = rel(op.parent)
     values = list(op.values.values())
     wins = _window_functions(values)
@@ -469,10 +641,12 @@ def _dummy_table(op: Any) -> Json:
     return project_rel(values_rel(ibis.schema({}), [[]]), 0, exprs)
 
 
-# SQL strings (`sv.sql`, `Table.sql`, `Backend.sql`) are DuckDB's SQL, lifted
-# by `sverify.sql_lift` over tables of the right schemas, and the lifted plan
-# is spliced in: reads of the inputs (a view's alias) become their plans, and
-# function anchors are renumbered into this plan's.
+# SQL strings (`sv.sql`, `Table.sql`, `Backend.sql`) are lifted by the SQL
+# front-end of their dialect over tables of the right schemas, and the lifted
+# plan is spliced in: reads of the inputs (a view's alias) become their plans,
+# and function anchors are renumbered into this plan's. `sv.sql` names its
+# dialect and semantics; `Table.sql` and `Backend.sql` are read in their
+# backend's dialect under the plan's semantics (`_backend_sql`).
 
 
 def _physical_tables(op: Any) -> dict[str, Any]:
@@ -508,10 +682,72 @@ def _lifted(lift: Callable[..., Any], query: str, tables: tuple, semantics: str)
     return lift(query, dict(tables), semantics)
 
 
+def _backend_sql(backends: Iterable[Any]) -> tuple[str, str]:
+    """The semantics and the dialect a SQL string bound to `backends`
+    (`Table.sql`, `Backend.sql`) is lifted with. The dialect is the SQL
+    front-end of the backend's engine, found by the engine's name or a module
+    it runs on (`_engines.MODULES`: Spark's backend is `pyspark`). Ibis stores
+    the backend's SQL only (`Table.sql(dialect=X)` keeps Ibis's transpilation
+    of the query into it), and that is the SQL the backend runs. With no
+    backend (tables built without one), `SQL_DIALECT`, as for `sverify.sql`.
+    The semantics is the plan's (`semantics()`), which a front-end reads
+    under `"portable"` or its own engine's.
+
+    Raises:
+        ProducerUnsupported: The tables are bound to two backends, the
+            backend's engine has no installed SQL front-end, or the plan's
+            semantics is another engine's.
+    """
+    from sverify import _engines, profiles
+
+    names = sorted({b.name for b in backends if getattr(b, "name", None)})
+    if len(names) > 1:
+        raise ProducerUnsupported(
+            f"SQL over tables of two Ibis backends ({', '.join(names)}) is not supported",
+            "bind its tables to one backend",
+            construct="function sql",
+        )
+    if not names:
+        plugin, _ = profiles.sql_front_end(profiles.SQL_DIALECT)
+        where = "on tables bound to no backend"
+    else:
+        (name,) = names
+        where = f"on the Ibis backend {name}"
+        found = [
+            p
+            for e, p in profiles.plugins().items()
+            if p.sql is not None and name in (e, *_engines.MODULES.get(e, ()))
+        ]
+        if not found:
+            reads = ", ".join(sorted(profiles.sql_front_ends())) or "none"
+            raise ProducerUnsupported(
+                f"SQL {where} is not supported: no installed SQL front-end reads its "
+                f"dialect (installed: {reads})",
+                "write the step with Ibis expressions",
+                construct="function sql",
+            )
+        (plugin,) = found
+    assert plugin.sql is not None
+    dialect, wanted = plugin.sql.read, semantics()
+    if wanted not in ("portable", plugin.engine):
+        raise ProducerUnsupported(
+            f"SQL {where} is {dialect} SQL, which sverify reads under semantics "
+            f"'portable' or {plugin.engine!r}, not {wanted!r}",
+            "verify under one of those, or write the step with Ibis expressions",
+            construct="function sql",
+        )
+    return wanted, dialect
+
+
+def _view_sql(parent: Any) -> tuple[str, str]:
+    """`_backend_sql` of the tables below `parent`."""
+    return _backend_sql(t.source for t in parent.find((ops.DatabaseTable,)))
+
+
 def sql_view_schema(parent: Any, query: str) -> Any:
     """The schema of `query` over `parent` (an aliased relation)."""
     tables = {**_physical_tables(parent), parent.name: parent.schema}
-    return _lift(query, tables).schema
+    return _lift(query, tables, *_view_sql(parent)).schema
 
 
 def _splice(plan: Json, views: Mapping[str, Any]) -> Json:
@@ -600,20 +836,22 @@ def _sql_string_view(op: Any) -> Json:
         )
     parent = op.parent
     tables = {**_physical_tables(parent), parent.name: parent.schema}
-    return _splice(_lift(op.query, tables).plan, {parent.name: parent.parent})
+    lifted = _lift(op.query, tables, *_view_sql(parent))
+    return _splice(lifted.plan, {parent.name: parent.parent})
 
 
 def _sql_query_result(op: Any) -> Json:
     import sqlglot as sg
     import sqlglot.expressions as sge
 
+    wanted, dialect = _backend_sql([op.source])
     tables = {}
-    for t in sg.parse_one(op.query, read="duckdb").find_all(sge.Table):
+    for t in sg.parse_one(op.query, read=dialect).find_all(sge.Table):
         try:
             tables[t.name] = op.source.get_schema(t.name)
         except Exception:  # noqa: BLE001 - a CTE's name, say
             continue
-    return _splice(_lift(op.query, tables).plan, {})
+    return _splice(_lift(op.query, tables, wanted, dialect).plan, {})
 
 
 register(

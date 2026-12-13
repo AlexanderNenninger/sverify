@@ -1,0 +1,269 @@
+# Writing your own sources and sinks
+
+You write a source to read any table sverify has no reader for, such as an API, a database, a log file or a folder of CSV files, and a sink to write to any target. Nodes reading your source refresh incrementally, and your sink gets each state once, with its contract, as the [Delta and Iceberg](how-to-table-formats.md) sources and sinks do.
+
+You need sverify installed, a way to read your rows into an Arrow table or a Polars or pandas DataFrame, and [nodes](how-to-nodes.md) to read and write them.
+
+The examples run in order, in one fresh working directory (`python/tests/test_readme.py`).
+
+## Writing a source and a sink
+
+Subclass `Source` and implement `read(since)`, and `restore(cursor)` to resume after a restart. Subclass `Sink` and implement `write(change)`, and `contract()` to read back what it committed. This job reads an append-only log of orders, one JSON object per line, and writes the big orders to another JSON lines file:
+
+```python
+import json
+from pathlib import Path
+
+import pyarrow as pa
+import sverify as sv
+from ibis import _
+from sverify.io import Batch, Contract, Sink, Source
+
+LOG = Path("orders.jsonl")
+LOG.write_text('{"id": 1, "amount": 30}\n{"id": 2, "amount": 5}\n', encoding="utf-8")
+
+
+def lines(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+class OrderLog(Source):
+    """Orders appended to a JSON lines file. The cursor is the number of lines read."""
+
+    def __init__(self, path):
+        schema = pa.schema({"id": pa.int64(), "amount": pa.int64()})
+        super().__init__("orders", schema=schema, assumes="lines are only appended")
+        self.path = path
+
+    def read(self, since):
+        new = lines(self.path)[since or 0 :]
+        if not new:
+            return None
+        return Batch(table=pa.Table.from_pylist(new), cursor=(since or 0) + len(new))
+
+    def restore(self, cursor):
+        old = lines(self.path)
+        if len(old) < cursor:
+            return None  # the log was truncated: read it all again
+        return pa.Table.from_pylist(old[:cursor], schema=self.schema())
+
+
+class JsonLinesSink(Sink):
+    """Each state as a JSON lines file, with its contract in a file beside it."""
+
+    def __init__(self, path):
+        super().__init__(Path(path).stem, location=str(path))
+        self.path = Path(path)
+        self.record = self.path.with_suffix(".contract.json")
+
+    def contract(self, version=None):
+        if not self.record.exists():
+            return None
+        return Contract.from_json(self.record.read_text(encoding="utf-8"))
+
+    def write(self, change):
+        rows = "".join(json.dumps(r) + "\n" for r in change.table.to_pylist())
+        self.path.write_text(rows, encoding="utf-8")
+        self.record.write_text(change.contract.to_json(), encoding="utf-8")
+
+
+@sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.amount > 10])
+def big_orders(orders):
+    return orders.filter(orders.amount > 10)
+
+
+def job():
+    return big_orders(OrderLog(LOG)).write(JsonLinesSink("big_orders.jsonl"))
+
+
+node = job()
+print(node.refresh().writes[0])
+# big_orders from orders@v1: overwrite, 1 row(s) written, 0 deleted
+with LOG.open("a", encoding="utf-8") as f:
+    f.write('{"id": 3, "amount": 50}\n')
+print(node.refresh())
+# big_orders:
+#   route on duckdb: ...
+#   orders@v1→v2: 1 insert(s), 0 delete(s); Δ trusted as rows appended to orders v1→v2, assuming lines are only appended; reads orders in place at v2, its deletes found against the table it holds
+#   requires orders: (_.amount >= 0) (checked on data)
+#   view big_orders: orders@v2
+#   wrote big_orders from orders@v2: update, 1 row(s) written, 0 deleted
+```
+
+## Reading new rows
+
+`read(since)` returns what is new since the last read, as a `Batch`, or None if nothing is new. Sverify calls it with `since=None` on the first read, and from then on with the `cursor` of the last batch. A cursor is any value you can read from again: a line count, the greatest timestamp read, the files read so far.
+
+The batch's `kind` says what its `table` holds:
+
+- `"append"`, the default: the rows added since the last read;
+- `"snapshot"`: the whole table. Sverify diffs it against the last read, so the change is exact;
+- `"changes"`: rows added, with `deletes=` the rows removed, one copy each.
+
+Each batch that changes something is a new version of the source: 1, 2 and so on. A refresh hands each node reading the source the change between the version it last saw and the latest. Pass `schema=` to `Source.__init__`: a node then proves its contract when you build it, without reading the source, and a source whose first read returns nothing still has a schema.
+
+Sverify keeps the source's whole table, as of its latest version, in memory in the Python process. It needs that copy to diff snapshots and to check deletes ([`Source`](../python/src/sverify/io/_source.py)). If the table does not fit in memory, keep it in a [table format](how-to-table-formats.md) instead.
+
+## Stating what a source assumes
+
+An `"append"` batch rests on an assumption: rows are only ever added, after the cursor. State it as `assumes=`, and every refresh report repeats it, as the line `Δ trusted as rows appended to orders v1→v2, assuming lines are only appended` above shows. `"snapshot"` batches assume nothing, and `"changes"` batches are trusted as read.
+
+`refresh(audit=True)` checks the assumption. It reads the whole table again with `reread(cursor)`, compares it with the state the batches built, and raises `AuditError` where they differ. The default `reread` calls `read(None)`. Override it to read only up to the cursor, so that rows arriving during the audit are not reported. Here a copy of the log has an earlier line edited, which an append-only reader cannot see:
+
+```python
+from sverify.errors import AuditError
+
+copy = Path("orders-copy.jsonl")
+copy.write_text(LOG.read_text(encoding="utf-8"), encoding="utf-8")
+audited = big_orders(OrderLog(copy))
+audited.refresh()
+copy.write_text(copy.read_text(encoding="utf-8").replace('"amount": 5}', '"amount": 15}'), encoding="utf-8")
+with copy.open("a", encoding="utf-8") as f:
+    f.write('{"id": 4, "amount": 70}\n')
+try:
+    audited.refresh(audit=True)
+except AuditError as e:
+    print(e)
+# orders@v1→v2: the batches of source 'orders' do not match its table read again in full, so its assumption broke: lines are only appended; nothing was applied. ...
+```
+
+Nothing was applied, so the node and its sinks keep the last state that passed. A source with no metadata, such as this one, has its preconditions checked on the rows of every batch (`checked on data` in the report).
+
+## Choosing a helper
+
+Four functions build a source or a sink from a plain function or a directory, for the common cases:
+
+- `from_query(fn, cursor_on="ts", name=...)`: `fn(since)` returns the rows whose `cursor_on` column is greater than `since`, and the next read starts from the greatest value it returned. It assumes rows arrive in order of that column, and the report says so;
+- `from_frame(fn, name=...)`: `fn()` returns the whole table on every refresh, which sverify diffs, so nothing is assumed;
+- `from_files(path, format="parquet", name=...)`: the files new in a directory since the last refresh, appended. The path may be local, relative to the directory the source is built in, or a URI such as `s3://bucket/drop`;
+- `sink_from(fn, name=...)`: hands the node's whole table to `fn` whenever it changes.
+
+```python
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
+from sverify.io import from_files, from_query, sink_from
+
+payments = pa.table({"id": [1, 2], "ts": [10, 20], "amount": [30, 5]})
+
+
+def new_payments(since):
+    return payments if since is None else payments.filter(pc.greater(payments["ts"], since))
+
+
+@sv.transform()
+def big(payments):
+    return payments.filter(payments.amount > 10)
+
+
+saved = []
+paid = big(from_query(new_payments, cursor_on="ts", name="payments")).write(
+    sink_from(saved.append, name="big_payments")
+)
+paid.refresh()
+print(saved[-1].to_pylist())
+# [{'id': 1, 'ts': 10, 'amount': 30}]
+
+Path("drop").mkdir()
+pq.write_table(payments, "drop/part-0.parquet")
+dropped = big(from_files("drop", name="payments"))
+dropped.refresh()
+print(dropped.to_arrow().to_pylist())
+# [{'id': 1, 'ts': 10, 'amount': 30}]
+```
+
+`from_query` and `from_files` implement `restore`, so they resume after a restart ([Resuming after a restart](#resuming-after-a-restart)). `from_frame` and `sink_from` don't need to: `from_frame` reads the whole table anyway, and `sink_from` writes the whole table.
+
+## Writing each state exactly once
+
+Every refresh that changes a node hands its sink a `SinkChange`:
+
+- `inserts` and `deletes`: the rows added and removed since the state the sink wrote last;
+- `table`: the node's whole state;
+- `replace`: True when the sink's contents must be replaced by `table`: on the first write, and over contents this process or this plan did not write. Then `inserts` is `table`, and `deletes` is empty;
+- `schema`: the node's columns, NOT NULL where the node proves it;
+- `contract`: what to record with the write: the node, the plan, the source versions and cursors, and what the node proved about every row.
+
+A sink that can apply a change writes `inserts` and `deletes` unless `replace` is set. The example's sink writes `table` every time, which costs the whole table per write. `write` may return a `SinkWrite` to report its own mode and version. None reports `"overwrite"` or `"update"`.
+
+`contract()` makes the writes exactly once. Each contract has an `epoch` that grows with every state. Before a write, sverify reads `contract()` and skips a state whose epoch the sink already committed, which the report shows as `already committed`. If another plan committed that epoch, or the state was computed from other tables, sverify writes the whole table instead.
+
+The default `contract()` remembers what this process wrote, so a restarted job would write again. Read the contract back from the sink, as `JsonLinesSink` does, to hold across restarts.
+
+If two processes may refresh one sink, make `write` fail for the one that commits second: raise `sverify.errors.ConcurrentWriteError` when the sink no longer holds what `contract()` returned. If the sink then holds the state this refresh was writing, the refresh reports it as already committed. Otherwise the error reaches the caller, and the next refresh writes the whole table.
+
+### Keeping retired rows
+
+A node with a time bucket can drop final buckets from its state ([Time buckets](how-to-time-buckets.md)). It does so only when every sink keeps those rows after the node drops them: a sink that writes each change and the whole table only on `replace`. Such a sink sets the class attribute `keeps_retired = True`. `JsonLinesSink` writes `table` every time, so it would lose the retired rows and keeps the default, False.
+
+## Resuming after a restart
+
+A sink records each source's version and cursor in its contract. A restarted job builds the same nodes again. For each source that implements `restore(cursor)`, sverify asks it for the whole table as of the recorded cursor, and the next read starts there with `read(cursor)`:
+
+```python
+restarted = job()
+print(restarted.refresh().writes[0])
+# big_orders from orders@v2: already committed
+```
+
+The restarted job computed the node from the restored table, at the version the sink recorded, and wrote nothing: the sink already held that state. `restore` returns None when the cursor's rows are gone, such as a truncated log. Then the job reads the whole table with `read(None)` and recomputes. The sink stores the cursor as plain text, readable by everyone who reads the table: never make a cursor a credential, a signed URL or a token. A cursor needs a JSON form; datetimes, dates, decimals, bytes and tuples are tagged and come back as they were.
+
+A source without `restore` has its sink record a digest of its contents instead. If the restarted job's first read has the recorded digest, it resumes there and writes nothing. Otherwise its nodes are recomputed and written once more in full.
+
+Either way, a restarted job computes the node again from its sources: the sink's `contract()` only decides whether a write is skipped. To resume from the rows the sink holds instead, as `DeltaSink` and `IcebergSink` do, implement `source()` to read them and set `writes_atomically = True` on the class. That promises two things: every write commits its rows and its contract together, and nothing else writes the table. Sverify reads the contract before and after the rows and resumes only when the two agree, but it can't check the promises themselves. If either is false, the node's state is wrong and no error says so.
+
+## Passing credentials
+
+Name the secrets a source or sink uses, and read their values where you open the connection. Reports, contracts and logs then show the names only. The helpers, `Source` and `Sink` take `credentials=`. Read the value inside the function with `Secret(name).value()`:
+
+```python
+from sverify.io import Secret, Storage
+
+
+def from_db(since):
+    # Connect here with Secret("payments-db").value().
+    return new_payments(since)
+
+
+secured = big(from_query(from_db, cursor_on="ts", name="payments", credentials="payments-db")).write(
+    sink_from(saved.append, name="big_payments", credentials="warehouse")
+)
+for use in secured.credentials():
+    print(use)
+# reads payments with payments-db
+# writes big_payments (big_payments) with warehouse
+```
+
+A source or sink that reaches an object store passes a `Storage` as `credentials=`, and calls its `options()` when it opens a table. `Storage` resolves the secrets by name each time. `node.credentials()` lists what each source and sink declares, with the scope its `reads=` and `writes=` give; sverify doesn't see what your code opens:
+
+```python
+class ObjectStoreSink(Sink):
+    def __init__(self, uri):
+        self.lake = Storage(credentials="lake")
+        super().__init__("exports", location=uri, credentials=self.lake)
+
+    def write(self, change):
+        options = self.lake.options()  # resolved now, never stored
+        ...
+
+
+stored = big(from_query(new_payments, cursor_on="ts", name="payments")).write(
+    ObjectStoreSink("s3://lake/exports")
+)
+for use in stored.credentials():
+    print(use)
+# writes exports (s3://lake/exports) with lake
+```
+
+[Credentials](how-to-credentials.md) has the secret references sverify resolves, and how to declare what a credential may read and write.
+
+## Fixing common errors
+
+- `AuditError` from `refresh(audit=True)`: the table no longer matches what the batches built, so the source's `assumes` broke. Nothing was applied. Read the source again from scratch, or change it to return `"snapshot"` batches, which assume nothing.
+- A state written again after every restart: the sink keeps the default `contract()`, which lives only as long as the process. Read the contract back from the sink.
+- A restarted job that recomputes from the whole table: the source has no `restore`, or `restore` returned None for the recorded cursor.
+- `ConcurrentWriteError`: another process committed to the sink first. The next refresh writes the whole table.
+- A node that reads the source when you build it: pass `schema=` to the source.
+
+## Next
+
+The tour's [notebook 5](notebooks/05_pipelines_and_engines.py) builds a pipeline from sources and sinks of your own. A table format with metadata and a change feed implements the full `sverify.io.VersionedSource` protocol instead, as [`DeltaSource`](../python/src/sverify/io/delta.py) does.

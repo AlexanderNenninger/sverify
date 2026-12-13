@@ -567,7 +567,7 @@ value of Spark's own is in the scope of an option Spark's table allows
 | `nan_creation`, `on_domain_error` | `NAN`, NULL for a logarithm of `x ≤ 0` | the same ([math-domain](../engines/spark/facts/spark-math-domain.json)) | the reference raises there, so a proved plan never reaches them |
 | `avg_int_result` | the reference's | `FP64` ([avg-int](../engines/spark/facts/spark-avg-int.json)) | shim `int_avg_decimal` |
 | `null_order` | the reference's | first for an ascending key ([null-order](../engines/spark/facts/spark-null-order.json)) | shim `null_order`, a written argument |
-| `decimal_rescale` (a double to a decimal) | within one unit at the scale of the reference's (`Spark.doubleToDecimal`) | the double's shortest decimal text, half up ([double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json)) | loose: no tie mode of the product; the writer writes the reference's (`decimal_cast`), and the lowering refuses the cast (ruling 278) |
+| `decimal_rescale` (a double to a decimal) | unstated (`Spark.doubleToDecimal`, ruling 414) | the double's shortest decimal text, half up ([double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json)) | loose: no tie mode of the product; the writer writes the reference's (`decimal_cast`), and the lowering refuses the cast (ruling 278) |
 | every other option | the reference's | the table | native, or the writer's shims |
 
 Spark runs the plan its generated lowering writes (`Lowering.spark`), so a
@@ -893,8 +893,9 @@ semantics and takes no Polars defaults:
   it evaluates. Polars runs filters where the plan puts them, so a filter
   guards the projections above it. `Rel.loose` models an engine that merges
   filters.
-- Doubles divide in numpy: Polars divides a column by a constant by
-  multiplying with its reciprocal, which rounds differently.
+- Doubles divide in numpy: Polars divides a column by a one-row divisor by
+  multiplying with its reciprocal, which rounds differently. The plan doesn't
+  show a divisor's length, so every Polars division takes the reciprocal's bound.
 
 `engines/polars/tests/test_polars.py` runs every golden fixture (among them sorts,
 `DISTINCT`, semi, anti and outer joins, and the string and time functions),

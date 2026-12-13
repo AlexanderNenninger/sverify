@@ -21,7 +21,12 @@ def Profile.polars.table : ProfileTable where
     (none, "overflow", .oneOf ["SILENT"]),
     (none, "on_division_by_zero", .oneOf ["NULL"]),
     (some "fp.div", "on_division_by_zero", .oneOf ["IEEE"]),
+    -- `%` of doubles by a zero is NaN, IEEE's (polars-double-modulus).
+    (some "fp.mod", "on_division_by_zero", .oneOf ["IEEE"]),
     (none, "on_domain_error", .oneOf ["NAN"]),
+    -- `arctan2(0, 0)` is 0 and `arctan2(±0, x < 0)` is `±π` (polars-atan2), a finite
+    -- value no behaviour of the option names: uncharacterized.
+    (some "fp.atan2", "on_domain_error", .loose ["NAN", "NULL", "ERROR"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "division_type", .oneOf ["FLOOR"]),
@@ -127,12 +132,12 @@ def Profile.polars.table : ProfileTable where
 def Profile.polars.obs : ObsTable := [
   -- `concat_str` propagates NULL (polars-concat), the reference's ACCEPT_NULLS (ruling 282).
   (some "str.concat", "null_handling", (ObsRow.native ["polars-concat"]).proved "Lowering.polars_exact"),
-  (none, "overflow", (ObsRow.native ["polars-int-arith", "polars-int-divide"]).proved "Rel.polars_sound"),
+  (none, "overflow", (ObsRow.native ["polars-int-arith", "polars-int-divide", "polars-int-abs", "polars-int-mod-overflow"]).proved "Rel.polars_sound"),
   (some "agg.isum", "overflow", (ObsRow.native ["polars-sum-int", "polars-decimal-arith"]).proved
     "Polars.sum_leaves_i64"),
-  (none, "on_division_by_zero", (ObsRow.native ["polars-int-divide", "polars-int-modulus"]).proved "Rel.polars_sound"),
+  (none, "on_division_by_zero", (ObsRow.native ["polars-int-divide", "polars-int-modulus", "polars-double-modulus"]).proved "Rel.polars_sound"),
   (some "fp.div", "on_division_by_zero", (ObsRow.native ["polars-double-divide"]).proved "Rel.polars_sound"),
-  (none, "on_domain_error", (ObsRow.native ["polars-double-divide"]).proved "Rel.polars_sound"),
+  (none, "on_domain_error", (ObsRow.native ["polars-double-divide", "polars-atan2", "polars-int-div-domain", "polars-int-pow-exponent", "polars-math-domain"]).proved "Rel.polars_sound"),
   -- The truncating `//` and `%` are the generated lowering's templates
   -- (`Polars.idivTemplate`, `Polars.imodTemplate`, #271).
   (none, "division_type", (ObsRow.shimmed "int_mod_trunc"
@@ -149,22 +154,22 @@ def Profile.polars.obs : ObsTable := [
   -- `rounding`, `pow_one_inf`, `negative_start` and `case_sensitivity`: Polars's
   -- choice is the reference's (`Profile.polars` states no case), so the generated
   -- lowering's entries are native (`Lowering.polars_exact`, #271).
-  (none, "rounding", (ObsRow.native ["polars-fp-ieee", "polars-ieee-arith-macos-arm64", "polars-ieee-arith-linux-x86-64"]).proved "Lowering.polars_exact"),
-  (none, "nan_creation", (ObsRow.native ["polars-double-arith", "polars-nonfinite-aggregates"]).proved "Rel.polars_sound"),
+  (none, "rounding", (ObsRow.native ["polars-fp-ieee", "polars-ieee-arith-macos-arm64", "polars-ieee-arith-linux-x86-64", "polars-elem-rounding", "polars-ulp-arith", "polars-ulp-libm", "polars-var-std-streaming"]).proved "Lowering.polars_exact"),
+  (none, "nan_creation", (ObsRow.native ["polars-double-arith", "polars-nonfinite-aggregates", "polars-double-divide", "polars-double-modulus", "polars-double-scalar-divisor"]).proved "Rel.polars_sound"),
   -- A zero result is a member of the reference's class (D47 rule 1, as amended; ruling
   -- 301), as DuckDB's and Spark's are, which the translation leaves as Polars gives it.
   -- Division, negation, `power` and the elementary functions give the same zero on every
   -- run, at every morsel length (polars-zero-sign-streaming's 2026-11-29 probe); `+` and
   -- `-` (`fp.arith`), `MIN` and `MAX` (`agg.order`) and keys (`Profile.polars.reruns`) don't.
   (none, "zero_sign", ({ ObsRow.native ["polars-zero-sign-streaming",
-    "polars-zero-order"] with rerun := some Obs.exact }).tracking 2544),
+    "polars-zero-order", "polars-double-modulus", "polars-float-round-floor-elem"] with rerun := some Obs.exact }).tracking 2544),
   -- `round` and `ceil` emit IEEE's `-0.0`, the reference's (D75).
-  (none, "round_zero_sign", (ObsRow.native ["polars-round", "polars-round-digits"]).proved
+  (none, "round_zero_sign", (ObsRow.native ["polars-round", "polars-round-digits", "polars-atan2", "polars-float-round-floor-elem"]).proved
     "Lowering.polars_exact"),
-  (none, "pow_one_inf", (ObsRow.native ["polars-pow-one-inf"]).proved "Lowering.polars_exact"),
-  (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["polars-nan-sign"]).tracking 2544),
-  (none, "nan_order", (ObsRow.native ["polars-nan-order"]).tracking 2544),
-  (none, "nan_equality", (ObsRow.native ["polars-nan-equality"]).tracking 2544),
+  (none, "pow_one_inf", (ObsRow.native ["polars-pow-one-inf", "polars-float-round-floor-elem"]).proved "Lowering.polars_exact"),
+  (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["polars-nan-sign", "polars-literal-sign"]).tracking 2544),
+  (none, "nan_order", (ObsRow.native ["polars-nan-order", "polars-min-max-nan", "polars-nan-is-null"]).tracking 2544),
+  (none, "nan_equality", (ObsRow.native ["polars-nan-equality", "polars-nan-is-null"]).tracking 2544),
   -- The zeros are one key at inner, left, semi and anti joins, `group_by`, `unique` and
   -- `over` (polars-join-float-keys). A group or `unique` keeps the zero it sees first, which
   -- may be `-0.0` (polars-zero-order): a member of the key's class, which the model admits
@@ -217,8 +222,9 @@ def Profile.polars.obs : ObsTable := [
   -- DuckDB's `lo · (1 - w) + hi · w` has neither.
   (none, "quantile_interp",
     { ObsRow.quantGuard "Polars's" "polars-quantile" with engine := some "in-memory" }),
-  -- `max` is NaN where the group holds one; `min`, which skips NaN, agrees
-  -- with NaN as the greatest double (`Polars.min_ignore_nan`).
+  -- `min` and `max` skip NaN unless every value is NaN (polars-min-max-nan): `min`
+  -- agrees with NaN as the greatest double (`Polars.min_ignore_nan`), and the
+  -- `max_nan_greatest` shim makes `max` NaN where the group holds one.
   (some "agg.order", "nan_order", ({ ObsRow.shimmed "max_nan_greatest"
       "MAX written as NaN where the group holds one" ["polars-min-max-nan"] with
     note := "MIN and MAX. Over a window, the fold skips NaN and `shims.min_ignore_nan` reads NaN where every value of the frame is NaN (`Polars.min_ignore_nan`); MAX reads `shims.max_nan_greatest` of the frame." }).proved
@@ -243,7 +249,7 @@ def Profile.polars.obs : ObsTable := [
   -- Written into the plan by the checker (`Rel.aggShims`, `--write-engine`):
   -- a `SUM` or `AVG` with its `COUNT` beside it, NULL where that is 0.
   (none, "empty_group_aggregates", (ObsRow.shimmed "sum_empty_null"
-      "a SUM of no rows written as NULL" ["polars-sum-int"]).proved "Rel.AllowedI.aggShims"),
+      "a SUM of no rows written as NULL" ["polars-sum-int", "polars-avg-int", "polars-mean-float-streaming", "polars-sum-float-streaming"]).proved "Rel.AllowedI.aggShims"),
   -- A list of no values is `[]`, as the global `ZERO` says: the checker writes NULL through
   -- a `COUNT` (`AggShimKind.collect`, rulings 316, 330).
   (some "agg.list", "empty_group_aggregates", (ObsRow.shimmed "collect_nulls_empty"
@@ -257,12 +263,12 @@ def Profile.polars.obs : ObsTable := [
   (none, "null_order", (ObsRow.shimmed "null_order"
       "NULLs sorted as the reference sorts them" ["polars-null-order"]).proved "Shim.null_order"),
   (none, "clustered", (ObsRow.shimmed "sort on the keys"
-      "sort on the keys" ["polars-clustered"]).tracking 2539),
+      "sort on the keys" ["polars-clustered"]).tracking 2544),
   -- A streaming sort of a large input does not keep ties in input order.
-  (none, "tie_order", ({ ObsRow.native ["polars-sort-stability-streaming", "polars-first-last"] with
+  (none, "tie_order", ({ ObsRow.native ["polars-sort-stability-streaming", "polars-first-last", "polars-rank", "polars-window-values"] with
     rerun := some { rows := .tiesPermuted } }).proved "Polars.tie_order"),
   -- `first` and `last` follow input order on streaming, run after run.
-  (none, "tie_pick", ({ ObsRow.native ["polars-first-last"] with rerun := some Obs.exact }).tracking 2539),
+  (none, "tie_pick", ({ ObsRow.native ["polars-first-last", "polars-arg-min-max"] with rerun := some Obs.exact }).tracking 2544),
   -- Written into the plan by the checker (`Rel.aggShims`, `AggShimKind.nulls`):
   -- the measure again with `AND NOT v IS NULL` in its filter.
   (some "agg.first", "agg_nulls",
@@ -272,14 +278,19 @@ def Profile.polars.obs : ObsTable := [
     (ObsRow.shimmed "collect_nulls_empty"
         "an array_agg written without NULLs, and NULL for no values" ["polars-collect-empty"]).proved "Rel.AllowedI.aggShims"),
   (some "fp.round", "rounding", (ObsRow.shimmed "round_half_away"
-      "rounding rewritten to round half away from zero" ["polars-round"]).proved "Polars.round_half_away"),
+      "rounding rewritten to round half away from zero" ["polars-round", "polars-round-digits", "polars-ulp-round"]).proved "Polars.round_half_away"),
   -- A double or decimal to integer cast truncates natively
   -- (polars-cast-double-to-int, ruling 273).
   (some "cast.num", "float_to_int", (ObsRow.native ["polars-cast-double-to-int"]).proved
     "Rel.polars_sound"),
-  (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor"] with
-    precondition := "every divisor of a double division with no column reference (a literal, a constant expression) is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
-    note := "By a scalar divisor Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. The plan's bound is the reciprocal's, `rule_div_recip`, for every divisor without a column reference; it is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
+  (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
+    precondition := "every divisor of a double division is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
+    note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. The plan does not show a divisor's length (#3690), so the plan's bound is the reciprocal's, `rule_div_recip`, for every double division, IEEE division included (#3691); it is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
+  -- `x ** n` with a literal `n` from 2 to 9 is `n - 1` chained products (polars-ulp-arith,
+  -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
+  -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).
+  (some "fp.pow", "rounding", ({ ObsRow.approxWithin "plan" ["polars-ulp-arith", "polars-elem-rounding", "polars-ulp-libm"] with
+    note := "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the reference's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved." }).tracking 2544),
   -- `log10` and `log2` are `ln x / ln b` (polars-log-base), where the
   -- reference takes the platform's `libm`: within 2.1 ulp (polars-ulp-libm),
   -- which the plan's bound adds per call (`Epsilon.opExtra`). Tested, not
@@ -293,9 +304,9 @@ def Profile.polars.obs : ObsTable := [
   -- `semantics="polars"`, runs Polars's own `%` on the translated route
   -- (`Profile.polars_fmod`), the divisions by a scalar taking `/`'s class
   -- (polars-scalar-divisor).
-  (some "fp.mod", "division_type", ({ ObsRow.native ["polars-double-modulus", "polars-scalar-divisor"] with
+  (some "fp.mod", "division_type", ({ ObsRow.native ["polars-double-modulus", "polars-scalar-divisor", "polars-double-scalar-divisor"] with
     cls := .refused
-    note := "`%` of doubles floors the quotient, so the reference's truncating `fmod` has no exact form on Polars: refused under the reference, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) it runs as `x - y * floor(x / y)` over the calls of the written plan (`Profile.polars_fmod`), on the translated route." }).tracking 2544),
+    note := "`%` of doubles floors the quotient, so the reference's truncating `fmod` has no exact form on Polars: refused under the reference, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), and its `/` may take the reciprocal, which the plan does not show (#3690): refused there too (ruling 432)." }).tracking 2544),
   -- `x + 0.0`, `x - 0.0` and `0.0 - x` take the literal kernel's shortcut in a morsel of two
   -- rows or more (polars-zero-sign-streaming, polars-zero-add): a zero result is a member of
   -- the class of IEEE's, which morsels pick, so not a function of the inputs (ruling 300),
@@ -303,9 +314,14 @@ def Profile.polars.obs : ObsTable := [
   (some "fp.arith", "zero_sign", ({ ObsRow.native
     ["polars-zero-sign-streaming", "polars-zero-add"] with
     rerun := some { zeros := .canon } }).tracking 2544),
-  (none, "float_overflow", (ObsRow.native ["polars-double-arith"]).proved "Shim.makes_infinite"),
+  (none, "float_overflow", (ObsRow.native ["polars-double-arith", "polars-double-divide", "polars-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (polars-nonfinite-aggregates, #1601); the guard flags it (`Polars.agg_makes_infinite`).
+  -- A finite partial sum that overflows beside an infinity is NaN, in an order the morsels
+  -- pick (ruling 417, #3802); the guard flags a value the inputs do not explain.
+  (some "agg.fsum", "float_overflow",
+    (ObsRow.native ["polars-sum-partial-overflow", "polars-nonfinite-aggregates"]).proved
+      "Shim.sum_unexplained"),
   (some "agg.var", "float_overflow", (ObsRow.native ["polars-nonfinite-aggregates"]).proved
     "Polars.agg_makes_infinite"),
   (some "agg.stat", "float_overflow", (ObsRow.native ["polars-nonfinite-aggregates"]).proved
@@ -320,7 +336,7 @@ def Profile.polars.obs : ObsTable := [
   (some "str.match", "string_positions", (ObsRow.shimmed "strpos from the split"
       "string positions counted in characters"
     ["polars-strpos-2", "polars-split-first"]).proved "Polars.strpos_agree"),
-  (none, "null_join_keys", (ObsRow.native ["polars-null-keys"]).tracking 2539),
+  (none, "null_join_keys", (ObsRow.native ["polars-null-keys"]).tracking 2544),
   -- Past 38 digits, where the reference raises past the result's precision,
   -- which the translation checks (`fit_decimal`).
   (some "dec.arith", "overflow", (ObsRow.native ["polars-decimal-arith"]).tracking 2544),

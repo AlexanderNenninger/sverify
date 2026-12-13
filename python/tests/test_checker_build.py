@@ -13,7 +13,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
-from sverify import _checker
+from sverify import _checker, _proof_cache
 from sverify.report import UNCHECKED_CHECKER, Report
 
 orders = ibis.table({"id": "int64", "total": "int64"}, name="orders")
@@ -32,7 +32,7 @@ def _verify(monkeypatch: pytest.MonkeyPatch, answer: bool | None) -> Report:
 def test_checked_build(monkeypatch: pytest.MonkeyPatch) -> None:
     report = _verify(monkeypatch, True)
     assert report.verdict == sv.Verdict.PROVED and str(report).splitlines()[0] == "proved"
-    assert json.loads(report.to_json())["checker"] == {"generated_proofs": True}
+    assert json.loads(report.to_json())["checker"]["generated_proofs"] is True
 
 
 def test_unchecked_build_names_itself(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -41,13 +41,14 @@ def test_unchecked_build_names_itself(monkeypatch: pytest.MonkeyPatch) -> None:
     assert str(report).splitlines()[0] == "proved" + UNCHECKED_CHECKER
     back = Report.from_json(report.to_json())
     assert str(back).splitlines()[0] == "proved" + UNCHECKED_CHECKER
-    assert json.loads(back.to_json())["checker"] == {"generated_proofs": False}
+    assert json.loads(back.to_json())["checker"] == json.loads(report.to_json())["checker"]
+    assert json.loads(back.to_json())["checker"]["generated_proofs"] is False
 
 
 def test_unknown_build_is_null(monkeypatch: pytest.MonkeyPatch) -> None:
     report = _verify(monkeypatch, None)
     assert str(report).splitlines()[0] == "proved"
-    assert json.loads(report.to_json())["checker"] == {"generated_proofs": None}
+    assert json.loads(report.to_json())["checker"]["generated_proofs"] is None
 
 
 def test_report_without_the_field_reads() -> None:
@@ -88,3 +89,74 @@ def test_reads_the_build_once_per_binary(tmp_path: Path, text: str, want: bool |
 def test_missing_binary_is_unknown(tmp_path: Path) -> None:
     _checker._generated_proofs.cache_clear()
     assert _checker._generated_proofs(str(tmp_path / "nope"), None) is None
+
+
+def test_the_report_names_its_checker(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """The JSON records the checker's SHA-256 and where it comes from, never
+    its path (#3705)."""
+    path = _checker.checker_path()
+    monkeypatch.delenv("SVERIFY_CHECKER", raising=False)
+    monkeypatch.setattr(_checker, "_checker_source", lambda: (path, "bundled"))
+    checker = json.loads(_verify(monkeypatch, True).to_json())["checker"]
+    assert checker == {
+        "generated_proofs": True,
+        "sha256": _proof_cache.binary_hash(str(path)),
+        "source": "bundled",
+        **_proof_cache.host_record(),
+    }
+    assert str(path) not in json.dumps(checker)
+
+
+def test_the_checkers_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The record names the checker's host by platform and libm (#3794): glibc
+    by its version on Linux, libSystem by the OS version on macOS, and None
+    where Python can't tell."""
+    import platform
+
+    def host(system: str, mac: str = "", libc: tuple[str, str] = ("", "")) -> dict:
+        monkeypatch.setattr(platform, "system", lambda: system)
+        monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+        monkeypatch.setattr(platform, "mac_ver", lambda: (mac, ("", "", ""), ""))
+        monkeypatch.setattr(platform, "libc_ver", lambda: libc)
+        _proof_cache.host_record.cache_clear()
+        return _proof_cache.host_record()
+
+    try:
+        assert host("Linux", libc=("glibc", "2.39")) == {
+            "platform": "Linux-x86_64",
+            "libm": "glibc 2.39",
+        }
+        assert host("Darwin", mac="15.2")["libm"] == "libSystem 15.2"
+        assert host("Linux")["libm"] is None  # musl: no version Python reads
+        # The proof cache keys on the host: an OS update's libm misses it.
+        host("Linux", libc=("glibc", "2.39"))
+        before = _proof_cache.key("b", ("--contract",), "{}")
+        host("Linux", libc=("glibc", "2.40"))
+        assert _proof_cache.key("b", ("--contract",), "{}") != before
+    finally:
+        monkeypatch.undo()
+        _proof_cache.host_record.cache_clear()
+
+
+def test_the_checkers_source(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """`SVERIFY_CHECKER` wins over a profile's checker, which wins over the
+    bundled one; a profile's checker is named by its distribution."""
+    from sverify import profiles
+
+    monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "mine"))
+    assert _checker._checker_source() == (tmp_path / "mine", "env")
+    monkeypatch.delenv("SVERIFY_CHECKER")
+    monkeypatch.setattr(profiles, "checker", lambda: (tmp_path / "theirs", "dummy"))
+    assert _checker._checker_source() == (tmp_path / "theirs", "dummy")
+    assert _checker.checker_record()["sha256"] is None  # no such file
+
+
+def test_a_report_before_the_checker_keys_reads() -> None:
+    """A report written before #3705 has only `generated_proofs`."""
+    doc = json.loads(
+        sv.verify(orders.select("id"), requires=BOUNDED, ensures=[sv.unique("id")]).to_json()
+    )
+    doc["checker"] = {"generated_proofs": True}
+    back = Report.from_json(doc)
+    assert back._generated_proofs is True
+    assert json.loads(back.to_json())["checker"] == {"generated_proofs": True}

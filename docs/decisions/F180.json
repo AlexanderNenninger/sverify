@@ -8,16 +8,16 @@
   "issues": [
     886,
     1288,
-    1795,
-    1873,
-    1935
+    4003
   ],
   "prs": [
-    1935
+    1935,
+    1795,
+    1873
   ],
   "amends": [
     "F175"
   ],
   "source": "fable-ruling-180-1935-public-api-review.md",
-  "note": "Reviews ruling 175 as applied; waives ruling 175's rule 8 ('document them meanwhile') for the 12 machinery names. No D-number."
+  "note": "Reviews ruling 175 as applied; waives ruling 175's rule 8 ('document them meanwhile') for the 12 machinery names. No D-number. Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: the twelve machinery names are still public; #4003."
 }

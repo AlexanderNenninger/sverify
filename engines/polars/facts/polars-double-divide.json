@@ -1,7 +1,7 @@
 {
   "id": "polars-double-divide",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Double `/` between columns: IEEE",
   "verdict": "`on_division_by_zero: IEEE`, but `±inf / ±inf` is NaN",
   "area": "doubles",
@@ -37,7 +37,7 @@
     "The `truediv` docs and the user guide call float division IEEE 754, which the reciprocal kernel contradicts: PL-8."
   ],
   "reference": "`divide` with `on_division_by_zero: ERROR` when omitted; `IEEE`, `NULL`, `LIMIT` when asked. `±inf / ±inf` is a domain issue (#257).",
-  "status": "open",
+  "status": "decided",
   "evidence": "probe",
   "provenance": [
     {

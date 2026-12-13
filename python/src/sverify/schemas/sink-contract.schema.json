@@ -53,7 +53,7 @@
       "type": "object"
     },
     "table_ids": {
-      "description": "The id of each source table that has one (a Delta table's metaData.id), at its version in `sources`.",
+      "description": "The id of each source table that has one (a Delta table's metaData.id), at its version in `sources`; for a source read with a `where`, the id, then \" where \" and the condition.",
       "type": "object",
       "additionalProperties": {"type": "string"}
     },
@@ -61,6 +61,11 @@
       "description": "What identifies each source that names its place and has no table id (a Flight server and table, as `flight:<location>/<table>`), by source name. Absent in records written before it.",
       "type": "object",
       "additionalProperties": {"type": "string"}
+    },
+    "conditions": {
+      "description": "The conditions that set rows aside (on_violation=\"quarantine\") on each source table the state was computed from, by their text (sverify.conditions.condition_text) with their policy, for the tables with any. Absent in records written before it: a restarted job computes the node again, and a reader proves nothing from the record.",
+      "type": "object",
+      "additionalProperties": {"type": "object", "additionalProperties": {"type": "string"}}
     },
     "engine": {
       "description": "The engine that computed the state (sverify.engines). Absent in records written before these fields.",

@@ -21,6 +21,11 @@ realizability table are built from these facts. The profiles are
 - [case-differences.json](case-differences.json): the code points whose
   `UPPER` and `LOWER` differ between the engines. `sverify_dev.case_tables`
   records them, and the case facts cite them.
+- [tracking-issues.json](tracking-issues.json): each issue an engine's row names
+  as tracking its proof, with its state on GitHub.
+  The `Generated files` workflow rewrites it on main after every merge
+  (`python -m sverify_dev.facts --tracking`), and `tests/test_realizability.py`
+  fails, offline, on a row whose issue it records closed.
 - [duckdb/replay/benchmarks.json](duckdb/replay/benchmarks.json): each
   benchmark query's stage (`lift.STAGES`) when last written. The DuckDB
   replay (`sverify_dev.duckdb_replay`) reads it.
@@ -39,6 +44,13 @@ semantics do (`reference`), the settings it holds under, and its `status`:
 - `open`: undecided, where the engine differs from the reference and the
   profile has not decided how to bridge it;
 - `workaround`: (io) the engine needs settings or a usage the fact gives.
+
+A fact's `rows` name the rows of its engine's profile it settles. The profile's rows
+are the record: each row the observation table holds cites every fact at its table's version that names it,
+and a fact that names rows is `open` exactly when none of its rows cites it
+(`no-finding` and `fixed` facts may go either way). `engine_version` is one of the
+versions the profile was probed at, spelled as the profile spells it (`2.2.0`).
+`python -m sverify_dev.facts` checks all three.
 
 Facts are written by hand from the evidence. A fact's `provenance` lists each
 check: when, by which method and tool, and its evidence (a test at the

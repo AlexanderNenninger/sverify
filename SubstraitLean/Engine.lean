@@ -29,14 +29,9 @@ that its run is sound (`Engine.duckdb_sound`, `Engine.polars_sound`,
 `Engine.spark_sound`), DuckDB under its default settings. The checker is
 built over them (`checkerMain`). -/
 def builtinEntries : List EngineEntry := [
-  { (engine_entry% Engine.duckdb_sound) with
-    shims := duckdbRows.shims, elemUlps := duckdbRows.elemUlps, reruns := duckdbRows.reruns },
-  { (engine_entry% Engine.polars_sound) with
-    shims := polarsRows.shims, executes := polarsRows.executes,
-    elemUlps := polarsRows.elemUlps, reruns := polarsRows.reruns },
-  { (engine_entry% Engine.spark_sound) with
-    shims := sparkRows.shims, executes := sparkRows.executes,
-    sameLibm := sparkRows.sameLibm, elemUlps := sparkRows.elemUlps, reruns := sparkRows.reruns }]
+  (engine_entry% Engine.duckdb_sound).withRows duckdbRows,
+  (engine_entry% Engine.polars_sound).withRows polarsRows,
+  (engine_entry% Engine.spark_sound).withRows sparkRows]
 
 /-- The reports' tables (`builtinEngines`, `SubstraitLean/EngineTables.lean`)
 are the registry's: each engine's table and observation rows come from its
@@ -74,7 +69,7 @@ theorem builtinEntries_honoursNulls :
       ("fp.div", "rounding"), ("fp.round", "rounding"), ("fp.round", "float_to_int"),
       ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
       ("agg.var", "distribution"), ("agg.pick", "tie_pick"), ("agg.first", "tie_pick")]),
-   ("spark", [("int.shift", "shift_range"), ("fp.round", "float_to_int"),
+   ("spark", [("fp.round", "float_to_int"),
       ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
       ("agg.var", "distribution")])]
 
