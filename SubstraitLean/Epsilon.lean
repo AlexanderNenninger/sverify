@@ -579,14 +579,18 @@ private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : E
     divBy49 "polars" f env (.field 0) == divBy49 "polars" f [] lit &&
     divBy49 "polars" f [tenth.absD [] []] (.field 0) != some 0
 
--- An engine's extra error keeps its absolute term where the result's bound is 0: Polars's
--- `x ** 3` for `x = 0` is charged `18 u 2⁻¹⁰²²` (#3958), DuckDB's, the reference's `pow`, none.
+-- An engine's extra error keeps its absolute term where the result's bound is 0 (#3958):
+-- `elemErr` at magnitude 0 is the entry's ulps at subnormal spacing, not 0. No call reaches
+-- it yet: the analysis bounds no elementary result (`Bound.top`), so `resultMag` is one of
+-- its constants, all at least 1, or none, and `x ** 3` at `x = 0` has no bound on Polars
+-- rather than a zero one. The term keeps `opExtra` sound once a smaller magnitude reaches it;
+-- #4110 pins it on a plan then.
+#guard elemErr 18 0 == 18 * unitRound * tiny && 0 < elemErr 18 0
 #guard letI := Boxes.Ambient.none
   let env := [(Expr.lit (.float (FloatCode.ofInt 0))).absD [] []]
   let e : Expr := .bin .fpow (.field 0) (.lit (.float (FloatCode.ofInt 3)))
-  resultMag env e == some 0 &&
-    (exprEps builtinEngines "polars" env [some (0, true)] e).map (·.1) ==
-      some (elemErr 18 0) && 0 < elemErr 18 0 &&
+  resultMag env e == none &&
+    exprEps builtinEngines "polars" env [some (0, true)] e == none &&
     (exprEps builtinEngines "duckdb" env [some (0, true)] e).map (·.1) == some 0
 
 /-- A source mark over `x / y`, for `x = 98` and `y = 49` projected, as each engine computes it. -/
