@@ -114,8 +114,9 @@ def test_postconditions_sharing_a_suggestion_share_its_proof(monkeypatch):
         ensures=[_.d <= 100, _.d < 101],
     )
     assert [[n.label for n in c.needs] for c in report.ensures] == [["(_.x < 51)"]] * 2
-    # The proof, its counterexamples, and one confirmation for both suggestions.
-    assert len(calls) == 3
+    # The proof, which then searches its counterexamples without proving again
+    # (#3587), and one confirmation for both suggestions.
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize(
