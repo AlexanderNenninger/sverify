@@ -479,8 +479,8 @@ def test_f1e_recheck_is_unavailable_for_polars(con) -> None:
     )
     ok, why = routes.recheck(report, "polars")
     assert ok is None, why
-    assert why.startswith("a run on polars rests on the portable proof"), why
-    assert "(#3811)" in why and "#444" not in why
+    assert why.startswith('a contract checked under semantics="polars" carries'), why
+    assert "(ruling 418) (#3811)" in why and "#444" not in why
     out = report.run(con, "polars")
     assert report.routes["polars"].taken == "translated"
     assert sorted(out.column("m").to_pylist()) == sorted(

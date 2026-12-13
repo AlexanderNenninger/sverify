@@ -928,19 +928,21 @@ def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
     engine (ruling 418).
 
     The checker labels a contract checked under an engine's profile with the
-    reference's verdict, and a run on that engine rests on it (ruling 308,
-    V1): the profile keeps the reference's raises where an unguarded run
-    returns a value, so its verdict licenses no run. The route returns with
-    native runs (#3811, ruling 419), which read the checker's `meaning`.
+    reference's verdict (ruling 308, V1). The verdict under the profile
+    licenses no run either: the profile keeps the reference's raises where
+    an unguarded run returns a value. For Polars the route returns with
+    native runs (#3811, ruling 419, which amends 418), reading the checker's
+    `meaning`.
 
     Returns:
         Whether it was proved, None while the route is off, and why in words.
     """
     if report._contract is None:
         return None, "the report keeps no contract to check again"
+    returns = " (#3811)" if profile == "polars" else ""
     return None, (
-        f"a run on {profile} rests on the portable proof, not on a verdict under "
-        f'semantics="{profile}" (#3811); '
+        f'a contract checked under semantics="{profile}" carries the reference\'s verdict, '
+        f"which licenses no run on {profile} (ruling 418){returns}; "
         "verify with semantics='portable' to reach every engine"
     )
 

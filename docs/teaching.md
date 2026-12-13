@@ -98,7 +98,7 @@ on 2026-11-07.
 | `UnverifiedRunError`, "refused on E: not verified" | Unproved plans | `unverified=True`; for refresh, `on_unproved="warn"` |
 | `RouteError`, "verify with semantics='portable' to run on E" | Routes | `semantics="portable"` |
 | `RouteError` for an explicit `route=` that does not apply | Routes | `semantics="portable"`, or `route="auto"` |
-| "a run on E rests on the portable proof" | Routes | `semantics="portable"`; lifted by [#3811] |
+| "a contract checked under semantics=E carries the reference's verdict" | Routes | `semantics="portable"`; lifted by [#3811] |
 | An option of class `refused` in an engine's table | Routes | The facts; no table row is `refused` today |
 | "E agrees with the reference only up to q" | Lenses | State it in `sv.equivalent(...)` |
 | "the postcondition X reads c, which is within ..." | Tolerance | `sv.approx(X)` or `sv.equivalent(floats=...)` |
