@@ -80,10 +80,13 @@ NANOS = 1199145601889268321  # 2008-01-01 00:00:01.889268321
 
 
 def _values(plan: dict, cells: list[dict]) -> str:
-    """`plan` with its read of `t` replaced by a virtual table of one row, `cells`."""
-    (read,) = _reads(plan)
-    del read["namedTable"]
-    read["virtualTable"] = {"expressions": [{"fields": [{"literal": c} for c in cells]}]}
+    """`plan` with each read of `t` (an export reads it in each of its plans) replaced by a
+    virtual table of one row, `cells`."""
+    reads = list(_reads(plan))
+    assert reads
+    for read in reads:
+        del read["namedTable"]
+        read["virtualTable"] = {"expressions": [{"fields": [{"literal": c} for c in cells]}]}
     return json.dumps(plan)
 
 
