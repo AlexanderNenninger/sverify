@@ -1,13 +1,14 @@
 # Lenses
 
-A lens says which differences between two results still count as equal, and
-sverify compares results up to the lenses you name.
+A lens names the differences between two results that don't matter, so
+sverify still counts the results as equal. Sverify compares results up to
+the lenses you name.
 
 Two receipts for the same purchase can list the items in another order, or
 show a total a cent apart after rounding, and you may still count them as the
-same purchase. A lens makes that choice for one component of a result:
-`rows` decides whether the order of the rows counts, and `floats` how much
-rounding passes.
+same purchase. A different item never is. A lens makes that choice for one
+component of a result: `rows` decides whether the order of the rows counts,
+and `floats` how much rounding passes.
 
 An engine's result is correct when it equals, up to the lenses, a result the
 reference allows
