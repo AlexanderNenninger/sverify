@@ -4,7 +4,7 @@ A package of your own can teach sverify to read another SQL dialect. With the pa
 
 You need a Python package that depends on sverify, and the rules of your dialect: what each construct you read computes on your engine. [Add an engine from outside](how-to-engine-from-outside.md) covers what every plugin shares, such as the entry point and the `PLUGIN_API` check.
 
-The plugin interface gets one minor release of notice: a part that is to go or to change is deprecated in one minor release and changed in the next, which bumps `PLUGIN_API` ([stability](stability.md#the-python-api)). Check `PLUGIN_API` when the plugin loads.
+The plugin interface gets one minor release of notice: a part that is to go or to change incompatibly is deprecated in one minor release and changed in the next, which bumps `PLUGIN_API`. A new optional part needs neither ([stability](stability.md#the-python-api)). Check `PLUGIN_API` when the plugin loads.
 
 The examples run in order (`python/tests/test_readme.py`).
 

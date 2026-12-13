@@ -13,9 +13,12 @@ does not widen to the schema's (`Scan.widens`) raises.
 
 from __future__ import annotations
 
+import functools
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 import polars as pl
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from sverify.engines import Scan
@@ -26,6 +29,41 @@ if TYPE_CHECKING:
 
 _FILE, _POS, _HIT = "__sverify_file", "__sverify_pos", "__sverify_hit"
 _FIELD_ID = b"PARQUET:field_id"
+
+
+class _Store:
+    """Where the scan's files are: local, or in an object store with the
+    scan's options, read when the scan is (ruling 445, C1 and Q4). Polars
+    reads the files there itself; a file's footer, which tells its columns by
+    field id, is read in this process through Arrow's S3 filesystem: one read
+    of the file's tail per file and run (Q3)."""
+
+    def __init__(self, scan: Scan):
+        options = {} if scan.storage is None else scan.storage.options()
+        #: The options as Polars's `storage_options` (object_store's keys).
+        self.options = {k.lower(): v for k, v in options.items() if k.startswith("AWS_")} or None
+
+    @functools.cached_property
+    def _s3(self) -> Any:
+        import pyarrow.fs as pafs
+
+        o = self.options or {}
+        endpoint = urlparse(o.get("aws_endpoint_url", ""))
+        return pafs.S3FileSystem(
+            access_key=o.get("aws_access_key_id"),
+            secret_key=o.get("aws_secret_access_key"),
+            session_token=o.get("aws_session_token"),
+            region=o.get("aws_region"),
+            endpoint_override=endpoint.netloc or None,
+            scheme=endpoint.scheme or "https",
+        )
+
+    def footer(self, file: str) -> pa.Schema:
+        """The Parquet schema of `file`, its field ids included."""
+        if Scan.local_path(file) is not None:
+            return pq.read_schema(file)
+        at = urlparse(file)
+        return pq.read_schema(at.netloc + at.path, filesystem=self._s3)
 
 
 def lazy_scan(scan: Scan) -> pl.LazyFrame:
@@ -47,18 +85,19 @@ def lazy_scan(scan: Scan) -> pl.LazyFrame:
         ):
             deleted.setdefault(f, []).append(p)
     pieces = []
+    store = _Store(scan)
     values = _partition_values(scan)
-    for names, files in _runs(scan, deleted, values):
+    for names, files in _runs(scan, store, deleted, values):
         here = dict(zip(_constant(scan), values.get(files[0], ()), strict=False))
-        pieces.append(_read(files, names, scan, dtypes, here, deleted.get(files[0])))
+        pieces.append(_read(files, names, scan, store, dtypes, here, deleted.get(files[0])))
     lf = pl.concat(pieces, how="vertical")
     for e in scan.equality:
-        lf = _equality(lf, e, dtypes)
+        lf = _equality(lf, e, store, dtypes)
     return lf.drop(_FILE)
 
 
 def _runs(
-    scan: Scan, deleted: dict[str, list[int]], values: dict[str, tuple[Any, ...]]
+    scan: Scan, store: _Store, deleted: dict[str, list[int]], values: dict[str, tuple[Any, ...]]
 ) -> list[tuple[dict[str, str], list[str]]]:
     """The files in the descriptor's order, in runs that one scan reads: files
     named alike (`{physical name: logical name}`, by field id for Iceberg) and
@@ -69,7 +108,7 @@ def _runs(
     out: list[tuple[dict[str, str], list[str]]] = []
     keys: list[tuple[Any, ...]] = []
     for f in scan.files:
-        names = _renaming(f, scan)
+        names = _renaming(f, store.footer(f), scan)
         key = (names, values.get(f))
         if out and keys[-1] == key and f not in alone and out[-1][1][0] not in alone:
             out[-1][1].append(f)
@@ -79,10 +118,9 @@ def _runs(
     return out
 
 
-def _renaming(file: str, scan: Scan) -> dict[str, str]:
-    """`{physical: logical}` for the columns of `file` the schema has, and a
-    refusal where a type does not widen."""
-    schema = pq.read_schema(file)
+def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
+    """`{physical: logical}` for the columns of `file` (whose Parquet schema is
+    `schema`) the scan's schema has, and a refusal where a type does not widen."""
     by_id = (
         None
         if scan.field_ids is None
@@ -134,11 +172,16 @@ def _read(
     files: list[str],
     names: dict[str, str],
     scan: Scan,
+    store: _Store,
     dtypes: pl.Schema,
     constants: dict[str, Any],
     positions: list[int] | None = None,
 ) -> pl.LazyFrame:
-    lf = pl.scan_parquet(files, row_index_name=_POS if positions is not None else None)
+    lf = pl.scan_parquet(
+        files,
+        row_index_name=_POS if positions is not None else None,
+        storage_options=store.options,
+    )
     if positions is not None:
         lf = lf.filter(~pl.col(_POS).is_in(positions)).drop(_POS)
     lf = lf.select(*names).rename(names)
@@ -161,12 +204,14 @@ def _read(
     )
 
 
-def _equality(lf: pl.LazyFrame, e: EqualityDelete, dtypes: pl.Schema) -> pl.LazyFrame:
+def _equality(
+    lf: pl.LazyFrame, e: EqualityDelete, store: _Store, dtypes: pl.Schema
+) -> pl.LazyFrame:
     """Rows of `e.applies_to` that match a row of the delete file on `e.columns`
     (NULLs equal) leave; the order of the rows stays."""
     delete = (
-        pl.scan_parquet(e.file)
-        .rename(dict(zip(_physical(e), e.columns, strict=True)))
+        pl.scan_parquet(e.file, storage_options=store.options)
+        .rename(dict(zip(_physical(e, store.footer(e.file)), e.columns, strict=True)))
         .select([pl.col(c).cast(dtypes[c]) for c in e.columns])
         .unique()
         .with_columns(pl.lit(True).alias(_HIT))
@@ -178,9 +223,8 @@ def _equality(lf: pl.LazyFrame, e: EqualityDelete, dtypes: pl.Schema) -> pl.Lazy
     return joined.filter(~gone).drop(_HIT)
 
 
-def _physical(e: EqualityDelete) -> list[str]:
-    """The delete file's column names, by field id."""
-    schema = pq.read_schema(e.file)
+def _physical(e: EqualityDelete, schema: pa.Schema) -> list[str]:
+    """The delete file's column names, by field id (`schema` is its own)."""
     by_id = {
         int(f.metadata[_FIELD_ID]): f.name for f in schema if f.metadata and _FIELD_ID in f.metadata
     }

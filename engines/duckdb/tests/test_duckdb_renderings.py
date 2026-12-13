@@ -61,7 +61,7 @@ def test_list_contains_of_a_null_needle_is_null() -> None:
 @pytest.mark.parametrize("fn", ["covar_pop(x, y)", "covar_samp(x, y)", "corr(x, y)"])
 def test_a_pair_with_a_null_part_is_left_out(fn: str) -> None:
     """`pair` is NULL where either part is, where `list_value(a, NULL)` keeps
-    the NULL (duckdb-list-functions-nulls). The writer counts the pairs and
+    the NULL (duckdb-list-value-null). The writer counts the pairs and
     reads a side's `MIN` and `MAX`, so a half-NULL pair must not be one: an
     `x` that differs, and an infinite one, only beside a NULL."""
     groups = [
