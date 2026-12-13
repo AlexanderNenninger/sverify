@@ -2,11 +2,11 @@ name: Set up Lean
 description: Install elan with the toolchain from lean-toolchain and restore the lake build cache.
 inputs:
   cache:
-    description: Restore and save ~/.elan, .lake and each package's .lake
+    description: Restore ~/.elan, .lake and each package's .lake
     default: "true"
   save:
-    description: Save .lake after the job (false restores only, for a job whose build differs from the others)
-    default: "true"
+    description: Also save them after the job; only lean-cache.yml does, on main
+    default: "false"
 runs:
   using: composite
   steps:
@@ -16,6 +16,11 @@ runs:
     # cache of its own), nor the .lean files under python/ and the outside
     # engine template, which none of the packages builds. The prefix, a
     # restore key, holds the toolchain alone.
+    #
+    # One writer, main's lean-cache.yml: a cache is about 1.1 GB against the
+    # repository's 10 GB, so a pull request restores main's newest and Lake
+    # rebuilds the modules its change touches, and cache-cleanup.yml keeps
+    # main's newest alone.
     - id: cache
       if: inputs.cache == 'true'
       shell: bash

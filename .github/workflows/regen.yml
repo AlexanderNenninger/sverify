@@ -96,8 +96,6 @@ jobs:
       # The Lean tasks.
       - if: env.LEAN_TASK == 'true'
         uses: ./.github/actions/setup-lean
-        with:
-          save: "false"
 
       # The ledger tasks: substrait-check as CI's `checker` job builds it,
       # linked as ./.github/actions/checker links the run's artifact.
