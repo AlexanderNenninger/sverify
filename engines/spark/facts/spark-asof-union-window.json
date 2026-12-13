@@ -26,6 +26,7 @@
     "Every carried column comes back at its type and value, on the left side and on the right: TINYINT, SMALLINT, INT, BIGINT, FLOAT, DOUBLE, DECIMAL(5,2), DECIMAL(38,10), STRING, DATE, TIMESTAMP, TIMESTAMP_NTZ, ARRAY<INT>, BINARY, MAP<STRING,INT>, BOOLEAN, a struct and a day interval. The union widens nothing: each side's columns are in a struct of their own, and the NULL beside it takes that struct's type.",
     "Spark plans it as `Union`, one `Exchange` by the keys, one `Sort` by keys, `t` and side, one `Window`, a `Filter` and a `Project`: no join. Without keys the window has no partition, and Spark moves every row into one task for the sort.",
     "At 1,000,000 rows a side on a laptop (local[2]) the form took about a second with 100 key groups, with half the rows in one group, and with no key at all.",
+    "Through sverify over two Parquet files of 1,000,000 rows a side, which Spark's tasks read, on its session's default 1 GB heap (homelab), the form took 9.6 s to 10.4 s with 100 key groups, with half the rows in one group and with no key, each with a tolerance and without. `ASOF JOIN` took 117 s with 100 key groups (115 s with a tolerance) and gave no result in 300 s for the other two without a tolerance.",
     "Where the union's rows are computed depends on the table. Over a table Spark's tasks read, the form's first projection (the side, the casts, the struct of the row) is an operator of the plan. Over a table the driver holds, as an Arrow table passed to `createDataFrame` is, Spark's optimizer evaluates that projection on the driver (`ConvertToLocalRelation`): the scan below the union already has the form's columns. Sverify hands Spark an Arrow table that way, so through sverify over two Arrow tables of 1,000,000 rows a side, on its session's default 1 GB heap, the run ends in `OutOfMemoryError: Java heap space` (homelab: 100 key groups, half the rows in one group, and no key, each with a tolerance and without), where `ASOF JOIN` finished the first of those in 134 s and none of the others in 300 s. At 200,000 rows a side the form took 9.9 s where `ASOF JOIN` took 14.1 s. `SVERIFY_MEMORY_LIMIT` raises the heap, and #4117 removes the cause at the hand-off (ruling 450).",
     "Not covered: the strict and mirrored comparisons (`>`, `<=`, `<`), which the writer does not emit, and a time-of-day or list `t`, which the writer refuses. The form was not held against Spark's own golden results for `ASOF JOIN`: sverify's Spark lift does not read `ASOF JOIN`, so the replay runs no SQL sverify wrote for the `join-asof-*` files (ruling 440, S3 withdrawn)."
   ],
@@ -234,6 +235,30 @@
         }
       ],
       "notes": "The laptop run is the session's own script, not a file of the repository."
+    },
+    {
+      "checked_at": "2026-12-13",
+      "method": "manual-repro",
+      "checked_by": "Claude session for #3933, on homelab (Spark 4.3.0, Linux x86_64, sverify's session, default heap), for ruling 450's W8a: runs 1213-135323-87faf3 on main at 9616407c4 (limit 300 s a case) and 1213-135252-5a29b1 on the branch at 96906d1eb (limit 600 s)",
+      "evidence": [
+        {
+          "sql": "report.run(con, 'spark') of sv.asof_join over two Parquet files put as scans (read natively), 200,000 rows a side in 100 key groups; ASOF JOIN, then the form",
+          "observed": "12.91 s (JVM peak RSS 972 MB), then 9.06 s (654 MB); with a tolerance 11.81 s (916 MB), then 8.33 s (678 MB)"
+        },
+        {
+          "sql": "the same over 1,000,000 rows a side in 100 key groups; ASOF JOIN, then the form",
+          "observed": "117.11 s (JVM peak RSS 1,156 MB), then 9.57 s (1,245 MB); with a tolerance 114.66 s (1,189 MB), then 10.02 s (1,246 MB); the same matched rows, 998,867 and 592,991"
+        },
+        {
+          "sql": "the same with half the rows in one key group, and with no key; ASOF JOIN without a tolerance, then the form without and with one",
+          "observed": "no result in 300 s, then 10.09 s (1,302 MB) and 10.35 s (1,228 MB); no result in 300 s, then 10.09 s (1,464 MB) and 10.32 s (1,465 MB)"
+        },
+        {
+          "sql": "ASOF JOIN over 200,000 rows a side with half the rows in one key group, and with no key",
+          "observed": "196.24 s (JVM peak RSS 842 MB); no result in 300 s"
+        }
+      ],
+      "notes": "The benchmark is the session's own script, not a file of the repository."
     }
   ],
   "issues": [

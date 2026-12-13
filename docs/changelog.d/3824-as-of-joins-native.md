@@ -19,7 +19,8 @@
   Spark computes the join's first step on the driver for a table the driver
   holds
   ([#4117](https://github.com/AlexanderNenninger/sverify/issues/4117)). Set
-  `SVERIFY_MEMORY_LIMIT` to raise it.
+  `SVERIFY_MEMORY_LIMIT` to raise it. A table Spark reads from files is not
+  affected.
 - Breaking: `sv.asof_join` has no `max_pairs`, and no run counts pairs or
   refuses a join for their number. Remove the argument
   ([Upgrading](upgrading.md#after-010)).
