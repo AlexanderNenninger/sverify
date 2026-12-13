@@ -45,6 +45,16 @@ def branches(report: sverify.Report) -> dict[str, dict]:
     return got or {}
 
 
+def _listed(reasons: list[str], prefix: str) -> list[str]:
+    """The options the reasons starting with `prefix` name."""
+    return [
+        o.strip()
+        for r in reasons
+        if r.startswith(prefix)
+        for o in r.removeprefix(prefix).split(",")
+    ]
+
+
 def tally(plans: Iterable[dict[str, dict]]) -> dict:
     """The counts over each plan's `branches`."""
     # The engines are the report's own (`d77_branch`'s keys), not a list kept here.
@@ -65,13 +75,10 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
             # The table-free reason names options "no basis" names too: it holds no plan
             # alone.
             own = [r for r in b["reasons"] if not r.startswith(TABLE_FREE)]
-            table_free[e] += len(own) < len(b["reasons"])
-            options = [
-                o.strip()
-                for r in own
-                if r.startswith("no basis:")
-                for o in r.removeprefix("no basis:").split(",")
-            ]
+            options = _listed(own, "no basis:")
+            free = _listed(b["reasons"], TABLE_FREE)
+            assert set(free) <= set(options), (e, b["reasons"])
+            table_free[e] += bool(free)
             for o in options:
                 unbased[e][o] += 1
             if len(own) == 1 and len(options) == 1:

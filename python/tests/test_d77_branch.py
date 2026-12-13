@@ -6,6 +6,7 @@ only where the request asks (`"d77_branch": true`), as the census does."""
 from __future__ import annotations
 
 import ibis
+import pytest
 
 import sverify
 from sverify_dev.d77_census import TABLE_FREE, tally
@@ -58,3 +59,11 @@ def test_the_census_counts_the_plans_the_table_free_check_keeps_out() -> None:
         "spark": {"list_null_order": 1},
     }
     assert got["branches"] == {"polars": {"ii": 1, "i": 1}, "spark": {"ii": 1, "i": 1}}
+
+
+def test_the_census_refuses_a_table_free_option_without_its_no_basis() -> None:
+    """The table-free reason repeats "no basis" options; one it doesn't repeat would skew
+    the counts, so the census fails loudly."""
+    odd = {"branch": "ii", "reasons": [f"{TABLE_FREE} list_null_order"]}
+    with pytest.raises(AssertionError):
+        tally([{"polars": odd}])
