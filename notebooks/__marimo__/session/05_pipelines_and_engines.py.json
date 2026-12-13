@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "bd321807e6eefc02b711eac5fcc3dfe9"
+    "script_metadata_hash": "e5b5efbb30cb5bed846a5c2d5c8a33d1"
   },
   "cells": [
     {
@@ -33,12 +33,12 @@
     },
     {
       "id": "vblA",
-      "code_hash": "2d7f82a3067e0816d8394937a20ad19b",
+      "code_hash": "ba4f22cca790f81381b60a5e20262ce6",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"5-pipelines-and-engines\">5. Pipelines and engines</h1>\n<span class=\"paragraph\">Say the Monday report the sales team presents reads orders by city,\nwhich read the cleaned orders, which read the raw <code>orders</code> feed. A few\nhundred orders change every hour, and a bad row anywhere below ends up\non their slides. Recomputing every layer each time is slow, and\nhand-written incremental logic (\"process the rows where <code>updated_at</code> is\nnewer than\u2026\") misses deletes and late rows until the analyst finds\ntotals that no longer add up. Next quarter the platform team also wants\nthe job on another engine.</span>\n<span class=\"paragraph\">We'll keep a join up to date from its changes alone, stack transforms\ninto layers that pass only their changes along, run the same checked\nplans on several engines, and look at how the model treats doubles,\ntime and text.</span>\n<h2 id=\"keeping-a-join-up-to-date\">Keeping a join up to date</h2>\n<span class=\"paragraph\">Incremental view maintenance computes the change to a result from the\nchanges to its inputs. A source piped into a transform is a node, and\n<code>node.refresh()</code> keeps it up to date with update rules proved in Lean.\nWe write the query once, as an Ibis transform, pipe one source into it\nand pass the other by keyword. The sources are in-memory tables\n(<code>StaticSource</code>, from <code>sverify.io</code>); Delta and Iceberg tables work the\nsame way (chapter 1 reads a Delta table).</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"5-pipelines-and-engines\">5. Pipelines and engines</h1>\n<span class=\"paragraph\">Say the sales team presents a Monday report of orders by city. The\nreport reads the cleaned orders, which read the raw <code>orders</code> feed. A\nfew hundred orders change every hour, and a bad row anywhere below ends\nup on their slides. Recomputing every layer each time is slow.\nHand-written incremental logic (\"process the rows where <code>updated_at</code> is\nnewer than\u2026\") misses deletes and late rows, until the analyst finds\ntotals that no longer add up. Next quarter the platform team also wants\nthe job on another engine.</span>\n<span class=\"paragraph\">You keep a join up to date from its changes alone, and stack transforms\ninto layers that pass only their changes along. Then you run the same\nchecked plans on several engines and look at how the model treats\ndoubles, time and text.</span>\n<h2 id=\"keeping-a-join-up-to-date\">Keeping a join up to date</h2>\n<span class=\"paragraph\">Incremental view maintenance computes the change to a result from the\nchanges to its inputs. A source piped into a transform is a node.\n<code>node.refresh()</code> keeps the node up to date with update rules proved in\nLean.</span>\n<span class=\"paragraph\">Write the query once, as an Ibis transform. Pipe one source into it and\npass the other by keyword. The sources here are in-memory tables\n(<code>StaticSource</code>, from <code>sverify.io</code>). Delta and Iceberg tables work the\nsame way, and chapter 1 reads a Delta table.</span></span>"
           }
         }
       ],
@@ -51,7 +51,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<marimo-ui-element object-id='bkHC-0' random-id='378317ad-6c33-8964-0629-48318be109e3'><marimo-table data-initial-value='&#91;&#93;' data-label='null' data-data='&quot;&#91;{&#92;&quot;id&#92;&quot;:3,&#92;&quot;city&#92;&quot;:&#92;&quot;Paris&#92;&quot;},{&#92;&quot;id&#92;&quot;:1,&#92;&quot;city&#92;&quot;:&#92;&quot;Paris&#92;&quot;},{&#92;&quot;id&#92;&quot;:2,&#92;&quot;city&#92;&quot;:&#92;&quot;Oslo&#92;&quot;}&#93;&quot;' data-total-rows='3' data-total-columns='2' data-max-columns='50' data-banner-text='&quot;&quot;' data-pagination='false' data-page-size='10' data-field-types='&#91;&#91;&quot;id&quot;,&#91;&quot;integer&quot;,&quot;int64&quot;&#93;&#93;,&#91;&quot;city&quot;,&#91;&quot;string&quot;,&quot;str&quot;&#93;&#93;&#93;' data-show-filters='true' data-show-download='true' data-show-search='true' data-show-column-summaries='false' data-show-data-types='true' data-show-page-size-selector='false' data-show-column-explorer='true' data-show-chart-builder='true' data-row-headers='&#91;&#93;' data-hidden-columns='&#91;&#93;' data-has-stable-row-id='false' data-lazy='false' data-preload='false'></marimo-table></marimo-ui-element>"
+            "text/html": "<marimo-ui-element object-id='bkHC-0' random-id='2ef388e7-a133-6732-d2f8-4131da06f847'><marimo-table data-initial-value='&#91;&#93;' data-label='null' data-data='&quot;&#91;{&#92;&quot;id&#92;&quot;:3,&#92;&quot;city&#92;&quot;:&#92;&quot;Paris&#92;&quot;},{&#92;&quot;id&#92;&quot;:1,&#92;&quot;city&#92;&quot;:&#92;&quot;Paris&#92;&quot;},{&#92;&quot;id&#92;&quot;:2,&#92;&quot;city&#92;&quot;:&#92;&quot;Oslo&#92;&quot;}&#93;&quot;' data-total-rows='3' data-total-columns='2' data-max-columns='50' data-banner-text='&quot;&quot;' data-pagination='false' data-page-size='10' data-field-types='&#91;&#91;&quot;id&quot;,&#91;&quot;integer&quot;,&quot;int64&quot;&#93;&#93;,&#91;&quot;city&quot;,&#91;&quot;string&quot;,&quot;str&quot;&#93;&#93;&#93;' data-show-filters='true' data-show-download='true' data-show-search='true' data-show-column-summaries='false' data-show-data-types='true' data-show-page-size-selector='false' data-show-column-explorer='true' data-show-chart-builder='true' data-row-headers='&#91;&#93;' data-hidden-columns='&#91;&#93;' data-has-stable-row-id='false' data-lazy='false' data-preload='false'></marimo-table></marimo-ui-element>"
           }
         }
       ],
@@ -59,12 +59,12 @@
     },
     {
       "id": "lEQa",
-      "code_hash": "a79cadbbc1cf0d144d0c528a3e391640",
+      "code_hash": "0530d6a94d618886ba50f32223ccc06e",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>orders.apply(sv.io.Changes(inserts=[...], deletes=[...]))</code> changes a\nsource and gives it a new version. The next <code>view.refresh()</code> receives\nthat change and updates the view from it. To check, we build the same\nnode again and refresh it, which computes its result from scratch.\nThe button changes both tables at once, at random:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>orders.apply(sv.io.Changes(inserts=[...], deletes=[...]))</code> changes a\nsource and gives it a new version. The next <code>view.refresh()</code> receives\nthat change and updates the view from it. As a check, the same node is\nbuilt again and refreshed, which computes its result from scratch. The\nbutton changes both tables at once, at random:</span></span>"
           }
         }
       ],
@@ -77,7 +77,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<marimo-ui-element object-id='PKri-0' random-id='4ccd5536-4d52-8c77-fd63-e87bf17c17eb'><marimo-button data-initial-value='0' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eApply a random batch of changes&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-kind='&quot;success&quot;' data-disabled='false' data-full-width='false'></marimo-button></marimo-ui-element>"
+            "text/html": "<marimo-ui-element object-id='PKri-0' random-id='482d8779-969f-af3f-2066-30c690d7a44a'><marimo-button data-initial-value='0' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eApply a random batch of changes&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-kind='&quot;success&quot;' data-disabled='false' data-full-width='false'></marimo-button></marimo-ui-element>"
           }
         }
       ],
@@ -98,12 +98,12 @@
     },
     {
       "id": "SFPL",
-      "code_hash": "ce0ddc6fc15cfa41dab00004cad483e6",
+      "code_hash": "7d5d9075754c0cdffa03c8516b3315db",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"what-is-maintained-and-what-is-recomputed\">What is maintained, and what is recomputed</h3>\n<span class=\"paragraph\">Filters, computed columns, inner joins (self-joins too), cross joins,\nsemi and anti joins on equal keys, <code>UNION ALL</code>, <code>ORDER BY</code> and\n<code>DISTINCT</code> are maintained from their changes, and so are <code>COUNT</code>, exact\n<code>SUM</code> and <code>AVG</code>, <code>MIN</code> and <code>MAX</code> per group. Other aggregates recompute\nonly the groups a batch touches, windows that share one <code>PARTITION BY</code>\nthe partitions it touches (for inputs without ties), and bounded <code>RANGE</code>\nframes the frames it touches. Left joins (a left join's NULL-padded rows\nmust be retracted when a match turns up later), <code>LIMIT</code> (it depends on\nrow order) and the rest are recomputed and diffed on every refresh\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-nodes.md#nodes-composing-storing-refreshing\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>). Contracts work on all of them, and the result is\ncorrect; a recomputed node costs a full run per refresh. <code>node.status()</code>\nsays which kind of node you have:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"what-is-maintained-and-what-is-recomputed\">What is maintained, and what is recomputed</h3>\n<span class=\"paragraph\">Some operators are maintained from their changes, and others recompute\npart or all of their result:</span>\n<ul>\n<li>Maintained from their changes: filters, computed columns, inner joins\n  (self-joins too), cross joins, semi and anti joins on equal keys,\n  <code>UNION ALL</code>, <code>ORDER BY</code> and <code>DISTINCT</code>. So are <code>COUNT</code>, exact <code>SUM</code>\n  and <code>AVG</code>, <code>MIN</code> and <code>MAX</code> per group.</li>\n<li>Recomputed in part: other aggregates recompute only the groups a\n  batch touches. Windows that share one <code>PARTITION BY</code> recompute the\n  partitions it touches (for inputs without ties). Bounded <code>RANGE</code>\n  frames recompute the frames it touches.</li>\n<li>Recomputed and diffed on every refresh: left joins, <code>LIMIT</code> and the\n  rest. A left join's NULL-padded rows must be retracted when a match\n  turns up later, and <code>LIMIT</code> depends on row order\n  (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>).</li>\n</ul>\n<span class=\"paragraph\">Contracts work on all of them, and the result is correct. A recomputed\nnode costs a full run per refresh. <code>node.status()</code> says which kind of\nnode you have:</span></span>"
           }
         }
       ],
@@ -116,7 +116,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<marimo-ui-element object-id='BYtC-0' random-id='e8b759c0-ade0-514a-f1cb-16777617abb8'><marimo-dropdown data-initial-value='&#91;&quot;a left join&quot;&#93;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003equery&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;the inner join above&quot;,&quot;orders.limit(2)&quot;,&quot;a left join&quot;,&quot;orders.distinct()&quot;,&quot;total amount per customer&quot;&#93;' data-allow-select-none='false' data-searchable='false' data-full-width='false' data-disabled='false'></marimo-dropdown></marimo-ui-element>"
+            "text/html": "<marimo-ui-element object-id='BYtC-0' random-id='eb2fb82b-1fda-b597-13d4-bccb1db68b9f'><marimo-dropdown data-initial-value='&#91;&quot;a left join&quot;&#93;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003equery&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;the inner join above&quot;,&quot;orders.limit(2)&quot;,&quot;a left join&quot;,&quot;orders.distinct()&quot;,&quot;total amount per customer&quot;&#93;' data-allow-select-none='false' data-searchable='false' data-full-width='false' data-disabled='false'></marimo-dropdown></marimo-ui-element>"
           }
         }
       ],
@@ -137,12 +137,12 @@
     },
     {
       "id": "Kclp",
-      "code_hash": "04ed600076fbceb20b60292df4fe4e44",
+      "code_hash": "d7cfd456a4df92d40a37589ba44b5c2c",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">A recomputed node's change, the difference between its new and its old\nresult, still flows to the nodes that read it. The view is a table like\nany other: <code>view.table</code> is an Ibis table to query further, and\n<code>to_arrow()</code>, <code>to_polars()</code> and <code>to_pandas()</code> return its rows. Nodes\nare built from Ibis transforms, or from a SQL string with <code>sv.sql(query)</code>\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-nodes.md#nodes-composing-storing-refreshing\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>).</span>\n<h3 id=\"delta-rules-in-brief\">Delta rules in brief</h3>\n<span class=\"paragraph\">Every row carries a weight: <code>+1</code> for an inserted row, <code>-1</code> for a\ndeleted one, and an update is a delete plus an insert. A table with\nweights is a Z-set, and adding a batch of changes means summing the\nweights per row. Filter and project treat each row on its own, so\ntheir change is the same query run on the changes only (theorem\n<code>Rel.zeval_add</code>).</span>\n<span class=\"paragraph\">A join pairs rows from two tables. If both change, the new result has\nfour kinds of pairs:</span>\n<table>\n<thead>\n<tr>\n<th style=\"text-align: left;\"></th>\n<th style=\"text-align: left;\">old customers <code>B</code></th>\n<th style=\"text-align: left;\">new customers <code>\u0394B</code></th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: left;\">old orders <code>A</code></td>\n<td style=\"text-align: left;\"><code>A \u00d7 B</code>: in the old result</td>\n<td style=\"text-align: left;\"><code>A \u00d7 \u0394B</code>: new</td>\n</tr>\n<tr>\n<td style=\"text-align: left;\">new orders <code>\u0394A</code></td>\n<td style=\"text-align: left;\"><code>\u0394A \u00d7 B</code>: new</td>\n<td style=\"text-align: left;\"><code>\u0394A \u00d7 \u0394B</code>: new</td>\n</tr>\n</tbody>\n</table>\n<span class=\"paragraph\">The change to the join is <code>\u0394A \u00d7 B + \u0394A \u00d7 \u0394B + A \u00d7 \u0394B</code>. Hand-written\npipelines often forget the corner term. We'll apply the changes\n\"delete order 1, update order 2 from 5 to 20, insert order 4\" to the\norders, and \"insert <code>cy</code>, delete <code>bob</code>\" to the customers, with the\ncorner term on and off:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">A recomputed node's change, the difference between its new and its old\nresult, still flows to the nodes that read it. The view is a table like\nany other. <code>view.table</code> is an Ibis table to query further, and\n<code>to_arrow()</code>, <code>to_polars()</code> and <code>to_pandas()</code> return its rows. Nodes\nare built from Ibis transforms, or from a SQL string with <code>sv.sql(query)</code>\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>).</span>\n<h3 id=\"delta-rules-in-brief\">Delta rules in brief</h3>\n<span class=\"paragraph\">Every row carries a weight: <code>+1</code> for an inserted row and <code>-1</code> for a\ndeleted one. An update is a delete plus an insert. A table with\nweights is a Z-set, and adding a batch of changes means summing the\nweights per row. Filter and project treat each row on its own, so\ntheir change is the same query run on the changes only (theorem\n<code>Rel.zeval_add</code>).</span>\n<span class=\"paragraph\">A join pairs rows from two tables. If both change, the new result has\nfour kinds of pairs:</span>\n<table>\n<thead>\n<tr>\n<th style=\"text-align: left;\"></th>\n<th style=\"text-align: left;\">old customers <code>B</code></th>\n<th style=\"text-align: left;\">new customers <code>\u0394B</code></th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: left;\">old orders <code>A</code></td>\n<td style=\"text-align: left;\"><code>A \u00d7 B</code>: in the old result</td>\n<td style=\"text-align: left;\"><code>A \u00d7 \u0394B</code>: new</td>\n</tr>\n<tr>\n<td style=\"text-align: left;\">new orders <code>\u0394A</code></td>\n<td style=\"text-align: left;\"><code>\u0394A \u00d7 B</code>: new</td>\n<td style=\"text-align: left;\"><code>\u0394A \u00d7 \u0394B</code>: new</td>\n</tr>\n</tbody>\n</table>\n<span class=\"paragraph\">The change to the join is <code>\u0394A \u00d7 B + \u0394A \u00d7 \u0394B + A \u00d7 \u0394B</code>. Hand-written\npipelines often forget the corner term, <code>\u0394A \u00d7 \u0394B</code>. Apply these changes,\nwith the corner term on and off:</span>\n<ul>\n<li>to the orders, \"delete order 1, update order 2 from 5 to 20, insert\n  order 4\";</li>\n<li>to the customers, \"insert <code>cy</code>, delete <code>bob</code>\".</li>\n</ul></span>"
           }
         }
       ],
@@ -155,7 +155,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<marimo-ui-element object-id='emfo-0' random-id='318ee177-0b57-abb7-642b-525182219b42'><marimo-switch data-initial-value='true' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003einclude the \u0394A \u00d7 \u0394B term&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-disabled='false'></marimo-switch></marimo-ui-element>"
+            "text/html": "<marimo-ui-element object-id='emfo-0' random-id='c4729692-8633-7323-f78a-ffafe62720b8'><marimo-switch data-initial-value='true' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003einclude the \u0394A \u00d7 \u0394B term&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-disabled='false'></marimo-switch></marimo-ui-element>"
           }
         }
       ],
@@ -176,12 +176,12 @@
     },
     {
       "id": "nWHF",
-      "code_hash": "280c93e8c78d721f20db23bb597a2d2d",
+      "code_hash": "be843e01774982688046a67020302d28",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">With the switch off, the pair \"order 4 and customer <code>cy</code>\" is missing,\nsince both are new and only the corner term produces it. Phantom <code>bob</code>\nrows appear too, one with weight <code>-1</code>: the updated order 2 was paired\nwith the old <code>bob</code>, and only the corner term cancels that pairing with\n<code>bob</code>'s deletion.</span>\n<span class=\"paragraph\">Lean proves the full rule once. <code>Rel.delta</code> generates the update plan\nas an ordinary plan that reads the old tables and the change tables,\nand <code>Rel.delta_correct</code> proves it computes exactly the change. Any\nengine can run it. In the update plan of our view, <code>orders$delta</code> and\n<code>customers$delta</code> are the change tables, with a trailing <code>__weight</code>\ncolumn; old tables get weight 1, and the join multiplies weights\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-it-works.md\" rel=\"noopener noreferrer\" target=\"_blank\">how it works</a>).</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">With the switch off, the pair \"order 4 and customer <code>cy</code>\" is missing.\nBoth are new, and only the corner term produces their pair. Phantom\n<code>bob</code> rows appear too, one with weight <code>-1</code>. The updated order 2 was\npaired with the old <code>bob</code>, and only the corner term cancels that\npairing with <code>bob</code>'s deletion.</span>\n<span class=\"paragraph\">Lean proves the full rule once. <code>Rel.delta</code> generates the update plan,\nan ordinary plan that reads the old tables and the change tables.\n<code>Rel.delta_correct</code> proves that the update plan computes exactly the\nchange. Any engine can run it. In the view's update plan,\n<code>orders$delta</code> and <code>customers$delta</code> are the change tables, with a\ntrailing <code>__weight</code> column. Old tables get weight 1, and the join\nmultiplies weights\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-it-works.md\" rel=\"noopener noreferrer\" target=\"_blank\">how it works</a>).</span></span>"
           }
         }
       ],
@@ -189,12 +189,12 @@
     },
     {
       "id": "iLit",
-      "code_hash": "9779765be13550868864b6717a2b602c",
+      "code_hash": "7fc3c5b6c3a4af347558b95ba1996d63",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">On each refresh, <code>substrait-check --delta</code> builds the update plan\n(<code>Rel.delta</code>) and encodes each row's weight as the <code>__weight</code> column\n(<code>Rel.weighted</code>, with <code>Rel.weighted_eval</code> covering an ordinary engine).\nSverify registers the change tables, runs the plan as one query, sums the weights\nper row and merges the result into the view. A batch is computed\ncompletely before anything is replaced, so a failure changes nothing.\nA change that can't happen, such as deleting a row that doesn't exist,\nis refused by the source, and neither the source nor the view moves:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">On each refresh, <code>substrait-check --delta</code> builds the update plan\n(<code>Rel.delta</code>). It encodes each row's weight as the <code>__weight</code> column\n(<code>Rel.weighted</code>, with <code>Rel.weighted_eval</code> covering an ordinary engine).\nSverify registers the change tables and runs the plan as one query.\nThen it sums the weights per row and merges the result into the view.\nA batch is computed completely before anything is replaced, so a\nfailure changes nothing.</span>\n<span class=\"paragraph\">The source refuses a change that can't happen, such as deleting a row\nthat doesn't exist. Neither the source nor the view moves:</span></span>"
           }
         }
       ],
@@ -215,12 +215,12 @@
     },
     {
       "id": "ROlb",
-      "code_hash": "d487da71aa6caddf378542ae1253e468",
+      "code_hash": "9ba9eefb4454cd0a0a370a18bef2c6ba",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The theorems cover the Lean model. Randomized tests cover the rest\n(the JSON translation, the Python glue, the engine): they generate\nrandom tables and batches with NULLs and duplicates, and after every\nbatch compare the maintained view with a recompute, as the button does.\n<code>view.refresh(audit=True)</code> runs the same comparison in production and\nraises <code>AuditError</code> (from <code>sverify.errors</code>) before applying a wrong\nbatch.</span>\n<h2 id=\"pipelines\">Pipelines</h2>\n<span class=\"paragraph\">Real pipelines are layered: cleaned tables feed joined tables feed\nreports. In sverify the layers are transforms piped from the one\nbelow, so the code reads in the order the data flows:\n<code>orders.pipe(paid).pipe(doubled)</code> is the same node as\n<code>doubled(paid(orders))</code>, and the other inputs of a layer come by\nkeyword. Without a <code>.write</code> in between, transforms fuse into one plan,\nmaintained as one incremental view. <code>.write(sink)</code> stores a layer, and\nthe layers above read the stored table as a versioned source through\nits change feed. An intermediate result is computed once and shared,\nand only changes flow through the layers. The base layer carries the\ncontracts of chapter 4, and their guarantees hold in every state.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The theorems cover the Lean model. Randomized tests cover the rest: the\nJSON translation, the Python glue and the engine. The tests generate\nrandom tables and batches with NULLs and duplicates. After every batch\nthey compare the maintained view with a recompute, as the button does.\n<code>view.refresh(audit=True)</code> runs the same comparison in production. It\nraises <code>AuditError</code> (from <code>sverify.errors</code>) before applying a wrong\nbatch.</span>\n<h2 id=\"pipelines\">Pipelines</h2>\n<span class=\"paragraph\">Real pipelines are layered: cleaned tables feed joined tables, which\nfeed reports. In sverify each layer is a transform piped from the one\nbelow, so the code reads in the order the data flows.\n<code>orders.pipe(paid).pipe(doubled)</code> is the same node as\n<code>doubled(paid(orders))</code>. The other inputs of a layer come by keyword.</span>\n<span class=\"paragraph\">Without a <code>.write</code> in between, transforms fuse into one plan,\nmaintained as one incremental view. <code>.write(sink)</code> stores a layer. The\nlayers above read the stored table as a versioned source, through its\nchange feed. An intermediate result is computed once and shared, and\nonly changes flow through the layers. The base layer carries the\ncontracts of chapter 4, and their guarantees hold in every state.</span></span>"
           }
         }
       ],
@@ -261,12 +261,12 @@
     },
     {
       "id": "Vxnm",
-      "code_hash": "e70680894d15e61b68d311605adf4248",
+      "code_hash": "0f05aac61d27132dba918795e0263817",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><ul>\n<li><code>paid</code> and <code>doubled</code> have no <code>.write</code> between them, so they fuse into one plan; <code>.write(DeltaSink(...))</code> stores the result as <code>base</code>. <code>cities</code> and <code>locations</code> read <code>base</code>'s Delta table.</li>\n<li>A contracted transform piped from a stored node builds on what that node's plan proved, as in a direct composition. <code>cities</code> requires <code>_.doubled.notnull()</code> of <code>base</code>, which <code>doubled</code> guarantees, so Lean proves it once, when the node is built, and the data is never checked. A precondition <code>base</code> doesn't guarantee raises <code>CompositionError</code> right there.</li>\n<li><code>sv.group(by_city, by_location)</code> refreshes both reports against the same source versions. <code>base</code> is refreshed and written once for the two of them, upstream first. Its first refresh checked <code>paid</code>'s preconditions on all of <code>orders</code> (the <code>requires \u2026 (checked on data)</code> lines above).</li>\n<li><code>locations</code> is a left join, so each refresh recomputes and diffs it. <code>status()</code> says so:</li>\n</ul>\n<div class=\"language-text codehilite\"><pre><span></span><code>cities: base@v2, customers@v0; mode: delta rules\nlocations: base@v2, customers@v0; mode: recompute and diff; recomputed (not incrementally maintainable: no delta rule for left join over base, customers)\nbase: orders@v0; stored in /tmp/tmppcxpvqib/base; mode: delta rules\n</code></pre></div></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><ul>\n<li><code>paid</code> and <code>doubled</code> have no <code>.write</code> between them, so they fuse into one plan. <code>.write(DeltaSink(...))</code> stores the result as <code>base</code>. <code>cities</code> and <code>locations</code> read <code>base</code>'s Delta table.</li>\n<li>A contracted transform piped from a stored node builds on what that node's plan proved, as in a direct composition. <code>cities</code> requires <code>_.doubled.notnull()</code> of <code>base</code>, and <code>doubled</code> guarantees it. Lean proves it once, when the node is built, and the data is never checked. A precondition <code>base</code> doesn't guarantee raises <code>CompositionError</code> right there.</li>\n<li><code>sv.group(by_city, by_location)</code> refreshes both reports against the same source versions. <code>base</code> is refreshed and written once for the two of them, upstream first. Its first refresh checked <code>paid</code>'s preconditions on all of <code>orders</code> (the <code>requires \u2026 (checked on data)</code> lines above).</li>\n<li><code>locations</code> is a left join, so each refresh recomputes and diffs it. <code>status()</code> says so:</li>\n</ul>\n<div class=\"language-text codehilite\"><pre><span></span><code>cities: base@v2, customers@v0; mode: delta rules\nlocations: base@v2, customers@v0; mode: recompute and diff; recomputed (not incrementally maintainable: no delta rule for left join over base, customers)\nbase: orders@v0; stored in /tmp/tmpzzwi8orx/base; mode: delta rules\n</code></pre></div></span>"
           }
         }
       ],
@@ -274,12 +274,12 @@
     },
     {
       "id": "DnEU",
-      "code_hash": "6623ced9bb6356592ae878b6704a201b",
+      "code_hash": "9e9ba03c298b4eba15b04743ced0769e",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">We'll feed the pipeline. Each button changes <code>orders</code> and <code>customers</code>\nand refreshes both reports with <code>audit=True</code>, so every batch is also\ncompared with a recompute before it is applied. The first button is\nvalid. The other two each insert an order that breaks a precondition of\n<code>paid</code>.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Feed the pipeline with the buttons. Each button changes <code>orders</code> and\n<code>customers</code> and refreshes both reports with <code>audit=True</code>. Every batch\nis also compared with a recompute before it is applied. The first\nbutton is valid. The other two each insert an order that breaks a\nprecondition of <code>paid</code>.</span></span>"
           }
         }
       ],
@@ -292,7 +292,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<div style='display: flex;flex: 1;flex-direction: row;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><marimo-ui-element object-id='ulZA-0' random-id='ede35d98-5d45-fbb7-9946-896c02589918'><marimo-button data-initial-value='0' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eNew orders and a new customer&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-kind='&quot;success&quot;' data-disabled='false' data-full-width='false'></marimo-button></marimo-ui-element><marimo-ui-element object-id='ulZA-1' random-id='3f83e7cd-53b5-7089-6555-8835ca226a97'><marimo-button data-initial-value='0' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eInsert an order with an existing id&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-kind='&quot;danger&quot;' data-disabled='false' data-full-width='false'></marimo-button></marimo-ui-element><marimo-ui-element object-id='ulZA-2' random-id='1922d9c3-295e-12a7-1758-94adbd069a48'><marimo-button data-initial-value='0' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eInsert an order with a negative amount&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-kind='&quot;danger&quot;' data-disabled='false' data-full-width='false'></marimo-button></marimo-ui-element></div>"
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: row;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><marimo-ui-element object-id='ulZA-0' random-id='f10f60c1-3f37-14c2-0fca-3b7c13ae72a4'><marimo-button data-initial-value='0' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eNew orders and a new customer&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-kind='&quot;success&quot;' data-disabled='false' data-full-width='false'></marimo-button></marimo-ui-element><marimo-ui-element object-id='ulZA-1' random-id='b5e01af2-39ea-a727-e557-a621d2afd071'><marimo-button data-initial-value='0' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eInsert an order with an existing id&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-kind='&quot;danger&quot;' data-disabled='false' data-full-width='false'></marimo-button></marimo-ui-element><marimo-ui-element object-id='ulZA-2' random-id='72a335ed-ef06-72b7-3814-b28f25bdbfb5'><marimo-button data-initial-value='0' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eInsert an order with a negative amount&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-kind='&quot;danger&quot;' data-disabled='false' data-full-width='false'></marimo-button></marimo-ui-element></div>"
           }
         }
       ],
@@ -326,7 +326,7 @@
     },
     {
       "id": "ZBYS",
-      "code_hash": "1122a55159d306e704c65b11de37c890",
+      "code_hash": "2fd061cbea6d93e20b466941259a6f77",
       "outputs": [
         {
           "type": "data",
@@ -339,12 +339,12 @@
     },
     {
       "id": "aLJB",
-      "code_hash": "75e35bbc9ea85f5939e1c0515c971a47",
+      "code_hash": "04199c865a734d8e847266a62c53a385",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"when-the-data-breaks-the-contract\">When the data breaks the contract</h3>\n<span class=\"paragraph\">A refused batch stops the report until someone fixes the feed. For a\nfew bad rows among thousands, you may rather set them aside and let the\nrest through. With <code>on_violation=\"quarantine\"</code> on the transform (or on\nthe source), the refresh sets aside the rows that break a precondition,\nwith the reason, and the node runs on the others\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-quarantine.md#bad-rows-quarantine-and-hold\" rel=\"noopener noreferrer\" target=\"_blank\">quarantine and hold</a>).\nA row is set aside when a row condition is not TRUE on it, or when\nanother row shares its key: both rows of a repeated <code>id</code> go, so the rule\nneeds no order between them. Every precondition holds on the rows that\nstay (<code>Catalog.kept_sound</code> in\n<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/analysis/Sverify/Analysis/Quarantine.lean\" rel=\"noopener noreferrer\" target=\"_blank\"><code>Quarantine.lean</code></a>),\nso <code>paid</code>'s proof holds as before. We feed a Delta table an order with a\nnegative amount and one with an id that exists already:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"when-the-data-breaks-the-contract\">When the data breaks the contract</h3>\n<span class=\"paragraph\">A refused batch stops the report until someone fixes the feed. For a\nfew bad rows among thousands, you may rather set them aside and let the\nrest through. Set <code>on_violation=\"quarantine\"</code> on the transform (or on\nthe source). The refresh then sets aside the rows that break a\nprecondition, with the reason, and the node runs on the others\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-quarantine.md#bad-rows-quarantine-and-hold\" rel=\"noopener noreferrer\" target=\"_blank\">quarantine and hold</a>).</span>\n<span class=\"paragraph\">A row is set aside when a row condition is not TRUE on it, or when\nanother row shares its key. Both rows of a repeated <code>id</code> go, so the\nrule needs no order between them. Every precondition holds on the rows\nthat stay (<code>Catalog.kept_sound</code> in\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Quarantine.lean\" rel=\"noopener noreferrer\" target=\"_blank\"><code>Quarantine.lean</code></a>),\nso <code>paid</code>'s proof holds as before.</span>\n<span class=\"paragraph\">Feed a Delta table an order with a negative amount and one with an id\nthat exists already:</span></span>"
           }
         }
       ],
@@ -365,19 +365,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "clean: orders: 3 row(s) quarantined (2 \u00d7 unique(id), 1 \u00d7 (_.amount >= 0), 1 already published), 3 in quarantine at /tmp/tmppcxpvqib/clean_quarantine, changes from orders v0\u2192v1 (change feed), requires checked on 3 row(s), 3 row(s) quarantined, merge v3: +1 \u22121\n",
+          "text": "clean: orders: 3 row(s) quarantined (2 \u00d7 unique(id), 1 \u00d7 (_.amount >= 0), 1 already published), 3 in quarantine at /tmp/tmpzzwi8orx/clean_quarantine, changes from orders v0\u2192v1 (change feed), requires checked on 3 row(s), 3 row(s) quarantined, merge v3: +1 \u22121\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "xXTn",
-      "code_hash": "964f12914144604beba6415b8305f250",
+      "code_hash": "650e24f346904c9aa2621241ecafd403",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The refresh completed (<code>outcome</code> is <code>'quarantined'</code>). Order 4 went through. Order 5 breaks <code>amount &gt;= 0</code>. Order 2 is now on two rows, so both copies are set aside, the one <code>clean</code> held before included, until the feed says which is right. The rows sit in a Delta table next to the sink, <code>clean_quarantine</code>, with the reason and the source version, and <code>clean_orders.quarantined()</code> returns them. A scheduled job posts <code>flagged.alert()</code> to whoever is on call, for example as a GitHub issue:</span>\n<h3 id=\"clean\">clean</h3>\n<span class=\"paragraph\">orders: 3 row(s) quarantined (2 \u00d7 unique(id), 1 \u00d7 (_.amount &gt;= 0), 1 already published), 3 in quarantine at /tmp/tmppcxpvqib/clean_quarantine.</span>\n<span class=\"paragraph\">3 row(s) are quarantined in /tmp/tmppcxpvqib/clean_quarantine. The rest went through, and the node's contract holds on them. A fix upstream (an update or delete of the rows) releases them at the next refresh.</span>\n<span class=\"paragraph\"><code>clean</code> now holds:</span>\n<div class=\"language-text codehilite\"><pre><span></span><code>   id customer  amount\n0   1      ada      30\n1   3       cy       0\n2   4      dee      12\n</code></pre></div></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The refresh completed (<code>outcome</code> is <code>'quarantined'</code>). Order 4 went through. Order 5 breaks <code>amount &gt;= 0</code>. Order 2 is now on two rows, so both copies are set aside until the feed says which is right. That includes the copy <code>clean</code> held before. The rows sit in <code>clean_quarantine</code>, a Delta table next to the sink, with the reason and the source version. <code>clean_orders.quarantined()</code> returns them. A scheduled job posts <code>flagged.alert()</code> to whoever is on call, for example as a GitHub issue:</span>\n<h3 id=\"clean\">clean</h3>\n<span class=\"paragraph\">orders: 3 row(s) quarantined (2 \u00d7 unique(id), 1 \u00d7 (_.amount &gt;= 0), 1 already published), 3 in quarantine at /tmp/tmpzzwi8orx/clean_quarantine.</span>\n<span class=\"paragraph\">3 row(s) are quarantined in /tmp/tmpzzwi8orx/clean_quarantine. The rest went through, and the node's contract holds on them. A fix upstream (an update or delete of the rows) releases them at the next refresh.</span>\n<span class=\"paragraph\"><code>clean</code> now holds:</span>\n<div class=\"language-text codehilite\"><pre><span></span><code>   id customer  amount\n1   1      ada      30\n0   3       cy       0\n2   4      dee      12\n</code></pre></div></span>"
           }
         }
       ],
@@ -411,19 +411,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "clean: orders: 1 released, 2 deleted upstream, 0 in quarantine at /tmp/tmppcxpvqib/clean_quarantine, changes from orders v1\u2192v3 (change feed), requires checked on 1 row(s), merge v4: +2 \u22120\nok 0\n",
+          "text": "clean: orders: 1 released, 2 deleted upstream, 0 in quarantine at /tmp/tmpzzwi8orx/clean_quarantine, changes from orders v1\u2192v3 (change feed), requires checked on 1 row(s), merge v4: +2 \u22120\nok 0\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "NCOB",
-      "code_hash": "c97041e1d30aeb47c07153a3837778ab",
+      "code_hash": "f609fda52491a947329bf7fe6d584311",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>on_violation=\"hold\"</code> holds the node at its versions instead: the\nrefresh commits nothing for the batch, says why (<code>outcome</code> is\n<code>\"held\"</code>), and reads the batch again next time. The default,\n<code>\"error\"</code>, is what the buttons above do.</span>\n<span class=\"paragraph\">A change to the schema breaks a contract in another way. Say the feed's\nowner lets <code>id</code> be NULL, and the next version has an order without one.\n<code>clean</code> was proved with <code>id</code> NOT NULL, so the refresh refuses, and the\nmessage names the column, the version and the contract:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>on_violation=\"hold\"</code> holds the node at its versions. The refresh\ncommits nothing for the batch, says why (<code>outcome</code> is <code>\"held\"</code>), and\nreads the batch again next time. The default, <code>\"error\"</code>, is what the\nbuttons above do.</span>\n<span class=\"paragraph\">A change to the schema breaks a contract in another way. Say the feed's\nowner lets <code>id</code> be NULL, and the next version has an order without one.\n<code>clean</code> was proved with <code>id</code> NOT NULL, so the refresh refuses. The\nmessage names the column, the version and the contract:</span></span>"
           }
         }
       ],
@@ -451,12 +451,12 @@
     },
     {
       "id": "TRpd",
-      "code_hash": "51ae85dd20eca655fc619a8457b76f3e",
+      "code_hash": "57ab119f86e3c0fca19042671f689063",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"why-the-guarantees-survive-every-batch\">Why the guarantees survive every batch</h3>\n<span class=\"paragraph\">Whoever reads <code>base</code> relies on its guarantees on the hundredth batch as\non the first. <code>paid</code>'s preconditions were checked on all of <code>orders</code>\nonce, on the first refresh. After that only the batch is checked: row\nconditions (<code>amount &gt;= 0</code>) on the inserted rows, and keys\n(<code>unique(id)</code>) among the inserted rows and against the keys of the\nrows the batch keeps. Theorem <code>Spec.update</code> in\n<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/SubstraitLean/Compose.lean\" rel=\"noopener noreferrer\" target=\"_blank\"><code>Compose.lean</code></a>\nsays a table's contract survives a batch under exactly these checks,\nand <code>Triple.maintained</code> says a contracted view's guarantees then hold in\nthe new state. So <code>base</code> satisfies <code>doubled \u2265 0</code> and is non-NULL after\nevery batch without re-checking the whole table, and the Delta table\nit is written to records those guarantees with every version, for the\nlayers that read it.</span>\n<span class=\"paragraph\">The layering is <code>Rel.chain_sound</code> (DBSP's chain rule): when a view\nreads another view's stored result and gets that view's change as its\nchange table, its own update plan is still correct. For a recomputed\nview, <code>ZSet.diff_correct</code> shows that <code>new \u2212 old</code> is a valid change to\npass on. Each refresh brings the layers up to date upstream first and\nwrites every stored node once per state. After a restart, building the\nsame nodes and refreshing resumes each stored node from its table when\nthe plan and the source versions match.</span>\n<h3 id=\"your-own-source-and-sink\">Your own source and sink</h3>\n<span class=\"paragraph\">Say the customers don't live in the lake. The CRM team has an API that\nreturns the customers who signed up after a given time, and finance\nwants the city report as a Parquet file on their share. A source you\nwrite is one method, <code>read(since)</code>, which returns the new rows and a\ncursor for the next read. A sink is one method, <code>write(change)</code>, which\nstores what a refresh hands it. Sverify numbers the reads as versions,\nworks out what changed, checks the preconditions and decides when a\nstate needs writing. We read the CRM with <code>from_query</code>, which keeps a\nhigh-water mark on a column, and write the report with a sink that\nkeeps the contract next to the file, so a restarted job knows what it\nalready wrote:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"why-the-guarantees-survive-every-batch\">Why the guarantees survive every batch</h3>\n<span class=\"paragraph\">Whoever reads <code>base</code> relies on its guarantees on the hundredth batch as\non the first. <code>paid</code>'s preconditions were checked on all of <code>orders</code>\nonce, on the first refresh. After that only the batch is checked:</span>\n<ul>\n<li>row conditions (<code>amount &gt;= 0</code>) on the inserted rows;</li>\n<li>keys (<code>unique(id)</code>) among the inserted rows and against the keys of\n  the rows the batch keeps.</li>\n</ul>\n<span class=\"paragraph\">Theorem <code>Spec.update</code> in\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Compose.lean\" rel=\"noopener noreferrer\" target=\"_blank\"><code>Compose.lean</code></a>\nsays a table's contract survives a batch under exactly these checks.\n<code>Triple.maintained</code> says a contracted view's guarantees then hold in\nthe new state. So <code>base</code> satisfies <code>doubled \u2265 0</code> and is non-NULL after\nevery batch, without re-checking the whole table. The Delta table\n<code>base</code> is written to records those guarantees with every version, for\nthe layers that read it.</span>\n<span class=\"paragraph\"><code>Rel.chain_sound</code> (DBSP's chain rule) covers the layering. Say a view\nreads another view's stored result and gets that view's change as its\nchange table. Its own update plan is still correct. For a recomputed\nview, <code>ZSet.diff_correct</code> shows that <code>new \u2212 old</code> is a valid change to\npass on. Each refresh brings the layers up to date upstream first and\nwrites every stored node once per state. After a restart, build the\nsame nodes and refresh. Each stored node resumes from its table when\nthe plan and the source versions match.</span>\n<h3 id=\"your-own-source-and-sink\">Your own source and sink</h3>\n<span class=\"paragraph\">Say the customers don't live in the lake. The CRM team has an API that\nreturns the customers who signed up after a given time. Finance wants\nthe city report as a Parquet file on their share. A source you write is\none method, <code>read(since)</code>, which returns the new rows and a cursor for\nthe next read. A sink is one method, <code>write(change)</code>, which stores what\na refresh hands it. Sverify numbers the reads as versions and works out\nwhat changed. It also checks the preconditions and decides when a state\nneeds writing.</span>\n<span class=\"paragraph\">Read the CRM with <code>from_query</code>, which keeps a high-water mark on a\ncolumn. Write the report with a sink that keeps the contract next to the\nfile, so a restarted job knows what it already wrote:</span></span>"
           }
         }
       ],
@@ -484,12 +484,12 @@
     },
     {
       "id": "dNNg",
-      "code_hash": "63c78922d3d4da76bebad77bb17a7262",
+      "code_hash": "4d0c463e9a63cbc51325c55d7b5f988d",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The first refresh read the CRM in full as version 1 and wrote the file.\nThe second read only bob, as version 2, and the report says what that\nrests on: customers only arrive with a greater <code>signed_up</code>. That is\nthe watermark job's assumption from chapter 1, and it can break. A\nsign-up the CRM records late, with an earlier time, falls below the\ncursor and is never read. We record one and audit, which reads the\nsource again in full up to the cursor and compares it with what the\nbatches built:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The first refresh read the CRM in full as version 1 and wrote the file.\nThe second read only bob, as version 2. The report says what that read\nrests on: customers only arrive with a greater <code>signed_up</code>. That is the\nwatermark job's assumption from chapter 1, and it can break. A sign-up\nthe CRM records late, with an earlier time, falls below the cursor and\nis never read.</span>\n<span class=\"paragraph\">Record one such sign-up and audit. The audit reads the source again in\nfull up to the cursor and compares it with what the batches built:</span></span>"
           }
         }
       ],
@@ -510,19 +510,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "doubled \u2192 base:\n  route on duckdb: exact; evidence proved by Lowering.duckdb_exact on duckdb's model (facts duckdb-R1, duckdb-R15-int-arith, duckdb-R1-min, duckdb-R15-int-modulus)\n  orders@v0: no new version\n  view base: orders@v0\n  wrote base from orders@v0: already committed (v2)\ncities \u2192 city_report:\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-null-keys; #1985)\n  base@v2: no new version\n  crm@v2: no new version\n  view city_report: base@v2, crm@v2\n  wrote city_report from base@v2, crm@v2: already committed\nAuditError: crm@v2 differs from the table read again in full: its batches missed rows; nothing was applied. Check the source's batches, or report it at https://github.com/AlexanderNenninger/substrait-lean/issues/new\n",
+          "text": "doubled \u2192 base:\n  route on duckdb: exact; evidence proved by Lowering.duckdb_exact on duckdb's model (facts duckdb-R1, duckdb-R15-int-arith, duckdb-R1-min, duckdb-R15-int-modulus)\n  orders@v0: no new version\n  view base: orders@v0\n  wrote base from orders@v0: already committed (v2)\ncities \u2192 city_report:\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-null-keys; #1985)\n  base@v2: no new version\n  crm@v2: no new version\n  view city_report: base@v2, crm@v2\n  wrote city_report from base@v2, crm@v2: already committed\nAuditError: crm@v2: the batches of source 'crm' do not match its table read again in full, so its assumption broke: rows only arrive with a greater signed_up; nothing was applied. Fix the source's batches, or the assumption it states.\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "wlCL",
-      "code_hash": "be232ab99ff728f49f863bc66ddeb909",
+      "code_hash": "02adcd78f9ce0caec6f28c9e14a166b4",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The plain refresh saw nothing new, and the audit caught the row the\ncursor skipped and applied nothing. A source can promise no more than\nits reads do, so give it an <code>assumes=</code> that says what its batches rely\non, and audit now and then. The rest of the toolkit, in <code>sverify.io</code>:</span>\n<ul>\n<li><code>from_frame(fn)</code> reads the whole table on every refresh and diffs it\n  against the last read, so the change is exact and nothing is assumed.\n  <code>from_files(path)</code> reads the files that are new in a directory.\n  Subclass <code>Source</code> for anything else. A batch can be a whole table\n  (<code>kind=\"snapshot\"</code>) or rows added and removed (<code>kind=\"changes\"</code>).</li>\n<li>A sink's <code>write</code> gets a <code>SinkChange</code>: the rows added and removed\n  since its last write, or the whole table on the first, with the\n  contract to record. <code>contract()</code> reads that contract back, so each\n  state is written once even across restarts; without it sverify\n  remembers for the life of the process. <code>sink_from(fn)</code> hands the\n  whole table to a function.</li>\n<li>These sources have no metadata, so preconditions on them are checked\n  on the rows, and they keep the table in memory. A restarted job reads\n  them in full again and numbers its versions above the ones its sinks\n  recorded. A table format with statistics and a change feed\n  implements the full <code>VersionedSource</code> protocol, as Delta and Iceberg\n  do.</li>\n<li><code>Storage</code> holds object store options, or a function that fetches\n  fresh ones, shared by every table that needs them.</li>\n</ul>\n<h2 id=\"engines-and-sql\">Engines and SQL</h2>\n<span class=\"paragraph\">A proof is about the Lean model. Whether an engine computes what the\nmodel says is a separate question, and engines disagree about NULL join\nkeys, NaN, integer overflow, the rounding of integer division and the\norder of ties. Plans come from one producer: the vendored Ibis\nproducer, or sverify's lift of DuckDB's SQL (SQLGlot) for SQL strings.\nDuckDB (the default), Polars on its streaming engine and Spark 4.3 run\nplans, each with a proved profile, and sverify writes DuckDB, Spark and\nSnowflake SQL; Snowflake's profile and running plans on it come before\n1.0.\n<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">The engines</a> has the details. Lean's reference profile is the reference,\none of the <a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/core-semantics.md#core-profiles-and-engines\" rel=\"noopener noreferrer\" target=\"_blank\">profiles that refine the core</a>,\nand the tests use DuckDB as their default oracle. DuckDB and Polars are\ncharacterized fact by fact, each fact with its evidence\n(<a href=\"https://alexandernenninger.github.io/substrait-lean/ledgers/\" rel=\"noopener noreferrer\" target=\"_blank\">the ledgers</a>). DuckDB and Polars run Lean's\nwritten form of the plan, so what runs is what was checked, and their\ntranslators spell out the reference's semantics, whatever the engine's\ndefaults.</span>\n<span class=\"paragraph\">We'll line the engines up. Pick a query: <code>sv.verify</code> checks it once, and\n<code>report.run(con, engine)</code> runs the same checked plan on each engine:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The plain refresh saw nothing new. The audit caught the row the cursor\nskipped, and applied nothing. A source can promise no more than its\nreads do. Give it an <code>assumes=</code> that says what its batches rely on, and\naudit now and then.</span>\n<span class=\"paragraph\">The rest of the toolkit is in <code>sverify.io</code>:</span>\n<ul>\n<li><code>from_frame(fn)</code> reads the whole table on every refresh and diffs it\n  against the last read, so the change is exact and nothing is assumed.\n  <code>from_files(path)</code> reads the files that are new in a directory.\n  Subclass <code>Source</code> for anything else. A batch can be a whole table\n  (<code>kind=\"snapshot\"</code>) or rows added and removed (<code>kind=\"changes\"</code>).</li>\n<li>A sink's <code>write</code> gets a <code>SinkChange</code> with the contract to record.\n  The change is the rows added and removed since the last write, or the\n  whole table on the first. <code>contract()</code> reads that contract back, so\n  each state is written once even across restarts. Without\n  <code>contract()</code>, sverify remembers for the life of the process.\n  <code>sink_from(fn)</code> hands the whole table to a function.</li>\n<li>These sources have no metadata, so preconditions on them are checked\n  on the rows. They keep the table in memory. A restarted job reads\n  them in full again and numbers its versions above the ones its sinks\n  recorded. A table format with statistics and a change feed\n  implements the full <code>VersionedSource</code> protocol, as Delta and Iceberg\n  do.</li>\n<li><code>Storage</code> holds object store options, or a function that fetches\n  fresh ones, shared by every table that needs them.</li>\n</ul>\n<h2 id=\"engines-and-sql\">Engines and SQL</h2>\n<span class=\"paragraph\">A proof is about the Lean model. Whether an engine computes what the\nmodel says is a separate question. Engines disagree about NULL join\nkeys, NaN, integer overflow, the rounding of integer division and the\norder of ties. Each plan comes from one of two producers: the vendored\nIbis producer, or sverify's lift of DuckDB's SQL (SQLGlot) for SQL strings.</span>\n<span class=\"paragraph\">Three engines run plans, each with a profile of its own: DuckDB (the\ndefault), Polars on its streaming engine and Spark 4.3. Sverify writes\nDuckDB, Spark and Snowflake SQL. Snowflake runs the SQL sverify writes;\nits profile comes after 1.0, in a plugin out of tree.\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">The engines</a> has the details.</span>\n<span class=\"paragraph\">Lean's reference profile is the reference, one of the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology\" rel=\"noopener noreferrer\" target=\"_blank\">profiles that refine the core</a>.\nThe tests use DuckDB as their default oracle. DuckDB, Polars and Spark\nare characterized fact by fact, each fact with its evidence\n(<a href=\"https://alexandernenninger.github.io/sverify/ledgers/\" rel=\"noopener noreferrer\" target=\"_blank\">the ledgers</a>). DuckDB, Polars and Spark run Lean's\nwritten form of the plan. Their translators spell out the reference's\nsemantics, whatever the engine's defaults\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/trusted-base.md#what-a-proved-engine-run-covers\" rel=\"noopener noreferrer\" target=\"_blank\">what a proved run covers</a>).</span>\n<span class=\"paragraph\">Line the engines up. Pick a query: <code>sv.verify</code> checks it once, and\n<code>report.run(con, engine)</code> runs the same checked plan on each engine:</span></span>"
           }
         }
       ],
@@ -561,7 +561,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<marimo-ui-element object-id='rEll-0' random-id='d49544dc-40ca-87ec-5e2f-d75e4785e62d'><marimo-dropdown data-initial-value='&#91;&quot;join on a key that can be NULL&quot;&#93;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003equery&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;join on a key that can be NULL&quot;,&quot;integer division (truncates)&quot;,&quot;doubles: NaN&quot;,&quot;qty + 1 (MAX overflows)&quot;&#93;' data-allow-select-none='false' data-searchable='false' data-full-width='false' data-disabled='false'></marimo-dropdown></marimo-ui-element>"
+            "text/html": "<marimo-ui-element object-id='rEll-0' random-id='6cc4e3c8-6d6b-0a56-c18e-988c92099aba'><marimo-dropdown data-initial-value='&#91;&quot;join on a key that can be NULL&quot;&#93;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003equery&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;join on a key that can be NULL&quot;,&quot;integer division (truncates)&quot;,&quot;doubles: NaN&quot;,&quot;qty + 1 (MAX overflows)&quot;&#93;' data-allow-select-none='false' data-searchable='false' data-full-width='false' data-disabled='false'></marimo-dropdown></marimo-ui-element>"
           }
         }
       ],
@@ -582,12 +582,12 @@
     },
     {
       "id": "SdmI",
-      "code_hash": "4305eef0ca2cbad80c61f8fa7b93836b",
+      "code_hash": "20a398f4c28a9dc5b40ed5ec012c2347",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">What to look for:</span>\n<ul>\n<li>NULL join keys never match, because <code>NULL = NULL</code> is not TRUE. Each\n  translator says so explicitly.</li>\n<li>Integer division truncates toward zero, as in DuckDB's <code>//</code> and in\n  Lean (<code>-7 // 2 = -3</code>). Polars' own <code>//</code> floors to <code>-4</code>, so its\n  translator truncates.</li>\n<li>NaN is one value, equal to itself and above every number, so\n  <code>NaN &gt; 0</code> is TRUE. The next section covers doubles.</li>\n<li><code>qty + 1</code> on the largest integer is where engines differ most:\n  Polars' own <code>+</code> wraps around to the smallest integer. An integer that\n  leaves its declared width is an error, and <code>verify</code> reports it\n  beforehand with the bound to declare, so no engine runs the plan.</li>\n</ul>\n<h3 id=\"choosing-the-engine-for-a-node\">Choosing the engine for a node</h3>\n<span class=\"paragraph\">A node doesn't fix its engine. The plan is the same everywhere, and\n<code>node.refresh(engine=\"polars\")</code> (or <code>\"spark\"</code>, a Spark session) picks where it runs; DuckDB in memory is the default. A node\nkeeps its state between refreshes, so the next refresh may use another\nengine. Contracts checked on data take <code>engine=</code> too:\n<code>@sv.transform(ensures=[...], on_unproved=\"check\", check_engine=\"duckdb\")</code>.\nWe refresh a fresh node of the NULL-key join on each engine:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">What to look for:</span>\n<ul>\n<li>NULL join keys never match, because <code>NULL = NULL</code> is not TRUE. Each\n  translator says so explicitly.</li>\n<li>Integer division truncates toward zero, as in DuckDB's <code>//</code> and in\n  Lean (<code>-7 // 2 = -3</code>). Polars' own <code>//</code> floors to <code>-4</code>, so its\n  translator truncates.</li>\n<li>NaN is one value, equal to itself and above every number, so\n  <code>NaN &gt; 0</code> is TRUE. The next section covers doubles.</li>\n<li><code>qty + 1</code> on the largest integer is where engines differ most:\n  Polars' own <code>+</code> wraps around to the smallest integer. An integer that\n  leaves its declared width is an error. <code>verify</code> reports the error\n  beforehand with the bound to declare, so no engine runs the plan.</li>\n</ul>\n<h3 id=\"choosing-the-engine-for-a-node\">Choosing the engine for a node</h3>\n<span class=\"paragraph\">A node doesn't fix its engine. The plan is the same everywhere, and\n<code>node.refresh(engine=\"polars\")</code> picks where it runs. The engine can\nalso be <code>\"spark\"</code> or a Spark session, and DuckDB in memory is the\ndefault. A node keeps its state between refreshes, so the next refresh\nmay use another engine. Contracts checked on data take <code>engine=</code> too:\n<code>@sv.transform(ensures=[...], on_unproved=\"check\", check_engine=\"duckdb\")</code>.</span>\n<span class=\"paragraph\">Refresh a fresh node of the NULL-key join on each engine:</span></span>"
           }
         }
       ],
@@ -608,12 +608,12 @@
     },
     {
       "id": "yOPj",
-      "code_hash": "612e9b2c2385b88817c5c34673c50b29",
+      "code_hash": "446717d1c0e66c84540124d27e9bd350",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Every engine returns the same rows, and the NULL key matches nothing.</span>\n<h3 id=\"splitting-a-plan-across-machines\">Splitting a plan across machines</h3>\n<span class=\"paragraph\">When a table outgrows one machine, its rows live in pieces, and the plan\nhas to run piece by piece. <code>sverify.engines.run_sharded</code> asks the\nchecker how the plan splits: what each shard computes, and how the\nparts combine into the plan's result on all the rows\n(<code>Rel.shardSplit_sound</code>). It runs each shard on Polars and refuses a\nplan whose result would depend on the split. We'll total each meter's\nreadings, kept in two regions:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Every engine returns the same rows, and the NULL key matches nothing.</span>\n<h3 id=\"splitting-a-plan-across-machines\">Splitting a plan across machines</h3>\n<span class=\"paragraph\">When a table outgrows one machine, its rows live in pieces, and the plan\nhas to run piece by piece. <code>sverify.engines.run_sharded</code> asks the\nchecker how the plan splits: what each shard computes, and how the\nparts combine into the plan's result on all the rows\n(<code>Rel.shardSplit_sound</code>). <code>run_sharded</code> runs each shard on Polars. It\nrefuses a plan whose result would depend on the split.</span>\n<span class=\"paragraph\">Total each meter's readings, kept in two regions:</span></span>"
           }
         }
       ],
@@ -634,12 +634,12 @@
     },
     {
       "id": "LJZf",
-      "code_hash": "43c139885792843294880a282993e5ae",
+      "code_hash": "9bbc72db14deb8e091464188601e6291",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">An integer sum splits exactly: each region sums its meters, and the\nparts add up. A sum of doubles doesn't, since each region rounds its\npartial sum, and the rounding depends on which rows land where. The\nplan is refused, and the refusal names the way through:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">An integer sum splits exactly: each region sums its meters, and the\nparts add up. A sum of doubles doesn't split exactly. Each region\nrounds its partial sum, and the rounding depends on which rows land\nwhere. The plan is refused, and the refusal names the way through:</span></span>"
           }
         }
       ],
@@ -667,12 +667,12 @@
     },
     {
       "id": "jxvo",
-      "code_hash": "64e1b61063b5555d8cb31131006044a7",
+      "code_hash": "1fe51ff0d51307a968a26a142c75894a",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">With <code>reproducible=sv.equivalent(floats=\"plan\")</code> we accept doubles\nwithin the bound the proof gives for this split\n(<code>StdModel.sharded_near</code>), and <code>tolerance=True</code> reports it per row:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">With <code>reproducible=sv.equivalent(floats=\"plan\")</code>, you accept doubles\nwithin the bound the proof gives for this split\n(<code>StdModel.sharded_near</code>). <code>tolerance=True</code> reports the bound per row:</span></span>"
           }
         }
       ],
@@ -693,12 +693,12 @@
     },
     {
       "id": "CcZR",
-      "code_hash": "b0feba6fee430554ca3f15279838bd65",
+      "code_hash": "050a6db1f6498897ca0e8e80959e121e",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Each meter's total is within a few units of 10\u207b\u00b9\u2076 of the sum on one\nmachine, and the bound comes with the result.</span>\n<h3 id=\"routes-how-a-proof-reaches-an-engine\">Routes: how a proof reaches an engine</h3>\n<span class=\"paragraph\">A proof is about the plan under one semantics, the reference by default.\n<code>report.run(con, engine, route=\"auto\")</code> and\n<code>node.refresh(engine=..., route=\"auto\")</code> choose how it reaches the\nengine, and refuse the plan with the reason where nothing does\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/verifying.md\" rel=\"noopener noreferrer\" target=\"_blank\">how a route is chosen</a>).\nThe route names the plan's class on the engine: <code>exact</code> (every result\nthe engine gives, the reference allows), <code>observed</code> (equal under\nlenses the postcondition states, a float tolerance included),\n<code>shim</code> (after a proved translation) or <code>refused</code>. Before the plan runs, its preconditions\nare checked on the data. We take the join to Polars:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Each meter's total is within a few units of 10\u207b\u00b9\u2076 of the sum on one\nmachine, and the bound comes with the result.</span>\n<h3 id=\"routes-how-a-proof-reaches-an-engine\">Routes: how a proof reaches an engine</h3>\n<span class=\"paragraph\">A proof is about the plan under one semantics, the reference by default.\n<code>report.run(con, engine, route=\"auto\")</code> and\n<code>node.refresh(engine=..., route=\"auto\")</code> choose how the proof reaches\nthe engine. Where nothing reaches it, they refuse the plan with the\nreason\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/verifying.md\" rel=\"noopener noreferrer\" target=\"_blank\">how a route is chosen</a>).\nThe route names the plan's class on the engine:</span>\n<ul>\n<li><code>exact</code>: every result the engine's model gives, the reference allows;</li>\n<li><code>observed</code>: equal under lenses the postcondition states, a float\n  tolerance included;</li>\n<li><code>shim</code>: after a fix whose lowering is proved;</li>\n<li><code>refused</code>.</li>\n</ul>\n<span class=\"paragraph\">Before the plan runs, its preconditions are checked on the data. Take\nthe join to Polars:</span></span>"
           }
         }
       ],
@@ -711,7 +711,7 @@
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Route on Polars: exact; evidence tested at 2.2.0 (facts polars-null-keys; #2539)</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Route on Polars: exact; evidence tested at 2.2.0 (facts polars-null-keys; #2544)</span></span>"
           }
         }
       ],
@@ -719,12 +719,12 @@
     },
     {
       "id": "zlud",
-      "code_hash": "802fa504de5a0b45dd75177b805293f1",
+      "code_hash": "d0c95c11ab5ade1f19341dd5f931e5e2",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The reference isn't the only semantics to prove a plan under. With\n<code>semantics=\"polars\"</code>, Sverify proves it under the Polars rules, the\nones your Polars run follows. The proof then reaches Polars directly\n(<code>native</code>). It reaches another engine only by a route that carries it\nthere, such as <code>transfer</code>, where that engine's choices stay within those\nof Polars on every option the plan reads. A native run on DuckDB is\nrefused, since DuckDB's rules aren't the ones we verified under:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The reference isn't the only semantics to prove a plan under. With\n<code>semantics=\"polars\"</code>, sverify proves the plan under the Polars rules,\nthe ones your Polars run follows. The proof then reaches Polars\ndirectly (<code>native</code>). It reaches another engine only by a route that\ncarries it there. One such route is <code>transfer</code>, where that engine's\nchoices stay within those of Polars on every option the plan reads. A\nnative run on DuckDB is refused, since DuckDB's rules aren't the ones\nthe plan was verified under:</span></span>"
           }
         }
       ],
@@ -737,7 +737,7 @@
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Route on Polars: exact; evidence tested at 2.2.0 (facts polars-null-keys; #2539)</span>\n<span class=\"paragraph\">An explicit route on DuckDB: <code>RouteError</code>: refused on duckdb: not verified under semantics=\"duckdb\"; route=\"auto\" tries every route</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Route on Polars: exact; evidence tested at 2.2.0 (facts polars-null-keys; #2544)</span>\n<span class=\"paragraph\">An explicit route on DuckDB: <code>RouteError</code>: refused on duckdb: not verified under semantics=\"duckdb\"; route=\"auto\" tries every route</span></span>"
           }
         }
       ],
@@ -745,12 +745,12 @@
     },
     {
       "id": "xvXZ",
-      "code_hash": "5574c6943cb290abb78f6e96e841e76b",
+      "code_hash": "4b66fb577da0b88cf2662881110d0a9b",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">An explicit <code>route=</code> is taken or refused, never replaced by another, and\nthe refusal names the semantics it needs and what to do, here the\n<code>route=\"auto\"</code> that tries every route.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">An explicit <code>route=</code> is taken or refused, never replaced by another.\nThe refusal names the semantics it needs and what to do. Here that is\n<code>route=\"auto\"</code>, which tries every route.</span></span>"
           }
         }
       ],
@@ -758,12 +758,12 @@
     },
     {
       "id": "CLip",
-      "code_hash": "b29db387e4cc09672bfb259b10479af5",
+      "code_hash": "481b598c79cb3294b09a6ea81a5a2cc7",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">A stored node also needs a rerun to reproduce its result, since its sink\ncommits each epoch once. The sink states what that means: exact bits\n(<code>reproducible=sv.equivalent()</code>), or doubles within a tolerance,\n<code>DeltaSink(uri, reproducible=sv.equivalent(floats=sv.within(abs=1e-6)))</code>,\nfor a <code>SUM</code> of doubles, which Polars's streaming engine may add in\nanother order each run. A refresh whose route cannot meet that is\nrefused. We'll store the same sum of doubles twice, once asking for exact\nbits and once for a tolerance:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">A stored node also needs a rerun to reproduce its result, since its sink\ncommits each epoch (the sum of its sources' versions) once. The sink states what reproducing means:</span>\n<ul>\n<li>exact bits, with <code>reproducible=sv.equivalent()</code>;</li>\n<li>doubles within a tolerance, with\n  <code>DeltaSink(uri, reproducible=sv.equivalent(floats=sv.within(abs=1e-6)))</code>.\n  That suits a <code>SUM</code> of doubles, which Polars's streaming engine may add\n  in another order each run.</li>\n</ul>\n<span class=\"paragraph\">A refresh whose route cannot meet that is refused. Store the same sum\nof doubles twice, once asking for exact bits and once for a tolerance:</span></span>"
           }
         }
       ],
@@ -776,7 +776,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Exact bits: <code>RouteError</code>: refused on polars: sums (stored as sums_exact): a rerun must give the same result: agg.fsum's sum_order: two runs on polars are within abs=2.22711e-07 of each other on total, and a rerun must reproduce exact doubles: pass reproduc...</span></span><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Within 1e-6, <code>refresh()</code> reports:</span>\n<div class=\"language-text codehilite\"><pre><span></span><code>sums:\n  computed\n  requires readings: _.x.between(-1000, 1000) (checked on data)\n  requires readings: max_rows(1000) (checked on data)\n  route on polars: observed: doubles within abs=1.1e-07; evidence proved by FloatBounds.StdModel.epsilon_sum_cr, Rel.polars_sound, Shim.makes_infinite on polars's model (facts polars-sum-float-streaming, polars-mean-float-streaming, polars-fp-ieee, polars-double-arith, polars-nonfinite-aggregates)\n  wrote sums from readings@v0: created v1, 2 row(s) written, 0 deleted\n</code></pre></div></span></div>"
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Exact bits: <code>RouteError</code>: refused on polars: sums (stored as sums_exact): a rerun must give the same result: equivalent() reads the members of a class of doubles, and the plan picks one at the aggregate at relation 0: SUM($1) gives -0.0 or 0.0 by the engin...</span></span><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Within 1e-6, <code>refresh()</code> reports:</span>\n<div class=\"language-text codehilite\"><pre><span></span><code>sums:\n  computed\n  requires readings: _.x.between(-1000, 1000) (checked on data)\n  requires readings: max_rows(1000) (checked on data)\n  route on polars: observed: doubles within abs=1.1e-07; evidence proved by FloatBounds.StdModel.epsilon_sum_cr, Rel.polars_sound, Shim.sum_unexplained on polars's model (facts polars-sum-float-streaming, polars-mean-float-streaming, polars-fp-ieee, polars-double-arith, polars-nonfinite-aggregates, polars-double-divide, polars-double-modulus, polars-double-scalar-divisor, polars-sum-partial-overflow)\n  wrote sums from readings@v0: created v1, 2 row(s) written, 0 deleted\n</code></pre></div></span></div>"
           }
         }
       ],
@@ -784,12 +784,12 @@
     },
     {
       "id": "cEAS",
-      "code_hash": "fd1a0b15fb6b136e4748a78f19ae6b21",
+      "code_hash": "e98b1fb7e3111a80198d8e027fb55334",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The refusal names the tolerance that would do. The\n<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/examples.md\" rel=\"noopener noreferrer\" target=\"_blank\">examples</a> show both, step by step.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The refusal names the tolerance that would do. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/examples.md\" rel=\"noopener noreferrer\" target=\"_blank\">examples</a> show both, step by step.</span></span>"
           }
         }
       ],
@@ -797,12 +797,12 @@
     },
     {
       "id": "iXej",
-      "code_hash": "32b4f792f421d85da9c553fb88b06309",
+      "code_hash": "bd88f95ed599eae90b9cb39d4514e206",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"sql-for-duckdb-snowflake-and-spark\">SQL for DuckDB, Snowflake and Spark</h3>\n<span class=\"paragraph\">When the data lives in a warehouse, the plan goes to the warehouse.\n<code>report.to_sql(dialect)</code> writes the plan the report checked as SQL whose\nresult is <code>Rel.eval</code> of the plan. Columns are\npositional (<code>c0</code>, <code>c1</code>, \u2026), filters keep only TRUE rows (<code>IS TRUE</code>),\nintegers are checked at their declared width and every <code>ORDER BY</code> says where\nNULLs go. Each engine's differences go through a <code>Dialect</code>:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"sql-for-duckdb-snowflake-and-spark\">SQL for DuckDB, Snowflake and Spark</h3>\n<span class=\"paragraph\">When the data lives in a warehouse, the plan goes to the warehouse.\n<code>report.to_sql(dialect)</code> writes the plan the report checked as SQL. The\nSQL computes the plan the proof covers, with every run-time check. In\nthat SQL:</span>\n<ul>\n<li>columns are positional (<code>c0</code>, <code>c1</code>, \u2026);</li>\n<li>filters keep only TRUE rows (<code>IS TRUE</code>);</li>\n<li>integers are checked at their declared width;</li>\n<li>every <code>ORDER BY</code> says where NULLs go.</li>\n</ul>\n<span class=\"paragraph\">Each engine's differences go through a <code>Dialect</code>:</span></span>"
           }
         }
       ],
@@ -815,7 +815,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><marimo-ui-element object-id='EJmg-1' random-id='6d08726c-eece-c201-151c-96a9dcd06eb8'><marimo-text-area data-initial-value='&quot;select k, qty * 2 as doubled from t where qty between 0 and 1000&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003equery over t(k, qty, v)&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-placeholder='&quot;&quot;' data-disabled='false' data-debounce='true' data-full-width='true' data-rows='2'></marimo-text-area></marimo-ui-element><marimo-ui-element object-id='EJmg-0' random-id='8ea5895a-cdca-2ac5-4477-6ba1bdcadb99'><marimo-radio data-initial-value='&quot;duckdb&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003edialect&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;duckdb&quot;,&quot;snowflake&quot;,&quot;spark&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element></div>"
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><marimo-ui-element object-id='EJmg-1' random-id='18bc974f-0922-4811-912a-ef718d3b08be'><marimo-text-area data-initial-value='&quot;select k, qty * 2 as doubled from t where qty between 0 and 1000&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003equery over t(k, qty, v)&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-placeholder='&quot;&quot;' data-disabled='false' data-debounce='true' data-full-width='true' data-rows='2'></marimo-text-area></marimo-ui-element><marimo-ui-element object-id='EJmg-0' random-id='ddbac1f9-477c-fa3f-6374-f963925cb930'><marimo-radio data-initial-value='&quot;duckdb&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003edialect&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;duckdb&quot;,&quot;snowflake&quot;,&quot;spark&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element></div>"
           }
         }
       ],
@@ -836,12 +836,12 @@
     },
     {
       "id": "vEBW",
-      "code_hash": "c344c82e5bf83661595a8e67af93aa82",
+      "code_hash": "8e8e624393b099aefec7675cf1b1d815",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">A query <code>verify</code> does not prove, as <code>qty * 2</code> without the bound on\n<code>qty</code>, is refused with what it needs. <code>node.to_sql(dialect)</code> writes a\nnode's plan the same way.</span>\n<span class=\"paragraph\">Snowflake: integers are <code>NUMBER(38,0)</code> checked against the 64-bit\nrange, timestamps are <code>TIMESTAMP_NTZ(6)</code>, every identifier is quoted,\nand interval-valued result columns are refused because Snowflake has no\ninterval type.</span>\n<span class=\"paragraph\">Spark and Databricks: the <code>\"spark\"</code> dialect targets\nSpark 4 and is also what <code>node.refresh(engine=\"spark\")</code> runs. It\nassumes the session settings of <code>sverify_spark.dialect.SPARK_CONF</code>, above all\n<code>spark.sql.ansi.enabled</code>: without ANSI mode an overflow wraps around\nand a bad cast gives NULL. Spark answers several questions its own way,\nand the SQL spells out or refuses each:</span>\n<ul>\n<li><code>/</code> of integers is a double, so division is <code>div</code>. <code>/</code> of doubles\n  raises on a zero divisor, as the reference does; a plan that asks for\n  IEEE gets \u00b1inf or NaN from a <code>CASE</code>.</li>\n<li><code>CAST(9.3e18 AS BIGINT)</code> saturates, and <code>FLOOR</code> and <code>CEIL</code> return\n  integers. Each is range-checked or repaired.</li>\n<li><code>SUM</code> of <code>BIGINT</code> raises on an overflowing partial sum even when the\n  total fits, so it adds <code>DECIMAL(38,0)</code>.</li>\n<li><code>TIMESTAMP</code> is the session time zone's, and so is what <code>date_trunc</code>\n  returns, so the SQL stays in <code>TIMESTAMP_NTZ</code>.</li>\n<li><code>POWER</code> of doubles is Java's <code>Math.pow</code> (within 1 ulp of C's) and is\n  refused.</li>\n</ul>\n<span class=\"paragraph\">Spark runs locally, unlike Snowflake. The tests run every coverage case\nand every query of the Snowflake suite on a local Spark session\n(Java 17 or 21) and compare them with <code>Rel.eval</code>. The Lean evaluator is\nthe specification: the suite runs every fixture and every update plan\non Polars and DuckDB with random tables, and compares them\nwith each other and with <code>Rel.eval</code>, row for row in Lean's order where\norder matters. The Snowflake SQL is parsed and run on fakesnow. The\n<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/engine-profiles.md\" rel=\"noopener noreferrer\" target=\"_blank\">engine profiles</a>\nlist where each engine departs from the reference.</span>\n<h2 id=\"doubles-time-and-text\">Doubles, time and text</h2>\n<span class=\"paragraph\">Say one of your sensors sends NaN, or a timestamp lands at the edge of\nthe calendar. Floating-point measurements, timestamps and strings each\nhave traps, and the Lean model pins them down bit for bit where it\nmatters, because a proof about the wrong semantics proves nothing.</span>\n<h3 id=\"doubles-nan-infinities-and-one-zero\">Doubles: NaN, infinities and one zero</h3>\n<span class=\"paragraph\">In IEEE 754 comparisons and in Python, NaN equals nothing, itself\nincluded. SQL engines (PostgreSQL, DuckDB, Spark, Snowflake) order\ndoubles differently, and so does sverify's reference profile:</span>\n<blockquote>\n<span class=\"paragraph\">\u2212\u221e &lt; \u2026 &lt; 0.0 &lt; \u2026 &lt; +\u221e &lt; NaN</span>\n</blockquote>\n<span class=\"paragraph\">There is one NaN, equal to itself and larger than every number, and one\nzero: \u22120.0 equals 0.0, so <code>-0.0 &gt;= 0</code> holds, and a result may show\neither. Lean's core keeps both zeros and signed NaNs, and the reference\nprofile reads them this way\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/core-semantics.md#core-profiles-and-engines\" rel=\"noopener noreferrer\" target=\"_blank\">core, profiles and engines</a>).\nAn order like Rust's <code>f64::total_cmp</code> splits both\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-it-works.md#doubles-under-the-reference-profile\" rel=\"noopener noreferrer\" target=\"_blank\"><code>docs/how-it-works.md</code></a>).\nHere is a table with both zeros and NaN:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">A query <code>verify</code> does not prove is refused with what it needs, such as\n<code>qty * 2</code> without the bound on <code>qty</code>. <code>node.to_sql(dialect)</code> writes a\nnode's plan the same way.</span>\n<span class=\"paragraph\">On Snowflake, integers are <code>NUMBER(38,0)</code> checked against the 64-bit\nrange, and timestamps are <code>TIMESTAMP_NTZ(6)</code>. Every identifier is\nquoted. Interval-valued result columns are refused, because Snowflake\nhas no interval type.</span>\n<span class=\"paragraph\">For Spark and Databricks, the <code>\"spark\"</code> dialect targets Spark 4. It is\nalso what <code>node.refresh(engine=\"spark\")</code> runs. The dialect assumes the\nsession settings of <code>sverify_spark.dialect.SPARK_CONF</code>, above all\n<code>spark.sql.ansi.enabled</code>. Without ANSI mode an overflow wraps around\nand a bad cast gives NULL. Spark answers several questions its own way,\nand the SQL spells out or refuses each:</span>\n<ul>\n<li><code>/</code> of integers is a double, so division is <code>div</code>. <code>/</code> of doubles\n  raises on a zero divisor, as the reference does. A plan that asks for\n  IEEE gets \u00b1inf or NaN from a <code>CASE</code>.</li>\n<li><code>CAST(9.3e18 AS BIGINT)</code> saturates, and <code>FLOOR</code> and <code>CEIL</code> return\n  integers. Each is range-checked or repaired.</li>\n<li><code>SUM</code> of <code>BIGINT</code> raises on an overflowing partial sum even when the\n  total fits, so the SQL adds in <code>DECIMAL(38,0)</code>.</li>\n<li><code>TIMESTAMP</code> is in the session time zone, and so is what <code>date_trunc</code>\n  returns. The SQL stays in <code>TIMESTAMP_NTZ</code>.</li>\n<li><code>POWER</code> of doubles is Java's <code>Math.pow</code> (within 1 ulp of C's) and is\n  refused.</li>\n</ul>\n<span class=\"paragraph\">Spark runs locally, unlike Snowflake. The tests run every coverage case\nand every query of the Snowflake suite on a local Spark session\n(Java 17 or 21) and compare them with <code>Rel.eval</code>. The Lean evaluator is\nthe specification. The suite runs every fixture and every update plan\non Polars and DuckDB with random tables. It compares the results with\neach other and with <code>Rel.eval</code>, row for row in Lean's order where order\nmatters. The Snowflake SQL is parsed and run on fakesnow. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/engine-profiles.md\" rel=\"noopener noreferrer\" target=\"_blank\">engine profiles</a>\nlist where each engine departs from the reference.</span>\n<h2 id=\"doubles-time-and-text\">Doubles, time and text</h2>\n<span class=\"paragraph\">Say one of your sensors sends NaN, or a timestamp lands at the edge of\nthe calendar. Floating-point measurements, timestamps and strings each\nhave traps. The Lean model pins them down bit for bit where it matters,\nbecause a proof about the wrong semantics proves nothing.</span>\n<h3 id=\"doubles-nan-infinities-and-one-zero\">Doubles: NaN, infinities and one zero</h3>\n<span class=\"paragraph\">In IEEE 754 comparisons and in Python, NaN equals nothing, itself\nincluded. SQL engines (PostgreSQL, DuckDB, Spark, Snowflake) order\ndoubles differently, and so does sverify's reference profile:</span>\n<blockquote>\n<span class=\"paragraph\">\u2212\u221e &lt; \u2026 &lt; 0.0 &lt; \u2026 &lt; +\u221e &lt; NaN</span>\n</blockquote>\n<span class=\"paragraph\">There is one NaN, equal to itself and larger than every number. There\nis one zero: \u22120.0 equals 0.0, so <code>-0.0 &gt;= 0</code> holds, and a result may\nshow either. Lean's core keeps both zeros and signed NaNs, and the reference\nprofile reads them this way\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology\" rel=\"noopener noreferrer\" target=\"_blank\">terminology</a>).\nAn order like Rust's <code>f64::total_cmp</code> splits both\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-it-works.md#doubles-under-the-reference-profile\" rel=\"noopener noreferrer\" target=\"_blank\"><code>docs/how-it-works.md</code></a>).\nHere is a table with both zeros and NaN:</span></span>"
           }
         }
       ],
@@ -875,12 +875,12 @@
     },
     {
       "id": "dxZZ",
-      "code_hash": "774068e8fea17d51138f60606a4eee83",
+      "code_hash": "be70963bda7eade57c4a766221c54ac2",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Two consequences. <code>v &gt; 0</code> keeps NaN rows, so a filter meant as\n\"positive readings\" lets glitches through, and only an upper bound\n(<code>v &lt; 1e9</code>, say) removes NaN. And the table was given both zeros, which\ncompare equal: <code>DISTINCT</code> keeps a single zero on every engine, and which\nof the two a result shows is the engine's choice. Lean models doubles\nexactly, as integer codes in the same order, so the proofs know all of\nthis. We build a filter and see\nwhether \"no NaN\" follows:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The order has two consequences. First, <code>v &gt; 0</code> keeps NaN rows, so a\nfilter meant as \"positive readings\" lets glitches through. Only an\nupper bound (<code>v &lt; 1e9</code>, say) removes NaN. Second, the table was given\nboth zeros, which compare equal. <code>DISTINCT</code> keeps a single zero on\nevery engine, and which of the two a result shows is the engine's\nchoice.</span>\n<span class=\"paragraph\">Lean models doubles exactly, as integer codes in the same order, so the\nproofs know all of this. Build a filter and see whether \"no NaN\"\nfollows:</span></span>"
           }
         }
       ],
@@ -893,7 +893,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<div style='display: flex;flex: 1;flex-direction: row;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 2rem'><marimo-ui-element object-id='dlnW-0' random-id='e58bbc59-53e1-e710-4ec8-323e5469f282'><marimo-switch data-initial-value='true' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003ekeep v &amp;gt; 0&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-disabled='false'></marimo-switch></marimo-ui-element><marimo-ui-element object-id='dlnW-1' random-id='def7a15a-86cf-c2de-3382-7503e5f2b024'><marimo-switch data-initial-value='false' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003ekeep v &amp;lt; 1e9&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-disabled='false'></marimo-switch></marimo-ui-element><marimo-ui-element object-id='dlnW-2' random-id='2d11ab07-dd62-e7aa-b1f9-0c855e51f65d'><marimo-switch data-initial-value='false' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003edrop the error code v = -9999&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-disabled='false'></marimo-switch></marimo-ui-element></div>"
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: row;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 2rem'><marimo-ui-element object-id='dlnW-0' random-id='61187adc-78d1-e4dc-4465-71a5fc4ae611'><marimo-switch data-initial-value='true' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003ekeep v &amp;gt; 0&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-disabled='false'></marimo-switch></marimo-ui-element><marimo-ui-element object-id='dlnW-1' random-id='9f8792ee-5682-3a40-43f0-910d6c8efbfd'><marimo-switch data-initial-value='false' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003ekeep v &amp;lt; 1e9&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-disabled='false'></marimo-switch></marimo-ui-element><marimo-ui-element object-id='dlnW-2' random-id='1bd27256-4213-3669-b404-fe2644b86682'><marimo-switch data-initial-value='false' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003edrop the error code v = -9999&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-disabled='false'></marimo-switch></marimo-ui-element></div>"
           }
         }
       ],
@@ -914,12 +914,12 @@
     },
     {
       "id": "RKFZ",
-      "code_hash": "b71913d01d922c05df0e82226254dcc0",
+      "code_hash": "80a7e6d54113968b3a45045cea013c36",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Comparisons with constants are exact, sentinels like <code>-9999.0</code> and the\nboundary between <code>v &gt; 0.5</code> and <code>v &gt;= 0.5</code> included. Arithmetic on\ndoubles (<code>v * 2.5</code>) rounds, and the checker bounds <code>+</code>, <code>-</code>, <code>*</code> and <code>/</code>\nfrom their inputs' bounds with a proved rounding error\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/float-bounds.md#one-operations-bounds-and-overflow\" rel=\"noopener noreferrer\" target=\"_blank\">float bounds</a>).\nThe reference raises where an operation on finite doubles overflows to\n\u00b1\u221e, so where no bound keeps <code>v * 2.5</code> finite, the report assumes it\nstays finite and the run checks it on the data first: a \u00b1\u221e in a result came from the\ndata. For the same reason <code>power(-inf, 0.5)</code>\nand a <code>MEDIAN</code> between \u2212\u221e and +\u221e raise, where engines disagree. <code>FLOOR</code>, <code>CEIL</code>, <code>ROUND</code> and the cast to an integer are\nexact and monotone, so a bounded double rounds to a bounded integer:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Comparisons with constants are exact. That includes sentinels like\n<code>-9999.0</code> and the boundary between <code>v &gt; 0.5</code> and <code>v &gt;= 0.5</code>.\nArithmetic on doubles (<code>v * 2.5</code>) rounds. The checker bounds <code>+</code>, <code>-</code>,\n<code>*</code> and <code>/</code> from their inputs' bounds, with a proved rounding error\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/float-bounds.md#one-operations-bounds-and-overflow\" rel=\"noopener noreferrer\" target=\"_blank\">float bounds</a>).</span>\n<span class=\"paragraph\">The reference raises where an operation on finite doubles overflows to\n\u00b1\u221e. Where no bound keeps <code>v * 2.5</code> finite, the report assumes it stays\nfinite, and the run checks it on the data first. A \u00b1\u221e in a result\ntherefore came from the data. For the same reason, <code>power(-inf, 0.5)</code>\nand a <code>MEDIAN</code> between \u2212\u221e and +\u221e raise, where engines disagree.</span>\n<span class=\"paragraph\"><code>FLOOR</code>, <code>CEIL</code>, <code>ROUND</code> and the cast to an integer are exact and\nmonotone, so a bounded double rounds to a bounded integer:</span></span>"
           }
         }
       ],
@@ -940,12 +940,12 @@
     },
     {
       "id": "IWgg",
-      "code_hash": "6bfcdd2173a0b90c4e4a30c6f79a7d1f",
+      "code_hash": "039157ac63427c68fd1a0960351d4c30",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"averages-round\">Averages round</h3>\n<span class=\"paragraph\">A sum or average of doubles rounds, and each engine adds in its own\norder. Say every reading is at most 60. The reference rounds the exact\naverage once, so its average is at most 60 too, and the claim is\nproved. An engine's average can land a few units of 10\u207b\u2079 above it. With\na row cap, Lean bounds how far (<code>StdModel.epsilon_avg_cr</code>), and the\nroute to an engine says how close the claim comes:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"averages-round\">Averages round</h3>\n<span class=\"paragraph\">A sum or average of doubles rounds, and each engine adds in its own\norder. Say every reading is at most 60. The reference rounds the exact\naverage once, so its average is at most 60 too, and the claim is\nproved. An engine's average can land a few units of 10\u207b\u2079 above it. With\na row cap, Lean bounds how far (<code>StdModel.epsilon_avg_cr</code>). The route\nto an engine then says how close the claim comes:</span></span>"
           }
         }
       ],
@@ -966,19 +966,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "refused: agg.fsum's sum_order: the postcondition (_.avg_temp <= 60.0) reads avg_temp, which is within abs=6.66137e-09 of the reference: write it as sv.approx((_.avg_temp <= 60.0)), or state sv.equivalent(floats=sv.within(abs=7e-09)) in ensures (duckdb-sum-double, duckdb-avg-double)\n",
+          "text": "refused: agg.fsum's sum_order: the postcondition (_.avg_temp <= 60.0) reads avg_temp, which is within abs=6.66137e-09 of the reference: write it as sv.approx((_.avg_temp <= 60.0)), or state sv.equivalent(floats=sv.within(abs=7e-09)) in ensures (duckdb-sum-double, duckdb-avg-double, duckdb-R7, duckdb-float-sum-order, duckdb-window-sum-order)\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "LkGn",
-      "code_hash": "d712634d9f44fa7f76a49723d8c22146",
+      "code_hash": "9a72bde7d624a1d000d05cd9e8e6790f",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The hint names the exit, <code>sv.approx</code>, which states the claim up to that\nrounding. With it the claim is proved, and the report's <code>lenses:</code> line\nsays which results count as the same: the doubles within the plan's\nbound (<code>floats=\"plan\"</code>, the default of <code>sv.equivalent</code>):</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The hint names the exit, <code>sv.approx</code>, which states the claim up to that\nrounding. With <code>sv.approx</code> the claim is proved. The report's <code>lenses:</code>\nline says which results count as the same: the doubles within the\nplan's bound (<code>floats=\"plan\"</code>, as when <code>ensures</code> names no observation):</span></span>"
           }
         }
       ],
@@ -1006,12 +1006,12 @@
     },
     {
       "id": "woaO",
-      "code_hash": "e6e6bd2dedc3740e309b777dd69727f9",
+      "code_hash": "f62af1ad8a02ccb968ecc5fb190292e7",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Drop the row cap and the sum has no bound at all: with the number of rows\nopen, Lean cannot say how far an engine's sum is from the reference's. A\nclaim that reads only the sign of the total still goes through, since\nadding values of one sign keeps the sign in every order. A tolerance you\nstate is another matter. There is nothing to meet it with, so the route\nrefuses and names the exits, a row cap or <code>floats=\"plan\"</code>:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Without the row cap, the sum has no bound at all. With the number of\nrows open, Lean cannot say how far an engine's sum is from the\nreference's. A claim that reads only the sign of the total still goes\nthrough, since adding values of one sign keeps the sign in every\norder. A tolerance you state has nothing to meet it with. The route\nrefuses it and names the exits, a row cap or <code>floats=\"plan\"</code>:</span></span>"
           }
         }
       ],
@@ -1032,19 +1032,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "verified under semantics=\"portable\"; the translation to duckdb is sverify's DuckDB lowering, proved for every plan, and its SQL writer\nnot verified: ensures total \u2265 0.0 depends on floats, which the lenses ignore; no engine meets the lenses' tolerance on doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks within(rel=1e-06): state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (duckdb-sum-double, duckdb-avg-double) (see report.unproved, report.details()); run(..., unverified=True) runs it anyway\n",
+          "text": "verified under semantics=\"portable\"; the translation to duckdb is sverify's DuckDB lowering, proved for every plan, and its SQL writer\nnot verified: ensures total \u2265 0.0 depends on floats, which the lenses ignore; no engine meets the lenses' tolerance on doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks within(rel=1e-06): state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (duckdb-sum-double, duckdb-avg-double, duckdb-R7, duckdb-float-sum-order, duckdb-window-sum-order) (see report.unproved, report.details()); run(..., unverified=True) runs it anyway\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "wadT",
-      "code_hash": "e20978019a8ff81e00bc959bcb35ad1e",
+      "code_hash": "86df77305aba3db51abca7aacf413d1d",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">With <code>sv.max_rows(1_000_000)</code> in <code>requires</code> the sum has a bound\n(<code>abs=0.0067, rel=2.2e-10</code>). Now a claim about the value of the total,\nsuch as <code>total &lt;= 6e7</code>, is refused with the exit <code>sv.approx</code>, as the\naverage above was: the reference's total may sit at the limit where an\nengine's lands a hair beyond it.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">With <code>sv.max_rows(1_000_000)</code> in <code>requires</code>, the sum has a bound\n(<code>abs=0.0067, rel=2.2e-10</code>). A claim about the value of the total, such\nas <code>total &lt;= 6e7</code>, is now refused with the exit <code>sv.approx</code>, as the\naverage above was. The reference's total may sit at the limit where an\nengine's lands a hair beyond it.</span></span>"
           }
         }
       ],
@@ -1052,12 +1052,12 @@
     },
     {
       "id": "VCRE",
-      "code_hash": "2fa3d5bc267e67be7e6c7d9263087dcf",
+      "code_hash": "6b2f98f24089d377c32f07b1289c95d0",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"timestamps-and-intervals\">Timestamps and intervals</h3>\n<span class=\"paragraph\">Timestamps are microseconds since 1970 (UTC) in the model, and\nintervals are durations. Comparisons with literals, <code>ts + interval</code>,\n<code>ts1 - ts0</code> and joins on time are tracked like integers. The calendar\nfunctions are computed exactly on the Gregorian calendar\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/core/Sverify/Core/Time.lean\" rel=\"noopener noreferrer\" target=\"_blank\"><code>Time.lean</code></a>),\nand Lean proves they grow with the timestamp, so a range of timestamps\ngives a range of years and of truncated months. Pick a time window and\nsee what Lean derives:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"timestamps-and-intervals\">Timestamps and intervals</h3>\n<span class=\"paragraph\">In the model, timestamps are microseconds since 1970 (UTC), and\nintervals are durations. Comparisons with literals, <code>ts + interval</code>,\n<code>ts1 - ts0</code> and joins on time are tracked like integers. The calendar\nfunctions are computed exactly on the Gregorian calendar\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/core/Sverify/Core/Time.lean\" rel=\"noopener noreferrer\" target=\"_blank\"><code>Time.lean</code></a>).\nLean proves they grow with the timestamp, so a range of timestamps\ngives a range of years and of truncated months. Pick a time window and\nsee what Lean derives:</span></span>"
           }
         }
       ],
@@ -1070,7 +1070,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<div style='display: flex;flex: 1;flex-direction: row;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 2rem'><marimo-ui-element object-id='hgqU-0' random-id='2c93bcc2-add3-d56f-0b70-9082ede1a119'><marimo-date data-initial-value='&quot;2024-03-01&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003efrom&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-start='&quot;0001-01-01&quot;' data-stop='&quot;9999-12-31&quot;' data-full-width='false' data-disabled='false'></marimo-date></marimo-ui-element><marimo-ui-element object-id='hgqU-1' random-id='e7650956-b6f8-0d71-8597-f314a7db669b'><marimo-date data-initial-value='&quot;2024-04-01&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003euntil (exclusive)&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-start='&quot;0001-01-01&quot;' data-stop='&quot;9999-12-31&quot;' data-full-width='false' data-disabled='false'></marimo-date></marimo-ui-element></div>"
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: row;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 2rem'><marimo-ui-element object-id='hgqU-0' random-id='60dbf595-f69e-cc19-78cf-fe7842eed0b3'><marimo-date data-initial-value='&quot;2024-03-01&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003efrom&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-start='&quot;0001-01-01&quot;' data-stop='&quot;9999-12-31&quot;' data-full-width='false' data-disabled='false'></marimo-date></marimo-ui-element><marimo-ui-element object-id='hgqU-1' random-id='564ef5e8-2b5b-6b25-68c2-9d0425d55345'><marimo-date data-initial-value='&quot;2024-04-01&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003euntil (exclusive)&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-start='&quot;0001-01-01&quot;' data-stop='&quot;9999-12-31&quot;' data-full-width='false' data-disabled='false'></marimo-date></marimo-ui-element></div>"
           }
         }
       ],
@@ -1091,12 +1091,12 @@
     },
     {
       "id": "mfOT",
-      "code_hash": "4eafe2d1d81e2265863a9ddf80590184",
+      "code_hash": "70ef5f5fd1513d72b606b6e7a2b33102",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Within one calendar year, <code>year</code> is that exact integer. Truncations\nstay inside the window's range, rounded down, and <code>hour</code> is in\n<code>[0, 23]</code>, a proved range that doesn't grow with the timestamp. Without\nthe filter, truncating to a month may fail near the ends of the\ntimestamp range, so the plan needs <code>ts</code> between 1678 and 2262, the range\nof nanosecond timestamps. Sverify works it out and asks you to declare it\n(chapter 4 shows how inferred bounds work):</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Within one calendar year, <code>year</code> is that exact integer. Truncations\nstay inside the window's range, rounded down. <code>hour</code> is in <code>[0, 23]</code>, a\nproved range that doesn't grow with the timestamp. Without the filter,\ntruncating to a month may fail near the ends of the timestamp range.\nThe plan then needs <code>ts</code> between 1678 and 2262, the range of nanosecond\ntimestamps. Sverify works out that bound and asks you to declare it\n(chapter 4 shows how inferred bounds work):</span></span>"
           }
         }
       ],
@@ -1117,12 +1117,12 @@
     },
     {
       "id": "SYQT",
-      "code_hash": "a2a683b9e0cdf065de759495920baffe",
+      "code_hash": "b3eda1652694166f18822124754ec10a",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"decimals-and-the-types-sverify-reads\">Decimals, and the types sverify reads</h3>\n<span class=\"paragraph\">Money is a decimal, and a scale that drops a cent is a wrong answer that\nlooks right. Sverify reads each column's type and keeps a decimal's\nprecision and scale through the plan: a price of <code>DECIMAL(10, 2)</code> times\na quantity is still in cents. A type it doesn't model yet is refused\nwhen it reads the table, with the cast that gets you through. We'll load\norder lines whose ids came in as unsigned integers:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"decimals-and-the-types-sverify-reads\">Decimals, and the types sverify reads</h3>\n<span class=\"paragraph\">Money is a decimal, and a scale that drops a cent is a wrong answer that\nlooks right. Sverify reads each column's type and keeps a decimal's\nprecision and scale through the plan: a price of <code>DECIMAL(10, 2)</code> times\na quantity is still in cents. A type sverify doesn't model yet is\nrefused when sverify reads the table, with the cast that gets you\nthrough. Load order lines whose ids came in as unsigned integers:</span></span>"
           }
         }
       ],
@@ -1176,12 +1176,12 @@
     },
     {
       "id": "lQxp",
-      "code_hash": "73c18d16826ca7ea91ddbb7abc04c0f1",
+      "code_hash": "8a63de284629734782e33f6a855efe5e",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"text\">Text</h3>\n<span class=\"paragraph\">Strings are sequences of Unicode characters in the model. <code>substring</code>,\n<code>strpos</code>, <code>character_length</code>, <code>trim</code>, <code>||</code> and <code>LIKE</code> are computed\nexactly, and the test suite checks them against DuckDB on random\nstrings. Here is the checked plan on DuckDB and on Polars, on some\nawkward words:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"text\">Text</h3>\n<span class=\"paragraph\">In the model, strings are sequences of Unicode characters. <code>substring</code>,\n<code>strpos</code>, <code>character_length</code>, <code>trim</code>, <code>||</code> and <code>LIKE</code> are computed\nexactly. The test suite checks them against DuckDB on random strings. Here is the checked plan on DuckDB and on Polars, on some\nawkward words:</span></span>"
           }
         }
       ],
@@ -1202,12 +1202,12 @@
     },
     {
       "id": "rSYo",
-      "code_hash": "ee5ff1820fa7dafc73b01a79bf5e8467",
+      "code_hash": "58d71d455bcdbddb208858ec3f1a21ed",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>UPPER</code>, <code>LOWER</code> and regular expressions are black boxes: Lean knows\nthey return a string (or a boolean), and no proof depends on which one,\nbecause Unicode case mapping and regex engines are large and\nengine-specific. A regular expression is a possible runtime error\nunless Lean can see that it compiles. Patterns in a conservative subset\nof Rust's syntax are accepted, and anything fancier is reported. A\nback-reference like <code>\\1</code> isn't supported by Rust's <code>regex</code> crate at\nall:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>UPPER</code>, <code>LOWER</code> and regular expressions are black boxes. Lean knows\nthey return a string (or a boolean). No proof depends on which one,\nbecause Unicode case mapping and regex engines are large and\nengine-specific. A regular expression is a possible runtime error\nunless Lean can see that it compiles. Patterns in a conservative subset\nof Rust's syntax are accepted, and anything fancier is reported. Rust's\n<code>regex</code> crate doesn't support a back-reference like <code>\\1</code> at all:</span></span>"
           }
         }
       ],
@@ -1228,12 +1228,12 @@
     },
     {
       "id": "WfYj",
-      "code_hash": "91ad5dcdb4eb70bf9623aa0c0e6a85ae",
+      "code_hash": "6c801efdd050aed7065ff6030432ff70",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Contracts don't track string contents yet: <code>startswith('acc')</code> in a\nfilter doesn't let Lean prove <code>startswith('ac')</code> afterwards. Lengths,\nNULLs and errors are tracked.</span>\n<span class=\"paragraph\">You can now keep a join up to date from its changes, stack contracted\ntransforms into layers that pass only their changes along, and rely on\ntheir guarantees in every state while only each batch is checked. You\ncan refresh a node on DuckDB, Polars or Spark, hand a plan\nto Snowflake as SQL, and tell where an engine could depart from the\nmodel. The next chapter, <a href=\"?file=06_running_in_production.py\">Running it in production</a>,\ncovers the work around a proved pipeline: checking its file in CI,\ntesting it, its credentials, its lineage and a bound on its state.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Contracts don't track string contents yet: <code>startswith('acc')</code> in a\nfilter doesn't let Lean prove <code>startswith('ac')</code> afterwards. Lengths,\nNULLs and errors are tracked.</span>\n<span class=\"paragraph\">You can now keep a join up to date from its changes. You can stack\ncontracted transforms into layers that pass only their changes along,\nand rely on their guarantees in every state while only each batch is\nchecked. You can refresh a node on DuckDB, Polars or Spark, hand a plan\nto Snowflake as SQL, and tell where an engine could depart from the\nmodel. The next chapter, <a href=\"?file=06_running_in_production.py\">Running it in production</a>,\ncovers the work around a proved pipeline: checking its file in CI,\ntesting it, its credentials, its lineage and a bound on its state.</span></span>"
           }
         }
       ],

@@ -4,8 +4,8 @@
 #     "ibis-framework==12.0.0",
 #     "marimo",
 #     "pyarrow==26.0.1",
-#     "sqlglot==30.17.0",
-#     "sverify[duckdb,delta,polars,spark]==0.10.1",
+#     "sqlglot==30.35.0",
+#     "sverify[duckdb,delta,polars,spark]==0.11.0",
 # ]
 # ///
 
@@ -43,29 +43,31 @@ def _(mo):
     mo.md(r"""
     # 5. Pipelines and engines
 
-    Say the Monday report the sales team presents reads orders by city,
-    which read the cleaned orders, which read the raw `orders` feed. A few
-    hundred orders change every hour, and a bad row anywhere below ends up
-    on their slides. Recomputing every layer each time is slow, and
-    hand-written incremental logic ("process the rows where `updated_at` is
-    newer than…") misses deletes and late rows until the analyst finds
+    Say the sales team presents a Monday report of orders by city. The
+    report reads the cleaned orders, which read the raw `orders` feed. A
+    few hundred orders change every hour, and a bad row anywhere below ends
+    up on their slides. Recomputing every layer each time is slow.
+    Hand-written incremental logic ("process the rows where `updated_at` is
+    newer than…") misses deletes and late rows, until the analyst finds
     totals that no longer add up. Next quarter the platform team also wants
     the job on another engine.
 
-    We'll keep a join up to date from its changes alone, stack transforms
-    into layers that pass only their changes along, run the same checked
-    plans on several engines, and look at how the model treats doubles,
-    time and text.
+    You keep a join up to date from its changes alone, and stack transforms
+    into layers that pass only their changes along. Then you run the same
+    checked plans on several engines and look at how the model treats
+    doubles, time and text.
 
     ## Keeping a join up to date
 
     Incremental view maintenance computes the change to a result from the
-    changes to its inputs. A source piped into a transform is a node, and
-    `node.refresh()` keeps it up to date with update rules proved in Lean.
-    We write the query once, as an Ibis transform, pipe one source into it
-    and pass the other by keyword. The sources are in-memory tables
-    (`StaticSource`, from `sverify.io`); Delta and Iceberg tables work the
-    same way (chapter 1 reads a Delta table).
+    changes to its inputs. A source piped into a transform is a node.
+    `node.refresh()` keeps the node up to date with update rules proved in
+    Lean.
+
+    Write the query once, as an Ibis transform. Pipe one source into it and
+    pass the other by keyword. The sources here are in-memory tables
+    (`StaticSource`, from `sverify.io`). Delta and Iceberg tables work the
+    same way, and chapter 1 reads a Delta table.
     """)
     return
 
@@ -114,9 +116,9 @@ def _(mo):
     mo.md(r"""
     `orders.apply(sv.io.Changes(inserts=[...], deletes=[...]))` changes a
     source and gives it a new version. The next `view.refresh()` receives
-    that change and updates the view from it. To check, we build the same
-    node again and refresh it, which computes its result from scratch.
-    The button changes both tables at once, at random:
+    that change and updates the view from it. As a check, the same node is
+    built again and refreshed, which computes its result from scratch. The
+    button changes both tables at once, at random:
     """)
     return
 
@@ -210,18 +212,25 @@ def _(mo):
     mo.md(r"""
     ### What is maintained, and what is recomputed
 
-    Filters, computed columns, inner joins (self-joins too), cross joins,
-    semi and anti joins on equal keys, `UNION ALL`, `ORDER BY` and
-    `DISTINCT` are maintained from their changes, and so are `COUNT`, exact
-    `SUM` and `AVG`, `MIN` and `MAX` per group. Other aggregates recompute
-    only the groups a batch touches, windows that share one `PARTITION BY`
-    the partitions it touches (for inputs without ties), and bounded `RANGE`
-    frames the frames it touches. Left joins (a left join's NULL-padded rows
-    must be retracted when a match turns up later), `LIMIT` (it depends on
-    row order) and the rest are recomputed and diffed on every refresh
-    ([the guide](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-nodes.md#nodes-composing-storing-refreshing)). Contracts work on all of them, and the result is
-    correct; a recomputed node costs a full run per refresh. `node.status()`
-    says which kind of node you have:
+    Some operators are maintained from their changes, and others recompute
+    part or all of their result:
+
+    * Maintained from their changes: filters, computed columns, inner joins
+      (self-joins too), cross joins, semi and anti joins on equal keys,
+      `UNION ALL`, `ORDER BY` and `DISTINCT`. So are `COUNT`, exact `SUM`
+      and `AVG`, `MIN` and `MAX` per group.
+    * Recomputed in part: other aggregates recompute only the groups a
+      batch touches. Windows that share one `PARTITION BY` recompute the
+      partitions it touches (for inputs without ties). Bounded `RANGE`
+      frames recompute the frames it touches.
+    * Recomputed and diffed on every refresh: left joins, `LIMIT` and the
+      rest. A left join's NULL-padded rows must be retracted when a match
+      turns up later, and `LIMIT` depends on row order
+      ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
+
+    Contracts work on all of them, and the result is correct. A recomputed
+    node costs a full run per refresh. `node.status()` says which kind of
+    node you have:
     """)
     return
 
@@ -273,15 +282,15 @@ def _(mo):
     mo.md(r"""
     A recomputed node's change, the difference between its new and its old
     result, still flows to the nodes that read it. The view is a table like
-    any other: `view.table` is an Ibis table to query further, and
+    any other. `view.table` is an Ibis table to query further, and
     `to_arrow()`, `to_polars()` and `to_pandas()` return its rows. Nodes
     are built from Ibis transforms, or from a SQL string with `sv.sql(query)`
-    ([the guide](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
+    ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
 
     ### Delta rules in brief
 
-    Every row carries a weight: `+1` for an inserted row, `-1` for a
-    deleted one, and an update is a delete plus an insert. A table with
+    Every row carries a weight: `+1` for an inserted row and `-1` for a
+    deleted one. An update is a delete plus an insert. A table with
     weights is a Z-set, and adding a batch of changes means summing the
     weights per row. Filter and project treat each row on its own, so
     their change is the same query run on the changes only (theorem
@@ -296,10 +305,12 @@ def _(mo):
     | new orders `ΔA` | `ΔA × B`: new | `ΔA × ΔB`: new |
 
     The change to the join is `ΔA × B + ΔA × ΔB + A × ΔB`. Hand-written
-    pipelines often forget the corner term. We'll apply the changes
-    "delete order 1, update order 2 from 5 to 20, insert order 4" to the
-    orders, and "insert `cy`, delete `bob`" to the customers, with the
-    corner term on and off:
+    pipelines often forget the corner term, `ΔA × ΔB`. Apply these changes,
+    with the corner term on and off:
+
+    * to the orders, "delete order 1, update order 2 from 5 to 20, insert
+      order 4";
+    * to the customers, "insert `cy`, delete `bob`".
     """)
     return
 
@@ -359,19 +370,20 @@ def _(display, include_corner, mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    With the switch off, the pair "order 4 and customer `cy`" is missing,
-    since both are new and only the corner term produces it. Phantom `bob`
-    rows appear too, one with weight `-1`: the updated order 2 was paired
-    with the old `bob`, and only the corner term cancels that pairing with
-    `bob`'s deletion.
+    With the switch off, the pair "order 4 and customer `cy`" is missing.
+    Both are new, and only the corner term produces their pair. Phantom
+    `bob` rows appear too, one with weight `-1`. The updated order 2 was
+    paired with the old `bob`, and only the corner term cancels that
+    pairing with `bob`'s deletion.
 
-    Lean proves the full rule once. `Rel.delta` generates the update plan
-    as an ordinary plan that reads the old tables and the change tables,
-    and `Rel.delta_correct` proves it computes exactly the change. Any
-    engine can run it. In the update plan of our view, `orders$delta` and
-    `customers$delta` are the change tables, with a trailing `__weight`
-    column; old tables get weight 1, and the join multiplies weights
-    ([how it works](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-it-works.md)).
+    Lean proves the full rule once. `Rel.delta` generates the update plan,
+    an ordinary plan that reads the old tables and the change tables.
+    `Rel.delta_correct` proves that the update plan computes exactly the
+    change. Any engine can run it. In the view's update plan,
+    `orders$delta` and `customers$delta` are the change tables, with a
+    trailing `__weight` column. Old tables get weight 1, and the join
+    multiplies weights
+    ([how it works](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-it-works.md)).
     """)
     return
 
@@ -380,13 +392,15 @@ def _(mo):
 def _(mo):
     mo.md(r"""
     On each refresh, `substrait-check --delta` builds the update plan
-    (`Rel.delta`) and encodes each row's weight as the `__weight` column
+    (`Rel.delta`). It encodes each row's weight as the `__weight` column
     (`Rel.weighted`, with `Rel.weighted_eval` covering an ordinary engine).
-    Sverify registers the change tables, runs the plan as one query, sums the weights
-    per row and merges the result into the view. A batch is computed
-    completely before anything is replaced, so a failure changes nothing.
-    A change that can't happen, such as deleting a row that doesn't exist,
-    is refused by the source, and neither the source nor the view moves:
+    Sverify registers the change tables and runs the plan as one query.
+    Then it sums the weights per row and merges the result into the view.
+    A batch is computed completely before anything is replaced, so a
+    failure changes nothing.
+
+    The source refuses a change that can't happen, such as deleting a row
+    that doesn't exist. Neither the source nor the view moves:
     """)
     return
 
@@ -412,26 +426,27 @@ def _(mo, orders, sv, view):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The theorems cover the Lean model. Randomized tests cover the rest
-    (the JSON translation, the Python glue, the engine): they generate
-    random tables and batches with NULLs and duplicates, and after every
-    batch compare the maintained view with a recompute, as the button does.
-    `view.refresh(audit=True)` runs the same comparison in production and
+    The theorems cover the Lean model. Randomized tests cover the rest: the
+    JSON translation, the Python glue and the engine. The tests generate
+    random tables and batches with NULLs and duplicates. After every batch
+    they compare the maintained view with a recompute, as the button does.
+    `view.refresh(audit=True)` runs the same comparison in production. It
     raises `AuditError` (from `sverify.errors`) before applying a wrong
     batch.
 
     ## Pipelines
 
-    Real pipelines are layered: cleaned tables feed joined tables feed
-    reports. In sverify the layers are transforms piped from the one
-    below, so the code reads in the order the data flows:
+    Real pipelines are layered: cleaned tables feed joined tables, which
+    feed reports. In sverify each layer is a transform piped from the one
+    below, so the code reads in the order the data flows.
     `orders.pipe(paid).pipe(doubled)` is the same node as
-    `doubled(paid(orders))`, and the other inputs of a layer come by
-    keyword. Without a `.write` in between, transforms fuse into one plan,
-    maintained as one incremental view. `.write(sink)` stores a layer, and
-    the layers above read the stored table as a versioned source through
-    its change feed. An intermediate result is computed once and shared,
-    and only changes flow through the layers. The base layer carries the
+    `doubled(paid(orders))`. The other inputs of a layer come by keyword.
+
+    Without a `.write` in between, transforms fuse into one plan,
+    maintained as one incremental view. `.write(sink)` stores a layer. The
+    layers above read the stored table as a versioned source, through its
+    change feed. An intermediate result is computed once and shared, and
+    only changes flow through the layers. The base layer carries the
     contracts of chapter 4, and their guarantees hold in every state.
     """)
     return
@@ -521,11 +536,11 @@ def _(mo):
 def _(base, mo, monday):
     mo.md(
         "* `paid` and `doubled` have no `.write` between them, so they fuse into "
-        "one plan; `.write(DeltaSink(...))` stores the result as `base`. `cities` and "
+        "one plan. `.write(DeltaSink(...))` stores the result as `base`. `cities` and "
         "`locations` read `base`'s Delta table.\n"
         "* A contracted transform piped from a stored node builds on what that node's "
         "plan proved, as in a direct composition. `cities` requires "
-        "`_.doubled.notnull()` of `base`, which `doubled` guarantees, so Lean proves it "
+        "`_.doubled.notnull()` of `base`, and `doubled` guarantees it. Lean proves it "
         "once, when the node is built, and the data is never checked. A precondition "
         "`base` doesn't guarantee raises `CompositionError` right there.\n"
         "* `sv.group(by_city, by_location)` refreshes both reports against the same "
@@ -541,11 +556,11 @@ def _(base, mo, monday):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    We'll feed the pipeline. Each button changes `orders` and `customers`
-    and refreshes both reports with `audit=True`, so every batch is also
-    compared with a recompute before it is applied. The first button is
-    valid. The other two each insert an order that breaks a precondition of
-    `paid`.
+    Feed the pipeline with the buttons. Each button changes `orders` and
+    `customers` and refreshes both reports with `audit=True`. Every batch
+    is also compared with a recompute before it is applied. The first
+    button is valid. The other two each insert an order that breaks a
+    precondition of `paid`.
     """)
     return
 
@@ -637,8 +652,8 @@ def _(base, by_city, by_location, display, mo, presses, state):
     else:
         _msg = mo.callout(
             mo.md(
-                f"`PreconditionError`: {_last[1]}. The refresh was refused; no layer "
-                "changed and nothing was written."
+                f"`PreconditionError`: {_last[1]}. The refresh was refused. No layer "
+                "changed, and nothing was written."
             ),
             kind="danger",
         )
@@ -668,17 +683,20 @@ def _(mo):
 
     A refused batch stops the report until someone fixes the feed. For a
     few bad rows among thousands, you may rather set them aside and let the
-    rest through. With `on_violation="quarantine"` on the transform (or on
-    the source), the refresh sets aside the rows that break a precondition,
-    with the reason, and the node runs on the others
-    ([quarantine and hold](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-quarantine.md#bad-rows-quarantine-and-hold)).
+    rest through. Set `on_violation="quarantine"` on the transform (or on
+    the source). The refresh then sets aside the rows that break a
+    precondition, with the reason, and the node runs on the others
+    ([quarantine and hold](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-quarantine.md#bad-rows-quarantine-and-hold)).
+
     A row is set aside when a row condition is not TRUE on it, or when
-    another row shares its key: both rows of a repeated `id` go, so the rule
-    needs no order between them. Every precondition holds on the rows that
-    stay (`Catalog.kept_sound` in
-    [`Quarantine.lean`](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/analysis/Sverify/Analysis/Quarantine.lean)),
-    so `paid`'s proof holds as before. We feed a Delta table an order with a
-    negative amount and one with an id that exists already:
+    another row shares its key. Both rows of a repeated `id` go, so the
+    rule needs no order between them. Every precondition holds on the rows
+    that stay (`Catalog.kept_sound` in
+    [`Quarantine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Quarantine.lean)),
+    so `paid`'s proof holds as before.
+
+    Feed a Delta table an order with a negative amount and one with an id
+    that exists already:
     """)
     return
 
@@ -723,9 +741,9 @@ def _(clean_orders, flagged, mo):
     mo.md(
         f"The refresh completed (`outcome` is `{flagged.outcome!r}`). Order 4 went "
         "through. Order 5 breaks `amount >= 0`. Order 2 is now on two rows, so both "
-        "copies are set aside, the one `clean` held before included, until the feed "
-        "says which is right. The rows sit in a Delta table next to the sink, "
-        "`clean_quarantine`, with the reason and the source version, and "
+        "copies are set aside until the feed says which is right. That includes the "
+        "copy `clean` held before. The rows sit in `clean_quarantine`, a Delta table "
+        "next to the sink, with the reason and the source version. "
         "`clean_orders.quarantined()` returns them. A scheduled job posts "
         "`flagged.alert()` to whoever is on call, for example as a GitHub issue:\n\n"
         f"{flagged.alert()}\n\n"
@@ -760,14 +778,14 @@ def _(clean_orders, lake):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    `on_violation="hold"` holds the node at its versions instead: the
-    refresh commits nothing for the batch, says why (`outcome` is
-    `"held"`), and reads the batch again next time. The default,
-    `"error"`, is what the buttons above do.
+    `on_violation="hold"` holds the node at its versions. The refresh
+    commits nothing for the batch, says why (`outcome` is `"held"`), and
+    reads the batch again next time. The default, `"error"`, is what the
+    buttons above do.
 
     A change to the schema breaks a contract in another way. Say the feed's
     owner lets `id` be NULL, and the next version has an order without one.
-    `clean` was proved with `id` NOT NULL, so the refresh refuses, and the
+    `clean` was proved with `id` NOT NULL, so the refresh refuses. The
     message names the column, the version and the contract:
     """)
     return
@@ -824,40 +842,44 @@ def _(mo):
 
     Whoever reads `base` relies on its guarantees on the hundredth batch as
     on the first. `paid`'s preconditions were checked on all of `orders`
-    once, on the first refresh. After that only the batch is checked: row
-    conditions (`amount >= 0`) on the inserted rows, and keys
-    (`unique(id)`) among the inserted rows and against the keys of the
-    rows the batch keeps. Theorem `Spec.update` in
-    [`Compose.lean`](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/SubstraitLean/Compose.lean)
-    says a table's contract survives a batch under exactly these checks,
-    and `Triple.maintained` says a contracted view's guarantees then hold in
-    the new state. So `base` satisfies `doubled ≥ 0` and is non-NULL after
-    every batch without re-checking the whole table, and the Delta table
-    it is written to records those guarantees with every version, for the
-    layers that read it.
+    once, on the first refresh. After that only the batch is checked:
 
-    The layering is `Rel.chain_sound` (DBSP's chain rule): when a view
+    * row conditions (`amount >= 0`) on the inserted rows;
+    * keys (`unique(id)`) among the inserted rows and against the keys of
+      the rows the batch keeps.
+
+    Theorem `Spec.update` in
+    [`Compose.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Compose.lean)
+    says a table's contract survives a batch under exactly these checks.
+    `Triple.maintained` says a contracted view's guarantees then hold in
+    the new state. So `base` satisfies `doubled ≥ 0` and is non-NULL after
+    every batch, without re-checking the whole table. The Delta table
+    `base` is written to records those guarantees with every version, for
+    the layers that read it.
+
+    `Rel.chain_sound` (DBSP's chain rule) covers the layering. Say a view
     reads another view's stored result and gets that view's change as its
-    change table, its own update plan is still correct. For a recomputed
+    change table. Its own update plan is still correct. For a recomputed
     view, `ZSet.diff_correct` shows that `new − old` is a valid change to
     pass on. Each refresh brings the layers up to date upstream first and
-    writes every stored node once per state. After a restart, building the
-    same nodes and refreshing resumes each stored node from its table when
+    writes every stored node once per state. After a restart, build the
+    same nodes and refresh. Each stored node resumes from its table when
     the plan and the source versions match.
 
     ### Your own source and sink
 
     Say the customers don't live in the lake. The CRM team has an API that
-    returns the customers who signed up after a given time, and finance
-    wants the city report as a Parquet file on their share. A source you
-    write is one method, `read(since)`, which returns the new rows and a
-    cursor for the next read. A sink is one method, `write(change)`, which
-    stores what a refresh hands it. Sverify numbers the reads as versions,
-    works out what changed, checks the preconditions and decides when a
-    state needs writing. We read the CRM with `from_query`, which keeps a
-    high-water mark on a column, and write the report with a sink that
-    keeps the contract next to the file, so a restarted job knows what it
-    already wrote:
+    returns the customers who signed up after a given time. Finance wants
+    the city report as a Parquet file on their share. A source you write is
+    one method, `read(since)`, which returns the new rows and a cursor for
+    the next read. A sink is one method, `write(change)`, which stores what
+    a refresh hands it. Sverify numbers the reads as versions and works out
+    what changed. It also checks the preconditions and decides when a state
+    needs writing.
+
+    Read the CRM with `from_query`, which keeps a high-water mark on a
+    column. Write the report with a sink that keeps the contract next to the
+    file, so a restarted job knows what it already wrote:
     """)
     return
 
@@ -907,13 +929,14 @@ def _(base, cities, lake, pa):
 def _(mo):
     mo.md(r"""
     The first refresh read the CRM in full as version 1 and wrote the file.
-    The second read only bob, as version 2, and the report says what that
-    rests on: customers only arrive with a greater `signed_up`. That is
-    the watermark job's assumption from chapter 1, and it can break. A
-    sign-up the CRM records late, with an earlier time, falls below the
-    cursor and is never read. We record one and audit, which reads the
-    source again in full up to the cursor and compares it with what the
-    batches built:
+    The second read only bob, as version 2. The report says what that read
+    rests on: customers only arrive with a greater `signed_up`. That is the
+    watermark job's assumption from chapter 1, and it can break. A sign-up
+    the CRM records late, with an earlier time, falls below the cursor and
+    is never read.
+
+    Record one such sign-up and audit. The audit reads the source again in
+    full up to the cursor and compares it with what the batches built:
     """)
     return
 
@@ -934,24 +957,26 @@ def _(crm_signups, report):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The plain refresh saw nothing new, and the audit caught the row the
-    cursor skipped and applied nothing. A source can promise no more than
-    its reads do, so give it an `assumes=` that says what its batches rely
-    on, and audit now and then. The rest of the toolkit, in `sverify.io`:
+    The plain refresh saw nothing new. The audit caught the row the cursor
+    skipped, and applied nothing. A source can promise no more than its
+    reads do. Give it an `assumes=` that says what its batches rely on, and
+    audit now and then.
+
+    The rest of the toolkit is in `sverify.io`:
 
     * `from_frame(fn)` reads the whole table on every refresh and diffs it
       against the last read, so the change is exact and nothing is assumed.
       `from_files(path)` reads the files that are new in a directory.
       Subclass `Source` for anything else. A batch can be a whole table
       (`kind="snapshot"`) or rows added and removed (`kind="changes"`).
-    * A sink's `write` gets a `SinkChange`: the rows added and removed
-      since its last write, or the whole table on the first, with the
-      contract to record. `contract()` reads that contract back, so each
-      state is written once even across restarts; without it sverify
-      remembers for the life of the process. `sink_from(fn)` hands the
-      whole table to a function.
+    * A sink's `write` gets a `SinkChange` with the contract to record.
+      The change is the rows added and removed since the last write, or the
+      whole table on the first. `contract()` reads that contract back, so
+      each state is written once even across restarts. Without
+      `contract()`, sverify remembers for the life of the process.
+      `sink_from(fn)` hands the whole table to a function.
     * These sources have no metadata, so preconditions on them are checked
-      on the rows, and they keep the table in memory. A restarted job reads
+      on the rows. They keep the table in memory. A restarted job reads
       them in full again and numbers its versions above the ones its sinks
       recorded. A table format with statistics and a change feed
       implements the full `VersionedSource` protocol, as Delta and Iceberg
@@ -962,24 +987,27 @@ def _(mo):
     ## Engines and SQL
 
     A proof is about the Lean model. Whether an engine computes what the
-    model says is a separate question, and engines disagree about NULL join
+    model says is a separate question. Engines disagree about NULL join
     keys, NaN, integer overflow, the rounding of integer division and the
-    order of ties. Plans come from one producer: the vendored Ibis
-    producer, or sverify's lift of DuckDB's SQL (SQLGlot) for SQL strings.
-    DuckDB (the default), Polars on its streaming engine and Spark 4.3 run
-    plans, each with a proved profile, and sverify writes DuckDB, Spark and
-    Snowflake SQL; Snowflake's profile and running plans on it come before
-    1.0.
-    [The engines](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines) has the details. Lean's reference profile is the reference,
-    one of the [profiles that refine the core](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/core-semantics.md#core-profiles-and-engines),
-    and the tests use DuckDB as their default oracle. DuckDB and Polars are
-    characterized fact by fact, each fact with its evidence
-    ([the ledgers](https://alexandernenninger.github.io/substrait-lean/ledgers/)). DuckDB and Polars run Lean's
-    written form of the plan, so what runs is what was checked, and their
-    translators spell out the reference's semantics, whatever the engine's
-    defaults.
+    order of ties. Each plan comes from one of two producers: the vendored
+    Ibis producer, or sverify's lift of DuckDB's SQL (SQLGlot) for SQL strings.
 
-    We'll line the engines up. Pick a query: `sv.verify` checks it once, and
+    Three engines run plans, each with a profile of its own: DuckDB (the
+    default), Polars on its streaming engine and Spark 4.3. Sverify writes
+    DuckDB, Spark and Snowflake SQL. Snowflake runs the SQL sverify writes;
+    its profile comes after 1.0, in a plugin out of tree.
+    [The engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines) has the details.
+
+    Lean's reference profile is the reference, one of the
+    [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology).
+    The tests use DuckDB as their default oracle. DuckDB, Polars and Spark
+    are characterized fact by fact, each fact with its evidence
+    ([the ledgers](https://alexandernenninger.github.io/sverify/ledgers/)). DuckDB, Polars and Spark run Lean's
+    written form of the plan. Their translators spell out the reference's
+    semantics, whatever the engine's defaults
+    ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/trusted-base.md#what-a-proved-engine-run-covers)).
+
+    Line the engines up. Pick a query: `sv.verify` checks it once, and
     `report.run(con, engine)` runs the same checked plan on each engine:
     """)
     return
@@ -1083,17 +1111,19 @@ def _(mo):
       `NaN > 0` is TRUE. The next section covers doubles.
     * `qty + 1` on the largest integer is where engines differ most:
       Polars' own `+` wraps around to the smallest integer. An integer that
-      leaves its declared width is an error, and `verify` reports it
+      leaves its declared width is an error. `verify` reports the error
       beforehand with the bound to declare, so no engine runs the plan.
 
     ### Choosing the engine for a node
 
     A node doesn't fix its engine. The plan is the same everywhere, and
-    `node.refresh(engine="polars")` (or `"spark"`, a Spark session) picks where it runs; DuckDB in memory is the default. A node
-    keeps its state between refreshes, so the next refresh may use another
-    engine. Contracts checked on data take `engine=` too:
+    `node.refresh(engine="polars")` picks where it runs. The engine can
+    also be `"spark"` or a Spark session, and DuckDB in memory is the
+    default. A node keeps its state between refreshes, so the next refresh
+    may use another engine. Contracts checked on data take `engine=` too:
     `@sv.transform(ensures=[...], on_unproved="check", check_engine="duckdb")`.
-    We refresh a fresh node of the NULL-key join on each engine:
+
+    Refresh a fresh node of the NULL-key join on each engine:
     """)
     return
 
@@ -1133,9 +1163,10 @@ def _(mo):
     has to run piece by piece. `sverify.engines.run_sharded` asks the
     checker how the plan splits: what each shard computes, and how the
     parts combine into the plan's result on all the rows
-    (`Rel.shardSplit_sound`). It runs each shard on Polars and refuses a
-    plan whose result would depend on the split. We'll total each meter's
-    readings, kept in two regions:
+    (`Rel.shardSplit_sound`). `run_sharded` runs each shard on Polars. It
+    refuses a plan whose result would depend on the split.
+
+    Total each meter's readings, kept in two regions:
     """)
     return
 
@@ -1171,9 +1202,9 @@ def _(pa, sv):
 def _(mo):
     mo.md(r"""
     An integer sum splits exactly: each region sums its meters, and the
-    parts add up. A sum of doubles doesn't, since each region rounds its
-    partial sum, and the rounding depends on which rows land where. The
-    plan is refused, and the refusal names the way through:
+    parts add up. A sum of doubles doesn't split exactly. Each region
+    rounds its partial sum, and the rounding depends on which rows land
+    where. The plan is refused, and the refusal names the way through:
     """)
     return
 
@@ -1190,9 +1221,9 @@ def _(kwh_plan, regions, run_sharded):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    With `reproducible=sv.equivalent(floats="plan")` we accept doubles
+    With `reproducible=sv.equivalent(floats="plan")`, you accept doubles
     within the bound the proof gives for this split
-    (`StdModel.sharded_near`), and `tolerance=True` reports it per row:
+    (`StdModel.sharded_near`). `tolerance=True` reports the bound per row:
     """)
     return
 
@@ -1224,14 +1255,20 @@ def _(mo):
 
     A proof is about the plan under one semantics, the reference by default.
     `report.run(con, engine, route="auto")` and
-    `node.refresh(engine=..., route="auto")` choose how it reaches the
-    engine, and refuse the plan with the reason where nothing does
-    ([how a route is chosen](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/verifying.md)).
-    The route names the plan's class on the engine: `exact` (every result
-    the engine gives, the reference allows), `observed` (equal under
-    lenses the postcondition states, a float tolerance included),
-    `shim` (after a proved translation) or `refused`. Before the plan runs, its preconditions
-    are checked on the data. We take the join to Polars:
+    `node.refresh(engine=..., route="auto")` choose how the proof reaches
+    the engine. Where nothing reaches it, they refuse the plan with the
+    reason
+    ([how a route is chosen](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/verifying.md)).
+    The route names the plan's class on the engine:
+
+    * `exact`: every result the engine's model gives, the reference allows;
+    * `observed`: equal under lenses the postcondition states, a float
+      tolerance included;
+    * `shim`: after a fix whose lowering is proved;
+    * `refused`.
+
+    Before the plan runs, its preconditions are checked on the data. Take
+    the join to Polars:
     """)
     return
 
@@ -1249,12 +1286,13 @@ def _(con, mo, sv):
 def _(mo):
     mo.md(r"""
     The reference isn't the only semantics to prove a plan under. With
-    `semantics="polars"`, Sverify proves it under the Polars rules, the
-    ones your Polars run follows. The proof then reaches Polars directly
-    (`native`). It reaches another engine only by a route that carries it
-    there, such as `transfer`, where that engine's choices stay within those
-    of Polars on every option the plan reads. A native run on DuckDB is
-    refused, since DuckDB's rules aren't the ones we verified under:
+    `semantics="polars"`, sverify proves the plan under the Polars rules,
+    the ones your Polars run follows. The proof then reaches Polars
+    directly (`native`). It reaches another engine only by a route that
+    carries it there. One such route is `transfer`, where that engine's
+    choices stay within those of Polars on every option the plan reads. A
+    native run on DuckDB is refused, since DuckDB's rules aren't the ones
+    the plan was verified under:
     """)
     return
 
@@ -1279,9 +1317,9 @@ def _(con, mo, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    An explicit `route=` is taken or refused, never replaced by another, and
-    the refusal names the semantics it needs and what to do, here the
-    `route="auto"` that tries every route.
+    An explicit `route=` is taken or refused, never replaced by another.
+    The refusal names the semantics it needs and what to do. Here that is
+    `route="auto"`, which tries every route.
     """)
     return
 
@@ -1290,13 +1328,16 @@ def _(mo):
 def _(mo):
     mo.md(r"""
     A stored node also needs a rerun to reproduce its result, since its sink
-    commits each epoch once. The sink states what that means: exact bits
-    (`reproducible=sv.equivalent()`), or doubles within a tolerance,
-    `DeltaSink(uri, reproducible=sv.equivalent(floats=sv.within(abs=1e-6)))`,
-    for a `SUM` of doubles, which Polars's streaming engine may add in
-    another order each run. A refresh whose route cannot meet that is
-    refused. We'll store the same sum of doubles twice, once asking for exact
-    bits and once for a tolerance:
+    commits each epoch (the sum of its sources' versions) once. The sink states what reproducing means:
+
+    * exact bits, with `reproducible=sv.equivalent()`;
+    * doubles within a tolerance, with
+      `DeltaSink(uri, reproducible=sv.equivalent(floats=sv.within(abs=1e-6)))`.
+      That suits a `SUM` of doubles, which Polars's streaming engine may add
+      in another order each run.
+
+    A refresh whose route cannot meet that is refused. Store the same sum
+    of doubles twice, once asking for exact bits and once for a tolerance:
     """)
     return
 
@@ -1340,7 +1381,7 @@ def _(RouteError, lake, mo, pa, sv):
 def _(mo):
     mo.md(r"""
     The refusal names the tolerance that would do. The
-    [examples](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/examples.md) show both, step by step.
+    [examples](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/examples.md) show both, step by step.
     """)
     return
 
@@ -1351,11 +1392,16 @@ def _(mo):
     ### SQL for DuckDB, Snowflake and Spark
 
     When the data lives in a warehouse, the plan goes to the warehouse.
-    `report.to_sql(dialect)` writes the plan the report checked as SQL whose
-    result is `Rel.eval` of the plan. Columns are
-    positional (`c0`, `c1`, …), filters keep only TRUE rows (`IS TRUE`),
-    integers are checked at their declared width and every `ORDER BY` says where
-    NULLs go. Each engine's differences go through a `Dialect`:
+    `report.to_sql(dialect)` writes the plan the report checked as SQL. The
+    SQL computes the plan the proof covers, with every run-time check. In
+    that SQL:
+
+    * columns are positional (`c0`, `c1`, …);
+    * filters keep only TRUE rows (`IS TRUE`);
+    * integers are checked at their declared width;
+    * every `ORDER BY` says where NULLs go.
+
+    Each engine's differences go through a `Dialect`:
     """)
     return
 
@@ -1395,50 +1441,50 @@ def _(con, dialect, mo, sql_query, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    A query `verify` does not prove, as `qty * 2` without the bound on
-    `qty`, is refused with what it needs. `node.to_sql(dialect)` writes a
+    A query `verify` does not prove is refused with what it needs, such as
+    `qty * 2` without the bound on `qty`. `node.to_sql(dialect)` writes a
     node's plan the same way.
 
-    Snowflake: integers are `NUMBER(38,0)` checked against the 64-bit
-    range, timestamps are `TIMESTAMP_NTZ(6)`, every identifier is quoted,
-    and interval-valued result columns are refused because Snowflake has no
-    interval type.
+    On Snowflake, integers are `NUMBER(38,0)` checked against the 64-bit
+    range, and timestamps are `TIMESTAMP_NTZ(6)`. Every identifier is
+    quoted. Interval-valued result columns are refused, because Snowflake
+    has no interval type.
 
-    Spark and Databricks: the `"spark"` dialect targets
-    Spark 4 and is also what `node.refresh(engine="spark")` runs. It
-    assumes the session settings of `sverify_spark.dialect.SPARK_CONF`, above all
-    `spark.sql.ansi.enabled`: without ANSI mode an overflow wraps around
+    For Spark and Databricks, the `"spark"` dialect targets Spark 4. It is
+    also what `node.refresh(engine="spark")` runs. The dialect assumes the
+    session settings of `sverify_spark.dialect.SPARK_CONF`, above all
+    `spark.sql.ansi.enabled`. Without ANSI mode an overflow wraps around
     and a bad cast gives NULL. Spark answers several questions its own way,
     and the SQL spells out or refuses each:
 
     * `/` of integers is a double, so division is `div`. `/` of doubles
-      raises on a zero divisor, as the reference does; a plan that asks for
+      raises on a zero divisor, as the reference does. A plan that asks for
       IEEE gets ±inf or NaN from a `CASE`.
     * `CAST(9.3e18 AS BIGINT)` saturates, and `FLOOR` and `CEIL` return
       integers. Each is range-checked or repaired.
     * `SUM` of `BIGINT` raises on an overflowing partial sum even when the
-      total fits, so it adds `DECIMAL(38,0)`.
-    * `TIMESTAMP` is the session time zone's, and so is what `date_trunc`
-      returns, so the SQL stays in `TIMESTAMP_NTZ`.
+      total fits, so the SQL adds in `DECIMAL(38,0)`.
+    * `TIMESTAMP` is in the session time zone, and so is what `date_trunc`
+      returns. The SQL stays in `TIMESTAMP_NTZ`.
     * `POWER` of doubles is Java's `Math.pow` (within 1 ulp of C's) and is
       refused.
 
     Spark runs locally, unlike Snowflake. The tests run every coverage case
     and every query of the Snowflake suite on a local Spark session
     (Java 17 or 21) and compare them with `Rel.eval`. The Lean evaluator is
-    the specification: the suite runs every fixture and every update plan
-    on Polars and DuckDB with random tables, and compares them
-    with each other and with `Rel.eval`, row for row in Lean's order where
-    order matters. The Snowflake SQL is parsed and run on fakesnow. The
-    [engine profiles](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/engine-profiles.md)
+    the specification. The suite runs every fixture and every update plan
+    on Polars and DuckDB with random tables. It compares the results with
+    each other and with `Rel.eval`, row for row in Lean's order where order
+    matters. The Snowflake SQL is parsed and run on fakesnow. The
+    [engine profiles](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/engine-profiles.md)
     list where each engine departs from the reference.
 
     ## Doubles, time and text
 
     Say one of your sensors sends NaN, or a timestamp lands at the edge of
     the calendar. Floating-point measurements, timestamps and strings each
-    have traps, and the Lean model pins them down bit for bit where it
-    matters, because a proof about the wrong semantics proves nothing.
+    have traps. The Lean model pins them down bit for bit where it matters,
+    because a proof about the wrong semantics proves nothing.
 
     ### Doubles: NaN, infinities and one zero
 
@@ -1448,13 +1494,13 @@ def _(mo):
 
     > −∞ < … < 0.0 < … < +∞ < NaN
 
-    There is one NaN, equal to itself and larger than every number, and one
-    zero: −0.0 equals 0.0, so `-0.0 >= 0` holds, and a result may show
-    either. Lean's core keeps both zeros and signed NaNs, and the reference
+    There is one NaN, equal to itself and larger than every number. There
+    is one zero: −0.0 equals 0.0, so `-0.0 >= 0` holds, and a result may
+    show either. Lean's core keeps both zeros and signed NaNs, and the reference
     profile reads them this way
-    ([core, profiles and engines](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/core-semantics.md#core-profiles-and-engines)).
+    ([terminology](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology)).
     An order like Rust's `f64::total_cmp` splits both
-    ([`docs/how-it-works.md`](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-it-works.md#doubles-under-the-reference-profile)).
+    ([`docs/how-it-works.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-it-works.md#doubles-under-the-reference-profile)).
     Here is a table with both zeros and NaN:
     """)
     return
@@ -1486,14 +1532,16 @@ def _(con, display, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Two consequences. `v > 0` keeps NaN rows, so a filter meant as
-    "positive readings" lets glitches through, and only an upper bound
-    (`v < 1e9`, say) removes NaN. And the table was given both zeros, which
-    compare equal: `DISTINCT` keeps a single zero on every engine, and which
-    of the two a result shows is the engine's choice. Lean models doubles
-    exactly, as integer codes in the same order, so the proofs know all of
-    this. We build a filter and see
-    whether "no NaN" follows:
+    The order has two consequences. First, `v > 0` keeps NaN rows, so a
+    filter meant as "positive readings" lets glitches through. Only an
+    upper bound (`v < 1e9`, say) removes NaN. Second, the table was given
+    both zeros, which compare equal. `DISTINCT` keeps a single zero on
+    every engine, and which of the two a result shows is the engine's
+    choice.
+
+    Lean models doubles exactly, as integer codes in the same order, so the
+    proofs know all of this. Build a filter and see whether "no NaN"
+    follows:
     """)
     return
 
@@ -1534,17 +1582,20 @@ def _(con, display, lower, mo, no_sentinel, sv, upper):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Comparisons with constants are exact, sentinels like `-9999.0` and the
-    boundary between `v > 0.5` and `v >= 0.5` included. Arithmetic on
-    doubles (`v * 2.5`) rounds, and the checker bounds `+`, `-`, `*` and `/`
-    from their inputs' bounds with a proved rounding error
-    ([float bounds](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/float-bounds.md#one-operations-bounds-and-overflow)).
+    Comparisons with constants are exact. That includes sentinels like
+    `-9999.0` and the boundary between `v > 0.5` and `v >= 0.5`.
+    Arithmetic on doubles (`v * 2.5`) rounds. The checker bounds `+`, `-`,
+    `*` and `/` from their inputs' bounds, with a proved rounding error
+    ([float bounds](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/float-bounds.md#one-operations-bounds-and-overflow)).
+
     The reference raises where an operation on finite doubles overflows to
-    ±∞, so where no bound keeps `v * 2.5` finite, the report assumes it
-    stays finite and the run checks it on the data first: a ±∞ in a result came from the
-    data. For the same reason `power(-inf, 0.5)`
-    and a `MEDIAN` between −∞ and +∞ raise, where engines disagree. `FLOOR`, `CEIL`, `ROUND` and the cast to an integer are
-    exact and monotone, so a bounded double rounds to a bounded integer:
+    ±∞. Where no bound keeps `v * 2.5` finite, the report assumes it stays
+    finite, and the run checks it on the data first. A ±∞ in a result
+    therefore came from the data. For the same reason, `power(-inf, 0.5)`
+    and a `MEDIAN` between −∞ and +∞ raise, where engines disagree.
+
+    `FLOOR`, `CEIL`, `ROUND` and the cast to an integer are exact and
+    monotone, so a bounded double rounds to a bounded integer:
     """)
     return
 
@@ -1570,8 +1621,8 @@ def _(mo):
     order. Say every reading is at most 60. The reference rounds the exact
     average once, so its average is at most 60 too, and the claim is
     proved. An engine's average can land a few units of 10⁻⁹ above it. With
-    a row cap, Lean bounds how far (`StdModel.epsilon_avg_cr`), and the
-    route to an engine says how close the claim comes:
+    a row cap, Lean bounds how far (`StdModel.epsilon_avg_cr`). The route
+    to an engine then says how close the claim comes:
     """)
     return
 
@@ -1599,9 +1650,9 @@ def _(ibis, sv):
 def _(mo):
     mo.md(r"""
     The hint names the exit, `sv.approx`, which states the claim up to that
-    rounding. With it the claim is proved, and the report's `lenses:` line
-    says which results count as the same: the doubles within the plan's
-    bound (`floats="plan"`, the default of `sv.equivalent`):
+    rounding. With `sv.approx` the claim is proved. The report's `lenses:`
+    line says which results count as the same: the doubles within the
+    plan's bound (`floats="plan"`, as when `ensures` names no observation):
     """)
     return
 
@@ -1615,12 +1666,12 @@ def _(approx_claim):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Drop the row cap and the sum has no bound at all: with the number of rows
-    open, Lean cannot say how far an engine's sum is from the reference's. A
-    claim that reads only the sign of the total still goes through, since
-    adding values of one sign keeps the sign in every order. A tolerance you
-    state is another matter. There is nothing to meet it with, so the route
-    refuses and names the exits, a row cap or `floats="plan"`:
+    Without the row cap, the sum has no bound at all. With the number of
+    rows open, Lean cannot say how far an engine's sum is from the
+    reference's. A claim that reads only the sign of the total still goes
+    through, since adding values of one sign keeps the sign in every
+    order. A tolerance you state has nothing to meet it with. The route
+    refuses it and names the exits, a row cap or `floats="plan"`:
     """)
     return
 
@@ -1648,10 +1699,10 @@ def _(ibis, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    With `sv.max_rows(1_000_000)` in `requires` the sum has a bound
-    (`abs=0.0067, rel=2.2e-10`). Now a claim about the value of the total,
-    such as `total <= 6e7`, is refused with the exit `sv.approx`, as the
-    average above was: the reference's total may sit at the limit where an
+    With `sv.max_rows(1_000_000)` in `requires`, the sum has a bound
+    (`abs=0.0067, rel=2.2e-10`). A claim about the value of the total, such
+    as `total <= 6e7`, is now refused with the exit `sv.approx`, as the
+    average above was. The reference's total may sit at the limit where an
     engine's lands a hair beyond it.
     """)
     return
@@ -1662,12 +1713,12 @@ def _(mo):
     mo.md(r"""
     ### Timestamps and intervals
 
-    Timestamps are microseconds since 1970 (UTC) in the model, and
+    In the model, timestamps are microseconds since 1970 (UTC), and
     intervals are durations. Comparisons with literals, `ts + interval`,
     `ts1 - ts0` and joins on time are tracked like integers. The calendar
     functions are computed exactly on the Gregorian calendar
-    ([`Time.lean`](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/core/Sverify/Core/Time.lean)),
-    and Lean proves they grow with the timestamp, so a range of timestamps
+    ([`Time.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/core/Sverify/Core/Time.lean)).
+    Lean proves they grow with the timestamp, so a range of timestamps
     gives a range of years and of truncated months. Pick a time window and
     see what Lean derives:
     """)
@@ -1708,11 +1759,11 @@ def _(display, dt, end, ibis, mo, start, sv):
 def _(mo):
     mo.md(r"""
     Within one calendar year, `year` is that exact integer. Truncations
-    stay inside the window's range, rounded down, and `hour` is in
-    `[0, 23]`, a proved range that doesn't grow with the timestamp. Without
-    the filter, truncating to a month may fail near the ends of the
-    timestamp range, so the plan needs `ts` between 1678 and 2262, the range
-    of nanosecond timestamps. Sverify works it out and asks you to declare it
+    stay inside the window's range, rounded down. `hour` is in `[0, 23]`, a
+    proved range that doesn't grow with the timestamp. Without the filter,
+    truncating to a month may fail near the ends of the timestamp range.
+    The plan then needs `ts` between 1678 and 2262, the range of nanosecond
+    timestamps. Sverify works out that bound and asks you to declare it
     (chapter 4 shows how inferred bounds work):
     """)
     return
@@ -1732,9 +1783,9 @@ def _(mo):
     Money is a decimal, and a scale that drops a cent is a wrong answer that
     looks right. Sverify reads each column's type and keeps a decimal's
     precision and scale through the plan: a price of `DECIMAL(10, 2)` times
-    a quantity is still in cents. A type it doesn't model yet is refused
-    when it reads the table, with the cast that gets you through. We'll load
-    order lines whose ids came in as unsigned integers:
+    a quantity is still in cents. A type sverify doesn't model yet is
+    refused when sverify reads the table, with the cast that gets you
+    through. Load order lines whose ids came in as unsigned integers:
     """)
     return
 
@@ -1787,10 +1838,9 @@ def _(mo):
     mo.md(r"""
     ### Text
 
-    Strings are sequences of Unicode characters in the model. `substring`,
+    In the model, strings are sequences of Unicode characters. `substring`,
     `strpos`, `character_length`, `trim`, `||` and `LIKE` are computed
-    exactly, and the test suite checks them against DuckDB on random
-    strings. Here is the checked plan on DuckDB and on Polars, on some
+    exactly. The test suite checks them against DuckDB on random strings. Here is the checked plan on DuckDB and on Polars, on some
     awkward words:
     """)
     return
@@ -1821,14 +1871,13 @@ def _(con, display, ibis, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    `UPPER`, `LOWER` and regular expressions are black boxes: Lean knows
-    they return a string (or a boolean), and no proof depends on which one,
+    `UPPER`, `LOWER` and regular expressions are black boxes. Lean knows
+    they return a string (or a boolean). No proof depends on which one,
     because Unicode case mapping and regex engines are large and
     engine-specific. A regular expression is a possible runtime error
     unless Lean can see that it compiles. Patterns in a conservative subset
-    of Rust's syntax are accepted, and anything fancier is reported. A
-    back-reference like `\1` isn't supported by Rust's `regex` crate at
-    all:
+    of Rust's syntax are accepted, and anything fancier is reported. Rust's
+    `regex` crate doesn't support a back-reference like `\1` at all:
     """)
     return
 
@@ -1857,10 +1906,10 @@ def _(mo):
     filter doesn't let Lean prove `startswith('ac')` afterwards. Lengths,
     NULLs and errors are tracked.
 
-    You can now keep a join up to date from its changes, stack contracted
-    transforms into layers that pass only their changes along, and rely on
-    their guarantees in every state while only each batch is checked. You
-    can refresh a node on DuckDB, Polars or Spark, hand a plan
+    You can now keep a join up to date from its changes. You can stack
+    contracted transforms into layers that pass only their changes along,
+    and rely on their guarantees in every state while only each batch is
+    checked. You can refresh a node on DuckDB, Polars or Spark, hand a plan
     to Snowflake as SQL, and tell where an engine could depart from the
     model. The next chapter, [Running it in production](?file=06_running_in_production.py),
     covers the work around a proved pipeline: checking its file in CI,

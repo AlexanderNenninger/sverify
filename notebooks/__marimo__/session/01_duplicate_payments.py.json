@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "61aefe802b79f5d31df841f00ce635fa"
+    "script_metadata_hash": "2f730000f43471e08ecbf56e1e7fe0b6"
   },
   "cells": [
     {
@@ -20,12 +20,12 @@
     },
     {
       "id": "MJUe",
-      "code_hash": "564edc8354315211b298d1c7148b18fa",
+      "code_hash": "3b9dc2329cfa3a4f4a3e063f3094c9c8",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><a href=\"https://github.com/AlexanderNenninger/substrait-lean#the-tour\" rel=\"noopener noreferrer\" target=\"_blank\">README</a> \u00b7 2. <a href=\"?file=02_sensor_alerts.py\">Sensor alerts</a> \u2192</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><a href=\"https://github.com/AlexanderNenninger/sverify#the-tour\" rel=\"noopener noreferrer\" target=\"_blank\">README</a> \u00b7 2. <a href=\"?file=02_sensor_alerts.py\">Sensor alerts</a> \u2192</span></span>"
           }
         }
       ],
@@ -33,12 +33,12 @@
     },
     {
       "id": "vblA",
-      "code_hash": "31157a78a8696c7c30ed162da06f35e8",
+      "code_hash": "e6b6d4a05c9c5cf283e84d35b71ac89c",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"1-duplicate-card-payments-from-a-delta-table\">1. Duplicate card payments, from a Delta table</h1>\n<span class=\"paragraph\">Say you're on the payments team. A customer was charged twice for the\nsame coffee, and by the time support hears about it, they've already\ntweeted. You want to catch these double charges, the same card paying\nthe same amount at the same merchant twice within five minutes, and\nrefund them first.</span>\n<span class=\"paragraph\">The rule comes from the <a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a>\n(<code>fin-duplicate-payments</code>). Stream processors write it as an interval\njoin; here it is a self-join on a Delta Lake table of card transactions.\nThe refund queue relies on what you hand it: no pair twice, no charge\nmatched with itself, and nothing left over when a charge is reversed.</span>\n<span class=\"paragraph\">We'll go through the whole job:</span>\n<ol>\n<li>read the transactions from a Delta table, with its Change Data Feed;</li>\n<li>write the rule in Ibis and state its contract: what it assumes about\n   the input and what the refund queue may rely on;</li>\n<li>have the checker prove the contract before any data runs;</li>\n<li>run the checked plan on DuckDB and Polars, and see the\n   SQL a warehouse would run (<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> says what each\n   engine runs and which SQL sverify writes);</li>\n<li>maintain the result from the change feed when new transactions arrive\n   and old ones are reversed, next to the usual \"process the new rows\"\n   job;</li>\n<li>write the result to a Delta table that carries the contract, so the\n   next job can build on it.</li>\n</ol></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"1-duplicate-card-payments-from-a-delta-table\">1. Duplicate card payments, from a Delta table</h1>\n<span class=\"paragraph\">Say you're on the payments team. A customer was charged twice for the\nsame coffee, and by the time support hears about it, they've already\ntweeted. You want to catch these double charges, the same card paying\nthe same amount at the same merchant twice within five minutes, and\nrefund them first.</span>\n<span class=\"paragraph\">The rule comes from the <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a>\n(<code>fin-duplicate-payments</code>). Stream processors write it as an interval\njoin. Here it is a self-join on a Delta Lake table of card transactions.\nThe refund queue relies on what you hand it: no pair twice, no charge\nmatched with itself, and nothing left over when a charge is reversed.</span>\n<span class=\"paragraph\">You go through the whole job:</span>\n<ol>\n<li>read the transactions from a Delta table, with its Change Data Feed;</li>\n<li>write the rule in Ibis and state its contract: what it assumes about\n   the input and what the refund queue may rely on;</li>\n<li>have the checker prove the contract before any data runs;</li>\n<li>run the checked plan on DuckDB and Polars, and see the SQL a\n   warehouse would run (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> says what each\n   engine runs and which SQL sverify writes);</li>\n<li>keep the result up to date from the change feed as new transactions\n   arrive and old ones are reversed, and compare it with the usual\n   \"process the new rows\" job;</li>\n<li>write the result to a Delta table that carries the contract, so the\n   next job can build on it.</li>\n</ol></span>"
           }
         }
       ],
@@ -46,12 +46,12 @@
     },
     {
       "id": "bkHC",
-      "code_hash": "fc29a9877856f2dfd56a4698c044f339",
+      "code_hash": "447a887b2cb0550df9df34d54e756129",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"1-the-source-a-delta-table-of-transactions\">1. The source: a Delta table of transactions</h2>\n<span class=\"paragraph\">Amounts are integer cents, because a DOUBLE amount doesn't compare\nexactly and the rule is an equality of amounts. The table has the Change Data\nFeed on (so later runs can read what changed) and a CHECK constraint\nthat amounts are not negative. The data has one real double charge, a\nnear miss on card 11 half an hour apart, and card 12, whose two payments\narrived without a merchant.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"1-the-source-a-delta-table-of-transactions\">1. The source: a Delta table of transactions</h2>\n<span class=\"paragraph\">Amounts are integer cents. The rule compares amounts for equality, and\na DOUBLE amount doesn't compare exactly. The table has the Change Data\nFeed on, so later runs can read what changed. A CHECK constraint says\nthat amounts are not negative.</span>\n<span class=\"paragraph\">The data has one real double charge and a near miss on card 11, half an\nhour apart. Card 12's two payments arrived without a merchant.</span></span>"
           }
         }
       ],
@@ -85,12 +85,12 @@
     },
     {
       "id": "Xref",
-      "code_hash": "7adcb56e5aa7ee3ecc7d151b4dfa2892",
+      "code_hash": "53addc1710d5e50c1f7bf1fc6adce6e4",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"2-the-rule-and-its-contract\">2. The rule and its contract</h2>\n<span class=\"paragraph\">We'll write the rule in Ibis, state what it assumes and what it\npromises, and have the checker prove it before any data runs. The rule\nis plain Ibis, and the decorator writes down what everyone involved\ncounts on:</span>\n<ul>\n<li><code>requires</code> is what the job assumes about its input. Transaction ids\n  are unique and amounts are not negative.</li>\n<li><code>ensures</code> is what the refund queue relies on. There is one row per\n  pair, the first transaction comes before its duplicate, every row has\n  a merchant and a non-negative amount, and the duplicate is no earlier\n  than the first.</li>\n</ul>\n<span class=\"paragraph\">The checks in <code>ensures</code> are the ones you would write as dbt tests\n(<code>unique</code>, <code>not_null</code>, <code>accepted_range</code>, an expression test) and run on\nyesterday's data. Here the checker proves them for every input that\nmeets <code>requires</code>, before the job runs.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"2-the-rule-and-its-contract\">2. The rule and its contract</h2>\n<span class=\"paragraph\">Write the rule in plain Ibis, and state its contract in a decorator.\nThe checker proves the contract before any data runs. The contract\nwrites down what everyone involved counts on:</span>\n<ul>\n<li><code>requires</code> is what the job assumes about its input. Transaction ids\n  are unique and amounts are not negative.</li>\n<li><code>ensures</code> is what the refund queue relies on. There is one row per\n  pair, and the first transaction comes before its duplicate. Every row\n  has a merchant and a non-negative amount, and the duplicate is no\n  earlier than the first.</li>\n</ul>\n<span class=\"paragraph\">The checks in <code>ensures</code> are the ones you would write as dbt tests and\nrun on yesterday's data (<code>unique</code>, <code>not_null</code>, <code>accepted_range</code>, an\nexpression test). Here the checker proves them before the job runs, for\nevery input that meets <code>requires</code>.</span></span>"
           }
         }
       ],
@@ -111,12 +111,12 @@
     },
     {
       "id": "BYtC",
-      "code_hash": "4933cee755361bf02a5ca1f56c627c20",
+      "code_hash": "aa5c8263a4a1630cd4c0e5e4f8937bcb",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Now we build it. The Delta table is a source, and piping it into the\nrule builds a node. Building the node proves the contract (a\n<code>VerificationError</code> would stop here), and its first refresh loads the\ncurrent snapshot:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Next, build it. The Delta table is a source, and piping the source into\nthe rule builds a node. Building the node proves the contract, and a\n<code>VerificationError</code> would stop here. The node's first refresh loads the\ncurrent snapshot:</span></span>"
           }
         }
       ],
@@ -150,12 +150,12 @@
     },
     {
       "id": "emfo",
-      "code_hash": "ff114140fae1ca084e762d8cdc6466ab",
+      "code_hash": "a52d06babafdfecda60bf0e87c63674e",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Every postcondition is proved, and no runtime error is possible. Each\none follows from the plan:</span>\n<ul>\n<li><code>unique(first_txn, duplicate_txn)</code>: <code>txn_id</code> is a key of the input, so\n  a pair of ids identifies a pair of rows.</li>\n<li><code>merchant</code> is never NULL, although the column is nullable. Rows join\n  only when <code>a.merchant = b.merchant</code> is TRUE, and <code>NULL = NULL</code> is not\n  TRUE, so card 12's payments never match. pandas' <code>merge</code> matches NaN\n  with NaN, and a Polars join does with <code>nulls_equal=True</code>, so porting\n  this rule to a dataframe library can change its result.</li>\n<li><code>first_ts &lt;= duplicate_ts</code> comes from the join condition, which holds\n  on every output row.</li>\n</ul>\n<span class=\"paragraph\">The first refresh reports where each precondition came from:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Every postcondition is proved, and no runtime error is possible. Each\none follows from the plan:</span>\n<ul>\n<li><code>unique(first_txn, duplicate_txn)</code>: <code>txn_id</code> is a key of the input, so\n  a pair of ids identifies a pair of rows.</li>\n<li><code>merchant</code> is never NULL, although the column is nullable. Rows join\n  only when <code>a.merchant = b.merchant</code> is TRUE. <code>NULL = NULL</code> is not\n  TRUE, so card 12's payments never match. pandas' <code>merge</code> matches NaN\n  with NaN, and so does a Polars join with <code>nulls_equal=True</code>. Porting\n  this rule to a dataframe library can change its result.</li>\n<li><code>first_ts &lt;= duplicate_ts</code> comes from the join condition, which holds\n  on every output row.</li>\n</ul>\n<span class=\"paragraph\">The first refresh reports where each precondition came from:</span></span>"
           }
         }
       ],
@@ -168,7 +168,7 @@
         {
           "type": "data",
           "data": {
-            "application/json": "[\"transactions: unique(txn_id) (checked on data)\", \"transactions: (_.amount_cents >= 0) (Delta constraint)\"]"
+            "application/json": "[\"transactions: unique(txn_id) (checked on data)\", \"transactions: (_.amount_cents >= 0) (Delta constraint, trusted)\"]"
           }
         }
       ],
@@ -176,12 +176,12 @@
     },
     {
       "id": "nWHF",
-      "code_hash": "6cda1cace301635679fc0145337230a9",
+      "code_hash": "4bc3e65e63ec97c72a50ae03381d184c",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The amount bound comes from the table's Delta CHECK constraint and the\ntimestamp bound from the file statistics (the maximum <code>ts</code> of each\nfile). The key is checked on the data, since Delta doesn't enforce keys.\nA later batch checks only the files it added.</span>\n<span class=\"paragraph\">The node holds the one double charge in the data, without the near miss\nor card 12's merchant-less pair:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The amount bound comes from the table's Delta CHECK constraint. The\ntimestamp bound comes from the file statistics, the maximum <code>ts</code> of\neach file. The key is checked on the data, since Delta doesn't enforce\nkeys. A later batch checks only the files it added.</span>\n<span class=\"paragraph\">The node holds the one double charge in the data. The near miss and\ncard 12's pair without a merchant are left out:</span></span>"
           }
         }
       ],
@@ -220,7 +220,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<marimo-ui-element object-id='ROlb-0' random-id='f6d3794f-1900-982d-41b4-cb57c8b1c5e1'><marimo-radio data-initial-value='&quot;a.txn_id &#92;u003c b.txn_id&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003epair condition&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;a.txn_id &#92;u003c b.txn_id&quot;,&quot;a.txn_id &#92;u003c= b.txn_id&quot;,&quot;no condition&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element>"
+            "text/html": "<marimo-ui-element object-id='ROlb-0' random-id='67aeb1ba-8a3a-5e88-a254-aff1ebf7d985'><marimo-radio data-initial-value='&quot;a.txn_id &#92;u003c b.txn_id&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003epair condition&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;a.txn_id &#92;u003c b.txn_id&quot;,&quot;a.txn_id &#92;u003c= b.txn_id&quot;,&quot;no condition&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element>"
           }
         }
       ],
@@ -241,12 +241,12 @@
     },
     {
       "id": "TqIu",
-      "code_hash": "9572ba76f4148fde0d44d1efd520b950",
+      "code_hash": "3061d1b405d6de46510e759a6ab946a7",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">With <code>&lt;=</code>, every transaction is its own duplicate, and\n<code>first_txn &lt; duplicate_txn</code> is refused because it is false. With no\ncondition at all, each pair also appears in both orders, and each double\ncharge would be refunded twice. The checker catches both without running\nanything and without test data that contains the bad case.</span>\n<span class=\"paragraph\">A postcondition can also fail for want of a fact about the input. We\ndrop <code>_.amount_cents &gt;= 0</code> from the requires: nothing then says an\namount is never negative, and the report names the precondition that\nwould prove <code>amount_cents &gt;= 0</code>:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">With <code>&lt;=</code>, every transaction is its own duplicate, and\n<code>first_txn &lt; duplicate_txn</code> is refused because it is false. With no\ncondition at all, each pair also appears in both orders, and each double\ncharge would be refunded twice. The checker catches both without running\nanything and without test data that contains the bad case.</span>\n<span class=\"paragraph\">A postcondition can also fail because a fact about the input is\nmissing. Without <code>_.amount_cents &gt;= 0</code> in the requires, nothing says an\namount is never negative. The report names the precondition that would\nprove <code>amount_cents &gt;= 0</code>:</span></span>"
           }
         }
       ],
@@ -267,12 +267,12 @@
     },
     {
       "id": "DnEU",
-      "code_hash": "698550b8cb6802657b374fe2725b8758",
+      "code_hash": "46f3ca8b08c145eaaeb985a767034559",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The suggestion is the checker's, and it is only a suggestion: the\ncontract stays unproved until we declare the bound in <code>requires</code>, and\nthen each run checks it on the data.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The checker only suggests the precondition. The contract stays\nunproved until you declare the bound in <code>requires</code>. Then each run\nchecks the bound on the data.</span></span>"
           }
         }
       ],
@@ -280,12 +280,12 @@
     },
     {
       "id": "ulZA",
-      "code_hash": "6e2ecc90818e6c627421fcfd1cf8833a",
+      "code_hash": "e365c08bcfbc0b7f395a8013f7f6c616",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"3-new-transactions-keeping-the-result-up-to-date\">3. New transactions: keeping the result up to date</h2>\n<span class=\"paragraph\">An hour later, two things have happened to the source table:</span>\n<ul>\n<li>transaction 7 arrived late: card 11 paid 25.99 for books at 09:03, a\n  duplicate of transaction 3, which was loaded in the first run;</li>\n<li>transaction 2 was reversed and deleted, so the coffee pair is no\n  longer a double charge.</li>\n</ul></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"3-new-transactions-keeping-the-result-up-to-date\">3. New transactions: keeping the result up to date</h2>\n<span class=\"paragraph\">An hour later, two things have happened to the source table:</span>\n<ul>\n<li>Transaction 7 arrived late. Card 11 paid 25.99 for books at 09:03, a\n  duplicate of transaction 3, which was loaded in the first run.</li>\n<li>Transaction 2 was reversed and deleted, so the coffee pair is no\n  longer a double charge.</li>\n</ul></span>"
           }
         }
       ],
@@ -298,7 +298,7 @@
         {
           "type": "data",
           "data": {
-            "application/json": "{\"num_added_files\": 2, \"num_removed_files\": 1, \"num_deleted_rows\": 1, \"num_copied_rows\": 5, \"execution_time_ms\": 5, \"scan_time_ms\": 2, \"rewrite_time_ms\": 0}"
+            "application/json": "{\"num_added_files\": 2, \"num_removed_files\": 1, \"num_deleted_rows\": 1, \"num_copied_rows\": 5, \"execution_time_ms\": 4, \"scan_time_ms\": 1, \"rewrite_time_ms\": 0}"
           }
         }
       ],
@@ -306,12 +306,12 @@
     },
     {
       "id": "Pvdt",
-      "code_hash": "e025dc689c2f371ddf7bf3ec38f7c905",
+      "code_hash": "ab0974ebc068ce7682d0d966c5e796b6",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"the-usual-incremental-job\">The usual incremental job</h3>\n<span class=\"paragraph\">The common way to avoid recomputing the self-join is a watermark: find\nthe duplicates among the rows that arrived since the last run, and\nappend them to the output. It is fast and gets both changes wrong:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"the-usual-incremental-job\">The usual incremental job</h3>\n<span class=\"paragraph\">The common way to avoid recomputing the self-join is a watermark: find\nthe duplicates among the rows that arrived since the last run, and\nappend them to the output. The watermark job is fast and gets both\nchanges wrong:</span></span>"
           }
         }
       ],
@@ -332,12 +332,12 @@
     },
     {
       "id": "aLJB",
-      "code_hash": "bb7ce8f1b6892d3f5ef5aa156c73a250",
+      "code_hash": "d34b2cf8b3a36a7d640f416cc94c8678",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">It misses (3, 7), because transaction 3 is not among the new rows. It\nkeeps (1, 2), because an append-only job never sees the reversal, so a\ncustomer is refunded for a charge that no longer exists. Fixing this by\nhand means joining the new rows with the old ones in both directions and\nhandling deletes and updates. That is the delta rule of a join,\n<code>\u0394(A \u22c8 B) = \u0394A \u22c8 (B + \u0394B) + A \u22c8 \u0394B</code>, which is easy to get subtly wrong.</span>\n<h3 id=\"the-nodes-refresh\">The node's refresh</h3>\n<span class=\"paragraph\"><code>dups.refresh()</code> reads the Change Data Feed from the version the node\nwas computed at, checks the preconditions on the new rows only, and\nruns the delta plans that Lean derived and proved equal to a full\nrecompute:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The watermark job misses (3, 7), because transaction 3 is not among\nthe new rows. It keeps (1, 2), because an append-only job never sees\nthe reversal. A customer is refunded for a charge that no longer\nexists.</span>\n<span class=\"paragraph\">Fixing this by hand means joining the new rows with the old ones in\nboth directions and handling deletes and updates. That is the delta\nrule of a join, <code>\u0394(A \u22c8 B) = \u0394A \u22c8 (B + \u0394B) + A \u22c8 \u0394B</code>, and it is easy to\nget subtly wrong.</span>\n<h3 id=\"the-nodes-refresh\">The node's refresh</h3>\n<span class=\"paragraph\"><code>dups.refresh()</code> reads the Change Data Feed from the version the node\nwas computed at. It checks the preconditions on the new rows only.\nThen it runs the delta plans that Lean derived and proved equal to a\nfull recompute:</span></span>"
           }
         }
       ],
@@ -358,19 +358,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "duplicate_payments:\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-R1, duckdb-R15-int-arith, duckdb-R1-min, duckdb-R15-int-modulus, duckdb-null-keys; #1985)\n  transactions@v1\u2192v3: 1 insert(s), 1 delete(s); \u0394 trusted as coming from Delta CDF v1\u2192v3; transactions read as its v3 files; deletes valid by the change log of transactions, v1\u2192v3\n  requires transactions: (_.amount_cents >= 0) (Delta constraint)\n  requires transactions: unique(txn_id) (checked on data)\n  view duplicate_payments: transactions@v3\n",
+          "text": "duplicate_payments:\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-R1, duckdb-R15-int-arith, duckdb-R1-min, duckdb-R15-int-modulus, duckdb-null-keys; #1985)\n  transactions@v1\u2192v3: 1 insert(s), 1 delete(s); \u0394 trusted as coming from Delta CDF v1\u2192v3; transactions read as its v3 files; deletes valid by the change log of transactions, v1\u2192v3\n  requires transactions: (_.amount_cents >= 0) (Delta constraint, trusted)\n  requires transactions: unique(txn_id) (checked on data)\n  view duplicate_payments: transactions@v3\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "xXTn",
-      "code_hash": "cc75b8d7449f5aa21a54d8b261d2d608",
+      "code_hash": "0d767e7c9f1141ea4aa658ad719dd9cd",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>duplicate_payments after the refresh</strong></span></span><table style='border-collapse:collapse;font-size:0.9rem;width:auto;margin:0'><thead><tr><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>first_txn</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>duplicate_txn</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>card_id</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>merchant</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>amount_cents</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>first_ts</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>duplicate_ts</th></tr></thead><tbody><tr><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>3</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>7</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>11</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>books</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2599</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2026-03-02 09:00</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2026-03-02 09:03</td></tr></tbody></table></div><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The late duplicate is found and the reversed pair is gone, and the node holds the same rows as a new one computed from scratch.</span></span></div>"
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>duplicate_payments after the refresh</strong></span></span><table style='border-collapse:collapse;font-size:0.9rem;width:auto;margin:0'><thead><tr><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>first_txn</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>duplicate_txn</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>card_id</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>merchant</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>amount_cents</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>first_ts</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>duplicate_ts</th></tr></thead><tbody><tr><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>3</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>7</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>11</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>books</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2599</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2026-03-02 09:00</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2026-03-02 09:03</td></tr></tbody></table></div><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The late duplicate is found and the reversed pair is gone. The node holds the same rows as a new one computed from scratch.</span></span></div>"
           }
         }
       ],
@@ -378,12 +378,12 @@
     },
     {
       "id": "AjVT",
-      "code_hash": "ed6c4e6ab71b06e177d1293cb60c04b5",
+      "code_hash": "ea71fabbc10bf352b2dfbfdc3bf7f684",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The report names the one thing the proof takes on trust: that the change\nfeed turns the old snapshot into the new one (\"\u0394 trusted as coming from\nDelta CDF\"). Where the feed is gone (CDF off, files vacuumed), the\nrefresh diffs the two snapshots and says so. <code>dups.refresh(audit=True)</code>\nalso compares every batch with a recompute before applying it.</span>\n<h2 id=\"4-the-sink-carries-the-contract\">4. The sink carries the contract</h2>\n<span class=\"paragraph\"><code>dups.write(DeltaSink(...))</code> stores the node in a Delta table, and every\nrefresh writes it exactly once per state: the commit is keyed by the\nsource versions, so a retried job can't write a batch twice. The first\nwrite creates the table, with the proved guarantees as NOT NULL columns\nand CHECK constraints and the plan and contract in the commit metadata.\nLater writes MERGE only the change.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The report names the one thing the proof takes on trust: that the change\nfeed turns the old snapshot into the new one (\"\u0394 trusted as coming from\nDelta CDF\"). Where the feed is gone (CDF off, files vacuumed), the\nrefresh diffs the two snapshots and says so. <code>dups.refresh(audit=True)</code>\nalso compares every batch with a recompute before applying it.</span>\n<h2 id=\"4-the-sink-carries-the-contract\">4. The sink carries the contract</h2>\n<span class=\"paragraph\"><code>dups.write(DeltaSink(...))</code> stores the node in a Delta table. Every\nrefresh writes it exactly once per state. The commit is keyed by the\nsource versions, so a retried job can't write a batch twice.</span>\n<span class=\"paragraph\">The first write creates the table. The proved guarantees become NOT\nNULL columns and CHECK constraints, and the plan and contract go into\nthe commit metadata. Later writes MERGE only the change.</span></span>"
           }
         }
       ],
@@ -404,7 +404,7 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "duplicate_payments:\n  computed\n  requires transactions: unique(txn_id) (checked on data)\n  requires transactions: (_.amount_cents >= 0) (Delta constraint)\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-R1, duckdb-R15-int-arith, duckdb-R1-min, duckdb-R15-int-modulus, duckdb-null-keys; #1985)\n  wrote duplicate_payments from transactions@v3: created v2, 1 row(s) written, 0 deleted\nduplicate_payments:\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-R1, duckdb-R15-int-arith, duckdb-R1-min, duckdb-R15-int-modulus, duckdb-null-keys; #1985)\n  transactions@v3: no new version\n  view duplicate_payments: transactions@v3\n  wrote duplicate_payments from transactions@v3: already committed (v2)\n",
+          "text": "duplicate_payments:\n  computed\n  requires transactions: unique(txn_id) (checked on data)\n  requires transactions: (_.amount_cents >= 0) (Delta constraint, trusted)\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-R1, duckdb-R15-int-arith, duckdb-R1-min, duckdb-R15-int-modulus, duckdb-null-keys; #1985)\n  wrote duplicate_payments from transactions@v3: created v2, 1 row(s) written, 0 deleted\nduplicate_payments:\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-R1, duckdb-R15-int-arith, duckdb-R1-min, duckdb-R15-int-modulus, duckdb-null-keys; #1985)\n  transactions@v3: no new version\n  view duplicate_payments: transactions@v3\n  wrote duplicate_payments from transactions@v3: already committed (v2)\n",
           "mimetype": "text/plain"
         }
       ]
@@ -416,7 +416,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<pre class='text-xs'>Contract(node=&#x27;duplicate_payments&#x27;, plan=&#x27;fd55d140c12d0ddbfc309ca581123fdf6f2bf9db33975e7005deb6465db73b1c&#x27;, sources={&#x27;transactions&#x27;: 3}, epoch=3, not_null=[&#x27;merchant&#x27;, &#x27;first_txn&#x27;, &#x27;duplicate_txn&#x27;, &#x27;card_id&#x27;, &#x27;amount_cents&#x27;, &#x27;first_ts&#x27;, &#x27;duplicate_ts&#x27;], checks={&#x27;sverify_1&#x27;: &#x27;first_txn &lt; duplicate_txn&#x27;, &#x27;sverify_2&#x27;: &#x27;amount_cents &gt;= 0&#x27;, &#x27;sverify_3&#x27;: &#x27;first_ts &lt;= duplicate_ts&#x27;}, unique=[[&#x27;first_txn&#x27;, &#x27;duplicate_txn&#x27;]], digests={}, cursors={}, table_ids={&#x27;transactions&#x27;: &#x27;7bcf0784-f798-4b10-b399-d3173373ec0d&#x27;}, fingerprints={}, engine=&#x27;duckdb&#x27;, engine_version=&#x27;2.0.1&#x27;, sverify=&#x27;0.10.1&#x27;, semantics=&#x27;portable&#x27;, package=&#x27;sverify-duckdb==0.10.1&#x27;, format=3)</pre>"
+            "text/html": "<pre class='text-xs'>Contract(node=&#x27;duplicate_payments&#x27;, plan=&#x27;d03a0056aff5ca0b4bc25c5ab4813d8e9c087ec711a5946054c569746efc2128&#x27;, sources={&#x27;transactions&#x27;: 3}, epoch=3, not_null=[&#x27;merchant&#x27;, &#x27;first_txn&#x27;, &#x27;duplicate_txn&#x27;, &#x27;card_id&#x27;, &#x27;amount_cents&#x27;, &#x27;first_ts&#x27;, &#x27;duplicate_ts&#x27;], checks={&#x27;sverify_1&#x27;: &#x27;first_txn &lt; duplicate_txn&#x27;, &#x27;sverify_2&#x27;: &#x27;amount_cents &gt;= 0&#x27;, &#x27;sverify_3&#x27;: &#x27;first_ts &lt;= duplicate_ts&#x27;}, unique=[[&#x27;first_txn&#x27;, &#x27;duplicate_txn&#x27;]], digests={}, cursors={}, table_ids={&#x27;transactions&#x27;: &#x27;7c32a01c-70a9-4a6d-bff9-bb0036835d66&#x27;}, fingerprints={}, conditions={}, engine=&#x27;duckdb&#x27;, engine_version=&#x27;2.0.1&#x27;, sverify=&#x27;0.11.0&#x27;, semantics=&#x27;portable&#x27;, package=&#x27;sverify-duckdb==0.11.0&#x27;, format=3)</pre>"
           }
         }
       ],
@@ -424,12 +424,12 @@
     },
     {
       "id": "aqbW",
-      "code_hash": "23f2482c5c1daaaae825a95eae012527",
+      "code_hash": "ac11169b693d679903a1e905626af0de",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Now the refund queue's own job reads that table. Its preconditions are\ndischarged from the table's schema and constraints, which the contract\nput there, so whoever maintains the job needn't re-check the data:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The refund queue's own job reads that table. The table's schema and\nconstraints discharge the job's preconditions, and the contract put\nthem there. Whoever maintains the job needn't re-check the data:</span></span>"
           }
         }
       ],
@@ -442,7 +442,7 @@
         {
           "type": "data",
           "data": {
-            "application/json": "[\"dups: _.merchant.notnull() (schema)\", \"dups: (_.amount_cents >= 0) (Delta constraint)\"]"
+            "application/json": "[\"dups: _.merchant.notnull() (schema, trusted)\", \"dups: (_.amount_cents >= 0) (Delta constraint, trusted)\"]"
           }
         }
       ],
@@ -450,12 +450,12 @@
     },
     {
       "id": "TXez",
-      "code_hash": "bad907b3ca3d57e1de1c2febe2727bb2",
+      "code_hash": "553a29210189764ebee2293564bb81e1",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"5-one-plan-every-engine\">5. One plan, every engine</h2>\n<span class=\"paragraph\">You might develop on DuckDB on a laptop and run the job elsewhere in\nproduction. The node's plan is the one Lean checked. Sverify runs it on\neach engine through its own translation, which keeps Lean's semantics\n(NULL keys never match, integers don't wrap around, ties break one way)\nor refuses the plan. Lean's reference profile is the reference, one of\nthe <a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/core-semantics.md#core-profiles-and-engines\" rel=\"noopener noreferrer\" target=\"_blank\">profiles that refine the core</a>, and\n<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> lists which engines run plans, each with a proved\nprofile. With <code>route=\"auto\"</code>, <code>refresh</code> also says how the proof reaches\nthe engine (<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-engines-and-sql.md#routes-classes-and-profiles\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>).\nA node refreshed with <code>engine=</code> has the same rows on each:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"5-one-plan-every-engine\">5. One plan, every engine</h2>\n<span class=\"paragraph\">You might develop on DuckDB on a laptop and run the job elsewhere in\nproduction. The node's plan is the one Lean checked. Sverify runs that\nplan on each engine through the engine's own translation. The\ntranslation keeps Lean's semantics or refuses the plan: NULL keys never\nmatch, integers don't wrap around, and ties stay open as the reference\nleaves them.</span>\n<span class=\"paragraph\">Lean's reference profile is the reference, one of the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology\" rel=\"noopener noreferrer\" target=\"_blank\">profiles that refine the core</a>.\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">The engines</a> lists which engines run plans, each with a profile\nof its own. With <code>route=\"auto\"</code>, <code>refresh</code> also says how the proof reaches\nthe engine (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-engines-and-sql.md#routes-classes-and-profiles\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>).\nA node refreshed with <code>engine=</code> has the same rows on each:</span></span>"
           }
         }
       ],
@@ -476,12 +476,12 @@
     },
     {
       "id": "yCnT",
-      "code_hash": "5d3f7ff4deb48fe74fc35a65931a16b4",
+      "code_hash": "58ef541a7a4159073f98f4e909deab3f",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">For a warehouse, sverify writes the plan as SQL. The SQL is long because\nit spells out every choice an engine would otherwise make. The Spark\nSQL is what <code>engine=\"spark\"</code> runs, and the Snowflake SQL runs in your\naccount, from the written SQL\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a>):</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">For a warehouse, sverify writes the plan as SQL. The SQL is long because\nit spells out every choice an engine would otherwise make. The Spark\nSQL is what <code>engine=\"spark\"</code> runs. The Snowflake SQL runs in your\naccount, from the written SQL\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a>):</span></span>"
           }
         }
       ],
@@ -494,7 +494,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<marimo-ui-element object-id='wlCL-0' random-id='90eadee3-f393-1c83-c389-ee9313c79646'><marimo-radio data-initial-value='&quot;snowflake&quot;' data-label='null' data-options='&#91;&quot;snowflake&quot;,&quot;spark&quot;,&quot;duckdb&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element>"
+            "text/html": "<marimo-ui-element object-id='wlCL-0' random-id='25a4dce9-b071-ae33-e9df-8f93ed22dc76'><marimo-radio data-initial-value='&quot;snowflake&quot;' data-label='null' data-options='&#91;&quot;snowflake&quot;,&quot;spark&quot;,&quot;duckdb&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element>"
           }
         }
       ],
@@ -515,12 +515,12 @@
     },
     {
       "id": "wAgl",
-      "code_hash": "381b8c2dcc0d287141563eea925d5467",
+      "code_hash": "811fc300f039914509cde84e40d8bc10",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"what-you-got\">What you got</h2>\n<span class=\"paragraph\">You now have a refund queue you can rely on. The checker proved its\nassumptions before a single row ran and would have caught a self-join\nbug at definition time. The preconditions came from Delta's constraints\nand file statistics where it has them and from the data where it\ndoesn't. The same plan gives the same rows on DuckDB and Polars, and it\nstays right as charges arrive and get reversed, where\nthe watermark job got two rows wrong. The next job builds on the stored\ntable without checking again.</span>\n<span class=\"paragraph\">Next up: <a href=\"?file=02_sensor_alerts.py\">Sensor alerts from an Iceberg table</a>,\nwhere ties and NaN get involved. <a href=\"?file=04_contracts.py\">Contracts</a> and\n<a href=\"?file=05_pipelines_and_engines.py\">Pipelines and engines</a> explain the\nfeatures used here.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"what-you-got\">What you got</h2>\n<span class=\"paragraph\">You now have a refund queue you can rely on. The checker proved its\nguarantees before a single row ran. It would have caught a self-join\nbug at definition time. The preconditions came from Delta's constraints\nand file statistics where Delta has them, and from the data where it\ndoesn't. The same plan gives the same rows on DuckDB and Polars. The\nresult stays right as charges arrive and get reversed, where the\nwatermark job got two rows wrong. The next job builds on the stored\ntable without checking again.</span>\n<span class=\"paragraph\">Next up: <a href=\"?file=02_sensor_alerts.py\">Sensor alerts from an Iceberg table</a>,\nwhere ties and NaN get involved. <a href=\"?file=04_contracts.py\">Contracts</a> and\n<a href=\"?file=05_pipelines_and_engines.py\">Pipelines and engines</a> explain the\nfeatures used here.</span></span>"
           }
         }
       ],

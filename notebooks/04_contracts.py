@@ -3,7 +3,7 @@
 # dependencies = [
 #     "ibis-framework==12.0.0",
 #     "marimo",
-#     "sverify[duckdb]==0.10.1",
+#     "sverify[duckdb]==0.11.0",
 # ]
 # ///
 
@@ -38,18 +38,19 @@ def _(mo):
     docstring promises that the new column is never negative and never NULL,
     and customers are invoiced on that promise. You would like it proved.
 
-    In verified programming a function states what it requires of its inputs
-    (preconditions) and what it ensures about its output (postconditions),
-    and a machine proves the second follows from the first. Sverify does this
-    for a data transformation: a function from Ibis tables to an Ibis table,
-    with a decorator that states the contract. This chapter covers the
-    contract itself, keys and relations between columns, runtime errors,
-    windows and composing contracts. The proofs are described in
-    [how it works](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-it-works.md).
+    In verified programming, a function states what it requires of its inputs
+    (preconditions) and what it ensures about its output (postconditions).
+    A machine then proves that the second follows from the first. Sverify
+    does this for a data transformation: a function from Ibis tables to an
+    Ibis table, with a decorator that states the contract. This chapter
+    covers the contract itself, keys, relations between columns, runtime
+    errors, windows and composing contracts.
+    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-it-works.md)
+    describes the proofs.
 
     ## A first contract
 
-    We'll write one.
+    Start with a function that doubles the amount of each order over 10.
     """)
     return
 
@@ -103,15 +104,15 @@ def _(mo):
       (`"id IS NOT NULL"`).
     * Calling `doubled(orders)` builds the Ibis expression as usual. Before
       returning it, sverify sends the plan and the conditions to the Lean
-      checker (`substrait-check --contract`), which tries to prove every
-      postcondition. The verdicts are in `.report`.
+      checker (`substrait-check --contract`). The checker tries to prove
+      every postcondition, and the verdicts are in `.report`.
     * The first table of the report holds the verdicts. The second holds
       everything Lean established about each output column, asked for or not.
     * `amount < 1_000_000_000` is there for `amount * 2`. Doubling the
-      largest 64-bit integer overflows and the reference raises, so the
+      largest 64-bit integer overflows, and the reference raises, so the
       plan needs an upper bound on `amount`. Without one, Sverify works out
-      the weakest, `amount < 2**62`, and reports the plan as not proved
-      until you declare a bound. Like every precondition, it is
+      the weakest bound, `amount < 2**62`. It reports the plan as not proved
+      until you declare a bound. Like every precondition, the bound is
       checked on your data, or proved from table metadata.
 
     `sv.verify(expr, requires=..., ensures=...)` does the same for an
@@ -120,8 +121,8 @@ def _(mo):
     ## How Lean knows `doubled ≥ 22`
 
     Lean runs the plan on descriptions of values: for each column, whether it
-    can be NULL and which values it can hold. This is abstract interpretation,
-    and each operator updates the descriptions.
+    can be NULL and which values it can hold. This technique is abstract
+    interpretation. Each operator updates the descriptions.
 
     * The preconditions make `amount >= 0` and `amount < 1_000_000_000`
       TRUE on every input row, so `amount` is a non-NULL integer in
@@ -166,16 +167,16 @@ def _(VerificationError, mo, orders, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    "It may be FALSE on some rows" is Lean's answer when `total > 5` holds for
-    some allowed inputs and fails for others. A refusal can also mean the truth is
-    out of reach of the analysis (the list at the end of this section says
-    what it tracks), so a refusal means "not proved".
+    Lean answers "It may be FALSE on some rows" when `total > 5` holds for
+    some allowed inputs and fails for others. A refusal can also mean the
+    truth is out of the analysis's reach; the section "What Lean tracks"
+    lists what the analysis covers. So a refusal means "not proved".
 
-    The refusal's "would hold with" line is the other half of the answer: a
-    precondition on one input column under which Lean proves the promise.
-    Sverify proves it before suggesting it. Each postcondition in
-    `report.ensures` carries these as `needs`, ready for `requires=`, so we
-    can take the suggestion and verify again:
+    The refusal's "would hold with" line gives a precondition on one input
+    column under which Lean proves the promise. Sverify proves the promise
+    under that precondition before suggesting it. Each postcondition in
+    `report.ensures` carries these suggestions as `needs`, ready for
+    `requires=`. Take the suggestion and verify again:
     """)
     return
 
@@ -199,15 +200,15 @@ def _(mo, orders, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Stating it moves the question upstream, where it belongs: each run now
-    checks `amount >= 5` on the data, and an order of 3 is refused at the
-    input, before it can break the promise at the output.
+    Stating the precondition moves the question upstream, where it belongs.
+    Each run now checks `amount >= 5` on the data. An order of 3 is refused
+    at the input, before it can break the promise at the output.
 
     ## Contracts on real data
 
-    So far the table had no data, and the proof covered every possible
-    `orders`. Real tables come from upstream systems, and binding the
-    function to one adds two things.
+    Binding the function to a real table adds two things. So far the table
+    had no data, and the proof covered every possible `orders`. Real tables
+    come from upstream systems.
 
     1. Preconditions are checked on the data at call time, because they are
        assumptions about the outside world. A violation raises
@@ -221,9 +222,9 @@ def _(mo):
     | `"check"` | the pipeline runs and the condition is checked on the output; a violation raises `PostconditionError` |
     | `"warn"` | a warning, and the pipeline runs |
 
-    Take a table with a NULL in it and the condition `amount < 100`, which
-    nothing bounds, so it is not proved. With `"check"` the pipeline runs
-    and the condition is checked on the output.
+    Take a table with a NULL in it and the condition `amount < 100`.
+    Nothing bounds `amount`, so the condition is not proved. With
+    `"check"`, the pipeline runs and the condition is checked on the output.
     """)
     return
 
@@ -256,11 +257,11 @@ def _(PostconditionError, con, mo, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The check fails for cy's row: `NULL < 100` is not TRUE, so the NULL counts
-    as a violation. A contract condition must be TRUE. A precondition
-    `amount >= 0` would fail first, for the same NULL, and
-    `check_requires=False` on `sv.transform` trusts the inputs, so that the
-    proofs rest on that trust.
+    The check fails for cy's row. A contract condition must be TRUE, and
+    `NULL < 100` is not TRUE, so the NULL counts as a violation. A
+    precondition `amount >= 0` would fail first, for the same NULL.
+    `check_requires=False` on `sv.transform` trusts the inputs, and the
+    proofs then rest on that trust.
 
     A column declared non-nullable (`"!int64"` in Ibis) is never NULL, and
     Lean knows it, so `amount IS NOT NULL` needs no precondition.
@@ -273,22 +274,27 @@ def _(mo):
     mo.md(r"""
     ### What backs a proof
 
-    Theorem `contract_sound` in `analysis/Sverify/Analysis/Contracts.lean` says: if every
-    input row matches its schema and satisfies the preconditions, and the
-    abstract interpretation says every postcondition is certainly TRUE, then
-    every postcondition is TRUE on every output row. Sverify checks the
-    hypotheses about the data when the data is there.
+    Theorem `contract_sound` (`analysis/Sverify/Analysis/Contracts.lean`)
+    states the guarantee. Suppose every input row matches its schema and
+    satisfies the preconditions, and the abstract interpretation says every
+    postcondition is certainly TRUE. Then every postcondition is TRUE on
+    every output row. Sverify checks the hypotheses about the data when the
+    data is there.
 
     ### What Lean tracks
 
-    Per column: whether it can be NULL, integer and double ranges, timestamps,
-    which booleans it can be, and which strings it can be while they are few.
-    Filters such as `amount > 10`, `x = 3`, `x IN (1, 2, 3)`,
-    `status <> 'cancelled'` and `x IS NOT NULL` refine those facts. Arithmetic, comparisons, `AND`/`OR`/`NOT` with SQL's NULL
-    semantics, `CASE`, `COALESCE`, joins and `UNION ALL` carry them through.
-    Keys and relations between columns come next. Not tracked yet: relations
-    that need more than a column plus a constant (`a < 2 * b`), what is
-    inside a string and counts across rows. For those,
+    Per column, Lean tracks whether it can be NULL, integer and double
+    ranges, timestamps, which booleans it can be, and which strings it can
+    be while they are few.
+
+    * Filters refine those facts: `amount > 10`, `x = 3`, `x IN (1, 2, 3)`,
+      `status <> 'cancelled'` and `x IS NOT NULL`.
+    * Arithmetic, comparisons, `AND`/`OR`/`NOT` with SQL's NULL semantics,
+      `CASE`, `COALESCE`, joins and `UNION ALL` carry them through.
+
+    Keys and relations between columns come next. Lean does not track yet
+    relations that need more than a column plus a constant (`a < 2 * b`),
+    what is inside a string, or counts across rows. For those,
     `on_unproved="check"` checks the condition on the data.
 
     ## Keys
@@ -299,10 +305,10 @@ def _(mo):
 
     `sv.unique("id")` says the listed columns identify a row. In `requires`
     it is an assumption about an input, checked on the data when the input is
-    bound. In `ensures` it is proved: keys survive filters and projections,
+    bound. In `ensures`, Lean proves it. Keys survive filters, projections,
     and joins whose condition pins down at most one partner on the other
-    side. We'll join orders with customers, with and without a key on the
-    customer names.
+    side. Join orders with customers, and use the switch to add or drop a
+    key on the customer names.
     """)
     return
 
@@ -339,7 +345,7 @@ def _(customers, names_unique, orders, sv, with_city):
 def _(mo):
     mo.md(r"""
     Without the key on `name`, Lean refuses. Say Bob moved and was entered
-    twice, once per city: his one order then appears twice and finance's
+    twice, once per city. His one order then appears twice, and finance's
     totals are off by his 5. With the key in `requires`, a contracted
     function stops at the precondition check before finance sees a number.
     """)
@@ -406,8 +412,8 @@ def _(mo):
 
     An order for a customer who isn't in `customers` drops out of the join,
     and its revenue with it. `sv.references` states that every customer an
-    order names exists, and `sv.key` is a key whose columns are never NULL.
-    We'll add an order for Cy, whom `customers` doesn't know:
+    order names exists. `sv.key` is a key whose columns are never NULL.
+    Add an order for Cy, whom `customers` doesn't know:
     """)
     return
 
@@ -477,10 +483,10 @@ def _(con_refs, sv):
 def _(mo):
     mo.md(r"""
     A cap on the whole table is more than this sum needs. Each customer
-    adds up only their own orders, so a bound per customer is enough:
+    adds up only their own orders, so a bound per customer is enough.
     `sv.rows_per("customer", at_most=1000)` says no customer has more than
-    a thousand orders, and a thousand amounts of at most a million fit
-    64 bits. The data is checked for it like a key (`sv.unique` is
+    a thousand orders. A thousand amounts of at most a million fit 64 bits.
+    The data is checked for the bound like a key (`sv.unique` is
     `rows_per` with `at_most=1`):
     """)
     return
@@ -517,8 +523,8 @@ def _(mo):
     Say you prepare training data for a forecasting model. Readings arrive
     once a minute and `-9999` marks a sensor error. Whoever trains the model
     assumes each pair is exactly one minute apart and that no `-9999` slipped
-    through. We'll prove both for a pipeline that joins the clean readings
-    with themselves, one minute apart.
+    through. Prove both for a pipeline that joins the clean readings with
+    themselves, one minute apart.
     """)
     return
 
@@ -582,14 +588,14 @@ def _(mo):
     * `unique(sensor, minute)`: one reading per sensor and minute. Within
       sensor `a` that makes `minute` a key, and the join finds at most one
       `t1` per `t0`, so `unique(t0)` holds.
-    * Only sensor `a`: with several sensors the join also pairs readings of
-      different sensors, because `sensor` is not in the join condition, and
+    * Only sensor `a`: with several sensors, the join also pairs readings of
+      different sensors, because `sensor` is not in the join condition. Then
       `t0` repeats. The relations still hold, since they are about each row.
 
-    The facts are `Expr.factsOf_sound` and `Rel.facts_sound` in
-    `analysis/Sverify/Analysis/Contracts.lean`: a fact `x − y ∈ [lo, hi]` or `x ≠ k`
-    taken from a condition holds on every row that passes it, and every
-    operator above keeps it.
+    The theorems behind the facts are `Expr.factsOf_sound` and
+    `Rel.facts_sound`, in `analysis/Sverify/Analysis/Contracts.lean`. A fact
+    `x − y ∈ [lo, hi]` or `x ≠ k` taken from a condition holds on every row
+    that passes it, and every operator above keeps it.
 
     ## Typed values
 
@@ -599,7 +605,7 @@ def _(mo):
     scale, a date, a timestamp. A double never passes for an integer, and a
     decimal keeps its scale through a `SUM`. A plan that mixes kinds the
     checker can't type is refused before it runs. A column it can't read at
-    all is refused when we state the contract, and the refusal names the
+    all is refused when you state the contract, and the refusal names the
     cast that gets past it:
     """)
     return
@@ -630,7 +636,7 @@ def _(mo):
     The sum keeps the scale of two, and its width grows to hold it. The proof
     behind the kinds is `Rel.kinds_sound`: a well-kinded plan evaluates to
     values of the kinds it states
-    ([proofs.md](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/proofs.md)).
+    ([proofs.md](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md)).
 
     ## Runtime errors
 
@@ -640,7 +646,7 @@ def _(mo):
 
     Some operations can fail. The reference raises on each of these, and
     the report lists every one a plan may hit
-    ([Runtime errors](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-guards.md#runtime-errors)).
+    ([Runtime errors](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-guards.md#runtime-errors)).
 
     * Integer `/` or `%` by zero, and `-9223372036854775808 / -1`, which
       does not fit in 64 bits.
@@ -655,10 +661,13 @@ def _(mo):
       column. Elsewhere it assumes each sum fits, and the job checks it on
       the data before the run (`Report.assumed`).
 
-    Lean's model computes with exact integers, and `analysis/Sverify/Analysis/Safety.lean`
-    lists, for every operation of a plan, which of these can happen. Theorem
+    Lean's model computes with exact integers. For every operation of a
+    plan, `analysis/Sverify/Analysis/Safety.lean` lists which of these
+    errors can happen. Theorem
     `Rel.mayIssues_sound` proves the list complete: if the report lists no
-    error, no input can trigger one. `@sv.transform` refuses a transformation
+    error and assumes none (`Report.assumed`), no input can trigger one.
+    Sverify checks an assumed issue on the data before the run, and stops
+    the run if the check fails. `@sv.transform` refuses a transformation
     that may fail, even with no postconditions.
 
     ### Guards
@@ -666,7 +675,7 @@ def _(mo):
     The usual fix is a guard that keeps the divisor away from zero. Whether a
     guard works depends on when the engine evaluates each part. The variants
     below cover a zero divisor, `MIN` divided by `-1` and doubles a `BIGINT`
-    cannot hold. Pick one, and we'll read Lean's report.
+    cannot hold. Pick one and read Lean's report.
     """)
     return
 
@@ -724,14 +733,14 @@ def _(mo):
     What the variants show:
 
     * `nullif(n, 0)` and `CASE` are guards. The engines evaluate a `CASE`
-      branch only when its condition holds, `NULLIF` is a `CASE` underneath,
-      and Lean evaluates each branch knowing its condition.
+      branch only when its condition holds, and `NULLIF` is a `CASE`
+      underneath. Lean evaluates each branch knowing its condition.
     * A filter below a projection guards too, because the projection only
       sees rows that passed. `n != 0` leaves `MIN / -1` open, and `n > 0`
       closes it.
-    * The same `AND` is no guard: DuckDB and Polars evaluate both operands,
+    * `n != 0` inside the same `AND` is no guard: DuckDB and Polars evaluate both operands,
       so `qty % n` runs on the `n = 0` row
-      ([eager AND and OR](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-guards.md#guards)). The report flags the error inside the
+      ([eager AND and OR](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-guards.md#guards)). The report flags the error inside the
       `AND` and suggests guarding the operation itself with the `CASE` above.
     * An earlier filter is no guard either. An optimizer may merge the two
       filters into one `AND`. Lean models that (`Rel.loose`) and reports
@@ -743,15 +752,17 @@ def _(mo):
       and the reference raises. A precondition such as `qty < 1000` rules it
       out.
 
-    A contracted transformation has to be proved free of runtime errors, and
-    correctness on the inputs that happen to arrive does not count. We pass
-    `on_inferred="off"` to `ratio` to see the error itself: by default Sverify
-    works out the precondition `(_.n != 0)` and reports the plan as not
-    proved until you declare it in `requires`. Declared, it is checked on
-    each batch before the run, so `report.run` and `refresh` refuse a batch
-    with `n = 0` with a `PreconditionError` and nothing runs.
+    A contracted transformation has to be proved free of runtime errors.
+    Correctness on the inputs that happen to arrive does not count. By
+    default, Sverify works out the precondition `(_.n != 0)` and reports the
+    plan as not proved until you declare it in `requires`. Passing
+    `on_inferred="off"` to `ratio` shows the error itself. Once declared,
+    the precondition is checked on each batch before the run. `report.run`
+    and `refresh` then refuse a batch with `n = 0` with a
+    `PreconditionError`, and nothing runs.
+
     A `SUM` that may overflow, or an operation on doubles that may overflow
-    to ±∞, does not block the proof: the assumption is listed in
+    to ±∞, does not block the proof. The assumption is listed in
     `Report.assumed` and checked at run time, on the data before the run.
     """)
     return
@@ -788,15 +799,18 @@ def _(VerificationError, ibis, mo, sv):
 def _(mo):
     mo.md(r"""
     `Report.errors` lists the issues a proof has to rule out. `Report.verdict`
-    is `proved` when every postcondition is proved and there are no errors.
+    is `proved` when every postcondition is proved and the report's
+    `errors`, `needs`, `floats_unmet` and `assumed` are all empty. It is
+    `proved_with_checks` when the proof also rests on the issues in
+    `Report.assumed`, which a run checks on the data first.
 
-    The timing of evaluation is trusted: when an engine evaluates an
-    expression (lazy `CASE`, eager `AND`/`OR`, merged filters, and the
-    constant conditions DuckDB evaluates while it plans the query). A
-    constant that raises, such as `1 // 0 = 1` in a later `WHEN`, makes
-    Sverify report the whole plan as raising, on any data. The test suite
-    runs plans on random data, extreme values included,
-    and checks that they fail only where Lean reported an error.
+    The timing of evaluation is trusted, that is, when an engine evaluates
+    each expression. The timing covers lazy `CASE`, eager `AND`/`OR`,
+    merged filters, and the constant conditions DuckDB evaluates while it
+    plans the query. A constant that raises, such as `1 // 0 = 1` in a later
+    `WHEN`, makes Sverify report the whole plan as raising, on any data.
+    The test suite runs plans on random data, extreme values included, and
+    checks that they fail only where Lean reported an error.
 
     ## Windows and ASOF joins
 
@@ -854,10 +868,14 @@ def _(ibis, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Ibis numbers rows from 0. Lean knows that `LAG(ts)` comes from an earlier
-    row of the same partition, so `prev_ts <= ts`, that a lagged partition
-    column equals the row's own, and that `ROW_NUMBER()` is never negative.
-    The first row's NULL is guarded with `isnull() | …` in the contract below.
+    Ibis numbers rows from 0. Lean knows three things about these columns:
+
+    * `LAG(ts)` comes from an earlier row of the same partition, so
+      `prev_ts <= ts`.
+    * A lagged partition column equals the row's own.
+    * `ROW_NUMBER()` is never negative.
+
+    The contract below guards the first row's NULL with `isnull() | …`.
 
     ### Ties
 
@@ -865,9 +883,9 @@ def _(mo):
     sensor share a `ts`, SQL does not say which is previous. The engine
     picks, and may pick differently on the next run, so Lean proves only
     what holds for every pick. Unless `requires` gives a key on the
-    partition and order columns, `report.deterministic` is `False` and
-    `report.ties` names the key that would close the ties. With the key, earlier means
-    strictly earlier: `prev_ts < ts`.
+    partition and order columns, `report.deterministic` is `False`. Then
+    `report.ties` names the key that would close the ties. With the key,
+    earlier means strictly earlier: `prev_ts < ts`.
     """)
     return
 
@@ -901,16 +919,16 @@ def _(ibis, keyed, mo, sv, with_neighbours):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Theorem `window_tiebreak` (`analysis/Sverify/Analysis/Keys.lean`) makes the keyed
-    case trustworthy: when a window's partition and sort columns contain a
-    key of its input, every way of sorting the input by the window's keys
-    gives the same rows. The proof therefore describes what the engine
-    computes, however it breaks ties.
+    Theorem `window_tiebreak` (`analysis/Sverify/Analysis/Keys.lean`) makes
+    the keyed case trustworthy. When a window's partition and sort columns
+    contain a key of its input, every way of sorting the input by the
+    window's keys gives the same rows. The proof therefore describes what
+    the engine computes, however it breaks ties.
 
-    A run can ask for more: `report.run(con, engine,
+    A run can ask for more. `report.run(con, engine,
     reproducible=sv.equivalent())` refuses a plan whose result a rerun may
-    change, and names the key that would fix it. We'll take the largest
-    order, where two orders tie on the amount:
+    change, and names the key that would fix it. Take the largest order,
+    where two orders tie on the amount:
     """)
     return
 
@@ -964,10 +982,11 @@ def _(mo):
     An accelerometer samples at 100 Hz and a gyroscope at 130 Hz, so their
     timestamps rarely line up. To train a model on both, each accelerometer
     sample needs the latest gyroscope sample at or before it, and only if
-    that one is recent enough. This is an ASOF join. Not every engine has one,
-    and Ibis's `asof_join` compiles to DuckDB syntax, so `sv.asof_join` builds it
-    from parts Lean understands: a range join, then `ROW_NUMBER` to keep the
-    latest match.
+    that one is recent enough. This pairing is an ASOF join. Each engine
+    spells it its own way. Ibis's `asof_join` compiles to DuckDB syntax. So
+    `sv.asof_join` states it in parts Lean understands: a range join, then
+    `ROW_NUMBER` to keep the latest match. Each engine then runs it as its own
+    as-of join.
 
     A gyroscope reading from the future would leak information the model
     cannot have in production. The contract states what an ASOF join
@@ -1027,17 +1046,17 @@ def _(mo):
     Two things to try.
 
     * Lower the tolerance below 8 ms. The gyroscope samples every 7.7 ms, so
-      some accelerometer samples find no partner. With `how="left"` they stay
-      with NULLs, with `"inner"` they disappear, and the proofs hold either
-      way.
+      some accelerometer samples find no partner. With `how="left"` they stay,
+      with NULLs. With `"inner"` they disappear. The proofs hold either way.
     * Drop the key on `gyr`. Two gyroscope readings at the same instant tie
-      for "latest". The guarantees hold for either one, and the result is
-      not deterministic: a rerun may pair the sample with the other reading.
+      for "latest". The guarantees hold for either one. The result is not
+      deterministic, though: a rerun may pair the sample with the other
+      reading.
 
     Each sample keeps its row because the ranking is per accelerometer row,
     numbered first. Framed window aggregates
     (`AVG(v) OVER (ROWS 5 PRECEDING)`), `RANK` and running sums verify too
-    ([Ibis coverage](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/coverage.md)).
+    ([Ibis coverage](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/coverage.md)).
 
     ## Composing contracts
 
@@ -1046,11 +1065,12 @@ def _(mo):
     read their code and you should not have to. If a negative amount slips
     past them, your step doubles it and your name is on the incident.
 
-    What you rely on is their contract. When the input of a contracted
-    function is the result of another contracted function, sverify proves the
-    downstream preconditions from the upstream contract, so the intermediate
-    data is never checked. It also proves the downstream postconditions from
-    what the upstream step guarantees, whatever its code happens to do.
+    What you rely on is their contract. Say the input of a contracted
+    function is the result of another contracted function. Then sverify
+    proves the downstream preconditions from the upstream contract, and the
+    intermediate data is never checked. Sverify also proves the downstream
+    postconditions from what the upstream step guarantees, whatever its code
+    happens to do.
     """)
     return
 
@@ -1085,7 +1105,7 @@ def _(mo):
     mo.md(r"""
     The `requires paid: …` rows show what `doubled_paid` was allowed to
     assume: the guarantees of `paid`. Each link is a Hoare triple, the
-    notation of program verification: `{P} f {Q}` means that if `P` holds
+    notation of program verification. `{P} f {Q}` means that if `P` holds
     before `f`, then `Q` holds after. The rule
 
     > `{P} g {Q}` and `{Q} f {S}` give `{P} f ∘ g {S}`
@@ -1094,7 +1114,7 @@ def _(mo):
 
     ### When the link breaks
 
-    We'll swap the upstream step for one that promises less. Pick what feeds
+    Swap the upstream step for one that promises less. Pick what feeds
     `doubled_paid`.
     """)
     return
@@ -1151,9 +1171,9 @@ def _(mo):
     mo.md(r"""
     * `not_null` guarantees too little: `doubled_paid` needs `amount ≥ 0` and
       nothing upstream promises it. The error names both sides of the broken
-      link. Only the contract counts, even though `not_null`'s code would
-      happen to keep negative amounts.
-    * A plain Ibis step carries no contract, and what follows from its
+      link. Neither `not_null`'s `ensures` nor its code gives `amount ≥ 0`:
+      the filter keeps negative amounts.
+    * A plain Ibis step carries no contract. What follows from its
       operations is still proved: `amount > 0` implies both preconditions of
       `doubled_paid`. With only `amount IS NOT NULL`, the missing
       `amount ≥ 0` is treated like a precondition on a base table: checked on
@@ -1163,17 +1183,17 @@ def _(mo):
       that function's own preconditions. Keys (`sv.unique`) propagate the same
       way.
 
-    On bound tables only the base tables are checked: `paid`'s preconditions
-    on `orders`. The intermediate result is never inspected, because
-    `doubled_paid`'s preconditions were proved.
+    On bound tables, only the base tables are checked: `paid`'s
+    preconditions on `orders`. The intermediate result is never inspected,
+    because `doubled_paid`'s preconditions were proved.
 
     ### Handing the contract to another team
 
     The billing team may run its steps on an engine sverify doesn't drive.
     `to_substrait()` writes the proved plan as Substrait, which any
-    conforming consumer runs, with the contract inside it: the
-    preconditions the consumer must meet, the postconditions it may rely
-    on, and a manifest of how the proof reaches Substrait. We'll export
+    conforming consumer runs. The contract goes inside the plan. It holds
+    the preconditions the consumer must meet, the postconditions it may
+    rely on, and a manifest of how the proof reaches Substrait. Export
     `paid` and read it back, which proves its contract again:
     """)
     return
@@ -1197,12 +1217,12 @@ def _(paid, sv):
 def _(mo):
     mo.md(r"""
     The class `exact` says a consumer that follows Substrait's spec gives
-    the reference's rows. Where the spec leaves a choice open that the proof
-    needs, the export says so and refuses: Substrait doesn't say how
+    the reference's rows. Where the spec leaves open a choice that the proof
+    needs, the export says so and refuses. Substrait doesn't say how
     `upper` treats non-ASCII text (ST-10 on the
-    [upstream ledger](https://alexandernenninger.github.io/substrait-lean/ledgers/spec-gaps.html)),
-    and even with the customers declared ASCII, which the proof needs, the
-    refusal names the way out:
+    [upstream ledger](https://alexandernenninger.github.io/sverify/ledgers/spec-gaps.html)).
+    The function below declares the customers ASCII, which the proof needs.
+    The export still refuses, and the refusal names the way out:
     """)
     return
 
@@ -1224,12 +1244,12 @@ def _(ibis, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    A team that keeps its contracts in a data catalog rather than beside the
-    plan reads them as ODCS, the Open Data Contract Standard. `sverify.odcs`
-    writes a node's contract as an ODCS document, with the proved
-    guarantees as its schema and quality rules, and reads one back as
-    conditions for the next team's `requires`. We'll run `paid` over a
-    small source, export the node's contract, and read it back:
+    A team that keeps its contracts in a data catalog reads them as ODCS,
+    the Open Data Contract Standard. `sverify.odcs` writes a node's contract
+    as an ODCS document, with the proved guarantees as its schema and
+    quality rules. It also reads one back as conditions for the next team's
+    `requires`. Run `paid` over a small source, export the node's contract,
+    and read it back:
     """)
     return
 

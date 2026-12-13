@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "5412e8b8ef15e7d62c34d4c78857368b"
+    "script_metadata_hash": "ab41a5968b4fb7687856cf164f578e7f"
   },
   "cells": [
     {
@@ -33,12 +33,12 @@
     },
     {
       "id": "vblA",
-      "code_hash": "385bd295b744542918a16bb6e1a2637e",
+      "code_hash": "9bdb6b2c39747f0520a4d66d1dba4fc6",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"7-engines\">7. Engines</h1>\n<span class=\"paragraph\">Say your team's rollup runs in three places. Analysts try it on DuckDB\nin a notebook, the service that serves it runs Polars, and the warehouse\nthat stores the history runs Spark. The proof was made once, on one\nplan. Nobody wants to redo it for each engine, and nobody wants to\nfind out at 3 a.m. which engine reads a plan differently.</span>\n<span class=\"paragraph\">We'll prove one query, run it on DuckDB, Polars and Spark, write it as\nSQL for Spark and Snowflake, and then ask an engine for something it\ncan't run. Each refusal names an exit, and we'll follow them.</span>\n<h2 id=\"1-one-query-proved-once\">1. One query, proved once</h2>\n<span class=\"paragraph\">We total each customer's order quantities. A sum of integers can\noverflow, so the verdict may come with checks that the run makes on the\ndata, and it says so:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"7-engines\">7. Engines</h1>\n<span class=\"paragraph\">Say your team's rollup runs in three places. Analysts try it on DuckDB\nin a notebook, the service that serves it runs Polars, and the warehouse\nthat stores the history runs Spark. The proof was made once, on one\nplan. Nobody wants to redo it for each engine, and nobody wants to\nfind out at 3 a.m. which engine reads a plan differently.</span>\n<span class=\"paragraph\">Prove one query and run it on DuckDB, Polars and Spark. Write it as SQL\nfor Spark and Snowflake, then ask an engine for something it can't run.\nEach refusal names an exit, and you follow them.</span>\n<h2 id=\"1-one-query-proved-once\">1. One query, proved once</h2>\n<span class=\"paragraph\">Total each customer's order quantities. A sum of integers can overflow,\nso the verdict may come with checks that the run makes on the data. The\nverdict says so:</span></span>"
           }
         }
       ],
@@ -59,12 +59,12 @@
     },
     {
       "id": "lEQa",
-      "code_hash": "a5d530ea24136403c3b7cd28160a4b4c",
+      "code_hash": "fe4fa739277622511bb1010472135b16",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"2-run-it-where-your-data-lives\">2. Run it where your data lives</h2>\n<span class=\"paragraph\"><code>report.run(con, engine, route=\"auto\")</code> runs the checked plan on an\nengine. Before it runs, <code>route=\"auto\"</code> asks how the proof reaches that\nengine: the plan's class there is <code>exact</code> (every result the engine can\ngive, the reference allows), <code>observed</code>, <code>shim</code> (the plan is rewritten by\na proved translation first) or <code>refused</code>. We run the rollup on each of\nthe three:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"2-run-it-where-your-data-lives\">2. Run it where your data lives</h2>\n<span class=\"paragraph\"><code>report.run(con, engine, route=\"auto\")</code> runs the checked plan on an\nengine. Before it runs, <code>route=\"auto\"</code> asks how the proof reaches that\nengine. The plan's class on that engine is one of these\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/trusted-base.md#what-a-proved-engine-run-covers\" rel=\"noopener noreferrer\" target=\"_blank\">what a proved run covers</a>):</span>\n<ul>\n<li><code>exact</code>: every result the engine's model can give, the reference\n  allows;</li>\n<li><code>observed</code>;</li>\n<li><code>shim</code>: the plan is rewritten first, by a fix whose lowering is\n  proved;</li>\n<li><code>refused</code>.</li>\n</ul>\n<span class=\"paragraph\">Run the rollup on each of the three:</span></span>"
           }
         }
       ],
@@ -85,7 +85,7 @@
         {
           "type": "stream",
           "name": "stderr",
-          "text": "/home/runner/.cache/uv/environments-v2/07-engines-646daf2c927ad7e2/lib/python3.12/site-packages/pyspark/sql/connect/utils.py:41: FutureWarning: PySpark does not yet fully support pandas >= 3.0.0. Some features may not work correctly. It is recommended to use pandas < 3.0.0 for now.\n  require_minimum_pandas_version()\nWARNING: Using incubator modules: jdk.incubator.vector\nWARNING: package sun.security.action not in java.base\nUsing Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties\nSetting default log level to \"WARN\".\nTo adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).\n/home/runner/.cache/uv/environments-v2/07-engines-646daf2c927ad7e2/lib/python3.12/site-packages/pyspark/testing/utils.py:127: FutureWarning: PySpark does not yet fully support pandas >= 3.0.0. Some features may not work correctly. It is recommended to use pandas < 3.0.0 for now.\n  require_minimum_pandas_version()\n26/12/10 23:39:48 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable\nSetting Spark log level to \"OFF\".\n",
+          "text": "/home/runner/.cache/uv/environments-v2/07-engines-646daf2c927ad7e2/lib/python3.12/site-packages/pyspark/sql/connect/utils.py:41: FutureWarning: PySpark does not yet fully support pandas >= 3.0.0. Some features may not work correctly. It is recommended to use pandas < 3.0.0 for now.\n  require_minimum_pandas_version()\nWARNING: Using incubator modules: jdk.incubator.vector\nWARNING: package sun.security.action not in java.base\nUsing Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties\nSetting default log level to \"WARN\".\nTo adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).\n/home/runner/.cache/uv/environments-v2/07-engines-646daf2c927ad7e2/lib/python3.12/site-packages/pyspark/testing/utils.py:127: FutureWarning: PySpark does not yet fully support pandas >= 3.0.0. Some features may not work correctly. It is recommended to use pandas < 3.0.0 for now.\n  require_minimum_pandas_version()\n26/12/13 22:07:20 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable\nSetting Spark log level to \"OFF\".\n",
           "mimetype": "text/plain"
         }
       ]
@@ -118,12 +118,12 @@
     },
     {
       "id": "BYtC",
-      "code_hash": "21ef6381b254427153af5de1cd19767b",
+      "code_hash": "c461707c5012fb581971d04965c3f4ad",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">DuckDB gives what the reference gives, <code>exact</code>. Polars and Spark need a shim:\nSpark adds integers in a wider decimal and checks the result fits again, and Polars writes the sum of no rows as NULL. Each shim carries its own\nproof or test evidence, and the route says which.</span>\n<h2 id=\"3-the-same-plan-as-sql\">3. The same plan as SQL</h2>\n<span class=\"paragraph\">A warehouse runs SQL. <code>report.to_sql(dialect)</code>\nwrites the checked plan for DuckDB, Spark or Snowflake. Spark's version\nkeeps the overflow check of the sum, raising an error where the sum\nleaves 64 bits:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">DuckDB gives what the reference gives, <code>exact</code>. Polars and Spark need a shim:\nSpark adds integers in a wider decimal and checks the result fits again, and Polars writes the sum of no rows as NULL. Each shim carries its own\nproof or test evidence, and the route says which.</span>\n<h2 id=\"3-the-same-plan-as-sql\">3. The same plan as SQL</h2>\n<span class=\"paragraph\">A warehouse runs SQL. <code>report.to_sql(dialect)</code> writes the checked plan\nfor DuckDB, Spark or Snowflake. Spark's version keeps the overflow check\nof the sum. It raises an error where the sum leaves 64 bits:</span></span>"
           }
         }
       ],
@@ -144,12 +144,12 @@
     },
     {
       "id": "Kclp",
-      "code_hash": "bdc1f04bd4887c6b541bd26d17b158ee",
+      "code_hash": "406c60eedb871bb32ef757f7640b8734",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"4-a-refusal-names-its-exit\">4. A refusal names its exit</h2>\n<span class=\"paragraph\">An engine runs only what Lean can say it computes. Ask for a plan it\ncan't run, and Sverify says what to do. We number each\ncustomer's lines, with no order stated:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"4-a-refusal-names-its-exit\">4. A refusal names its exit</h2>\n<span class=\"paragraph\">An engine runs only what Lean can say it computes. If you ask an engine\nfor a plan it can't run, sverify says what to do. Number each\ncustomer's lines, with no order stated:</span></span>"
           }
         }
       ],
@@ -170,19 +170,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "Unsupported: Spark window functions need an ORDER BY: run it with engine='duckdb' (see #2540, https://github.com/AlexanderNenninger/substrait-lean/issues/2540)\n",
+          "text": "Unsupported: Spark window functions need an ORDER BY: run it with engine='duckdb' (see the open coverage issues, https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "Hstk",
-      "code_hash": "78ae571aea02f51795b60189fed8f93a",
+      "code_hash": "9a8254651de072d8e04eb394d723d49e",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Spark's window functions need an <code>ORDER BY</code> here, and the plan states\nnone. The message offers one exit: <code>engine='duckdb'</code> runs the plan on\nthe engine that numbers rows without one, in the order it happens to\nfind them:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Spark's window functions need an <code>ORDER BY</code> here, and the plan states\nnone. The message offers one exit, <code>engine='duckdb'</code>. DuckDB numbers\nrows without an <code>ORDER BY</code>, in the order it happens to find them:</span></span>"
           }
         }
       ],
@@ -195,7 +195,7 @@
         {
           "type": "data",
           "data": {
-            "application/json": "[{\"customer\": \"cy\", \"line\": 0}, {\"customer\": \"ada\", \"line\": 0}, {\"customer\": \"ada\", \"line\": 1}, {\"customer\": \"bo\", \"line\": 0}, {\"customer\": \"bo\", \"line\": 1}]"
+            "application/json": "[{\"customer\": \"cy\", \"line\": 0}, {\"customer\": \"bo\", \"line\": 0}, {\"customer\": \"bo\", \"line\": 1}, {\"customer\": \"ada\", \"line\": 0}, {\"customer\": \"ada\", \"line\": 1}]"
           }
         }
       ],
@@ -229,12 +229,12 @@
     },
     {
       "id": "ROlb",
-      "code_hash": "0b1820f19c5c60393befc24956b14afb",
+      "code_hash": "e5a1af6213599500dfe0fdf708587f10",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Some refusals name a rewrite as their exit. Spark and Snowflake take\ntheir <code>ln</code> from Java's <code>StrictMath</code> and an undocumented libm, and Lean's\nmodel uses C's. The writer refuses the step and says so:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Some refusals name a rewrite as their exit. Spark and Snowflake take\ntheir <code>ln</code> from Java's <code>StrictMath</code> and an undocumented libm. Lean's\nmodel uses C's. The writer refuses the step and says so:</span></span>"
           }
         }
       ],
@@ -262,12 +262,12 @@
     },
     {
       "id": "TqIu",
-      "code_hash": "3514d5b26a648b1ca7b6d2624e6bf37a",
+      "code_hash": "7869a25bc1ed9562c316bc35859e21af",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">A refusal of an engine or a writer names its exit: run the plan on\nDuckDB, or rewrite the step. The\n<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">engines page</a>\nsays which engine runs what, and why.</span>\n<span class=\"paragraph\">You can now prove a query once and run it on DuckDB, Polars or Spark,\nhand the same plan to a warehouse as SQL, and read a refusal as\ndirections. The last chapter,\n<a href=\"?file=08_dbt.py\">Your dbt project</a>, proves the tests of a dbt project\nbefore its models run. The\n<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/tasks.md\" rel=\"noopener noreferrer\" target=\"_blank\">guide</a>\ncovers every feature in more detail.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">A refusal of an engine or a writer names its exit: run the plan on\nDuckDB, or rewrite the step. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">engines page</a>\nsays which engine runs what, and why.</span>\n<span class=\"paragraph\">You can now prove a query once and run it on DuckDB, Polars or Spark.\nYou can hand the same plan to a warehouse as SQL, and read a refusal as\ndirections. The last chapter,\n<a href=\"?file=08_dbt.py\">Your dbt project</a>, proves the tests of a dbt project\nbefore its models run. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/tasks.md\" rel=\"noopener noreferrer\" target=\"_blank\">guide</a>\ncovers every feature in more detail.</span></span>"
           }
         }
       ],

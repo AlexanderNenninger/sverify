@@ -3,8 +3,8 @@
 # dependencies = [
 #     "dbt-duckdb",
 #     "marimo",
-#     "sverify[duckdb]==0.10.1",
-#     "sverify-dbt==0.10.1",
+#     "sverify[duckdb]==0.11.0",
+#     "sverify-dbt==0.11.0",
 # ]
 # ///
 
@@ -46,17 +46,17 @@ def _(mo):
     fail the day an upstream table changes, and the dashboard will show
     the gap before anyone reads the log.
 
-    We'll write a small dbt project, compile it, and have sverify-dbt prove
-    which tests hold on every run before the models run. Then we'll read
-    what it can't prove, fix the model, and list the tests `dbt build` can
-    skip.
+    Write a small dbt project, compile it, and have sverify-dbt prove which
+    tests hold on every run, before the models run. Then read what
+    sverify-dbt can't prove, fix the model, and list the tests `dbt build`
+    can skip.
 
     ## 1. A project with tests
 
-    The project reads a source table, `orders`, and its tests say what we
-    know of the data: the keys are never NULL, the order id is unique, a
+    The project reads a source table, `orders`. Its tests say what you know
+    of the data: the keys are never NULL, the order id is unique, and a
     status is one of three. A model, `orders_by_customer`, totals each
-    customer's orders, and tests its own result:
+    customer's orders and tests its own result:
     """)
     return
 
@@ -137,14 +137,14 @@ def _(FILES, mo):
     {FILES["models/orders_by_customer.yml"].replace(chr(10), chr(10) + "    ")}
     ```
 
-    The source's, `models/sources.yml`, say what we know of `orders`. Its
+    The source's tests, `models/sources.yml`, say what you know of `orders`. Its
     columns carry `data_type`s, which sverify-dbt reads where `dbt docs generate`
     has written no catalogue.
 
     ## 2. Check it before the models run
 
     `dbt compile` writes each model's SQL. `sverify_dbt.check(project)`
-    reads it, and proves each model's SQL against the tests on what it
+    reads that SQL and proves it against the tests on the tables each model
     reads:
     """)
     return
@@ -162,18 +162,18 @@ def _(FILES, compile_project, project, sverify_dbt):
 def _(mo):
     mo.md(r"""
     Three of the model's tests are proved. `customer_id` is the grouping
-    key, so `unique` holds whatever the data is, and `not_null` follows from the
+    key, so `unique` holds whatever the data is. `not_null` follows from the
     source's test. `orders` is a count, never NULL. A proved test holds on
     every run whose inputs pass their tests, so `dbt build` may leave it out.
 
-    `not_null(revenue)` is not proved, and the report says why with a
+    `not_null(revenue)` is not proved. The report says why with a
     counterexample: a customer whose only order has no amount. A `SUM` of
     NULLs is NULL, and the source never promised an amount.
 
     ## 3. Fix the model, and prove it again
 
-    We have two ways out: a `not_null` test on the source's `amount`, or a model
-    that never returns NULL. We take the second:
+    There are two ways out: a `not_null` test on the source's `amount`, or a
+    model that never returns NULL. Take the second:
     """)
     return
 
@@ -194,14 +194,16 @@ def _(FILES, MODEL, compile_project, project, sverify_dbt):
 def _(mo):
     mo.md(r"""
     All four tests hold on every run now. The report keeps one line of
-    caution: `sum(amount)` can overflow a 64-bit integer, and DuckDB raises
-    where it does, so a run needs amounts that stay small.
+    caution: `sum(amount)` can overflow a 64-bit integer. DuckDB's `SUM`
+    returns a `HUGEINT` and does not raise there. The proof holds only while
+    the amounts keep the sum within 64 bits, so keep a test or a bound on
+    `amount`.
 
     ## 4. Leave the proved tests out of the build
 
-    `write_selectors` adds a dbt selector, `sverify_proved`, to the project's
-    `selectors.yml`. The command line does the same with
-    `sverify-dbt check . --selectors`:
+    `write_selectors` adds a dbt selector, `sverify_proved`. The selector
+    goes into the project's `selectors.yml`. The command line does the same
+    with `sverify-dbt check . --selectors`:
     """)
     return
 
@@ -217,14 +219,15 @@ def _(fixed, project):
 def _(mo):
     mo.md(r"""
     `dbt build --exclude selector:sverify_proved` runs the models and the tests
-    sverify-dbt couldn't prove. The tests it left out can't fail while
-    the tests upstream pass, because `dbt build` skips the models downstream
+    sverify-dbt couldn't prove. The tests the build leaves out can't fail
+    while the tests upstream pass, because `dbt build` skips the models downstream
     of a failing test.
 
     ## 5. What it refuses
 
     Sverify-dbt refuses a model it can't read, with the reason and what to do.
-    We add two: one reads a table by its name, and one is a recursive query:
+    Add two models it can't read: one reads a table by its name, and one is
+    a recursive query:
     """)
     return
 
@@ -249,18 +252,18 @@ def _(FIXED, compile_project, project, sverify_dbt):
 def _(mo):
     mo.md(r"""
     The first refusal names its exit: read the table with `{{ ref() }}` or
-    `{{ source() }}`, so that sverify-dbt knows which tests describe it. The
-    second names the construct, `WITH RECURSIVE`, and the issue that tracks
-    it. A refused model proves nothing, so `dbt build` still runs every test on
-    it, and the project's other models are checked as before.
+    `{{ source() }}`, so that sverify-dbt knows which tests describe the
+    table. The second names the construct, `WITH RECURSIVE`, and the issue
+    that tracks it. A refused model proves nothing, so `dbt build` still
+    runs every test on it. The project's other models are checked as before.
 
-    You can now prove a dbt project's tests before its models run, read
-    what it couldn't prove and why, fix a model until it holds, and let
-    `dbt build` skip the tests that can't fail. That is the end of the tour.
-    The [sverify-dbt
-    README](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/dbt/README.md)
-    lists the tests it reads, and the
-    [guide](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/tasks.md)
+    You can now prove a dbt project's tests before its models run, and read
+    what sverify-dbt couldn't prove and why. You can fix a model until it
+    holds, and let `dbt build` skip the tests that can't fail. That is the
+    end of the tour. [What sverify-dbt
+    reads](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/dbt-reference.md)
+    lists the tests it reads. The
+    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/tasks.md)
     covers every feature in more detail.
     """)
     return

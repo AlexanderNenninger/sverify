@@ -6,7 +6,7 @@
 #     "ibis-framework==12.0.0",
 #     "marimo",
 #     "pyarrow==26.0.1",
-#     "sverify[duckdb,polars,delta,spark]==0.10.1",
+#     "sverify[duckdb,polars,delta,spark]==0.11.0",
 # ]
 # ///
 
@@ -44,15 +44,15 @@ def _(mo):
     It's a mart model of the kind most analytics teams have, with one
     subtlety: the city is the customer's city when the order was placed.
     Customers move, so the city comes from a type-2 slowly changing
-    dimension (dbt snapshots build these), and the join is a point-in-time
+    dimension (dbt snapshots build these). The join is a point-in-time
     join (`dbt-scd2-point-in-time` in the
-    [query catalogue](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/catalogue/INDEX.md)).
+    [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md)).
 
     In dbt this model would come with tests: `not_null(city)`,
     `unique(city, day)`, `revenue >= 0`. They run after the model is built,
     on the data that happens to be there. Here they are the model's
-    contract, proved for every possible input before it runs, and one of
-    them fails for a reason the test data doesn't show. We'd rather see that
+    contract, proved for every possible input before it runs. One of them
+    fails for a reason the test data doesn't show. You'd rather see that
     failure here than in a regional manager's inbox.
     """)
     return
@@ -63,9 +63,10 @@ def _(mo):
     mo.md(r"""
     ## 1. The sources: two Delta tables
 
-    `customer_history` has one row per customer and version: `[valid_from,
-    valid_to)`, with `valid_to` NULL for the current one. Customer 1 moved
-    from Paris to Lyon on 2 May, and their later orders count for Lyon.
+    `customer_history` has one row per customer and version, valid over
+    `[valid_from, valid_to)`. `valid_to` is NULL for the current version.
+    Customer 1 moved from Paris to Lyon on 2 May, and their later orders
+    count for Lyon.
     """)
     return
 
@@ -164,8 +165,8 @@ def _(mo):
 
     The join takes the history row whose range contains the order time.
     The ranges are half-open, so an order at the instant of a move gets the
-    new city, and the current row's NULL `valid_to` means "still valid".
-    The catalogue lists both as pitfalls of this query.
+    new city. The current row's NULL `valid_to` means "still valid". The
+    catalogue lists both as pitfalls of this query.
     """)
     return
 
@@ -211,8 +212,8 @@ def _(dt, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    We check the first version, where `city` is the dimension's column
-    as it is:
+    Check the first version, where `city` is the dimension's column as it
+    is:
     """)
     return
 
@@ -237,23 +238,31 @@ def _(mo):
     mo.md(r"""
     `not_null(city)` is refused, although `city` is NOT NULL in the
     dimension and every order in the sample data has a city. The checker
-    knows what the data doesn't show: an order whose customer has no history
-    row yet (a new customer whose snapshot hasn't run), or one placed before
-    the customer's first `valid_from`, matches nothing in the left join, and
-    its city is NULL. That is dbt's `relationships` test failing in
-    production after passing in CI.
+    knows what the data doesn't show. Some orders match nothing in the left
+    join, and their city is NULL:
 
-    The other tests are proved. The grouping columns are a key of an
-    aggregate's output, `revenue_cents >= 0` follows from the precondition
-    on amounts (and the `fill_null` for an empty sum), and `day` is never
-    NULL because `order_ts` isn't. The report assumes that each city's daily
-    `SUM` fits 64 bits, since no contract can bound how many orders a group
-    holds, and the job checks the sums while it runs. The hint names the
-    bound and the row cap (`sv.max_rows`) that would prove it instead.
+    * an order whose customer has no history row yet (a new customer whose
+      snapshot hasn't run);
+    * an order placed before the customer's first `valid_from`.
 
-    Someone has to decide what such an order counts as, and the dashboard's
-    readers would rather see an `unknown` row than revenue that vanished. So
-    we say it:
+    That is dbt's `relationships` test failing in production after passing
+    in CI.
+
+    The other tests are proved:
+
+    * The grouping columns are a key of an aggregate's output.
+    * `revenue_cents >= 0` follows from the precondition on amounts (and the
+      `fill_null` for an empty sum).
+    * `day` is never NULL because `order_ts` isn't.
+
+    The report assumes that each city's daily `SUM` fits 64 bits, since no
+    contract can bound how many orders a group holds. The job checks the
+    sums while it runs. The hint names the bound and the row cap
+    (`sv.max_rows`) that would prove it instead.
+
+    Someone has to decide what such an order counts as. The dashboard's
+    readers would rather see an `unknown` row than revenue that vanished,
+    so say so in the model:
     """)
     return
 
@@ -275,8 +284,8 @@ def _(mo):
     If your team writes models in SQL, `sv.verify` checks the SQL text
     against the same kind of contract, with conditions as SQL snippets. The
     SQL is DuckDB's dialect, which sverify plans with its own SQLGlot lift.
-    It needs `coalesce` around the `SUM` for the reason the Ibis version
-    needs `fill_null`:
+    The query needs `coalesce` around the `SUM`, for the same reason the
+    Ibis version needs `fill_null`:
     """)
     return
 
@@ -309,9 +318,9 @@ def _(history_t, orders_t, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The SQL can be a transform too. `sv.sql` makes the query the body of
-    one, over its inputs by name, and the transform carries the same
-    contract as the Ibis version. We'll check it against the same schemas:
+    The SQL can be a transform too. `sv.sql` makes the query the body of a
+    transform, over its inputs by name. The transform carries the same
+    contract as the Ibis version. Check it against the same schemas:
     """)
     return
 
@@ -320,7 +329,7 @@ def _(mo):
 def _(ENSURES, MODEL_SQL, REQUIRES, history_t, orders_t, sv):
     @sv.transform(requires=REQUIRES, ensures=ENSURES)
     def daily_city_revenue_sql(orders, history):
-        return sv.sql(MODEL_SQL, orders=orders, history=history)
+        return sv.sql(MODEL_SQL, tables={"orders": orders, "history": history})
 
     sql_transform = daily_city_revenue_sql.verify(orders=orders_t, history=history_t)
     assert sql_transform.verdict == sv.Verdict.PROVED_WITH_CHECKS
@@ -331,15 +340,15 @@ def _(ENSURES, MODEL_SQL, REQUIRES, history_t, orders_t, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Either transform builds the node below; we use the Ibis one, and
-    contracts travel from one step to the next through it.
+    Either transform builds the node below. This one uses the Ibis version,
+    and contracts travel from one step to the next through the node.
 
     ## 3. Build it from the Delta tables
 
-    Now we wire it up. The model reads both tables as sources, and piping
+    Now wire it up. The model reads both tables as sources, and piping
     them into it builds a node. A left join has no proved delta rules yet,
-    so the aggregate over it is recomputed on each refresh, and its status
-    says so:
+    so the aggregate over it is recomputed on each refresh. The node's
+    status says so:
     """)
     return
 
@@ -393,15 +402,20 @@ def _():
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    DuckDB's `/` on integers gives a double, SQLite's (and
-    PostgreSQL's) truncates, Snowflake's gives a NUMBER with extra decimals,
-    and Spark's gives a double. A model moved from DuckDB in development to
-    Snowflake in production changes its numbers without an error, and
-    whoever reconciles the dashboard with finance notices first. Sverify's
-    translations write out what the plan means (integer division truncates
-    on every engine), so the checked plan gives the same rows on each,
-    whichever `engine=` the node is refreshed with. Lean's model is the
-    reference; [the engines](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines) lists what each engine runs:
+    Each engine's `/` on integers does something else:
+
+    * DuckDB's gives a double.
+    * SQLite's (and PostgreSQL's) truncates.
+    * Snowflake's gives a NUMBER with extra decimals.
+    * Spark's gives a double.
+
+    A model moved from DuckDB in development to Snowflake in production
+    changes its numbers without an error. Whoever reconciles the dashboard
+    with finance notices first. Sverify's translations write out what the
+    plan means (integer division truncates on every engine). So the checked
+    plan gives the same rows on each engine, whichever `engine=` the node is
+    refreshed with. Lean's model is the reference, and
+    [the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines) lists what each engine runs:
     """)
     return
 
@@ -431,7 +445,7 @@ def _(mo):
     Milan at 15:00 on 3 May: it closes the old row and adds a new one. A new
     customer, 4, places an order before their first snapshot.
 
-    Before the changes land, we store the mart in a Delta table with
+    Before the changes land, store the mart in a Delta table with
     `.write`. Its first refresh creates the table.
     """)
     return
@@ -472,7 +486,7 @@ def _(display, mo, stored):
             mo.md(
                 "Order 4 (18:00 on 3 May) moved from Rome to Milan, and customer 4's order "
                 "is counted under `unknown`, so it neither disappears nor makes `city` NULL. "
-                "The sink merged the change in one commit; its NOT NULL and CHECK constraints "
+                "The sink merged the change in one commit. Its NOT NULL and CHECK constraints "
                 "are the proved tests."
             ),
         ]
@@ -487,13 +501,13 @@ def _(mo):
 
     You now have a dashboard model whose dbt tests are a contract, proved
     before the model runs. The one that would have failed in production,
-    `not_null(city)` after a left join, failed at definition time instead.
-    The preconditions came from Delta metadata where possible, and the
-    checked plan gives the same rows on DuckDB and Polars, and
-    can be written as Snowflake or Spark SQL, where the same SQL text would
-    not. The model is outside the incremental fragment, so it runs as a node
-    that is recomputed and diffed, with its sink merged exactly once per
-    state.
+    `not_null(city)` after a left join, failed at definition time. The
+    preconditions came from Delta metadata where possible. The checked plan
+    gives the same rows on DuckDB and Polars, and it can be written as
+    Snowflake or Spark SQL that keeps its meaning, where the same SQL text
+    would not. The model is
+    outside the incremental fragment. So it runs as a node that is
+    recomputed and diffed, with its sink merged exactly once per state.
 
     Next up: [Contracts](?file=04_contracts.py) explains what Lean tracks
     and how contracts compose, and

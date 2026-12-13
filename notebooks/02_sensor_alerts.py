@@ -6,7 +6,7 @@
 #     "marimo",
 #     "pyarrow==26.0.1",
 #     "pyiceberg[sql-sqlite]",
-#     "sverify[duckdb,polars,iceberg]==0.10.1",
+#     "sverify[duckdb,polars,iceberg]==0.11.0",
 # ]
 # ///
 
@@ -45,17 +45,16 @@ def _(mo):
 
     The sensors write a reading per device per minute to an Iceberg table,
     and the rule is `iot-consecutive-threshold` in the
-    [query catalogue](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/catalogue/INDEX.md) (Azure Stream Analytics'
+    [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md) (Azure Stream Analytics'
     `MATCH_RECOGNIZE` example). In SQL that is two `LAG`s over a window.
-    Window queries are where engines disagree, and we'll run into three
-    causes:
+    Engines disagree on window queries, and you'll run into three causes:
 
-    * ties: two readings of a device at the same instant make "previous
-      reading" ambiguous, and each engine picks one;
+    * Ties: two readings of a device at the same instant make "previous
+      reading" ambiguous, and each engine picks one.
     * NaN: a glitching sensor sends NaN. In SQL `NaN > 30` is TRUE, because
-      NaN sorts above every number, and in Python and pandas it is False, so
-      a prototype and the production job disagree;
-    * warehouses without row order: Snowflake and Spark tables have no order
+      NaN sorts above every number. In Python and pandas it is False, so a
+      prototype and the production job disagree.
+    * Warehouses without row order: Snowflake and Spark tables have no order
       to break ties with.
 
     As in the [first notebook](?file=01_duplicate_payments.py), the job
@@ -70,10 +69,10 @@ def _(mo):
     mo.md(r"""
     ## 1. The source: an Iceberg table of readings
 
-    Iceberg needs a catalog, so a small SQLite one in a temporary folder
+    Iceberg needs a catalog. A small SQLite one in a temporary folder
     stands in for Glue, a REST catalog or Unity. `device_id` and `ts` are
     `required`. Device 2 skipped a reading (NULL), and device 3 had a glitch
-    and sent NaN. We'll see what each does to the alerts.
+    and sent NaN. You'll see what each does to the alerts.
     """)
     return
 
@@ -155,7 +154,7 @@ def _(mo):
     mo.md(r"""
     ## 2. The rule, and the first thing the checker says
 
-    Straight from the catalogue, three high readings in a row:
+    The rule comes straight from the catalogue: three high readings in a row.
     """)
     return
 
@@ -177,10 +176,9 @@ def _(ibis):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Whoever gets paged at 3 a.m. assumes that every alert means the
-    temperature is above 30 and that one hot minute pages them once. We'll
-    write both down and ask the checker, first with no assumptions about the
-    input:
+    Whoever gets paged at 3 a.m. assumes two things. Every alert means the
+    temperature is above 30, and one hot minute pages them once. Write both
+    down and ask the checker, first with no assumptions about the input:
     """)
     return
 
@@ -208,13 +206,14 @@ def _(mo, unkeyed):
 def _(mo):
     mo.md(r"""
     `temperature > 30` is proved: it holds whichever reading the engine takes
-    as the previous one. One alert per device and minute is not, and the
-    report warns that the result is not deterministic. If a device can send
-    two readings with the same `ts`, which one is "previous" depends on how
-    the engine breaks the tie, and a rerun may page you twice. The catalogue
-    found this in 44 of its 139 queries (dedup, top-N, `LAG` over equal
-    timestamps; see its [findings](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/catalogue/FINDINGS.md)), and it is the
-    most common way for engines to disagree.
+    as the previous one. One alert per device and minute is not proved, and
+    the report warns that the result is not deterministic. If a device can
+    send two readings with the same `ts`, the engine's tie-break decides
+    which one is "previous", and a rerun may page you twice.
+
+    Ties are the most common way for engines to disagree. The catalogue
+    found them in 44 of its 139 queries: dedup, top-N and `LAG` over equal
+    timestamps (see its [findings](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/FINDINGS.md)).
 
     The fix is to state what the source promises: at most one reading per
     device and minute. The sensor team can make that promise, and the job
@@ -222,8 +221,8 @@ def _(mo):
 
     ## 3. The NaN glitch
 
-    With that key we try again, and also ask that no alert is a NaN, since
-    the person paged needs a temperature:
+    Try again with that key. Also ask that no alert is a NaN, since the
+    person paged needs a temperature:
     """)
     return
 
@@ -248,10 +247,10 @@ def _(keyed, mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    `temperature > 30` and the key are proved now. The checker refuses
-    `~isnan()` rightly: in SQL `NaN > 30` is TRUE, since NaN sorts above
+    `temperature > 30` and the key are proved now. The checker rightly
+    refuses `~isnan()`. In SQL `NaN > 30` is TRUE, since NaN sorts above
     every number, so device 3's glitch counts as hot and pages someone.
-    Python says the opposite, which is how a rule tested in pandas
+    Python says the opposite. That is how a rule tested in pandas
     misbehaves in the warehouse:
     """)
     return
@@ -271,8 +270,8 @@ def _():
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    So we define a high reading to exclude NaN. NaN then breaks the run, as
-    a missing reading does:
+    So define a high reading to exclude NaN. NaN then breaks the run, as a
+    missing reading does:
     """)
     return
 
@@ -301,10 +300,10 @@ def _(mo):
     mo.md(r"""
     ## 4. Both rules on the data
 
-    We put both versions side by side as nodes over the Iceberg source and
-    refresh them together with `sv.group`, so they see the same snapshot.
-    The naive rule is a plain function with no contract. Building the
-    `alerts` node proves its contract:
+    Put both versions side by side as nodes over the Iceberg source. Refresh
+    them together with `sv.group`, so they see the same snapshot. The naive
+    rule is a plain function with no contract. Building the `alerts` node
+    proves its contract:
     """)
     return
 
@@ -332,7 +331,7 @@ def _(alerts_node, display, mo, naive, report):
                 display.arrow(alerts_node.to_arrow(), title="alerts (contracted)"),
             ),
             mo.md(
-                "The naive rule alerts on device 3 because of the NaN; the contracted one doesn't. "
+                "The naive rule alerts on device 3 because of the NaN. The contracted one doesn't. "
                 "Device 2's missing reading breaks its run in both."
             ),
         ]
@@ -347,11 +346,11 @@ def _(mo):
 
     The alerts may run on a laptop today and in a warehouse tomorrow.
     DuckDB and Polars run the checked plan with the same rows, whichever
-    `engine=` the node is refreshed with ([the engines](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines)). Snowflake
-    and Spark tables have no row order, so the SQL sverify writes for them
+    `engine=` the node is refreshed with ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines)). Snowflake
+    and Spark tables have no row order. The SQL sverify writes for them
     leaves ties in a window open, as the reference does. The report's
-    `deterministic` says whether a rerun can return other rows, and it is
-    proved from the key:
+    `deterministic` says whether a rerun can return other rows. Sverify
+    proves it from the key:
     """)
     return
 
@@ -380,10 +379,10 @@ def _(mo):
     ## 6. New readings, and a sensor that sends twice
 
     Windows that share one `PARTITION BY` recompute only the partitions a
-    batch touches, for inputs without ties on the partition and sort columns
-    ([the guide](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-nodes.md#nodes-composing-storing-refreshing)). The
-    node's status says how it is refreshed, and its change flows to the
-    sink and to nodes downstream:
+    batch touches. This holds for inputs without ties on the partition and
+    sort columns ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing)). The
+    node's status says how it is refreshed. Its change flows to the sink and
+    to nodes downstream:
     """)
     return
 
@@ -397,8 +396,8 @@ def _(alerts_node):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    We store the node in an Iceberg sink with `.write`, and its first
-    refresh writes the first state. The sink keeps the contract in the table
+    Store the node in an Iceberg sink with `.write`. Its first refresh
+    writes the first state. The sink keeps the contract in the table
     properties and in every snapshot summary:
     """)
     return
@@ -414,9 +413,9 @@ def _(IcebergSink, alerts_node, catalog):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Device 2 keeps running hot, and two more readings arrive. Iceberg
-    appends are read from the files they added, and the keys of the new
-    rows are checked against the rows kept:
+    Device 2 keeps running hot, and two more readings arrive. Sverify reads
+    Iceberg appends from the files they added. It checks the keys of the new
+    rows against the rows kept:
     """)
     return
 
@@ -445,10 +444,10 @@ def _(mo):
     Device 2's 12:03 reading doesn't alert because 12:01 was missing; 12:04
     does.
 
-    Then device 1 sends two readings for 12:04. The key rules out exactly
-    this case, which would make the alerts depend on the engine. The refresh
-    refuses the batch and changes nothing: the node and the sink stay at the
-    last good version, and the next refresh retries from there.
+    Then device 1 sends two readings for 12:04. The key rules out this
+    case, which would make the alerts depend on the engine. The refresh
+    refuses the batch and changes nothing. The node and the sink stay at
+    the last good version, and the next refresh retries from there.
     """)
     return
 
@@ -471,13 +470,14 @@ def _(mo):
     ## What you got
 
     You now have alerts the on-call engineer can rely on. The checker found
-    two bugs before anything ran, an alert that depended on how ties were
-    broken and a NaN reading that would have paged someone. The key is
-    checked on every batch, so a sensor that sends twice stops the job and
-    leaves the alerts as they were. The same plan runs on DuckDB and Polars,
-    and Snowflake or Spark SQL is written once the tie-freedom
-    it needs is proved. The window node says how it stays up to date, and
-    its change is written to the sink.
+    two bugs before anything ran. One alert depended on how ties were
+    broken, and a NaN reading would have paged someone. The key is checked
+    on every batch, so a sensor that sends twice stops the job and leaves
+    the alerts as they were. The same plan runs on DuckDB and Polars.
+    Sverify writes Snowflake or Spark SQL for the naive rule and the
+    contracted one, and the key proves the contracted rule's SQL
+    deterministic. The window node says how it stays up to date, and its change is
+    written to the sink.
 
     Next up: [An orders mart in SQL and Ibis](?file=03_orders_mart.py),
     where a dashboard's dbt tests become a contract.

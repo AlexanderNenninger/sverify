@@ -3,8 +3,8 @@
 # dependencies = [
 #     "ibis-framework==12.0.0",
 #     "marimo",
-#     "sqlglot==30.17.0",
-#     "sverify[duckdb,polars,spark]==0.10.1",
+#     "sqlglot==30.35.0",
+#     "sverify[duckdb,polars,spark]==0.11.0",
 # ]
 # ///
 
@@ -49,15 +49,15 @@ def _(mo):
     plan. Nobody wants to redo it for each engine, and nobody wants to
     find out at 3 a.m. which engine reads a plan differently.
 
-    We'll prove one query, run it on DuckDB, Polars and Spark, write it as
-    SQL for Spark and Snowflake, and then ask an engine for something it
-    can't run. Each refusal names an exit, and we'll follow them.
+    Prove one query and run it on DuckDB, Polars and Spark. Write it as SQL
+    for Spark and Snowflake, then ask an engine for something it can't run.
+    Each refusal names an exit, and you follow them.
 
     ## 1. One query, proved once
 
-    We total each customer's order quantities. A sum of integers can
-    overflow, so the verdict may come with checks that the run makes on the
-    data, and it says so:
+    Total each customer's order quantities. A sum of integers can overflow,
+    so the verdict may come with checks that the run makes on the data. The
+    verdict says so:
     """)
     return
 
@@ -93,10 +93,17 @@ def _(mo):
 
     `report.run(con, engine, route="auto")` runs the checked plan on an
     engine. Before it runs, `route="auto"` asks how the proof reaches that
-    engine: the plan's class there is `exact` (every result the engine can
-    give, the reference allows), `observed`, `shim` (the plan is rewritten by
-    a proved translation first) or `refused`. We run the rollup on each of
-    the three:
+    engine. The plan's class on that engine is one of these
+    ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/trusted-base.md#what-a-proved-engine-run-covers)):
+
+    - `exact`: every result the engine's model can give, the reference
+      allows;
+    - `observed`;
+    - `shim`: the plan is rewritten first, by a fix whose lowering is
+      proved;
+    - `refused`.
+
+    Run the rollup on each of the three:
     """)
     return
 
@@ -154,10 +161,9 @@ def _(SPARK, mo):
 
     ## 3. The same plan as SQL
 
-    A warehouse runs SQL. `report.to_sql(dialect)`
-    writes the checked plan for DuckDB, Spark or Snowflake. Spark's version
-    keeps the overflow check of the sum, raising an error where the sum
-    leaves 64 bits:
+    A warehouse runs SQL. `report.to_sql(dialect)` writes the checked plan
+    for DuckDB, Spark or Snowflake. Spark's version keeps the overflow check
+    of the sum. It raises an error where the sum leaves 64 bits:
     """)
     return
 
@@ -174,8 +180,8 @@ def _(mo):
     mo.md(r"""
     ## 4. A refusal names its exit
 
-    An engine runs only what Lean can say it computes. Ask for a plan it
-    can't run, and Sverify says what to do. We number each
+    An engine runs only what Lean can say it computes. If you ask an engine
+    for a plan it can't run, sverify says what to do. Number each
     customer's lines, with no order stated:
     """)
     return
@@ -201,9 +207,8 @@ def _(con, ibis, sv):
 def _(mo):
     mo.md(r"""
     Spark's window functions need an `ORDER BY` here, and the plan states
-    none. The message offers one exit: `engine='duckdb'` runs the plan on
-    the engine that numbers rows without one, in the order it happens to
-    find them:
+    none. The message offers one exit, `engine='duckdb'`. DuckDB numbers
+    rows without an `ORDER BY`, in the order it happens to find them:
     """)
     return
 
@@ -246,7 +251,7 @@ def _(SPARK, con, ibis, sv):
 def _(mo):
     mo.md(r"""
     Some refusals name a rewrite as their exit. Spark and Snowflake take
-    their `ln` from Java's `StrictMath` and an undocumented libm, and Lean's
+    their `ln` from Java's `StrictMath` and an undocumented libm. Lean's
     model uses C's. The writer refuses the step and says so:
     """)
     return
@@ -269,15 +274,15 @@ def _(mo):
     mo.md(r"""
     A refusal of an engine or a writer names its exit: run the plan on
     DuckDB, or rewrite the step. The
-    [engines page](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines)
+    [engines page](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines)
     says which engine runs what, and why.
 
-    You can now prove a query once and run it on DuckDB, Polars or Spark,
-    hand the same plan to a warehouse as SQL, and read a refusal as
+    You can now prove a query once and run it on DuckDB, Polars or Spark.
+    You can hand the same plan to a warehouse as SQL, and read a refusal as
     directions. The last chapter,
     [Your dbt project](?file=08_dbt.py), proves the tests of a dbt project
     before its models run. The
-    [guide](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/tasks.md)
+    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/tasks.md)
     covers every feature in more detail.
     """)
     return

@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "eded79ebb24b466fc42153cfd9f6b79e"
+    "script_metadata_hash": "256a75956da81e9bb460816ccab560c6"
   },
   "cells": [
     {
@@ -33,12 +33,12 @@
     },
     {
       "id": "vblA",
-      "code_hash": "724b7186aa93f82ff2c082c39d402f4a",
+      "code_hash": "d81fe7bad3b2c82c0900346903948c49",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"8-your-dbt-project\">8. Your dbt project</h1>\n<span class=\"paragraph\">Say your analytics team runs <code>dbt build</code> every hour, and the project has\ngrown to hundreds of tests. Each one is a query against the warehouse,\non every build, and most of them have never failed. A few of them will\nfail the day an upstream table changes, and the dashboard will show\nthe gap before anyone reads the log.</span>\n<span class=\"paragraph\">We'll write a small dbt project, compile it, and have sverify-dbt prove\nwhich tests hold on every run before the models run. Then we'll read\nwhat it can't prove, fix the model, and list the tests <code>dbt build</code> can\nskip.</span>\n<h2 id=\"1-a-project-with-tests\">1. A project with tests</h2>\n<span class=\"paragraph\">The project reads a source table, <code>orders</code>, and its tests say what we\nknow of the data: the keys are never NULL, the order id is unique, a\nstatus is one of three. A model, <code>orders_by_customer</code>, totals each\ncustomer's orders, and tests its own result:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"8-your-dbt-project\">8. Your dbt project</h1>\n<span class=\"paragraph\">Say your analytics team runs <code>dbt build</code> every hour, and the project has\ngrown to hundreds of tests. Each one is a query against the warehouse,\non every build, and most of them have never failed. A few of them will\nfail the day an upstream table changes, and the dashboard will show\nthe gap before anyone reads the log.</span>\n<span class=\"paragraph\">Write a small dbt project, compile it, and have sverify-dbt prove which\ntests hold on every run, before the models run. Then read what\nsverify-dbt can't prove, fix the model, and list the tests <code>dbt build</code>\ncan skip.</span>\n<h2 id=\"1-a-project-with-tests\">1. A project with tests</h2>\n<span class=\"paragraph\">The project reads a source table, <code>orders</code>. Its tests say what you know\nof the data: the keys are never NULL, the order id is unique, and a\nstatus is one of three. A model, <code>orders_by_customer</code>, totals each\ncustomer's orders and tests its own result:</span></span>"
           }
         }
       ],
@@ -59,12 +59,12 @@
     },
     {
       "id": "lEQa",
-      "code_hash": "7a25a5c4713af22b067d4891f13da0f3",
+      "code_hash": "94e9a7f60bd9b5eb2e15d0b9026a944c",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The model's tests, <code>models/orders_by_customer.yml</code>:</span>\n<div class=\"language-yaml codehilite\"><pre><span></span><code><span class=\"nt\">version</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"l l-Scalar l-Scalar-Plain\">2</span>\n<span class=\"w\">    </span><span class=\"l l-Scalar l-Scalar-Plain\">models</span><span class=\"p p-Indicator\">:</span>\n\n<span class=\"w\">        </span><span class=\"p p-Indicator\">-</span><span class=\"w\"> </span><span class=\"nt\">name</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"l l-Scalar l-Scalar-Plain\">orders_by_customer</span>\n<span class=\"w\">        </span><span class=\"nt\">columns</span><span class=\"p\">:</span>\n\n<span class=\"w\">        </span><span class=\"p p-Indicator\">-</span><span class=\"w\"> </span><span class=\"nt\">name</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"l l-Scalar l-Scalar-Plain\">customer_id</span>\n<span class=\"w\">            </span><span class=\"l l-Scalar l-Scalar-Plain\">data_tests</span><span class=\"p p-Indicator\">:</span><span class=\"w\"> </span><span class=\"p p-Indicator\">[</span><span class=\"nv\">not_null</span><span class=\"p p-Indicator\">,</span><span class=\"w\"> </span><span class=\"nv\">unique</span><span class=\"p p-Indicator\">]</span>\n\n<span class=\"w\">        </span><span class=\"p p-Indicator\">-</span><span class=\"w\"> </span><span class=\"nt\">name</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"l l-Scalar l-Scalar-Plain\">orders</span>\n<span class=\"w\">            </span><span class=\"l l-Scalar l-Scalar-Plain\">data_tests</span><span class=\"p p-Indicator\">:</span><span class=\"w\"> </span><span class=\"p p-Indicator\">[</span><span class=\"nv\">not_null</span><span class=\"p p-Indicator\">]</span>\n\n<span class=\"w\">        </span><span class=\"p p-Indicator\">-</span><span class=\"w\"> </span><span class=\"nt\">name</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"l l-Scalar l-Scalar-Plain\">revenue</span>\n<span class=\"w\">            </span><span class=\"l l-Scalar l-Scalar-Plain\">data_tests</span><span class=\"p p-Indicator\">:</span><span class=\"w\"> </span><span class=\"p p-Indicator\">[</span><span class=\"nv\">not_null</span><span class=\"p p-Indicator\">]</span>\n</code></pre></div>\n<span class=\"paragraph\">The source's, <code>models/sources.yml</code>, say what we know of <code>orders</code>. Its\ncolumns carry <code>data_type</code>s, which sverify-dbt reads where <code>dbt docs generate</code>\nhas written no catalogue.</span>\n<h2 id=\"2-check-it-before-the-models-run\">2. Check it before the models run</h2>\n<span class=\"paragraph\"><code>dbt compile</code> writes each model's SQL. <code>sverify_dbt.check(project)</code>\nreads it, and proves each model's SQL against the tests on what it\nreads:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The model's tests, <code>models/orders_by_customer.yml</code>:</span>\n<div class=\"language-yaml codehilite\"><pre><span></span><code><span class=\"nt\">version</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"l l-Scalar l-Scalar-Plain\">2</span>\n<span class=\"w\">    </span><span class=\"l l-Scalar l-Scalar-Plain\">models</span><span class=\"p p-Indicator\">:</span>\n\n<span class=\"w\">        </span><span class=\"p p-Indicator\">-</span><span class=\"w\"> </span><span class=\"nt\">name</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"l l-Scalar l-Scalar-Plain\">orders_by_customer</span>\n<span class=\"w\">        </span><span class=\"nt\">columns</span><span class=\"p\">:</span>\n\n<span class=\"w\">        </span><span class=\"p p-Indicator\">-</span><span class=\"w\"> </span><span class=\"nt\">name</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"l l-Scalar l-Scalar-Plain\">customer_id</span>\n<span class=\"w\">            </span><span class=\"l l-Scalar l-Scalar-Plain\">data_tests</span><span class=\"p p-Indicator\">:</span><span class=\"w\"> </span><span class=\"p p-Indicator\">[</span><span class=\"nv\">not_null</span><span class=\"p p-Indicator\">,</span><span class=\"w\"> </span><span class=\"nv\">unique</span><span class=\"p p-Indicator\">]</span>\n\n<span class=\"w\">        </span><span class=\"p p-Indicator\">-</span><span class=\"w\"> </span><span class=\"nt\">name</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"l l-Scalar l-Scalar-Plain\">orders</span>\n<span class=\"w\">            </span><span class=\"l l-Scalar l-Scalar-Plain\">data_tests</span><span class=\"p p-Indicator\">:</span><span class=\"w\"> </span><span class=\"p p-Indicator\">[</span><span class=\"nv\">not_null</span><span class=\"p p-Indicator\">]</span>\n\n<span class=\"w\">        </span><span class=\"p p-Indicator\">-</span><span class=\"w\"> </span><span class=\"nt\">name</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"l l-Scalar l-Scalar-Plain\">revenue</span>\n<span class=\"w\">            </span><span class=\"l l-Scalar l-Scalar-Plain\">data_tests</span><span class=\"p p-Indicator\">:</span><span class=\"w\"> </span><span class=\"p p-Indicator\">[</span><span class=\"nv\">not_null</span><span class=\"p p-Indicator\">]</span>\n</code></pre></div>\n<span class=\"paragraph\">The source's tests, <code>models/sources.yml</code>, say what you know of <code>orders</code>. Its\ncolumns carry <code>data_type</code>s, which sverify-dbt reads where <code>dbt docs generate</code>\nhas written no catalogue.</span>\n<h2 id=\"2-check-it-before-the-models-run\">2. Check it before the models run</h2>\n<span class=\"paragraph\"><code>dbt compile</code> writes each model's SQL. <code>sverify_dbt.check(project)</code>\nreads that SQL and proves it against the tests on the tables each model\nreads:</span></span>"
           }
         }
       ],
@@ -85,19 +85,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "orders_by_customer (models/orders_by_customer.sql)\n  proved before the model runs (dbt build may skip them):\n    not_null(customer_id)\n    unique(customer_id)\n    not_null(orders)\n  not proved (dbt build still runs them):\n    not_null(revenue): sverify cannot rule out a row that fails it, from the tests upstream\n      counterexample: orders(order_id, customer_id, status, amount) = [(0, 0, 'placed', None)] gives (customer_id, orders, revenue) = [(0, 1, None)]\n      would hold with, on source('app', 'orders'), column amount: not_null\n  assumes sum(amount) does not overflow (DuckDB raises if it does)\n\n1 model(s), 0 refused; 4 test(s): 3 proved, 1 not proved, 0 not checked\n",
+          "text": "orders_by_customer (models/orders_by_customer.sql)\n  proved before the model runs (dbt build may skip them):\n    not_null(customer_id)\n    unique(customer_id)\n    not_null(orders)\n  not proved (dbt build still runs them):\n    not_null(revenue): sverify cannot rule out a row that fails it, from the tests upstream\n      counterexample: orders(order_id, customer_id, status, amount) = [(0, 0, 'placed', None)] gives (customer_id, orders, revenue) = [(0, 1, None)]\n      would hold with, on source('app', 'orders'), column amount: not_null\n  assumes sum(amount) does not overflow (the data must keep it in range)\n\n1 model(s), 0 refused; 4 test(s): 3 proved, 1 not proved, 0 not checked\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "Xref",
-      "code_hash": "6fa7dd494aeb77e826079a9999ced102",
+      "code_hash": "3d6144bc2de05c7a42297821a0af55fa",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Three of the model's tests are proved. <code>customer_id</code> is the grouping\nkey, so <code>unique</code> holds whatever the data is, and <code>not_null</code> follows from the\nsource's test. <code>orders</code> is a count, never NULL. A proved test holds on\nevery run whose inputs pass their tests, so <code>dbt build</code> may leave it out.</span>\n<span class=\"paragraph\"><code>not_null(revenue)</code> is not proved, and the report says why with a\ncounterexample: a customer whose only order has no amount. A <code>SUM</code> of\nNULLs is NULL, and the source never promised an amount.</span>\n<h2 id=\"3-fix-the-model-and-prove-it-again\">3. Fix the model, and prove it again</h2>\n<span class=\"paragraph\">We have two ways out: a <code>not_null</code> test on the source's <code>amount</code>, or a model\nthat never returns NULL. We take the second:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Three of the model's tests are proved. <code>customer_id</code> is the grouping\nkey, so <code>unique</code> holds whatever the data is. <code>not_null</code> follows from the\nsource's test. <code>orders</code> is a count, never NULL. A proved test holds on\nevery run whose inputs pass their tests, so <code>dbt build</code> may leave it out.</span>\n<span class=\"paragraph\"><code>not_null(revenue)</code> is not proved. The report says why with a\ncounterexample: a customer whose only order has no amount. A <code>SUM</code> of\nNULLs is NULL, and the source never promised an amount.</span>\n<h2 id=\"3-fix-the-model-and-prove-it-again\">3. Fix the model, and prove it again</h2>\n<span class=\"paragraph\">There are two ways out: a <code>not_null</code> test on the source's <code>amount</code>, or a\nmodel that never returns NULL. Take the second:</span></span>"
           }
         }
       ],
@@ -118,19 +118,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "orders_by_customer (models/orders_by_customer.sql)\n  proved before the model runs (dbt build may skip them):\n    not_null(customer_id)\n    unique(customer_id)\n    not_null(orders)\n    not_null(revenue)\n  assumes sum(amount) does not overflow (DuckDB raises if it does)\n\n1 model(s), 0 refused; 4 test(s): 4 proved, 0 not proved, 0 not checked\n",
+          "text": "orders_by_customer (models/orders_by_customer.sql)\n  proved before the model runs (dbt build may skip them):\n    not_null(customer_id)\n    unique(customer_id)\n    not_null(orders)\n    not_null(revenue)\n  assumes sum(amount) does not overflow (the data must keep it in range)\n\n1 model(s), 0 refused; 4 test(s): 4 proved, 0 not proved, 0 not checked\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "BYtC",
-      "code_hash": "1c48b916c7464fae2c2de0cc6ede6d1b",
+      "code_hash": "e3a3cb3f2cea7ea97f4dc3657556a6d6",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">All four tests hold on every run now. The report keeps one line of\ncaution: <code>sum(amount)</code> can overflow a 64-bit integer, and DuckDB raises\nwhere it does, so a run needs amounts that stay small.</span>\n<h2 id=\"4-leave-the-proved-tests-out-of-the-build\">4. Leave the proved tests out of the build</h2>\n<span class=\"paragraph\"><code>write_selectors</code> adds a dbt selector, <code>sverify_proved</code>, to the project's\n<code>selectors.yml</code>. The command line does the same with\n<code>sverify-dbt check . --selectors</code>:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">All four tests hold on every run now. The report keeps one line of\ncaution: <code>sum(amount)</code> can overflow a 64-bit integer. DuckDB's <code>SUM</code>\nreturns a <code>HUGEINT</code> and does not raise there. The proof holds only while\nthe amounts keep the sum within 64 bits, so keep a test or a bound on\n<code>amount</code>.</span>\n<h2 id=\"4-leave-the-proved-tests-out-of-the-build\">4. Leave the proved tests out of the build</h2>\n<span class=\"paragraph\"><code>write_selectors</code> adds a dbt selector, <code>sverify_proved</code>. The selector\ngoes into the project's <code>selectors.yml</code>. The command line does the same\nwith <code>sverify-dbt check . --selectors</code>:</span></span>"
           }
         }
       ],
@@ -151,19 +151,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "selectors:\n- name: sverify_proved\n  description: Tests sverify-dbt proved from the tests upstream; generated, do not\n    edit\n  definition:\n    union:\n    - method: fqn\n      value: not_null_orders_by_customer_customer_id\n    - method: fqn\n      value: not_null_orders_by_customer_orders\n    - method: fqn\n      value: not_null_orders_by_customer_revenue\n    - method: fqn\n      value: unique_orders_by_customer_customer_id\n\n",
+          "text": "selectors:\n- name: sverify_proved\n  description: Tests sverify-dbt proved from the tests upstream; generated, do not\n    edit\n  definition:\n    union:\n    - intersection:\n      - method: resource_type\n        value: test\n      - method: fqn\n        value: shop.not_null_orders_by_customer_customer_id\n    - intersection:\n      - method: resource_type\n        value: test\n      - method: fqn\n        value: shop.not_null_orders_by_customer_orders\n    - intersection:\n      - method: resource_type\n        value: test\n      - method: fqn\n        value: shop.not_null_orders_by_customer_revenue\n    - intersection:\n      - method: resource_type\n        value: test\n      - method: fqn\n        value: shop.unique_orders_by_customer_customer_id\n\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "Kclp",
-      "code_hash": "d1c94426ad49ccafb94c1781648a4086",
+      "code_hash": "3d1414cccad37eccacb79a101a083abf",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>dbt build --exclude selector:sverify_proved</code> runs the models and the tests\nsverify-dbt couldn't prove. The tests it left out can't fail while\nthe tests upstream pass, because <code>dbt build</code> skips the models downstream\nof a failing test.</span>\n<h2 id=\"5-what-it-refuses\">5. What it refuses</h2>\n<span class=\"paragraph\">Sverify-dbt refuses a model it can't read, with the reason and what to do.\nWe add two: one reads a table by its name, and one is a recursive query:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>dbt build --exclude selector:sverify_proved</code> runs the models and the tests\nsverify-dbt couldn't prove. The tests the build leaves out can't fail\nwhile the tests upstream pass, because <code>dbt build</code> skips the models downstream\nof a failing test.</span>\n<h2 id=\"5-what-it-refuses\">5. What it refuses</h2>\n<span class=\"paragraph\">Sverify-dbt refuses a model it can't read, with the reason and what to do.\nAdd two models it can't read: one reads a table by its name, and one is\na recursive query:</span></span>"
           }
         }
       ],
@@ -191,12 +191,12 @@
     },
     {
       "id": "Hstk",
-      "code_hash": "e8209e68434300568da3d63e9e34cb73",
+      "code_hash": "771a60caa58ced99e48df42f75deee2a",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The first refusal names its exit: read the table with <code>{{ ref() }}</code> or\n<code>{{ source() }}</code>, so that sverify-dbt knows which tests describe it. The\nsecond names the construct, <code>WITH RECURSIVE</code>, and the issue that tracks\nit. A refused model proves nothing, so <code>dbt build</code> still runs every test on\nit, and the project's other models are checked as before.</span>\n<span class=\"paragraph\">You can now prove a dbt project's tests before its models run, read\nwhat it couldn't prove and why, fix a model until it holds, and let\n<code>dbt build</code> skip the tests that can't fail. That is the end of the tour.\nThe <a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/dbt/README.md\" rel=\"noopener noreferrer\" target=\"_blank\">sverify-dbt\nREADME</a>\nlists the tests it reads, and the\n<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/tasks.md\" rel=\"noopener noreferrer\" target=\"_blank\">guide</a>\ncovers every feature in more detail.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The first refusal names its exit: read the table with <code>{{ ref() }}</code> or\n<code>{{ source() }}</code>, so that sverify-dbt knows which tests describe the\ntable. The second names the construct, <code>WITH RECURSIVE</code>, and the issue\nthat tracks it. A refused model proves nothing, so <code>dbt build</code> still\nruns every test on it. The project's other models are checked as before.</span>\n<span class=\"paragraph\">You can now prove a dbt project's tests before its models run, and read\nwhat sverify-dbt couldn't prove and why. You can fix a model until it\nholds, and let <code>dbt build</code> skip the tests that can't fail. That is the\nend of the tour. <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/dbt-reference.md\" rel=\"noopener noreferrer\" target=\"_blank\">What sverify-dbt\nreads</a>\nlists the tests it reads. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/tasks.md\" rel=\"noopener noreferrer\" target=\"_blank\">guide</a>\ncovers every feature in more detail.</span></span>"
           }
         }
       ],

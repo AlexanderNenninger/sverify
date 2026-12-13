@@ -5,7 +5,7 @@
 #     "ibis-framework[duckdb]==12.0.0",
 #     "marimo",
 #     "pyarrow==26.0.1",
-#     "sverify[duckdb,polars,delta,spark]==0.10.1",
+#     "sverify[duckdb,polars,delta,spark]==0.11.0",
 # ]
 # ///
 
@@ -26,7 +26,7 @@ def _():
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    [README](https://github.com/AlexanderNenninger/substrait-lean#the-tour) · 2. [Sensor alerts](?file=02_sensor_alerts.py) →
+    [README](https://github.com/AlexanderNenninger/sverify#the-tour) · 2. [Sensor alerts](?file=02_sensor_alerts.py) →
     """)
     return
 
@@ -42,24 +42,24 @@ def _(mo):
     the same amount at the same merchant twice within five minutes, and
     refund them first.
 
-    The rule comes from the [query catalogue](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/catalogue/INDEX.md)
+    The rule comes from the [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md)
     (`fin-duplicate-payments`). Stream processors write it as an interval
-    join; here it is a self-join on a Delta Lake table of card transactions.
+    join. Here it is a self-join on a Delta Lake table of card transactions.
     The refund queue relies on what you hand it: no pair twice, no charge
     matched with itself, and nothing left over when a charge is reversed.
 
-    We'll go through the whole job:
+    You go through the whole job:
 
     1. read the transactions from a Delta table, with its Change Data Feed;
     2. write the rule in Ibis and state its contract: what it assumes about
        the input and what the refund queue may rely on;
     3. have the checker prove the contract before any data runs;
-    4. run the checked plan on DuckDB and Polars, and see the
-       SQL a warehouse would run ([the engines](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines) says what each
+    4. run the checked plan on DuckDB and Polars, and see the SQL a
+       warehouse would run ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines) says what each
        engine runs and which SQL sverify writes);
-    5. maintain the result from the change feed when new transactions arrive
-       and old ones are reversed, next to the usual "process the new rows"
-       job;
+    5. keep the result up to date from the change feed as new transactions
+       arrive and old ones are reversed, and compare it with the usual
+       "process the new rows" job;
     6. write the result to a Delta table that carries the contract, so the
        next job can build on it.
     """)
@@ -71,12 +71,13 @@ def _(mo):
     mo.md(r"""
     ## 1. The source: a Delta table of transactions
 
-    Amounts are integer cents, because a DOUBLE amount doesn't compare
-    exactly and the rule is an equality of amounts. The table has the Change Data
-    Feed on (so later runs can read what changed) and a CHECK constraint
-    that amounts are not negative. The data has one real double charge, a
-    near miss on card 11 half an hour apart, and card 12, whose two payments
-    arrived without a merchant.
+    Amounts are integer cents. The rule compares amounts for equality, and
+    a DOUBLE amount doesn't compare exactly. The table has the Change Data
+    Feed on, so later runs can read what changed. A CHECK constraint says
+    that amounts are not negative.
+
+    The data has one real double charge and a near miss on card 11, half an
+    hour apart. Card 12's two payments arrived without a merchant.
     """)
     return
 
@@ -155,22 +156,21 @@ def _(mo):
     mo.md(r"""
     ## 2. The rule and its contract
 
-    We'll write the rule in Ibis, state what it assumes and what it
-    promises, and have the checker prove it before any data runs. The rule
-    is plain Ibis, and the decorator writes down what everyone involved
-    counts on:
+    Write the rule in plain Ibis, and state its contract in a decorator.
+    The checker proves the contract before any data runs. The contract
+    writes down what everyone involved counts on:
 
     * `requires` is what the job assumes about its input. Transaction ids
       are unique and amounts are not negative.
     * `ensures` is what the refund queue relies on. There is one row per
-      pair, the first transaction comes before its duplicate, every row has
-      a merchant and a non-negative amount, and the duplicate is no earlier
-      than the first.
+      pair, and the first transaction comes before its duplicate. Every row
+      has a merchant and a non-negative amount, and the duplicate is no
+      earlier than the first.
 
-    The checks in `ensures` are the ones you would write as dbt tests
-    (`unique`, `not_null`, `accepted_range`, an expression test) and run on
-    yesterday's data. Here the checker proves them for every input that
-    meets `requires`, before the job runs.
+    The checks in `ensures` are the ones you would write as dbt tests and
+    run on yesterday's data (`unique`, `not_null`, `accepted_range`, an
+    expression test). Here the checker proves them before the job runs, for
+    every input that meets `requires`.
     """)
     return
 
@@ -223,9 +223,9 @@ def _(ibis, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Now we build it. The Delta table is a source, and piping it into the
-    rule builds a node. Building the node proves the contract (a
-    `VerificationError` would stop here), and its first refresh loads the
+    Next, build it. The Delta table is a source, and piping the source into
+    the rule builds a node. Building the node proves the contract, and a
+    `VerificationError` would stop here. The node's first refresh loads the
     current snapshot:
     """)
     return
@@ -256,9 +256,9 @@ def _(mo):
     * `unique(first_txn, duplicate_txn)`: `txn_id` is a key of the input, so
       a pair of ids identifies a pair of rows.
     * `merchant` is never NULL, although the column is nullable. Rows join
-      only when `a.merchant = b.merchant` is TRUE, and `NULL = NULL` is not
+      only when `a.merchant = b.merchant` is TRUE. `NULL = NULL` is not
       TRUE, so card 12's payments never match. pandas' `merge` matches NaN
-      with NaN, and a Polars join does with `nulls_equal=True`, so porting
+      with NaN, and so does a Polars join with `nulls_equal=True`. Porting
       this rule to a dataframe library can change its result.
     * `first_ts <= duplicate_ts` comes from the join condition, which holds
       on every output row.
@@ -277,13 +277,13 @@ def _(dups, first_refresh):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The amount bound comes from the table's Delta CHECK constraint and the
-    timestamp bound from the file statistics (the maximum `ts` of each
-    file). The key is checked on the data, since Delta doesn't enforce keys.
-    A later batch checks only the files it added.
+    The amount bound comes from the table's Delta CHECK constraint. The
+    timestamp bound comes from the file statistics, the maximum `ts` of
+    each file. The key is checked on the data, since Delta doesn't enforce
+    keys. A later batch checks only the files it added.
 
-    The node holds the one double charge in the data, without the near miss
-    or card 12's merchant-less pair:
+    The node holds the one double charge in the data. The near miss and
+    card 12's pair without a merchant are left out:
     """)
     return
 
@@ -366,10 +366,10 @@ def _(mo):
     charge would be refunded twice. The checker catches both without running
     anything and without test data that contains the bad case.
 
-    A postcondition can also fail for want of a fact about the input. We
-    drop `_.amount_cents >= 0` from the requires: nothing then says an
-    amount is never negative, and the report names the precondition that
-    would prove `amount_cents >= 0`:
+    A postcondition can also fail because a fact about the input is
+    missing. Without `_.amount_cents >= 0` in the requires, nothing says an
+    amount is never negative. The report names the precondition that would
+    prove `amount_cents >= 0`:
     """)
     return
 
@@ -398,9 +398,9 @@ def _(ENSURES, find_duplicates, ibis, mo, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The suggestion is the checker's, and it is only a suggestion: the
-    contract stays unproved until we declare the bound in `requires`, and
-    then each run checks it on the data.
+    The checker only suggests the precondition. The contract stays
+    unproved until you declare the bound in `requires`. Then each run
+    checks the bound on the data.
     """)
     return
 
@@ -412,9 +412,9 @@ def _(mo):
 
     An hour later, two things have happened to the source table:
 
-    * transaction 7 arrived late: card 11 paid 25.99 for books at 09:03, a
-      duplicate of transaction 3, which was loaded in the first run;
-    * transaction 2 was reversed and deleted, so the coffee pair is no
+    * Transaction 7 arrived late. Card 11 paid 25.99 for books at 09:03, a
+      duplicate of transaction 3, which was loaded in the first run.
+    * Transaction 2 was reversed and deleted, so the coffee pair is no
       longer a double charge.
     """)
     return
@@ -436,7 +436,8 @@ def _(mo):
 
     The common way to avoid recomputing the self-join is a watermark: find
     the duplicates among the rows that arrived since the last run, and
-    append them to the output. It is fast and gets both changes wrong:
+    append them to the output. The watermark job is fast and gets both
+    changes wrong:
     """)
     return
 
@@ -452,19 +453,22 @@ def _(find_duplicates, ibis, late):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    It misses (3, 7), because transaction 3 is not among the new rows. It
-    keeps (1, 2), because an append-only job never sees the reversal, so a
-    customer is refunded for a charge that no longer exists. Fixing this by
-    hand means joining the new rows with the old ones in both directions and
-    handling deletes and updates. That is the delta rule of a join,
-    `Δ(A ⋈ B) = ΔA ⋈ (B + ΔB) + A ⋈ ΔB`, which is easy to get subtly wrong.
+    The watermark job misses (3, 7), because transaction 3 is not among
+    the new rows. It keeps (1, 2), because an append-only job never sees
+    the reversal. A customer is refunded for a charge that no longer
+    exists.
+
+    Fixing this by hand means joining the new rows with the old ones in
+    both directions and handling deletes and updates. That is the delta
+    rule of a join, `Δ(A ⋈ B) = ΔA ⋈ (B + ΔB) + A ⋈ ΔB`, and it is easy to
+    get subtly wrong.
 
     ### The node's refresh
 
     `dups.refresh()` reads the Change Data Feed from the version the node
-    was computed at, checks the preconditions on the new rows only, and
-    runs the delta plans that Lean derived and proved equal to a full
-    recompute:
+    was computed at. It checks the preconditions on the new rows only.
+    Then it runs the delta plans that Lean derived and proved equal to a
+    full recompute:
     """)
     return
 
@@ -487,7 +491,7 @@ def _(display, dups, mo, naive):
         [
             display.arrow(dups.to_arrow(), title="duplicate_payments after the refresh"),
             mo.md(
-                "The late duplicate is found and the reversed pair is gone, and the node "
+                "The late duplicate is found and the reversed pair is gone. The node "
                 "holds the same rows as a new one computed from scratch."
             ),
         ]
@@ -506,12 +510,13 @@ def _(mo):
 
     ## 4. The sink carries the contract
 
-    `dups.write(DeltaSink(...))` stores the node in a Delta table, and every
-    refresh writes it exactly once per state: the commit is keyed by the
-    source versions, so a retried job can't write a batch twice. The first
-    write creates the table, with the proved guarantees as NOT NULL columns
-    and CHECK constraints and the plan and contract in the commit metadata.
-    Later writes MERGE only the change.
+    `dups.write(DeltaSink(...))` stores the node in a Delta table. Every
+    refresh writes it exactly once per state. The commit is keyed by the
+    source versions, so a retried job can't write a batch twice.
+
+    The first write creates the table. The proved guarantees become NOT
+    NULL columns and CHECK constraints, and the plan and contract go into
+    the commit metadata. Later writes MERGE only the change.
     """)
     return
 
@@ -534,9 +539,9 @@ def _(DeltaSource, lake):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Now the refund queue's own job reads that table. Its preconditions are
-    discharged from the table's schema and constraints, which the contract
-    put there, so whoever maintains the job needn't re-check the data:
+    The refund queue's own job reads that table. The table's schema and
+    constraints discharge the job's preconditions, and the contract put
+    them there. Whoever maintains the job needn't re-check the data:
     """)
     return
 
@@ -563,14 +568,17 @@ def _(mo):
     ## 5. One plan, every engine
 
     You might develop on DuckDB on a laptop and run the job elsewhere in
-    production. The node's plan is the one Lean checked. Sverify runs it on
-    each engine through its own translation, which keeps Lean's semantics
-    (NULL keys never match, integers don't wrap around, ties break one way)
-    or refuses the plan. Lean's reference profile is the reference, one of
-    the [profiles that refine the core](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/core-semantics.md#core-profiles-and-engines), and
-    [the engines](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines) lists which engines run plans, each with a proved
-    profile. With `route="auto"`, `refresh` also says how the proof reaches
-    the engine ([the guide](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-engines-and-sql.md#routes-classes-and-profiles)).
+    production. The node's plan is the one Lean checked. Sverify runs that
+    plan on each engine through the engine's own translation. The
+    translation keeps Lean's semantics or refuses the plan: NULL keys never
+    match, integers don't wrap around, and ties stay open as the reference
+    leaves them.
+
+    Lean's reference profile is the reference, one of the
+    [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology).
+    [The engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines) lists which engines run plans, each with a profile
+    of its own. With `route="auto"`, `refresh` also says how the proof reaches
+    the engine ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-engines-and-sql.md#routes-classes-and-profiles)).
     A node refreshed with `engine=` has the same rows on each:
     """)
     return
@@ -593,9 +601,9 @@ def _(mo):
     mo.md(r"""
     For a warehouse, sverify writes the plan as SQL. The SQL is long because
     it spells out every choice an engine would otherwise make. The Spark
-    SQL is what `engine="spark"` runs, and the Snowflake SQL runs in your
+    SQL is what `engine="spark"` runs. The Snowflake SQL runs in your
     account, from the written SQL
-    ([the engines](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines)):
+    ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines)):
     """)
     return
 
@@ -619,12 +627,12 @@ def _(mo):
     ## What you got
 
     You now have a refund queue you can rely on. The checker proved its
-    assumptions before a single row ran and would have caught a self-join
+    guarantees before a single row ran. It would have caught a self-join
     bug at definition time. The preconditions came from Delta's constraints
-    and file statistics where it has them and from the data where it
-    doesn't. The same plan gives the same rows on DuckDB and Polars, and it
-    stays right as charges arrive and get reversed, where
-    the watermark job got two rows wrong. The next job builds on the stored
+    and file statistics where Delta has them, and from the data where it
+    doesn't. The same plan gives the same rows on DuckDB and Polars. The
+    result stays right as charges arrive and get reversed, where the
+    watermark job got two rows wrong. The next job builds on the stored
     table without checking again.
 
     Next up: [Sensor alerts from an Iceberg table](?file=02_sensor_alerts.py),

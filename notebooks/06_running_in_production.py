@@ -5,7 +5,7 @@
 #     "ibis-framework==12.0.0",
 #     "marimo",
 #     "pyarrow==26.0.1",
-#     "sverify[duckdb,delta]==0.10.1",
+#     "sverify[duckdb,delta]==0.11.0",
 # ]
 # ///
 
@@ -65,16 +65,16 @@ def _(mo):
     and rewrites an hour finance has already closed, or a credential ends up
     in a log. The rule itself is proved. What's left is the work around it.
 
-    We'll check the pipeline's file before it merges, test it in CI, name
-    its credentials without holding them, tell the next team what it
-    guarantees through OpenLineage, and bound the state an hourly rollup
-    keeps, with a late batch refused before it lands.
+    Check the pipeline's file before it merges, then test it in CI. Name
+    its credentials without holding them, and tell the next team what it
+    guarantees through OpenLineage. Last, bound the state an hourly rollup
+    keeps, so a late batch is refused before it lands.
 
     ## 1. Check the file before it merges
 
     A pipeline lives in a file. The `sverify` command proves every
-    transform and node in it without running anything, so a CI job or a
-    pre-commit hook can stop a change before it merges. Here is a file that
+    transform and node in the file without running anything. A CI job or a
+    pre-commit hook can then stop a change before it merges. This file
     computes each payment's price per unit:
     """)
     return
@@ -128,10 +128,10 @@ def _(project, subprocess, sys):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The key is proved, and the check found what the author missed: a
+    The key is proved, and the check found what the author missed. A
     payment with `qty = 0` raises a division by zero, at 3 a.m., on the
-    first such row. `--diff` shows the precondition that rules it out as a
-    change to the decorator, and `--fix` writes it. The exit code is 1 while
+    first such row. `--diff` shows the precondition that rules it out, as a
+    change to the decorator. `--fix` writes it. The exit code is 1 while
     something is not proved, so the job fails until it is:
     """)
     return
@@ -146,21 +146,23 @@ def _(sverify):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Now every refresh checks `qty ≠ 0` on the data before it runs. The
-    command has an exit code per outcome (3 for a refusal, 4 for a time
-    budget, which `SVERIFY_TIMEOUT` sets), `--format github` annotates the
-    pull request's lines, and `--format sarif` feeds code scanning
-    ([the command line](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-command-line.md#the-command-line)).
+    Now every refresh checks `qty ≠ 0` on the data before it runs.
+
+    The command has an exit code per outcome: 3 for a construct outside
+    sverify's model, 4 for a refusal and 5 for a time budget, which
+    `SVERIFY_TIMEOUT` sets. `--format github` annotates the pull request's
+    lines, and `--format sarif` feeds code scanning
+    ([the command line](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-command-line.md#the-command-line)).
 
     ## 2. A test for CI
 
     A proof says the output meets the contract for every input that meets
     the preconditions. A test says the output is the one you meant on a few
-    rows you chose. `sverify.testing.assert_contract` does both: it asserts
-    the node's contract is proved, runs the node on your rows, checks both
-    sides of the contract on them, and compares the output. Installing
-    sverify registers it as a pytest plugin, so a test file in your suite
-    needs only this:
+    rows you chose. `sverify.testing.assert_contract` does both. It asserts
+    the node's contract is proved and runs the node on your rows. Then it
+    checks both sides of the contract on those rows and compares the
+    output. Installing sverify registers its pytest plugin, so a test file
+    in your suite needs only this:
     """)
     return
 
@@ -191,19 +193,24 @@ def _(project, sys):
 def _(mo):
     mo.md(r"""
     `assert_engines_agree(node, data)` runs the same rows on every installed
-    engine, and `cases(node)` draws inputs that meet the preconditions for
+    engine. `cases(node)` draws inputs that meet the preconditions, for
     Hypothesis
-    ([testing with pytest](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-production.md#testing-with-pytest)).
+    ([testing with pytest](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-production.md#testing-with-pytest)).
 
     ## 3. Credentials by name
 
     A pipeline reads its lake with a token. The file names where the token
-    lives, and sverify reads the value only when it opens a table:
-    `env:NAME` for a variable, `file:` for a mounted secret, `bao:` for
-    OpenBao, and each cloud's secret manager. A name in the project's
-    `pyproject.toml` maps to one of those, so the file says `"lake"` and
-    the deployment decides where it comes from. Reports, logs, errors and
-    exports print the name:
+    lives, and sverify reads the value only when it opens a table. The
+    token can live in:
+
+    - an environment variable, `env:NAME`;
+    - a mounted secret, `file:`;
+    - OpenBao, `bao:`;
+    - each cloud's secret manager.
+
+    A name in the project's `pyproject.toml` maps to one of those. The file
+    says `"lake"`, and the deployment decides where the token comes from.
+    Reports, logs, errors and exports print the name:
     """)
     return
 
@@ -222,18 +229,19 @@ def _(os):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    `node.credentials()` lists the names a node uses before it runs, and
+    `node.credentials()` lists the names a node uses before it runs.
     `sverify check` warns when a sink lies outside what its credential may
     write
-    ([credentials](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-credentials.md#credentials)).
+    ([credentials](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-credentials.md#credentials)).
 
     ## 4. Tell the next team what it gets
 
-    Finance's job reads your totals. It needs to know which version it read
-    and what holds of it. OpenLineage is the standard for that: Airflow,
-    Spark and dbt emit its events, and Marquez, DataHub and the cloud
-    catalogs read them. A refresh with `lineage=` emits a run per node, with
-    the columns each output column comes from and the node's contract.
+    Finance's job reads your totals. The job needs to know which version of
+    the totals it read, and what holds of that version. OpenLineage is the
+    standard for that. Airflow, Spark and dbt emit its events, and Marquez,
+    DataHub and the cloud catalogs read them. A refresh with `lineage=`
+    emits a run per node. Each run carries the node's contract and the
+    columns each output column comes from.
 
     The payments are a Delta table with its change feed, and the node totals
     each merchant's payments:
@@ -289,12 +297,12 @@ def _(lake, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The events went to a file here; a URL sends them to Marquez or DataHub.
-    The run's output carries the `sverify_contract` facet: each
-    postcondition with its status, and the proved plan, exported to
+    The events went to a file here. A URL sends them to Marquez or DataHub.
+    The run's output carries the `sverify_contract` facet, which holds each
+    postcondition with its status and the proved plan, exported to
     Substrait. Finance's pipeline reads the events and takes the
-    postconditions as its `requires`, and sverify proves them again from
-    the plan before it trusts them:
+    postconditions as its `requires`. Sverify proves them again from the
+    plan before it trusts them:
     """)
     return
 
@@ -323,9 +331,9 @@ def _(mo):
     merchant and hour, so its state grows with every hour it has seen.
     `sv.arrives_within("ts", "PT1H")` in `requires` says that no row arrives
     more than an hour behind the latest one. The refresh's `retention` line
-    shows what it buys: the hours before the watermark are final, and the
-    node drops them from its state, keeping them in the sink
-    (`Retention.expiry_sound`):
+    shows what that promise buys. The watermark is the latest `ts` seen
+    before the batch, minus an hour. The hours before the watermark are final. The node drops them from its state
+    and keeps them in the sink (`Retention.expiry_sound`):
     """)
     return
 
@@ -358,8 +366,8 @@ def _(DeltaSink, DeltaSource, datetime, lake, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The promise is checked on every batch. We'll append a payment from
-    00:05, which comes in after 03:40:
+    Sverify checks the promise on every batch. Append a payment from 00:05,
+    which comes in after 03:40:
     """)
     return
 
@@ -378,23 +386,25 @@ def _(lake, mo, payments_at, rollup, sv, write_deltalake):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Nothing was applied: the closed hour finance reported on stays as it
-    was, and the alert names the row, the watermark and the promise it
-    broke. Whoever is on call decides whether the source or the promise is
-    wrong, in the morning.
+    Nothing was applied, so the closed hour finance reported on stays as it
+    was. The alert names the row, the watermark and the promise the row
+    broke. In the morning, whoever is on call decides whether the source or
+    the promise is wrong.
 
     ## What you got
 
     You can now check a pipeline's file in CI and let `--fix` write the
-    preconditions a proof needs, test a node on rows you chose, keep
-    credentials out of every file and log, hand the next team a contract it
-    proves again, and bound a rollup's state with a promise every batch is
-    checked against. The next chapter,
-    [Engines](?file=07_engines.py), runs one proved plan on DuckDB, Polars and
-    Spark and shows what an engine's refusal tells you. The
-    [guide](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/tasks.md)
-    covers every feature in more detail, and
-    [how it works](https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-it-works.md)
+    preconditions a proof needs. You can test a node on rows you chose and
+    keep credentials out of every file and log. The next team gets a
+    contract it proves again, and a promise every batch is checked against
+    bounds a rollup's state.
+
+    The next chapter, [Engines](?file=07_engines.py), runs one proved plan
+    on DuckDB, Polars and Spark and shows what an engine's refusal tells
+    you. The
+    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/tasks.md)
+    covers every feature in more detail.
+    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-it-works.md)
     goes under the hood: the checker, the producers and engines, and what
     is proved and what is trusted.
     """)

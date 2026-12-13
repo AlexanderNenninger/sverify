@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "52e721059c73fbac520ef8931d42fee7"
+    "script_metadata_hash": "260d5fb7b4e05b2a50a5a13767bdfa10"
   },
   "cells": [
     {
@@ -33,12 +33,12 @@
     },
     {
       "id": "vblA",
-      "code_hash": "5149e22a9bf918b150e5734625ec68fa",
+      "code_hash": "5334b529796d9c2cf491e9dde980c58b",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"2-sensor-alerts-from-an-iceberg-table\">2. Sensor alerts from an Iceberg table</h1>\n<span class=\"paragraph\">Say you look after a plant's temperature sensors. When a machine runs\nhot for three minutes in a row, someone on call gets paged, and if the\nalert is wrong in either direction, it's their night or the machine\nthat pays for it. You want an alert at every reading that is the third\nor more in a row above 30 \u00b0C.</span>\n<span class=\"paragraph\">The sensors write a reading per device per minute to an Iceberg table,\nand the rule is <code>iot-consecutive-threshold</code> in the\n<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a> (Azure Stream Analytics'\n<code>MATCH_RECOGNIZE</code> example). In SQL that is two <code>LAG</code>s over a window.\nWindow queries are where engines disagree, and we'll run into three\ncauses:</span>\n<ul>\n<li>ties: two readings of a device at the same instant make \"previous\n  reading\" ambiguous, and each engine picks one;</li>\n<li>NaN: a glitching sensor sends NaN. In SQL <code>NaN &gt; 30</code> is TRUE, because\n  NaN sorts above every number, and in Python and pandas it is False, so\n  a prototype and the production job disagree;</li>\n<li>warehouses without row order: Snowflake and Spark tables have no order\n  to break ties with.</li>\n</ul>\n<span class=\"paragraph\">As in the <a href=\"?file=01_duplicate_payments.py\">first notebook</a>, the job\nreads the source, states and proves a contract, runs on several engines,\nkeeps up with new data and writes a sink.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"2-sensor-alerts-from-an-iceberg-table\">2. Sensor alerts from an Iceberg table</h1>\n<span class=\"paragraph\">Say you look after a plant's temperature sensors. When a machine runs\nhot for three minutes in a row, someone on call gets paged, and if the\nalert is wrong in either direction, it's their night or the machine\nthat pays for it. You want an alert at every reading that is the third\nor more in a row above 30 \u00b0C.</span>\n<span class=\"paragraph\">The sensors write a reading per device per minute to an Iceberg table,\nand the rule is <code>iot-consecutive-threshold</code> in the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a> (Azure Stream Analytics'\n<code>MATCH_RECOGNIZE</code> example). In SQL that is two <code>LAG</code>s over a window.\nEngines disagree on window queries, and you'll run into three causes:</span>\n<ul>\n<li>Ties: two readings of a device at the same instant make \"previous\n  reading\" ambiguous, and each engine picks one.</li>\n<li>NaN: a glitching sensor sends NaN. In SQL <code>NaN &gt; 30</code> is TRUE, because\n  NaN sorts above every number. In Python and pandas it is False, so a\n  prototype and the production job disagree.</li>\n<li>Warehouses without row order: Snowflake and Spark tables have no order\n  to break ties with.</li>\n</ul>\n<span class=\"paragraph\">As in the <a href=\"?file=01_duplicate_payments.py\">first notebook</a>, the job\nreads the source, states and proves a contract, runs on several engines,\nkeeps up with new data and writes a sink.</span></span>"
           }
         }
       ],
@@ -46,12 +46,12 @@
     },
     {
       "id": "bkHC",
-      "code_hash": "605796b33764b93e5945f87633f60a82",
+      "code_hash": "4947bc7f5c8fef9e99912d357c1e5015",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"1-the-source-an-iceberg-table-of-readings\">1. The source: an Iceberg table of readings</h2>\n<span class=\"paragraph\">Iceberg needs a catalog, so a small SQLite one in a temporary folder\nstands in for Glue, a REST catalog or Unity. <code>device_id</code> and <code>ts</code> are\n<code>required</code>. Device 2 skipped a reading (NULL), and device 3 had a glitch\nand sent NaN. We'll see what each does to the alerts.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"1-the-source-an-iceberg-table-of-readings\">1. The source: an Iceberg table of readings</h2>\n<span class=\"paragraph\">Iceberg needs a catalog. A small SQLite one in a temporary folder\nstands in for Glue, a REST catalog or Unity. <code>device_id</code> and <code>ts</code> are\n<code>required</code>. Device 2 skipped a reading (NULL), and device 3 had a glitch\nand sent NaN. You'll see what each does to the alerts.</span></span>"
           }
         }
       ],
@@ -85,12 +85,12 @@
     },
     {
       "id": "Xref",
-      "code_hash": "0d201d58fbe743033ce5728bb48cb379",
+      "code_hash": "4b3c492542b2f0abe097bd5086ab0705",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"2-the-rule-and-the-first-thing-the-checker-says\">2. The rule, and the first thing the checker says</h2>\n<span class=\"paragraph\">Straight from the catalogue, three high readings in a row:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"2-the-rule-and-the-first-thing-the-checker-says\">2. The rule, and the first thing the checker says</h2>\n<span class=\"paragraph\">The rule comes straight from the catalogue: three high readings in a row.</span></span>"
           }
         }
       ],
@@ -111,12 +111,12 @@
     },
     {
       "id": "BYtC",
-      "code_hash": "bc6668b918e16b6ded51095584bfb25c",
+      "code_hash": "f37aa32b03ab41a67033e51b94831527",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Whoever gets paged at 3 a.m. assumes that every alert means the\ntemperature is above 30 and that one hot minute pages them once. We'll\nwrite both down and ask the checker, first with no assumptions about the\ninput:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Whoever gets paged at 3 a.m. assumes two things. Every alert means the\ntemperature is above 30, and one hot minute pages them once. Write both\ndown and ask the checker, first with no assumptions about the input:</span></span>"
           }
         }
       ],
@@ -142,7 +142,7 @@
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>NOT proved: 1 of 2 postconditions not proved</strong></span>\n<blockquote>\n<span class=\"paragraph\">\u26a0\ufe0f rows may tie in the ORDER BY of a window, of a LIMIT or of first(), last(), group_concat(), mode(), argmin() or argmax(), or the reference leaves a value open, so the engine decides and a rerun may give other rows. The postconditions are proved for every choice (LAG(temperature, 1, NULL), LAG(temperature, 2, NULL) over rows that tie in PARTITION BY [device_id] ORDER BY [ts], with no key among those columns). For a reproducible result, declare <code>unique(device_id, ts)</code> in the requires of 'readings'</span>\n<span class=\"paragraph\">semantics: portable</span>\n</blockquote>\n<table>\n<thead>\n<tr>\n<th>postcondition</th>\n<th>status</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>(_.temperature &gt; 30)</code></td>\n<td>\u2705 proved</td>\n</tr>\n<tr>\n<td><code>unique(device_id, ts)</code></td>\n<td>\u274c the preconditions do not make it a key: <code>device_id</code>, <code>ts</code> come from readings.device_id, readings.ts: declare <code>sv.unique('device_id', 'ts')</code> in the requires of 'readings'</td>\n</tr>\n</tbody>\n</table>\n<table>\n<thead>\n<tr>\n<th>output column</th>\n<th>known values</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>device_id</code></td>\n<td>any integer</td>\n</tr>\n<tr>\n<td><code>ts</code></td>\n<td>any timestamp</td>\n</tr>\n<tr>\n<td><code>temperature</code></td>\n<td>a double &gt; 30.0</td>\n</tr>\n</tbody>\n</table></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>NOT proved: 1 of 2 postconditions not proved</strong></span>\n<blockquote>\n<span class=\"paragraph\">\u26a0\ufe0f rows may tie in the ORDER BY of a window, of a LIMIT or of first(), last(), group_concat(), mode(), argmin() or argmax(), or the reference leaves a value open, so the engine decides and a rerun may give other rows. The proved postconditions hold for every choice (LAG(temperature, 1, NULL), LAG(temperature, 2, NULL) over rows that tie in PARTITION BY [device_id] ORDER BY [ts], with no key among those columns). For a reproducible result, declare <code>unique(device_id, ts)</code> in the requires of 'readings'</span>\n<span class=\"paragraph\">semantics: portable</span>\n</blockquote>\n<table>\n<thead>\n<tr>\n<th>postcondition</th>\n<th>status</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>(_.temperature &gt; 30)</code></td>\n<td>\u2705 proved</td>\n</tr>\n<tr>\n<td><code>unique(device_id, ts)</code></td>\n<td>\u274c the preconditions do not make it a key: <code>device_id</code>, <code>ts</code> come from readings.device_id, readings.ts: declare <code>sv.unique('device_id', 'ts')</code> in the requires of 'readings'</td>\n</tr>\n</tbody>\n</table>\n<table>\n<thead>\n<tr>\n<th>output column</th>\n<th>known values</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>device_id</code></td>\n<td>any integer</td>\n</tr>\n<tr>\n<td><code>ts</code></td>\n<td>any timestamp</td>\n</tr>\n<tr>\n<td><code>temperature</code></td>\n<td>a double &gt; 30.0</td>\n</tr>\n</tbody>\n</table></span>"
           }
         }
       ],
@@ -150,12 +150,12 @@
     },
     {
       "id": "emfo",
-      "code_hash": "905b8c94bff17e508c6f5d599bf57a9c",
+      "code_hash": "e64382df2bef9c85e93430b7c4aac7c9",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>temperature &gt; 30</code> is proved: it holds whichever reading the engine takes\nas the previous one. One alert per device and minute is not, and the\nreport warns that the result is not deterministic. If a device can send\ntwo readings with the same <code>ts</code>, which one is \"previous\" depends on how\nthe engine breaks the tie, and a rerun may page you twice. The catalogue\nfound this in 44 of its 139 queries (dedup, top-N, <code>LAG</code> over equal\ntimestamps; see its <a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/catalogue/FINDINGS.md\" rel=\"noopener noreferrer\" target=\"_blank\">findings</a>), and it is the\nmost common way for engines to disagree.</span>\n<span class=\"paragraph\">The fix is to state what the source promises: at most one reading per\ndevice and minute. The sensor team can make that promise, and the job\nchecks it on every batch.</span>\n<h2 id=\"3-the-nan-glitch\">3. The NaN glitch</h2>\n<span class=\"paragraph\">With that key we try again, and also ask that no alert is a NaN, since\nthe person paged needs a temperature:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>temperature &gt; 30</code> is proved: it holds whichever reading the engine takes\nas the previous one. One alert per device and minute is not proved, and\nthe report warns that the result is not deterministic. If a device can\nsend two readings with the same <code>ts</code>, the engine's tie-break decides\nwhich one is \"previous\", and a rerun may page you twice.</span>\n<span class=\"paragraph\">Ties are the most common way for engines to disagree. The catalogue\nfound them in 44 of its 139 queries: dedup, top-N and <code>LAG</code> over equal\ntimestamps (see its <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/FINDINGS.md\" rel=\"noopener noreferrer\" target=\"_blank\">findings</a>).</span>\n<span class=\"paragraph\">The fix is to state what the source promises: at most one reading per\ndevice and minute. The sensor team can make that promise, and the job\nchecks it on every batch.</span>\n<h2 id=\"3-the-nan-glitch\">3. The NaN glitch</h2>\n<span class=\"paragraph\">Try again with that key. Also ask that no alert is a NaN, since the\nperson paged needs a temperature:</span></span>"
           }
         }
       ],
@@ -189,12 +189,12 @@
     },
     {
       "id": "iLit",
-      "code_hash": "9afce53168dffba437544dbc006ceced",
+      "code_hash": "c1513fab6121ddaa4138edb46704db4d",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>temperature &gt; 30</code> and the key are proved now. The checker refuses\n<code>~isnan()</code> rightly: in SQL <code>NaN &gt; 30</code> is TRUE, since NaN sorts above\nevery number, so device 3's glitch counts as hot and pages someone.\nPython says the opposite, which is how a rule tested in pandas\nmisbehaves in the warehouse:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>temperature &gt; 30</code> and the key are proved now. The checker rightly\nrefuses <code>~isnan()</code>. In SQL <code>NaN &gt; 30</code> is TRUE, since NaN sorts above\nevery number, so device 3's glitch counts as hot and pages someone.\nPython says the opposite. That is how a rule tested in pandas\nmisbehaves in the warehouse:</span></span>"
           }
         }
       ],
@@ -215,12 +215,12 @@
     },
     {
       "id": "ROlb",
-      "code_hash": "f176625e541939acf9d5c576ce3002a0",
+      "code_hash": "1ebd2fec484f3e9482f87c0901177865",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">So we define a high reading to exclude NaN. NaN then breaks the run, as\na missing reading does:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">So define a high reading to exclude NaN. NaN then breaks the run, as a\nmissing reading does:</span></span>"
           }
         }
       ],
@@ -241,12 +241,12 @@
     },
     {
       "id": "TqIu",
-      "code_hash": "95f15683cb0955236cbf261a760f350f",
+      "code_hash": "9d47e7ce49979a0109eb99794641d934",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"4-both-rules-on-the-data\">4. Both rules on the data</h2>\n<span class=\"paragraph\">We put both versions side by side as nodes over the Iceberg source and\nrefresh them together with <code>sv.group</code>, so they see the same snapshot.\nThe naive rule is a plain function with no contract. Building the\n<code>alerts</code> node proves its contract:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"4-both-rules-on-the-data\">4. Both rules on the data</h2>\n<span class=\"paragraph\">Put both versions side by side as nodes over the Iceberg source. Refresh\nthem together with <code>sv.group</code>, so they see the same snapshot. The naive\nrule is a plain function with no contract. Building the <code>alerts</code> node\nproves its contract:</span></span>"
           }
         }
       ],
@@ -267,12 +267,12 @@
     },
     {
       "id": "DnEU",
-      "code_hash": "1745b4fa3afaaa2dbd05ec4629da70ac",
+      "code_hash": "e8fd4a583cd238d205c24c4e2c1af77b",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>proved</strong></span>\n<blockquote>\n<span class=\"paragraph\">semantics: portable</span>\n</blockquote>\n<table>\n<thead>\n<tr>\n<th>postcondition</th>\n<th>status</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>(_.temperature &gt; 30)</code></td>\n<td>\u2705 proved</td>\n</tr>\n<tr>\n<td><code>~_.temperature.isnan()</code></td>\n<td>\u2705 proved</td>\n</tr>\n<tr>\n<td><code>unique(device_id, ts)</code></td>\n<td>\u2705 proved</td>\n</tr>\n</tbody>\n</table>\n<table>\n<thead>\n<tr>\n<th>output column</th>\n<th>known values</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>device_id</code></td>\n<td>any integer</td>\n</tr>\n<tr>\n<td><code>ts</code></td>\n<td>any timestamp</td>\n</tr>\n<tr>\n<td><code>temperature</code></td>\n<td>a double &gt; 30.0</td>\n</tr>\n</tbody>\n</table></span><div style='display: flex;flex: 1;flex-direction: row;justify-content: flex-start;align-items: normal;flex-wrap: wrap;gap: 2rem'><div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>naive rule</strong></span></span><table style='border-collapse:collapse;font-size:0.9rem;width:auto;margin:0'><thead><tr><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>device_id</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>ts</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>temperature</th></tr></thead><tbody><tr><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>1</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2026-07-01 12:03</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>33.0</td></tr><tr><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>3</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2026-07-01 12:02</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>32.0</td></tr></tbody></table></div><div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>alerts (contracted)</strong></span></span><table style='border-collapse:collapse;font-size:0.9rem;width:auto;margin:0'><thead><tr><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>device_id</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>ts</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>temperature</th></tr></thead><tbody><tr><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>1</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2026-07-01 12:03</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>33.0</td></tr></tbody></table></div></div><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The naive rule alerts on device 3 because of the NaN; the contracted one doesn't. Device 2's missing reading breaks its run in both.</span></span></div>"
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>proved</strong></span>\n<blockquote>\n<span class=\"paragraph\">semantics: portable</span>\n</blockquote>\n<table>\n<thead>\n<tr>\n<th>postcondition</th>\n<th>status</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>(_.temperature &gt; 30)</code></td>\n<td>\u2705 proved</td>\n</tr>\n<tr>\n<td><code>~_.temperature.isnan()</code></td>\n<td>\u2705 proved</td>\n</tr>\n<tr>\n<td><code>unique(device_id, ts)</code></td>\n<td>\u2705 proved</td>\n</tr>\n</tbody>\n</table>\n<table>\n<thead>\n<tr>\n<th>output column</th>\n<th>known values</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><code>device_id</code></td>\n<td>any integer</td>\n</tr>\n<tr>\n<td><code>ts</code></td>\n<td>any timestamp</td>\n</tr>\n<tr>\n<td><code>temperature</code></td>\n<td>a double &gt; 30.0</td>\n</tr>\n</tbody>\n</table></span><div style='display: flex;flex: 1;flex-direction: row;justify-content: flex-start;align-items: normal;flex-wrap: wrap;gap: 2rem'><div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>naive rule</strong></span></span><table style='border-collapse:collapse;font-size:0.9rem;width:auto;margin:0'><thead><tr><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>device_id</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>ts</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>temperature</th></tr></thead><tbody><tr><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>1</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2026-07-01 12:03</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>33.0</td></tr><tr><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>3</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2026-07-01 12:02</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>32.0</td></tr></tbody></table></div><div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>alerts (contracted)</strong></span></span><table style='border-collapse:collapse;font-size:0.9rem;width:auto;margin:0'><thead><tr><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>device_id</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>ts</th><th style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>temperature</th></tr></thead><tbody><tr><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>1</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>2026-07-01 12:03</td><td style='text-align:left;padding:4px 16px 4px 0;white-space:nowrap'>33.0</td></tr></tbody></table></div></div><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The naive rule alerts on device 3 because of the NaN. The contracted one doesn't. Device 2's missing reading breaks its run in both.</span></span></div>"
           }
         }
       ],
@@ -280,12 +280,12 @@
     },
     {
       "id": "ulZA",
-      "code_hash": "df31e8ae8ffb961e88d585d430d63218",
+      "code_hash": "361a1adbce74a4cb6d6f9c44c808cc37",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"5-every-engine-and-the-warehouses\">5. Every engine, and the warehouses</h2>\n<span class=\"paragraph\">The alerts may run on a laptop today and in a warehouse tomorrow.\nDuckDB and Polars run the checked plan with the same rows, whichever\n<code>engine=</code> the node is refreshed with (<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a>). Snowflake\nand Spark tables have no row order, so the SQL sverify writes for them\nleaves ties in a window open, as the reference does. The report's\n<code>deterministic</code> says whether a rerun can return other rows, and it is\nproved from the key:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"5-every-engine-and-the-warehouses\">5. Every engine, and the warehouses</h2>\n<span class=\"paragraph\">The alerts may run on a laptop today and in a warehouse tomorrow.\nDuckDB and Polars run the checked plan with the same rows, whichever\n<code>engine=</code> the node is refreshed with (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a>). Snowflake\nand Spark tables have no row order. The SQL sverify writes for them\nleaves ties in a window open, as the reference does. The report's\n<code>deterministic</code> says whether a rerun can return other rows. Sverify\nproves it from the key:</span></span>"
           }
         }
       ],
@@ -306,12 +306,12 @@
     },
     {
       "id": "Pvdt",
-      "code_hash": "f1600e8d88bca5272d797ea49d64eb4c",
+      "code_hash": "195a8e29789dcccd2ee7a7420eb62dab",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The key proved <code>deterministic</code>, so <code>alerts_node.to_sql(\"snowflake\")</code> gives\nthe same rows on every run. The plain function has no such proof: its\nnode writes the SQL too, with ties open.</span>\n<h2 id=\"6-new-readings-and-a-sensor-that-sends-twice\">6. New readings, and a sensor that sends twice</h2>\n<span class=\"paragraph\">Windows that share one <code>PARTITION BY</code> recompute only the partitions a\nbatch touches, for inputs without ties on the partition and sort columns\n(<a href=\"https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-nodes.md#nodes-composing-storing-refreshing\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>). The\nnode's status says how it is refreshed, and its change flows to the\nsink and to nodes downstream:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The key proved <code>deterministic</code>, so <code>alerts_node.to_sql(\"snowflake\")</code> gives\nthe same rows on every run. The plain function has no such proof: its\nnode writes the SQL too, with ties open.</span>\n<h2 id=\"6-new-readings-and-a-sensor-that-sends-twice\">6. New readings, and a sensor that sends twice</h2>\n<span class=\"paragraph\">Windows that share one <code>PARTITION BY</code> recompute only the partitions a\nbatch touches. This holds for inputs without ties on the partition and\nsort columns (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>). The\nnode's status says how it is refreshed. Its change flows to the sink and\nto nodes downstream:</span></span>"
           }
         }
       ],
@@ -339,12 +339,12 @@
     },
     {
       "id": "aLJB",
-      "code_hash": "48d98533ffa8b69bd29ecdababaa30c6",
+      "code_hash": "0451a556595df7ace203f53ad17aba87",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">We store the node in an Iceberg sink with <code>.write</code>, and its first\nrefresh writes the first state. The sink keeps the contract in the table\nproperties and in every snapshot summary:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Store the node in an Iceberg sink with <code>.write</code>. Its first refresh\nwrites the first state. The sink keeps the contract in the table\nproperties and in every snapshot summary:</span></span>"
           }
         }
       ],
@@ -365,19 +365,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "alerts:\n  computed\n  requires readings: unique(device_id, ts) (checked on data)\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-F2, duckdb-nan-equality, duckdb-arg-min-nulls, duckdb-R14, duckdb-float-signs, duckdb-minmax-zero-sign; #1985)\n  wrote alerts from readings@v1: created v1, 1 row(s) written, 0 deleted\n",
+          "text": "alerts:\n  computed\n  requires readings: unique(device_id, ts) (checked on data)\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-F2, duckdb-window-frame, duckdb-nan-equality, duckdb-nan-is-null, duckdb-arg-min-nulls, duckdb-nan-order, duckdb-quantile-disc, duckdb-R14, duckdb-float-signs, duckdb-minmax-zero-sign, duckdb-float-round-floor-fp32, duckdb-signbit; #1985)\n  wrote alerts from readings@v1: created v1, 1 row(s) written, 0 deleted\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "xXTn",
-      "code_hash": "d558987450f165b15d3ecad1ebf5e215",
+      "code_hash": "cf81cd2a5cf244f251a31a340097360a",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Device 2 keeps running hot, and two more readings arrive. Iceberg\nappends are read from the files they added, and the keys of the new\nrows are checked against the rows kept:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Device 2 keeps running hot, and two more readings arrive. Sverify reads\nIceberg appends from the files they added. It checks the keys of the new\nrows against the rows kept:</span></span>"
           }
         }
       ],
@@ -398,7 +398,7 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "alerts:\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-F2, duckdb-nan-equality, duckdb-arg-min-nulls, duckdb-R14, duckdb-float-signs, duckdb-minmax-zero-sign; #1985)\n  readings@v1\u2192v2: 2 insert(s), 0 delete(s); \u0394 trusted as the files Iceberg appends v1\u2192v2 added; readings read as its v2 files; deletes valid by the change log of readings, v1\u2192v2\n  requires readings: unique(device_id, ts) (checked on data)\n  view alerts: readings@v2\n  view alerts: 1 touched group(s) recomputed\n  wrote alerts from readings@v2: append v2, 1 row(s) written, 0 deleted\n",
+          "text": "alerts:\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-F2, duckdb-window-frame, duckdb-nan-equality, duckdb-nan-is-null, duckdb-arg-min-nulls, duckdb-nan-order, duckdb-quantile-disc, duckdb-R14, duckdb-float-signs, duckdb-minmax-zero-sign, duckdb-float-round-floor-fp32, duckdb-signbit; #1985)\n  readings@v1\u2192v2: 2 insert(s), 0 delete(s); \u0394 trusted as the files Iceberg appends v1\u2192v2 added; readings read as its v2 files; deletes valid by the change log of readings, v1\u2192v2\n  requires readings: unique(device_id, ts) (checked on data)\n  view alerts: readings@v2\n  view alerts: 1 touched group(s) recomputed\n  wrote alerts from readings@v2: append v2, 1 row(s) written, 0 deleted\n",
           "mimetype": "text/plain"
         }
       ]
@@ -418,12 +418,12 @@
     },
     {
       "id": "NCOB",
-      "code_hash": "94f10b23551b782207da0c1fffccb2a9",
+      "code_hash": "05ff8e1c6781f86f7d669adf864d9ff8",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Device 2's 12:03 reading doesn't alert because 12:01 was missing; 12:04\ndoes.</span>\n<span class=\"paragraph\">Then device 1 sends two readings for 12:04. The key rules out exactly\nthis case, which would make the alerts depend on the engine. The refresh\nrefuses the batch and changes nothing: the node and the sink stay at the\nlast good version, and the next refresh retries from there.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Device 2's 12:03 reading doesn't alert because 12:01 was missing; 12:04\ndoes.</span>\n<span class=\"paragraph\">Then device 1 sends two readings for 12:04. The key rules out this\ncase, which would make the alerts depend on the engine. The refresh\nrefuses the batch and changes nothing. The node and the sink stay at\nthe last good version, and the next refresh retries from there.</span></span>"
           }
         }
       ],
@@ -444,12 +444,12 @@
     },
     {
       "id": "TRpd",
-      "code_hash": "5242f0e7f3dd8aea5869bec7ef9cc6a4",
+      "code_hash": "92467f078166c618fd1f79151aa0eec3",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"what-you-got\">What you got</h2>\n<span class=\"paragraph\">You now have alerts the on-call engineer can rely on. The checker found\ntwo bugs before anything ran, an alert that depended on how ties were\nbroken and a NaN reading that would have paged someone. The key is\nchecked on every batch, so a sensor that sends twice stops the job and\nleaves the alerts as they were. The same plan runs on DuckDB and Polars,\nand Snowflake or Spark SQL is written once the tie-freedom\nit needs is proved. The window node says how it stays up to date, and\nits change is written to the sink.</span>\n<span class=\"paragraph\">Next up: <a href=\"?file=03_orders_mart.py\">An orders mart in SQL and Ibis</a>,\nwhere a dashboard's dbt tests become a contract.\n<a href=\"?file=04_contracts.py\">Contracts</a> covers windows, ties and the other\ndouble semantics in depth.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"what-you-got\">What you got</h2>\n<span class=\"paragraph\">You now have alerts the on-call engineer can rely on. The checker found\ntwo bugs before anything ran. One alert depended on how ties were\nbroken, and a NaN reading would have paged someone. The key is checked\non every batch, so a sensor that sends twice stops the job and leaves\nthe alerts as they were. The same plan runs on DuckDB and Polars.\nSverify writes Snowflake or Spark SQL for the naive rule and the\ncontracted one, and the key proves the contracted rule's SQL\ndeterministic. The window node says how it stays up to date, and its change is\nwritten to the sink.</span>\n<span class=\"paragraph\">Next up: <a href=\"?file=03_orders_mart.py\">An orders mart in SQL and Ibis</a>,\nwhere a dashboard's dbt tests become a contract.\n<a href=\"?file=04_contracts.py\">Contracts</a> covers windows, ties and the other\ndouble semantics in depth.</span></span>"
           }
         }
       ],
