@@ -74,7 +74,7 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
     assert rows[(None, "null_order")]["choice"]["default"] == ["NULLS_FIRST"]
     assert rows[(None, "avg_int_result")]["choice"]["behaviours"] == ["FP64"]
     assert rows[(None, "sum_order")]["choice"]["behaviours"] == ["ANY"]
-    # Each shim but two is proved in Lean.
+    # Spark's shims; the ones proved in Lean are below.
     shims = {r["shim"]: r for r in rows.values() if r.get("shim")}
     assert set(shims) == {
         "int_sum_decimal",
@@ -90,6 +90,9 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         # The writer's own sort in an ordered `first`, `last` and `array_agg`: a named
         # exception, tested and not proved (#2824).
         "writer_sort",
+        # Integer `power` and `log(b, x)` outside their domains, tested and tracked by #2544.
+        "integer power as checked products",
+        "log(b, x) domain guard",
     }
     # A shim Polars writes the same way cites the shared lemma (`Shims.lean`).
     proofs = {

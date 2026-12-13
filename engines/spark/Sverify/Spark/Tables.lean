@@ -27,6 +27,10 @@ def Profile.spark.table : ProfileTable where
     -- `sqrt(-1)`, `asin(2)` are NaN; the logarithms of `x ≤ 0` are NULL
     -- (spark-math-domain, ST-16).
     (none, "on_domain_error", .oneOf ["NAN", "NULL"]),
+    -- `<<` and `>>` take the count modulo 64 (spark-int-shift); the profile keeps
+    -- the reference's value, for counts the lowering never reaches outside
+    -- `[0, 64)` (`Spark.shiftExcepted`, ruling 290's form, ruling 414).
+    (none, "shift_range", .oneOf ["DROP_BITS"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
