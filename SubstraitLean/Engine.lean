@@ -69,7 +69,7 @@ theorem builtinEntries_honoursNulls :
       ("fp.div", "rounding"), ("fp.round", "rounding"), ("fp.round", "float_to_int"),
       ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
       ("agg.var", "distribution"), ("agg.pick", "tie_pick"), ("agg.first", "tie_pick")]),
-   ("spark", [("int.shift", "shift_range"), ("fp.round", "float_to_int"),
+   ("spark", [("fp.round", "float_to_int"),
       ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
       ("agg.var", "distribution")])]
 

@@ -31,7 +31,6 @@ def Profile.sparkExtras : List (Functions.Ctor × String) :=
      (.bin .fdiv, "nan_creation"), (.bin .fmod, "nan_creation"), (.bin .fpow, "on_domain_error"),
      (.bin .fpow, "pow_one_inf"), (.un .ffloor, "float_to_int"), (.un .fceil, "float_to_int"),
      (.bin .fatan2, "on_domain_error"), (.bin .fatan2, "round_zero_sign"),
-     (.bin (.bit .shl), "shift_range"), (.bin (.bit .shr), "shift_range"),
      (.bin .dateAdd, "date_range"), (.un (.ftod 0), "decimal_rescale")]
 
 theorem Profile.spark_extras :
@@ -42,8 +41,8 @@ variable [Boxes.Ambient]
 
 /-- **Spark's functions are within its table**: each value `sparkBin` and
 `sparkUn` change is in the scope of an option Spark's table allows another
-behaviour: a created NaN (`nan_creation`), a domain error's NaN or NULL, an
-out-of-range shift's masked count (`on_domain_error`), or a double cast to a
+behaviour: a created NaN (`nan_creation`), a domain error's NaN or NULL
+(`on_domain_error`), or a double cast to a
 decimal (`decimal_rescale`). `date_add`'s wrap
 at 2³¹ days (SP-2) is in the scope of `date_range`, which the table leaves
 uncharacterized (`Profile.spark.table` has no row for it, so it allows
@@ -97,10 +96,17 @@ theorem Profile.spark_withinOk : Profile.spark.WithinOk Profile.spark.table := b
       -- `<<`, `>>`, the rest.
       unfold sparkBin at hs
       split at hs
-      case h_1 | h_2 | h_3 | h_4 | h_5 =>
+      case h_1 | h_2 | h_3 | h_4 =>
         split at hs
         · exact .inr (nanC (by assumption) (extraAt_of_all Profile.spark_extras (by decide)))
         · cases hs
+      -- `%`: a zero divisor is the reference's raise, checked first.
+      case h_5 =>
+        split at hs
+        · cases hs
+        · split at hs
+          · exact .inr (nanC (by assumption) (extraAt_of_all Profile.spark_extras (by decide)))
+          · cases hs
       case h_6 a b =>
         split at hs
         · rename_i hn
@@ -138,13 +144,9 @@ theorem Profile.spark_withinOk : Profile.spark.WithinOk Profile.spark.table := b
             · exact .inr (dom (by simp [BinFn.issue, domainIssue, atan2?, hz.1, Int.le_of_lt hz.2])
                 (extraAt_of_all Profile.spark_extras (by decide)))
           · cases hs
-      case h_9 | h_10 =>
-        split at hs
-        · cases hs
-        · exact .inr (callExtra_of_at (o := "shift_range") (extraAt_of_all Profile.spark_extras (by decide)) (by simp [optionScope]))
       -- `date_add` wraps the sum at 2³¹ days: the reference's value inside its
       -- date range, a value of `date_range`'s scope past it.
-      case h_11 a b =>
+      case h_9 a b =>
         split at hs
         · cases hs; cases h
           by_cases hr : rangeIssue Time.dayMin Time.dayMax a (a + b) = none
@@ -166,7 +168,7 @@ theorem Profile.spark_withinOk : Profile.spark.WithinOk Profile.spark.table := b
             simp only [rangeIssue] at hr ⊢
             split at hr <;> simp_all
         · cases hs
-      case h_12 => cases hs
+      case h_10 => cases hs
 
 /-- Spark's functions: its profile's values where they do not raise. Where
 the profile raises, Spark's run stops (ANSI). -/
