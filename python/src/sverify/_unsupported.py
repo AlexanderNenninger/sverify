@@ -94,8 +94,8 @@ class SverifyError(Exception):
     Attributes:
         code: What failed, as a snake_case code that stays the same across
             1.x (`"not_proved"`, `"unsupported"`, `"precondition_failed"`,
-            …): the code the CLI, SARIF and OpenTelemetry report. Each
-            subclass sets its own.
+            …): the code the CLI and SARIF report, which `sverify
+            explain` explains. Each subclass sets its own.
     """
 
     code: ClassVar[str] = "error"
@@ -119,6 +119,7 @@ class UnsupportedError(SverifyError, ValueError):
         construct: str | None = None,
         sql: str | None = None,
         issue: int | None = None,
+        hint: str | None = None,
     ):
         super().__init__(*args)
         self.construct = construct
@@ -132,6 +133,10 @@ class UnsupportedError(SverifyError, ValueError):
         self.issue = issue
         """The open issue whose work would lift the refusal, as its number (`866` for
         #866); None where none does. The message may name it too, for the reader."""
+        self.hint = hint
+        """What to do instead, as the end of the message says it (a rewrite sverify
+        reads, or the reason a construct stays refused); None where the refusal
+        gives none."""
 
 
 Unsupported = UnsupportedError

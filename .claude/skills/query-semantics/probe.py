@@ -50,7 +50,7 @@ from sverify_polars import engine as polars_engine
 from sverify.sql import Unsupported, parse_plan
 from sverify.sql import to_sql as plan_sql
 from sverify.sql.core import Emit, Fetch, Filter, OrderBy, Project, Window, kinds
-from sverify.testing import inline_tables, lean_values
+from sverify._lean_eval import inline_tables, lean_values
 
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent))
 import lookup  # noqa: E402

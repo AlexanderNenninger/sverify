@@ -109,6 +109,11 @@ Where several ranges would do, the report shows one of them. For
 * `requires` maps each input to its conditions. A transformation with one
   input also takes a plain list, `requires=[_.amount >= 0]`. A key that
   names no input raises a `ValueError` that lists the inputs.
+* An `ibis.param` the plan leaves unbound is an input too: key its
+  conditions by the parameter, `requires={"orders": [...], threshold: [_ > 0]}`,
+  where `_` is the parameter. Such a condition reads parameters only
+  (`lo <= hi`), and each run checks it on the binding
+  ([parameters](reference-semantics.md#parameters)).
 * Preconditions describe data that comes from outside. On a source,
   sverify checks them on the data when the node is first refreshed and then
   on each batch (`PreconditionError`), or proves them from the table's

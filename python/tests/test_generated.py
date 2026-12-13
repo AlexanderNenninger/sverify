@@ -51,6 +51,9 @@ def test_names_choose_entries() -> None:
     assert g.chosen(["tables"]) == list(g.TABLES)
     assert g.chosen(["coverage", "tables"])[0].name == "coverage"
     assert len(g.chosen(["all"])) == len(g.ENTRIES)
+    lean = g.chosen(["lean-tables"])
+    assert [e.path.stem for e in lean] == list(g.EXPORTS)
+    assert not set(lean) & set(g.TABLES)
     with pytest.raises(SystemExit):
         g.chosen(["nothing"])
 

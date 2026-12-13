@@ -1,0 +1,49 @@
+[project]
+name = "sverify-snowflake"
+version = "0.11.0.dev0"
+description = "Snowflake as an engine of sverify: proved plans, written as Snowflake SQL"
+readme = "README.md"
+license = "MPL-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    # Released with sverify, at its version, as sverify-spark is.
+    "sverify==0.11.0.dev0",
+]
+
+[project.optional-dependencies]
+# Running plans on Snowflake. Verifying under `semantics="snowflake"` and
+# writing its SQL need nothing more.
+run = ["snowflake-connector-python>=4.8,<5"]
+
+# sverify finds its engines here and nowhere else (`sverify.profiles`). This
+# record replaces sverify's writer-only one (`sverify._builtin.snowflake`).
+[project.entry-points."sverify.profiles"]
+snowflake = "sverify_snowflake:PROFILE"
+
+[project.urls]
+Source = "https://github.com/AlexanderNenninger/sverify/tree/main/engines/snowflake"
+Issues = "https://github.com/AlexanderNenninger/sverify/issues"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sverify_snowflake"]
+# The build hook adds `_bin/substrait-check-snowflake` (a symlink in editable installs).
+exclude = ["src/sverify_snowflake/_bin"]
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/sverify_snowflake", "tests", "README.md", "LICENSE"]
+
+[tool.pyrefly]
+project-includes = ["src", "tests"]
+search-path = ["src", "tests", "../duckdb/src", "../../python/src", "../../python/tests"]
+
+[tool.ruff]
+# sverify's settings.
+extend = "../../python/pyproject.toml"
