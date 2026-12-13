@@ -129,18 +129,29 @@ def _values_names(tree: sge.Expr) -> sge.Expr:
     return tree
 
 
+def _encloses(node: sge.Expr, cte: sge.CTE) -> bool:
+    """`cte` is in the `WITH` of a select around `node`, so `node` reads it."""
+    up = node.parent
+    while up is not None:
+        w = up.args.get("with_")
+        if isinstance(w, sge.With) and any(c is cte for c in w.expressions):
+            return True
+        up = up.parent
+    return False
+
+
 def _declared_names(tree: sge.Expr, src: sge.Expr) -> list[tuple[str, bool]] | None:
     """The column names `src` declares, each with whether its spelling is read
     here: an input table's schema, or the aliases of a CTE's or a subquery's
     selects. A select without an alias is not read (False): DuckDB spells it
     as its own source declares it. None where the names can't be read at all
-    (a `*`, an unknown table, a CTE name used twice: DuckDB takes the innermost
-    in scope)."""
+    (a `*`, an unknown table, a CTE name used twice or only out of scope:
+    DuckDB takes the innermost in scope, and the table where none is)."""
     if isinstance(src, sge.Subquery):
         inner = src.this
     elif isinstance(src, sge.Table) and not src.args.get("db"):
         ctes = [c for c in tree.find_all(sge.CTE) if c.alias.lower() == src.name.lower()]
-        if len(ctes) > 1:
+        if len(ctes) > 1 or (ctes and not _encloses(src, ctes[0])):
             return None
         if ctes:
             inner = ctes[0].this

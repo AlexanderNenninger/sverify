@@ -77,6 +77,10 @@ def test_an_alias_names_the_column_as_written() -> None:
         "WITH s AS (SELECT Jan AS Jan, Feb AS Feb FROM monthly_sales) SELECT * FROM "
         "(WITH s AS (SELECT Jan AS jAN, Feb AS fEB FROM monthly_sales) "
         "SELECT * FROM s UNPIVOT(sales FOR month IN (jan, feb)))",
+        # A CTE of the table's name in another branch: out of scope, DuckDB reads the table.
+        "SELECT * FROM monthly_sales UNPIVOT(sales FOR month IN (jan, feb)) UNION ALL "
+        "(WITH monthly_sales AS (SELECT empid, dept, Jan AS jan, Feb AS feb FROM monthly_sales) "
+        "SELECT empid, dept, 'x', 0 FROM monthly_sales)",
     ],
 )
 def test_an_input_whose_names_cannot_be_read_is_refused(sql: str) -> None:
