@@ -228,6 +228,7 @@ def sumUnexplained (c : Int) (vs : List Value) : Bool :=
   | some r => decide (canon c ≠ r)
   | none => !isFiniteCode (canon c)
 
+omit [Boxes.Ambient] in
 /-- **`Shim.sum_unexplained`** (ruling 417): where the guard does not flag an
 engine's `SUM` or `AVG`, it is the reference's where the values hold a
 non-finite one, and finite where they do not, whatever order or algorithm the
