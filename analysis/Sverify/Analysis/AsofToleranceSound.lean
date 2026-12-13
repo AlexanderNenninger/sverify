@@ -439,7 +439,7 @@ theorem Value.eq_val_of_hasKind {k : Kind} {nk : NumKind} (hk : k.numKind? = som
     cases v <;> simp_all [Value.hasKind, NumKind.val]
 
 omit [Boxes.Ambient] in
-theorem sortLe_single (k : SortKey) (a b : Row) : sortLe [k] a b = k.le a b := by
+private theorem sortLe_single (k : SortKey) (a b : Row) : sortLe [k] a b = k.le a b := by
   simp [sortLe, lexLe]
 
 omit [Boxes.Ambient] in
@@ -609,7 +609,7 @@ theorem asofMask_eq {n m ron : Nat} {b : Expr} {z : Row} (hz : z.length = n + m)
 /-! ## Lists -/
 
 omit [Boxes.Ambient] in
-theorem flatMap_congr_mem {α β : Type} {f g : α → List β} :
+private theorem flatMap_congr_mem {α β : Type} {f g : α → List β} :
     ∀ {l : List α}, (∀ a ∈ l, f a = g a) → l.flatMap f = l.flatMap g
   | [], _ => rfl
   | a :: l, h => by
@@ -1319,7 +1319,7 @@ theorem AsofSite.tolerated_refines {cat : Catalog} {tk : String → List Kind} (
 /-! ## The whole plan -/
 
 omit [Boxes.Ambient] in
-theorem Expr.refsLt_mono : ∀ {e : Expr} {n n' : Nat}, n ≤ n' → e.refsLt n → e.refsLt n'
+private theorem Expr.refsLt_mono : ∀ {e : Expr} {n n' : Nat}, n ≤ n' → e.refsLt n → e.refsLt n'
   | .lit _, _, _, _, _ => trivial
   | .field _, _, _, h, h' => Nat.lt_of_lt_of_le h' h
   | .un _ a, _, _, h, h' => Expr.refsLt_mono (e := a) h h'
