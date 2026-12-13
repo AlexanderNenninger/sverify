@@ -327,12 +327,48 @@ theorem Rel.pairFlags_some {env : List AVal} {n : Nat} {on : Expr} {oa ob : Opti
   · next hc => exact ⟨fa, fb, ha, hb, hc, Option.some.inj h⟩
   · cases h
 
+/-! ## Zeros an engine's order of additions picks (ruling 411) -/
+
+/-- Does the aggregate function leave its result's zero to the engine: a double
+`SUM` or `AVG`, whose zero is `-0.0` or `0.0` by the order the engine adds its
+values in (ruling 411)? The reference's value is the exact sum rounded once
+(D25), so this is no choice of `Rel.Allowed`: the exact level names the place
+open on every profile alike, and a tie-down above it closes it
+(`CASE WHEN x = 0 THEN 0.0 ELSE x END`, ruling 301). -/
+def AggFn.zeroOpen : AggFn → Bool
+  | .fsum | .avg => true
+  | _ => false
+
+/-- A windowed aggregate leaves its zero open as `AggFn.zeroOpen` says. -/
+def WinFn.zeroOpen : WinFn → Bool
+  | .agg m _ _ => m.fn.zeroOpen
+  | _ => false
+
+/-- Does `r` compute no double `SUM` or `AVG`, grouped or windowed
+(`AggFn.zeroOpen`)? -/
+def Rel.zeroFree : Rel → Bool
+  | .read _ | .values _ _ => true
+  | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .distinct r | .unnest r _
+  | .fetch r _ _ => r.zeroFree
+  | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => a.zeroFree && b.zeroFree
+  | .window r _ _ fns => r.zeroFree && fns.all (!·.zeroOpen)
+  | .aggregate r _ ms => r.zeroFree && ms.all (!·.fn.zeroOpen)
+
+/-- The flags of an aggregate or a window determined exactly (`Rel.detPlan`) over
+an input without open zeros: `f`, which leaves its own open zeros unflagged
+(`Rel.fixedCols`). Any flags hold where the plan is determined exactly
+(`Rel.view_perm_of_detFlags`). -/
+def Rel.detFlags (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (K : TableCond) (r i : Rel) (f : Nat → Bool) : Option (Nat → Bool) :=
+  if r.detPlan cat A F K && i.zeroFree then some f else none
+
 /-- The flags of a relation the analysis knows no more of: every column where it
-is determined exactly (`Rel.detPlan`); none where it is determined up to the
-class (`Rel.detClass`); otherwise what its operator gives (`o`). -/
+is determined exactly (`Rel.detPlan`) and computes no open zero (`Rel.zeroFree`);
+otherwise what its operator gives (`o`); none where it is determined up to the
+class (`Rel.detClass`). -/
 def Rel.fixedOr (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (K : TableCond) (r : Rel) (o : Option (Nat → Bool)) : Option (Nat → Bool) :=
-  if r.detPlan cat A F K then some fun _ => true
+  if r.detPlan cat A F K && r.zeroFree then some fun _ => true
   else match o with
     | some f => some f
     | none => if r.detClass cat A F K then some fun _ => false else none
@@ -372,6 +408,14 @@ def Rel.fixedCols (cat : Catalog) (A : String → List AVal) (F : String → Lis
   | .semi a b anti on => Rel.fixedOr cat A F K (.semi a b anti on)
       ((Rel.pairFlags ((Rel.cross a b).aeval cat A F .none) (a.arity cat) on
         (a.fixedCols cat A F K) (b.fixedCols cat A F K)).bind fun _ => a.fixedCols cat A F K)
+  -- An aggregate's keys come first, then one column per measure; a window
+  -- appends one per function. A double `SUM` or `AVG` leaves its zero open.
+  | .aggregate r gs ms => Rel.fixedOr cat A F K (.aggregate r gs ms)
+      (Rel.detFlags cat A F K (.aggregate r gs ms) r fun j =>
+        (ms.map fun m => !m.fn.zeroOpen).getD (j - gs.length) true)
+  | .window r part sort fns => Rel.fixedOr cat A F K (.window r part sort fns)
+      (Rel.detFlags cat A F K (.window r part sort fns) r fun j =>
+        (fns.map fun f => !f.zeroOpen).getD (j - r.arity cat) true)
   | r => Rel.fixedOr cat A F K r none
 
 /-- Does every column of `r` have one member on every allowed result? -/
@@ -598,14 +642,17 @@ theorem Rel.view_perm_of_fixedOr {cat : Catalog} (hcat : cat.WF) {A : String →
     ∀ {out : Relation}, r.Allowed cat out →
       (out.map (Row.view f)).Perm ((r.eval cat).map (Row.view f)) := by
   intro out ho
-  by_cases hd : r.detPlan cat A F K = true
-  · have hf : f = fun _ => true := by
+  cases hd : (r.detPlan cat A F K && r.zeroFree)
+  case true =>
+    have hf : f = fun _ => true := by
       simp only [Rel.fixedOr, hd, ↓reduceIte, Option.some.injEq] at h; exact h.symm
     subst hf
     have hid : Row.view (fun _ => true) = id := funext fun x => Row.view_eq_self fun _ _ => rfl
     rw [hid, List.map_id, List.map_id]
-    exact Rel.allowed_perm_eval hcat hA hF hK hwf hd ho
-  · cases o with
+    have hdp : r.detPlan cat A F K = true := by simp only [Bool.and_eq_true] at hd; exact hd.1
+    exact Rel.allowed_perm_eval hcat hA hF hK hwf hdp ho
+  case false =>
+    cases o with
     | some g =>
       have hg : some g = some f := by
         simpa only [Rel.fixedOr, hd, Bool.false_eq_true, ↓reduceIte] using h
@@ -620,6 +667,22 @@ theorem Rel.view_perm_of_fixedOr {cat : Catalog} (hcat : cat.WF) {A : String →
         rw [hcan]
         exact Rel.allowed_canon_perm_eval hcat hA hF hK hwf hc ho
       · simp [Rel.fixedOr, hd, hc] at h
+
+/-- Flags `Rel.detFlags` gives hold: the plan is determined exactly, so every
+allowed result is `Rel.eval`'s up to row order, and so up to any view. -/
+theorem Rel.view_perm_of_detFlags {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
+    {F : String → List Fact}
+    (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
+    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {K : TableCond}
+    (hK : K.Hold cat) {r i : Rel} {g f : Nat → Bool} (hwf : r.WF cat)
+    (h : Rel.detFlags cat A F K r i g = some f) {out : Relation} (ho : r.Allowed cat out) :
+    (out.map (Row.view f)).Perm ((r.eval cat).map (Row.view f)) := by
+  unfold Rel.detFlags at h
+  split at h
+  · next hd =>
+    have hdp : r.detPlan cat A F K = true := by simp only [Bool.and_eq_true] at hd; exact hd.1
+    exact (Rel.allowed_perm_eval hcat hA hF hK hwf hdp ho).map _
+  · cases h
 
 /-- **Every allowed result is `Rel.eval`'s up to row order and, on each column
 without a flag, up to the class** (ruling 301). -/
@@ -775,10 +838,13 @@ theorem Rel.allowed_view_perm {cat : Catalog} (hcat : cat.WF) {A : String → Li
     refine (hp.map _).trans ?_
     rw [side x y iha ihb, side (a.eval cat) (b.eval cat) (.refl _) (.refl _)]
     exact iha.filter _
+  | .aggregate _ _ _, _, hwf, h | .window _ _ _ _, _, hwf, h => by
+    simp only [Rel.fixedCols] at h
+    exact Rel.view_perm_of_fixedOr hcat hA hF hK hwf h fun hs {_} ho =>
+      Rel.view_perm_of_detFlags hcat hA hF hK hwf hs ho
   | .read _, _, hwf, h | .values _ _, _, hwf, h
   | .fetch _ _ _, _, hwf, h | .unionAll _ _, _, hwf, h
-  | .window _ _ _ _, _, hwf, h | .distinct _, _, hwf, h
-  | .aggregate _ _ _, _, hwf, h | .unnest _ _, _, hwf, h => by
+  | .distinct _, _, hwf, h | .unnest _ _, _, hwf, h => by
     simp only [Rel.fixedCols] at h
     exact Rel.view_perm_of_fixedOr hcat hA hF hK hwf h fun hs => by cases hs
 
@@ -827,8 +893,14 @@ theorem Rel.fixedCols_congr {c cat : Catalog} (h : ∀ t, (c t).arity = (cat t).
     simp only [Rel.fixedCols, Rel.fixedOr, Rel.detPlan_congr h, Rel.detClass_congr h,
       Rel.fixedCols_congr h A F K a, Rel.fixedCols_congr h A F K b, Rel.arity_congr h a,
       (Rel.aeval_congr h A F .none false (.cross a b)).1]
+  | .aggregate _ _ _ => by
+    simp only [Rel.fixedCols, Rel.fixedOr, Rel.detFlags, Rel.detPlan_congr h,
+      Rel.detClass_congr h]
+  | .window r _ _ _ => by
+    simp only [Rel.fixedCols, Rel.fixedOr, Rel.detFlags, Rel.detPlan_congr h,
+      Rel.detClass_congr h, Rel.arity_congr h r]
   | .read _ | .values _ _ | .fetch _ _ _ | .unionAll _ _
-  | .window _ _ _ _ | .distinct _ | .aggregate _ _ _ | .unnest _ _ => by
+  | .distinct _ | .unnest _ _ => by
     simp only [Rel.fixedCols, Rel.fixedOr, Rel.detPlan_congr h, Rel.detClass_congr h]
 
 theorem Rel.allFixed_congr {c cat : Catalog} (h : ∀ t, (c t).arity = (cat t).arity)

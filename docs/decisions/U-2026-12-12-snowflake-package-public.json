@@ -1,0 +1,16 @@
+{
+  "id": "U-2026-12-12-snowflake-package-public",
+  "date": "2026-12-12",
+  "decided_by": "user",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "Snowflake's engine package is in the public tree, in `engines/snowflake`, with everything it needs to work: the profile in Lean and Python, the lowering's proofs, the checker, the session settings and the writer. Its facts, probes, recordings and upstream entries are kept outside the public repository, and public code cites them by opaque ids. The user's words: \"Nah, I want all of the facts etc. be kept in the private repo, but everything that's necessary for the package to work should be in sverify\".",
+  "issues": [
+    3872
+  ],
+  "prs": [
+    3856
+  ],
+  "source": "The maintainer's ruling of 2026-12-12 in the coordinating session, as that session relayed it to the theory advisor, with the maintainer's approval of #3856's merge (\"Yes, merge it\").",
+  "note": "It replaces the earlier arrangement, recorded outside this ledger, under which the profile also stayed out of the public tree. Public comments and pull request bodies give a generic reason for a Snowflake difference and never a version, an error code or an output. F431 rules on the package's two private imports; #3872 moves the writer out of the core."
+}

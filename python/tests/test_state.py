@@ -93,6 +93,19 @@ def test_a_refused_merge_plan_adds_up_in_arrow():
     assert merge.refused is not None
 
 
+def test_a_refused_merge_adds_up_a_lazy_state_in_arrow():
+    """A run's result the engine has not computed (`Lazy`) is computed by its
+    own backend before the Arrow fallback adds it up (#3684)."""
+    pl = pytest.importorskip("polars")
+    pytest.importorskip("sverify_polars")
+    from sverify_polars.store import lazy_plan
+
+    z = weighted_table({"p": [{"a": 1}, {"a": 1}, {"a": 2}]}, [1, 1, -1])
+    merge = Merger(sv.connect(), z.schema, DuckDBStore())
+    assert same(merge(lazy_plan(pl.from_arrow(z).lazy())), consolidated(z))
+    assert merge.refused is not None
+
+
 def test_stores_negate_and_expand_alike():
     z = CASES["mixed"]
     duck = DuckDBStore()
@@ -275,7 +288,9 @@ def test_a_sink_writes_the_changes_it_missed():
     pipe.apply({"t": BATCHES[0]})
     pipe.apply({"t": BATCHES[1]})
     assert v.serial == 2
-    sink._last = None  # commit again, as a new epoch would
+    # A new epoch over the record the first write left; a sink without a
+    # record would replace its rows instead (#3751).
+    pipe.versions["t"] = 2
     sink._commit()
     first, total = sink.changes
     assert first is None  # the first write replaces

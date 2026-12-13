@@ -158,20 +158,20 @@ def main(argv: list[str] | None = None) -> int:
     except TimeoutError as e:
         return _fail(BUDGET, "timeout", e, args)
     except UnsupportedError as e:
-        return _fail(REFUSED, "unsupported", e, args)
+        return _fail(REFUSED, e.code, e, args)
     except (ProjectError, ValueError) as e:
         return _fail(USAGE, "usage", e, args)
     except Exception as e:
         # sverify raises MemoryLimitError; the project's own DuckDB connection,
         # which describes the project's models, raises DuckDB's error.
         if isinstance(e, MemoryLimitError):
-            return _fail(BUDGET, "memory", e, args)
+            return _fail(BUDGET, e.code, e, args)
         if _out_of_memory(e):
             msg = (
                 f"DuckDB ran out of memory describing the project's models ({e}): "
                 "raise SVERIFY_MEMORY_LIMIT or --memory-limit (such as 4GB)"
             )
-            return _fail(BUDGET, "memory", e, args, msg)
+            return _fail(BUDGET, "memory_limit", e, args, msg)
         return _fail(ERROR, "error", e, args, f"error: {type(e).__name__}: {e}")
     code = _exit_code(result, args.fail_on)
     print(_render(result, args.format, code))

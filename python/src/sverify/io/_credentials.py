@@ -8,8 +8,8 @@ public name `CredentialUse` is re-exported by `sverify.io`.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from sverify.io._common import has_userinfo, public_uri
@@ -17,6 +17,9 @@ from sverify.io._secrets import Secret
 from sverify.io._storage import Storage
 
 Access = Literal["read", "write"]
+Credentials = str | Secret | Storage | Sequence[str | Secret | Storage] | None
+"""What `credentials=` takes on a source or sink: secrets by name or
+reference, and `Storage`s, one or several."""
 
 DEFAULT = "default chain"
 """The name of the credentials a store finds itself (environment, profile,
@@ -89,55 +92,71 @@ def _scope(storage: Storage, location: str | None, access: Access) -> bool | Non
     return _inside(location, (*(reads or ()), *(writes or ())))
 
 
+def use(obj: Any, credential: str, access: Access, in_scope: bool | None = None) -> CredentialUse:
+    """One use of `credential` by the source or sink `obj`, at its location."""
+    given = _given(obj)
+    location = None if given is None else public_uri(given)
+    name = getattr(obj, "name", type(obj).__name__)
+    return CredentialUse(name, credential, access, location, in_scope)
+
+
+def store_uses(obj: Any, options: Any, access: Access) -> list[CredentialUse]:
+    """The uses of an object store's `options` (a `Storage`, a mapping, a
+    function or None), as `DeltaSource` and `DeltaSink` hold them."""
+    if isinstance(options, Storage):
+        u = use(obj, options.label, access)
+        return [replace(u, in_scope=_scope(options, u.location, access))]
+    if callable(options):
+        return [use(obj, getattr(options, "__qualname__", type(options).__name__), access)]
+    if isinstance(options, Mapping) and options:
+        secrets = [v.ref for v in options.values() if isinstance(v, Secret)]
+        return [use(obj, s, access) for s in secrets or [INLINE]]
+    given = _given(obj)
+    if given is not None and "://" in given and not has_userinfo(given):
+        return [use(obj, DEFAULT, access)]
+    return []
+
+
 def uses(obj: Any, access: Access) -> list[CredentialUse]:
     """The credentials a source or sink uses, by name.
 
-    It reads what sverify's own sources and sinks hold: `storage_options`
-    (a `Storage`, a mapping, a function), a Flight source's `secret` or
-    token, an Iceberg table's catalog, and the `credentials` a custom
-    source or sink declares."""
-    name = getattr(obj, "name", type(obj).__name__)
+    sverify's own sources and sinks say theirs (`_credential_uses`). Any
+    other is read for the `credentials` it declares: names, secrets, and
+    `Storage`s, whose scope says whether its location is inside.
+
+    Raises:
+        TypeError: An object sverify doesn't know holds `storage_options`
+            and declares no `credentials`: sverify reads only `credentials`.
+    """
+    own = getattr(obj, "_credential_uses", None)
+    if own is not None:
+        out: list[CredentialUse] = own(access)
+    else:
+        declared_ = getattr(obj, "credentials", None) or ()
+        if getattr(obj, "storage_options", None) is not None and not declared_:
+            name = getattr(obj, "name", type(obj).__name__)
+            raise TypeError(
+                f"{name}: sverify lists a custom source's or sink's credentials from "
+                "`credentials=`, and no longer reads an attribute named `storage_options`: "
+                "pass the `Storage` (or the secrets' names) as `credentials=`"
+            )
+        out = [
+            store_uses(obj, c, access)[0]
+            if isinstance(c, Storage)
+            else use(obj, c.ref if isinstance(c, Secret) else str(c), access)
+            for c in declared_
+        ]
     given = _given(obj)
-    location = None if given is None else public_uri(given)
-    in_uri = given is not None and has_userinfo(given)
-    out: list[CredentialUse] = []
-
-    def add(credential: str, in_scope: bool | None = None) -> None:
-        out.append(CredentialUse(name, credential, access, location, in_scope))
-
-    if hasattr(obj, "storage_options"):
-        opts = obj.storage_options
-        if isinstance(opts, Storage):
-            add(opts.label, _scope(opts, location, access))
-        elif callable(opts):
-            add(getattr(opts, "__qualname__", type(opts).__name__))
-        elif isinstance(opts, Mapping) and opts:
-            secrets = [v.ref for v in opts.values() if isinstance(v, Secret)]
-            plain = len(secrets) < len(opts)
-            for s in secrets:
-                add(s)
-            if plain and not secrets:
-                add(INLINE)
-        elif location is not None and "://" in location and not in_uri:
-            add(DEFAULT)
-    if isinstance(getattr(obj, "secret", None), Secret):
-        add(obj.secret.ref)
-    elif getattr(obj, "token", None):
-        add(INLINE)
-    catalog = getattr(obj, "catalog", None)
-    if catalog is not None and hasattr(catalog, "load_table"):
-        add(f"catalog {getattr(catalog, 'name', type(catalog).__name__)}")
-    for s in getattr(obj, "credentials", None) or ():
-        add(s.ref if isinstance(s, Secret) else str(s))
-    if in_uri and all(u.credential != INLINE for u in out):
-        add(INLINE)
+    if given is not None and has_userinfo(given) and all(u.credential != INLINE for u in out):
+        out.append(use(obj, INLINE, access))
     return out
 
 
-def declared(credentials: Any) -> tuple[Secret, ...]:
-    """The `credentials=` a custom source or sink declares, as secrets."""
+def declared(credentials: Credentials) -> tuple[Secret | Storage, ...]:
+    """The `credentials=` a custom source or sink declares: secrets, by
+    name or reference, and `Storage`s."""
     if credentials is None:
         return ()
-    if isinstance(credentials, str | Secret):
+    if isinstance(credentials, str | Secret | Storage):
         credentials = [credentials]
-    return tuple(Secret(c) for c in credentials)
+    return tuple(c if isinstance(c, Storage) else Secret(c) for c in credentials)

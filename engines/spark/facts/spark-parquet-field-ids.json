@@ -1,0 +1,95 @@
+{
+  "id": "spark-parquet-field-ids",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "Parquet field ids: the session setting matches by id, a reader option of that name does not",
+  "verdict": "workaround: `spark.sql.parquet.fieldId.read.enabled` on the session, `ignoreMissing` off; as a reader option it matches by name",
+  "area": "io",
+  "layer": "io",
+  "constructs": [
+    "spark.read.schema",
+    "parquet.field.id",
+    "spark.sql.parquet.fieldId.read.enabled",
+    "spark.sql.parquet.fieldId.read.ignoreMissing"
+  ],
+  "settings": {
+    "spark.sql.parquet.fieldId.read.enabled": [
+      true,
+      false
+    ],
+    "spark.sql.parquet.fieldId.read.ignoreMissing": [
+      true,
+      false
+    ]
+  },
+  "description": [
+    "A file whose columns carry field ids 1 and 2 under the names `old` and `k`, read with `spark.read.schema(...)` naming `id` (id 1), `key` (id 2) and `gone` (id 3, in no file). With `spark.sql.parquet.fieldId.read.enabled` on the session, Spark finds `old` and `k` by id and reads `gone` as NULL. With the session setting off and the same key passed as an option of the read, every column reads NULL: Spark matches by name and finds none. The same holds with the vectorized reader on and off.",
+    "With the setting on, a file without any field ids raises with `spark.sql.parquet.fieldId.read.ignoreMissing` off (its default), and reads every column as NULL with it on.",
+    "So a read by field id is silent when the setting is off: columns renamed since a file was written read NULL. The cause of the option's being ignored is not established; two candidates from Spark's source at v4.3.0 are that data-source options are kept in a `CaseInsensitiveMap`, which lowercases the keys it copies into the scan's Hadoop configuration, and that `ParquetRowConverter` reads `SQLConf.get`, the session's configuration."
+  ],
+  "reference": [
+    "The reference reads a scan's files by field id where the descriptor has them (`sverify._scan.Scan.field_ids`): a column renamed since a file was written is found, and a column no file has is NULL.",
+    "Workaround (#3684, ruling 413 amendment A): `sverify_spark.dialect.SPARK_CONF` turns the setting on for sverify's session. On a session without it, or with `ignoreMissing` on, a scan read by field id reads through Arrow on a local session (with an `EngineSettingsWarning`) and raises `Unsupported` naming the setting elsewhere (`sverify_spark.scan.by_id`)."
+  ],
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "#3684 session: engines/spark/probes/parquet_field_ids.py on homelab (homelab-run 1212-142801-18ac99), Spark 4.3.0, Java 21, Linux x86_64",
+      "evidence": [
+        {
+          "sql": "spark.read.schema(StructType([id: bigint (parquet.field.id 1), key: string (2), gone: bigint (3)])).parquet(file)",
+          "observed": "(None, None, None); (None, None, None)",
+          "note": "option, vectorized on; session {\"spark.sql.parquet.fieldId.read.enabled\": \"false\", \"spark.sql.parquet.fieldId.read.ignoreMissing\": \"false\"}; read options {\"spark.sql.parquet.fieldId.read.enabled\": \"true\"}"
+        },
+        {
+          "sql": "spark.read.schema(StructType([id: bigint (parquet.field.id 1), key: string (2), gone: bigint (3)])).parquet(file)",
+          "observed": "(1, 'x', None); (2, None, None)",
+          "note": "session, vectorized on; session {\"spark.sql.parquet.fieldId.read.enabled\": \"true\", \"spark.sql.parquet.fieldId.read.ignoreMissing\": \"false\"}; read options {}"
+        },
+        {
+          "sql": "spark.read.schema(StructType([id: bigint (parquet.field.id 1), key: string (2), gone: bigint (3)])).parquet(file)",
+          "observed": "raises: An error occurred while calling o75.collectToPython.",
+          "note": "session-no-ids, vectorized on; session {\"spark.sql.parquet.fieldId.read.enabled\": \"true\", \"spark.sql.parquet.fieldId.read.ignoreMissing\": \"false\"}; read options {}"
+        },
+        {
+          "sql": "spark.read.schema(StructType([id: bigint (parquet.field.id 1), key: string (2), gone: bigint (3)])).parquet(file)",
+          "observed": "(None, None, None); (None, None, None)",
+          "note": "session-no-ids, vectorized on; session {\"spark.sql.parquet.fieldId.read.enabled\": \"true\", \"spark.sql.parquet.fieldId.read.ignoreMissing\": \"true\"}; read options {}"
+        },
+        {
+          "sql": "spark.read.schema(StructType([id: bigint (parquet.field.id 1), key: string (2), gone: bigint (3)])).parquet(file)",
+          "observed": "(None, None, None); (None, None, None)",
+          "note": "option, vectorized off; session {\"spark.sql.parquet.fieldId.read.enabled\": \"false\", \"spark.sql.parquet.fieldId.read.ignoreMissing\": \"false\"}; read options {\"spark.sql.parquet.fieldId.read.enabled\": \"true\"}"
+        },
+        {
+          "sql": "spark.read.schema(StructType([id: bigint (parquet.field.id 1), key: string (2), gone: bigint (3)])).parquet(file)",
+          "observed": "(1, 'x', None); (2, None, None)",
+          "note": "session, vectorized off; session {\"spark.sql.parquet.fieldId.read.enabled\": \"true\", \"spark.sql.parquet.fieldId.read.ignoreMissing\": \"false\"}; read options {}"
+        },
+        {
+          "sql": "spark.read.schema(StructType([id: bigint (parquet.field.id 1), key: string (2), gone: bigint (3)])).parquet(file)",
+          "observed": "raises: An error occurred while calling o111.collectToPython.",
+          "note": "session-no-ids, vectorized off; session {\"spark.sql.parquet.fieldId.read.enabled\": \"true\", \"spark.sql.parquet.fieldId.read.ignoreMissing\": \"false\"}; read options {}"
+        },
+        {
+          "sql": "spark.read.schema(StructType([id: bigint (parquet.field.id 1), key: string (2), gone: bigint (3)])).parquet(file)",
+          "observed": "(None, None, None); (None, None, None)",
+          "note": "session-no-ids, vectorized off; session {\"spark.sql.parquet.fieldId.read.enabled\": \"true\", \"spark.sql.parquet.fieldId.read.ignoreMissing\": \"true\"}; read options {}"
+        }
+      ],
+      "notes": [
+        "CI of PR #3767 at 256530706 showed the same first: with the option on the reader, the mapped-Delta id-mode histories and the Iceberg equality-delete tests read NULLs for renamed columns."
+      ]
+    }
+  ],
+  "issues": [
+    3684,
+    173
+  ],
+  "prs": [
+    3767
+  ]
+}

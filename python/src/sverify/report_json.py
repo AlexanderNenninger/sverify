@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 #: The version of the report's JSON format (`format` in the document).
 #: Format 1 was on main between #788 and the 1.0 renames, in no release:
 #: `from_json` refuses it.
-FORMAT = 5
+FORMAT = 6
 #: The oldest format `from_json` reads. Format 3 gave `verdict` the `Verdict`'s
 #: value and moved the first line of `str(report)` to `summary`; a report of
 #: format 2 has no `summary`, and its `verdict` is that line. Format 4 named
@@ -41,7 +41,10 @@ FORMAT = 5
 #: (text, nullable, bounds) and each of a postcondition's `needs` a whole
 #: `needed` object. Format 5 named a route's `kind`, `reason`, `facts`,
 #: `version` and `proved_facts` `taken`, `why`, `engine_facts`,
-#: `probed_version` and `theorem_facts` (#2345); formats 2 to 4 are still read.
+#: `probed_version` and `theorem_facts` (#2345). Format 6 made `rewrites` an
+#: object with the fields of `Rewrites` (the rules by id, the gate and each run's
+#: reason) and dropped the top-level `run_gate` (#3837); formats 2 to 5 are still
+#: read.
 OLDEST = 2
 
 Json = dict[str, Any]
@@ -417,8 +420,15 @@ def route_json(r: Route) -> Json:
         "reproducible": None if r.reproducible is None else lenses_json(r.reproducible),
         "rerun_evidence": r.rerun_evidence,
         "fallbacks": list(r.fallbacks),
+        # F53's N11: how the engine read each input table, on a run.
+        **({"read_routes": read_routes_json(r.read_routes)} if r.read_routes else {}),
         "needs": suggested_json(r.suggested),
     }
+
+
+def read_routes_json(reads: Mapping[str, tuple[str, str]]) -> dict[str, dict[str, str]]:
+    """`Route.read_routes` as JSON: each table's `route` and `why`."""
+    return {t: {"route": route, "why": why} for t, (route, why) in reads.items()}
 
 
 #: A route's keys before format 5, which named them as `Route`'s fields did
@@ -491,6 +501,7 @@ def route(d: Mapping[str, Any], fmt: int = FORMAT) -> Route:
         reproducible=eq("reproducible"),
         rerun_evidence=d.get("rerun_evidence"),
         fallbacks=tuple(d.get("fallbacks", ())),
+        read_routes={t: (r["route"], r["why"]) for t, r in (d.get("read_routes") or {}).items()},
         lenses=eq("lenses") if "lenses" in d else eq("equivalence"),
         bound_proved=d.get("bound_proved"),
         suggested=suggested(d.get("needs")),
@@ -543,9 +554,12 @@ def to_json(report: Report) -> Json:
             "needs": suggested_json(report.ties),
         },
         "dialect_differences": [dataclasses.asdict(d) for d in report.dialect_differences],
-        "rewrites": list(report._rewrite_names),
+        "rewrites": {
+            "rules": list(report._rewrite_rules),
+            "gate": report._run_gate,
+            "runs": dict(report._run_gates),
+        },
         "fk_joins": [list(j) for j in report._fk_joins],
-        "run_gate": report._run_gate,
         "implied": dict(report._implied),
         "transfer": None if report._transfer is None else [dict(f) for f in report._transfer],
         "floats_on": {e: list(ps) for e, ps in report._floats_on.items()},
@@ -554,7 +568,7 @@ def to_json(report: Report) -> Json:
         "engines": report._engines,
         "sorted": report._sorted,
         "sequence_determined": report._sequence_determined,
-        "checker": {"generated_proofs": report._generated_proofs},
+        "checker": {"generated_proofs": None, **report._checker},
         "depends": report._depends,
         # What a run checks on the data (#1863): a report read back prints the
         # same checks and keeps the as-of join's cap.
@@ -601,6 +615,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
     }
     issues = [issue(i) for i in d.get("issues", [])]
     ties = d.get("ties") or {}
+    rewrites = _rewrites(d, fmt)
     output = _output(d.get("output") or {}, d.get("not_null") or ())
     return Report(
         requires={t: list(labs) for t, labs in (d.get("requires") or {}).items()},
@@ -621,9 +636,10 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _context=_context_schema(d.get("context")),
         _context_bound=dict((d.get("context") or {}).get("bound", {})),
         _hints=list(dict.fromkeys(i.hint for i in issues if i.hint)),
-        _rewrite_names=list(d.get("rewrites", [])),
+        _rewrite_rules=list(rewrites["rules"]),
         _fk_joins=[(j[0], j[1], j[2], j[3], bool(j[4])) for j in d.get("fk_joins", [])],
-        _run_gate=d.get("run_gate"),
+        _run_gate=rewrites["gate"],
+        _run_gates=dict(rewrites["runs"]),
         dialect_differences=tuple(DialectDifference(**x) for x in d.get("dialect_differences", [])),
         rows=d.get("rows"),
         semantics=_portable(d.get("semantics", "portable"), fmt < 4),
@@ -638,7 +654,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _engines=d.get("engines"),
         _sorted=d.get("sorted"),
         _sequence_determined=d.get("sequence_determined", False),
-        _generated_proofs=(d.get("checker") or {}).get("generated_proofs"),
+        _checker=dict(d.get("checker") or {}),
         _depends=d.get("depends"),
         _margin_checks=list((d.get("run_checks") or {}).get("margin") or []),
         _asof_checks=list((d.get("run_checks") or {}).get("asof") or []),
@@ -653,6 +669,22 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _on_inferred=_on_inferred(d.get("on_inferred")),
         _inferred_from=inferred_from,
     )
+
+
+def _rewrites(d: Mapping[str, Any], fmt: int) -> Json:
+    """The report's `rewrites` as format 6 writes it. Before format 6 it was
+    the list of the checker's rule sentences with every rule on, beside a
+    top-level `run_gate`, and no run's reason was written: where a gate kept
+    the plan as written, no rule fired in a plan to run. Where no gate did,
+    the rules read back are the checker's with every rule on, so they may
+    name a rule that is off."""
+    from sverify.report import _rule_ids
+
+    if fmt >= 6:
+        return d.get("rewrites") or {"rules": [], "gate": None, "runs": {}}
+    gate = d.get("run_gate")
+    rules = [] if gate is not None else _rule_ids(d.get("rewrites") or [])
+    return {"rules": rules, "gate": gate, "runs": {}}
 
 
 def _plan_bound() -> Lenses:
@@ -695,7 +727,8 @@ def _context_json(report: Report) -> dict[str, Any] | None:
         return None
     import ibis.expr.datatypes as dt
 
-    columns = {f.name: str(dt.dtype(f.type)) for f in report._context}
+    # A parameter's column keeps its nullability (`!int64`); the clock's are non-null.
+    columns = {f.name: str(dt.dtype(f.type).copy(nullable=f.nullable)) for f in report._context}
     return {"columns": columns, "bound": dict(report._context_bound)}
 
 

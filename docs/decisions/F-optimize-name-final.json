@@ -11,6 +11,9 @@
   "amends": [
     "F217"
   ],
+  "amended_by": [
+    "F426"
+  ],
   "source": "fable-ruling-217a-optimize-name-final.md",
-  "note": "Ruling 217a, under the maintainer's delegation ('Decide the two open questions yourself'); closes ruling 217's U1."
+  "note": "Ruling 217a, under the maintainer's delegation ('Decide the two open questions yourself'); closes ruling 217's U1. F426 extends it: \"rewrite\" is the noun, and the report's JSON follows the attributes."
 }

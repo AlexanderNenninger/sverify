@@ -320,8 +320,8 @@ def test_storage_reports_the_scope_of_an_aws_session(monkeypatch):
         assert Storage(opts, writes=["s3://lake/x/"]).writes == ("s3://lake/x/",)
         Storage(opts).writes  # noqa: B018
         assert len(calls) == 1
-        inside = SimpleNamespace(name="a", uri="s3://lake/staging/a", storage_options=lake)
-        outside = SimpleNamespace(name="b", uri="s3://lake/marts/b", storage_options=lake)
+        inside = SimpleNamespace(name="a", uri="s3://lake/staging/a", credentials=[lake])
+        outside = SimpleNamespace(name="b", uri="s3://lake/marts/b", credentials=[lake])
         assert uses(inside, "write")[0].in_scope is True
         assert uses(outside, "write")[0].in_scope is False
         assert uses(outside, "read")[0].in_scope is True
@@ -918,3 +918,22 @@ def test_the_configuration_is_searched_up_to_the_repository_root(tmp_path, monke
     (repo / ".git").rmdir()
     inner.unlink()
     assert _config_file() == outer
+
+
+def test_a_custom_sink_declares_a_storage_and_the_old_attribute_raises():
+    """Ruling 430: `credentials=` takes a `Storage` on `Sink` as on `Source`,
+    and an object sverify doesn't know is read only for it (C2, C3)."""
+    from types import SimpleNamespace
+
+    from sverify.io import Sink
+    from sverify.io._credentials import uses
+
+    lake = Storage(credentials="lake", writes=["s3://lake/marts"])
+    inside = Sink("paid", location="s3://lake/marts/paid", credentials=lake)
+    outside = Sink("raw", location="s3://lake/raw/x", credentials=[lake, "env:API"])
+    assert [(u.credential, u.in_scope) for u in uses(inside, "write")] == [("lake", True)]
+    got = [(u.credential, u.in_scope) for u in uses(outside, "write")]
+    assert got == [("lake", False), ("env:API", None)]
+    old = SimpleNamespace(name="old", uri="s3://lake/marts/old", storage_options=lake)
+    with pytest.raises(TypeError, match="credentials="):
+        uses(old, "write")

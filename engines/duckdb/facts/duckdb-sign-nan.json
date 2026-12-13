@@ -1,0 +1,36 @@
+{
+  "id": "duckdb-sign-nan",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "`sign` of NaN",
+  "verdict": "not written: sverify's plans reach DuckDB with no `sign`",
+  "area": "doubles",
+  "constructs": [
+    "sign"
+  ],
+  "description": [
+    "`sign` of a DOUBLE or FLOAT NaN is 0, of either sign of NaN. Of ±inf it is ±1, of both zeros 0, of NULL NULL.",
+    "Ibis's DuckDB SQL writes `sign(x)`, so Ibis on DuckDB gives 0.0 for NaN where the reference gives NaN (D74, ruling 425).",
+    "sverify writes no `sign` for DuckDB: the Ibis producer writes it as `is_nan`, `<` and `>` (`ibis_substrait.core._sign`), so a plan gives NaN for NaN on DuckDB too. The fact backs D74's row for Ibis's own SQL only."
+  ],
+  "reference": "`sign` of NaN is NaN, of ±inf ±1, of both zeros 0, of NULL NULL.",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-13",
+      "method": "probe",
+      "checked_by": "review lane L13, #3831",
+      "evidence": [
+        {
+          "sql": "SELECT sign('NaN'::DOUBLE), sign('-NaN'::DOUBLE), sign('inf'::DOUBLE), sign('-inf'::DOUBLE), sign(0.0::DOUBLE), sign(-0.0::DOUBLE), sign(NULL::DOUBLE), sign(-2.5::DOUBLE), sign('NaN'::FLOAT)",
+          "observed": "0, 0, 1, -1, 0, 0, NULL, -1, 0"
+        }
+      ],
+      "notes": "DuckDB 2.0.1 from the root venv, default settings. The coverage case `sign` on Ibis 12.0.0 gives 0.0 for a NaN `amount` through Ibis's DuckDB backend."
+    }
+  ],
+  "issues": [
+    3831
+  ]
+}
