@@ -58,7 +58,7 @@ from sverify.routes import RouteError
 if TYPE_CHECKING:
     from sverify._margin_input import Shared
     from sverify._proposal import Proposal
-    from sverify.profiles import Finite
+    from sverify.profiles import Finite, Reading
     from sverify.routes import Route, RouteKind
 from sverify.conditions import (
     DATA_CHECK,
@@ -959,10 +959,11 @@ class Report:
     """For a result not determined up to row order (`deterministic`), the
     `sv.unique(...)` per input table that would determine it: the partition
     (or grouping) and order columns of its windows and ordered aggregates."""
-    _sql_front_ends: tuple[str, ...] = field(default=(), compare=False)
-    """The SQL front-ends other than DuckDB's that read the plan's SQL
-    (`sverify.sql(dialect=)`), each as `package version (dialect)`: what the
-    SQL means is theirs (`docs/trusted-base.md`)."""
+    sql_front_ends: tuple[Reading, ...] = field(default=(), compare=False)
+    """The SQL front-ends that read the transformation's SQL, one per dialect
+    (`sverify.sql(dialect=)`, DuckDB's for a SQL string), each with its
+    package, version and what its reading assumes: what the SQL means is
+    theirs (`docs/trusted-base.md`). Empty for a transformation without SQL."""
     dialect_differences: tuple[DialectDifference, ...] = field(default=(), compare=False)
     """For SQL, where the reference reads the text differently from DuckDB, as
     a value it gives and DuckDB does not: a double or decimal cast to an
@@ -2605,7 +2606,7 @@ class Report:
                 )
             )
         out += [f"dialect: {d}" for d in self.dialect_differences]
-        out += [f"sql read by {f}" for f in self._sql_front_ends]
+        out += [f"sql read by {f}" for f in self.sql_front_ends if f.dialect != SQL_DIALECT]
         return out
 
     def route(

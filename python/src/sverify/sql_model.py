@@ -187,11 +187,9 @@ def _semantics(dialect: str, semantics: str) -> Semantics:
         raise ValueError(f"sverify.sql: {e}") from None
     from sverify.contracts import semantics_names
 
-    # Portable semantics, and the profile of each engine that reads SQL that `verify`
-    # takes: the checker has it (`ProfilePlugin.profile`; DuckDB's through its lift).
-    engines = {p.engine for p, _ in profiles.sql_front_ends().values()}
-    known = [s for s in semantics_names() if s == "portable" or s in engines]
-    known.sort()
+    # The dialect's own engine's semantics, where the checker has its profile
+    # (`ProfilePlugin.profile`; DuckDB's through its lift), and the portable one.
+    known = sorted(s for s in semantics_names() if s in profiles.dialect_semantics(plugin))
     if semantics not in known:
         # An engine's semantics whose extra is missing names the extra (ruling 405).
         if (missing := profiles.not_installed(semantics)) is not None:
