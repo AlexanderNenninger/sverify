@@ -1,13 +1,12 @@
 {
-  "duckdb": "2.0.0",
-  "source": "duckdb/duckdb@v2.0.0 (d54cbbe3df17e8e5ce68312f483b4155836112aa)",
+  "duckdb": "2.0.1",
+  "source": "duckdb/duckdb@v2.0.1 (8d78114e90a53823803660bf821f6073ac87da8c)",
   "license": "test/sql \u00a9 Stichting DuckDB Foundation, MIT (LICENSE-duckdb)",
   "area": "types/struct",
   "summary": {"agree": 53, "disagree": 0, "refused": 611, "skipped": 98},
   "agree_eval_only": 46,
   "disagree_sides": {},
   "skipped_files": {"types/struct/inet_struct_comparison.test": "require inet", "types/struct/nested_struct_projection_pushdown.test": "require parquet", "types/struct/struct_cast_superset.test": "require parquet", "types/struct/struct_extract_variant.test": "require json", "types/struct/struct_projection_pushdown.test": "require parquet", "types/struct/tuple_old_storage_attach.test": "require vector_size 2048", "types/struct/unnamed_struct_to_tuple.test": "require parquet"},
-  "refreshed": {"types/struct/remap_struct_duplicate_source.test": "2.0.1", "types/struct/remap_struct_mapping_type.test": "2.0.1", "types/struct/remap_struct_nested_default.test": "2.0.1", "types/struct/struct_extract_variant.test": "2.0.1", "types/struct/struct_key_collation_and_combine.test": "2.0.1", "types/struct/struct_variant_projection_pushdown.test": "2.0.1", "types/struct/tuple_old_storage_attach.test": "2.0.1"},
   "results": [
     {"file": "types/struct/create_qualified_type_array.test", "line": 10, "sql": "select cast (null as huh.what.u array);", "cls": "skipped", "reason": "setting collation or macro"},
     {"file": "types/struct/create_qualified_type_array.test", "line": 15, "sql": "select cast (null as what.u array);", "cls": "skipped", "reason": "setting collation or macro"},
@@ -656,7 +655,7 @@
     {"file": "types/struct/struct_stats.test", "line": 19, "sql": "SELECT s.child_stats.i.min, s.child_stats.j.min FROM (SELECT STATS({'i': i, 'j': j}) s FROM integers)", "cls": "refused", "reason": "lift: SqlUnsupported: unknown function STATS(): DuckDB SQL here has no such function; check the name against DuckDB's f…"},
     {"file": "types/struct/struct_stats.test", "line": 27, "sql": "SELECT s.min, s.max FROM (SELECT STATS(s['i']) s FROM structs)", "cls": "refused", "reason": "lift: SqlUnsupported: unknown function STATS(): DuckDB SQL here has no such function; check the name against DuckDB's f…"},
     {"file": "types/struct/struct_subquery.test", "line": 5, "sql": "SELECT (SELECT tbl.a['i'] + tbl.b['j'] FROM (VALUES ({'i': 1, 'j': 2})) tbl(b)) FROM (VALUES ({'i': 1, 'j': 2})) tbl(a);", "cls": "refused", "reason": "lift: SqlUnsupported: cannot resolve the SQL's names: Unknown column: a; check the table and column names against the s…"},
-    {"file": "types/struct/struct_subquery.test", "line": 10, "sql": "SELECT (SELECT tbl2.a['i'] + tbl.b['j'] FROM (VALUES ({'i': 1, 'j': 2})) tbl(b)) FROM (VALUES ({'i': 1, 'j': 2})) tbl2(…", "cls": "refused", "reason": "lift: SqlUnsupported: {'i': 1, 'j': 2} is not supported yet; write this step in Ibis"},
+    {"file": "types/struct/struct_subquery.test", "line": 10, "sql": "SELECT (SELECT tbl2.a['i'] + tbl.b['j'] FROM (VALUES ({'i': 1, 'j': 2})) tbl(b)) FROM (VALUES ({'i': 1, 'j': 2})) tbl2(…", "cls": "refused", "reason": "lift: SqlUnsupported: a correlated scalar subquery of tbl2.a['i'] + tbl.b['j'] (an expression of COUNT, SUM, AVG, MIN a…"},
     {"file": "types/struct/struct_tables.test", "line": 15, "sql": "SELECT * FROM a ORDER BY (b).i;", "cls": "skipped", "reason": "setting default_null_order"},
     {"file": "types/struct/struct_tables.test", "line": 23, "sql": "SELECT * FROM a ORDER BY (b).i;", "cls": "skipped", "reason": "setting default_null_order"},
     {"file": "types/struct/struct_tables.test", "line": 33, "sql": "SELECT * FROM a ORDER BY (b).i;", "cls": "skipped", "reason": "setting default_null_order"},
@@ -770,6 +769,6 @@
     {"file": "types/struct/unnest_struct_mix.test", "line": 80, "sql": "SELECT UNNEST(s), -s.b AS id FROM tbl_structs UNION ALL SELECT s.a, s.b, s.b FROM tbl_structs ORDER BY id;", "cls": "refused", "reason": "lift: SqlUnsupported: UNNEST of a struct<a: string, b: int32> is not supported; write this step in Ibis"},
     {"file": "types/struct/unnest_struct_subquery.test", "line": 5, "sql": "SELECT (SELECT UNNEST(a).a) FROM (VALUES ({'a': 42, 'b': 88})) t(a);", "cls": "skipped", "reason": "DuckDB frontend error"},
     {"file": "types/struct/unnest_struct_subquery.test", "line": 10, "sql": "SELECT UNNEST(a) FROM (VALUES ({'a': 42, 'b': 88})) t(a);", "cls": "refused", "reason": "lift: SqlUnsupported: {'a': 42, 'b': 88} is not supported yet; write this step in Ibis"},
-    {"file": "types/struct/unnest_struct_subquery.test", "line": 15, "sql": "SELECT (SELECT t.x FROM (SELECT UNNEST(a)) t(x)) FROM (VALUES ({'a': 42, 'b': 88})) t(a);", "cls": "refused", "reason": "lift: SqlUnsupported: {'a': 42, 'b': 88} is not supported yet; write this step in Ibis"}
+    {"file": "types/struct/unnest_struct_subquery.test", "line": 15, "sql": "SELECT (SELECT t.x FROM (SELECT UNNEST(a)) t(x)) FROM (VALUES ({'a': 42, 'b': 88})) t(a);", "cls": "refused", "reason": "lift: SqlUnsupported: a correlated scalar subquery outside the WHERE and the SELECT list is not supported yet; write (S…"}
   ]
 }
