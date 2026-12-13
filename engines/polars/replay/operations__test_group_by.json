@@ -377,7 +377,7 @@
     },
     "test_group_by_args": {
       "outcome": "skipped",
-      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x7e63900150d0>, {…: <ibis.expr.operations.relations.Fie"
+      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object>, {…: <ibis.expr.operations.relations.Field object>, …: <ib"
     },
     "test_group_by_arrays_22574[False]": {
       "outcome": "refused",
@@ -2309,7 +2309,7 @@
     },
     "test_group_by_shorthands[all-expected0]": {
       "outcome": "skipped",
-      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x7e6390016210>, {…: <ibis.expr.operations.relations.Fie"
+      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object>, {…: <ibis.expr.operations.relations.Field object>}, {…: <"
     },
     "test_group_by_shorthands[first-expected2]": {
       "outcome": "skipped",
@@ -2394,7 +2394,7 @@
     },
     "test_group_by_when_then_with_binary_and_agg_in_pred_6202": {
       "outcome": "skipped",
-      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x7e63dae63cb0>, {…: <ibis.expr.operations.relations.Fie"
+      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object>, {…: <ibis.expr.operations.relations.Field object>}, {…: <"
     },
     "test_group_by_when_then_with_mutated_idxs": {
       "outcome": "skipped",
@@ -2410,7 +2410,7 @@
     },
     "test_group_by_with_null": {
       "outcome": "skipped",
-      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x735987be0b90>, {…: <ibis.expr.operations.relations.Fie"
+      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object>, {…: <ibis.expr.operations.relations.Field object>, …: <ib"
     },
     "test_grouped_agg_parametric[all]": {
       "outcome": "skipped",
