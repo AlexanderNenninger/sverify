@@ -2,7 +2,7 @@
   "id": "spark-opaque-carry",
   "engine": "spark",
   "engine_version": "4.3.0",
-  "title": "A binary or map column is carried unchanged through project, filter, join, sort, UNION ALL and LIMIT",
+  "title": "A binary or map column is carried unchanged through project, filter, join, sort, UNION ALL, LIMIT, a window, a struct, last_value and a field read",
   "verdict": "values and types arrive as read; IS NULL is exact",
   "area": "nested",
   "options": [],
@@ -14,12 +14,17 @@
     "sort",
     "UNION ALL",
     "LIMIT",
-    "IS NULL"
+    "IS NULL",
+    "window",
+    "struct",
+    "last_value",
+    "struct field"
   ],
   "settings": {},
   "description": [
     "A binary column and a map column read from a table arrive unchanged after a projection, a filter on another column, an inner join on another column, a sort on another column, a UNION ALL and a LIMIT: every value equal, NULL included, for the binary values b'ab', NULL, the empty value, one zero byte and a 1 MiB value, and the maps [(a, 1)], NULL, the empty map, [('z\\x00', 0)] and one of 1,000 entries (map<string, int64>). IS NULL is true exactly for the NULL rows.",
-    "The output types are binary and map<string,bigint>, the input's. PySpark returns a map as a dict, so entries were compared as sets; the order of a map's entries was not checked."
+    "The output types are binary and map<string,bigint>, the input's. PySpark returns a map as a dict, so entries were compared as sets; the order of a map's entries was not checked.",
+    "The same values arrive unchanged through the form sverify writes for an as-of join (spark-asof-union-window): a `UNION ALL` beside a NULL, a `struct` of the row, a sort and a window that carry it, `last_value(..., true)` over the struct, and the read of the struct's field. Probed on both sides of the form, each row matched with itself: the five binary values and the five maps (map<string,bigint>) come back equal to the input's, the NULLs as NULLs, at the types binary and map<string,bigint>."
   ],
   "reference": [
     "D67 (ruling 187): a column of a type the model does not read is opaque, carried and never read; the model holds an image of its value, and a well-kinded plan reads nothing from it. This fact is K7's evidence that the engine carries such a column unchanged."
@@ -38,9 +43,25 @@
         }
       ],
       "notes": "Probe: id 1..5 with the binary and map values listed in the description, joined with u(id, x) on id."
+    },
+    {
+      "checked_at": "2026-12-13",
+      "method": "probe",
+      "checked_by": "Claude session for #3933 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on), for ruling 440 W3",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/asof_window.py",
+          "note": "the view `o` (id 1..5: binary 'ab', NULL, the empty value, one zero byte, 1 MiB; map (a, 1), NULL, the empty map, ('z\\x00', 0), 1,000 entries) on both sides of the form, joined by id"
+        },
+        {
+          "sql": "asof_window.py: opaque values through the form",
+          "observed": "5 rows, every binary and map equal to the input's on both sides: True; NULL rows: [2]; types [('binary', 'binary', 'map<string,bigint>', 'map<string,bigint>')]"
+        }
+      ]
     }
   ],
   "issues": [
-    1958
+    1958,
+    3933
   ]
 }
