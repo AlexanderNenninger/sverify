@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 from collections.abc import Callable
 from fractions import Fraction
 from pathlib import Path
@@ -155,7 +156,50 @@ def _checked() -> tuple[str, _Build]:
     path = str(_checker_file())
     build = _build(path)
     _check_protocol(path, build)
+    _check_sources(path, build, _REPO_ROOT)
     return path, build
+
+
+#: The repository's root when sverify runs from a checkout of it, else None.
+_REPO = Path(__file__).resolve().parents[3]
+_REPO_ROOT = _REPO if (_REPO / "lakefile.lean").is_file() else None
+
+
+@functools.cache
+def _check_sources(path: str, build: _Build, root: Path | None) -> None:
+    """In a repository checkout, warn once when the checker at `path` was built
+    from other Lean sources than the checkout's (#3843): `--sources` lists the
+    git blob id of each, which this compares with the files in `root`. A
+    development aid only: without git, a checkout or an answer, it says
+    nothing, and it never fails a run."""
+    if root is None:
+        return
+    try:
+        out = subprocess.run([path, "--sources"], capture_output=True, text=True, timeout=60)
+        lines = (line.partition(" ") for line in out.stdout.splitlines())
+        built = {f: blob for blob, _, f in lines if f}
+        if out.returncode != 0 or not built:
+            return
+        files = [f for f in built if (root / f).is_file()]
+        here = subprocess.run(
+            ["git", "-C", str(root), "hash-object", "--", *files],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if here.returncode != 0:
+            return
+        now = dict(zip(files, here.stdout.split(), strict=False))
+        differs = next((f for f in built if now.get(f) != built[f]), None)
+    except Exception:  # noqa: BLE001 - a development aid never fails a run
+        return
+    if differs is not None:
+        warnings.warn(
+            f"the checker at {path} was built from other Lean sources than this "
+            f"checkout's ({differs} differs, of {len(built)}); rebuild it with "
+            "`lake build substrait-check`",
+            stacklevel=4,
+        )
 
 
 def _checker_file() -> Path:
