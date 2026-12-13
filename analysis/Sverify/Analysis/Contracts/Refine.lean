@@ -623,7 +623,7 @@ theorem absF_lt {v : Value} {c : Int}
     rw [NumKind.norm_float, NumKind.norm_float] at e2
     rw [hb, e2] at h
     have hlt : FloatCode.canon b < FloatCode.canon c := by
-      by_contra hn; simp [Value.isTrue, hn] at h
+      exact Decidable.byContradiction fun hn => by simp [Value.isTrue, hn] at h
     by_cases ha : FloatCode.canon a < 0
     · simp only [ha, ↓reduceIte] at hcb; omega
     · simp only [ha, ↓reduceIte] at hcb; omega
