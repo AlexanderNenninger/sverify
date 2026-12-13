@@ -304,6 +304,12 @@ _SURFACE: contextvars.ContextVar[Surface | None] = contextvars.ContextVar(
     "sverify_sql_surface", default=None
 )
 
+#: The tables `parse` resolves names against, for the parse rewrites that need
+#: a column's name as its table declares it (`relations._unpivot`, #4076).
+PARSE_SCHEMAS: contextvars.ContextVar[Mapping[str, Any] | None] = contextvars.ContextVar(
+    "sverify_sql_parse_schemas", default=None
+)
+
 
 def _current() -> Surface:
     """The surface of the lift running (`reading`): the helpers that read the
@@ -741,10 +747,14 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     if s.rules is not None:
         _check_rules(s, tree)
     present = {type(n) for n in tree.walk()}
-    for rewrite, on in PARSE_REWRITES:
-        if on is None or any(issubclass(t, on) for t in present):
-            tree = rewrite(tree)
-            present = {type(n) for n in tree.walk()}
+    token = PARSE_SCHEMAS.set(schemas)
+    try:
+        for rewrite, on in PARSE_REWRITES:
+            if on is None or any(issubclass(t, on) for t in present):
+                tree = rewrite(tree)
+                present = {type(n) for n in tree.walk()}
+    finally:
+        PARSE_SCHEMAS.reset(token)
     if any(t.name.lower() == CONTEXT for t in tree.find_all(sge.Table)):
         raise SqlUnsupported(
             f"{CONTEXT} is the name of the input sverify supplies for CURRENT_TIMESTAMP "
