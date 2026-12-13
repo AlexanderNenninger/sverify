@@ -7,9 +7,9 @@ Assert that a node's contract is proved, and that it holds on `data`.
 Usage
 
 ``` python
-testing.assert_contract(node: Node | ir.Table, data: None = None, expected: None = None, engine: str = 'duckdb') -> None
+testing.assert_contract(node: Node | ir.Table, data: None = None, expected: None = None, engine: str | None = None) -> None
  
-testing.assert_contract(node: Node | ir.Table, data: Mapping[str, Rows], expected: Rows | None = None, engine: str = 'duckdb') -> pa.Table
+testing.assert_contract(node: Node | ir.Table, data: Mapping[str, Rows], expected: Rows | None = None, engine: str | None = None) -> pa.Table
 ```
 
 
@@ -30,8 +30,8 @@ The rows of each table the node reads, by name: its sources, and the stored node
 `expected: Rows | None = None`  
 The rows the node should give on `data`: dicts by column name, tuples in column order, or an Arrow table.
 
-`engine: str = ``"duckdb"`  
-Where to run the node: `"duckdb"` (the default), `"polars"` or `"spark"`.
+`engine: str | None = None`  
+Where to run the node: `"duckdb"`, `"polars"` or `"spark"`. Default: the default engine (`sv.connect()`'s).
 
 
 ## Returns

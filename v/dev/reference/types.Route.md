@@ -10,7 +10,7 @@ Usage
 types.Route(
     engine,
     taken,
-    profile,
+    semantics,
     why,
     deterministic=True,
     warnings=(),
@@ -18,8 +18,10 @@ types.Route(
     cls=None,
     evidence=None,
     shims=(),
+    shim_texts=(),
     reproducible=None,
     rerun_evidence=None,
+    read_routes=dict(),
     fallbacks=(),
     lenses=None,
     bound_proved=None,
@@ -44,7 +46,7 @@ The engine, by name.
 `taken: Taken | None`  
 The route taken; `"unverified"` for a plan that is not proved, run with `unverified=True`; None when the plan is refused.
 
-`profile: str`  
+`semantics: str`  
 The profile the proof the run relies on is under: the engine's own for `"native"`, `"transfer"` and `"recheck"`, `"portable"` for `"translated"`; for a refusal, the profile the plan was verified under.
 
 `why: str`  
@@ -68,11 +70,17 @@ The plan's class on the engine ("Classes of an engine's functions" in `docs/core
 `shims: tuple[str, …] = ()`  
 The shims the translation writes for this plan, by option.
 
+`shim_texts: tuple[str, …] = ()`  
+What each of [shims](types.Route.md#sverify.types.Route.shims) does, as the checker's verdict says it (the `ObsRow` of its option in Lean's engine tables).
+
 `reproducible: Lenses | None = None`  
 What a rerun had to reproduce, where the caller required one; the route was refused unless the engine's run-to-run variation refines it.
 
 `rerun_evidence: Evidence | None = None`  
 `"proved"` where every option's run-to-run variation is in the tables and proved, `"tested"` where one rests on a test or an unproved bound; None without [reproducible](types.Route.md#sverify.types.Route.reproducible). An option without a statement refuses the route (`rerun_unknown`).
+
+`read_routes: dict[str, tuple[ReadRoute, str]] = dict()`  
+How the engine reads each input table, by name: its `ReadRoute` and why, recorded by [Report.run](Report.run.md#sverify.Report.run) (F53, N11). A table read through Arrow says why it leaves the engine's own reader; a refused one, what refuses it.
 
 `fallbacks: tuple[str, …] = ()`  
 On Polars, the nodes of the plan's streaming plan that run on the in-memory engine (`sverify_polars.engine.fallback_nodes`), recorded by [Report.run](Report.run.md#sverify.Report.run): the in-memory engine's facts hold for those.
@@ -131,6 +139,7 @@ Whether no route takes the plan to the engine ([kind](types.Issue.md#sverify.typ
 | Name | Description |
 |----|----|
 | [__str__()](#__str__) | The class first, then what it means for this plan and the |
+| [read_lines()](#read_lines) | Each input table's read route, one line each: "t: native (…)". |
 
 ------------------------------------------------------------------------
 
@@ -149,3 +158,19 @@ __str__()
 
 
 evidence: "shim (integer division …); evidence tested". The long form is [reason](types.Postcondition.md#sverify.types.Postcondition.reason).
+
+
+------------------------------------------------------------------------
+
+
+#### read_lines()
+
+
+Each input table's read route, one line each: "t: native (…)".
+
+
+Usage
+
+``` python
+read_lines()
+```

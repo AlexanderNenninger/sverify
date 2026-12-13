@@ -1,7 +1,7 @@
 ## testing.installed_engines()
 
 
-The engines of [sverify.engines.ENGINES](engines.ENGINES.md#sverify.engines.ENGINES) that can run here: DuckDB
+The engines of [sverify.engines.ENGINES](engines.ENGINES.md#sverify.engines.ENGINES) that can run here: the
 
 
 Usage
@@ -11,7 +11,7 @@ testing.installed_engines()
 ```
 
 
-always, Polars when its extra is installed.
+installed plugins' local engines whose modules import, such as DuckDB with the `duckdb` extra and Polars with `polars`.
 
 
 ## Returns

@@ -321,7 +321,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 }
 </style>
 
-[All entries](index.md)[Upstream bugs](upstream-bugs.md)[Spec gaps](spec-gaps.md)[DuckDB facts](duckdb-facts.md)[Polars facts](polars-facts.md)[Other engines](other-facts.md)[Coverage](coverage.md)[Realizability](realizability.md)
+[All entries](index.md)[Upstream bugs](upstream-bugs.md)[Spec gaps](spec-gaps.md)[DuckDB facts](duckdb-facts.md)[Polars facts](polars-facts.md)[Spark facts](spark-facts.md)[Other engines](other-facts.md)[Coverage](coverage.md)[Realizability](realizability.md)
 
 Bugs and surprising behaviours sverify found in the projects it builds on, from [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/main/docs/upstream/bugs) ([the format](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bug.schema.json), [the prefixes](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/README.md)).
 
@@ -1080,7 +1080,7 @@ Reproduction:
 
 How sverify handles it:
 
-- A `Scan` reads each double column through `CASE WHEN isnan(x) THEN 'NaN' ELSE x + 0.0 END`, which DuckDB keeps no statistics for (#173). Setting `can_have_nan := true` on `read_parquet` might replace the `isnan` rewrite; that is for the sverify owners to decide.
+- A [Scan](../reference/engines.Scan.md#sverify.engines.Scan) reads doubles raw (ruling 411, \#3683) and passes `can_have_nan = true` to `read_parquet`, so DuckDB does not trust the statistics' min and max of a double. Spark's native scan reads each double through `nanvl(x, x)`, which returns `x` and through which Spark pushes no filter to the statistics.
 
 Status: filed [\#25521](https://github.com/duckdb/duckdb/issues/25521), open (reproduced); reproduces on 2.0.0 and the 2.0.1/2.1.0 nightlies. Main adds an opt-in `parquet_can_have_nan` setting ([\#27969](https://github.com/duckdb/duckdb/pull/27969)); the default still trusts the statistics. The wrong `max(x)` is new since 1.5 (1.4.1 gives NaN). The Parquet docs document the `can_have_nan` option (default `false`), with which the reader accounts for NaN in a column's min/max statistics (https://duckdb.org/docs/2.0/data/parquet/overview#parameters): the wrong results under the default are documented behaviour, and the report should cite the option.
 
@@ -2273,6 +2273,38 @@ Found by \#1098 step 1 (ruling 386, K4): engines/polars/probes/current_timestamp
 - Checked 2026-12-10 against ibis-framework 12.0.0, ibis main f836ea6e, polars 2.2.0: The probe on homelab: a != b by 80 to 104 µs over four runs. main's compiler.py has the same translation. No duplicate among Ibis's issues.
 
 
+## IB-17: Ibis's DuckDB compiler (`visit_NonNullLiteral`) builds `sge.Interval` with `unit` a Python string, where …
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> Ibis 12.0.0 bug
+
+
+Ibis's DuckDB compiler (`visit_NonNullLiteral`) builds `sge.Interval` with `unit` a Python string, where SQLGlot types it `Expr | None` and Ibis's base compiler passes `sge.Var`. Pure SQLGlot writes it anyway; its compiled build (`sqlglot[c]`) checks the type in `TimeUnit.unit` and raises `TypeError: sqlglot.expressions.core.Expr or None object expected; got str`, so every interval literal fails on DuckDB. The ClickHouse compiler (`visit_NonNullLiteral`) and the PySpark one (`visit_TimestampRange`) pass the same string, but each fails earlier under the compiled build for other reasons (ClickHouse: "interpreted classes cannot inherit from compiled"; PySpark's `_build_sequence`: a `Bracket` where a `Func` is expected).
+
+Reproduction:
+
+- ``` python
+  # uv run --no-project --with 'ibis-framework[duckdb]==12.0.0' --with 'sqlglot[c]==30.35.0' python
+  import ibis
+  t = ibis.table({'d': 'date'}, name='t')
+  ibis.to_sql(t.select(e=t.d + ibis.interval(days=1)), dialect='duckdb')
+  # TypeError: sqlglot.expressions.core.Expr or None object expected; got str
+  # dialect='postgres' writes it
+  ```
+
+How sverify handles it:
+
+- sverify does not depend on `sqlglot[c]`, so its users get pure SQLGlot and the bug is not reached. The lift itself runs under either build (#3513); the compiled build's speed (about 1.5x on the lift) waits on this fix.
+
+Status: Reproduces on Ibis 12.0.0, the latest release, with SQLGlot's compiled build (sqlglotc 30.35.0); Ibis main has the same code. No open issue in Ibis or SQLGlot reports it. Exit: once an Ibis release passes the unit as a node, sverify can depend on `sqlglot[c]` (#3205).
+
+See: issues [\#1787](https://github.com/AlexanderNenninger/sverify/issues/1787), [\#3205](https://github.com/AlexanderNenninger/sverify/issues/3205); files [`python/scripts/bench/bench_lift.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/scripts/bench/bench_lift.py).
+
+Found by \#3205 and \#3513: the fast suite under the compiled build fails every Ibis query with an interval.
+
+- Checked 2026-12-12 against ibis-framework 12.0.0, ibis main f836ea6e, sqlglot 30.35.0, sqlglotc 30.35.0: ../sverify-upstream-reports/repros/IB-17.py; ibis/backends/sql/compilers/duckdb.py on main passes the same string unit. No match in ibis-project/ibis or tobymao/sqlglot issues for sqlglotc, sqlglot\[c\] or the error text.
+
+
 # Polars
 
 
@@ -3114,7 +3146,7 @@ Reproduction:
 
 How sverify handles it:
 
-- sverify never uses SQLGlot's transpiler for semantics (#231); the lift's profiles decide. May be a known limitation upstream, not a bug: check their docs and issues first.
+- sverify never uses SQLGlot's transpiler for semantics (#231); the lift's profiles decide. May be a known limitation upstream, not a bug: check their docs and issues first. Ibis 12's `Table.sql(query, dialect=X)` and `Backend.sql(query, dialect=X)` run this transpiler and store only its output, the backend's SQL; the `SQLStringView` keeps neither X nor the original text. sverify reads that stored text in the backend's dialect (#3577, `test_ibis_sql_dialect.py::test_a_transpiled_view_is_read_as_the_text_ibis_stores`): it verifies the SQL the backend runs, which may mean otherwise than the query as written in X. Possible upstream ask, not posted: Ibis keeping the source dialect on the op, so sverify could refuse a transpiled step.
 
 Status: not a bug: out of scope upstream ([\#8531](https://github.com/tobymao/sqlglot/issues/8531), [comment](https://github.com/tobymao/sqlglot/pull/8532#issuecomment-6035457336)). Unchanged on 30.29.0 and main (bdaf7d1, 2026-11-04).
 
@@ -3632,11 +3664,11 @@ Reproduction:
 
 How sverify handles it:
 
-- The Spark profile (#739) writes `negate` of a `DECIMAL(p,s)` as `-x` up to 34 digits and as `0 - x` past them, with `0` a `DECIMAL(1,0)`, where its type keeps the scale: up to 37 digits, or 38 at a scale of 6 or less (`SparkDialect.decimal_neg`); [abs](../reference/types.Within.md#sverify.types.Within.abs) as `CASE WHEN x < 0 THEN <that> ELSE x END`. A `DECIMAL(38,s)` with `s > 6` is refused, naming SP-1: with precision loss on (the default, which the profile requires) `0 - x` needs 39 digits and drops one of scale. `Spark.decimal_negate_sub` (engines/spark/Sverify/Spark/Shims.lean) proves the choice. The fix upstream is to negate the Java `BigDecimal` (`decimalVal.underlying.negate()`), which is exact.
+- The Spark profile (#739) writes [negate](../reference/engines.parts.Backend.md#sverify.engines.parts.Backend.negate) of a `DECIMAL(p,s)` as `-x` up to 34 digits and as `0 - x` past them, with `0` a `DECIMAL(1,0)`, where its type keeps the scale: up to 37 digits, or 38 at a scale of 6 or less (`SparkDialect.decimal_neg`); [abs](../reference/types.Within.md#sverify.types.Within.abs) as `CASE WHEN x < 0 THEN <that> ELSE x END`. A `DECIMAL(38,s)` with `s > 6` is refused, naming SP-1: with precision loss on (the default, which the profile requires) `0 - x` needs 39 digits and drops one of scale. `Spark.decimal_negate_sub` (engines/spark/Sverify/Spark/Shims.lean) proves the choice. The fix upstream is to negate the Java `BigDecimal` (`decimalVal.underlying.negate()`), which is exact.
 
 Status: Reproduces on Spark 4.3.0 in both ANSI modes, interpreted and codegen. SPARK-45438 (open since 2023, Scala 2.13 builds) reports the raise for `-x` and `abs(x)` at the largest 38-digit decimal; the silent rounding of any decimal past 34 significant digits is the same cause and is not in it. Source at v4.3.0 (98bc0212): `Decimal.unary_-` still negates the Scala `BigDecimal`, whose `MathContext` is `DECIMAL128`.
 
-See: facts [spark-decimal-negate](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-decimal-negate); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#739](https://github.com/AlexanderNenninger/sverify/issues/739); upstream <https://issues.apache.org/jira/browse/SPARK-45438>; files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json), [`engines/spark/facts/spark-decimal-negate.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-negate.json), [`engines/spark/probes/fuzz.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/fuzz.json), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/dialect.py), [`engines/spark/Sverify/Spark/Shims.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/Sverify/Spark/Shims.lean), [`engines/spark/tests/test_spark_decimal.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_spark_decimal.py).
+See: facts [spark-decimal-negate](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-decimal-negate); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#739](https://github.com/AlexanderNenninger/sverify/issues/739); upstream <https://issues.apache.org/jira/browse/SPARK-45438>; files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json), [`engines/spark/facts/spark-decimal-negate.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-negate.json), [`engines/spark/probes/fuzz.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/fuzz.json), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/dialect.py), [`engines/spark/Sverify/Spark/Shims.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/Sverify/Spark/Shims.lean), [`engines/spark/tests/test_spark_decimal.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_spark_decimal.py).
 
 Found by the Spark characterization (#738): sverify_dev.probe_spark, then a manual repro of `decimal-overflow-subtract`.
 
@@ -3662,7 +3694,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0 in both ANSI modes, interpreted and codegen. Filed upstream as SPARK-59859 (open, 2026-09-29), which describes the same wrap for `date_add`, `date_sub`, `date ± int` and `try_add`.
 
-See: facts [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#251](https://github.com/AlexanderNenninger/sverify/issues/251); upstream <https://issues.apache.org/jira/browse/SPARK-59859>; files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-date-range.json).
+See: facts [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#251](https://github.com/AlexanderNenninger/sverify/issues/251); upstream <https://issues.apache.org/jira/browse/SPARK-59859>; files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-date-range.json).
 
 Found by the Spark characterization (#738): sverify_dev.probe_spark, probe date-range-far.
 
@@ -3687,7 +3719,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release, in both ANSI modes; main not read. No issue for the missing error class: SPARK-54836 (open) asks for the timestamp's value in the same `ArithmeticException`.
 
-See: facts [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-date-range.json).
+See: facts [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-date-range.json).
 
 Found by the Spark characterization (#738): sverify_dev.probe_spark, probe timestamp-overflow.
 
@@ -3714,7 +3746,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release: `INVALID_PARAMETER_VALUE.PATTERN` interpreted, a bare `PatternSyntaxException` through codegen; main not read. No upstream issue found in ASF JIRA.
 
-See: facts [spark-regex](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-regex); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#50](https://github.com/AlexanderNenninger/sverify/issues/50); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json), [`engines/spark/facts/spark-regex.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-regex.json).
+See: facts [spark-regex](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-regex); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#50](https://github.com/AlexanderNenninger/sverify/issues/50); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json), [`engines/spark/facts/spark-regex.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-regex.json).
 
 Found by the Spark characterization (#738): sverify_dev.probe_spark, probe string-regex-invalid.
 
@@ -3741,7 +3773,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release, with ANSI on (`floor(NaN)` and `ceil(NaN)` are 0); main not read. No upstream issue found in ASF JIRA; SPARK-28135 is about large values, not NaN.
 
-See: facts [spark-round](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-round); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#739](https://github.com/AlexanderNenninger/sverify/issues/739); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json), [`engines/spark/facts/spark-round.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-round.json).
+See: facts [spark-round](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-round); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#739](https://github.com/AlexanderNenninger/sverify/issues/739); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json), [`engines/spark/facts/spark-round.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-round.json).
 
 Found by the Spark characterization (#738): sverify_dev.probe_spark, probes double-floor-nan and double-floor-inf.
 
@@ -3768,7 +3800,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release, in both ANSI modes; main not read. No upstream issue found in ASF JIRA; related, other functions: SPARK-60073 (`try_make_timestamp`), SPARK-47571 (`date_format`).
 
-See: facts [spark-raise-set](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-raise-set), [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/facts/spark-raise-set.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-raise-set.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-date-range.json).
+See: facts [spark-raise-set](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-raise-set), [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/facts/spark-raise-set.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-raise-set.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-date-range.json).
 
 Found by Spark's SQL query tests at v4.3.0 (sverify_dev.spark_tests, Spark evidence session): datetime-parsing-invalid.sql.
 
@@ -3795,7 +3827,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release, in both ANSI modes; main not read. No upstream issue found in ASF JIRA ("Rounding necessary": none).
 
-See: facts [spark-raise-set](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-raise-set), [spark-timestamp-precision](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-timestamp-precision); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/facts/spark-raise-set.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-raise-set.json), [`engines/spark/facts/spark-timestamp-precision.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-timestamp-precision.json).
+See: facts [spark-raise-set](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-raise-set), [spark-timestamp-precision](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-timestamp-precision); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/facts/spark-raise-set.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-raise-set.json), [`engines/spark/facts/spark-timestamp-precision.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-timestamp-precision.json).
 
 Found by Spark's SQL query tests at v4.3.0 (sverify_dev.spark_tests, Spark evidence session): timestamp.sql.
 
@@ -3847,7 +3879,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0 (and 4.0.1); main not read. The javadoc of `CollationAwareUTF8String.toUpperCase(UTF8String)` and `toLowerCase(UTF8String)` says "using the ICU root locale rules"; the code calls `UCharacter.toUpperCase(String)`, which takes the JVM's default locale. No upstream issue searched yet.
 
-See: facts [spark-case](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-case), [spark-case-collated](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-case-collated); files [`engines/spark/facts/spark-case.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-case.json), [`engines/spark/facts/spark-case-collated.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-case-collated.json).
+See: facts [spark-case](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-case), [spark-case-collated](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-case-collated); files [`engines/spark/facts/spark-case.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-case.json), [`engines/spark/facts/spark-case-collated.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-case-collated.json).
 
 Found by the D51 case-mapping probes (sverify_dev.case_tables -spark-setting).
 
@@ -3878,7 +3910,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release. No JIRA issue found (searched 2026-11-29 for the 2^63 double-to-long overflow; SPARK-60943, a resolved DECIMAL(19,0)-to-BIGINT overflow, is related).
 
-See: facts [spark-cast-double-to-int](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-cast-double-to-int); pull requests [\#2630](https://github.com/AlexanderNenninger/sverify/pull/2630); files [`engines/spark/facts/spark-cast-double-to-int.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-cast-double-to-int.json), [`engines/spark/probes/cast_double_to_bigint_edges.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/cast_double_to_bigint_edges.py), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/dialect.py).
+See: facts [spark-cast-double-to-int](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-cast-double-to-int); pull requests [\#2630](https://github.com/AlexanderNenninger/sverify/pull/2630); files [`engines/spark/facts/spark-cast-double-to-int.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-cast-double-to-int.json), [`engines/spark/probes/cast_double_to_bigint_edges.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/cast_double_to_bigint_edges.py), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/dialect.py).
 
 Found by the upstream-bug sweep of 2026-11-29: the description of engines/spark/facts/spark-cast-double-to-int.json.
 
@@ -3909,7 +3941,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release, with ANSI on and off. No JIRA issue found (searched 2026-11-29 for decimal comparisons that round past 38 digits).
 
-See: facts [spark-decimal-compare-scale](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-decimal-compare-scale); issues [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484); files [`engines/spark/facts/spark-decimal-compare-scale.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-compare-scale.json), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/dialect.py).
+See: facts [spark-decimal-compare-scale](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-decimal-compare-scale); issues [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484); files [`engines/spark/facts/spark-decimal-compare-scale.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-compare-scale.json), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/dialect.py).
 
 Found by the upstream-bug sweep of 2026-11-29: the description of engines/spark/facts/spark-decimal-compare-scale.json.
 

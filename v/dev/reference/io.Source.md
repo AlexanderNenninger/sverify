@@ -37,6 +37,9 @@ What the batches rest on, such as `"rows are only appended, in order of ts"`. De
 `on_violation: Literal[``"error", `<span class="st">`"quarantine"``, ``"hold"``] | None`</span>` = None`  
 What a refresh does with a batch that breaks a precondition on this source, for transforms that set no [on_violation](ContractedTransform.md#sverify.ContractedTransform.on_violation) of their own: `"error"`, `"quarantine"` or `"hold"` (see [sverify.transform](transform.md#sverify.transform)). Default: None, `"error"`.
 
+`credentials: Credentials = None`  
+The credentials [read](odcs.read.md#sverify.odcs.read) uses, so reports list them: secrets by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret)), or a [Storage](io.Storage.md#sverify.io.Storage), whose scope says whether the table is inside. sverify never opens anything with them. Default: none.
+
 
 ## Attributes
 
@@ -46,6 +49,9 @@ The table's name in the plans that read it.
 
 `assumes: str | None`  
 What the batches rest on, or None.
+
+`credentials: tuple[Secret | Storage, …]`  
+The credentials declared, as secrets and [Storage](io.Storage.md#sverify.io.Storage)s.
 
 `on_violation`  
 What a refresh does with a batch that breaks a precondition, for transforms that set none: `"error"`, `"quarantine"`, `"hold"`, or None (`"error"`).
@@ -104,7 +110,7 @@ print(big.refresh())
 The secrets the source reads with, by name (#778).
 
 
-`credentials: tuple[Secret, …] = declared(credentials)`
+`credentials: tuple[Secret | Storage, …] = declared(credentials)`
 
 
 ------------------------------------------------------------------------

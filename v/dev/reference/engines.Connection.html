@@ -117,7 +117,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -172,8 +172,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -199,15 +199,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -218,15 +218,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -237,11 +237,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -380,6 +380,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/DATASET_KINDS.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">DATASET_KINDS</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/label.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">label</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1120,6 +1126,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Scan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Scan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.EqualityDelete.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.EqualityDelete</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.Dialect.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.Dialect</span></a>
   </div>
@@ -1184,8 +1202,62 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.asof_joins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.asof_joins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.delta_plans.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.delta_plans</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.read_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.read_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.rename_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.rename_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.engine_plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.function_names.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.function_names</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.quantile_fraction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.quantile_fraction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.sum_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.sum_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.avg_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.avg_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.mod_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.mod_digits</span></a>
   </div>
 </li>
       </ul>
@@ -1450,6 +1522,90 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">profiles.plugins</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsStore.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsStore</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsRows.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsRows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Backend.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Backend</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsState.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsState</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Part.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Part</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Lazy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Lazy</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_A.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_A</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_B.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_B</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MIN_MOD_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MIN_MOD_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.RANGE_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.RANGE_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.DECIMAL_MOD_38.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.DECIMAL_MOD_38</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1556,8 +1712,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/errors.NotShardable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.NotShardable</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/errors.CheckerVersionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.CheckerVersionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.EngineMissingError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.EngineMissingError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1570,6 +1738,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.EngineSettingsError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.EngineSettingsError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.PluginConflictError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.PluginConflictError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,6 +1802,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">errors.ProfilePluginWarning</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SverifyDeprecationWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SverifyDeprecationWarning</span></a>
+  </div>
+</li>
       </ul>
   </li>
     </ul>
@@ -1684,7 +1864,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L150-L318" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L147-L317" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">Connection</span>(<span class="va">engine</span><span class="op">=</span><span class="cn-none">None</span>)</span></code></pre></div>
@@ -1692,7 +1872,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="doc-text">
 <p><a href="connect.html#sverify.connect" class="gdls-link gdls-code">sverify.connect()</a> makes one; the class is for type hints.</p>
 <ul>
-<li><code>create(name, schema, rows)</code> and <code>put(name, table)</code> add a table; <code>get(name)</code> is the table as given, the input of every engine, and <code>rows(name)</code> its rows. A table may instead be one DuckDB reads where it is: a table format’s files (<code>Scan</code>), or a table DuckDB holds, such as a view’s state (<code>Resident</code>).</li>
+<li><code>create(name, schema, rows)</code> and <code>put(name, table)</code> add a table; <code>get(name)</code> is the table as given, the input of every engine, and <code>rows(name)</code> its rows. A table may instead be one DuckDB reads where it is: a table format’s files (<a href="engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a>), or a table DuckDB holds, such as a view’s state (<code>Resident</code>).</li>
 <li><code>table(name)</code> is an Ibis table bound to it, through an Ibis DuckDB backend that views the Arrow tables. Contracts find a table’s data and metadata through it, and Ibis’s own <code>execute</code> works on it; <code>con.table(name).get_backend()</code> is the backend, for SQL of your own.</li>
 <li><a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> runs plans (<a href="engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a>) unless a call names another.</li>
 </ul>
@@ -1818,7 +1998,7 @@ Table <a href="io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L228-L242" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L244-L258" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>create(name, schema, rows<span class="op">=</span>())</span></code></pre></div>
@@ -1854,7 +2034,7 @@ Tuples in the schema’s column order. Default: no rows.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L311-L318" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L312-L317" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>drop(name)</span></code></pre></div>
@@ -1868,13 +2048,13 @@ Tuples in the schema’s column order. Default: no rows.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L257-L260" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L273-L276" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>get(name)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>reads where it is (<code>Scan</code>, <code>Resident</code>).</p>
+<p>reads where it is (<a href="engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a>, <code>Resident</code>).</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1885,7 +2065,7 @@ Tuples in the schema’s column order. Default: no rows.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L253-L255" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L269-L271" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>has(name)</span></code></pre></div>
@@ -1899,7 +2079,7 @@ Tuples in the schema’s column order. Default: no rows.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L266-L297" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L282-L310" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>put(name, table)</span></code></pre></div>
@@ -1917,7 +2097,7 @@ Tuples in the schema’s column order. Default: no rows.
 </dd>
 <dt><code><span class="doc-parameter-name">table</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">pa.Table | Native</span></code></dt>
 <dd>
-Its contents, or a table DuckDB reads where it is (a <code>Scan</code> of files, a <code>Resident</code> table), which the Ibis backend views.
+Its contents, or a table DuckDB reads where it is (a <a href="engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a> of files, a <code>Resident</code> table), which the Ibis backend views.
 </dd>
 </dl>
 </div>
@@ -1931,7 +2111,7 @@ Its contents, or a table DuckDB reads where it is (a <code>Scan</code> of files,
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L244-L251" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L260-L267" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>rows(name)</span></code></pre></div>
@@ -1959,7 +2139,7 @@ The connection has no table <a href="io.Secret.html#sverify.io.Secret.name" clas
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L262-L264" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/engine.py#L278-L280" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>schema(name)</span></code></pre></div>

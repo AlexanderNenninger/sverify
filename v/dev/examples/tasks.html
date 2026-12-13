@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -174,15 +174,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -193,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -212,11 +212,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -287,6 +287,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
   </div>
@@ -313,6 +319,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../examples/how-to-table-formats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Delta Lake and Iceberg</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -347,6 +359,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-production.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Reproducible sinks, engine settings, sharding and pytest</span></a>
   </div>
@@ -361,8 +379,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#the-api-in-brief" id="toc-the-api-in-brief" class="nav-link active" data-scroll-target="#the-api-in-brief">The API in brief</a></li>
-  <li><a href="#pages" id="toc-pages" class="nav-link" data-scroll-target="#pages">Pages</a></li>
+  <li><a href="#using-the-api-in-brief" id="toc-using-the-api-in-brief" class="nav-link active" data-scroll-target="#using-the-api-in-brief">Using the API, in brief</a></li>
+  <li><a href="#finding-a-page" id="toc-finding-a-page" class="nav-link" data-scroll-target="#finding-a-page">Finding a page</a></li>
   </ul>
 </nav>
     </div>
@@ -407,7 +425,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>One page per task, listed under <a href="#pages">Pages</a>. <a href="../examples/examples.html">Getting started</a> is the on-ramp, in ten steps, and <a href="../examples/examples.html">on the site</a> too. The examples here run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
+<p>Each how-to page covers one task, and <a href="#finding-a-page">Finding a page</a> lists them. If you are new to sverify, start with <a href="../examples/examples.html">Getting started</a>, the on-ramp in ten steps, also <a href="../examples/examples.html">on the site</a>. The examples here run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
@@ -418,7 +436,7 @@ main section.level2 {
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>], <span class="st">"customer"</span>: [<span class="st">"ada"</span>, <span class="st">"bob"</span>], <span class="st">"amount"</span>: [<span class="dv">30</span>, <span class="dv">5</span>]}), name<span class="op">=</span><span class="st">"orders"</span></span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>orders.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="dv">3</span>, <span class="st">"cy"</span>, <span class="dv">50</span>)], deletes<span class="op">=</span>[(<span class="dv">1</span>, <span class="st">"ada"</span>, <span class="dv">30</span>)]))  <span class="co"># now orders holds bob and cy</span></span></code></pre></div>
-<p>A transform states what it assumes about its inputs (<a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>) and what it promises about its output (<code>ensures</code>); <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> runs it, here on Polars by a route that says how the proof carries over (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes</a>):</p>
+<p>A transform states what it assumes about its inputs (<a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>) and what it promises about its output (<code>ensures</code>). <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> runs the transform, here on Polars. A route says how the proof carries over to that engine (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes</a>):</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>, _.amount <span class="op">&lt;</span> <span class="dv">1_000_000_000</span>, sv.unique(<span class="st">"id"</span>)]},</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[_.doubled <span class="op">&gt;=</span> <span class="dv">22</span>, sv.unique(<span class="st">"id"</span>)],</span>
@@ -431,9 +449,9 @@ main section.level2 {
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>first.refresh(engine<span class="op">=</span><span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
 <span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(first.to_arrow().to_pylist())</span>
 <span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 3, 'doubled': 100}]</span></span></code></pre></div>
-<p>The <a href="../index.md">API reference</a> documents every public function and class, for the released version (built from <code>python/great-docs.yml</code> with <code>poe docs-build</code>), and so do <a href="../skills.html">agent skills</a> for coding agents that write sverify code (<code>npx skills add https://alexandernenninger.github.io/sverify/</code>, or <code>sverify/skills/</code> in the wheel). The <a href="https://github.com/AlexanderNenninger/sverify/blob/main/README.md#the-tour">tour</a> covers each feature in notebooks 4 and 5.</p>
-<section id="the-api-in-brief" class="level1">
-<h1>The API in brief</h1>
+<p>The <a href="../index.md">API reference</a> documents every public function and class, for the released version. <code>poe docs-build</code> builds it from <code>python/great-docs.yml</code>. The <a href="../skills.html">agent skills</a> document the same for coding agents that write sverify code. Install them with <code>npx skills add https://alexandernenninger.github.io/sverify/</code>, or find them in <code>sverify/skills/</code> in the wheel. The <a href="https://github.com/AlexanderNenninger/sverify/blob/main/README.md#the-tour">tour</a> covers each feature in notebooks 4 and 5.</p>
+<section id="using-the-api-in-brief" class="level1">
+<h1>Using the API, in brief</h1>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink, DeltaSource  <span class="co"># IcebergSource, IcebergSink likewise</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -449,19 +467,22 @@ main section.level2 {
 <span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="co"># r = p.pipe(revenue, regions=regions).write(DeltaSink("s3://.../revenue"))</span></span>
 <span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="co"># r.refresh(engine="polars"); sv.group(r, other).refresh(); r.to_pandas()</span></span></code></pre></div>
 <ul>
-<li><code>@sv.transform(requires=..., ensures=..., on_unproved="error" | "check" | "warn")</code> proves a contract on each call; <code>.report</code> says what was proved and what is known about every output column. <code>sv.unique(...)</code> states keys.</li>
-<li><code>source.pipe(paid).pipe(revenue, regions=regions)</code> builds nodes left to right, in the order the data flows (the call form <code>revenue(paid(source), regions=regions)</code> is the same node). A step is a transform, SQL (<code>sv.sql(query)</code>, which binds the chained node to the one table the keywords leave over) or a plain function. A downstream precondition is proved from the upstream contract (<a href="../reference/errors.CompositionError.html#sverify.errors.CompositionError" class="gdls-link gdls-code">CompositionError</a> names a broken link).</li>
-<li>Without <code>.write</code> in between, transforms fuse into one plan; <code>.write(sink)</code> stores a node, exactly once per state, and nodes downstream read it as a versioned source. <code>refresh(engine=...)</code> updates the whole lineage, and <code>sv.group(a, b)</code> several outputs against the same source versions.</li>
-<li>Filters, projections, inner, cross, semi and anti joins, <code>UNION ALL</code>, <code>DISTINCT</code>, and <code>COUNT</code>, exact <code>SUM</code> and <code>AVG</code>, <code>MIN</code> and <code>MAX</code> per group are maintained from the changes. Another aggregate recomputes only the groups a batch touches, and a window only the partitions it touches; anything else is recomputed and diffed (<a href="../examples/how-to-nodes.html#nodes-composing-storing-refreshing">what refresh maintains</a>).</li>
-<li><code>sverify.io</code> has Delta, Iceberg and in-memory sources and sinks, and base classes for your own: a <a href="../reference/io.Source.html#sverify.io.Source" class="gdls-link gdls-code">Source</a> implements <code>read(since)</code> (<a href="../reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a>, <a href="../reference/io.from_frame.html#sverify.io.from_frame" class="gdls-link gdls-code">from_frame</a> and <a href="../reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> build one), a <a href="../reference/io.Sink.html#sverify.io.Sink" class="gdls-link gdls-code">Sink</a> implements <code>write(change)</code> (<a href="../reference/io.sink_from.html#sverify.io.sink_from" class="gdls-link gdls-code">sink_from</a> wraps a function).</li>
+<li><code>@sv.transform(requires=..., ensures=..., on_unproved="error" | "check" | "warn")</code> proves a contract on each call. Its <code>.report</code> says what was proved and what is known about every output column. <code>sv.unique(...)</code> states keys.</li>
+<li><code>source.pipe(paid).pipe(revenue, regions=regions)</code> builds nodes left to right, in the order the data flows. The call form <code>revenue(paid(source), regions=regions)</code> is the same node. A step is a transform, SQL or a plain function. For SQL, <code>sv.sql(query)</code> binds the chained node to the one table the keywords leave over. A downstream precondition is proved from the upstream contract, and <a href="../reference/errors.CompositionError.html#sverify.errors.CompositionError" class="gdls-link gdls-code">CompositionError</a> names a broken link.</li>
+<li>Without <code>.write</code> in between, transforms fuse into one plan. <code>.write(sink)</code> stores a node, exactly once per state, and nodes downstream read the stored node as a versioned source. <code>refresh(engine=...)</code> updates the whole lineage. <code>sv.group(a, b)</code> updates several outputs against the same source versions.</li>
+<li>Refresh maintains filters, projections, joins (inner, cross, semi and anti), <code>UNION ALL</code> and <code>DISTINCT</code> from the changes. It also maintains <code>COUNT</code>, exact <code>SUM</code> and <code>AVG</code>, <code>MIN</code> and <code>MAX</code> per group. Another aggregate recomputes only the groups a batch touches, and a window only the partitions it touches. Anything else is recomputed and diffed (<a href="../examples/how-to-nodes.html#nodes-composing-storing-refreshing">what refresh maintains</a>).</li>
+<li><code>sverify.io</code> has Delta, Iceberg and in-memory sources and sinks, and base classes for your own. A <a href="../reference/io.Source.html#sverify.io.Source" class="gdls-link gdls-code">Source</a> implements <code>read(since)</code>, and <a href="../reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a>, <a href="../reference/io.from_frame.html#sverify.io.from_frame" class="gdls-link gdls-code">from_frame</a> and <a href="../reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> build one. A <a href="../reference/io.Sink.html#sverify.io.Sink" class="gdls-link gdls-code">Sink</a> implements <code>write(change)</code>, and <a href="../reference/io.sink_from.html#sverify.io.sink_from" class="gdls-link gdls-code">sink_from</a> wraps a function as one.</li>
 <li><code>sverify.testing</code> has <a href="../reference/testing.assert_contract.html#sverify.testing.assert_contract" class="gdls-link gdls-code">assert_contract</a>, <a href="../reference/testing.assert_engines_agree.html#sverify.testing.assert_engines_agree" class="gdls-link gdls-code">assert_engines_agree</a> and the Hypothesis strategy <a href="../reference/testing.cases.html#sverify.testing.cases" class="gdls-link gdls-code">cases</a> for pytest, with the plugin’s <code>sv_engine</code> and <code>sv_source</code> fixtures.</li>
-<li><code>report.run(con, engine, route="auto")</code> runs a proved plan on an engine by a route (<code>report.routes</code> records it, with its class), and <code>refresh(engine=..., route="auto")</code> does the same for each node. <code>sv.equivalent(...)</code> in <code>ensures</code> names the lenses, and <code>reproducible=</code> on a sink what a rerun must reproduce.</li>
-<li><code>sverify.engines</code> has the engines, SQL dialects and plans (<a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">run_sharded</a> runs a plan per shard and combines the results, with a proof that the result is the same); <code>sverify.errors</code> the exceptions.</li>
+<li><code>report.run(con, engine, route="auto")</code> runs a proved plan on an engine by a route, and <code>report.routes</code> records the route with its class. <code>refresh(engine=..., route="auto")</code> does the same for each node.</li>
+<li><code>sv.equivalent(...)</code> in <code>ensures</code> names the lenses (what a comparison of results observes). <code>reproducible=</code> on a sink says what a rerun must reproduce.</li>
+<li><code>sverify.engines</code> has the engines, SQL dialects and plans. <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">run_sharded</a> runs a plan per shard and combines the results, with a proof that the result is the same. <code>sverify.errors</code> has the exceptions.</li>
 </ul>
-<p>Refused for now: correlated scalar subqueries in Ibis, unbound parameters (<code>sv.verify(expr, params={p: 10})</code> checks an <code>ibis.param</code> with its value), <code>sample</code> and <code>random()</code>, among the operations <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage.md">the Ibis coverage table</a> marks ✗. <a href="../design/how-it-works.html">How it works</a> says what is proved and what is trusted.</p>
+<p>Sverify refuses some operations for now, among those <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage.md">the Ibis coverage table</a> marks ✗. They include correlated scalar subqueries in Ibis, <code>sample</code> and <code>random()</code>. An <code>ibis.param</code> is proved for every value and bound at each run, <code>report.run(con, params={p: 10})</code> (<a href="../semantics/reference-semantics.html#parameters">parameters</a>).</p>
+<p><a href="../design/how-it-works.html">How it works</a> says what is proved and what is trusted.</p>
 </section>
-<section id="pages" class="level1">
-<h1>Pages</h1>
+<section id="finding-a-page" class="level1">
+<h1>Finding a page</h1>
+<p>Each how-to guide covers one task. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/README.md">The map of the docs</a> lists every page by its kind.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -483,24 +504,32 @@ main section.level2 {
 <td>Division by zero, overflow and bad casts, and the guards that rule them out</td>
 </tr>
 <tr class="even">
+<td><a href="../examples/how-to-lenses.html">Lenses</a></td>
+<td>Read what a verification observes, and name the lenses a result is compared under</td>
+</tr>
+<tr class="odd">
 <td><a href="../examples/how-to-bounds.html">Bounds, row caps and suggested preconditions</a></td>
 <td>Inferred bounds, row caps, non-overlapping ranges and rows per key</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../examples/how-to-command-line.html">Checking without running, and the command line</a></td>
 <td><code>sverify check</code>, its formats and exit codes, and the environment variables</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../examples/how-to-nodes.html">Nodes and composing contracts</a></td>
 <td>Pipe transforms into nodes, refresh them from changes, store the results</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../examples/how-to-quarantine.html">Bad rows: quarantine and hold</a></td>
 <td>What a refresh does with rows that break a precondition</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../examples/how-to-table-formats.html">Delta Lake and Iceberg</a></td>
 <td>A complete job in outline, and Delta and Iceberg sources and sinks</td>
+</tr>
+<tr class="even">
+<td><a href="../examples/how-to-custom-io.html">Writing your own sources and sinks</a></td>
+<td>Read and write any table with a source or sink of your own</td>
 </tr>
 <tr class="odd">
 <td><a href="../dbt/how-to-dbt.html">A dbt project</a></td>
@@ -511,24 +540,32 @@ main section.level2 {
 <td>Register a profile, runner or dialect from your own package</td>
 </tr>
 <tr class="odd">
+<td><a href="../design/how-to-sql-dialect-plugin.html">Add a SQL dialect from outside</a></td>
+<td>Read another dialect’s SQL into a plan from your own package</td>
+</tr>
+<tr class="even">
 <td><a href="../examples/how-to-credentials.html">Credentials</a></td>
 <td>Name the secrets a node uses</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../examples/how-to-openlineage.html">OpenLineage</a></td>
 <td>Emit lineage events with the contract</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../examples/how-to-time-buckets.html">Time buckets: bounded state</a></td>
 <td>Keep the state of a late-arriving stream bounded</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../examples/how-to-engines-and-sql.html">Engines, SQL and routes</a></td>
 <td>Run a proved plan on an engine, write its SQL, and read a route</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../examples/how-to-export.html">Exporting to Substrait and ODCS</a></td>
 <td>Hand the contract to other tools</td>
+</tr>
+<tr class="odd">
+<td><a href="../examples/how-to-rewrites.html">Proved rewrites</a></td>
+<td>See which rewrites the checker applied, and turn them on or off per run</td>
 </tr>
 <tr class="even">
 <td><a href="../examples/how-to-production.html">Reproducible sinks, engine settings, sharding and pytest</a></td>

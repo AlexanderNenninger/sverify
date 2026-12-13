@@ -73,7 +73,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
 <link href="../examples/how-to-command-line.html" rel="next">
-<link href="../examples/how-to-guards.html" rel="prev">
+<link href="../examples/how-to-lenses.html" rel="prev">
 <link href="../favicon.svg" rel="icon" type="image/svg+xml">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -174,15 +174,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -193,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -212,11 +212,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -287,6 +287,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link active">
  <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
   </div>
@@ -313,6 +319,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../examples/how-to-table-formats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Delta Lake and Iceberg</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -347,6 +359,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-production.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Reproducible sinks, engine settings, sharding and pytest</span></a>
   </div>
@@ -363,9 +381,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#inferred-bounds" id="toc-inferred-bounds" class="nav-link active" data-scroll-target="#inferred-bounds">Inferred bounds</a></li>
   <li><a href="#row-caps" id="toc-row-caps" class="nav-link" data-scroll-target="#row-caps">Row caps</a></li>
-  <li><a href="#non-overlapping-ranges" id="toc-non-overlapping-ranges" class="nav-link" data-scroll-target="#non-overlapping-ranges">Non-overlapping ranges</a></li>
-  <li><a href="#rows-per-key" id="toc-rows-per-key" class="nav-link" data-scroll-target="#rows-per-key">Rows per key</a></li>
-  <li><a href="#suggested-preconditions" id="toc-suggested-preconditions" class="nav-link" data-scroll-target="#suggested-preconditions">Suggested preconditions</a></li>
+  <li><a href="#declaring-non-overlapping-ranges" id="toc-declaring-non-overlapping-ranges" class="nav-link" data-scroll-target="#declaring-non-overlapping-ranges">Declaring non-overlapping ranges</a></li>
+  <li><a href="#bounding-the-rows-per-key" id="toc-bounding-the-rows-per-key" class="nav-link" data-scroll-target="#bounding-the-rows-per-key">Bounding the rows per key</a></li>
+  <li><a href="#reading-suggested-preconditions" id="toc-reading-suggested-preconditions" class="nav-link" data-scroll-target="#reading-suggested-preconditions">Reading suggested preconditions</a></li>
   </ul>
 </nav>
     </div>
@@ -424,7 +442,7 @@ main section.level2 {
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> VerificationError</span></code></pre></div>
 <section id="inferred-bounds" class="level1">
 <h1>Inferred bounds</h1>
-<p>An overflow at the declared width is an error, so <code>amount * 2</code> on a <code>BIGINT</code> needs a bound on <code>amount</code>. Sverify infers it: for each <code>+</code>, <code>-</code>, <code>*</code> by a constant, negation, <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> and timestamp truncation that may leave its range, it works out the range each input column must stay in. By default the plan is not proved until you declare it, and the report says where it came from and how to fix it (<a href="../semantics/reference-semantics.html#errors">why inferred preconditions are errors</a>):</p>
+<p>An overflow at the declared width is an error, so <code>amount * 2</code> on a <code>BIGINT</code> needs a bound on <code>amount</code>. Sverify infers that bound. It looks at each operation that may leave its range: <code>+</code>, <code>-</code>, <code>*</code> by a constant, negation, <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> and timestamp truncation. For each, it works out the range each input column must stay in. By default the plan is not proved until you declare the bound. The report says where the bound came from and how to fix the plan (<a href="../semantics/reference-semantics.html#errors">why inferred preconditions are errors</a>):</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>]}, ensures<span class="op">=</span>[_.twice <span class="op">&gt;=</span> <span class="dv">0</span>])</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> twice(orders):</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> orders.select(orders.<span class="bu">id</span>, twice<span class="op">=</span>orders.amount <span class="op">*</span> <span class="dv">2</span>)</span>
@@ -435,8 +453,16 @@ main section.level2 {
 <span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co"># 1 precondition needed (e.report has the details)</span></span>
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">#   needs: (_.amount &lt; 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...</span></span></code></pre></div>
-<p>Declare <code>_.amount &lt; 2**62</code>, or a tighter bound your data keeps, or filter the rows out first. A tool that phrases the fix in its own terms (a dbt test, an editor’s quick fix) reads <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a>: one <a href="../reference/types.Needed.html#sverify.types.Needed" class="gdls-link gdls-code">Needed</a> per precondition, with its table, column, comparison, bound, SQL and the runtime error it rules out. Each postcondition’s <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">Postcondition.reason</a> says the same of an unproved postcondition, as a code (<code>"not_a_key"</code>, <code>"may_be_false"</code>, <code>"may_be_null"</code>, …).</p>
-<p><a href="../reference/ContractedTransform.html#sverify.ContractedTransform.on_inferred" class="gdls-link gdls-code">on_inferred</a> takes four values: <code>"error"</code> (the default) needs the bound in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, <code>"warn"</code> assumes it with an <a href="../reference/errors.InferredWarning.html#sverify.errors.InferredWarning" class="gdls-link gdls-code">InferredWarning</a>, <code>"ignore"</code> assumes it without one, and <code>"off"</code> infers nothing:</p>
+<p>To fix the plan, declare <code>_.amount &lt; 2**62</code> or a tighter bound your data keeps, or filter the rows out first.</p>
+<p>A tool can phrase the fix in its own terms, such as a dbt test or an editor’s quick fix. Such a tool reads <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a>, which holds one <a href="../reference/types.Needed.html#sverify.types.Needed" class="gdls-link gdls-code">Needed</a> per precondition. Each <a href="../reference/types.Needed.html#sverify.types.Needed" class="gdls-link gdls-code">Needed</a> has the table, column, comparison, bound and SQL, and the runtime error it rules out. For an unproved postcondition, <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">Postcondition.reason</a> gives the same as a code (<code>"not_a_key"</code>, <code>"may_be_false"</code>, <code>"may_be_null"</code>, …).</p>
+<p><a href="../reference/ContractedTransform.html#sverify.ContractedTransform.on_inferred" class="gdls-link gdls-code">on_inferred</a> takes four values:</p>
+<ul>
+<li><code>"error"</code>, the default, needs the bound in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>.</li>
+<li><code>"warn"</code> assumes the bound with an <a href="../reference/errors.InferredWarning.html#sverify.errors.InferredWarning" class="gdls-link gdls-code">InferredWarning</a>.</li>
+<li><code>"ignore"</code> assumes the bound without a warning.</li>
+<li><code>"off"</code> infers nothing.</li>
+</ul>
+<p>For example, with <code>"ignore"</code>:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>]}, ensures<span class="op">=</span>[_.twice <span class="op">&gt;=</span> <span class="dv">0</span>], on_inferred<span class="op">=</span><span class="st">"ignore"</span>)</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> twice_assumed(orders):</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> orders.select(orders.<span class="bu">id</span>, twice<span class="op">=</span>orders.amount <span class="op">*</span> <span class="dv">2</span>)</span>
@@ -450,10 +476,10 @@ main section.level2 {
 <span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: amount ≥ 0</span></span>
 <span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: amount &lt; 2**62 (inferred from amount * 2)</span></span>
 <span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span></code></pre></div>
-<p>An assumed bound is a precondition like the rest. It is checked on the data at call time and on every refresh, or proved from Delta and Iceberg file statistics, and refresh reports list it as <code>orders: (_.amount &lt; 2**62) (inferred, checked on data)</code>. Downstream nodes build on it like on any other precondition of a source.</p>
+<p>An assumed bound is a precondition like the rest. It is checked on the data at call time and on every refresh, or proved from Delta and Iceberg file statistics. Refresh reports list it as <code>orders: (_.amount &lt; 2**62) (inferred, checked on data)</code>. Downstream nodes build on it like on any other precondition of a source.</p>
 <ul>
 <li><p>The inference is untrusted: the checker proves the contract again with the inferred bounds added, so a wrong bound makes the proof fail (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Infer.lean">analysis/Sverify/Analysis/Infer.lean</a>).</p></li>
-<li><p>Bounds are rounded inward to round numbers (<code>3 * 10**18</code>, <code>2**62</code>) and timestamps to whole years (<code>(ts + ibis.interval(days=1)).truncate("M")</code> needs <code>_.ts &lt; datetime(9999, 1, 1)</code>). A DATE or TIMESTAMP column lies in 0001-01-01 to 9999-12-31 by its type, and reading one outside fails (<a href="../semantics/reference-semantics.html#temporal">calendar functions</a>), so a column read needs no bound.</p></li>
+<li><p>Bounds are rounded inward to round numbers (<code>3 * 10**18</code>, <code>2**62</code>), and timestamp bounds to whole years. For example, <code>(ts + ibis.interval(days=1)).truncate("M")</code> needs <code>_.ts &lt; datetime(9999, 1, 1)</code>. A DATE or TIMESTAMP column lies in 0001-01-01 to 9999-12-31 by its type, and reading one outside fails (<a href="../semantics/reference-semantics.html#temporal">calendar functions</a>). So a column read needs no bound.</p></li>
 <li><p>Other runtime errors get preconditions the same way:</p>
 <table class="caption-top table">
 <thead>
@@ -502,10 +528,10 @@ main section.level2 {
 </tbody>
 </table>
 <p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_infer_errors.py">test_infer_errors.py</a> has these cases.</p></li>
-<li><p>A product or sum of two unbounded columns has no single weakest bound, the value of an aggregate (<code>SUM</code>) or window function has none on a column, and a value from another contracted transformation is bounded by its <code>ensures</code>. For these the report’s hint suggests a bound (<a href="../reference/types.Issue.html#sverify.types.Issue.hint" class="gdls-link gdls-code">Issue.hint</a>), and sverify assumes none.</p></li>
+<li><p>Some values get no inferred bound. A product or sum of two unbounded columns has no single weakest bound. The value of an aggregate (<code>SUM</code>) or window function has none on a column. A value from another contracted transformation is bounded by its <code>ensures</code>. For these, the report’s hint suggests a bound (<a href="../reference/types.Issue.html#sverify.types.Issue.hint" class="gdls-link gdls-code">Issue.hint</a>), and sverify assumes none.</p></li>
 <li><p><code>on_inferred="off"</code>, on <code>@sv.transform</code> and <code>sv.verify</code>, infers and assumes nothing: each overflow, a <code>SUM</code>’s included, fails the proof, and its hint names the bound to state.</p></li>
 </ul>
-<p>For what it does not infer, the report’s <code>hint:</code> lines name the bound to add. An integer <code>SUM</code> gets the range the checker knows for the column it adds up and the largest group whose sum then fits 64 bits, or a bound to add when the column has none:</p>
+<p>Where sverify infers no bound, the report’s <code>hint:</code> lines name the bound to add. For an integer <code>SUM</code>, the hint gives the range the checker knows for the summed column, and the largest group whose sum then fits 64 bits. When the column has no range, the hint gives a bound to add:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>samples <span class="op">=</span> ibis.table({<span class="st">"host"</span>: <span class="st">"string"</span>, <span class="st">"ts"</span>: <span class="st">"timestamp"</span>, <span class="st">"cpu"</span>: <span class="st">"int64"</span>}, name<span class="op">=</span><span class="st">"samples"</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>per_minute <span class="op">=</span> samples.group_by([<span class="st">"host"</span>, samples.ts.truncate(<span class="st">"m"</span>).name(<span class="st">"minute"</span>)]).aggregate(</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    cpu<span class="op">=</span>samples.cpu.<span class="bu">sum</span>()</span>
@@ -517,7 +543,7 @@ main section.level2 {
 </section>
 <section id="row-caps" class="level1">
 <h1>Row caps</h1>
-<p><code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> states that an input has at most <code>n</code> rows. The checker carries the caps through the plan (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Rows.lean">Rows.lean</a>), and an integer <code>SUM</code> of values in <code>[-m, m]</code> over at most <code>n</code> rows, with <code>n · m &lt; 2⁶³</code>, is proved to fit, with nothing to check on the data:</p>
+<p><code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> states that an input has at most <code>n</code> rows. The checker carries the caps through the plan (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Rows.lean">Rows.lean</a>). An integer <code>SUM</code> of values in <code>[-m, m]</code> over at most <code>n</code> rows, with <code>n · m &lt; 2⁶³</code>, is then proved to fit, with nothing to check on the data:</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>per_host <span class="op">=</span> samples.group_by(<span class="st">"host"</span>).aggregate(cpu<span class="op">=</span>samples.cpu.<span class="bu">sum</span>())</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    per_host, requires<span class="op">=</span>{<span class="st">"samples"</span>: [_.cpu <span class="op">&gt;=</span> <span class="dv">0</span>, _.cpu <span class="op">&lt;=</span> <span class="dv">100</span>, sv.max_rows(<span class="dv">10</span><span class="op">**</span><span class="dv">12</span>)]}</span>
@@ -534,17 +560,17 @@ main section.level2 {
 <span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="co">#   rows: at most 1,000,000,000,000</span></span>
 <span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span></code></pre></div>
 <ul>
-<li>Filters, semi-joins and <code>DISTINCT</code> keep at most their input’s rows, <code>LIMIT</code> at most its count, <code>UNION ALL</code> adds, and an aggregate without <code>GROUP BY</code> has one row. A join multiplies, or keeps the left side’s rows when its condition matches a <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> key of the right side.</li>
+<li>Filters, semi-joins and <code>DISTINCT</code> keep at most their input’s rows, and <code>LIMIT</code> at most its count. <code>UNION ALL</code> adds the caps, and an aggregate without <code>GROUP BY</code> has one row. A join multiplies the caps, or keeps the left side’s rows when its condition matches a <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> key of the right side.</li>
 <li>A cap is checked on the data at call time and on every batch of an incremental view, or proved from the record counts of the Delta or Iceberg files a source reads.</li>
 <li>In <code>ensures</code>, <code>sv.max_rows(n)</code> is proved from the inputs’ caps. <code>Report.rows</code> is the cap on the output, under “known about the output”.</li>
-<li>Where every output column has a bounded width, the line also gives the output’s data size, <code>rows: at most 1,000 × 16 B = 16.0 kB of data</code>. A cell counts its kind’s slot, 8 bytes for a BIGINT and 16 for a decimal or a string, plus a string’s bytes, so a string column has a width when its values come from a known list (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Bytes.lean">Bytes.lean</a>, #219). It bounds the data, and an engine needs some constant factor of it in memory.</li>
+<li>Where every output column has a bounded width, the line also gives the output’s data size, <code>rows: at most 1,000 × 16 B = 16.0 kB of data</code>. A cell counts its kind’s slot (8 bytes for a BIGINT, 16 for a decimal or a string), plus a string’s bytes. So a string column has a width when its values come from a known list (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Bytes.lean">Bytes.lean</a>, #219). The size bounds the data, and an engine needs some constant factor of it in memory.</li>
 <li>The SUM hint names the cap that proves a sum fits.</li>
 <li>A cap also bounds the magnitude of an integer or decimal <code>SUM</code>: at most <code>n</code> values in <code>[lo, hi]</code> add up to within <code>[min(0, n·lo), max(0, n·hi)]</code>, so arithmetic on the sum can be proved to fit.</li>
 </ul>
 </section>
-<section id="non-overlapping-ranges" class="level1">
-<h1>Non-overlapping ranges</h1>
-<p>A point-in-time join to a type-2 dimension keeps the fact table’s key only if the dimension’s validity ranges do not overlap. <code>sv.non_overlapping("valid_from", "valid_to", by="customer_id")</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> states that: every row has a start, the end is NULL (an open end, at most one per customer) or not before it, and two rows of a customer end where or before the other begins. The data check is one query over the ranges ordered by start; its count is the rows that break it.</p>
+<section id="declaring-non-overlapping-ranges" class="level1">
+<h1>Declaring non-overlapping ranges</h1>
+<p>A point-in-time join to a type-2 dimension (one row per version, each with a validity range) keeps the fact table’s key only if the dimension’s validity ranges do not overlap. To state that, put <code>sv.non_overlapping("valid_from", "valid_to", by="customer_id")</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>. It states that every row has a start, and that the end is NULL (an open end, at most one per customer) or not before the start. It also states that of two rows of a customer, one ends where or before the other begins. The data check is one query over the ranges ordered by start, and its count is the rows that break the condition.</p>
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>facts <span class="op">=</span> ibis.table({<span class="st">"order_id"</span>: <span class="st">"!int64"</span>, <span class="st">"customer_id"</span>: <span class="st">"!int64"</span>, <span class="st">"ts"</span>: <span class="st">"!int64"</span>}, name<span class="op">=</span><span class="st">"facts"</span>)</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>versions <span class="op">=</span> ibis.table(</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"customer_id"</span>: <span class="st">"!int64"</span>, <span class="st">"valid_from"</span>: <span class="st">"!int64"</span>, <span class="st">"valid_to"</span>: <span class="st">"int64"</span>, <span class="st">"city"</span>: <span class="st">"string"</span>},</span>
@@ -565,11 +591,11 @@ main section.level2 {
 <span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[sv.unique(<span class="st">"order_id"</span>)],</span>
 <span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb6-20"><a href="#cb6-20" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> report.verdict <span class="op">==</span> sv.Verdict.PROVED</span></code></pre></div>
-<p>The checker gives each order at most one version when the join condition equates the <code>by</code> columns, tests <code>valid_from &lt;= x</code> and <code>x &lt; valid_to</code> (or <code>valid_to IS NULL OR x &lt; valid_to</code>) for one expression <code>x</code> of the order’s columns; the join keeps the orders’ keys. A closed end (<code>x &lt;= valid_to</code>) matches two versions at a boundary and has no rule. <a href="https://github.com/dbt-labs/dbt-utils#mutually_exclusive_ranges-source"><code>dbt_utils.mutually_exclusive_ranges</code></a> is the same test in dbt.</p>
+<p>The checker gives each order at most one version when the join condition does two things. It equates the <code>by</code> columns, and it tests <code>valid_from &lt;= x</code> and <code>x &lt; valid_to</code> (or <code>valid_to IS NULL OR x &lt; valid_to</code>) for one expression <code>x</code> of the order’s columns. The join then keeps the orders’ keys. A closed end (<code>x &lt;= valid_to</code>) matches two versions at a boundary, and the checker has no rule for it. <a href="https://github.com/dbt-labs/dbt-utils#mutually_exclusive_ranges-source"><code>dbt_utils.mutually_exclusive_ranges</code></a> is the same test in dbt.</p>
 </section>
-<section id="rows-per-key" class="level1">
-<h1>Rows per key</h1>
-<p><code>sv.rows_per("customer", at_most=n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> states that at most <code>n</code> rows of an input agree on the columns. A cap on the whole table bounds every group at once; this bounds each group alone, so a table may grow without limit while each customer’s rows stay few:</p>
+<section id="bounding-the-rows-per-key" class="level1">
+<h1>Bounding the rows per key</h1>
+<p><code>sv.rows_per("customer", at_most=n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> states that at most <code>n</code> rows of an input agree on the columns. A cap on the whole table bounds every group at once. <code>sv.rows_per</code> bounds each group alone, so a table may grow without limit while each customer’s rows stay few:</p>
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>sales <span class="op">=</span> ibis.table({<span class="st">"customer"</span>: <span class="st">"string"</span>, <span class="st">"amount"</span>: <span class="st">"int64"</span>}, name<span class="op">=</span><span class="st">"sales"</span>)</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>per_customer <span class="op">=</span> sales.group_by(<span class="st">"customer"</span>).aggregate(total<span class="op">=</span>sales.amount.<span class="bu">sum</span>())</span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(</span>
@@ -582,12 +608,12 @@ main section.level2 {
 <li>Filters, sorts, <code>LIMIT</code>, <code>DISTINCT</code>, semi-joins, projections and <code>UNION ALL</code> keep the bounds, and so does a join on a <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> key of its right side. A <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> key is a bound of 1.</li>
 <li>An aggregate grouping by all of a bound’s columns has groups of at most that many rows, which bounds its integer and decimal <code>SUM</code>s.</li>
 <li><code>Report.rows</code> is the bound on the result’s rows.</li>
-<li>It is checked on the data at call time (a <code>GROUP BY</code> of the columns, with NULLs as one key), or proved from a row count of a Delta or Iceberg table of at most <code>n</code> rows. Incremental views refuse it until batches are checked against it.</li>
+<li><code>sv.rows_per</code> is checked on the data at call time (a <code>GROUP BY</code> of the columns, with NULLs as one key), or proved from a row count of a Delta or Iceberg table of at most <code>n</code> rows. Incremental views refuse it until batches are checked against it.</li>
 </ul>
 </section>
-<section id="suggested-preconditions" class="level1">
-<h1>Suggested preconditions</h1>
-<p>An unproved postcondition that compares a value with a constant gets a suggestion: the precondition on the inputs under which the checker proves it. It is never assumed, since it changes what the transformation accepts:</p>
+<section id="reading-suggested-preconditions" class="level1">
+<h1>Reading suggested preconditions</h1>
+<p>An unproved postcondition that compares a value with a constant gets a suggestion: the precondition on the inputs under which the checker proves it. The suggestion is never assumed, since it would change what the transformation accepts:</p>
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>items <span class="op">=</span> ibis.table({<span class="st">"id"</span>: <span class="st">"int64"</span>, <span class="st">"qty"</span>: <span class="st">"!int64"</span>}, name<span class="op">=</span><span class="st">"items"</span>)</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    items.select(items.<span class="bu">id</span>, doubled<span class="op">=</span>items.qty <span class="op">*</span> <span class="dv">2</span>),</span>
@@ -600,7 +626,7 @@ main section.level2 {
 <span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a><span class="co">#   doubled ≤ 100: it may be FALSE on some rows</span></span>
 <span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a><span class="co">#     would hold with `(_.qty &lt; 51)` in the requires of 'items'</span></span>
 <span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span></code></pre></div>
-<p>Sverify proves each suggestion before showing it, by proving the postcondition again with it added. Each postcondition’s <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> has them as <a href="../reference/types.Needed.html#sverify.types.Needed" class="gdls-link gdls-code">Needed</a> records, for editors and language servers (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_suggestions.py">test_suggestions.py</a>).</p>
+<p>Sverify proves each suggestion before showing it, by proving the postcondition again with it added. Each postcondition’s <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> has the suggestions as <a href="../reference/types.Needed.html#sverify.types.Needed" class="gdls-link gdls-code">Needed</a> records, for editors and language servers (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_suggestions.py">test_suggestions.py</a>).</p>
 
 
 </section>
@@ -1022,8 +1048,8 @@ main section.level2 {
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../examples/how-to-guards.html" class="pagination-link" aria-label="Runtime errors and guards">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Runtime errors and guards</span>
+      <a href="../examples/how-to-lenses.html" class="pagination-link" aria-label="Lenses">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Lenses</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">

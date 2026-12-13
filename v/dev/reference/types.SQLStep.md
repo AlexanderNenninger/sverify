@@ -10,7 +10,7 @@ Usage
 types.SQLStep(
     query,
     as_=None,
-    dialect="duckdb",
+    dialect=SQL_DIALECT,
     semantics="portable",
 )
 ```

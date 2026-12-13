@@ -84,7 +84,7 @@ ul.task-list li input[type="checkbox"] {
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -111,8 +111,8 @@ ul.task-list li input[type="checkbox"] {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -138,15 +138,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -157,15 +157,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -176,11 +176,11 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -247,6 +247,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../ledgers/polars-facts.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Polars facts</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/spark-facts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Spark facts</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -962,7 +968,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
   });
 })();
 </script>
-<nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html" aria-current="page">Realizability</a></nav>
+<nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html" aria-current="page">Realizability</a></nav>
 <!-- Generated by `python -m sverify_dev.realizability --write` from
      `substrait-check --realizability`; tests/test_realizability.py checks it. -->
 <p>For each engine and each option of the catalogue, how a plan verified under the reference runs there: <code>obligations reference E</code> of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#obligations-option-by-option">core-semantics.md</a>, computed from the reference’s choices and tools and the engine’s choices and observation rows (<code>SubstraitLean/Obligations.lean</code>). A row is per option, or per function group where a profile chooses by group.</p>
@@ -975,7 +981,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <li>not characterized: outside the prototype slice; the engine’s profile allows every behaviour of the core there.</li>
 </ul>
 <p>“Stated … not native” lists the behaviours a plan may state for a Substrait option, other than the default, that the engine does not give as it is.</p>
-<p>Evidence is the Lean theorem a row rests on, or the facts and tests that record what the engine does. A row’s level is <code>proof</code> where a Lean lemma about the engine covers it (its trusted model rests on the facts it cites), else the strongest check among its facts (<code>docs</code> &lt; <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a> &lt; <code>engine_test</code> &lt; <code>probe</code> &lt; <code>fuzz</code>), and <code>missing</code> where no fact records the engine’s behaviour; <code>Choice.le_sound</code> relates the tables only. The shim count per engine is D9’s measure of few shims.</p>
+<p>Evidence is the Lean theorem a row rests on, or the facts and tests that record what the engine does. A row’s level is <code>proof</code> where a Lean lemma about the engine covers it (its trusted model rests on the facts it cites), else the strongest check among its facts (<code>docs</code> &lt; <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a> &lt; <code>engine_test</code> &lt; <code>probe</code> &lt; <code>fuzz</code>), and <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.missing" class="gdls-link gdls-code">missing</a> where no fact records the engine’s behaviour; <code>Choice.le_sound</code> relates the tables only. The shim count per engine is D9’s measure of few shims.</p>
 <section id="summary" class="level1">
 <h1>Summary</h1>
 <table class="caption-top table">
@@ -1005,7 +1011,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>34</td>
 <td>1</td>
 <td>4</td>
-<td>6</td>
+<td>9</td>
 <td>0</td>
 <td>16</td>
 <td>0</td>
@@ -1018,8 +1024,8 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>16</td>
 <td>22</td>
 <td>1</td>
-<td>6</td>
-<td>10</td>
+<td>7</td>
+<td>13</td>
 <td>3</td>
 <td>17</td>
 <td>5</td>
@@ -1029,13 +1035,13 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>4.3.0</td>
 <td><code>Engine.spark_sound</code></td>
 <td><code>Engine.SparkSide</code></td>
-<td>10</td>
+<td>12</td>
 <td>32</td>
 <td>1</td>
 <td>7</td>
+<td>6</td>
 <td>5</td>
-<td>5</td>
-<td>17</td>
+<td>16</td>
 <td>0</td>
 </tr>
 </tbody>
@@ -1057,9 +1063,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tbody>
 <tr class="odd">
 <td>DuckDB</td>
-<td>31</td>
-<td>1</td>
-<td>23</td>
+<td>34</td>
+<td>2</td>
+<td>22</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
@@ -1067,9 +1073,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </tr>
 <tr class="even">
 <td>Polars</td>
-<td>44</td>
+<td>47</td>
 <td>1</td>
-<td>16</td>
+<td>17</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
@@ -1078,7 +1084,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr class="odd">
 <td>Spark</td>
 <td>41</td>
-<td>9</td>
+<td>12</td>
 <td>11</td>
 <td>0</td>
 <td>0</td>
@@ -1282,9 +1288,21 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </tr>
 <tr class="odd">
 <td>Spark</td>
+<td><code>integer power as checked products</code></td>
+<td>expression</td>
+<td>int.pow: <code>on_domain_error</code>, int.pow: <code>overflow</code></td>
+</tr>
+<tr class="even">
+<td>Spark</td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_cast" class="gdls-link gdls-code">decimal_cast</a></td>
 <td>expression</td>
 <td>cast.dec: <code>decimal_rescale</code></td>
+</tr>
+<tr class="odd">
+<td>Spark</td>
+<td><code>log(b, x) domain guard</code></td>
+<td>expression</td>
+<td>fp.log: <code>on_domain_error</code></td>
 </tr>
 <tr class="even">
 <td>Spark</td>
@@ -1386,7 +1404,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-arith.json">duckdb-decimal-arith</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-arith.json">duckdb-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-compare-scale.json">duckdb-decimal-compare-scale</a></td>
 </tr>
 <tr class="odd">
 <td>agg.isum</td>
@@ -1419,6 +1437,16 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R5.json">duckdb-R5</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a></td>
 </tr>
 <tr class="even">
+<td>fp.mod</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>IEEE</code></td>
+<td>precondition: no divisor is 0; stated <code>NULL</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-divide.json">duckdb-R15-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R4.json">duckdb-R4</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a></td>
+</tr>
+<tr class="odd">
 <td>dec.mod</td>
 <td><code>on_division_by_zero</code></td>
 <td>raise</td>
@@ -1428,7 +1456,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-modulus.json">duckdb-decimal-modulus</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -1436,9 +1464,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TRUNCATE</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-divide.json">duckdb-R15-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-modulus.json">duckdb-R15-int-modulus</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>int.div</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -1446,9 +1474,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TRUNCATE</code></td>
 <td>native; stated <code>FLOOR</code>: not native</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-divide.json">duckdb-R15-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-modulus.json">duckdb-R15-int-modulus</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>int.mod</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -1456,9 +1484,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TRUNCATE</code></td>
 <td>native; stated <code>FLOOR</code>: not native</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-divide.json">duckdb-R15-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-modulus.json">duckdb-R15-int-modulus</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>fp.mod</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -1466,9 +1494,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TRUNCATE</code></td>
 <td>native; stated <code>FLOOR</code>: not native</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-divide.json">duckdb-R15-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-modulus.json">duckdb-R15-int-modulus</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>dec.mod</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -1478,17 +1506,17 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-modulus.json">duckdb-decimal-modulus</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>min_mod_neg_one</code></td>
 <td>choose</td>
 <td><code>ZERO</code></td>
-<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>ZERO</code></td>
 <td>shim <code>MIN % -1 written out</code> (expression)</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-modulus.json">duckdb-R15-int-modulus</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-modulus.json">duckdb-R15-int-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-modulus-min-neg-one.json">duckdb-int-modulus-min-neg-one</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>shift_range</code></td>
 <td>raise</td>
@@ -1498,7 +1526,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>decimal_rescale</code></td>
 <td>choose</td>
@@ -1508,7 +1536,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>dec.arith</td>
 <td><code>decimal_rescale</code></td>
 <td>choose</td>
@@ -1518,7 +1546,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-arith.json">duckdb-decimal-arith</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>cast.dec</td>
 <td><code>decimal_rescale</code></td>
 <td>choose</td>
@@ -1528,7 +1556,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-arith.json">duckdb-decimal-arith</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -1536,19 +1564,19 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TIE_TO_EVEN</code></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-ieee.json">duckdb-float-ieee</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-ieee-arith-macos-arm64.json">duckdb-ieee-arith-macos-arm64</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-ieee-arith-linux-x86-64.json">duckdb-ieee-arith-linux-x86-64</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-ieee.json">duckdb-float-ieee</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-ieee-arith-macos-arm64.json">duckdb-ieee-arith-macos-arm64</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-ieee-arith-linux-x86-64.json">duckdb-ieee-arith-linux-x86-64</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-elementary.json">duckdb-R15-elementary</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-math-double.json">duckdb-float-math-double</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-stat-arg-types.json">duckdb-stat-arg-types</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-ulp-arith.json">duckdb-ulp-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-ulp-libm.json">duckdb-ulp-libm</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>fp.round</td>
 <td><code>rounding</code></td>
 <td>choose</td>
 <td><code>TIE_AWAY_FROM_ZERO</code></td>
 <td><code>TIE_AWAY_FROM_ZERO</code></td>
-<td>native; stated <code>TIE_TO_EVEN</code>: not native</td>
+<td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-digits-3.json">duckdb-round-digits-3</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-digits-3.json">duckdb-round-digits-3</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-math-double.json">duckdb-float-math-double</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-ulp-round.json">duckdb-ulp-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-even.json">duckdb-round-even</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>agg.fsum</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -1556,9 +1584,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TIE_TO_EVEN</code></td>
 <td>observed: within the plan’s bound</td>
 <td>proof</td>
-<td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-ieee.json">duckdb-float-ieee</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-sum-double.json">duckdb-sum-double</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-double.json">duckdb-avg-double</a></td>
+<td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-ieee.json">duckdb-float-ieee</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-sum-double.json">duckdb-sum-double</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-double.json">duckdb-avg-double</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-sum-order.json">duckdb-float-sum-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-window-sum-order.json">duckdb-window-sum-order</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>on_domain_error</code></td>
 <td>raise</td>
@@ -1566,9 +1594,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code></td>
 <td>precondition: every argument is in its function’s domain</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json">duckdb-R15-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-atan2.json">duckdb-R15-atan2</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json">duckdb-R15-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-atan2.json">duckdb-R15-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-math-double.json">duckdb-float-math-double</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>int.div</td>
 <td><code>on_domain_error</code></td>
 <td>raise</td>
@@ -1576,9 +1604,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json">duckdb-R15-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-atan2.json">duckdb-R15-atan2</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json">duckdb-R15-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-atan2.json">duckdb-R15-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-math-double.json">duckdb-float-math-double</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>int.pow</td>
 <td><code>on_domain_error</code></td>
 <td>raise</td>
@@ -1588,6 +1616,16 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-pow.json">duckdb-int-pow</a></td>
 </tr>
+<tr class="even">
+<td>fp.atan2</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>precondition: every argument is in its function’s domain</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json">duckdb-R15-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-atan2.json">duckdb-R15-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-math-double.json">duckdb-float-math-double</a></td>
+</tr>
 <tr class="odd">
 <td>fp.log</td>
 <td><code>on_domain_error</code></td>
@@ -1596,14 +1634,14 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code></td>
 <td>shim <code>log(b, x) domain guard</code> (expression)</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json">duckdb-R15-math-domain</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json">duckdb-R15-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-math-double.json">duckdb-float-math-double</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
 <td><code>on_log_zero</code></td>
 <td>raise</td>
 <td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
-<td><code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>MINUS_INFINITY</code></td>
+<td><code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>MINUS_INFINITY</code>, <code>NULL</code></td>
 <td>not characterized</td>
 <td>missing</td>
 <td></td>
@@ -1616,7 +1654,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code></td>
 <td>precondition: no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)</td>
 <td>proof</td>
-<td>proved <code>Rel.duckdb_shim_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-nonfinite-aggregates.json">duckdb-nonfinite-aggregates</a></td>
+<td>proved <code>Rel.duckdb_shim_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-nonfinite-aggregates.json">duckdb-nonfinite-aggregates</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R4.json">duckdb-R4</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-sum-order.json">duckdb-float-sum-order</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -1626,7 +1664,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ONE_ZERO</code></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R14.json">duckdb-R14</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-signs.json">duckdb-float-signs</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-minmax-zero-sign.json">duckdb-minmax-zero-sign</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R14.json">duckdb-R14</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-signs.json">duckdb-float-signs</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-minmax-zero-sign.json">duckdb-minmax-zero-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-round-floor-fp32.json">duckdb-float-round-floor-fp32</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-signbit.json">duckdb-signbit</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -1636,7 +1674,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>IEEE</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-digits-2.json">duckdb-round-digits-2</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-digits-2.json">duckdb-round-digits-2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-atan2.json">duckdb-R15-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-round-floor-fp32.json">duckdb-float-round-floor-fp32</a></td>
 </tr>
 <tr class="even">
 <td>fp.atan2</td>
@@ -1646,7 +1684,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ANY</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-digits-2.json">duckdb-round-digits-2</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-digits-2.json">duckdb-round-digits-2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-atan2.json">duckdb-R15-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-round-floor-fp32.json">duckdb-float-round-floor-fp32</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -1656,7 +1694,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ONE</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-pow-one-inf.json">duckdb-pow-one-inf</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-pow-one-inf.json">duckdb-pow-one-inf</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-round-floor-fp32.json">duckdb-float-round-floor-fp32</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -1666,7 +1704,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN_IS_NAN</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-nan-equality.json">duckdb-nan-equality</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-nan-equality.json">duckdb-nan-equality</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-nan-is-null.json">duckdb-nan-is-null</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -1675,8 +1713,8 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>GREATEST</code></td>
 <td><code>GREATEST</code></td>
 <td>native</td>
-<td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-arg-min-nulls.json">duckdb-arg-min-nulls</a></td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-arg-min-nulls.json">duckdb-arg-min-nulls</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-nan-order.json">duckdb-nan-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-quantile-disc.json">duckdb-quantile-disc</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -1686,7 +1724,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>IEEE</code></td>
 <td>observed: up to zeros canon</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-signbit.json">duckdb-signbit</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-signbit.json">duckdb-signbit</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-signs.json">duckdb-float-signs</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -1826,7 +1864,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ANY</code>, <code>SCALED_CONSTANT</code></td>
 <td>observed: within the plan’s bound</td>
 <td>proof</td>
-<td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-sum-double.json">duckdb-sum-double</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-double.json">duckdb-avg-double</a></td>
+<td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-sum-double.json">duckdb-sum-double</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-double.json">duckdb-avg-double</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R7.json">duckdb-R7</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-float-sum-order.json">duckdb-float-sum-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-window-sum-order.json">duckdb-window-sum-order</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -1836,7 +1874,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>WELFORD_CHAN</code></td>
 <td>observed: within the plan’s bound</td>
 <td>proof</td>
-<td>proved <code>FloatBounds.StdModel.core_var_chan</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-stddev.json">duckdb-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-covar.json">duckdb-covar</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-corr.json">duckdb-corr</a></td>
+<td>proved <code>FloatBounds.StdModel.core_var_chan</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-stddev.json">duckdb-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-covar.json">duckdb-covar</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-corr.json">duckdb-corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-stat-arg-types.json">duckdb-stat-arg-types</a></td>
 </tr>
 <tr class="even">
 <td>agg.var</td>
@@ -1846,7 +1884,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>WELFORD_CHAN</code></td>
 <td>shim <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.nan_through" class="gdls-link gdls-code">nan_through</a> (expression)</td>
 <td>proof</td>
-<td>proved <code>Stat.nanGuard_varStat</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-stddev.json">duckdb-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-pop-one-value.json">duckdb-var-pop-one-value</a></td>
+<td>proved <code>Stat.nanGuard_varStat</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-stddev.json">duckdb-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-pop-one-value.json">duckdb-var-pop-one-value</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-stat-arg-types.json">duckdb-stat-arg-types</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -1873,10 +1911,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>avg_int_result</code></td>
 <td>choose</td>
 <td><code>DECLARED_TYPE</code></td>
-<td><code>EXACT_TRUNCATE</code></td>
+<td><code>FP64</code></td>
 <td>shim <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.int_avg" class="gdls-link gdls-code">int_avg</a> (expression)</td>
 <td>proof</td>
-<td>proved <code>Shim.avg_trunc</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-int.json">duckdb-avg-int</a>, <code>../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references</code></td>
+<td>proved <code>Shim.avg_trunc</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-int.json">duckdb-avg-int</a>, <code>../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-int-rendering.json">duckdb-avg-int-rendering</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -1916,7 +1954,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NULLS_LAST</code></td>
 <td>shim <code>null_order</code> (argument)</td>
 <td>proof</td>
-<td>proved <code>Shim.null_order</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-F2.json">duckdb-F2</a></td>
+<td>proved <code>Shim.null_order</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-F2.json">duckdb-F2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-window-frame.json">duckdb-window-frame</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -1926,7 +1964,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ADJACENT</code></td>
 <td>shim <code>ORDER BY the keys</code> (sort)</td>
 <td>proof</td>
-<td>proved <code>Rel.duckdb_refines</code></td>
+<td>proved <code>Rel.duckdb_refines</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-clustered.json">duckdb-clustered</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -1966,7 +2004,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TIE_TO_EVEN</code>, <code>TIE_AWAY_FROM_ZERO</code></td>
 <td>shim <code>trunc before the cast</code> (expression)</td>
 <td>proof</td>
-<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R9.json">duckdb-R9</a></td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R9.json">duckdb-R9</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-trunc.json">duckdb-decimal-trunc</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -2026,7 +2064,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>KEEP</code></td>
 <td>shim <code>agg_nulls</code> (expression)</td>
 <td>proof</td>
-<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-list-functions-nulls.json">duckdb-list-functions-nulls</a>, <code>../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls</code>, <code>../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls</code></td>
+<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-list-functions-nulls.json">duckdb-list-functions-nulls</a>, <code>../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls</code>, <code>../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-first-last-rendering.json">duckdb-first-last-rendering</a></td>
 </tr>
 <tr class="odd">
 <td>agg.list</td>
@@ -2036,7 +2074,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>KEEP</code></td>
 <td>shim <code>collect_nulls_empty</code> (expression)</td>
 <td>proof</td>
-<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-list-functions-nulls.json">duckdb-list-functions-nulls</a>, <code>../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls</code></td>
+<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-list-functions-nulls.json">duckdb-list-functions-nulls</a>, <code>../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-collect-empty.json">duckdb-collect-empty</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -2046,9 +2084,19 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>INFINITY</code></td>
 <td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
 <td>fuzz</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-double-overflow.json">duckdb-double-overflow</a></td>
 </tr>
 <tr class="odd">
+<td>agg.fsum</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>proof</td>
+<td>proved <code>Shim.sum_unexplained</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-sum-partial-overflow.json">duckdb-sum-partial-overflow</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-double-overflow.json">duckdb-double-overflow</a></td>
+</tr>
+<tr class="even">
 <td>agg.var</td>
 <td><code>float_overflow</code></td>
 <td>raise</td>
@@ -2058,7 +2106,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-double-overflow.json">duckdb-double-overflow</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>agg.stat</td>
 <td><code>float_overflow</code></td>
 <td>raise</td>
@@ -2068,7 +2116,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-double-overflow.json">duckdb-double-overflow</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>null_join_keys</code></td>
 <td>choose</td>
@@ -2078,7 +2126,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-null-keys.json">duckdb-null-keys</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>string_positions</code></td>
 <td>choose</td>
@@ -2116,7 +2164,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>SILENT</code></td>
 <td>precondition: every result fits its declared width: proved from the inferred bounds (#244), or a SUM’s checked on the data (#316)</td>
 <td>proof</td>
-<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json">polars-int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a></td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json">polars-int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-abs.json">polars-int-abs</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-mod-overflow.json">polars-int-mod-overflow</a></td>
 </tr>
 <tr class="even">
 <td>int.arith</td>
@@ -2126,7 +2174,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>SILENT</code></td>
 <td>precondition: every result fits its declared width: proved from the inferred bounds (#244), or a SUM’s checked on the data (#316); stated <code>SATURATE</code>: not native</td>
 <td>proof</td>
-<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json">polars-int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a></td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json">polars-int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-abs.json">polars-int-abs</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-mod-overflow.json">polars-int-mod-overflow</a></td>
 </tr>
 <tr class="odd">
 <td>dec.arith</td>
@@ -2156,7 +2204,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NULL</code></td>
 <td>precondition: no divisor is 0</td>
 <td>proof</td>
-<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-modulus.json">polars-int-modulus</a></td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-modulus.json">polars-int-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-modulus.json">polars-double-modulus</a></td>
 </tr>
 <tr class="even">
 <td>fp.div</td>
@@ -2169,6 +2217,16 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a></td>
 </tr>
 <tr class="odd">
+<td>fp.mod</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>IEEE</code></td>
+<td>precondition: no divisor is 0; stated <code>NULL</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-modulus.json">polars-int-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-modulus.json">polars-double-modulus</a></td>
+</tr>
+<tr class="even">
 <td>dec.mod</td>
 <td><code>on_division_by_zero</code></td>
 <td>raise</td>
@@ -2178,7 +2236,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-modulus.json">polars-decimal-modulus</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -2188,7 +2246,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-modulus.json">polars-int-modulus</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>int.div</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -2198,7 +2256,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>int.mod</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -2208,7 +2266,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-modulus.json">polars-int-modulus</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>fp.mod</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -2216,9 +2274,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>FLOOR</code></td>
 <td>refused</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-modulus.json">polars-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-scalar-divisor.json">polars-scalar-divisor</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-modulus.json">polars-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-scalar-divisor.json">polars-scalar-divisor</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-scalar-divisor.json">polars-double-scalar-divisor</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>dec.mod</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -2228,7 +2286,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-modulus.json">polars-decimal-modulus</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>min_mod_neg_one</code></td>
 <td>choose</td>
@@ -2238,7 +2296,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-modulus.json">polars-int-modulus</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>shift_range</code></td>
 <td>raise</td>
@@ -2248,7 +2306,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>decimal_rescale</code></td>
 <td>choose</td>
@@ -2258,7 +2316,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Polars.decimal_round_half_away</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-arith.json">polars-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-casts.json">polars-decimal-casts</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>dec.div</td>
 <td><code>decimal_rescale</code></td>
 <td>choose</td>
@@ -2268,7 +2326,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Polars.decimal_div_half_away</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-arith.json">polars-decimal-arith</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -2276,9 +2334,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TIE_TO_EVEN</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-fp-ieee.json">polars-fp-ieee</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ieee-arith-macos-arm64.json">polars-ieee-arith-macos-arm64</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ieee-arith-linux-x86-64.json">polars-ieee-arith-linux-x86-64</a></td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-fp-ieee.json">polars-fp-ieee</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ieee-arith-macos-arm64.json">polars-ieee-arith-macos-arm64</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ieee-arith-linux-x86-64.json">polars-ieee-arith-linux-x86-64</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-elem-rounding.json">polars-elem-rounding</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ulp-arith.json">polars-ulp-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ulp-libm.json">polars-ulp-libm</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-var-std-streaming.json">polars-var-std-streaming</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>fp.round</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -2286,9 +2344,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TIE_TO_EVEN</code></td>
 <td>shim <code>round_half_away</code> (argument)</td>
 <td>proof</td>
-<td>proved <code>Polars.round_half_away</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round.json">polars-round</a></td>
+<td>proved <code>Polars.round_half_away</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round.json">polars-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round-digits.json">polars-round-digits</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ulp-round.json">polars-ulp-round</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>fp.div</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -2296,9 +2354,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TIE_TO_EVEN</code>, <code>RECIPROCAL</code></td>
 <td>observed: within the plan’s bound</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-scalar-divisor.json">polars-scalar-divisor</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-scalar-divisor.json">polars-scalar-divisor</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-scalar-divisor.json">polars-double-scalar-divisor</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-fp-ieee.json">polars-fp-ieee</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ieee-arith-linux-x86-64.json">polars-ieee-arith-linux-x86-64</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ieee-arith-macos-arm64.json">polars-ieee-arith-macos-arm64</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ulp-arith.json">polars-ulp-arith</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>agg.fsum</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -2307,6 +2365,16 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>observed: within the plan’s bound</td>
 <td>proof</td>
 <td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-fp-ieee.json">polars-fp-ieee</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-float-streaming.json">polars-sum-float-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-mean-float-streaming.json">polars-mean-float-streaming</a></td>
+</tr>
+<tr class="even">
+<td>fp.pow</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>observed: within the plan’s bound</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ulp-arith.json">polars-ulp-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-elem-rounding.json">polars-elem-rounding</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ulp-libm.json">polars-ulp-libm</a></td>
 </tr>
 <tr class="odd">
 <td>fp.log</td>
@@ -2326,7 +2394,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code></td>
 <td>precondition: every argument is in its function’s domain</td>
 <td>proof</td>
-<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a></td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-atan2.json">polars-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-div-domain.json">polars-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-pow-exponent.json">polars-int-pow-exponent</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-math-domain.json">polars-math-domain</a></td>
 </tr>
 <tr class="odd">
 <td>int.div</td>
@@ -2336,7 +2404,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a></td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-atan2.json">polars-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-div-domain.json">polars-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-pow-exponent.json">polars-int-pow-exponent</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-math-domain.json">polars-math-domain</a></td>
 </tr>
 <tr class="even">
 <td>int.pow</td>
@@ -2346,19 +2414,29 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a></td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-atan2.json">polars-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-div-domain.json">polars-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-pow-exponent.json">polars-int-pow-exponent</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-math-domain.json">polars-math-domain</a></td>
 </tr>
 <tr class="odd">
+<td>fp.atan2</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>precondition: every argument is in its function’s domain</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-atan2.json">polars-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-div-domain.json">polars-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-pow-exponent.json">polars-int-pow-exponent</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-math-domain.json">polars-math-domain</a></td>
+</tr>
+<tr class="even">
 <td>every</td>
 <td><code>on_log_zero</code></td>
 <td>raise</td>
 <td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
-<td><code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>MINUS_INFINITY</code></td>
+<td><code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>MINUS_INFINITY</code>, <code>NULL</code></td>
 <td>not characterized</td>
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>nan_creation</code></td>
 <td>raise</td>
@@ -2366,9 +2444,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code></td>
 <td>precondition: no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)</td>
 <td>proof</td>
-<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-arith.json">polars-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nonfinite-aggregates.json">polars-nonfinite-aggregates</a></td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-arith.json">polars-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nonfinite-aggregates.json">polars-nonfinite-aggregates</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-modulus.json">polars-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-scalar-divisor.json">polars-double-scalar-divisor</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>zero_sign</code></td>
 <td>choose</td>
@@ -2376,9 +2454,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ONE_ZERO</code></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-zero-sign-streaming.json">polars-zero-sign-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-zero-order.json">polars-zero-order</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-zero-sign-streaming.json">polars-zero-sign-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-zero-order.json">polars-zero-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-modulus.json">polars-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-float-round-floor-elem.json">polars-float-round-floor-elem</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>rel.keys</td>
 <td><code>zero_sign</code></td>
 <td>choose</td>
@@ -2388,7 +2466,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-join-float-keys.json">polars-join-float-keys</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-zero-order.json">polars-zero-order</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>agg.order</td>
 <td><code>zero_sign</code></td>
 <td>choose</td>
@@ -2398,7 +2476,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Polars.min_ignore_nan</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-zero-order.json">polars-zero-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-min-max-zero.json">polars-min-max-zero</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>fp.arith</td>
 <td><code>zero_sign</code></td>
 <td>choose</td>
@@ -2408,7 +2486,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-zero-sign-streaming.json">polars-zero-sign-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-zero-add.json">polars-zero-add</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>round_zero_sign</code></td>
 <td>open</td>
@@ -2416,9 +2494,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>IEEE</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round.json">polars-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round-digits.json">polars-round-digits</a></td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round.json">polars-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round-digits.json">polars-round-digits</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-atan2.json">polars-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-float-round-floor-elem.json">polars-float-round-floor-elem</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>fp.atan2</td>
 <td><code>round_zero_sign</code></td>
 <td>open</td>
@@ -2426,9 +2504,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ANY</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round.json">polars-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round-digits.json">polars-round-digits</a></td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round.json">polars-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round-digits.json">polars-round-digits</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-atan2.json">polars-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-float-round-floor-elem.json">polars-float-round-floor-elem</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>pow_one_inf</code></td>
 <td>choose</td>
@@ -2436,9 +2514,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ONE</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-pow-one-inf.json">polars-pow-one-inf</a></td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-pow-one-inf.json">polars-pow-one-inf</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-float-round-floor-elem.json">polars-float-round-floor-elem</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>nan_equality</code></td>
 <td>choose</td>
@@ -2446,9 +2524,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN_IS_NAN</code></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nan-equality.json">polars-nan-equality</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nan-equality.json">polars-nan-equality</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nan-is-null.json">polars-nan-is-null</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>nan_order</code></td>
 <td>choose</td>
@@ -2456,9 +2534,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>GREATEST</code></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nan-order.json">polars-nan-order</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nan-order.json">polars-nan-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-min-max-nan.json">polars-min-max-nan</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nan-is-null.json">polars-nan-is-null</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>agg.order</td>
 <td><code>nan_order</code></td>
 <td>choose</td>
@@ -2468,7 +2546,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Polars.max_nan_greatest</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-min-max-nan.json">polars-min-max-nan</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>nan_kind</code></td>
 <td>choose</td>
@@ -2476,9 +2554,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>IEEE</code></td>
 <td>observed: up to zeros canon</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nan-sign.json">polars-nan-sign</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nan-sign.json">polars-nan-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-literal-sign.json">polars-literal-sign</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>negative_start</code></td>
 <td>choose</td>
@@ -2488,7 +2566,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-substring.json">polars-substring</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>substring_range</code></td>
 <td>raise</td>
@@ -2498,7 +2576,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>non_ascii_text</code></td>
 <td>raise</td>
@@ -2508,7 +2586,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>case_mapping</code></td>
 <td>raise</td>
@@ -2518,7 +2596,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>case_sensitivity</code></td>
 <td>choose</td>
@@ -2528,7 +2606,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-match-functions.json">polars-match-functions</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>char_set</code></td>
 <td>choose</td>
@@ -2538,7 +2616,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>null_handling</code></td>
 <td>choose</td>
@@ -2548,7 +2626,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>str.concat</td>
 <td><code>null_handling</code></td>
 <td>choose</td>
@@ -2558,7 +2636,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-concat.json">polars-concat</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>date_range</code></td>
 <td>raise</td>
@@ -2568,7 +2646,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>time_interval_months</code></td>
 <td>raise</td>
@@ -2578,7 +2656,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>list_null_order</code></td>
 <td>choose</td>
@@ -2588,7 +2666,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>agg.order</td>
 <td><code>list_null_order</code></td>
 <td>choose</td>
@@ -2598,7 +2676,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-list-order-2.json">polars-list-order-2</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>list.order</td>
 <td><code>list_null_order</code></td>
 <td>choose</td>
@@ -2608,7 +2686,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-list-order-2.json">polars-list-order-2</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>sum_order</code></td>
 <td>choose</td>
@@ -2618,7 +2696,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-float-streaming.json">polars-sum-float-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-mean-float-streaming.json">polars-mean-float-streaming</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>stat_algo</code></td>
 <td>choose</td>
@@ -2628,7 +2706,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>FloatBounds.StdModel.core_cov_polars</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-var-std-streaming.json">polars-var-std-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-cov.json">polars-cov</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-corr-2.json">polars-corr-2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-var-bound.json">polars-var-bound</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-corr-degenerate-ungrouped.json">polars-corr-degenerate-ungrouped</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>agg.var</td>
 <td><code>stat_algo</code></td>
 <td>choose</td>
@@ -2638,7 +2716,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>FloatBounds.StdModel.core_var_polars</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-var-std-streaming.json">polars-var-std-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-var-bound.json">polars-var-bound</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-var-pop-one-nan-2.json">polars-var-pop-one-nan-2</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>window_sum_algo</code></td>
 <td>choose</td>
@@ -2648,7 +2726,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-window-agg.json">polars-window-agg</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-cum-sum-float-2.json">polars-cum-sum-float-2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-fp-ieee.json">polars-fp-ieee</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>stat_degenerate</code></td>
 <td>choose</td>
@@ -2658,7 +2736,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>avg_int_result</code></td>
 <td>choose</td>
@@ -2668,7 +2746,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Polars.avg_int_declared</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-avg-int.json">polars-avg-int</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-avg-int-rendering.json">polars-avg-int-rendering</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>quantile_interp</code></td>
 <td>open</td>
@@ -2678,7 +2756,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>fuzz</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-quantile.json">polars-quantile</a>, <code>tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>tie_pick</code></td>
 <td>open</td>
@@ -2686,9 +2764,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>FIRST_READ</code></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-first-last.json">polars-first-last</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-first-last.json">polars-first-last</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-arg-min-max.json">polars-arg-min-max</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>tie_order</code></td>
 <td>open</td>
@@ -2696,9 +2774,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ANY</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Polars.tie_order</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sort-stability-streaming.json">polars-sort-stability-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-first-last.json">polars-first-last</a></td>
+<td>proved <code>Polars.tie_order</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sort-stability-streaming.json">polars-sort-stability-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-first-last.json">polars-first-last</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-rank.json">polars-rank</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-window-values.json">polars-window-values</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>null_order</code></td>
 <td>choose</td>
@@ -2708,7 +2786,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Shim.null_order</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-null-order.json">polars-null-order</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>clustered</code></td>
 <td>open</td>
@@ -2718,7 +2796,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-clustered.json">polars-clustered</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>ntile_spread</code></td>
 <td>choose</td>
@@ -2728,7 +2806,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a></td>
 <td>choose</td>
@@ -2738,7 +2816,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>cast.num</td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a></td>
 <td>choose</td>
@@ -2748,7 +2826,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-cast-double-to-int.json">polars-cast-double-to-int</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>cast_failure</code></td>
 <td>raise</td>
@@ -2758,7 +2836,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>distribution</code></td>
 <td>choose</td>
@@ -2768,7 +2846,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>empty_group_aggregates</code></td>
 <td>choose</td>
@@ -2776,9 +2854,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ZERO</code></td>
 <td>shim <code>sum_empty_null</code> (expression)</td>
 <td>proof</td>
-<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-int.json">polars-sum-int</a></td>
+<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-int.json">polars-sum-int</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-avg-int.json">polars-avg-int</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-mean-float-streaming.json">polars-mean-float-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-float-streaming.json">polars-sum-float-streaming</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>agg.list</td>
 <td><code>empty_group_aggregates</code></td>
 <td>choose</td>
@@ -2788,7 +2866,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-collect-empty.json">polars-collect-empty</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>agg_nulls</code></td>
 <td>choose</td>
@@ -2798,7 +2876,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>missing</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>agg.first</td>
 <td><code>agg_nulls</code></td>
 <td>choose</td>
@@ -2808,7 +2886,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-first-last.json">polars-first-last</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>agg.list</td>
 <td><code>agg_nulls</code></td>
 <td>choose</td>
@@ -2818,7 +2896,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-collect-empty.json">polars-collect-empty</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>float_overflow</code></td>
 <td>raise</td>
@@ -2826,7 +2904,17 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>INFINITY</code></td>
 <td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
 <td>proof</td>
-<td>proved <code>Shim.makes_infinite</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-arith.json">polars-double-arith</a></td>
+<td>proved <code>Shim.makes_infinite</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-arith.json">polars-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nonfinite-aggregates.json">polars-nonfinite-aggregates</a></td>
+</tr>
+<tr class="even">
+<td>agg.fsum</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>proof</td>
+<td>proved <code>Shim.sum_unexplained</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-partial-overflow.json">polars-sum-partial-overflow</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nonfinite-aggregates.json">polars-nonfinite-aggregates</a></td>
 </tr>
 <tr class="odd">
 <td>agg.var</td>
@@ -2901,7 +2989,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </section>
 <section id="spark-4.3.0" class="level1">
 <h1>Spark 4.3.0</h1>
-<p>10 shims (1 argument, 6 expression, 3 sort). Its run is proved sound by <code>Engine.spark_sound</code>, under <code>Engine.SparkSide</code>.</p>
+<p>12 shims (1 argument, 8 expression, 3 sort). Its run is proved sound by <code>Engine.spark_sound</code>, under <code>Engine.SparkSide</code>.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -2924,7 +3012,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-arith.json">spark-int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-abs.json">spark-int-abs</a></td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-arith.json">spark-int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-abs.json">spark-int-abs</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-pow.json">spark-int-pow</a></td>
 </tr>
 <tr class="even">
 <td>int.arith</td>
@@ -2934,7 +3022,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
 <td>native; stated <code>SILENT</code>, <code>SATURATE</code>: not native</td>
 <td>proof</td>
-<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-arith.json">spark-int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-abs.json">spark-int-abs</a></td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-arith.json">spark-int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-abs.json">spark-int-abs</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-pow.json">spark-int-pow</a></td>
 </tr>
 <tr class="odd">
 <td>dec.arith</td>
@@ -2967,6 +3055,16 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-divide.json">spark-int-divide</a></td>
 </tr>
 <tr class="even">
+<td>int.pow</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>shim <code>integer power as checked products</code> (expression)</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-pow.json">spark-int-pow</a></td>
+</tr>
+<tr class="odd">
 <td>every</td>
 <td><code>on_division_by_zero</code></td>
 <td>raise</td>
@@ -2974,9 +3072,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
 <td>native; stated <code>NULL</code>: not native</td>
 <td>proof</td>
-<td>proved <code>Rel.spark_sound_or_raises</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-divide.json">spark-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a></td>
+<td>proved <code>Rel.spark_sound_or_raises</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-divide.json">spark-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-modulus.json">spark-double-modulus</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>fp.div</td>
 <td><code>on_division_by_zero</code></td>
 <td>raise</td>
@@ -2986,7 +3084,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.spark_sound_or_raises</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-divide.json">spark-double-divide</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>dec.mod</td>
 <td><code>on_division_by_zero</code></td>
 <td>raise</td>
@@ -2996,7 +3094,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.spark_sound_or_raises</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-modulus.json">spark-decimal-modulus</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -3004,9 +3102,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TRUNCATE</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a></td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-modulus.json">spark-double-modulus</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>int.div</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -3016,7 +3114,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-divide.json">spark-int-divide</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>int.mod</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -3026,7 +3124,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>fp.mod</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -3034,9 +3132,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TRUNCATE</code></td>
 <td>native; stated <code>FLOOR</code>: not native</td>
 <td>proof</td>
-<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a></td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-modulus.json">spark-double-modulus</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>dec.mod</td>
 <td><code>division_type</code></td>
 <td>choose</td>
@@ -3046,7 +3144,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-modulus.json">spark-decimal-modulus</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>min_mod_neg_one</code></td>
 <td>choose</td>
@@ -3056,17 +3154,17 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>shift_range</code></td>
 <td>raise</td>
 <td><code>DROP_BITS</code></td>
-<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>ZERO</code>, <code>DROP_BITS</code></td>
-<td>not characterized</td>
+<td><code>DROP_BITS</code></td>
+<td>native</td>
 <td>missing</td>
-<td></td>
+<td>proved <code>Choice.le_sound</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>decimal_rescale</code></td>
 <td>choose</td>
@@ -3074,9 +3172,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TIE_AWAY_FROM_ZERO</code></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-arith.json">spark-decimal-arith</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-arith.json">spark-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-compare-scale.json">spark-decimal-compare-scale</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>cast.dec</td>
 <td><code>decimal_rescale</code></td>
 <td>choose</td>
@@ -3086,7 +3184,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-to-decimal.json">spark-double-to-decimal</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-arith.json">spark-decimal-arith</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -3094,19 +3192,19 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>TIE_TO_EVEN</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a></td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-divide.json">spark-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-ieee-arith-linux-x86-64.json">spark-ieee-arith-linux-x86-64</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-ieee-arith-macos-arm64.json">spark-ieee-arith-macos-arm64</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-var-stddev.json">spark-var-stddev</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>fp.round</td>
 <td><code>rounding</code></td>
 <td>choose</td>
 <td><code>TIE_AWAY_FROM_ZERO</code></td>
 <td><code>TIE_AWAY_FROM_ZERO</code></td>
-<td>native; stated <code>TIE_TO_EVEN</code>: not native</td>
+<td>native</td>
 <td>proof</td>
 <td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-round.json">spark-round</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>fp.atan2</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -3116,7 +3214,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>fp.pow</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -3126,7 +3224,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>fp.elem</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -3136,7 +3234,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>fuzz</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-ulp-libm.json">spark-ulp-libm</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>fp.log</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -3146,7 +3244,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>fuzz</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-ulp-libm.json">spark-ulp-libm</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>agg.fsum</td>
 <td><code>rounding</code></td>
 <td>choose</td>
@@ -3156,7 +3254,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>proof</td>
 <td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-sum-double.json">spark-sum-double</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-avg-double.json">spark-avg-double</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>on_domain_error</code></td>
 <td>raise</td>
@@ -3164,9 +3262,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code>, <code>NULL</code></td>
 <td>precondition: every argument is in its function’s domain</td>
 <td>proof</td>
-<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a></td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-divide.json">spark-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-divide.json">spark-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-pow.json">spark-int-pow</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>int.div</td>
 <td><code>on_domain_error</code></td>
 <td>raise</td>
@@ -3174,24 +3272,34 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a></td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-divide.json">spark-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-divide.json">spark-int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-pow.json">spark-int-pow</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>int.pow</td>
 <td><code>on_domain_error</code></td>
 <td>raise</td>
 <td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
 <td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
-<td>native</td>
-<td>proof</td>
-<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a></td>
+<td>shim <code>integer power as checked products</code> (expression)</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-pow.json">spark-int-pow</a></td>
+</tr>
+<tr class="odd">
+<td>fp.log</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <code>NULL</code></td>
+<td>shim <code>log(b, x) domain guard</code> (expression)</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
 <td><code>on_log_zero</code></td>
 <td>raise</td>
 <td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
-<td><code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>MINUS_INFINITY</code></td>
+<td><code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>MINUS_INFINITY</code>, <code>NULL</code></td>
 <td>not characterized</td>
 <td>missing</td>
 <td></td>
@@ -3204,7 +3312,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code></td>
 <td>precondition: no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)</td>
 <td>proof</td>
-<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nonfinite-aggregates.json">spark-nonfinite-aggregates</a></td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nonfinite-aggregates.json">spark-nonfinite-aggregates</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-divide.json">spark-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-modulus.json">spark-double-modulus</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -3214,7 +3322,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ONE_ZERO</code></td>
 <td>native</td>
 <td>fuzz</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-zero-sign.json">spark-zero-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-zero-order.json">spark-zero-order</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-zero-sign.json">spark-zero-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-zero-order.json">spark-zero-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-modulus.json">spark-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-float-power-atan2.json">spark-float-power-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a></td>
 </tr>
 <tr class="odd">
 <td>rel.keys</td>
@@ -3244,7 +3352,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ONE_ZERO</code></td>
 <td>refused</td>
 <td>proof</td>
-<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-zero-sign.json">spark-zero-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-float-power-atan2.json">spark-float-power-atan2</a></td>
+<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-zero-sign.json">spark-zero-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-float-power-atan2.json">spark-float-power-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -3254,7 +3362,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>POSITIVE</code></td>
 <td>native</td>
 <td>proof</td>
-<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-round.json">spark-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-floor-ceil-bigint.json">spark-floor-ceil-bigint</a></td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-round.json">spark-round</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-floor-ceil-bigint.json">spark-floor-ceil-bigint</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-float-round-floor.json">spark-float-round-floor</a></td>
 </tr>
 <tr class="odd">
 <td>fp.atan2</td>
@@ -3264,7 +3372,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>POSITIVE</code></td>
 <td>refused</td>
 <td>proof</td>
-<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-zero-sign.json">spark-zero-sign</a></td>
+<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-zero-sign.json">spark-zero-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-float-power-atan2.json">spark-float-power-atan2</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -3274,7 +3382,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN</code></td>
 <td>refused</td>
 <td>proof</td>
-<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a></td>
+<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-float-power-atan2.json">spark-float-power-atan2</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -3284,7 +3392,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>NAN_IS_NAN</code></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nan-equality.json">spark-nan-equality</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nan-equality.json">spark-nan-equality</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nan-is-null.json">spark-nan-is-null</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -3294,7 +3402,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>GREATEST</code></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nan-order.json">spark-nan-order</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nan-order.json">spark-nan-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nan-is-null.json">spark-nan-is-null</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -3304,7 +3412,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>IEEE</code></td>
 <td>observed: up to zeros canon</td>
 <td>fuzz</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nan-sign.json">spark-nan-sign</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nan-sign.json">spark-nan-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-literal-sign.json">spark-literal-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-negated-nan-literal.json">spark-negated-nan-literal</a></td>
 </tr>
 <tr class="even">
 <td>every</td>
@@ -3524,7 +3632,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ANY</code></td>
 <td>native</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-sort-stability.json">spark-sort-stability</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-values.json">spark-window-values</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-rank.json">spark-rank</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-sort-stability.json">spark-sort-stability</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-values.json">spark-window-values</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-rank.json">spark-rank</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-first-last.json">spark-first-last</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-string-agg.json">spark-string-agg</a></td>
 </tr>
 <tr class="even">
 <td>agg.list</td>
@@ -3534,7 +3642,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>ANY</code></td>
 <td>shim <code>writer_sort</code> (sort)</td>
 <td>probe</td>
-<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-sort-stability.json">spark-sort-stability</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-values.json">spark-window-values</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-sorted-pick-rendering.json">spark-sorted-pick-rendering</a></td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-sort-stability.json">spark-sort-stability</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-values.json">spark-window-values</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-sorted-pick-rendering.json">spark-sorted-pick-rendering</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-first-last.json">spark-first-last</a></td>
 </tr>
 <tr class="odd">
 <td>every</td>
@@ -3654,9 +3762,19 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td><code>INFINITY</code></td>
 <td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
 <td>proof</td>
-<td>proved <code>Shim.makes_infinite</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a></td>
+<td>proved <code>Shim.makes_infinite</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-divide.json">spark-double-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nonfinite-aggregates.json">spark-nonfinite-aggregates</a></td>
 </tr>
 <tr class="odd">
+<td>agg.fsum</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>proof</td>
+<td>proved <code>Shim.sum_unexplained</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-sum-partial-overflow.json">spark-sum-partial-overflow</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nonfinite-aggregates.json">spark-nonfinite-aggregates</a></td>
+</tr>
+<tr class="even">
 <td>agg.var</td>
 <td><code>float_overflow</code></td>
 <td>raise</td>
@@ -3666,7 +3784,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>fuzz</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nonfinite-aggregates.json">spark-nonfinite-aggregates</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>agg.stat</td>
 <td><code>float_overflow</code></td>
 <td>raise</td>
@@ -3676,7 +3794,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>fuzz</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-nonfinite-aggregates.json">spark-nonfinite-aggregates</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>every</td>
 <td><code>null_join_keys</code></td>
 <td>choose</td>
@@ -3686,7 +3804,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <td>probe</td>
 <td>tested: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-null-keys.json">spark-null-keys</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>every</td>
 <td><code>string_positions</code></td>
 <td>choose</td>

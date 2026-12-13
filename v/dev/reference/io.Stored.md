@@ -19,7 +19,8 @@ io.Stored(
     engine_version=None,
     sverify=None,
     semantics=None,
-    package=None
+    package=None,
+    conditions=None
 )
 ```
 
@@ -65,3 +66,28 @@ The semantics the plan was verified under ([Contract.semantics](io.Contract.md#s
 
 `package: str | None = None`  
 The engine's package as `name==version`, for an engine from another package than sverify ([Contract.package](io.Contract.md#sverify.io.Contract.package)).
+
+`conditions: dict[str, dict[str, str]] | None = None`  
+The conditions that set rows aside, by source table ([Contract.conditions](io.Contract.md#sverify.io.Contract.conditions)), or None where the record does not say.
+
+
+## Methods
+
+| Name | Description |
+|----|----|
+| [of()](#of) | The state [contract](io.Sink.md#sverify.io.Sink.contract) records, with its rows [table](Node.table.md#sverify.Node.table). |
+
+------------------------------------------------------------------------
+
+
+#### of()
+
+
+The state [contract](io.Sink.md#sverify.io.Sink.contract) records, with its rows [table](Node.table.md#sverify.Node.table).
+
+
+Usage
+
+``` python
+of(location, location_key, contract, table)
+```

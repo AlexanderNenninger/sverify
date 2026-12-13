@@ -44,6 +44,15 @@ class CheckResult
 The result of `check` for a project.
 
 
+## `CheckResult.project_tests`
+
+``` python
+project_tests
+```
+
+The tests on no single model (a singular test reading several), listed once for the project: not checked.
+
+
 ## `CheckResult.selected`
 
 ``` python
@@ -300,6 +309,15 @@ class Project
 The parts of a compiled dbt project the check reads.
 
 
+## `Project.hooks`
+
+``` python
+hooks
+```
+
+The non-empty hooks of every node, whatever its kind or package, but an `operation`: that is an `on-run-start` or `on-run-end` hook itself, and dbt runs no hook of its config.
+
+
 ## `Project.models`
 
 ``` python
@@ -307,6 +325,15 @@ models
 ```
 
 The models, upstream first (a topological order of `depends_on`).
+
+
+## `Project.tests_on`
+
+``` python
+tests_on(self, uid: str | None) -> list[Test]
+```
+
+The tests on relation `uid`; with None, those on no single one.
 
 
 # `ProjectError`
@@ -396,7 +423,7 @@ Inputs meeting every test upstream on which the model breaks it.
 skippable
 ```
 
-Whether `dbt build` may skip the test once it is proved: False for a test of an incremental model whose runs the proof does not cover.
+Whether `dbt build` may skip the test once it is proved: False for a test of a model whose built table is not its SELECT's rows alone (an incremental model, or another materialization than a table or view), and for every test of a project with a pre-hook or post-hook.
 
 
 ## `TestResult.would_hold`

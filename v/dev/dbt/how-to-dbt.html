@@ -72,6 +72,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../site_libs/quarto-search/fuse.min.js"></script>
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
+<link href="../dbt/dbt-reference.html" rel="next">
 <link href="../favicon.svg" rel="icon" type="image/svg+xml">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -118,7 +119,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -137,7 +138,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <meta name="twitter:description" content="sverify-dbt: the tests and contracts it proves, its options and its limits">
 </head>
 
-<body class="nav-fixed gd-section-no-sidebar quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+<body class="nav-sidebar floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
 
 <div id="quarto-search-results"></div>
   <header id="quarto-header" class="headroom fixed-top">
@@ -145,8 +146,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -172,15 +173,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -191,15 +192,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -210,11 +211,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -236,10 +237,45 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <div id="quarto-search" class=""></div>
       </div> <!-- /container-fluid -->
     </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs">Checking a dbt project</h1>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
 </header>
 <!-- content -->
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
 <!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../dbt/how-to-dbt.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Checking a dbt project</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../dbt/dbt-reference.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What sverify-dbt reads</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../dbt/dbt-measurements.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Measurements</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
         <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
@@ -250,13 +286,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#check-a-project" id="toc-check-a-project" class="nav-link" data-scroll-target="#check-a-project">Check a project</a></li>
   <li><a href="#skip-the-proved-tests" id="toc-skip-the-proved-tests" class="nav-link" data-scroll-target="#skip-the-proved-tests">Skip the proved tests</a></li>
   <li><a href="#add-the-tests-that-let-it-prove-more" id="toc-add-the-tests-that-let-it-prove-more" class="nav-link" data-scroll-target="#add-the-tests-that-let-it-prove-more">Add the tests that let it prove more</a></li>
-  <li><a href="#options-of-check" id="toc-options-of-check" class="nav-link" data-scroll-target="#options-of-check">Options of <code>check</code></a>
+  <li><a href="#set-the-options-of-check" id="toc-set-the-options-of-check" class="nav-link" data-scroll-target="#set-the-options-of-check">Set the options of <code>check</code></a>
   <ul class="collapse">
   <li><a href="#exit-codes" id="toc-exit-codes" class="nav-link" data-scroll-target="#exit-codes">Exit codes</a></li>
   </ul></li>
-  <li><a href="#how-verdicts-map-to-dbt-tests" id="toc-how-verdicts-map-to-dbt-tests" class="nav-link" data-scroll-target="#how-verdicts-map-to-dbt-tests">How verdicts map to dbt tests</a></li>
-  <li><a href="#in-ci" id="toc-in-ci" class="nav-link" data-scroll-target="#in-ci">In CI</a></li>
-  <li><a href="#from-python" id="toc-from-python" class="nav-link" data-scroll-target="#from-python">From Python</a></li>
+  <li><a href="#map-the-verdicts-to-dbt-tests" id="toc-map-the-verdicts-to-dbt-tests" class="nav-link" data-scroll-target="#map-the-verdicts-to-dbt-tests">Map the verdicts to dbt tests</a></li>
+  <li><a href="#run-the-check-in-ci" id="toc-run-the-check-in-ci" class="nav-link" data-scroll-target="#run-the-check-in-ci">Run the check in CI</a></li>
+  <li><a href="#check-from-python" id="toc-check-from-python" class="nav-link" data-scroll-target="#check-from-python">Check from Python</a></li>
   <li><a href="#limits" id="toc-limits" class="nav-link" data-scroll-target="#limits">Limits</a></li>
   <li><a href="#next" id="toc-next" class="nav-link" data-scroll-target="#next">Next</a></li>
   </ul>
@@ -267,7 +303,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Checking a dbt project</h1>
+<h1 class="title d-none d-lg-block">Checking a dbt project</h1>
 </div>
 
 <div>
@@ -303,22 +339,22 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>Sverify-dbt proves a dbt project’s data tests and model contracts before the models run, and lists the tests <code>dbt build</code> may skip. This page is for an analytics engineer with a DuckDB project (dbt-duckdb) or a Spark project (dbt-spark) who wants to see which of its tests hold on every run. It takes a compiled project, a Python 3.12 environment and a few minutes. The walkthrough uses DuckDB; a Spark project is checked the same way (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md#adapters">README, Adapters</a>).</p>
-<p>Sverify-dbt is a prototype, as sverify is: the proofs and the code still need a human audit before anyone relies on their results.</p>
+<p>Sverify-dbt proves a dbt project’s data tests and model contracts before the models run. It also lists the tests <code>dbt build</code> may skip. Follow these steps if you have a DuckDB project (dbt-duckdb) or a Spark project (dbt-spark) and want to see which of its tests hold on every run. You need a compiled project, a Python 3.12 environment and a few minutes. The examples use DuckDB. You check a Spark project the same way (<a href="../dbt/dbt-reference.html#adapters">adapters</a>).</p>
+<p>Sverify-dbt is a prototype, as sverify is. Its proofs and code still need a human audit before anyone relies on their results.</p>
 <section id="install" class="level1">
 <h1>Install</h1>
-<p>Sverify-dbt is published with sverify at the same version, and its import fails on a mismatch (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/src/sverify_dbt/__init__.py"><code>sverify_dbt/__init__.py</code></a>).</p>
+<p>Sverify-dbt is published with sverify at the same version. Its import fails if the two versions differ (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/src/sverify_dbt/__init__.py"><code>sverify_dbt/__init__.py</code></a>).</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs software on the reader's machine</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install sverify-dbt dbt-duckdb</span></code></pre></div>
 </section>
 <section id="check-a-project" class="level1">
 <h1>Check a project</h1>
-<p>Compile the project, then check it. The catalog gives sverify-dbt each column’s type, and <code>--full-refresh</code> makes the compiled SQL of an incremental model read its inputs in place of <code>{ this }</code>:</p>
+<p>Compile the project, then check it. The catalog gives sverify-dbt each column’s type. With <code>--full-refresh</code>, the compiled SQL of an incremental model reads its inputs in place of <code>{ this }</code>:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: needs a dbt project</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> docs generate</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> compile <span class="at">--full-refresh</span></span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check .</span></code></pre></div>
-<p>Without <code>target/catalog.json</code>, sverify-dbt takes types from each column’s <code>data_type</code> in the YAML. It refuses a model whose inputs have no type, and an incremental model compiled without <code>--full-refresh</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md#usage">README, Usage</a>).</p>
+<p>If <code>target/catalog.json</code> is missing, sverify-dbt takes types from each column’s <code>data_type</code> in the YAML. It refuses a model whose inputs have no type. It also refuses an incremental model compiled without <code>--full-refresh</code> (<a href="../dbt/dbt-reference.html#materializations">materializations</a>).</p>
 <p>The sample project <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/shop/README.md"><code>examples/shop</code></a> covers each outcome. Its check prints, for five of its models:</p>
 <pre class="text"><code>stg_orders (models/staging/stg_orders.sql)
   proved before the model runs (dbt build may skip them):
@@ -346,29 +382,37 @@ org_depth (models/marts/org_depth.sql)
 subscription_arr (models/marts/subscription_arr.sql)
   proved before the model runs (dbt build may skip them):
     dbt_utils.accepted_range(arr)</code></pre>
-<p>The block is a copy of the sample output in the README, which a test compares with each model’s block of a run (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/tests/test_check.py"><code>test_check.py</code></a>). Read it by model:</p>
+<p>A test compares each model’s block with a real run (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/tests/test_check.py"><code>test_check.py</code></a>). Read the output model by model:</p>
 <ul>
 <li><code>stg_orders</code>: five tests are proved. <code>dbt build</code> may skip them.</li>
-<li><code>customer_revenue_by_category</code>: the <code>books</code> range is not proved, because DuckDB leaves the order of a sum of doubles open, so <code>dbt build</code> still runs it. The contract matches and its <code>primary_key</code> is proved, since the key reads no sum.</li>
+<li><code>customer_revenue_by_category</code>: the <code>books</code> range is not proved, because DuckDB leaves the order of a sum of doubles open. <code>dbt build</code> still runs it. The contract matches, and its <code>primary_key</code> is proved, since the key reads no sum.</li>
 <li><code>org_depth</code>: the model is refused, and the message names the construct.</li>
 </ul>
 </section>
 <section id="skip-the-proved-tests" class="level1">
 <h1>Skip the proved tests</h1>
-<p><code>--selectors</code> adds a selector named <code>sverify_proved</code> to the project’s <code>selectors.yml</code> and keeps the selectors already there. <code>dbt build</code> then leaves out the tests it selects:</p>
+<p>Run the check with <code>--selectors</code>, then exclude the selector from <code>dbt build</code>. <code>--selectors</code> adds a selector named <code>sverify_proved</code> to the project’s <code>selectors.yml</code> and keeps the selectors already there:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: needs a dbt project</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check . <span class="at">--selectors</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> build <span class="at">--exclude</span> selector:sverify_proved</span></code></pre></div>
-<p>A proved test holds on every run whose inputs pass their tests, where DuckDB computes as its profile states (<a href="../design/trusted-base.html">what is trusted</a>). Sverify-dbt measured the saving on two public projects: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/dbt-measurements.md#jaffle_shop-with-source-assumptions">jaffle_shop</a> and Cal-ITP’s warehouse, in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/dbt-measurements.md">the measurements</a>.</p>
+<p>A proved test holds on every run whose inputs pass their tests, as long as DuckDB computes as its profile states (<a href="../design/trusted-base.html">what is trusted</a>).</p>
+<p>The selector holds for the SQL it was checked against, and only in a build that tests the inputs first. Write it in the same job as the build, right before it:</p>
+<ul>
+<li>Check the compile of the same target and vars that <code>dbt build</code> uses. <code>dbt build</code> compiles again, and <code>var()</code>, <code>env_var()</code>, <code>target</code> and introspecting macros can give other SQL.</li>
+<li>Build the upstream models and their tests too. In a partial build, select them with <code>+</code>: <code>dbt build --select +orders --exclude selector:sverify_proved</code>. Without them, a model may run on inputs that fail their tests.</li>
+<li>Don’t commit the <code>sverify_proved</code> selector. One written for an earlier compile can name tests that no longer hold.</li>
+<li>Make sure that nothing but the build itself changes a relation’s rows while it runs, such as a job loading a source. Sverify-dbt reads pre-hooks and post-hooks, but not every other writer (<a href="../dbt/dbt-reference.html#materializations">materializations</a>).</li>
+</ul>
+<p><a href="../dbt/dbt-measurements.html">The measurements</a> give the saving on two public projects: <a href="../dbt/dbt-measurements.html#jaffle_shop-with-source-assumptions">jaffle_shop</a> and Cal-ITP’s warehouse.</p>
 </section>
 <section id="add-the-tests-that-let-it-prove-more" class="level1">
 <h1>Add the tests that let it prove more</h1>
-<p><code>sverify-dbt suggest</code> prints, as a dbt properties file, the tests that would let sverify prove more. Each has its reason as a comment. <code>--output FILE</code> writes it. Merge the YAML into the project by hand and tighten any bound where your data allows (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/shop/PROOF-STATUS.md">what sverify proves of the shop project</a> shows one).</p>
+<p>Run <code>sverify-dbt suggest</code> to print the tests that would let sverify prove more. It prints them as a dbt properties file, each with its reason as a comment. To write the file, pass <code>--output FILE</code>. Merge the YAML into the project by hand. Tighten any bound where your data allows (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/shop/PROOF-STATUS.md">what sverify proves of the shop project</a> shows one).</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: needs a dbt project</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> suggest .</span></code></pre></div>
 </section>
-<section id="options-of-check" class="level1">
-<h1>Options of <code>check</code></h1>
+<section id="set-the-options-of-check" class="level1">
+<h1>Set the options of <code>check</code></h1>
 <p>Sverify-dbt reads <code>target/manifest.json</code> from the project’s directory (<code>.</code> by default).</p>
 <table class="caption-top table">
 <thead>
@@ -415,7 +459,7 @@ subscription_arr (models/marts/subscription_arr.sql)
 <p><code>suggest</code> takes <code>--select</code>, <code>--target-path</code> and <code>--output</code>.</p>
 <section id="exit-codes" class="level2">
 <h2 class="anchored" data-anchor-id="exit-codes">Exit codes</h2>
-<p>The exit code of <code>check</code> follows <code>sverify check</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/cli/_common.py"><code>sverify.cli.ExitCode</code></a>), from the best to the worst:</p>
+<p><code>check</code> uses the exit codes of <code>sverify check</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/cli/_common.py"><code>sverify.cli.ExitCode</code></a>). They run from the best to the worst:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -459,9 +503,9 @@ subscription_arr (models/marts/subscription_arr.sql)
 </ul>
 </section>
 </section>
-<section id="how-verdicts-map-to-dbt-tests" class="level1">
-<h1>How verdicts map to dbt tests</h1>
-<p>Each model is checked on its own, the way dbt builds it, under DuckDB’s profile (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md#how-a-project-becomes-contracts">README, How a project becomes contracts</a>).</p>
+<section id="map-the-verdicts-to-dbt-tests" class="level1">
+<h1>Map the verdicts to dbt tests</h1>
+<p>Sverify-dbt checks each model on its own, the way dbt builds it, under DuckDB’s profile (<a href="../dbt/dbt-reference.html#how-a-project-becomes-contracts">how a project becomes contracts</a>).</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -495,19 +539,19 @@ subscription_arr (models/marts/subscription_arr.sql)
 </table>
 <p>The verdicts of a test (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/src/sverify_dbt/result.py"><code>result.py</code></a>):</p>
 <ul>
-<li><a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>: it holds on every run whose inputs pass their tests. <code>dbt build</code> may skip it, unless it is a test of an incremental model whose runs the proof does not cover; then the report lists it as proved for the full refresh and <code>dbt build</code> still runs it.</li>
+<li><a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>: the test holds on every run whose inputs pass their tests, and <code>dbt build</code> may skip it. Where the table dbt builds may hold rows the SELECT does not give, the report lists the test as proved of its SELECT, and <code>dbt build</code> still runs it: on an incremental model, on a model with another materialization than table, view or ephemeral, and in a project with a pre-hook or post-hook (<a href="../dbt/dbt-reference.html#materializations">materializations</a>).</li>
 <li><code>not_proved</code>: it may fail, or sverify lacks a precondition. The report gives the reason, a counterexample where the search finds one, and the tests on the inputs under which it would hold. <code>dbt build</code> still runs it.</li>
-<li><code>not_checked</code>: sverify-dbt leaves it to dbt, such as a singular test, a unit test, a test of the model as a whole or a regex test with flags.</li>
-<li>Refused: the model is not read at all (<code>WITH RECURSIVE</code>, a Python model, a table that is no <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref</a> or <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>), with the construct named. Its tests are not checked.</li>
+<li><code>not_checked</code>: sverify-dbt leaves the test to dbt. Examples are a singular test, a unit test, a test of the model as a whole, or a regex test with flags.</li>
+<li>Refused: sverify-dbt does not read the model at all, and names the construct that stops it. Examples are <code>WITH RECURSIVE</code>, a Python model, or a table that is no <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref</a> or <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>. Its tests are not checked.</li>
 </ul>
-<p>A test with severity <code>warn</code>, or with thresholds (<code>error_if</code>, <code>fail_calc</code>), lets the build go on, so it counts as a precondition only once it is proved. The <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md#how-a-project-becomes-contracts">README’s table</a> lists the dbt, dbt_utils, dbt_expectations and dbt_constraints tests sverify-dbt reads and the condition each states.</p>
+<p>A test with severity <code>warn</code>, or with thresholds (<code>error_if</code>, <code>fail_calc</code>), lets the build go on, so it counts as a precondition only once it is proved. <a href="../dbt/dbt-reference.html#tests-sverify-dbt-reads">The tests it reads</a> lists the dbt, dbt_utils, dbt_expectations and dbt_constraints tests sverify-dbt reads and the condition each states.</p>
 </section>
-<section id="in-ci" class="level1">
-<h1>In CI</h1>
-<p>The <a href="https://github.com/AlexanderNenninger/sverify/blob/main/distribution/github-action/README.md">check action</a> takes a project’s directory as a target, uploads the SARIF and lists the proved tests in the job summary. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/jaffle_shop_ci/README.md"><code>examples/jaffle_shop_ci</code></a> runs it on jaffle_shop.</p>
+<section id="run-the-check-in-ci" class="level1">
+<h1>Run the check in CI</h1>
+<p>Give the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/distribution/github-action/README.md">check action</a> the project’s directory as its target. The action uploads the SARIF and lists the proved tests in the job summary. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/jaffle_shop_ci/README.md"><code>examples/jaffle_shop_ci</code></a> runs it on jaffle_shop.</p>
 </section>
-<section id="from-python" class="level1">
-<h1>From Python</h1>
+<section id="check-from-python" class="level1">
+<h1>Check from Python</h1>
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: needs a compiled dbt project at path/to/project</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify_dbt</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -516,6 +560,7 @@ subscription_arr (models/marts/subscription_arr.sql)
 <span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>result[<span class="st">"stg_orders"</span>].by_status(<span class="st">"proved"</span>)</span>
 <span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>result.write_selectors(<span class="st">"path/to/project/selectors.yml"</span>)</span></code></pre></div>
 <p>The public names are in <code>sverify_dbt.__all__</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/src/sverify_dbt/__init__.py"><code>__init__.py</code></a>).</p>
+<p>The agent skill <code>sverify-patterns</code>, in <code>sverify/skills/</code>, has the SQL form of common patterns, each with the contract it proves. The patterns are deduplicating, sessionizing, reconciling, funnels, slowly changing dimensions, running balances and gap filling. Each SQL form runs through <code>sv.sql</code> as a dbt model’s body does.</p>
 </section>
 <section id="limits" class="level1">
 <h1>Limits</h1>
@@ -523,12 +568,12 @@ subscription_arr (models/marts/subscription_arr.sql)
 <li>Generic data tests only. Singular tests and unit tests (<code>given</code>/<code>expect</code>) are listed as not checked.</li>
 <li>A model is refused where sverify cannot read its SQL (<code>WITH RECURSIVE</code>), where it reads a table that is no <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref</a> or <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, where its inputs have no column types, and for Python models.</li>
 <li>Sverify tracks the strings of a column while they are few (up to 64). Tests on what is inside a string (<code>LIKE</code>, regexes, lengths) are proved where the same test holds upstream and the column passes through (<a href="../examples/how-to-contracts.html#contracts">the contracts guide</a>). A regex test with <code>flags</code> is not checked.</li>
-<li>A table or view is checked. An incremental model is checked as its full refresh, and its tests are skippable only under <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.merge" class="gdls-link gdls-code">merge</a> or <code>delete+insert</code> on a <code>unique_key</code> that a proved <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> test names. An ephemeral model is inlined, and a snapshot is an input only (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md#limits">README, Limits</a>).</li>
-<li>Only tests carry from one model to the next. A key sverify proves of a model’s result, and no test states, is unknown downstream.</li>
-<li>A model whose proof needs a precondition no test states, such as a bound that rules out an overflow, stays unproved and the report names the test to add.</li>
-<li>The <code>duckdb</code> and <code>spark</code> adapters, each at the version its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/README.md">DuckDB’s facts</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md">Spark’s facts</a>). Spark’s lift reads fewer functions than DuckDB’s (<a href="https://github.com/AlexanderNenninger/sverify/issues/866">#866</a>), and on Spark a test’s own SQL is checked within a small subset (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md#adapters">README, Adapters</a>). A profile plugin adds other adapters (<a href="https://github.com/AlexanderNenninger/sverify/issues/2450">#2450</a>).</li>
+<li>A table or view is checked. An incremental model is checked as its full refresh, and its tests are never skippable. Nor are the tests of a project with a pre-hook or post-hook. An ephemeral model is inlined, and a snapshot is an input only (<a href="../dbt/dbt-reference.html#materializations">materializations</a>).</li>
+<li>Only tests carry from one model to the next. A key that sverify proves of a model’s result, but that no test states, is unknown downstream.</li>
+<li>A model whose proof needs a precondition no test states, such as a bound that rules out an overflow, stays unproved. The report names the test to add.</li>
+<li>Sverify-dbt reads the <code>duckdb</code> and <code>spark</code> adapters, each at the version its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/README.md">DuckDB’s facts</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md">Spark’s facts</a>). Spark’s lift reads fewer functions than DuckDB’s (<a href="https://github.com/AlexanderNenninger/sverify/issues/3499">#3499</a>). On Spark, a test’s own SQL is checked within a small subset (<a href="../dbt/dbt-reference.html#adapters">adapters</a>). A profile plugin adds other adapters (<a href="https://github.com/AlexanderNenninger/sverify/issues/2450">#2450</a>).</li>
 </ul>
-<p>The replay of dbt-utils, dbt-expectations, dbt-tests-adapter and dbt-core’s functional tests records every outcome beside dbt’s own result, and no test sverify-dbt proves fails in dbt’s run (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md#evidence">README, Evidence</a>).</p>
+<p>The replay of dbt-utils, dbt-expectations, dbt-tests-adapter and dbt-core’s functional tests records every outcome beside dbt’s own result. No test that sverify-dbt proves fails in dbt’s run (<a href="../dbt/dbt-reference.html#replay-of-dbts-own-suites">the replay</a>).</p>
 </section>
 <section id="next" class="level1">
 <h1>Next</h1>
@@ -952,6 +997,15 @@ subscription_arr (models/marts/subscription_arr.sql)
   <script type="application/javascript">
   window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
   </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../dbt/dbt-reference.html" class="pagination-link" aria-label="What sverify-dbt reads">
+        <span class="nav-page-text">What sverify-dbt reads</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
 </div> <!-- /content -->
 <footer class="footer">
   <div class="nav-footer">

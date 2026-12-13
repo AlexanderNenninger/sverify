@@ -31,13 +31,15 @@ orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now 
 from sverify.io import DeltaSink, DeltaSource
 ```
 
-A batch that breaks a precondition on a source raises [PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError) by default, and the refresh commits nothing. [on_violation](../reference/ContractedTransform.md#sverify.ContractedTransform.on_violation) on the transform, or on the source, chooses otherwise:
+A batch that breaks a precondition on a source raises [PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError) by default, and the refresh commits nothing. To choose otherwise, set [on_violation](../reference/ContractedTransform.md#sverify.ContractedTransform.on_violation) on the transform or on the source:
 
 - `"quarantine"` sets the rows that break a precondition aside, with the reason, and the node runs on the others.
 - `"hold"` commits nothing for the batch and holds the node at its versions. The next refresh reads the batch again, so a fix upstream lets it through.
 - `"error"` is the default.
 
-A run-time check of the plan that fires on a batch (a product that overflows to infinity) holds the node the same way, whatever the setting: nothing is committed and [Refresh.alert()](../reference/types.Refresh.md#sverify.types.Refresh.alert) names the check, with no rows. Stating the bound it needs in `requires=` removes the check. The run stopped part-way, so the node's in-memory state is dropped: at its next refresh a node with a sink resumes from the sink, and a node without one starts from scratch.
+A run-time check of the plan that fires on a batch holds the node the same way, whatever the setting. A product that overflows to infinity is one such check. Nothing is committed, and [Refresh.alert()](../reference/types.Refresh.md#sverify.types.Refresh.alert) names the check, with no rows. To remove the check, state the bound it needs in `requires=`.
+
+The run stopped part-way, so sverify drops the node's in-memory state. At its next refresh, a node with a sink resumes from the sink, and a node without one starts from scratch.
 
 The transform's setting holds over the source's. Where two transforms fused into one node state the same condition, the stricter setting holds: error, then hold, then quarantine.
 
@@ -75,28 +77,36 @@ node.quarantined()  # the rows set aside, with _conditions, _reason, _source_ver
 
 # Which rows are set aside
 
-Which rows are set aside is a function of the source's rows alone, so a refresh batch by batch and a recompute agree:
+The rows set aside depend on the source's rows alone, so a refresh batch by batch and a recompute agree:
 
 - A row on which a row condition is FALSE or NULL (ranges, NOT NULL, value sets, inferred bounds).
-- Among the other rows, every row of a key that occurs on more than one distinct row (`sv.unique`, `sv.key`): both rows of a repeated `id` with different values, the one the node held before included. Rows identical in every column count once: a redelivered duplicate of a kept row is set aside beside it, and the kept row stays. The rule needs no order between rows, so it gives the same answer under every profile ([tie order](../semantics/reference-semantics.md#tie-order-and-determinism)).
+- Among the other rows, every row of a key that occurs on more than one distinct row (`sv.unique`, `sv.key`). Both rows of a repeated `id` with different values go, the one the node held before included. Rows identical in every column count once: a redelivered duplicate of a kept row is set aside beside it, and the kept row stays. The rule needs no order between rows, so it gives the same answer under every profile ([tie order](../semantics/reference-semantics.md#tie-order-and-determinism)).
 - [max_rows](../reference/max_rows.md#sverify.max_rows), [arrives_within](../reference/arrives_within.md#sverify.arrives_within) and the other conditions on a table as a whole have no rule for which rows break them. A batch that breaks one holds the node, as `"hold"` does, and the report says why.
 
-Every precondition holds on the rows kept: a Lean theorem proves it for this rule (on the snapshot with identical rows collapsed, see [the proved theorems](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md)), so the node's contract holds on what it reads. The batch checks then run on the kept rows as on any batch, and a row the rule let through by mistake would raise. [`tests/test_quarantine.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_quarantine.py) compares every refresh of random batches with the rule.
+Every precondition holds on the rows kept, so the node's contract holds on what it reads. A Lean theorem proves this for the rule, on the snapshot with identical rows collapsed (see [the proved theorems](../design/proved-theorems.md)). The batch checks then run on the kept rows as on any batch, and a row the rule let through by mistake would raise. [`tests/test_quarantine.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_quarantine.py) compares every refresh of random batches with the rule.
 
-A fix upstream releases rows. A delete or an update of a row set aside takes it out of the quarantine, and the updated row is judged again. A key that is on one row again lets that row through. The report counts what each refresh set aside, released and saw deleted upstream.
-
-
-# Where set-aside rows go
-
-A stored node writes the rows it sets aside to a table next to its sink: the sink's URI, or Iceberg identifier, with `_quarantine` appended. `.write(sink, quarantine=DeltaSink(...))` names another one, and `quarantine=False` keeps the rows in memory. The table has one row per distinct row set aside: the source, the row as JSON, its copies, the conditions it breaks, the reason, the source version that set it aside, when, and the node. Each write records the node's epoch and source versions, and is written before the node's sink, so the table never lags the data it explains. Its format is stable within 1.x ([1.x stability](../semantics/stability.md)).
+A fix upstream releases rows. A delete or an update of a row set aside takes the row out of the quarantine, and the updated row is judged again. A key that is on one row again lets that row through. The report counts what each refresh set aside, released and saw deleted upstream.
 
 
-# Outcomes and alerts
+# Storing set-aside rows
 
-[Refresh.outcome](../reference/types.Refresh.md#sverify.types.Refresh.outcome) is `"ok"`, `"quarantined"` (rows are set aside) or `"held"` (a node skipped a batch), for a job's exit code. [Refresh.alert()](../reference/types.Refresh.md#sverify.types.Refresh.alert) gives a short Markdown text for whoever is on call: what broke, how many rows, where they are, and what to do. [Refresh.to_json()](../reference/types.Refresh.md#sverify.types.Refresh.to_json) gives the whole refresh as JSON ([`refresh.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/refresh.schema.json)). Both leave the rows themselves out, since they go to CI artifacts and issues that more people read than read the data: `alert(rows=True)` shows five as a table, `to_json(examples=True)` writes up to ten per source in `examples`, and `PreconditionError.rows` and `QuarantineReport.examples` hold them in the process.
+A stored node writes the rows it sets aside to a table next to its sink. The table's name is the sink's URI, or Iceberg identifier, with `_quarantine` appended. `.write(sink, quarantine=DeltaSink(...))` names another table, and `quarantine=False` keeps the rows in memory.
+
+The table has one row per distinct row set aside. Each row holds the source, the row as JSON, its copies, the conditions it breaks, the reason, the source version that set it aside, when, and the node. Each write records the node's epoch and source versions. Sverify writes the table before the node's sink, so the table never lags the data it explains. The table's format is stable within 1.x ([1.x stability](../semantics/stability.md)).
 
 
-# Schema changes
+# Reading outcomes and alerts
+
+[Refresh.outcome](../reference/types.Refresh.md#sverify.types.Refresh.outcome) gives a job its exit code. It is `"ok"`, `"quarantined"` (rows are set aside) or `"held"` (a node skipped a batch).
+
+[Refresh.alert()](../reference/types.Refresh.md#sverify.types.Refresh.alert) gives a short Markdown text for whoever is on call: what broke, how many rows, where they are, and what to do. [Refresh.to_json()](../reference/types.Refresh.md#sverify.types.Refresh.to_json) gives the whole refresh as JSON ([`refresh.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/refresh.schema.json)). Both leave the rows themselves out, since they go to CI artifacts and issues that more people read than read the data. To see rows:
+
+- `alert(rows=True)` shows five as a table.
+- `to_json(examples=True)` writes up to ten per source in `examples`.
+- `PreconditionError.rows` and `QuarantineReport.examples` hold them in the process.
+
+
+# Handling schema changes
 
 A change to the schema that a contract cannot follow raises [SchemaError](../reference/errors.SchemaError.md#sverify.errors.SchemaError), and its message names the column, the version and the contract:
 

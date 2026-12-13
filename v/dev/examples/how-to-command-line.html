@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -174,15 +174,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -193,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -212,11 +212,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -287,6 +287,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
   </div>
@@ -317,6 +323,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-credentials.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Credentials</span></a>
   </div>
@@ -343,6 +355,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../examples/how-to-export.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Exporting to Substrait and ODCS</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -410,7 +428,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>The examples on this page run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
+<p>The examples run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
@@ -423,7 +441,7 @@ main section.level2 {
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>orders.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="dv">3</span>, <span class="st">"cy"</span>, <span class="dv">50</span>)], deletes<span class="op">=</span>[(<span class="dv">1</span>, <span class="st">"ada"</span>, <span class="dv">30</span>)]))  <span class="co"># now orders holds bob and cy</span></span></code></pre></div>
 <section id="checking-without-running" class="level1">
 <h1>Checking without running</h1>
-<p>A tool that reads a contract’s proof, such as an editor, a CI step or dbt, checks a transform on input schemas with <code>check</code>. It returns the report without raising and reads no data, so <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> is not checked on a bound table:</p>
+<p><code>check</code> checks a transform on input schemas without running it. A tool that reads a contract’s proof, such as an editor, a CI step or dbt, uses <code>check</code>. It returns the report without raising and reads no data, so <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> is not checked on a bound table:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>]}, ensures<span class="op">=</span>[_.unit <span class="op">&gt;=</span> <span class="dv">0</span>])</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> unit_price(orders):</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> orders.select(orders.<span class="bu">id</span>, unit<span class="op">=</span>orders.amount <span class="op">//</span> orders.qty)</span>
@@ -439,14 +457,17 @@ main section.level2 {
 <p>The report’s parts come as data and as the lines <code>str(report)</code> prints:</p>
 <ul>
 <li><code>Report.inputs</code> and <code>Report.output</code> give the schemas of the input tables and of the result, the columns <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> and <code>ensures</code> may name.</li>
-<li><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.message" class="gdls-link gdls-code">Postcondition.message</a>, <a href="../reference/types.Issue.html#sverify.types.Issue.message" class="gdls-link gdls-code">Issue.message</a>, <a href="../reference/types.Issue.html#sverify.types.Issue.assumption" class="gdls-link gdls-code">Issue.assumption</a> and <a href="../reference/Report.notes.html#sverify.Report.notes" class="gdls-link gdls-code">Report.notes</a> are the report’s lines for each postcondition, possible runtime error, assumption and note.</li>
-<li><a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a> gives the preconditions the proof needs, one <a href="../reference/types.Needed.html#sverify.types.Needed" class="gdls-link gdls-code">Needed</a> each: table, column, comparison, bound, SQL, the runtime error it rules out, the fixes in words (<a href="../reference/types.Needed.html#sverify.types.Needed.text" class="gdls-link gdls-code">text</a>) and the <a href="../reference/io.Fact.html#sverify.io.Fact.condition" class="gdls-link gdls-code">condition</a> ready for <code>requires=</code>, in the transform’s language: an Ibis deferred (<code>_.qty.isnull() | (_.qty != 0)</code>, NULL passing as the inferred bound lets it) or a SQL string. <a href="../reference/types.Issue.html#sverify.types.Issue.needs" class="gdls-link gdls-code">Issue.needs</a> holds the same records for one runtime error, which <a href="../reference/types.Issue.html#sverify.types.Issue.hint" class="gdls-link gdls-code">Issue.hint</a> states in words.</li>
+<li>The report’s lines are <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.message" class="gdls-link gdls-code">Postcondition.message</a> for each postcondition, <a href="../reference/types.Issue.html#sverify.types.Issue.message" class="gdls-link gdls-code">Issue.message</a> for each possible runtime error, <a href="../reference/types.Issue.html#sverify.types.Issue.assumption" class="gdls-link gdls-code">Issue.assumption</a> for each assumption and <a href="../reference/Report.notes.html#sverify.Report.notes" class="gdls-link gdls-code">Report.notes</a> for the notes.</li>
+<li><a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a> gives the preconditions the proof needs, one <a href="../reference/types.Needed.html#sverify.types.Needed" class="gdls-link gdls-code">Needed</a> each. A <a href="../reference/types.Needed.html#sverify.types.Needed" class="gdls-link gdls-code">Needed</a> holds the table, column, comparison, bound and SQL, the runtime error it rules out, and the fixes in words (<a href="../reference/types.Needed.html#sverify.types.Needed.text" class="gdls-link gdls-code">text</a>). Its <a href="../reference/io.Fact.html#sverify.io.Fact.condition" class="gdls-link gdls-code">condition</a> is ready for <code>requires=</code>, in the transform’s language: an Ibis deferred or a SQL string. The deferred lets NULL pass as the inferred bound does: <code>_.qty.isnull() | (_.qty != 0)</code>. <a href="../reference/types.Issue.html#sverify.types.Issue.needs" class="gdls-link gdls-code">Issue.needs</a> holds the same records for one runtime error, which <a href="../reference/types.Issue.html#sverify.types.Issue.hint" class="gdls-link gdls-code">Issue.hint</a> states in words.</li>
 <li><a href="../reference/Report.suggested_requires.html#sverify.Report.suggested_requires" class="gdls-link gdls-code">Report.suggested_requires</a> is the whole <code>requires=</code> mapping: the stated preconditions and the inferred ones, ready to pass to <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> again or to paste into the decorator.</li>
 <li><code>Report.route(engine)</code> gives the route a run would take and the plan’s class on the engine (exact, observed, shim or refused) without running it. After a run, <code>report.routes</code> records the route taken.</li>
-<li><code>report.to_json()</code> writes the report as a versioned JSON document for CI jobs and tools: the verdict, each postcondition with its reason and counterexample, the issues, the needs, the facts and the routes, in the format of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/report.schema.json"><code>report.schema.json</code></a>. Postconditions, issues and assumptions are findings in the shape of a SARIF result, with a <code>ruleId</code>, a <code>level</code> and a <a href="../reference/types.Issue.html#sverify.types.Issue.message" class="gdls-link gdls-code">message</a>. <code>sv.Report.from_json(text)</code> reads it back into a <a href="../reference/Report.html#sverify.Report" class="gdls-link gdls-code">Report</a> with the same verdict (<a href="../semantics/stability.html">stability</a>).</li>
+<li><code>report.to_json()</code> writes the report as a versioned JSON document for CI jobs and tools, in the format of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/report.schema.json"><code>report.schema.json</code></a>. The document holds the verdict, each postcondition with its reason and counterexample, the issues, the needs, the facts and the routes. Postconditions, issues and assumptions are findings in the shape of a SARIF result, with a <code>ruleId</code>, a <code>level</code> and a <a href="../reference/types.Issue.html#sverify.types.Issue.message" class="gdls-link gdls-code">message</a>. <code>sv.Report.from_json(text)</code> reads it back into a <a href="../reference/Report.html#sverify.Report" class="gdls-link gdls-code">Report</a> with the same verdict (<a href="../semantics/stability.html">stability</a>).</li>
 </ul>
-<p>The counterexample search tries 200 inputs per unproved postcondition. The <code>SVERIFY_COUNTEREXAMPLES</code> environment variable sets that budget for <code>sv.verify</code>, a transform’s call and <code>check</code>; 0 skips the search, for a tool that only needs the verdicts (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_check_api.py">test_check_api.py</a>). It skips a postcondition that only the order of ties leaves open: the checker proves it where every window orders its rows totally, so its reason is <code>"ties"</code> (<a href="../reference/types.Postcondition.html#sverify.types.Postcondition.ties" class="gdls-link gdls-code">Postcondition.ties</a>), and a key that breaks the ties proves it (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_checker_speed.py">test_checker_speed.py</a>).</p>
-<p>Sverify keeps the checker’s answers on disk, so the next <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a>, <code>check</code> or <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> of an unchanged transform takes its proof from there, and an edit proves again only the transforms whose plans, conditions or inputs changed. An entry is keyed by what the checker reads (the plans, the conditions and the profile), sverify’s version and a hash of the checker binary, so a change to any of them proves again (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_proof_cache.py">test_proof_cache.py</a>). The cache is in <code>SVERIFY_CACHE_DIR</code>, else <code>$XDG_CACHE_HOME/sverify</code>, else <code>~/.cache/sverify</code>; processes share it. <code>SVERIFY_CACHE_DIR</code> moves the cache and <code>SVERIFY_CACHE=off</code> (or <code>0</code>, <code>false</code>, <code>no</code>) turns it off; the two are independent, and <a href="../reference/types.RetentionReport.html#sverify.types.RetentionReport.off" class="gdls-link gdls-code">off</a> wins when both are set.</p>
+<p>The counterexample search tries 200 inputs per unproved postcondition. The <code>SVERIFY_COUNTEREXAMPLES</code> environment variable sets that budget for <code>sv.verify</code>, a transform’s call and <code>check</code>. Setting it to 0 skips the search, for a tool that only needs the verdicts (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_check_api.py">test_check_api.py</a>).</p>
+<p>The search skips a postcondition that only the order of ties leaves open. The checker proves such a postcondition where every window orders its rows totally, so its reason is <code>"ties"</code> (<a href="../reference/types.Postcondition.html#sverify.types.Postcondition.ties" class="gdls-link gdls-code">Postcondition.ties</a>). A key that breaks the ties proves it (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_checker_speed.py">test_checker_speed.py</a>).</p>
+<p>Sverify keeps the checker’s answers on disk. The next <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a>, <code>check</code> or <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> of an unchanged transform takes its proof from there, and an edit proves again only the transforms whose plans, conditions or inputs changed. An entry is keyed by what the checker reads (the plans, the conditions and the profile), sverify’s version and a hash of the checker binary. A change to any of them proves again (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_proof_cache.py">test_proof_cache.py</a>).</p>
+<p>The cache is in <code>SVERIFY_CACHE_DIR</code>, else <code>$XDG_CACHE_HOME/sverify</code>, else <code>~/.cache/sverify</code>, and processes share it. <code>SVERIFY_CACHE_DIR</code> moves the cache, and <code>SVERIFY_CACHE=off</code> (or <code>0</code>, <code>false</code>, <code>no</code>) turns it off. The two variables are independent, and <a href="../reference/types.RetentionReport.html#sverify.types.RetentionReport.off" class="gdls-link gdls-code">off</a> wins when both are set.</p>
+<p>Sverify takes a cache entry as the checker’s answer, so whoever can write the cache decides the verdicts. It creates the cache’s directories readable and writable by you alone, and removes the write permission of others from a cache directory you own. It skips a directory that another user owns, with a warning, and an entry that another user owns or that others may write (<a href="https://github.com/AlexanderNenninger/sverify/issues/3689">#3689</a>). Don’t share the cache with, or restore it from, a writer you trust less than the checker, such as a directory other users write to.</p>
 <p>Within a Python process or a command, one checker process answers every request. A request that a time budget or an interrupt stops ends that process, and the next request starts another.</p>
 <p><a id="the-command-line"></a></p>
 </section>
@@ -464,10 +485,13 @@ main section.level2 {
 <span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check models/orders.sql <span class="at">--schema</span> schemas.yaml   <span class="co"># one SQL query, no Python</span></span>
 <span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> refresh pipelines/orders.py:paid     <span class="co"># run a node and report what changed</span></span>
 <span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> explain may_be_false                 <span class="co"># what a [code] of check's output means</span></span></code></pre></div>
-<p><code>check</code> imports the file without running it, so a pull request from a fork is untrusted code under <code>pull_request_target</code>; use <code>pull_request</code> for it, or check out only the base branch. Every contracted transform the file applies is proved, a node’s on its sources’ schemas, and a proof that fails is reported where a call would raise, so one unproved node does not hide the next. A <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> in the file belongs under <code>if __name__ == "__main__":</code>; while sverify checks the file, it raises. A directory with a <code>dbt_project.yml</code> goes to <code>sverify-dbt check</code>.</p>
-<p>Several targets are checked in turn, each with its own time budget, and the command exits with the worst of their codes. Among several, a <code>.py</code> file that defines no contracted transform is skipped (exit 0, with a note in the text), so a glob or a pre-commit hook can pass every module; alone, it is a usage error (exit 2). With <code>--format json</code> each target’s document is one line (JSON Lines), and with <code>--format sarif</code> the targets share one run. <code>--fix</code>, <code>--diff</code> and <code>--against-sink</code> take one target.</p>
-<p>A <code>.sql</code> file holds one query (a second statement is a usage error, exit 2). <code>--schema FILE</code> gives the types of the tables it reads, as YAML or JSON, <code>{table: {column: type}}</code>, each type as the file’s dialect names it (<code>BIGINT</code>, <code>VARCHAR NOT NULL</code>): in DuckDB’s SQL <code>INT8</code> is BIGINT and <code>FLOAT</code> is REAL. A comment may follow the final semicolon. The query must read at least one input table. The verdict is the one <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> gives with no contract: what the query computes and what it can raise, with the preconditions it needs. A table the file does not describe is a usage error, and a construct the lift does not read is exit 3, by name. <code>--dialect</code> and <code>--semantics</code> take <code>sverify.sql</code>’s values and defaults (<code>sverify.sql</code> documents them). <code>--fix</code>, <code>--diff</code> and <code>--against-sink</code> read Python files only.</p>
-<p>A <a href="../reference/io.DeltaSource.html#sverify.io.DeltaSource" class="gdls-link gdls-code">DeltaSource</a> or <a href="../reference/io.IcebergSource.html#sverify.io.IcebergSource" class="gdls-link gdls-code">IcebergSource</a> opens its table to learn its schema, which on a pull request means credentials and a network. Declare its schema, <code>DeltaSource(uri, schema=pa.schema([...]))</code>: <code>check</code> proves from the declared schema and opens nothing, and every refresh compares the table’s schema with the declared one and raises <a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="gdls-link gdls-code">SchemaError</a> where they differ, or where a column declared NOT NULL is nullable in the table.</p>
+<p><code>check</code> imports the file without running it, so a pull request from a fork is untrusted code under <code>pull_request_target</code>. For a fork, use <code>pull_request</code>, or check out only the base branch.</p>
+<p><code>check</code> proves every contracted transform the file applies, and a node’s transform on the schemas of the node’s sources. A proof that fails is reported where a call would raise, so one unproved node does not hide the next. A <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> in the file belongs under <code>if __name__ == "__main__":</code>, since the refresh raises while sverify checks the file. A directory with a <code>dbt_project.yml</code> goes to <code>sverify-dbt check</code>.</p>
+<p>Several targets are checked in turn, each with its own time budget, and the command exits with the worst of their codes. Among several targets, a <code>.py</code> file that defines no contracted transform is skipped (exit 0, with a note in the text). So a glob or a pre-commit hook can pass every module. Alone, such a file is a usage error (exit 2).</p>
+<p>With <code>--format json</code> each target’s document is one line (JSON Lines), and with <code>--format sarif</code> the targets share one run. <code>--fix</code>, <code>--diff</code> and <code>--against-sink</code> take one target.</p>
+<p>A <code>.sql</code> file holds one query, and a second statement is a usage error (exit 2). A comment may follow the final semicolon. The query must read at least one input table. <code>--schema FILE</code> gives the types of the tables it reads, as YAML or JSON in the shape <code>{table: {column: type}}</code>. Each type is written as the file’s dialect names it (<code>BIGINT</code>, <code>VARCHAR NOT NULL</code>): in DuckDB’s SQL <code>INT8</code> is BIGINT and <code>FLOAT</code> is REAL.</p>
+<p>The verdict is the one <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> gives with no contract: what the query computes and what it can raise, with the preconditions it needs. A table the schema file does not describe is a usage error. A construct the lift does not read is exit 3, by name. <code>--dialect</code> and <code>--semantics</code> take <code>sverify.sql</code>’s values and defaults (<code>sverify.sql</code> documents them). <code>--fix</code>, <code>--diff</code> and <code>--against-sink</code> read Python files only.</p>
+<p>A <a href="../reference/io.DeltaSource.html#sverify.io.DeltaSource" class="gdls-link gdls-code">DeltaSource</a> or <a href="../reference/io.IcebergSource.html#sverify.io.IcebergSource" class="gdls-link gdls-code">IcebergSource</a> opens its table to learn its schema. On a pull request, that means credentials and a network. To avoid that, declare the schema: <code>DeltaSource(uri, schema=pa.schema([...]))</code>. <code>check</code> then proves from the declared schema and opens nothing. Every refresh compares the table’s schema with the declared one. It raises <a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="gdls-link gdls-code">SchemaError</a> where they differ, or where a column declared NOT NULL is nullable in the table.</p>
 <p>The output starts with the contract in plain words, for a pull request’s comment or a phone’s screen: what the output guarantees, what each refresh checks on the data, and what is not proved, each finding with a code.</p>
 <pre class="text"><code>Contract of pipelines/orders.py
   The output guarantees:
@@ -479,35 +503,36 @@ main section.level2 {
 
 paid (p): proved
 doubled (d): NOT proved: 1 precondition needed</code></pre>
-<p><code>sverify explain &lt;code&gt;</code> says what a code means and how to fix it, and <code>check --full</code> adds each node’s full report, so the default output stays short in an agent’s context. <code>check --diff</code> shows the preconditions the proofs need (<a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a>) as a diff of the decorators’ <code>requires=</code>, and <code>check --fix</code> writes them and checks the file again.</p>
-<p><code>check --against-sink</code> compares each stored node’s contract with the one its sink last committed, reading the record and no data. A committed promise the node no longer proves is a <code>contract_weakened</code> finding, and the check exits 1: a NOT NULL column it no longer proves, a unique key it widened, or a CHECK whose text is gone and whose proof from the new contract fails. A tightened bound, a smaller key or a reordered list of conditions is no drift, and a changed plan or profile is a <code>plan_changed</code> note (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_drift.py">test_drift.py</a>). The preconditions a contract added are not compared: the sink’s record does not store them.</p>
+<p><code>sverify explain &lt;code&gt;</code> says what a code means and how to fix it. <code>check --full</code> adds each node’s full report, so the default output stays short in an agent’s context. <code>check --diff</code> shows the preconditions the proofs need (<a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a>) as a diff of the decorators’ <code>requires=</code>. <code>check --fix</code> writes them and checks the file again.</p>
+<p><code>check --against-sink</code> compares each stored node’s contract with the one its sink last committed. It reads the record and no data. A committed promise the node no longer proves is a <code>contract_weakened</code> finding, and the check exits 1. Such a promise is a NOT NULL column the node no longer proves, a unique key it widened, or a CHECK whose text is gone and whose proof from the new contract fails.</p>
+<p>A tightened bound, a smaller key or a reordered list of conditions is no drift. A changed plan or profile is a <code>plan_changed</code> note (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_drift.py">test_drift.py</a>). The preconditions a contract added are not compared, since the sink’s record does not store them.</p>
 <p><code>--format</code> chooses the output:</p>
 <ul>
-<li><a href="../reference/types.Needed.html#sverify.types.Needed.text" class="gdls-link gdls-code">text</a>, the default, as above;</li>
-<li><code>json</code>, one document for tools in the format of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/cli.schema.json"><code>cli.schema.json</code></a>: the exit code and its <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a>, for each node its <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a>, the plain words (<a href="../reference/cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary</a>) and its report as <a href="../reference/Report.to_json.html#sverify.Report.to_json" class="gdls-link gdls-code">Report.to_json()</a> writes it, and the <code>findings</code>, each with its code, level and line;</li>
-<li>for <code>check</code>, <a href="../reference/cli.github.html#sverify.cli.github" class="gdls-link gdls-code">github</a>: GitHub’s <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands">workflow commands</a>, which annotate the transform’s line on a pull request in any repository and in the mobile app;</li>
-<li><a href="../reference/cli.junit.html#sverify.cli.junit" class="gdls-link gdls-code">junit</a>: JUnit XML, one suite per file, a case per node or transform, which fails on an error finding; <a href="../reference/cli.junit.html#sverify.cli.junit" class="gdls-link gdls-code">sverify.cli.junit</a> writes the same document for other tools;</li>
+<li><a href="../reference/types.Needed.html#sverify.types.Needed.text" class="gdls-link gdls-code">text</a>, the default, as above.</li>
+<li><code>json</code>: one document for tools, in the format of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/cli.schema.json"><code>cli.schema.json</code></a>. It holds the exit code and its <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a>, and the <code>findings</code>, each with its code, level and line. For each node it holds the node’s <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a>, the plain words (<a href="../reference/cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary</a>) and its report as <a href="../reference/Report.to_json.html#sverify.Report.to_json" class="gdls-link gdls-code">Report.to_json()</a> writes it.</li>
+<li><a href="../reference/cli.github.html#sverify.cli.github" class="gdls-link gdls-code">github</a>, for <code>check</code>: GitHub’s <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands">workflow commands</a>. They annotate the transform’s line on a pull request in any repository and in the mobile app.</li>
+<li><a href="../reference/cli.junit.html#sverify.cli.junit" class="gdls-link gdls-code">junit</a>: JUnit XML, one suite per file and a case per node or transform. A case fails on an error finding. <a href="../reference/cli.junit.html#sverify.cli.junit" class="gdls-link gdls-code">sverify.cli.junit</a> writes the same document for other tools.</li>
 <li><a href="../reference/cli.sarif.html#sverify.cli.sarif" class="gdls-link gdls-code">sarif</a>: a SARIF 2.1.0 log for code scanning (<code>github/codeql-action/upload-sarif</code>), one rule per code, with <code>explain</code>’s text. A transform’s first <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> result carries a fix: the edits <code>check --fix</code> makes to its <code>requires=</code>, as byte ranges of the file.</li>
 </ul>
 </section>
 <section id="in-github-actions" class="level1">
 <h1>In GitHub Actions</h1>
-<p><code>distribution/github-action/</code> in this repository is a composite action that runs one <code>sverify check --format sarif</code> on the targets with the default 30 s timeout and uploads its SARIF run to code scanning, so the findings appear on the pull request’s lines. The job’s exit code is the greatest of the targets’: the codes grow with severity.</p>
+<p><code>distribution/github-action/</code> in this repository is a composite action. It runs one <code>sverify check --format sarif</code> on the targets with the default 30 s timeout, and uploads its SARIF run to code scanning. The findings then appear on the pull request’s lines. The job’s exit code is the greatest of the targets’, since the codes grow with severity.</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">security-events</span><span class="kw">:</span><span class="at"> write</span></span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="fu">steps</span><span class="kw">:</span></span>
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> actions/checkout@v4</span></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> AlexanderNenninger/sverify/distribution/github-action@main</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> AlexanderNenninger/sverify/distribution/github-action@v0.10.1</span></span>
 <span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
 <span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">targets</span><span class="kw">:</span><span class="at"> pipelines/orders.py pipelines/revenue.py</span></span>
 <span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">require-proved</span><span class="kw">:</span><span class="at"> </span><span class="st">"true"</span></span></code></pre></div>
 <p><a href="../ci/action-check.html">The check action</a> lists the inputs and outputs, the versions to pin and the permissions. A target that is a dbt project’s directory is compiled and checked by <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md">sverify-dbt</a>, and the job summary lists the proved tests that <code>dbt build --exclude selector:sverify_proved</code> skips.</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> AlexanderNenninger/sverify/distribution/github-action@main</span></span>
+<div class="sourceCode" id="cb6"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> AlexanderNenninger/sverify/distribution/github-action@v0.10.1</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">targets</span><span class="kw">:</span><span class="at"> .</span></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">dbt-adapter</span><span class="kw">:</span><span class="at"> dbt-duckdb</span></span></code></pre></div>
-<p>A pull request from a fork has no token to upload with: set <code>upload: "false"</code>. The action imports the targets without running them, as <code>check</code> does (<a href="#the-command-line">The command line</a>), so run it under <code>pull_request</code>, and never <code>pull_request_target</code>, for a fork.</p>
+<p>If the pull request comes from a fork, set <code>upload: "false"</code>: a fork’s pull request has no token to upload with. The action imports the targets without running them, as <code>check</code> does (<a href="#the-command-line">The command line</a>). For a fork, run it under <code>pull_request</code> and never under <code>pull_request_target</code>.</p>
 <p>The codes are snake case (<code>may_be_false</code>), as the report’s <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a> and issue <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a> write them; <code>explain</code> reads kebab case too. The exit codes (<a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode" class="gdls-link gdls-code">sverify.cli.ExitCode</a>) run from the best to the worst, so the worst of several runs is their maximum:</p>
 <table class="caption-top table">
 <thead>
@@ -555,22 +580,26 @@ doubled (d): NOT proved: 1 precondition needed</code></pre>
 </tr>
 </tbody>
 </table>
-<p>With 6 or 7, <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> prints <a href="../reference/types.Refresh.html#sverify.types.Refresh.alert" class="gdls-link gdls-code">Refresh.alert()</a> after the summary, and its JSON has <code>"outcome"</code> and <code>"alert"</code> (<a href="../examples/how-to-quarantine.html#bad-rows-quarantine-and-hold">bad rows</a>). <code>--examples</code> adds the rows that broke a condition to both, rows of your data that otherwise stay out of CI artifacts and issues.</p>
-<p><code>--timeout</code> (default 30 s, or <code>SVERIFY_TIMEOUT</code>; 0 turns it off) bounds proof, planning and checking. A refresh moving data has no time limit: <code>--memory-limit</code> (or <code>SVERIFY_MEMORY_LIMIT</code>, such as <code>2GB</code>) bounds it, as DuckDB’s <code>memory_limit</code>, past which DuckDB spills to a temporary directory (<code>SVERIFY_TEMP_DIRECTORY</code>), and as Spark’s driver memory. Sverify sets no default of its own: unset, each engine keeps its own, DuckDB 80 % of the machine’s memory (<a href="https://duckdb.org/docs/stable/configuration/overview">DuckDB’s configuration</a>) and Spark’s driver 1 GB (<a href="https://spark.apache.org/docs/latest/configuration.html">Spark’s configuration</a>). The limit does not reach Polars, which has no memory cap to set (<a href="https://github.com/AlexanderNenninger/sverify/issues/783">issue #783</a>); with <code>--engine polars</code> the command says so. A proof has its own cap, <code>SVERIFY_CHECKER_MEMORY_MB</code> (<a href="#environment-variables">Environment variables</a>), since its memory does not grow with the data. Past any of these budgets the call raises <a href="../reference/errors.MemoryLimitError.html#sverify.errors.MemoryLimitError" class="gdls-link gdls-code">sverify.errors.MemoryLimitError</a> (its <code>.stage</code>, <code>.limit</code> and <code>.setting</code> say which), a refresh commits nothing, and the command stops with the budget’s exit code (5) and reports what was proved before it (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_memory_limits.py">test_memory_limits.py</a>). <code>sverify.cli.discover(path)</code> does what <code>check</code> does from Python.</p>
+<p>With 6 or 7, <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> prints <a href="../reference/types.Refresh.html#sverify.types.Refresh.alert" class="gdls-link gdls-code">Refresh.alert()</a> after the summary, and its JSON has <code>"outcome"</code> and <code>"alert"</code> (<a href="../examples/how-to-quarantine.html#bad-rows-quarantine-and-hold">bad rows</a>). <code>--examples</code> adds the rows that broke a condition to both. These are rows of your data that otherwise stay out of CI artifacts and issues.</p>
+<p><code>--timeout</code> bounds proof, planning and checking. Its default is 30 s, or <code>SVERIFY_TIMEOUT</code>, and 0 turns it off.</p>
+<p>A refresh moving data has no time limit. <code>--memory-limit</code> (or <code>SVERIFY_MEMORY_LIMIT</code>, such as <code>2GB</code>) bounds it. On DuckDB the limit is DuckDB’s <code>memory_limit</code>, past which DuckDB spills to a temporary directory (<code>SVERIFY_TEMP_DIRECTORY</code>). On Spark it is the driver memory. Sverify sets no default of its own. When the limit is unset, each engine keeps its own: DuckDB 80 % of the machine’s memory (<a href="https://duckdb.org/docs/stable/configuration/overview">DuckDB’s configuration</a>) and Spark’s driver 1 GB (<a href="https://spark.apache.org/docs/latest/configuration.html">Spark’s configuration</a>).</p>
+<p>The limit does not reach Polars, which has no memory cap to set (<a href="https://github.com/AlexanderNenninger/sverify/issues/783">issue #783</a>). With <code>--engine polars</code> the command says so. A proof has its own cap, <code>SVERIFY_CHECKER_MEMORY_MB</code> (<a href="#environment-variables">Environment variables</a>), since its memory does not grow with the data.</p>
+<p>Past any of these budgets the call raises <a href="../reference/errors.MemoryLimitError.html#sverify.errors.MemoryLimitError" class="gdls-link gdls-code">sverify.errors.MemoryLimitError</a>, whose <code>.stage</code>, <code>.limit</code> and <code>.setting</code> say which budget. A refresh then commits nothing. The command stops with the budget’s exit code (5) and reports what was proved before it (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_memory_limits.py">test_memory_limits.py</a>).</p>
+<p><code>sverify.cli.discover(path)</code> does what <code>check</code> does from Python.</p>
 </section>
 <section id="in-pre-commit" class="level1">
 <h1>In pre-commit</h1>
-<p>The hook <code>sverify-check</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/.pre-commit-hooks.yaml">.pre-commit-hooks.yaml</a>) runs one <code>sverify check</code> on the pipeline files a commit changes and fails with the worst exit code of them. It uses the sverify installed where pre-commit runs, so install sverify 0.10.0 or later there first (pre-commit 4.4 or later). Releases from 0.10.0 on carry the hook:</p>
+<p>The hook <code>sverify-check</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/.pre-commit-hooks.yaml">.pre-commit-hooks.yaml</a>) runs one <code>sverify check</code> on the pipeline files a commit changes. It fails with the worst exit code among them. The hook uses the sverify installed where pre-commit runs, so install sverify 0.10.0 or later there first (pre-commit 4.4 or later). Releases from 0.10.0 on carry the hook:</p>
 <div class="sourceCode" id="cb7"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">repos</span><span class="kw">:</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">repo</span><span class="kw">:</span><span class="at"> https://github.com/AlexanderNenninger/sverify</span></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">rev</span><span class="kw">:</span><span class="at"> v0.10.0</span></span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">hooks</span><span class="kw">:</span></span>
 <span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">id</span><span class="kw">:</span><span class="at"> sverify-check</span></span></code></pre></div>
-<p>Its files are <code>pipelines/*.py</code> without the <code>_</code> helpers, as in the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/README.md">pipelines template</a>; set <code>files</code> for another layout, and <code>args</code> (such as <code>[--timeout, "60"]</code>) for flags each check takes. A file that defines no contracted transform is skipped beside others, and exits 2 when it is the only one, as <code>check</code> does for one target. CI’s <a href="../reference/profiles.Setting.html#sverify.profiles.Setting.action" class="gdls-link gdls-code">action</a> job runs the hook on a copy of the template.</p>
+<p>Its files are <code>pipelines/*.py</code> without the <code>_</code> helpers, as in the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/README.md">pipelines template</a>. For another layout, set <code>files</code>. For flags each check takes, set <code>args</code> (such as <code>[--timeout, "60"]</code>). A file that defines no contracted transform is skipped beside others. It exits 2 when it is the only one, as <code>check</code> does for one target. CI’s <a href="../reference/profiles.Setting.html#sverify.profiles.Setting.action" class="gdls-link gdls-code">action</a> job runs the hook on a copy of the template.</p>
 </section>
 <section id="environment-variables" class="level1">
 <h1>Environment variables</h1>
-<p>Each variable sets what a flag or a keyword sets; a flag or a keyword given wins over the variable, and the variable over the default.</p>
+<p>Each variable sets what a flag or a keyword sets. A flag or a keyword you give wins over the variable, and the variable wins over the default.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -586,8 +615,8 @@ doubled (d): NOT proved: 1 precondition needed</code></pre>
 <td><code>SVERIFY_CHECKER</code></td>
 <td></td>
 <td></td>
-<td>the bundled checker</td>
-<td>the path to a <code>substrait-check</code> binary, such as your own <code>lake build</code></td>
+<td>the checker an installed engine profile names, else the bundled one</td>
+<td>the path to a <code>substrait-check</code> binary, such as your own <code>lake build</code>; a report’s JSON records the checker’s SHA-256 and which of the three it was (<code>checker.source</code>: <code>env</code>, the profile’s distribution, or <code>bundled</code>)</td>
 </tr>
 <tr class="even">
 <td><code>SVERIFY_CHECKER_MEMORY_MB</code></td>
@@ -629,7 +658,7 @@ doubled (d): NOT proved: 1 precondition needed</code></pre>
 <td></td>
 <td></td>
 <td>a directory under the system’s temporary one</td>
-<td>where Polars and Spark write an incremental view’s state as Parquet parts: a directory, or a URI (<code>s3://bucket/state</code>) that the driver and every executor read and write</td>
+<td>where Polars and Spark write an incremental view’s state as Parquet parts, in a run directory per process: a directory, or a URI (<code>s3://bucket/state</code>) that the driver and every executor read and write (<a href="../design/how-it-works.html#view-state">View state</a>)</td>
 </tr>
 <tr class="even">
 <td><code>SVERIFY_CACHE</code></td>
@@ -653,6 +682,13 @@ doubled (d): NOT proved: 1 precondition needed</code></pre>
 <td>the TOML file whose <code>[tool.sverify.secrets]</code> table configures named secrets (<a href="../examples/how-to-credentials.html#credentials">Credentials</a>)</td>
 </tr>
 <tr class="odd">
+<td><code>SVERIFY_ALLOW_CLEARTEXT</code></td>
+<td></td>
+<td></td>
+<td>off</td>
+<td><code>1</code> or <code>true</code> lets a token go over <code>http://</code> or <code>grpc://</code> to another host, for a network that is private itself: the secrets backend’s token, a Flight source’s and the lineage API key (<a href="../examples/how-to-credentials.html#credentials">Credentials</a>)</td>
+</tr>
+<tr class="even">
 <td><code>SVERIFY_PREBUILT_CHECKER</code></td>
 <td></td>
 <td></td>

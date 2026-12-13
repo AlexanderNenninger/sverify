@@ -15,8 +15,7 @@ sql.to_sql(
     guards=True,
     unchecked=None,
     finite=True,
-    rows=None,
-    asof=()
+    rows=None
 )
 ```
 
@@ -52,9 +51,6 @@ The expressions to write without checks, as a contract report's `unchecked` (`sv
 
 `finite: Finite = ``True`  
 Write the check that finite doubles do not overflow to `±∞` ([Dialect.finite](sql.Dialect.md#sverify.sql.Dialect.finite)), the reference's precondition (#575). Default: True; False for a plan verified with `semantics="duckdb"`.
-
-`asof: Sequence[dict] = ()`  
-The plan's as-of join sites as the checker reports them (`asof_checks`, [Report](Report.md#sverify.Report)'s `_asof_checks`). A dialect with [native_asof](sql.Dialect.md#sverify.sql.Dialect.native_asof) writes those it can as its ASOF JOIN, with no pair count to take (#1447). Default: none.
 
 
 ## Returns

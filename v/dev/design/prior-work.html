@@ -37,7 +37,7 @@ ul.task-list li input[type="checkbox"] {
 <script src="../site_libs/quarto-search/fuse.min.js"></script>
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
-<link href="../design/how-to-engine-from-outside.html" rel="next">
+<link href="../design/how-this-is-built.html" rel="next">
 <link href="../design/comparison.html" rel="prev">
 <link href="../favicon.svg" rel="icon" type="image/svg+xml">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
@@ -85,7 +85,7 @@ ul.task-list li input[type="checkbox"] {
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -112,8 +112,8 @@ ul.task-list li input[type="checkbox"] {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -139,15 +139,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -158,15 +158,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -177,11 +177,11 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -222,6 +222,12 @@ ul.task-list li input[type="checkbox"] {
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../design/what-sverify-proves.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What sverify proves</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../design/core-and-profiles.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">The core and the profiles</span></a>
   </div>
@@ -241,7 +247,7 @@ ul.task-list li input[type="checkbox"] {
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../design/rejections.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">The rejection set</span></a>
+ <span class="menu-text">The raise set</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -254,6 +260,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../design/how-it-works.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">How it works</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/proved-theorems.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved theorems</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -300,8 +312,20 @@ ul.task-list li input[type="checkbox"] {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../design/how-this-is-built.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How this project is built</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Add an engine from outside</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add a SQL dialect</span></a>
   </div>
 </li>
     </ul>
@@ -323,6 +347,15 @@ ul.task-list li input[type="checkbox"] {
   <li><a href="#incremental-view-maintenance-and-streaming" id="toc-incremental-view-maintenance-and-streaming" class="nav-link" data-scroll-target="#incremental-view-maintenance-and-streaming">Incremental view maintenance and streaming</a></li>
   <li><a href="#numerics" id="toc-numerics" class="nav-link" data-scroll-target="#numerics">Numerics</a></li>
   <li><a href="#program-analysis" id="toc-program-analysis" class="nav-link" data-scroll-target="#program-analysis">Program analysis</a></li>
+  </ul></li>
+  <li><a href="#the-loose-cores-design" id="toc-the-loose-cores-design" class="nav-link" data-scroll-target="#the-loose-cores-design">The loose core’s design</a>
+  <ul class="collapse">
+  <li><a href="#loose-specifications-and-profiles" id="toc-loose-specifications-and-profiles" class="nav-link" data-scroll-target="#loose-specifications-and-profiles">Loose specifications and profiles</a></li>
+  <li><a href="#refinement-of-programs" id="toc-refinement-of-programs" class="nav-link" data-scroll-target="#refinement-of-programs">Refinement of programs</a></li>
+  <li><a href="#translation-validation" id="toc-translation-validation" class="nav-link" data-scroll-target="#translation-validation">Translation validation</a></li>
+  <li><a href="#institutions" id="toc-institutions" class="nav-link" data-scroll-target="#institutions">Institutions</a></li>
+  <li><a href="#formal-semantics-of-sql" id="toc-formal-semantics-of-sql" class="nav-link" data-scroll-target="#formal-semantics-of-sql">Formal semantics of SQL</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
   </ul></li>
   <li><a href="#related-tools" id="toc-related-tools" class="nav-link" data-scroll-target="#related-tools">Related tools</a></li>
   </ul>
@@ -369,7 +402,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>Sverify builds on other people’s work: the projects it runs on, the ideas behind its design, and the research it learned from, and places sverify next to related tools. The survey reflects what we found in November 2026; corrections are welcome.</p>
+<p>Sverify builds on the projects it runs on, the ideas behind its design and the research it learned from. <a href="#related-tools">Related tools</a> places sverify next to tools that do similar work. The survey reflects what we found in November 2026; corrections are welcome.</p>
 <section id="what-sverify-builds-on" class="level1">
 <h1>What sverify builds on</h1>
 <section id="platforms-and-formats" class="level2">
@@ -391,7 +424,7 @@ main section.level2 {
 </section>
 <section id="engine-testing" class="level2">
 <h2 class="anchored" data-anchor-id="engine-testing">Engine testing</h2>
-<p>Sverify’s replay and its differential oracle follow the idea of checking an engine against a reference, from:</p>
+<p>Sverify’s replay and its differential oracle check an engine against a reference, an idea they take from this work:</p>
 <ul>
 <li>P. Guagliardo, L. Libkin, “A Formal Semantics of SQL Queries, Its Validation, and Applications”, PVLDB 11(1), 2017, which validates a formal semantics against real engines by random testing.</li>
 <li>M. Rigger, Z. Su: “Testing Database Engines via Pivoted Query Synthesis”, OSDI 2020; “Detecting Optimization Bugs in Database Engines via Non-Optimizing Reference Engine Construction”, ESEC/FSE 2020; “Finding Bugs in Database Systems via Query Partitioning”, OOPSLA 2020. <a href="https://github.com/sqlancer/sqlancer">SQLancer</a></li>
@@ -446,6 +479,55 @@ main section.level2 {
 <li>P. Cousot, R. Cousot, “Abstract Interpretation: A Unified Lattice Model for Static Analysis of Programs by Construction or Approximation of Fixpoints”, POPL 1977: the range analysis behind contracts.</li>
 <li>E. W. Dijkstra, “Guarded Commands, Nondeterminacy and Formal Derivation of Programs”, CACM 18(8), 1975: weakest preconditions, behind the inferred bounds and suggestions.</li>
 <li>C. A. R. Hoare, “An Axiomatic Basis for Computer Programming”, CACM 12(10), 1969: pre- and postconditions, behind <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> and <code>ensures</code>.</li>
+</ul>
+</section>
+</section>
+<section id="the-loose-cores-design" class="level1">
+<h1>The loose core’s design</h1>
+<p>The design of the loose core (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md">core-semantics.md</a>) follows five lines of work, and departs from each where SQL engines need it. Full references are at the end of this section.</p>
+<section id="loose-specifications-and-profiles" class="level2">
+<h2 class="anchored" data-anchor-id="loose-specifications-and-profiles">Loose specifications and profiles</h2>
+<p>In CASL, a specification denotes the class of all its models, kept as large as possible to leave room for implementations [CASL, §3.1], and a refinement is correct when every model of the refined specification is a model of the original [MST04, §3]. The core is such a loose specification, a profile adds constraints, and <code>Allowed_P ⊆ Allowed_core</code> is model-class inclusion. The models here are the results of one evaluator per input, so the inclusion is a check over finite choice tables (<code>decide</code>), with no general theorem proving.</p>
+<p>WebAssembly’s spec is the closest precedent for profiles of one language [Wasm, Profiles]. Its full profile holds every behaviour: a NaN result is any element of a set the spec defines (<code>nans_N</code>). Wasm’s deterministic profile removes the rules that allow more than one, so that every NaN an operation creates is the positive canonical one, and every profile is a subset of the full one. The core is the full profile. The reference fixes the values Wasm’s deterministic profile fixes, NaNs among them, and leaves the order of ties open; sverify proves a plan’s result determined where no order is left open (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d24-tie-order-is-open-and-determinism-is-proved">D24</a>), up to the member of each class of doubles (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads">D48</a>). The reference goes further on zeros: Wasm keeps <code>-0</code> and <code>+0</code> apart, and its <code>fmin(-0, +0)</code> is <code>-0</code>, while the reference has one zero (#89). D4’s NaN codes by sign follow Wasm’s treatment of the sign as a choice; IEEE 754 does not interpret a NaN’s sign and only recommends that payloads propagate [IEEE754, 6.3, 6.2.3].</p>
+</section>
+<section id="refinement-of-programs" class="level2">
+<h2 class="anchored" data-anchor-id="refinement-of-programs">Refinement of programs</h2>
+<p>CompCert proves that every behaviour of the compiled program is one of the source’s (backward simulation), for sources that cannot go wrong, and that correct passes compose [Leroy09, Defs. 2–3, Thm. 2]. <code>⊑</code> is the same inclusion, input by input, and composes for the same reason. LLVM’s refinement allows a transformation to remove non-determinism and never to add it [Alive2, §1], which is how a profile narrows the core.</p>
+<p>Sverify departs in what an error allows. In CompCert a source that goes wrong constrains the target not at all, and in LLVM undefined behaviour allows any result [Leroy09, §2.1; Alive2, §5.1]. In sverify an error means “may raise”: where <code>P</code> may raise, a translated plan may raise or return a result <code>P</code> allows, and nothing else, and it may raise only where <code>P</code> may. This is Alive2’s check that the target has undefined behaviour only where the source does [Alive2, §5.3], read for raises. Poison and <code>undef</code> [Lee17, §2–4] have no counterpart: the core’s open choices are sets of defined values.</p>
+</section>
+<section id="translation-validation" class="level2">
+<h2 class="anchored" data-anchor-id="translation-validation">Translation validation</h2>
+<p>Pnueli, Siegel and Singerman validate each run of a translator, so that the translator itself can change without a new proof [PSS98], and Necula validates every pass of GCC this way [Necula00]; Alive2 does it per function, with bounded unrolling. CompCert mixes both: an unverified translator followed by a verified validator is a verified translator [Leroy09, Thm. 1], and register allocation is checked this way [Leroy09, §8.2.4]. Sverify’s lowering and lift searches are of this kind at the granularity of table entries: an unproved search proposes an entry; the entry carries its lemma, which the build checks, and <code>Lowering.lower_correct</code> composes the entries. Single plans are checked only for translations sverify does not own (D7).</p>
+</section>
+<section id="institutions" class="level2">
+<h2 class="anchored" data-anchor-id="institutions">Institutions</h2>
+<p>An institution comorphism translates sentences forward and models back, so that a sentence holds of a translated model exactly when its translation holds [GR02], and comorphisms compose; within one logic, a refinement is a theory morphism [GB92]. A translation <code>T : P → Q</code> has this shape: plans go forward, <code>Q</code>’s results are read back as results of <code>P</code>, and a theorem about <code>Allowed_P(r)</code> holds of what <code>Q</code> returns for <code>T r</code>. Sverify uses only the preorder: every profile shares the core’s values, so the map back is the identity, or <code>canon</code> where <code>Q</code> keeps two zeros. A translation into a profile with other values (DuckDB’s <code>HUGEINT</code> sums) reads them back by a cast in the written plan.</p>
+</section>
+<section id="formal-semantics-of-sql" class="level2">
+<h2 class="anchored" data-anchor-id="formal-semantics-of-sql">Formal semantics of SQL</h2>
+<p>Guagliardo and Libkin give SQL’s queries one semantics, with bags and three-valued logic but without aggregation, <code>ORDER BY</code> or <code>LIMIT</code>, and test it on 100,000 random queries against PostgreSQL and Oracle, with a variant for each where they differ [GL17, §4]. Benzaken and Contejean mechanise SQL with grouping and aggregates in Coq, with functions and aggregates as fixed interpretations passed as parameters [BC19, §3.2]. HoTTSQL and its successor U-semiring model relations as K-relations and prove rewrites, leaving functions uninterpreted, without NULLs [HoTTSQL, §7; UDP, §6.4], and Ricciotti and Cheney mechanise SQL with NULLs over two- and three-valued logic [RC22].</p>
+<p>Sverify follows them in bags, three-valued logic and NULLs equal in grouping, and in taking each function’s meaning as a parameter (here, the profile). None of them gives an engine’s choice a set of outcomes, and none models <code>ORDER BY</code> with ties, <code>LIMIT</code>, floating point, NaN or <code>-0.0</code>. Guagliardo and Libkin’s engine variants are separate semantics; here they are profiles of one core, so translations between them can be stated. Their random differential testing against two engines is the closest precedent for sverify’s engine facts.</p>
+<p>Substrait’s own function tests record one result per call, <code>&lt;!ERROR&gt;</code>, or <code>&lt;!UNDEFINED&gt;</code> for any result, and run an omitted option under each of its values (<a href="https://github.com/substrait-io/substrait/blob/main/tests/README.md">Substrait’s test format</a>). Sverify reads <code>&lt;!UNDEFINED&gt;</code> as the core’s whole set and an omitted option as the option left open (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#substraits-test-cases">Substrait’s test cases</a>).</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>[Alive2] N. P. Lopes, J. Lee, C.-K. Hur, Z. Liu, J. Regehr. Alive2: Bounded Translation Validation for LLVM. PLDI 2021. <a href="https://doi.org/10.1145/3453483.3454030">doi:10.1145/3453483.3454030</a></li>
+<li>[BC19] V. Benzaken, É. Contejean. A Coq Mechanised Formal Semantics for Realistic SQL Queries. CPP 2019. <a href="https://doi.org/10.1145/3293880.3294107">doi:10.1145/3293880.3294107</a></li>
+<li>[CASL] E. Astesiano, M. Bidoit, H. Kirchner, B. Krieg-Brückner, P. D. Mosses, D. Sannella, A. Tarlecki. CASL: The Common Algebraic Specification Language. TCS 286(2), 2002. <a href="https://doi.org/10.1016/S0304-3975(01)00368-1">doi:10.1016/S0304-3975(01)00368-1</a></li>
+<li>[GB92] J. A. Goguen, R. M. Burstall. Institutions: Abstract Model Theory for Specification and Programming. JACM 39(1), 1992. <a href="https://doi.org/10.1145/147508.147524">doi:10.1145/147508.147524</a></li>
+<li>[GL17] P. Guagliardo, L. Libkin. A Formal Semantics of SQL Queries, Its Validation, and Applications. PVLDB 11(1), 2017. <a href="https://doi.org/10.14778/3136610.3136613">doi:10.14778/3136610.3136613</a></li>
+<li>[GR02] J. Goguen, G. Roșu. Institution Morphisms. Formal Aspects of Computing 13, 2002. <a href="https://doi.org/10.1007/s001650200013">doi:10.1007/s001650200013</a></li>
+<li>[HoTTSQL] S. Chu, K. Weitz, A. Cheung, D. Suciu. HoTTSQL: Proving Query Rewrites with Univalent SQL Semantics. PLDI 2017. <a href="https://doi.org/10.1145/3062341.3062348">doi:10.1145/3062341.3062348</a></li>
+<li>[IEEE754] IEEE Standard for Floating-Point Arithmetic, IEEE 754-2019. <a href="https://doi.org/10.1109/IEEESTD.2019.8766229">doi:10.1109/IEEESTD.2019.8766229</a>. Clauses 6.3 and 6.2.3 as quoted in <a href="https://cplusplus.github.io/LWG/issue4101">C++ LWG issue 4101</a> and on LLVM’s forum; the standard itself was not read.</li>
+<li>[Lee17] J. Lee, Y. Kim, Y. Song, C.-K. Hur, S. Das, D. Majnemer, J. Regehr, N. P. Lopes. Taming Undefined Behavior in LLVM. PLDI 2017. <a href="https://doi.org/10.1145/3062341.3062343">doi:10.1145/3062341.3062343</a></li>
+<li>[Leroy09] X. Leroy. A Formally Verified Compiler Back-end. JAR 43(4), 2009. <a href="https://doi.org/10.1007/s10817-009-9155-4">doi:10.1007/s10817-009-9155-4</a></li>
+<li>[MST04] T. Mossakowski, D. Sannella, A. Tarlecki. A Simple Refinement Language for CASL. WADT 2004, LNCS 3423.</li>
+<li>[Necula00] G. C. Necula. Translation Validation for an Optimizing Compiler. PLDI 2000. <a href="https://doi.org/10.1145/349299.349314">doi:10.1145/349299.349314</a></li>
+<li>[PSS98] A. Pnueli, M. Siegel, E. Singerman. Translation Validation. TACAS 1998, LNCS 1384. <a href="https://doi.org/10.1007/BFb0054170">doi:10.1007/BFb0054170</a></li>
+<li>[RC22] W. Ricciotti, J. Cheney. A Formalization of SQL with Nulls. JAR 66, 2022. <a href="https://doi.org/10.1007/s10817-022-09632-4">doi:10.1007/s10817-022-09632-4</a></li>
+<li>[UDP] S. Chu, B. Murphy, J. Roesch, A. Cheung, D. Suciu. Axiomatic Foundations and Algorithms for Deciding Semantic Equivalences of SQL Queries. PVLDB 11(11), 2018. <a href="https://www.vldb.org/pvldb/vol11/p1482-chu.pdf">vldb.org</a></li>
+<li>[Wasm] WebAssembly Core Specification, 3.0: <a href="https://webassembly.github.io/spec/core/exec/numerics.html#nan-propagation">NaN propagation</a> and <a href="https://webassembly.github.io/spec/core/appendix/profiles.html">Profiles</a>.</li>
 </ul>
 </section>
 </section>
@@ -949,8 +1031,8 @@ main section.level2 {
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../design/how-to-engine-from-outside.html" class="pagination-link" aria-label="Add an engine from outside">
-        <span class="nav-page-text">Add an engine from outside</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../design/how-this-is-built.html" class="pagination-link" aria-label="How this project is built">
+        <span class="nav-page-text">How this project is built</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>

@@ -117,7 +117,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -145,8 +145,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="./index.html" class="navbar-brand navbar-brand-logo">
-    <img src="./logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="./logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="./logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="./logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="./index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -172,15 +172,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="./dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -191,15 +191,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="./semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="./design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="./design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -210,11 +210,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="./reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -1001,63 +1001,71 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-181"><a href="#cb4-181" aria-hidden="true" tabindex="-1"></a>  Store <span class="in">`change.contract.checks`</span> as constraints where the target has them.</span>
 <span id="cb4-182"><a href="#cb4-182" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Nodes reading a stored node read what this process wrote, with its exact</span>
 <span id="cb4-183"><a href="#cb4-183" aria-hidden="true" tabindex="-1"></a>  changes; override <span class="in">`source()`</span> to have them read the sink instead.</span>
-<span id="cb4-184"><a href="#cb4-184" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span><span class="in">`write`</span> may return a <span class="in">`sverify.io.SinkWrite`</span> to report its own mode and</span>
-<span id="cb4-185"><a href="#cb4-185" aria-hidden="true" tabindex="-1"></a>  version; None reports <span class="in">`"overwrite"`</span> or <span class="in">`"update"`</span>.</span>
-<span id="cb4-186"><a href="#cb4-186" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-187"><a href="#cb4-187" aria-hidden="true" tabindex="-1"></a><span class="fu">## Credentials and storage</span></span>
-<span id="cb4-188"><a href="#cb4-188" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-189"><a href="#cb4-189" aria-hidden="true" tabindex="-1"></a>sverify stores no credentials: a pipeline names them, and sverify reads the</span>
-<span id="cb4-190"><a href="#cb4-190" aria-hidden="true" tabindex="-1"></a>values when a table is opened. Reports, contract records, exports, logs and</span>
-<span id="cb4-191"><a href="#cb4-191" aria-hidden="true" tabindex="-1"></a>errors show names only. Never write a secret's value into a pipeline.</span>
+<span id="cb4-184"><a href="#cb4-184" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>A restarted job computes a custom sink's node again, and <span class="in">`contract()`</span> only</span>
+<span id="cb4-185"><a href="#cb4-185" aria-hidden="true" tabindex="-1"></a>  decides whether the write is skipped. To resume from the sink instead,</span>
+<span id="cb4-186"><a href="#cb4-186" aria-hidden="true" tabindex="-1"></a>  implement <span class="in">`contract()`</span> and <span class="in">`source()`</span> and set <span class="in">`writes_atomically = True`</span> on</span>
+<span id="cb4-187"><a href="#cb4-187" aria-hidden="true" tabindex="-1"></a>  the class. That promises two things: each write commits its rows and its</span>
+<span id="cb4-188"><a href="#cb4-188" aria-hidden="true" tabindex="-1"></a>  contract together, and nothing else writes the table. If either is false,</span>
+<span id="cb4-189"><a href="#cb4-189" aria-hidden="true" tabindex="-1"></a>  the node's state is wrong and no error says so.</span>
+<span id="cb4-190"><a href="#cb4-190" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span><span class="in">`write`</span> may return a <span class="in">`sverify.io.SinkWrite`</span> to report its own mode and</span>
+<span id="cb4-191"><a href="#cb4-191" aria-hidden="true" tabindex="-1"></a>  version; None reports <span class="in">`"overwrite"`</span> or <span class="in">`"update"`</span>.</span>
 <span id="cb4-192"><a href="#cb4-192" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-193"><a href="#cb4-193" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>The default chain first (S3, GCS, Azure): with no options, delta-rs</span>
-<span id="cb4-194"><a href="#cb4-194" aria-hidden="true" tabindex="-1"></a>  reads environment variables (<span class="in">`AWS_REGION`</span>, <span class="in">`AWS_ACCESS_KEY_ID`</span>, ...),</span>
-<span id="cb4-195"><a href="#cb4-195" aria-hidden="true" tabindex="-1"></a>  <span class="in">`~/.aws`</span> profiles, instance or pod roles, or a CI job's OIDC login.</span>
-<span id="cb4-196"><a href="#cb4-196" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>A secret by name: <span class="in">`sverify.io.Secret("env:NAME")`</span>, <span class="in">`"file:/path"`</span>,</span>
-<span id="cb4-197"><a href="#cb4-197" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"bao:kv/path#field"`</span> (OpenBao; <span class="in">`vault:`</span> for Vault), <span class="in">`"aws-sm:id"`</span>,</span>
-<span id="cb4-198"><a href="#cb4-198" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"gcp-sm:projects/p/secrets/s"`</span>, <span class="in">`"azure-kv:vault/name"`</span>,</span>
-<span id="cb4-199"><a href="#cb4-199" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"keychain:service/account"`</span>, or a bare name that</span>
-<span id="cb4-200"><a href="#cb4-200" aria-hidden="true" tabindex="-1"></a>  <span class="in">`[tool.sverify.secrets.names]`</span> in <span class="in">`pyproject.toml`</span> maps (else the</span>
-<span id="cb4-201"><a href="#cb4-201" aria-hidden="true" tabindex="-1"></a>  environment variable: <span class="in">`flight-token`</span> reads <span class="in">`FLIGHT_TOKEN`</span>).</span>
-<span id="cb4-202"><a href="#cb4-202" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Delta: <span class="in">`storage_options=Storage(credentials="lake")`</span> (the secret's</span>
-<span id="cb4-203"><a href="#cb4-203" aria-hidden="true" tabindex="-1"></a>  fields are the options), a mapping whose values are <span class="in">`Secret`</span>s, or a</span>
-<span id="cb4-204"><a href="#cb4-204" aria-hidden="true" tabindex="-1"></a>  <span class="in">`Storage`</span> holding a function that returns fresh options. <span class="in">`writes=`</span> and</span>
-<span id="cb4-205"><a href="#cb4-205" aria-hidden="true" tabindex="-1"></a>  <span class="in">`reads=`</span> declare the prefixes the credential may touch; <span class="in">`sverify check`</span></span>
-<span id="cb4-206"><a href="#cb4-206" aria-hidden="true" tabindex="-1"></a>  warns about a sink outside them.</span>
-<span id="cb4-207"><a href="#cb4-207" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Flight: <span class="in">`FlightSource(..., credentials="flight-token")`</span>.</span>
-<span id="cb4-208"><a href="#cb4-208" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Iceberg (REST, Glue, ...): the pyiceberg catalog holds them:</span>
-<span id="cb4-209"><a href="#cb4-209" aria-hidden="true" tabindex="-1"></a>  <span class="in">`load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`</span>,</span>
-<span id="cb4-210"><a href="#cb4-210" aria-hidden="true" tabindex="-1"></a>  <span class="in">`~/.pyiceberg.yaml`</span> or <span class="in">`PYICEBERG_*`</span> variables.</span>
-<span id="cb4-211"><a href="#cb4-211" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Files (<span class="in">`from_files`</span>): the filesystem <span class="in">`path`</span>'s URI names, with its</span>
-<span id="cb4-212"><a href="#cb4-212" aria-hidden="true" tabindex="-1"></a>  default chain, or <span class="in">`filesystem=`</span> a <span class="in">`pyarrow.fs.FileSystem`</span>.</span>
-<span id="cb4-213"><a href="#cb4-213" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Your own source or sink: pass <span class="in">`credentials="name"`</span> to <span class="in">`from_query`</span>,</span>
-<span id="cb4-214"><a href="#cb4-214" aria-hidden="true" tabindex="-1"></a>  <span class="in">`from_frame`</span>, <span class="in">`from_files`</span> or <span class="in">`sink_from`</span>, and read the value inside the</span>
-<span id="cb4-215"><a href="#cb4-215" aria-hidden="true" tabindex="-1"></a>  function with <span class="in">`Secret("name").value()`</span>. <span class="in">`node.credentials()`</span> lists each</span>
-<span id="cb4-216"><a href="#cb4-216" aria-hidden="true" tabindex="-1"></a>  table's credential by name, for reading or writing.</span>
-<span id="cb4-217"><a href="#cb4-217" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-218"><a href="#cb4-218" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
-<span id="cb4-219"><a href="#cb4-219" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink, DeltaSource, Storage</span>
-<span id="cb4-220"><a href="#cb4-220" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-221"><a href="#cb4-221" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-222"><a href="#cb4-222" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> s3_options():</span>
-<span id="cb4-223"><a href="#cb4-223" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Fetch short-lived credentials here, e.g. from boto3 or a vault.</span></span>
-<span id="cb4-224"><a href="#cb4-224" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">"AWS_REGION"</span>: <span class="st">"eu-central-1"</span>}</span>
+<span id="cb4-193"><a href="#cb4-193" aria-hidden="true" tabindex="-1"></a><span class="fu">## Credentials and storage</span></span>
+<span id="cb4-194"><a href="#cb4-194" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-195"><a href="#cb4-195" aria-hidden="true" tabindex="-1"></a>sverify stores no credentials: a pipeline names them, and sverify reads the</span>
+<span id="cb4-196"><a href="#cb4-196" aria-hidden="true" tabindex="-1"></a>values when a table is opened. Reports, contract records, exports, logs and</span>
+<span id="cb4-197"><a href="#cb4-197" aria-hidden="true" tabindex="-1"></a>errors show names only. Never write a secret's value into a pipeline.</span>
+<span id="cb4-198"><a href="#cb4-198" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-199"><a href="#cb4-199" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>The default chain first (S3, GCS, Azure): with no options, delta-rs</span>
+<span id="cb4-200"><a href="#cb4-200" aria-hidden="true" tabindex="-1"></a>  reads environment variables (<span class="in">`AWS_REGION`</span>, <span class="in">`AWS_ACCESS_KEY_ID`</span>, ...),</span>
+<span id="cb4-201"><a href="#cb4-201" aria-hidden="true" tabindex="-1"></a>  <span class="in">`~/.aws`</span> profiles, instance or pod roles, or a CI job's OIDC login.</span>
+<span id="cb4-202"><a href="#cb4-202" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>A secret by name: <span class="in">`sverify.io.Secret("env:NAME")`</span>, <span class="in">`"file:/path"`</span>,</span>
+<span id="cb4-203"><a href="#cb4-203" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"bao:kv/path#field"`</span> (OpenBao; <span class="in">`vault:`</span> for Vault), <span class="in">`"aws-sm:id"`</span>,</span>
+<span id="cb4-204"><a href="#cb4-204" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"gcp-sm:projects/p/secrets/s"`</span>, <span class="in">`"azure-kv:vault/name"`</span>,</span>
+<span id="cb4-205"><a href="#cb4-205" aria-hidden="true" tabindex="-1"></a>  <span class="in">`"keychain:service/account"`</span>, or a bare name that</span>
+<span id="cb4-206"><a href="#cb4-206" aria-hidden="true" tabindex="-1"></a>  <span class="in">`[tool.sverify.secrets.names]`</span> in <span class="in">`pyproject.toml`</span> maps (else the</span>
+<span id="cb4-207"><a href="#cb4-207" aria-hidden="true" tabindex="-1"></a>  environment variable: <span class="in">`flight-token`</span> reads <span class="in">`FLIGHT_TOKEN`</span>).</span>
+<span id="cb4-208"><a href="#cb4-208" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Delta: <span class="in">`storage_options=Storage(credentials="lake")`</span> (the secret's</span>
+<span id="cb4-209"><a href="#cb4-209" aria-hidden="true" tabindex="-1"></a>  fields are the options), a mapping whose values are <span class="in">`Secret`</span>s, or a</span>
+<span id="cb4-210"><a href="#cb4-210" aria-hidden="true" tabindex="-1"></a>  <span class="in">`Storage`</span> holding a function that returns fresh options. <span class="in">`writes=`</span> and</span>
+<span id="cb4-211"><a href="#cb4-211" aria-hidden="true" tabindex="-1"></a>  <span class="in">`reads=`</span> declare the prefixes the credential may touch; <span class="in">`sverify check`</span></span>
+<span id="cb4-212"><a href="#cb4-212" aria-hidden="true" tabindex="-1"></a>  warns about a sink outside them.</span>
+<span id="cb4-213"><a href="#cb4-213" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Flight: <span class="in">`FlightSource(..., credentials="flight-token")`</span>.</span>
+<span id="cb4-214"><a href="#cb4-214" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Iceberg (REST, Glue, ...): the pyiceberg catalog holds them:</span>
+<span id="cb4-215"><a href="#cb4-215" aria-hidden="true" tabindex="-1"></a>  <span class="in">`load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`</span>,</span>
+<span id="cb4-216"><a href="#cb4-216" aria-hidden="true" tabindex="-1"></a>  <span class="in">`~/.pyiceberg.yaml`</span> or <span class="in">`PYICEBERG_*`</span> variables.</span>
+<span id="cb4-217"><a href="#cb4-217" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Files (<span class="in">`from_files`</span>): the filesystem <span class="in">`path`</span>'s URI names, with its</span>
+<span id="cb4-218"><a href="#cb4-218" aria-hidden="true" tabindex="-1"></a>  default chain, or <span class="in">`filesystem=`</span> a <span class="in">`pyarrow.fs.FileSystem`</span>.</span>
+<span id="cb4-219"><a href="#cb4-219" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Your own source or sink: pass <span class="in">`credentials=`</span> to <span class="in">`Source`</span>, <span class="in">`Sink`</span>,</span>
+<span id="cb4-220"><a href="#cb4-220" aria-hidden="true" tabindex="-1"></a>  <span class="in">`from_query`</span>, <span class="in">`from_frame`</span>, <span class="in">`from_files`</span> or <span class="in">`sink_from`</span>, as secret names</span>
+<span id="cb4-221"><a href="#cb4-221" aria-hidden="true" tabindex="-1"></a>  or a <span class="in">`Storage`</span> with its <span class="in">`reads=`</span> and <span class="in">`writes=`</span> scope, and read a value</span>
+<span id="cb4-222"><a href="#cb4-222" aria-hidden="true" tabindex="-1"></a>  inside your code with <span class="in">`Secret("name").value()`</span>. <span class="in">`node.credentials()`</span> lists</span>
+<span id="cb4-223"><a href="#cb4-223" aria-hidden="true" tabindex="-1"></a>  what each table declares, by name, for reading or writing; sverify can't</span>
+<span id="cb4-224"><a href="#cb4-224" aria-hidden="true" tabindex="-1"></a>  see what your code opens.</span>
 <span id="cb4-225"><a href="#cb4-225" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-226"><a href="#cb4-226" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-227"><a href="#cb4-227" aria-hidden="true" tabindex="-1"></a>s3 <span class="op">=</span> Storage(s3_options)</span>
-<span id="cb4-228"><a href="#cb4-228" aria-hidden="true" tabindex="-1"></a>orders_s3 <span class="op">=</span> DeltaSource(<span class="st">"s3://lake/orders"</span>, storage_options<span class="op">=</span>s3)  <span class="co"># nothing opened yet</span></span>
-<span id="cb4-229"><a href="#cb4-229" aria-hidden="true" tabindex="-1"></a>paid_s3 <span class="op">=</span> DeltaSink(<span class="st">"s3://lake/paid"</span>, storage_options<span class="op">=</span>s3)</span>
-<span id="cb4-230"><a href="#cb4-230" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(s3, Storage({<span class="st">"AWS_SECRET_ACCESS_KEY"</span>: <span class="st">"..."</span>}))</span>
-<span id="cb4-231"><a href="#cb4-231" aria-hidden="true" tabindex="-1"></a><span class="co"># Storage(s3_options) Storage(AWS_SECRET_ACCESS_KEY)</span></span>
-<span id="cb4-232"><a href="#cb4-232" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb4-226"><a href="#cb4-226" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb4-227"><a href="#cb4-227" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink, DeltaSource, Storage</span>
+<span id="cb4-228"><a href="#cb4-228" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-229"><a href="#cb4-229" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-230"><a href="#cb4-230" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> s3_options():</span>
+<span id="cb4-231"><a href="#cb4-231" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Fetch short-lived credentials here, e.g. from boto3 or a vault.</span></span>
+<span id="cb4-232"><a href="#cb4-232" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> {<span class="st">"AWS_REGION"</span>: <span class="st">"eu-central-1"</span>}</span>
 <span id="cb4-233"><a href="#cb4-233" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-234"><a href="#cb4-234" aria-hidden="true" tabindex="-1"></a><span class="in">```yaml</span></span>
-<span id="cb4-235"><a href="#cb4-235" aria-hidden="true" tabindex="-1"></a><span class="co"># ~/.pyiceberg.yaml: an Iceberg REST catalog with a token</span></span>
-<span id="cb4-236"><a href="#cb4-236" aria-hidden="true" tabindex="-1"></a><span class="fu">catalog</span><span class="kw">:</span></span>
-<span id="cb4-237"><a href="#cb4-237" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">lake</span><span class="kw">:</span></span>
-<span id="cb4-238"><a href="#cb4-238" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uri</span><span class="kw">:</span><span class="at"> https://catalog.example.com</span></span>
-<span id="cb4-239"><a href="#cb4-239" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">token</span><span class="kw">:</span><span class="at"> &lt;from your secret store&gt;</span></span>
-<span id="cb4-240"><a href="#cb4-240" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span></code></pre></div>
+<span id="cb4-234"><a href="#cb4-234" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-235"><a href="#cb4-235" aria-hidden="true" tabindex="-1"></a>s3 <span class="op">=</span> Storage(s3_options)</span>
+<span id="cb4-236"><a href="#cb4-236" aria-hidden="true" tabindex="-1"></a>orders_s3 <span class="op">=</span> DeltaSource(<span class="st">"s3://lake/orders"</span>, storage_options<span class="op">=</span>s3)  <span class="co"># nothing opened yet</span></span>
+<span id="cb4-237"><a href="#cb4-237" aria-hidden="true" tabindex="-1"></a>paid_s3 <span class="op">=</span> DeltaSink(<span class="st">"s3://lake/paid"</span>, storage_options<span class="op">=</span>s3)</span>
+<span id="cb4-238"><a href="#cb4-238" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(s3, Storage({<span class="st">"AWS_SECRET_ACCESS_KEY"</span>: <span class="st">"..."</span>}))</span>
+<span id="cb4-239"><a href="#cb4-239" aria-hidden="true" tabindex="-1"></a><span class="co"># Storage(s3_options) Storage(AWS_SECRET_ACCESS_KEY)</span></span>
+<span id="cb4-240"><a href="#cb4-240" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb4-241"><a href="#cb4-241" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-242"><a href="#cb4-242" aria-hidden="true" tabindex="-1"></a><span class="in">```yaml</span></span>
+<span id="cb4-243"><a href="#cb4-243" aria-hidden="true" tabindex="-1"></a><span class="co"># ~/.pyiceberg.yaml: an Iceberg REST catalog with a token</span></span>
+<span id="cb4-244"><a href="#cb4-244" aria-hidden="true" tabindex="-1"></a><span class="fu">catalog</span><span class="kw">:</span></span>
+<span id="cb4-245"><a href="#cb4-245" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">lake</span><span class="kw">:</span></span>
+<span id="cb4-246"><a href="#cb4-246" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uri</span><span class="kw">:</span><span class="at"> https://catalog.example.com</span></span>
+<span id="cb4-247"><a href="#cb4-247" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">token</span><span class="kw">:</span><span class="at"> &lt;from your secret store&gt;</span></span>
+<span id="cb4-248"><a href="#cb4-248" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span></code></pre></div>
 </pre>
 <h3 id="sverify-pipelines-references-table-formats-md" class="gd-skills-file-heading anchored">references/table-formats.md</h3>
 <pre class="gd-skills-raw"><div class="sourceCode" id="cb5"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu"># Table formats in more depth</span></span>
@@ -1292,41 +1300,42 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb6-104"><a href="#cb6-104" aria-hidden="true" tabindex="-1"></a><span class="in">`sv.asof_join(left, right, on="ts", by="device", tolerance=...)`</span> matches each</span>
 <span id="cb6-105"><a href="#cb6-105" aria-hidden="true" tabindex="-1"></a>left row with the latest right row at or before it, at most <span class="in">`tolerance`</span></span>
 <span id="cb6-106"><a href="#cb6-106" aria-hidden="true" tabindex="-1"></a>earlier, built from a range join and <span class="in">`ROW_NUMBER`</span> that Lean checks like any</span>
-<span id="cb6-107"><a href="#cb6-107" aria-hidden="true" tabindex="-1"></a>plan. The join compares each left row with every right row of its <span class="in">`by`</span> group, so its cost is</span>
-<span id="cb6-108"><a href="#cb6-108" aria-hidden="true" tabindex="-1"></a>quadratic: a run refuses more than <span class="in">`max_pairs`</span> (default 10⁸) of those pairs, counted on the</span>
-<span id="cb6-109"><a href="#cb6-109" aria-hidden="true" tabindex="-1"></a>engine before the run whatever the tables are (Arrow, files or an engine's own), and names its</span>
-<span id="cb6-110"><a href="#cb6-110" aria-hidden="true" tabindex="-1"></a>exits (more <span class="in">`by`</span> columns, fewer rows, a larger cap). Without a key on <span class="in">`(by, on)`</span> on the right side, two right rows may tie</span>
-<span id="cb6-111"><a href="#cb6-111" aria-hidden="true" tabindex="-1"></a>for "latest": the guarantees hold for either pick, and the result is not</span>
-<span id="cb6-112"><a href="#cb6-112" aria-hidden="true" tabindex="-1"></a>deterministic. With keys on both sides it is:</span>
-<span id="cb6-113"><a href="#cb6-113" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-114"><a href="#cb6-114" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
-<span id="cb6-115"><a href="#cb6-115" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> datetime <span class="im">import</span> datetime</span>
-<span id="cb6-116"><a href="#cb6-116" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-117"><a href="#cb6-117" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ibis <span class="im">import</span> _</span>
-<span id="cb6-118"><a href="#cb6-118" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-119"><a href="#cb6-119" aria-hidden="true" tabindex="-1"></a>acc <span class="op">=</span> ibis.table({<span class="st">"device"</span>: <span class="st">"!int64"</span>, <span class="st">"ts"</span>: <span class="st">"!timestamp"</span>, <span class="st">"ax"</span>: <span class="st">"float64"</span>}, name<span class="op">=</span><span class="st">"acc"</span>)</span>
-<span id="cb6-120"><a href="#cb6-120" aria-hidden="true" tabindex="-1"></a>gyr <span class="op">=</span> ibis.table({<span class="st">"device"</span>: <span class="st">"!int64"</span>, <span class="st">"ts"</span>: <span class="st">"!timestamp"</span>, <span class="st">"gx"</span>: <span class="st">"float64"</span>}, name<span class="op">=</span><span class="st">"gyr"</span>)</span>
-<span id="cb6-121"><a href="#cb6-121" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-107"><a href="#cb6-107" aria-hidden="true" tabindex="-1"></a>plan. Each engine runs the join as its own sorted as-of join: DuckDB and Spark as their</span>
+<span id="cb6-108"><a href="#cb6-108" aria-hidden="true" tabindex="-1"></a><span class="in">`ASOF JOIN`</span>, Polars as <span class="in">`join_asof`</span>. Its cost is a sort of each side. On Polars and Spark a join with a</span>
+<span id="cb6-109"><a href="#cb6-109" aria-hidden="true" tabindex="-1"></a><span class="in">`tolerance`</span> runs under a bound on the <span class="in">`on`</span> column, stated in <span class="in">`requires`</span>. An engine refuses a join on</span>
+<span id="cb6-110"><a href="#cb6-110" aria-hidden="true" tabindex="-1"></a>a column type its as-of join is not probed on, such as a time of day or a list. Cast the</span>
+<span id="cb6-111"><a href="#cb6-111" aria-hidden="true" tabindex="-1"></a>column, or run on another engine. Without a key on <span class="in">`(by, on)`</span> on the right side, two right rows may tie</span>
+<span id="cb6-112"><a href="#cb6-112" aria-hidden="true" tabindex="-1"></a>for "latest": the guarantees hold for either pick, and the result is not</span>
+<span id="cb6-113"><a href="#cb6-113" aria-hidden="true" tabindex="-1"></a>deterministic. With keys on both sides it is:</span>
+<span id="cb6-114"><a href="#cb6-114" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-115"><a href="#cb6-115" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb6-116"><a href="#cb6-116" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> datetime <span class="im">import</span> datetime</span>
+<span id="cb6-117"><a href="#cb6-117" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-118"><a href="#cb6-118" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ibis <span class="im">import</span> _</span>
+<span id="cb6-119"><a href="#cb6-119" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-120"><a href="#cb6-120" aria-hidden="true" tabindex="-1"></a>acc <span class="op">=</span> ibis.table({<span class="st">"device"</span>: <span class="st">"!int64"</span>, <span class="st">"ts"</span>: <span class="st">"!timestamp"</span>, <span class="st">"ax"</span>: <span class="st">"float64"</span>}, name<span class="op">=</span><span class="st">"acc"</span>)</span>
+<span id="cb6-121"><a href="#cb6-121" aria-hidden="true" tabindex="-1"></a>gyr <span class="op">=</span> ibis.table({<span class="st">"device"</span>: <span class="st">"!int64"</span>, <span class="st">"ts"</span>: <span class="st">"!timestamp"</span>, <span class="st">"gx"</span>: <span class="st">"float64"</span>}, name<span class="op">=</span><span class="st">"gyr"</span>)</span>
 <span id="cb6-122"><a href="#cb6-122" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-123"><a href="#cb6-123" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
-<span id="cb6-124"><a href="#cb6-124" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{</span>
-<span id="cb6-125"><a href="#cb6-125" aria-hidden="true" tabindex="-1"></a>        <span class="st">"acc"</span>: [sv.unique(<span class="st">"device"</span>, <span class="st">"ts"</span>), _.ts <span class="op">&gt;=</span> datetime(<span class="dv">2000</span>, <span class="dv">1</span>, <span class="dv">1</span>)],</span>
-<span id="cb6-126"><a href="#cb6-126" aria-hidden="true" tabindex="-1"></a>        <span class="st">"gyr"</span>: [sv.unique(<span class="st">"device"</span>, <span class="st">"ts"</span>)],</span>
-<span id="cb6-127"><a href="#cb6-127" aria-hidden="true" tabindex="-1"></a>    },</span>
-<span id="cb6-128"><a href="#cb6-128" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[_.ts_right.isnull() <span class="op">|</span> (_.ts_right <span class="op">&lt;=</span> _.ts)],</span>
-<span id="cb6-129"><a href="#cb6-129" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb6-130"><a href="#cb6-130" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> aligned(acc, gyr):</span>
-<span id="cb6-131"><a href="#cb6-131" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> sv.asof_join(acc, gyr, on<span class="op">=</span><span class="st">"ts"</span>, by<span class="op">=</span><span class="st">"device"</span>, tolerance<span class="op">=</span>ibis.interval(milliseconds<span class="op">=</span><span class="dv">10</span>))</span>
-<span id="cb6-132"><a href="#cb6-132" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-123"><a href="#cb6-123" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-124"><a href="#cb6-124" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
+<span id="cb6-125"><a href="#cb6-125" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{</span>
+<span id="cb6-126"><a href="#cb6-126" aria-hidden="true" tabindex="-1"></a>        <span class="st">"acc"</span>: [sv.unique(<span class="st">"device"</span>, <span class="st">"ts"</span>), _.ts <span class="op">&gt;=</span> datetime(<span class="dv">2000</span>, <span class="dv">1</span>, <span class="dv">1</span>)],</span>
+<span id="cb6-127"><a href="#cb6-127" aria-hidden="true" tabindex="-1"></a>        <span class="st">"gyr"</span>: [sv.unique(<span class="st">"device"</span>, <span class="st">"ts"</span>)],</span>
+<span id="cb6-128"><a href="#cb6-128" aria-hidden="true" tabindex="-1"></a>    },</span>
+<span id="cb6-129"><a href="#cb6-129" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[_.ts_right.isnull() <span class="op">|</span> (_.ts_right <span class="op">&lt;=</span> _.ts)],</span>
+<span id="cb6-130"><a href="#cb6-130" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb6-131"><a href="#cb6-131" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> aligned(acc, gyr):</span>
+<span id="cb6-132"><a href="#cb6-132" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> sv.asof_join(acc, gyr, on<span class="op">=</span><span class="st">"ts"</span>, by<span class="op">=</span><span class="st">"device"</span>, tolerance<span class="op">=</span>ibis.interval(milliseconds<span class="op">=</span><span class="dv">10</span>))</span>
 <span id="cb6-133"><a href="#cb6-133" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-134"><a href="#cb6-134" aria-hidden="true" tabindex="-1"></a>aligned(acc, gyr)  <span class="co"># on Ibis tables: checks the contract, returns an expression</span></span>
-<span id="cb6-135"><a href="#cb6-135" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> aligned.report.verdict <span class="op">==</span> sv.Verdict.PROVED</span>
-<span id="cb6-136"><a href="#cb6-136" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb6-137"><a href="#cb6-137" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-138"><a href="#cb6-138" aria-hidden="true" tabindex="-1"></a><span class="fu">## More</span></span>
-<span id="cb6-139"><a href="#cb6-139" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-140"><a href="#cb6-140" aria-hidden="true" tabindex="-1"></a><span class="co">[</span><span class="ot">references/semantics.md</span><span class="co">](references/semantics.md)</span>: how each engine is made</span>
-<span id="cb6-141"><a href="#cb6-141" aria-hidden="true" tabindex="-1"></a>to agree with the model (NULLs, integers, doubles, strings, time).</span></code></pre></div>
+<span id="cb6-134"><a href="#cb6-134" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-135"><a href="#cb6-135" aria-hidden="true" tabindex="-1"></a>aligned(acc, gyr)  <span class="co"># on Ibis tables: checks the contract, returns an expression</span></span>
+<span id="cb6-136"><a href="#cb6-136" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> aligned.report.verdict <span class="op">==</span> sv.Verdict.PROVED</span>
+<span id="cb6-137"><a href="#cb6-137" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb6-138"><a href="#cb6-138" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-139"><a href="#cb6-139" aria-hidden="true" tabindex="-1"></a><span class="fu">## More</span></span>
+<span id="cb6-140"><a href="#cb6-140" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-141"><a href="#cb6-141" aria-hidden="true" tabindex="-1"></a><span class="co">[</span><span class="ot">references/semantics.md</span><span class="co">](references/semantics.md)</span>: how each engine is made</span>
+<span id="cb6-142"><a href="#cb6-142" aria-hidden="true" tabindex="-1"></a>to agree with the model (NULLs, integers, doubles, strings, time).</span></code></pre></div>
 </pre>
 <h3 id="sverify-engines-references-semantics-md" class="gd-skills-file-heading anchored">references/semantics.md</h3>
 <pre class="gd-skills-raw"><div class="sourceCode" id="cb7"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu"># How the engines are made to agree</span></span>

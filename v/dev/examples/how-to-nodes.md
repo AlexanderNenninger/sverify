@@ -34,7 +34,7 @@ from sverify.io import DeltaSink, DeltaSource
 
 # Composing contracts
 
-When one contracted transformation's result feeds another, the downstream precondition is proved from the upstream contract without checking the data:
+When one contracted transformation's result feeds another, sverify proves the downstream precondition from the upstream contract, with no check on the data:
 
 ``` python
 @sv.transform(requires={"orders": [_.amount >= 0, _.amount < 1_000_000_000, sv.unique("id")]},
@@ -64,7 +64,9 @@ If the upstream contract doesn't imply the downstream precondition, the call fai
 
 # Nodes: composing, storing, refreshing
 
-A source or a node pipes into a transform to build a new node, so a job reads in the order its data flows: `orders.pipe(paid).pipe(doubled_paid)` is one plan, the same as the call form `doubled_paid(paid(orders))`. The chained node fills the transform's first table parameter, and its other inputs come by keyword. [refresh()](../reference/Node.refresh.md#sverify.Node.refresh) brings a node up to date from the changes to its sources, with the delta plans the checker derives, and the results come out through [to_arrow()](../reference/Node.to_arrow.md#sverify.Node.to_arrow), [to_polars()](../reference/Node.to_polars.md#sverify.Node.to_polars), [to_pandas()](../reference/Node.to_pandas.md#sverify.Node.to_pandas) and `.table`, an Ibis table to query further. An update is a delete plus an insert:
+A source or a node pipes into a transform to build a new node, so a job reads in the order its data flows. `orders.pipe(paid).pipe(doubled_paid)` is one plan, the same as the call form `doubled_paid(paid(orders))`. The chained node fills the transform's first table parameter, and its other inputs come by keyword.
+
+[refresh()](../reference/Node.refresh.md#sverify.Node.refresh) brings a node up to date from the changes to its sources, with the delta plans the checker derives. The results come out through [to_arrow()](../reference/Node.to_arrow.md#sverify.Node.to_arrow), [to_polars()](../reference/Node.to_polars.md#sverify.Node.to_polars), [to_pandas()](../reference/Node.to_pandas.md#sverify.Node.to_pandas) and `.table`, an Ibis table to query further. An update is a delete plus an insert:
 
 ``` python
 customers = StaticSource(pa.table({"name": ["ada"], "city": ["Paris"]}), name="customers")
@@ -86,9 +88,9 @@ assert c.table.filter(_.city == "Rome").count().to_pyarrow().as_py() == 1
 ```
 
 
-## SQL and plain-function steps
+## Writing steps in SQL or as plain functions
 
-A step can also be SQL or a plain function. `sv.sql(query)` is a step whose inputs are the tables the query reads: the keyword inputs bind their own names, and the chained node binds to the one table left over (`name="orders"` names it, and is checked). A plain function from Ibis tables to an Ibis table is a transform with no contract:
+A step can also be SQL or a plain function. `sv.sql(query)` is a step whose inputs are the tables the query reads. The keyword inputs bind their own names, and the chained node binds to the one table left over. `name="orders"` names that table, and the name is checked. A plain function from Ibis tables to an Ibis table is a transform with no contract:
 
 ``` python
 c2 = orders.pipe(
@@ -98,24 +100,53 @@ c2 = orders.pipe(
 large = orders.pipe(lambda t: t.filter(_.amount > 20))
 ```
 
-SQL is DuckDB's dialect. Sverify reads it with its own lift (SQLGlot) and writes every choice DuckDB's SQL leaves implicit into the plan: `/` divides as doubles, NULLs sort last, an integer literal has the narrowest type that holds it. The lift reads a subset (SELECT, WHERE, joins of every kind, subqueries and CTEs, GROUP BY with grouping sets, windows, set operations, ORDER BY, LIMIT, CASE, CAST, and the numeric, string, date and list functions of [the coverage targets](https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage-targets.md)) and refuses the rest, saying what.
+SQL is DuckDB's dialect. Sverify reads it with its own lift (SQLGlot) and writes into the plan every choice DuckDB's SQL leaves implicit: `/` divides as doubles, NULLs sort last, an integer literal has the narrowest type that holds it. The lift reads SELECT, WHERE, joins of every kind, subqueries and CTEs, GROUP BY with grouping sets, windows, set operations, ORDER BY, LIMIT, CASE and CAST, and the numeric, string, date and list functions of [the coverage targets](https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage-targets.md). It refuses the rest and says what it refused.
 
 
-## Semantics
+## Choosing the semantics
 
-Every check uses sverify's reference semantics unless you opt into DuckDB's. `semantics="portable"`, the default, means what sverify's reference computes, so a double divided by zero raises; `semantics="duckdb"` means what DuckDB computes, which gives `inf`, and models NaN and ±inf as DuckDB has them ([DuckDB's profile](../design/engine-profiles.md#profiles-and-shims-in-lean)). `sv.sql(query, semantics=...)` attaches the choice to the query. `sv.verify(..., semantics=...)` and `@sv.transform(..., semantics=...)` make it for the SQL they lift themselves: a SQL transformation and SQL conditions. An `sv.sql` expression inside an Ibis transformation keeps its own. The report says which semantics it used (`Report.semantics`, a `semantics:` line). `semantics="polars"` reads a plan under Polars's own profile: Polars floors integer `//` and `%`, so `-7 % 2` is `1` there. The verdict under the profile is `Report.meaning`, and the rest of the report is the portable route's, with the stated `FLOOR` read by the core ([Polars as a profile](../design/engine-profiles.md#polars-as-a-profile)). `semantics="spark"` reads an Ibis transformation as Spark 4.3.0 computes it under ANSI mode, and doubles that overflow are ±inf with no precondition. The verdict under Spark's own profile is `Report.meaning`; the rest of the report is the portable route's, `report.semantics` says `"portable"`, and the plan reaches Spark through its translation ([Spark as a profile](../design/engine-profiles.md#spark-as-a-profile)).
+Every check uses sverify's reference semantics unless you opt into an engine's:
+
+- `semantics="portable"`, the default, means what sverify's reference computes, so a double divided by zero raises.
+- `semantics="duckdb"` means what DuckDB computes, which gives `inf`, and models NaN and ±inf as DuckDB has them ([DuckDB's profile](../design/engine-profiles.md#profiles-and-shims-in-lean)).
+- `semantics="polars"` reads a plan under Polars's own profile. Polars floors integer `//` and `%`, so `-7 % 2` is `1` there. The verdict under the profile is `Report.meaning`. The rest of the report is the portable route's, with the stated `FLOOR` read by the core ([Polars as a profile](../design/engine-profiles.md#polars-as-a-profile)).
+- `semantics="spark"` reads an Ibis transformation as Spark 4.3.0 computes it under ANSI mode, and doubles that overflow are ±inf with no precondition. The verdict under Spark's own profile is `Report.meaning`. The rest of the report is the portable route's, `report.semantics` says `"portable"`, and the plan reaches Spark through its translation ([Spark as a profile](../design/engine-profiles.md#spark-as-a-profile)).
+
+`sv.sql(query, semantics=...)` attaches the choice to the query. `sv.verify(..., semantics=...)` and `@sv.transform(..., semantics=...)` make it for the SQL they lift themselves: a SQL transformation and SQL conditions. An `sv.sql` expression inside an Ibis transformation keeps its own. The report says which semantics it used (`Report.semantics`, a `semantics:` line).
 
 
-## What a refresh maintains
+## Maintaining a node incrementally
 
-A node that ends in `COUNT` and integer `SUM` per group, or in `DISTINCT`, over an input with delta rules, is maintained from a count and a sum per group, which each batch's change adds to (`LinearAgg.aggregate_maintained` in [`analysis/Sverify/Analysis/IncrementalAgg.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalAgg.lean), [section 6 of the optimizations note](../design/optimizations.md#6-incremental-maintenance)). `DECIMAL` `SUM` and `AVG` keep the same state, `SUM`, `AVG`, `VAR`, `STDDEV`, `COVAR` and `CORR` of doubles an exact one, rounded once, with no drift (`LinearAgg.fsum_no_drift` in [`analysis/Sverify/Analysis/IncrementalFloat.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalFloat.lean)), and `MIN` and `MAX` keep each group's extreme: a batch that only inserts into a group merges, and the groups it deletes from are recomputed from the new input (`ExtremeAgg.extreme_maintained` in [`analysis/Sverify/Analysis/IncrementalMinMax.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalMinMax.lean)). On Spark the exact state of doubles costs time: a refresh of a double `SUM` and `VAR` per group took 76-85 s at a million rows on one machine, where DuckDB took 0.7-3.1 s and Polars 1.4-2.1 s ([\#1329](https://github.com/AlexanderNenninger/sverify/issues/1329#issuecomment-7451140150), [\#2537](https://github.com/AlexanderNenninger/sverify/issues/2537), [\#2946](https://github.com/AlexanderNenninger/sverify/issues/2946)). A node that ends in a semi or anti join on equal keys keeps a count of matches per key and reads the left input only for the keys whose count leaves or returns to 0 (`SemiDelta.semi_maintained` in [`analysis/Sverify/Analysis/IncrementalSemi.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalSemi.lean)). A node without delta rules (left join, other aggregates, window, `LIMIT`) is recomputed and diffed, and [status()](../reference/Node.status.md#sverify.Node.status) says so. An aggregate whose input has delta rules recomputes only the groups a batch touches: sverify takes the group keys of the input rows the batch inserts or deletes, recomputes those groups from the new input (a semi-join on the keys), and replaces their rows. This holds for every measure, because an aggregate's groups are independent (see [the proved theorems](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md)). A projection whose window functions share one `PARTITION BY`, with the partition keys among its columns, recomputes the partitions a batch touches the same way, for inputs without ties on the partition and sort columns. With a time bucket among the keys, the recompute reads only the range the touched buckets cover. [status()](../reference/Node.status.md#sverify.Node.status) says "touched groups recomputed", and the refresh summary gives how many groups each batch touched ("12 touched group(s) recomputed") or "recomputed and diffed". Filters and projections over the aggregate that keep the group keys keep this strategy; SQL steps and aggregates over another aggregate or a window are recomputed and diffed.
+A refresh maintains some nodes from a state it keeps per group or key, and recomputes the others.
 
-Window aggregates over bounded RANGE frames of one time column, such as the sum over the last five minutes per host, recompute only the rows near the change: for a batch whose rows span `[t0, t1]`, the output rows from `t0 - end` to `t1 - start` of the touched partitions (or of the whole table, without `PARTITION BY`), from the input rows in that span widened by the frame. A Lean theorem proves that a window value depends only on the rows in its frame, so this equals a full recompute for inputs without ties on the partition and time columns (`TouchedFrames.framed_batch` in [`analysis/Sverify/Analysis/TouchedFrames.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/TouchedFrames.lean)), and [status()](../reference/Node.status.md#sverify.Node.status) says "touched frames recomputed". The tests ([`test_touched_frames.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_touched_frames.py)) compare every refresh with a full recompute on random streams with late rows, rows on the frame edges, and duplicate and NULL times. Contracted nodes keep their guarantees in every state: their preconditions on the sources are checked in full once, then only on each batch.
+A node that ends in `COUNT` and integer `SUM` per group, or in `DISTINCT`, over an input with delta rules, is maintained from a count and a sum per group. Each batch's change adds to that state (`LinearAgg.aggregate_maintained` in [`analysis/Sverify/Analysis/IncrementalAgg.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalAgg.lean), [section 6 of the optimizations note](../design/optimizations.md#6-incremental-maintenance)). Other aggregates keep a state of their own:
+
+- `DECIMAL` `SUM` and `AVG` keep the same state.
+- `SUM`, `AVG`, `VAR`, `STDDEV`, `COVAR` and `CORR` of doubles keep an exact state, rounded once, with no drift (`LinearAgg.fsum_no_drift` in [`analysis/Sverify/Analysis/IncrementalFloat.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalFloat.lean)).
+- `MIN` and `MAX` keep each group's extreme. A batch that only inserts into a group merges, and the groups it deletes from are recomputed from the new input (`ExtremeAgg.extreme_maintained` in [`analysis/Sverify/Analysis/IncrementalMinMax.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalMinMax.lean)).
+
+On Spark the exact state of doubles costs time. A refresh of a double `SUM` and `VAR` per group took 76-85 s at a million rows on one machine, where DuckDB took 0.7-3.1 s and Polars 1.4-2.1 s ([\#1329](https://github.com/AlexanderNenninger/sverify/issues/1329#issuecomment-7451140150), [\#2537](https://github.com/AlexanderNenninger/sverify/issues/2537), [\#2946](https://github.com/AlexanderNenninger/sverify/issues/2946)).
+
+A node that ends in a semi or anti join on equal keys keeps a count of matches per key. It reads the left input only for the keys whose count leaves or returns to 0 (`SemiDelta.semi_maintained` in [`analysis/Sverify/Analysis/IncrementalSemi.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalSemi.lean)). A node without delta rules (left join, other aggregates, window, `LIMIT`) is recomputed and diffed, and [status()](../reference/Node.status.md#sverify.Node.status) says so.
+
+An aggregate whose input has delta rules recomputes only the groups a batch touches. Sverify takes the group keys of the input rows the batch inserts or deletes, and recomputes those groups from the new input (a semi-join on the keys). Then it replaces their rows. This holds for every measure, because an aggregate's groups are independent (see [the proved theorems](../design/proved-theorems.md)).
+
+A projection whose window functions share one `PARTITION BY` recomputes the partitions a batch touches the same way. This needs the partition keys among the projection's columns, and inputs without ties on the partition and sort columns. With a time bucket among the keys, the recompute reads only the range the touched buckets cover.
+
+[status()](../reference/Node.status.md#sverify.Node.status) says "touched groups recomputed". The refresh summary gives how many groups each batch touched ("12 touched group(s) recomputed") or "recomputed and diffed". Filters and projections over the aggregate that keep the group keys keep this strategy. SQL steps, and aggregates over another aggregate or a window, are recomputed and diffed.
+
+Window aggregates over bounded RANGE frames of one time column recompute only the rows near the change. The sum over the last five minutes per host is one such window. For a batch whose rows span `[t0, t1]`, sverify recomputes the output rows from `t0 - end` to `t1 - start` of the touched partitions (or of the whole table, without `PARTITION BY`). It reads the input rows in that span widened by the frame.
+
+A Lean theorem proves that a window value depends only on the rows in its frame. So the touched frames equal a full recompute for inputs without ties on the partition and time columns (`TouchedFrames.framed_batch` in [`analysis/Sverify/Analysis/TouchedFrames.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/TouchedFrames.lean)), and [status()](../reference/Node.status.md#sverify.Node.status) says "touched frames recomputed". The tests ([`test_touched_frames.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_touched_frames.py)) compare every refresh with a full recompute on random streams. The streams have late rows, rows on the frame edges, and duplicate and NULL times.
+
+Contracted nodes keep their guarantees in every state. Sverify checks their preconditions on the sources in full once, then only on each batch.
 
 
-## Postconditions checked on data
+## Checking unproved postconditions on data
 
-A node whose transform has `on_unproved="check"` checks the postconditions the checker could not prove on its output at every refresh: on the full result the first time, then on the rows each batch inserts, before its sink commits. A violation raises [PostconditionError](../reference/errors.PostconditionError.md#sverify.errors.PostconditionError), and the refresh writes nothing. The report marks those postconditions as checked on data, and transforms downstream may assume only the proved ones, so such a node is stored with `.write` before another transform reads it:
+With `on_unproved="check"` on its transform, a node checks on its output the postconditions the checker could not prove. It checks them at every refresh: on the full result the first time, then on the rows each batch inserts, before its sink commits. A violation raises [PostconditionError](../reference/errors.PostconditionError.md#sverify.errors.PostconditionError), and the refresh writes nothing.
+
+The report marks those postconditions as checked on data. Transforms downstream may assume only the proved ones, so store such a node with `.write` before another transform reads it:
 
 ``` python
 @sv.transform(ensures=[_.amount < 1_000], on_unproved="check")
@@ -134,9 +165,9 @@ print(n.refresh())
 ```
 
 
-## Storing, fanning out and logging
+## Storing and sharing nodes
 
-`.write(sink)` stores a node, as a cache in the middle of a job or as its output, and returns the stored node, which transforms downstream read as a versioned source. Without a `.write` in between, transforms fuse into one plan and the intermediate rows are never stored:
+`.write(sink)` stores a node, as a cache in the middle of a job or as its output. It returns the stored node, which transforms downstream read as a versioned source. Without a `.write` in between, transforms fuse into one plan and the intermediate rows are never stored:
 
 ``` python
 paid_orders = orders.pipe(paid).write(DeltaSink("lake/paid"))         # stored: a source
@@ -147,7 +178,7 @@ print(report.refresh(engine="polars"))  # paid first, then report; each written 
 # ...
 ```
 
-[refresh()](../reference/Node.refresh.md#sverify.Node.refresh) on any node brings its whole lineage up to date, upstream first, writing every stored node exactly once per state. To fan out, assign the shared node to a variable and pipe it into each branch; `sv.group(a, b).refresh()` refreshes several nodes against the same source versions, and a stored node they share is refreshed and written once:
+[refresh()](../reference/Node.refresh.md#sverify.Node.refresh) on any node brings its whole lineage up to date, upstream first. It writes every stored node exactly once per state. To fan out, assign the shared node to a variable and pipe it into each branch. `sv.group(a, b).refresh()` refreshes several nodes against the same source versions, and a stored node they share is refreshed and written once:
 
 ``` python
 totals = paid_orders.pipe(lambda t: t.group_by("customer").aggregate(n=t.count()))
@@ -156,9 +187,9 @@ print(sv.group(report, totals).refresh())  # paid is refreshed and written once
 # ...
 ```
 
-The engine is chosen at refresh time: `"duckdb"` (the default, in memory), `"polars"`, `"spark"` or a Spark session. The nodes keep their state while the process runs; a stored node's table is its durable state.
+You choose the engine at refresh time: `"duckdb"` (the default, in memory), `"polars"`, `"spark"` or a Spark session. The nodes keep their state while the process runs, and a stored node's table is its durable state.
 
-A job that refreshes every minute logs [summary()](../reference/cli.summary.md#sverify.cli.summary), one line per node, and `str()` keeps the full report. A node's entry is in full when its refresh did something notable: its first refresh, a source recomputed for want of a change feed, a schema change, or a sink overwriting its table. A failed check raises, and its message says which rows failed what:
+For a job that refreshes every minute, log [summary()](../reference/cli.summary.md#sverify.cli.summary), one line per node. `str()` keeps the full report. A node's entry is in full when its refresh did something notable: its first refresh, a source recomputed for want of a change feed, a schema change, or a sink overwriting its table. A failed check raises, and its message says which rows failed what:
 
 ``` python
 customers.apply(Changes(inserts=[("dan", "Oslo")]))

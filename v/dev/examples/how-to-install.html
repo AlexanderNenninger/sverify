@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -174,15 +174,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -193,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -212,11 +212,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -287,6 +287,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
   </div>
@@ -317,6 +323,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-credentials.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Credentials</span></a>
   </div>
@@ -343,6 +355,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../examples/how-to-export.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Exporting to Substrait and ODCS</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -412,37 +430,95 @@ main section.level2 {
 <p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/README.md#install">The README</a> has the short form.</p>
 <section id="extras" class="level1">
 <h1>Extras</h1>
-<p>The core verifies without an engine and writes DuckDB and Snowflake SQL. <code>sverify[spark]</code> adds Spark SQL: without it, <code>report.to_sql("spark")</code> raises an error that names the extra. The extras:</p>
-<ul>
-<li><code>duckdb</code>, <code>polars</code> and <code>spark</code> (needs Java 17 or 21), the engines;</li>
-<li><code>delta</code> and <code>iceberg</code>, the table formats;</li>
-<li><code>flight</code>, Arrow Flight for <code>sverify.io.flight</code>;</li>
-<li><code>testing</code>, Hypothesis and pytest for <code>sverify.testing</code>;</li>
-<li><code>odcs</code>, ODCS contracts as YAML (JSON needs no extra);</li>
-<li><code>openlineage</code>, the OpenLineage client for <code>sverify.openlineage</code>;</li>
-<li><code>secrets-aws</code>, <code>secrets-gcp</code>, <code>secrets-azure</code> and <code>secrets-keychain</code>, the secret backends (<a href="../examples/how-to-credentials.html">Credentials</a>);</li>
-<li><code>all</code>, every extra above except the secret backends.</li>
-</ul>
-<p>The <code>polars</code> and <code>spark</code> extras install the engine packages <code>sverify-polars</code> and <code>sverify-spark</code> with their runtimes; either package alone (<code>pip install sverify-spark</code>) verifies under its engine’s semantics and writes its SQL without the runtime. Sverify finds every installed engine through its plugin (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">sverify.profiles.ProfilePlugin</a>, the entry-point group <code>sverify.profiles</code>).</p>
+<p>The core verifies without an engine and writes DuckDB and Snowflake SQL.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Group</th>
+<th>Extra</th>
+<th>Adds</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Engines</td>
+<td><code>duckdb</code></td>
+<td>DuckDB, which runs plans and holds tables</td>
+</tr>
+<tr class="even">
+<td></td>
+<td><code>polars</code></td>
+<td>Polars</td>
+</tr>
+<tr class="odd">
+<td></td>
+<td><code>spark</code></td>
+<td>Spark and its SQL; needs Java 17 or 21</td>
+</tr>
+<tr class="even">
+<td>Data input and output</td>
+<td><code>delta</code></td>
+<td>Delta Lake sources and sinks</td>
+</tr>
+<tr class="odd">
+<td></td>
+<td><code>iceberg</code></td>
+<td>Iceberg sources and sinks</td>
+</tr>
+<tr class="even">
+<td></td>
+<td><code>flight</code></td>
+<td>Arrow Flight, for <code>sverify.io.flight</code></td>
+</tr>
+<tr class="odd">
+<td>Integrations</td>
+<td><code>odcs</code></td>
+<td>ODCS contracts as YAML (JSON needs no extra)</td>
+</tr>
+<tr class="even">
+<td></td>
+<td><code>openlineage</code></td>
+<td>the OpenLineage client, for <code>sverify.openlineage</code></td>
+</tr>
+<tr class="odd">
+<td>Development</td>
+<td><code>testing</code></td>
+<td>Hypothesis and pytest, for <code>sverify.testing</code></td>
+</tr>
+<tr class="even">
+<td>Secrets</td>
+<td><code>secrets-aws</code>, <code>secrets-gcp</code>, <code>secrets-azure</code>, <code>secrets-keychain</code></td>
+<td>one secret backend each (<a href="../examples/how-to-credentials.html">Credentials</a>)</td>
+</tr>
+</tbody>
+</table>
+<p><code>all</code> installs every extra except the secret backends.</p>
+<p>The engine extras install the engine packages with their runtimes. Without <code>spark</code>, <code>report.to_sql("spark")</code> raises an error that names the extra. <a href="../design/engines.html#installing">Engines and installs</a> says what each engine package does without its runtime.</p>
 </section>
 <section id="platforms" class="level1">
 <h1>Platforms</h1>
-<p>Wheels bundle the checker as a small native binary for Linux (x86_64, aarch64) and macOS (arm64), Python 3.12 and later. Elsewhere (Windows, an Intel Mac) the sdist’s build stops with a message; use WSL2 or a Linux container, or set <code>SVERIFY_BUILD_FROM_SOURCE=1</code> to build from source, which needs <a href="https://github.com/leanprover/elan">elan</a> and starts a full <code>lake build</code> of every generated Lean module, minutes of work that can load every core. Contributors with a built checker set <code>SVERIFY_PREBUILT_CHECKER=&lt;path to substrait-check&gt;</code>, and an editable install links it.</p>
+<p>Wheels bundle the checker as a small native binary. They exist for Linux (x86_64, aarch64) and macOS (arm64), on Python 3.12 and later.</p>
+<p>On other platforms, such as Windows or an Intel Mac, the sdist’s build stops with a message. You have two options:</p>
+<ul>
+<li>Use WSL2 or a Linux container.</li>
+<li>Set <code>SVERIFY_BUILD_FROM_SOURCE=1</code> to build from source. This needs <a href="https://github.com/leanprover/elan">elan</a> and starts a full <code>lake build</code> of every generated Lean module. That takes minutes and can load every core.</li>
+</ul>
+<p>If you already have a built checker, set <code>SVERIFY_PREBUILT_CHECKER=&lt;path to substrait-check&gt;</code>. An editable install then links it.</p>
 </section>
 <section id="container-image" class="level1">
 <h1>Container image</h1>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/distribution/docker/Dockerfile">distribution/docker/Dockerfile</a> builds an image with sverify and the <code>delta</code>, <code>iceberg</code> and <code>duckdb</code> extras. No registry publishes it yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/770">#770</a>). <a href="../ci/image.html">The container image</a> says what is in it, how to build it and how to run <code>check</code> in it.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/distribution/docker/Dockerfile">distribution/docker/Dockerfile</a> builds an image with sverify and the <code>delta</code>, <code>iceberg</code> and <code>duckdb</code> extras. No registry publishes it yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/770">#770</a>). <a href="../ci/image.html">The container image</a> describes the image, how to build it and how to run <code>check</code> in it.</p>
 </section>
 <section id="nightly-builds" class="level1">
 <h1>Nightly builds</h1>
-<p>Each night, when <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> has changed, the <a href="https://github.com/AlexanderNenninger/sverify/releases/tag/nightly"><code>nightly</code> pre-release</a> gets its wheels, versioned <code>&lt;next minor&gt;.dev&lt;commits&gt;+g&lt;sha&gt;</code>, so they sort after the latest release. They are not on PyPI:</p>
+<p>Each night, when <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> has changed, the <a href="https://github.com/AlexanderNenninger/sverify/releases/tag/nightly"><code>nightly</code> pre-release</a> gets new wheels. They are versioned <code>&lt;next minor&gt;.dev&lt;commits&gt;+g&lt;sha&gt;</code>, so they sort after the latest release. They are not on PyPI. Install one with uv or pip:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs software on the reader's machine</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> add <span class="st">"sverify&gt;=0.8.0.dev0"</span> <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> add <span class="st">"sverify&gt;=0.11.0.dev0"</span> <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">--pre</span> sverify <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span></code></pre></div>
-<p><code>uv add</code> records the version and drops the <code>--find-links</code> page, so add the page to your <code>pyproject.toml</code>; <code>uv lock --upgrade-package sverify</code> then moves to the latest nightly:</p>
+<p><code>uv add</code> records the version but drops the <code>--find-links</code> page. Add the page to your <code>pyproject.toml</code>, and <code>uv lock --upgrade-package sverify</code> then moves to the latest nightly:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode toml"><code class="sourceCode toml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[tool.uv]</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="dt">find-links</span> <span class="op">=</span> <span class="op">[</span><span class="st">"https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly"</span><span class="op">]</span></span></code></pre></div>
-<p>Each build’s wheels stay on the release for 30 days, so a wheel’s own URL pins one build for that long. <code>--find-links</code> sees every build on the page and picks the newest. Copy a URL from the release page:</p>
+<p>Each build’s wheels stay on the release for 30 days. <code>--find-links</code> sees every build on the page and picks the newest. To pin one build for those 30 days, install its wheel by URL. Copy the URL from the release page:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs software on the reader's machine</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">"sverify @ https://github.com/AlexanderNenninger/sverify/releases/download/nightly/sverify-&lt;version&gt;-py3-none-&lt;platform&gt;.whl"</span></span></code></pre></div>
 

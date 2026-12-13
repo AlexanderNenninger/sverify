@@ -19,7 +19,7 @@ io.Resolver(
 
 name stands for, and the scope of each credential.
 
-The default resolver comes from configuration: the TOML file `SVERIFY_SECRETS` names, else the `[tool.sverify.secrets]` table of the nearest `pyproject.toml` (from the working directory up), else none.
+The default resolver comes from configuration: the TOML file `SVERIFY_SECRETS` names, else the `[tool.sverify.secrets]` table of the nearest `pyproject.toml` (from the working directory up to the repository's root), else none.
 
 ``` toml
 [tool.sverify.secrets]

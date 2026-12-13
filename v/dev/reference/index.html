@@ -82,7 +82,7 @@ ul.task-list li input[type="checkbox"] {
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -125,8 +125,8 @@ ul.task-list li input[type="checkbox"] {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -152,15 +152,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -171,15 +171,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -190,11 +190,11 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -333,6 +333,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../reference/DATASET_KINDS.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">DATASET_KINDS</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/label.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">label</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1073,6 +1079,18 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Scan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Scan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.EqualityDelete.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.EqualityDelete</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.Dialect.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.Dialect</span></a>
   </div>
@@ -1137,8 +1155,62 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.asof_joins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.asof_joins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.delta_plans.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.delta_plans</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.read_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.read_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.rename_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.rename_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.engine_plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.function_names.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.function_names</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.quantile_fraction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.quantile_fraction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.sum_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.sum_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.avg_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.avg_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.mod_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.mod_digits</span></a>
   </div>
 </li>
       </ul>
@@ -1403,6 +1475,90 @@ ul.task-list li input[type="checkbox"] {
  <span class="menu-text">profiles.plugins</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsStore.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsStore</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsRows.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsRows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Backend.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Backend</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsState.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsState</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Part.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Part</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Lazy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Lazy</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_A.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_A</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_B.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_B</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MIN_MOD_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MIN_MOD_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.RANGE_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.RANGE_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.DECIMAL_MOD_38.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.DECIMAL_MOD_38</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1509,8 +1665,20 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/errors.NotShardable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.NotShardable</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/errors.CheckerVersionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.CheckerVersionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.EngineMissingError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.EngineMissingError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1523,6 +1691,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.EngineSettingsError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.EngineSettingsError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.PluginConflictError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.PluginConflictError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1579,6 +1753,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ProfilePluginWarning.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ProfilePluginWarning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SverifyDeprecationWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SverifyDeprecationWarning</span></a>
   </div>
 </li>
       </ul>
@@ -1701,6 +1881,10 @@ ul.task-list li input[type="checkbox"] {
 <dt><a href="../reference/DATASET_KINDS.html#sverify.DATASET_KINDS" class="doc-attribute doc-label doc-label-constant">DATASET_KINDS</a></dt>
 <dd>
 <p>The kinds of dataset-level check sverify refuses, by reason code. Every</p>
+</dd>
+<dt><a href="../reference/label.html#sverify.label" class="doc-function doc-label doc-label-function">label()</a></dt>
+<dd>
+<p>The text <code>cond</code> is reported under, also its key in</p>
 </dd>
 <dt><a href="../reference/within.html#sverify.within" class="doc-function doc-label doc-label-function">within()</a></dt>
 <dd>
@@ -2191,7 +2375,7 @@ ul.task-list li input[type="checkbox"] {
 <section id="engines-and-sql" class="level2 doc-group">
 <h2 class="doc-group">Engines and SQL</h2>
 <div class="doc-description">
-<p>Run a checked plan on DuckDB, Polars or Spark, or write it as DuckDB, Snowflake or Spark SQL (<code>Node.to_sql</code>, <code>Report.to_sql</code>; <code>sverify.engines</code>). <code>Dialect</code>’s SQL-writing methods change as functions land, so they are left out; subclassing it is outside the 1.x promise. So are <code>Native</code>’s members, while the native scans move into the engine packages.</p>
+<p>Run a checked plan on DuckDB, Polars or Spark, or write it as DuckDB, Snowflake or Spark SQL (<code>Node.to_sql</code>, <code>Report.to_sql</code>; <code>sverify.engines</code>). <code>Dialect</code>’s SQL-writing methods change as functions land, so they are left out; subclassing it is outside the 1.x promise. So are the members of <code>Native</code> and of the <code>Scan</code> and <code>EqualityDelete</code> it holds, while the native scans move into the engine packages.</p>
 </div>
 <dl>
 <dt><a href="../reference/connect.html#sverify.connect" class="doc-function doc-label doc-label-function">connect()</a></dt>
@@ -2204,7 +2388,7 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/engines.ENGINES.html#sverify.engines.ENGINES" class="doc-attribute doc-label doc-label-constant">engines.ENGINES</a></dt>
 <dd>
-<p>The engines a <code>Connection</code> runs plans on: <code>"duckdb"</code> (the default) and</p>
+<p>The engines a <code>Connection</code> runs plans on: every installed plugin whose</p>
 </dd>
 <dt><a href="../reference/engines.Connection.html#sverify.engines.Connection" class="doc-class doc-label doc-label-class">engines.Connection</a></dt>
 <dd>
@@ -2213,6 +2397,14 @@ ul.task-list li input[type="checkbox"] {
 <dt><a href="../reference/engines.Native.html#sverify.engines.Native" class="doc-class doc-label doc-label-class">engines.Native</a></dt>
 <dd>
 <p>A table DuckDB reads where it is, with its Arrow <code>schema</code>.</p>
+</dd>
+<dt><a href="../reference/engines.Scan.html#sverify.engines.Scan" class="doc-class doc-label doc-label-dataclass">engines.Scan</a></dt>
+<dd>
+<p>The rows of a table at one version, as files to read.</p>
+</dd>
+<dt><a href="../reference/engines.EqualityDelete.html#sverify.engines.EqualityDelete" class="doc-class doc-label doc-label-dataclass">engines.EqualityDelete</a></dt>
+<dd>
+<p>An Iceberg equality delete file: the rows of <code>applies_to</code> (data files,</p>
 </dd>
 <dt><a href="../reference/engines.Dialect.html#sverify.engines.Dialect" class="doc-class doc-label doc-label-dataclass">engines.Dialect</a></dt>
 <dd>
@@ -2247,7 +2439,7 @@ ul.task-list li input[type="checkbox"] {
 <section id="plans" class="level2 doc-group">
 <h2 class="doc-group">Plans</h2>
 <div class="doc-description">
-<p>The low-level layer: Substrait plans, Lean’s written form of them, the SQL of a plan, and the update plans of incremental maintenance (<code>sverify.engines.plan</code>). They take sverify’s internal plan, so the module is outside the 1.x promise and may change in a minor release; <code>Node.to_sql</code>, <code>Report.to_sql</code> and <code>Report.to_substrait</code> are the stable way to a plan.</p>
+<p>The low-level layer: Substrait plans, Lean’s written form of them, the SQL of a plan, and the update plans of incremental maintenance (<code>sverify.engines.plan</code>). They take sverify’s internal plan, so the module is outside the 1.x promise and may change in a minor release; <code>Node.to_sql</code>, <code>Report.to_sql</code> and <code>Report.to_substrait</code> are the stable way to a plan. An engine’s runtime reads the tables a plan names and takes the plan with its own shims (<code>engine_plan</code>).</p>
 </div>
 <dl>
 <dt><a href="../reference/engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="doc-function doc-label doc-label-function">engines.plan.to_sql()</a></dt>
@@ -2262,9 +2454,45 @@ ul.task-list li input[type="checkbox"] {
 <dd>
 <p>The plan as Lean parsed it, written back out from its <code>Rel</code></p>
 </dd>
+<dt><a href="../reference/engines.plan.asof_joins.html#sverify.engines.plan.asof_joins" class="doc-function doc-label doc-label-function">engines.plan.asof_joins()</a></dt>
+<dd>
+<p>The as-of joins of a plan that an engine runs as its own as-of join.</p>
+</dd>
 <dt><a href="../reference/engines.plan.delta_plans.html#sverify.engines.plan.delta_plans" class="doc-function doc-label doc-label-function">engines.plan.delta_plans()</a></dt>
 <dd>
 <p>Ask Lean for the weighted delta plan of a Substrait JSON plan; its</p>
+</dd>
+<dt><a href="../reference/engines.plan.read_tables.html#sverify.engines.plan.read_tables" class="doc-function doc-label doc-label-function">engines.plan.read_tables()</a></dt>
+<dd>
+<p>Named tables a Substrait plan reads, each once, in the plan’s order.</p>
+</dd>
+<dt><a href="../reference/engines.plan.rename_tables.html#sverify.engines.plan.rename_tables" class="doc-function doc-label doc-label-function">engines.plan.rename_tables()</a></dt>
+<dd>
+<p>Rename the named tables a plan (parsed, <code>json.loads</code>) reads, in place:</p>
+</dd>
+<dt><a href="../reference/engines.plan.engine_plan.html#sverify.engines.plan.engine_plan" class="doc-function doc-label doc-label-function">engines.plan.engine_plan()</a></dt>
+<dd>
+<p>The plan <code>engine</code>’s runner runs: <code>plan_json</code> with the aggregate shims</p>
+</dd>
+<dt><a href="../reference/engines.plan.function_names.html#sverify.engines.plan.function_names" class="doc-function doc-label doc-label-function">engines.plan.function_names()</a></dt>
+<dd>
+<p>The plan’s function anchors and their full names; the first</p>
+</dd>
+<dt><a href="../reference/engines.plan.quantile_fraction.html#sverify.engines.plan.quantile_fraction" class="doc-function doc-label doc-label-function">engines.plan.quantile_fraction()</a></dt>
+<dd>
+<p>A quantile’s fraction <code>q</code>, a decimal read exactly, as `(numerator,</p>
+</dd>
+<dt><a href="../reference/engines.plan.sum_digits.html#sverify.engines.plan.sum_digits" class="doc-function doc-label doc-label-function">engines.plan.sum_digits()</a></dt>
+<dd>
+<p>The type of a decimal <code>SUM</code>: ten more digits (<code>Measure.kind</code>).</p>
+</dd>
+<dt><a href="../reference/engines.plan.avg_digits.html#sverify.engines.plan.avg_digits" class="doc-function doc-label doc-label-function">engines.plan.avg_digits()</a></dt>
+<dd>
+<p>The type of a decimal <code>AVG</code>: four more digits and decimal places</p>
+</dd>
+<dt><a href="../reference/engines.plan.mod_digits.html#sverify.engines.plan.mod_digits" class="doc-function doc-label doc-label-function">engines.plan.mod_digits()</a></dt>
+<dd>
+<p>The type of <code>a % b</code> (D62): the larger scale and the fewer integer digits, as the</p>
 </dd>
 </dl>
 </section>
@@ -2292,7 +2520,7 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/testing.installed_engines.html#sverify.testing.installed_engines" class="doc-function doc-label doc-label-function">testing.installed_engines()</a></dt>
 <dd>
-<p>The engines of <code>sverify.engines.ENGINES</code> that can run here: DuckDB</p>
+<p>The engines of <code>sverify.engines.ENGINES</code> that can run here: the</p>
 </dd>
 <dt><a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog" class="doc-class doc-label doc-label-class">testing.FlightLog</a></dt>
 <dd>
@@ -2454,6 +2682,62 @@ ul.task-list li input[type="checkbox"] {
 <dd>
 <p>The installed engines, by name, sverify’s own among them. An entry</p>
 </dd>
+<dt><a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="doc-attribute doc-label doc-label-constant">profiles.PLUGIN_API</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.Finite.html#sverify.profiles.Finite" class="doc-attribute doc-label doc-label-constant">profiles.Finite</a></dt>
+<dd>
+<p>Which overflows to ±∞ a run checks: all, none, or only an aggregate’s.</p>
+</dd>
+<dt><a href="../reference/engines.parts.PartsStore.html#sverify.engines.parts.PartsStore" class="doc-class doc-label doc-label-class">engines.parts.PartsStore</a></dt>
+<dd>
+<p>A view’s state as parts of Parquet files that the engine writes</p>
+</dd>
+<dt><a href="../reference/engines.parts.PartsRows.html#sverify.engines.parts.PartsRows" class="doc-class doc-label doc-label-class">engines.parts.PartsRows</a></dt>
+<dd>
+<p><code>Runtime</code>’s operations that match whole rows or keys, where the</p>
+</dd>
+<dt><a href="../reference/engines.parts.Backend.html#sverify.engines.parts.Backend" class="doc-class doc-label doc-label-abc">engines.parts.Backend</a></dt>
+<dd>
+<p>What an engine supplies. A frame is the engine’s lazy table; the</p>
+</dd>
+<dt><a href="../reference/engines.parts.PartsState.html#sverify.engines.parts.PartsState" class="doc-class doc-label doc-label-class">engines.parts.PartsState</a></dt>
+<dd>
+<p>A weighted table held as parts of Parquet files.</p>
+</dd>
+<dt><a href="../reference/engines.parts.Part.html#sverify.engines.parts.Part" class="doc-class doc-label doc-label-class">engines.parts.Part</a></dt>
+<dd>
+<p>A directory of Parquet files, deleted with its last holder.</p>
+</dd>
+<dt><a href="../reference/engines.parts.Lazy.html#sverify.engines.parts.Lazy" class="doc-class doc-label doc-label-class">engines.parts.Lazy</a></dt>
+<dd>
+<p>A weighted table the engine has not computed yet (a run’s result,</p>
+</dd>
+<dt><a href="../reference/profiles.WEIGHT.html#sverify.profiles.WEIGHT" class="doc-attribute doc-label doc-label-constant">profiles.WEIGHT</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.MERGE_A.html#sverify.profiles.MERGE_A" class="doc-attribute doc-label doc-label-constant">profiles.MERGE_A</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.MERGE_B.html#sverify.profiles.MERGE_B" class="doc-attribute doc-label doc-label-constant">profiles.MERGE_B</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.MIN_MOD_GUARD.html#sverify.profiles.MIN_MOD_GUARD" class="doc-attribute doc-label doc-label-constant">profiles.MIN_MOD_GUARD</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.RANGE_GUARD.html#sverify.profiles.RANGE_GUARD" class="doc-attribute doc-label doc-label-constant">profiles.RANGE_GUARD</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.DECIMAL_MOD_38.html#sverify.profiles.DECIMAL_MOD_38" class="doc-attribute doc-label doc-label-constant">profiles.DECIMAL_MOD_38</a></dt>
+<dd>
+
+</dd>
 </dl>
 </section>
 <section id="errors" class="level2 doc-group">
@@ -2526,9 +2810,17 @@ ul.task-list li input[type="checkbox"] {
 <dd>
 <p>A step ran out of the memory sverify or the engine allows it (#783):</p>
 </dd>
+<dt><a href="../reference/errors.NotShardable.html#sverify.errors.NotShardable" class="doc-class doc-label doc-label-exception">errors.NotShardable</a></dt>
+<dd>
+<p>The plan’s result would depend on how the rows are split.</p>
+</dd>
 <dt><a href="../reference/errors.CheckerVersionError.html#sverify.errors.CheckerVersionError" class="doc-class doc-label doc-label-exception">errors.CheckerVersionError</a></dt>
 <dd>
 <p>The <code>substrait-check</code> binary speaks another protocol than this sverify:</p>
+</dd>
+<dt><a href="../reference/errors.EngineMissingError.html#sverify.errors.EngineMissingError" class="doc-class doc-label doc-label-exception">errors.EngineMissingError</a></dt>
+<dd>
+<p>An engine a call names, as the engine to run on, the dialect to read</p>
 </dd>
 <dt><a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="doc-class doc-label doc-label-exception">errors.EngineVersionError</a></dt>
 <dd>
@@ -2537,6 +2829,10 @@ ul.task-list li input[type="checkbox"] {
 <dt><a href="../reference/errors.EngineSettingsError.html#sverify.errors.EngineSettingsError" class="doc-class doc-label doc-label-exception">errors.EngineSettingsError</a></dt>
 <dd>
 <p>An engine setting a profile’s choices depend on differs from the</p>
+</dd>
+<dt><a href="../reference/errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="doc-class doc-label doc-label-exception">errors.PluginConflictError</a></dt>
+<dd>
+<p>The installed engine packages disagree: two register one engine or</p>
 </dd>
 <dt><a href="../reference/errors.SecretError.html#sverify.errors.SecretError" class="doc-class doc-label doc-label-exception">errors.SecretError</a></dt>
 <dd>
@@ -2577,6 +2873,10 @@ ul.task-list li input[type="checkbox"] {
 <dt><a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="doc-class doc-label doc-label-class">errors.ProfilePluginWarning</a></dt>
 <dd>
 <p>An entry point of <code>sverify.profiles</code> did not load.</p>
+</dd>
+<dt><a href="../reference/errors.SverifyDeprecationWarning.html#sverify.errors.SverifyDeprecationWarning" class="doc-class doc-label doc-label-exception">errors.SverifyDeprecationWarning</a></dt>
+<dd>
+<p>A deprecated name, parameter or form is used. It keeps working for at</p>
 </dd>
 </dl>
 

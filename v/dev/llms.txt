@@ -25,6 +25,7 @@
 - [approx](https://alexandernenninger.github.io/sverify/reference/approx.html): A postcondition that holds up to rounding: every comparison of a column
 - [threshold](https://alexandernenninger.github.io/sverify/reference/threshold.html): A check that lets some rows fail (Great Expectations' `mostly`, Soda's
 - [DATASET_KINDS](https://alexandernenninger.github.io/sverify/reference/DATASET_KINDS.html): dict() -> new empty dictionary
+- [label](https://alexandernenninger.github.io/sverify/reference/label.html): The text `cond` is reported under, also its key in
 - [within](https://alexandernenninger.github.io/sverify/reference/within.html): A tolerance for `equivalent(floats=...)`: two doubles are equal when
 - [equivalent](https://alexandernenninger.github.io/sverify/reference/equivalent.html): A postcondition naming what the result's consumer observes
 - [types.Unique](https://alexandernenninger.github.io/sverify/reference/types.Unique.html)
@@ -167,7 +168,7 @@
 - [io.Stored](https://alexandernenninger.github.io/sverify/reference/io.Stored.html)
 
 #### Engines and SQL
-> Run a checked plan on DuckDB, Polars or Spark, or write it as DuckDB, Snowflake or Spark SQL (`Node.to_sql`, `Report.to_sql`; `sverify.engines`). `Dialect`'s SQL-writing methods change as functions land, so they are left out; subclassing it is outside the 1.x promise. So are `Native`'s members, while the native scans move into the engine packages.
+> Run a checked plan on DuckDB, Polars or Spark, or write it as DuckDB, Snowflake or Spark SQL (`Node.to_sql`, `Report.to_sql`; `sverify.engines`). `Dialect`'s SQL-writing methods change as functions land, so they are left out; subclassing it is outside the 1.x promise. So are the members of `Native` and of the `Scan` and `EqualityDelete` it holds, while the native scans move into the engine packages.
 
 
 - [connect](https://alexandernenninger.github.io/sverify/reference/connect.html): A new, empty connection whose plans run on `engine`
@@ -175,6 +176,8 @@
 - [engines.ENGINES](https://alexandernenninger.github.io/sverify/reference/engines.ENGINES.html)
 - [engines.Connection](https://alexandernenninger.github.io/sverify/reference/engines.Connection.html)
 - [engines.Native](https://alexandernenninger.github.io/sverify/reference/engines.Native.html)
+- [engines.Scan](https://alexandernenninger.github.io/sverify/reference/engines.Scan.html)
+- [engines.EqualityDelete](https://alexandernenninger.github.io/sverify/reference/engines.EqualityDelete.html)
 - [engines.Dialect](https://alexandernenninger.github.io/sverify/reference/engines.Dialect.html)
 - [engines.UnsupportedError](https://alexandernenninger.github.io/sverify/reference/engines.UnsupportedError.html)
 - [engines.run_sharded](https://alexandernenninger.github.io/sverify/reference/engines.run_sharded.html)
@@ -186,13 +189,22 @@
 - [asof_join](https://alexandernenninger.github.io/sverify/reference/asof_join.html): Match each left row with the latest right row at or before it
 
 #### Plans
-> The low-level layer: Substrait plans, Lean's written form of them, the SQL of a plan, and the update plans of incremental maintenance (`sverify.engines.plan`). They take sverify's internal plan, so the module is outside the 1.x promise and may change in a minor release; `Node.to_sql`, `Report.to_sql` and `Report.to_substrait` are the stable way to a plan.
+> The low-level layer: Substrait plans, Lean's written form of them, the SQL of a plan, and the update plans of incremental maintenance (`sverify.engines.plan`). They take sverify's internal plan, so the module is outside the 1.x promise and may change in a minor release; `Node.to_sql`, `Report.to_sql` and `Report.to_substrait` are the stable way to a plan. An engine's runtime reads the tables a plan names and takes the plan with its own shims (`engine_plan`).
 
 
 - [engines.plan.to_sql](https://alexandernenninger.github.io/sverify/reference/engines.plan.to_sql.html)
 - [engines.plan.substrait_json](https://alexandernenninger.github.io/sverify/reference/engines.plan.substrait_json.html)
 - [engines.plan.written_plan](https://alexandernenninger.github.io/sverify/reference/engines.plan.written_plan.html)
+- [engines.plan.asof_joins](https://alexandernenninger.github.io/sverify/reference/engines.plan.asof_joins.html)
 - [engines.plan.delta_plans](https://alexandernenninger.github.io/sverify/reference/engines.plan.delta_plans.html)
+- [engines.plan.read_tables](https://alexandernenninger.github.io/sverify/reference/engines.plan.read_tables.html)
+- [engines.plan.rename_tables](https://alexandernenninger.github.io/sverify/reference/engines.plan.rename_tables.html)
+- [engines.plan.engine_plan](https://alexandernenninger.github.io/sverify/reference/engines.plan.engine_plan.html)
+- [engines.plan.function_names](https://alexandernenninger.github.io/sverify/reference/engines.plan.function_names.html)
+- [engines.plan.quantile_fraction](https://alexandernenninger.github.io/sverify/reference/engines.plan.quantile_fraction.html)
+- [engines.plan.sum_digits](https://alexandernenninger.github.io/sverify/reference/engines.plan.sum_digits.html)
+- [engines.plan.avg_digits](https://alexandernenninger.github.io/sverify/reference/engines.plan.avg_digits.html)
+- [engines.plan.mod_digits](https://alexandernenninger.github.io/sverify/reference/engines.plan.mod_digits.html)
 
 #### Testing
 > Test transforms and their contracts with pytest (`sverify.testing`). Installing sverify registers a pytest plugin with the fixtures `sv_source` (in-memory sources) and `sv_engine` (a test per installed engine).
@@ -255,6 +267,20 @@
 - [profiles.Setting](https://alexandernenninger.github.io/sverify/reference/profiles.Setting.html)
 - [profiles.SQLFrontEnd](https://alexandernenninger.github.io/sverify/reference/profiles.SQLFrontEnd.html)
 - [profiles.plugins](https://alexandernenninger.github.io/sverify/reference/profiles.plugins.html)
+- [profiles.PLUGIN_API](https://alexandernenninger.github.io/sverify/reference/profiles.PLUGIN_API.html)
+- [profiles.Finite](https://alexandernenninger.github.io/sverify/reference/profiles.Finite.html)
+- [engines.parts.PartsStore](https://alexandernenninger.github.io/sverify/reference/engines.parts.PartsStore.html)
+- [engines.parts.PartsRows](https://alexandernenninger.github.io/sverify/reference/engines.parts.PartsRows.html)
+- [engines.parts.Backend](https://alexandernenninger.github.io/sverify/reference/engines.parts.Backend.html)
+- [engines.parts.PartsState](https://alexandernenninger.github.io/sverify/reference/engines.parts.PartsState.html)
+- [engines.parts.Part](https://alexandernenninger.github.io/sverify/reference/engines.parts.Part.html)
+- [engines.parts.Lazy](https://alexandernenninger.github.io/sverify/reference/engines.parts.Lazy.html)
+- [profiles.WEIGHT](https://alexandernenninger.github.io/sverify/reference/profiles.WEIGHT.html)
+- [profiles.MERGE_A](https://alexandernenninger.github.io/sverify/reference/profiles.MERGE_A.html)
+- [profiles.MERGE_B](https://alexandernenninger.github.io/sverify/reference/profiles.MERGE_B.html)
+- [profiles.MIN_MOD_GUARD](https://alexandernenninger.github.io/sverify/reference/profiles.MIN_MOD_GUARD.html)
+- [profiles.RANGE_GUARD](https://alexandernenninger.github.io/sverify/reference/profiles.RANGE_GUARD.html)
+- [profiles.DECIMAL_MOD_38](https://alexandernenninger.github.io/sverify/reference/profiles.DECIMAL_MOD_38.html)
 
 #### Errors
 > What sverify raises, and when (`sverify.errors`). Every exception is a `SverifyError` with a `code`; every warning a `SverifyWarning`.
@@ -276,9 +302,12 @@
 - [errors.SQLError](https://alexandernenninger.github.io/sverify/reference/errors.SQLError.html)
 - [errors.ExportError](https://alexandernenninger.github.io/sverify/reference/errors.ExportError.html)
 - [errors.MemoryLimitError](https://alexandernenninger.github.io/sverify/reference/errors.MemoryLimitError.html)
+- [errors.NotShardable](https://alexandernenninger.github.io/sverify/reference/errors.NotShardable.html)
 - [errors.CheckerVersionError](https://alexandernenninger.github.io/sverify/reference/errors.CheckerVersionError.html)
+- [errors.EngineMissingError](https://alexandernenninger.github.io/sverify/reference/errors.EngineMissingError.html)
 - [errors.EngineVersionError](https://alexandernenninger.github.io/sverify/reference/errors.EngineVersionError.html)
 - [errors.EngineSettingsError](https://alexandernenninger.github.io/sverify/reference/errors.EngineSettingsError.html)
+- [errors.PluginConflictError](https://alexandernenninger.github.io/sverify/reference/errors.PluginConflictError.html)
 - [errors.SecretError](https://alexandernenninger.github.io/sverify/reference/errors.SecretError.html)
 
 #### Warnings
@@ -291,3 +320,4 @@
 - [errors.EngineVersionWarning](https://alexandernenninger.github.io/sverify/reference/errors.EngineVersionWarning.html)
 - [errors.EngineSettingsWarning](https://alexandernenninger.github.io/sverify/reference/errors.EngineSettingsWarning.html)
 - [errors.ProfilePluginWarning](https://alexandernenninger.github.io/sverify/reference/errors.ProfilePluginWarning.html)
+- [errors.SverifyDeprecationWarning](https://alexandernenninger.github.io/sverify/reference/errors.SverifyDeprecationWarning.html)

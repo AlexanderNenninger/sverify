@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -174,15 +174,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -193,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -212,11 +212,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -366,7 +366,7 @@ main section.level2 {
 <ul>
 <li>Filters and join conditions keep a row only when the condition is TRUE (<code>Value.isTrue</code>); <code>and</code>/<code>or</code> are Polars’s <code>&amp;</code> and <code>|</code>, which are Kleene’s (<code>and3</code>/<code>or3</code>).</li>
 <li>Rows come out in <code>Rel.eval</code>’s list order: joins are left-major (each left row with its matches in right order, a left join’s unmatched row in its place), unions concatenate and windows emit rows in their sort order. <code>FetchRel</code> then takes the same rows as Lean.</li>
-<li>Doubles have one zero and one NaN as identity, as the float codes of <code>core/Sverify/Core/Float.lean</code> do: <code>-inf &lt; … &lt; 0.0 &lt; … &lt; inf &lt; NaN</code>, <code>-0.0</code> is <code>0.0</code> and NaN equals itself. Comparisons, join keys, window partitions and sort keys use a key with that order (<code>_float_key</code>: the one zero and the one positive NaN, which Polars orders and compares that way). Values stay raw (D31, #1461): a read and a scalar result keep <code>-0.0</code>, so <code>cot(-0.0)</code> is <code>-inf</code>. A double <code>SUM</code> or <code>AVG</code> of zeros gives the reference’s <code>+0.0</code>, on every path (<code>shims.reference_zero</code>, ruling 367). A <code>+</code>, <code>-</code> or power of zeros gives Polars’s zero, a member of the class (D47 rule 1, as amended): Polars’s literal kernels and morsels pick it (polars-zero-add, polars-zero-sign-streaming).</li>
+<li>Doubles have one zero and one NaN as identity, as the float codes of <code>core/Sverify/Core/Float.lean</code> do: <code>-inf &lt; … &lt; 0.0 &lt; … &lt; inf &lt; NaN</code>, <code>-0.0</code> is <code>0.0</code> and NaN equals itself. Comparisons, join keys, window partitions and sort keys use a key with that order (<code>_float_key</code>: the one zero and the one positive NaN, which Polars orders and compares that way). Values stay raw (D31, #1461): a read and a scalar result keep <code>-0.0</code>, so <code>cot(-0.0)</code> is <code>-inf</code>. A double <code>SUM</code> or <code>AVG</code> of zeros, and a <code>+</code>, <code>-</code> or power of zeros, gives Polars’s zero, a member of the class (D47 rule 1, as amended): its order of additions, literal kernels and morsels pick it (polars-zero-add, polars-sum-negative-zero, polars-zero-sign-streaming). The exact level names such a <code>SUM</code> or <code>AVG</code> open until a tie-down fixes it (ruling 411).</li>
 <li>Integers are unbounded in Lean. Columns are widened to <code>Int64</code> on read. <code>+</code>, <code>-</code> and <code>*</code> of <code>Int64</code> run natively, and a guard on 128 bits raises <code>IntegerOverflow</code> where Polars would wrap. Division and remainder truncate toward zero (<code>Int.tdiv</code>, <code>Int.tmod</code>; Polars floors).</li>
 <li>Where Polars’s native value differs from the reference’s on inputs the reference does not raise on, a shim of <code>sverify_polars.shims</code> gives the reference’s (#444): truncating division, <code>ROUND</code>’s halves, an empty <code>SUM</code>, the integer <code>AVG</code>, one zero, each sort key’s NULL placement and stable ties. <code>SUM</code> and <code>AVG</code> of a group run as Polars’s own aggregations, with those shims; Polars adds doubles in its own order (<code>sum_order</code>: <code>SEQUENTIAL</code> or <code>ANY</code>, polars-sum-float-streaming), within the plan’s bound of the reference’s correctly rounded sum (D25).</li>
 <li>Runtime errors are the <a href="../reference/types.Issue.html#sverify.types.Issue" class="gdls-link gdls-code">Issue</a>s of <code>analysis/Sverify/Analysis/Safety.lean</code>, which a checked plan is proved free of. Each expression carries a per-row flag for each issue, masked by <code>CASE</code> as <code>Expr.issues</code> masks it (both sides of <code>AND</code>/<code>OR</code> count), and the operator raises the matching <code>RuntimeIssue</code> if it hits on a row it evaluates: a filter on its input, a project on every expression and row, a join’s residual condition on the key matches.</li>

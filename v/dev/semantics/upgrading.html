@@ -119,7 +119,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -146,8 +146,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -173,15 +173,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -192,15 +192,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -211,11 +211,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -346,10 +346,21 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>Each breaking change of a release has a migration note below: what to write in its place, with an example. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/CHANGELOG.md">The changelog</a> lists the changes, and <a href="../semantics/stability.html#the-python-api">Stability in 1.x</a> states the rule each break follows. Each release’s last section names the engine fact or upstream record behind its soundness fixes.</p>
+<p>Each breaking change of a release has a migration note below: what to write in its place, with an example. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/CHANGELOG.md">The changelog</a> lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it (<a href="../semantics/stability.html#deprecations">Deprecations</a>). Each release’s last section names the engine fact or upstream record behind its soundness fixes.</p>
 <section id="after-010" class="level1">
 <h1>After 0.10</h1>
 <p>Pass input tables to <code>sv.sql</code> in a mapping: <code>sv.sql(query, orders=orders)</code> becomes <code>sv.sql(query, tables={"orders": orders})</code>. Keys such as <a href="../reference/io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a> and <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.dialect" class="gdls-link gdls-code">dialect</a> are then ordinary table names. A step inside <a href="../reference/Node.pipe.html#sverify.Node.pipe" class="gdls-link gdls-code">pipe</a> still takes its inputs from the pipeline.</p>
+<p>A route and a report’s meaning name the profile their proof is under <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>, as <code>Report.semantics</code> and the report’s JSON already do: <code>route.profile</code> becomes <code>route.semantics</code>, and <code>report.meaning.profile</code> becomes <code>report.meaning.semantics</code>.</p>
+<p><code>sv.transform</code> infers its semantics as <code>sv.verify</code> does: a body whose SQL is all <code>sv.sql(..., semantics="duckdb")</code> is verified under DuckDB’s semantics. To keep the portable semantics there, say so: <code>@sv.transform(..., semantics="portable")</code>.</p>
+<p>With several engines installed and none marked the default, name the engine a plan runs on: <code>node.refresh(engine="polars")</code>, <code>report.run(con, "polars")</code>. Before, sverify took whichever it found first.</p>
+<p><code>sv.asof_join</code> has no <code>max_pairs</code>: remove the argument. Every engine runs the join as its own sorted as-of join (<a href="https://github.com/AlexanderNenninger/sverify/issues/3824">#3824</a>). No run counts pairs or refuses a join for their number. <code>sv.asof_join(left, right, on="ts", by="device", max_pairs=None)</code> becomes <code>sv.asof_join(left, right, on="ts", by="device")</code>. A run on your own Spark session needs <code>spark.conf.set("spark.sql.join.asofJoin.enabled", "true")</code>.</p>
+<p>A join with a <a href="../reference/engines.Sharded.html#sverify.engines.Sharded.tolerance" class="gdls-link gdls-code">tolerance</a> runs on DuckDB as before. On Polars and Spark it runs under a bound on its <code>on</code> column, which keeps <code>on - tolerance</code> from overflowing. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> names the bound; state it in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, as in <code>sv.verify(joined, requires={"trades": [_.ts &gt;= datetime(2000, 1, 1)]})</code>. A run that keeps the check of <code>on - tolerance</code>, such as one with <code>unverified=True</code>, is refused there. On Spark the plan must also have no other runtime check left, until <a href="https://github.com/AlexanderNenninger/sverify/issues/3833">#3833</a>.</p>
+<p>The first refresh after the upgrade computes every node stored in a sink once, and writes its table in full: a sink’s record now names the conditions that set rows aside, and a record from 0.10 or earlier doesn’t. The node’s <a href="../reference/types.StageRefresh.html#sverify.types.StageRefresh.started" class="gdls-link gdls-code">started</a> says the record predates them. A node whose quarantining condition is a callable computes at every restart; state the condition as an Ibis deferred (<code>_.amount &gt;= 0</code>) or SQL to resume it.</p>
+<p><code>report.rewrites.rules</code> lists only the rules of the rewrite a run is given, and is empty where <code>report.rewrites.gate</code> is set. Code that read a rule there to learn what the analysis found reads the gate as well.</p>
+<p>The report’s JSON is format 6: <a href="../reference/Report.rewrites.html#sverify.Report.rewrites" class="gdls-link gdls-code">rewrites</a> is an object with the fields of <code>report.rewrites</code>, and the top-level <code>run_gate</code> is gone. A reader of the JSON takes the gate from <code>rewrites.gate</code>, and the rules by id from <code>rewrites.rules</code> in place of the checker’s sentences. <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads formats 2 to 5 as before:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">"rewrites"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"DISTINCT on a key"</span><span class="ot">]</span><span class="fu">,</span> <span class="dt">"run_gate"</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">}</span></span></code></pre></div>
+<p>becomes</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">"rewrites"</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">"rules"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"distinct_key"</span><span class="ot">]</span><span class="fu">,</span> <span class="dt">"gate"</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">,</span> <span class="dt">"runs"</span><span class="fu">:</span> <span class="fu">{}}}</span></span></code></pre></div>
 </section>
 <section id="from-09-to-010" class="level1">
 <h1>From 0.9 to 0.10</h1>
@@ -357,49 +368,49 @@ main section.level2 {
 <section id="profilependingwarning-is-gone" class="level2">
 <h2 class="anchored" data-anchor-id="profilependingwarning-is-gone"><code>ProfilePendingWarning</code> is gone</h2>
 <p><code>verify(semantics="polars")</code> and <code>"spark"</code> no longer warn. The report holds <code>Report.meaning</code> (<a href="../reference/types.Meaning.html#sverify.types.Meaning" class="gdls-link gdls-code">sverify.types.Meaning</a>): whether the postconditions hold under that engine’s own profile, and the options that leave them open. Drop the filter or <code>except</code> that named the warning.</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> warnings</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify.errors</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> warnings.catch_warnings():</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    warnings.simplefilter(<span class="st">"ignore"</span>, sverify.errors.ProfilePendingWarning)</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    report <span class="op">=</span> sv.verify(query, semantics<span class="op">=</span><span class="st">"polars"</span>)</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.10</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(query, semantics<span class="op">=</span><span class="st">"polars"</span>)</span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>report.meaning.proved   <span class="co"># the postconditions hold under Polars's own profile</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>report.meaning.<span class="bu">open</span>     <span class="co"># the options that leave them unproved there</span></span></code></pre></div>
+<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> warnings</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify.errors</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> warnings.catch_warnings():</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    warnings.simplefilter(<span class="st">"ignore"</span>, sverify.errors.ProfilePendingWarning)</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    report <span class="op">=</span> sv.verify(query, semantics<span class="op">=</span><span class="st">"polars"</span>)</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.10</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(query, semantics<span class="op">=</span><span class="st">"polars"</span>)</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>report.meaning.proved   <span class="co"># the postconditions hold under Polars's own profile</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>report.meaning.<span class="bu">open</span>     <span class="co"># the options that leave them unproved there</span></span></code></pre></div>
 </section>
 <section id="sverifyenginesplanto_sql-writes-every-check" class="level2">
 <h2 class="anchored" data-anchor-id="sverifyenginesplanto_sql-writes-every-check"><a href="../reference/engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="gdls-link gdls-code">sverify.engines.plan.to_sql</a> writes every check</h2>
 <p><a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> no longer takes <code>guards=</code> or <code>unchecked=</code>: SQL from it checks the preconditions on the data it reads. A run that may drop checks where a proof allows it is <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a>, which decides that from the report.</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines.plan <span class="im">import</span> to_sql</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>sql <span class="op">=</span> to_sql(plan, <span class="st">"duckdb"</span>, guards<span class="op">=</span><span class="va">False</span>)</span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.10</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>sql <span class="op">=</span> to_sql(plan, <span class="st">"duckdb"</span>)          <span class="co"># every run-time check written</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>table <span class="op">=</span> report.run(con, <span class="st">"duckdb"</span>)     <span class="co"># drops the checks the proof allows</span></span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines.plan <span class="im">import</span> to_sql</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>sql <span class="op">=</span> to_sql(plan, <span class="st">"duckdb"</span>, guards<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.10</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>sql <span class="op">=</span> to_sql(plan, <span class="st">"duckdb"</span>)          <span class="co"># every run-time check written</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>table <span class="op">=</span> report.run(con, <span class="st">"duckdb"</span>)     <span class="co"># drops the checks the proof allows</span></span></code></pre></div>
 </section>
 <section id="sverifycontracts-re-exports-nothing" class="level2">
 <h2 class="anchored" data-anchor-id="sverifycontracts-re-exports-nothing"><code>sverify.contracts</code> re-exports nothing</h2>
 <p>0.9.0’s changelog said so, and 25 names it imported for its own use still imported from it. They are private there now. Import them from <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> and <code>sverify.types</code>.</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.contracts <span class="im">import</span> Report, unique</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.contracts <span class="im">import</span> Issue, Lenses</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.10</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> Report, unique</span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.types <span class="im">import</span> Issue, Lenses</span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.contracts <span class="im">import</span> Report, unique</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.contracts <span class="im">import</span> Issue, Lenses</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.10</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> Report, unique</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.types <span class="im">import</span> Issue, Lenses</span></code></pre></div>
 </section>
 <section id="a-pipeline-reads-its-in-memory-sources-in-place" class="level2">
 <h2 class="anchored" data-anchor-id="a-pipeline-reads-its-in-memory-sources-in-place">A pipeline reads its in-memory sources in place</h2>
 <p>A pipeline reads a <a href="../reference/io.StaticSource.html#sverify.io.StaticSource" class="gdls-link gdls-code">StaticSource</a>’s table, or a <code>sverify.io</code> source’s, in place, at the version it consumed. A refresh whose change does not start at the version the pipeline holds is refused, since a source’s deletes hold against that version only. A source of your own returns, from <code>changes(since)</code>, a batch that starts at <code>since</code>.</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.10: a sketch of a source of your own</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> changes(<span class="va">self</span>, since, until<span class="op">=</span><span class="va">None</span>):</span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    batch <span class="op">=</span> ...                     <span class="co"># the changes after version `since`</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> batch.start <span class="op">==</span> since     <span class="co"># else the refresh is refused</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> batch</span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.10: a sketch of a source of your own</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> changes(<span class="va">self</span>, since, until<span class="op">=</span><span class="va">None</span>):</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    batch <span class="op">=</span> ...                     <span class="co"># the changes after version `since`</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> batch.start <span class="op">==</span> since     <span class="co"># else the refresh is refused</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> batch</span></code></pre></div>
 </section>
 <section id="add-every-view-before-the-first-refresh" class="level2">
 <h2 class="anchored" data-anchor-id="add-every-view-before-the-first-refresh">Add every view before the first refresh</h2>
@@ -409,12 +420,12 @@ main section.level2 {
 <section id="a-zero-comes-as-the-engine-gives-it" class="level2">
 <h2 class="anchored" data-anchor-id="a-zero-comes-as-the-engine-gives-it">A zero comes as the engine gives it</h2>
 <p>A run gives each zero as the engine computes it, and sverify promises a double’s zero up to its sign. A rerun compared under <code>sv.equivalent(zeros="exact")</code> is refused where the engine’s zero may change between runs: a <code>MIN</code>, <code>MAX</code> or key of doubles, and on Polars <code>+</code> and <code>-</code> of doubles. Compare under <code>zeros="canon"</code>, or fix the member in the plan with a tie-down above the pick, which the report suggests (a <code>MIN</code>, <code>MAX</code> or <code>QUANTILE_DISC</code>).</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9: passed, since a shim fixed the sign</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>report.run(con, <span class="st">"polars"</span>, reproducible<span class="op">=</span>sv.equivalent(zeros<span class="op">=</span><span class="st">"exact"</span>))</span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.10</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>report.run(con, <span class="st">"polars"</span>, reproducible<span class="op">=</span>sv.equivalent(zeros<span class="op">=</span><span class="st">"canon"</span>))</span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="co"># or, in the plan, a tie-down above the pick:</span></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="co"># CASE WHEN m = 0.0 THEN 0.0 WHEN isnan(m) THEN CAST('NaN' AS DOUBLE) ELSE m </span><span class="re">END</span></span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9: passed, since a shim fixed the sign</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>report.run(con, <span class="st">"polars"</span>, reproducible<span class="op">=</span>sv.equivalent(zeros<span class="op">=</span><span class="st">"exact"</span>))</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.10</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>report.run(con, <span class="st">"polars"</span>, reproducible<span class="op">=</span>sv.equivalent(zeros<span class="op">=</span><span class="st">"canon"</span>))</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="co"># or, in the plan, a tie-down above the pick:</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="co"># CASE WHEN m = 0.0 THEN 0.0 WHEN isnan(m) THEN CAST('NaN' AS DOUBLE) ELSE m </span><span class="re">END</span></span></code></pre></div>
 </section>
 <section id="soundness-fixes-and-their-evidence" class="level2">
 <h2 class="anchored" data-anchor-id="soundness-fixes-and-their-evidence">Soundness fixes and their evidence</h2>
@@ -477,11 +488,11 @@ main section.level2 {
 <section id="from-08-to-09" class="level1">
 <h1>From 0.8 to 0.9</h1>
 <p>Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/CHANGELOG.md">The changelog</a>’s 0.9.0 section lists the changes, and <a href="../semantics/stability.html#the-python-api">Stability in 1.x</a> states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.</p>
-<p>0.9.0 keeps no deprecated alias. An old spelling raises. A renamed name of a public module read as an attribute (<code>sverify.types.Observation</code>), a removed flag, <code>sv.sql(as_=)</code>, <code>SVERIFY_PREBUILT_CHECK</code> and a sink’s <code>_keeps_retired</code> say what replaced them. <code>from sverify.types import Observation</code> fails with Python’s own <code>ImportError</code>, which names the old name alone, and <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_breaking_0_9.py"><code>tests/test_breaking_0_9.py</code></a> runs each old spelling.</p>
+<p>0.9.0 keeps no deprecated alias. An old spelling raises. Through 0.10, a renamed name of a public module read as an attribute (<code>sverify.types.Observation</code>) and a removed flag also said what replaced them. After 0.10 they raise Python’s own <code>AttributeError</code>, <code>ImportError</code> or argument error, and the notes below name the replacement (<a href="https://github.com/AlexanderNenninger/sverify/issues/3390">#3390</a>). A sink that sets <code>_keeps_retired</code> still raises a <code>TypeError</code> naming <a href="../reference/io.Sink.html#sverify.io.Sink.keeps_retired" class="gdls-link gdls-code">keeps_retired</a>. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_breaking_0_9.py"><code>tests/test_breaking_0_9.py</code></a> runs each old spelling.</p>
 <section id="install" class="level2">
 <h2 class="anchored" data-anchor-id="install">Install</h2>
 <p>Each engine is an extra of its own, and <code>pip install sverify</code> installs none.</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[duckdb]'</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[duckdb]'</span></span></code></pre></div>
 <p>Use <code>sverify[polars]</code>, <code>sverify[spark]</code> or <code>sverify[all]</code> for the others. <code>sv.verify</code>, the SQL dialects and <code>report.to_sql</code> need no engine.</p>
 </section>
 <section id="python-names" class="level2">
@@ -489,148 +500,148 @@ main section.level2 {
 <section id="reportverdict-replaces-reportproved" class="level3">
 <h3 class="anchored" data-anchor-id="reportverdict-replaces-reportproved"><a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">Report.verdict</a> replaces <code>Report.proved</code></h3>
 <p><code>bool(report.verdict)</code> raises <code>TypeError</code>, so compare with the verdict you expect.</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> report.proved</span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> report.verdict <span class="op">==</span> sv.Verdict.PROVED</span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="co"># either proved value, as the old `proved` read</span></span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> report.verdict <span class="kw">in</span> (sv.Verdict.PROVED, sv.Verdict.PROVED_WITH_CHECKS)</span></code></pre></div>
+<div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> report.proved</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> report.verdict <span class="op">==</span> sv.Verdict.PROVED</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="co"># either proved value, as the old `proved` read</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> report.verdict <span class="kw">in</span> (sv.Verdict.PROVED, sv.Verdict.PROVED_WITH_CHECKS)</span></code></pre></div>
 </section>
 <section id="a-custom-sink-sets-keeps_retired" class="level3">
 <h3 class="anchored" data-anchor-id="a-custom-sink-sets-keeps_retired">A custom sink sets <a href="../reference/io.Sink.html#sverify.io.Sink.keeps_retired" class="gdls-link gdls-code">keeps_retired</a></h3>
 <p>0.8’s custom sinks set <code>_keeps_retired</code>. 0.9 reads the class attribute <a href="../reference/io.Sink.html#sverify.io.Sink.keeps_retired" class="gdls-link gdls-code">keeps_retired</a> alone, and refuses a sink class that sets the old one.</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ParquetSink(Sink):</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    _keeps_retired <span class="op">=</span> <span class="va">True</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ParquetSink(Sink):</span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>    keeps_retired <span class="op">=</span> <span class="va">True</span></span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ParquetSink(Sink):</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    _keeps_retired <span class="op">=</span> <span class="va">True</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ParquetSink(Sink):</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>    keeps_retired <span class="op">=</span> <span class="va">True</span></span></code></pre></div>
 </section>
 <section id="semanticsportable" class="level3">
 <h3 class="anchored" data-anchor-id="semanticsportable"><code>semantics="portable"</code></h3>
 <p>The semantics every engine reaches is <code>"portable"</code>, and <code>"reference"</code> is refused.</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>sv.verify(expr, semantics<span class="op">=</span><span class="st">"reference"</span>)</span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>sv.verify(expr, semantics<span class="op">=</span><span class="st">"portable"</span>)  <span class="co"># the default</span></span></code></pre></div>
+<div class="sourceCode" id="cb11"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>sv.verify(expr, semantics<span class="op">=</span><span class="st">"reference"</span>)</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>sv.verify(expr, semantics<span class="op">=</span><span class="st">"portable"</span>)  <span class="co"># the default</span></span></code></pre></div>
 </section>
 <section id="the-deprecated-aliases" class="level3">
 <h3 class="anchored" data-anchor-id="the-deprecated-aliases">The deprecated aliases</h3>
 <p>Each row of “Breaking: deprecated aliases are removed” in the changelog, old form first:</p>
-<div class="sourceCode" id="cb10"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> Changes                     <span class="co"># was sverify.Changes</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.Report.from_substrait(data)            <span class="co"># was sv.from_substrait(data)</span></span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> FlightLog              <span class="co"># was sverify.io.FlightLog</span></span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>sink.contract()                                    <span class="co"># was sink.committed()</span></span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>delta_sink.maintain(vacuum_retention<span class="op">=</span><span class="st">"7d"</span>)         <span class="co"># was maintain(vacuum="7d")</span></span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>iceberg_sink.maintain(snapshot_retention<span class="op">=</span><span class="st">"7d"</span>)     <span class="co"># was maintain(expire="7d")</span></span>
-<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>FlightSource(uri, <span class="st">"orders"</span>, credentials<span class="op">=</span><span class="st">"flight"</span>)  <span class="co"># was FlightSource(..., token=...)</span></span>
-<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>run_sharded(plan, reproducible<span class="op">=</span>sv.equivalent(floats<span class="op">=</span><span class="st">"plan"</span>))  <span class="co"># was float_order="any"</span></span>
-<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>sv.sql(query, name<span class="op">=</span><span class="st">"orders"</span>)                       <span class="co"># was sv.sql(query, as_="orders")</span></span>
-<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>sv.arrives_within(<span class="st">"ts"</span>, timedelta(hours<span class="op">=</span><span class="dv">1</span>))        <span class="co"># was arrives_within("ts", hours=1)</span></span>
-<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a>sv.rows_per(<span class="st">"a"</span>, <span class="st">"b"</span>, at_most<span class="op">=</span><span class="dv">3</span>)                   <span class="co"># was rows_per(["a", "b"], 3)</span></span></code></pre></div>
+<div class="sourceCode" id="cb12"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> Changes                     <span class="co"># was sverify.Changes</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.Report.from_substrait(data)            <span class="co"># was sv.from_substrait(data)</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> FlightLog              <span class="co"># was sverify.io.FlightLog</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>sink.contract()                                    <span class="co"># was sink.committed()</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>delta_sink.maintain(vacuum_retention<span class="op">=</span><span class="st">"7d"</span>)         <span class="co"># was maintain(vacuum="7d")</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>iceberg_sink.maintain(snapshot_retention<span class="op">=</span><span class="st">"7d"</span>)     <span class="co"># was maintain(expire="7d")</span></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>FlightSource(uri, <span class="st">"orders"</span>, credentials<span class="op">=</span><span class="st">"flight"</span>)  <span class="co"># was FlightSource(..., token=...)</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>run_sharded(plan, reproducible<span class="op">=</span>sv.equivalent(floats<span class="op">=</span><span class="st">"plan"</span>))  <span class="co"># was float_order="any"</span></span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>sv.sql(query, name<span class="op">=</span><span class="st">"orders"</span>)                       <span class="co"># was sv.sql(query, as_="orders")</span></span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a>sv.arrives_within(<span class="st">"ts"</span>, timedelta(hours<span class="op">=</span><span class="dv">1</span>))        <span class="co"># was arrives_within("ts", hours=1)</span></span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a>sv.rows_per(<span class="st">"a"</span>, <span class="st">"b"</span>, at_most<span class="op">=</span><span class="dv">3</span>)                   <span class="co"># was rows_per(["a", "b"], 3)</span></span></code></pre></div>
 <p><code>IcebergSink.create_options_ignored</code>, <code>Sink.view</code> and <code>SinkChange.native</code> were internal and have no replacement. For the environment variable:</p>
-<div class="sourceCode" id="cb11"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">SVERIFY_PREBUILT_CHECKER</span><span class="op">=</span>path/to/substrait-check  <span class="co"># was SVERIFY_PREBUILT_CHECK</span></span></code></pre></div>
+<div class="sourceCode" id="cb13"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">SVERIFY_PREBUILT_CHECKER</span><span class="op">=</span>path/to/substrait-check  <span class="co"># was SVERIFY_PREBUILT_CHECK</span></span></code></pre></div>
 </section>
 <section id="references-has-cols-table-and-others" class="level3">
 <h3 class="anchored" data-anchor-id="references-has-cols-table-and-others"><a href="../reference/types.References.html#sverify.types.References" class="gdls-link gdls-code">References</a> has <code>cols</code>, <a href="../reference/Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a> and <code>others</code></h3>
 <p>A foreign key takes several columns, so its fields are tuples.</p>
-<div class="sourceCode" id="cb12"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>fk <span class="op">=</span> sv.references(<span class="st">"customer_id"</span>, to<span class="op">=</span>customers.<span class="bu">id</span>)</span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>fk.col, fk.other</span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>fk.cols, fk.table, fk.others  <span class="co"># ("customer_id",), "customers", ("id",)</span></span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>fk <span class="op">=</span> sv.references(<span class="st">"customer_id"</span>, to<span class="op">=</span>customers.<span class="bu">id</span>)</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>fk.col, fk.other</span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>fk.cols, fk.table, fk.others  <span class="co"># ("customer_id",), "customers", ("id",)</span></span></code></pre></div>
 <p>Export a report again where it was exported before 0.9.0, so that it reads back.</p>
 </section>
 <section id="checks-on-data-run-the-proved-plan" class="level3">
 <h3 class="anchored" data-anchor-id="checks-on-data-run-the-proved-plan">Checks on data run the proved plan</h3>
 <p>A check of <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, of <code>on_unproved="check"</code> and of <a href="../reference/Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">Report.check_inputs</a> runs the plan the checker wrote, on the engine of the table’s connection. A condition outside the model raises <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a> with the reason; write it in the subset <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reads, which <code>sv.verify</code> of the same condition tells you.</p>
 <p><code>sv.connect()</code>’s DuckDB runs at the time zone UTC. Name the zone where raw SQL turns a <code>TIMESTAMPTZ</code> into text or a calendar value:</p>
-<div class="sourceCode" id="cb13"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co">-- 0.8: the host's zone</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(ordered_at <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">FROM</span> orders</span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="co">-- 0.9: the zone you mean</span></span>
-<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(timezone(<span class="st">'Europe/Berlin'</span>, ordered_at) <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">FROM</span> orders</span></code></pre></div>
+<div class="sourceCode" id="cb15"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co">-- 0.8: the host's zone</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(ordered_at <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">FROM</span> orders</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="co">-- 0.9: the zone you mean</span></span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(timezone(<span class="st">'Europe/Berlin'</span>, ordered_at) <span class="kw">AS</span> <span class="dt">DATE</span>) <span class="kw">FROM</span> orders</span></code></pre></div>
 </section>
 <section id="batchrefresh-and-sinkchange" class="level3">
 <h3 class="anchored" data-anchor-id="batchrefresh-and-sinkchange"><a href="../reference/types.BatchRefresh.html#sverify.types.BatchRefresh" class="gdls-link gdls-code">BatchRefresh</a> and <a href="../reference/io.SinkChange.html#sverify.io.SinkChange" class="gdls-link gdls-code">SinkChange</a></h3>
-<div class="sourceCode" id="cb14"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.types <span class="im">import</span> RefreshReport</span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>SinkChange(view, contract, schema, change)</span>
-<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.types <span class="im">import</span> BatchRefresh</span>
-<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>SinkChange(view<span class="op">=</span>view, contract<span class="op">=</span>contract, schema<span class="op">=</span>schema, change<span class="op">=</span>change)</span></code></pre></div>
+<div class="sourceCode" id="cb16"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.types <span class="im">import</span> RefreshReport</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>SinkChange(view, contract, schema, change)</span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.types <span class="im">import</span> BatchRefresh</span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>SinkChange(view<span class="op">=</span>view, contract<span class="op">=</span>contract, schema<span class="op">=</span>schema, change<span class="op">=</span>change)</span></code></pre></div>
 </section>
 <section id="reportfrom_substrait" class="level3">
 <h3 class="anchored" data-anchor-id="reportfrom_substrait"><a href="../reference/Report.from_substrait.html#sverify.Report.from_substrait" class="gdls-link gdls-code">Report.from_substrait</a></h3>
-<div class="sourceCode" id="cb15"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.substrait_export <span class="im">import</span> recheck</span>
-<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> recheck(data)</span>
-<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.Report.from_substrait(data)</span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.substrait_export <span class="im">import</span> recheck</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> recheck(data)</span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.Report.from_substrait(data)</span></code></pre></div>
 </section>
 <section id="one-name-for-each-concept" class="level3">
 <h3 class="anchored" data-anchor-id="one-name-for-each-concept">One name for each concept</h3>
 <p>Every rename of “One name for each concept in the public API” in the changelog, as a job meets it:</p>
-<div class="sourceCode" id="cb16"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.types <span class="im">import</span> Lenses, Postcondition  <span class="co"># Observation, CheckedCondition</span></span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> SQLError              <span class="co"># SqlError</span></span>
-<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.odcs <span class="im">import</span> ODCSContract            <span class="co"># OdcsContract</span></span>
-<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>issue.suggested_requires                         <span class="co"># issue.hint_needs</span></span>
-<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>route.taken, route.why                           <span class="co"># route.kind, route.reason</span></span>
-<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a>route.engine_facts, route.theorem_facts          <span class="co"># route.facts, route.proved_facts</span></span>
-<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a>route.probed_version                             <span class="co"># route.version</span></span>
-<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>contract.semantics, stored.semantics             <span class="co"># .profile</span></span>
-<span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a>stored.location, stored.location_key             <span class="co"># stored.where, stored.where_key</span></span>
-<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a>write.inserts, write.deletes                     <span class="co"># write.inserted, write.deleted</span></span>
-<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a>batch.assumes, batch.mode                        <span class="co"># batch.trusted, batch.kind</span></span>
-<span id="cb16-13"><a href="#cb16-13" aria-hidden="true" tabindex="-1"></a>SourceBatch.from_changes(<span class="dv">0</span>, <span class="dv">1</span>, inserts<span class="op">=</span>rows, assumes<span class="op">=</span><span class="st">"the log"</span>)  <span class="co"># trusted=</span></span>
-<span id="cb16-14"><a href="#cb16-14" aria-hidden="true" tabindex="-1"></a>SourceBatch.from_snapshot(<span class="dv">0</span>, <span class="dv">1</span>, table, why<span class="op">=</span><span class="st">"first read"</span>)             <span class="co"># reason=</span></span>
-<span id="cb16-15"><a href="#cb16-15" aria-hidden="true" tabindex="-1"></a>retention.node                                   <span class="co"># retention.view</span></span>
-<span id="cb16-16"><a href="#cb16-16" aria-hidden="true" tabindex="-1"></a>FlightSource(uri, <span class="st">"orders"</span>, credentials<span class="op">=</span><span class="st">"flight"</span>)  <span class="co"># secret=</span></span>
-<span id="cb16-17"><a href="#cb16-17" aria-hidden="true" tabindex="-1"></a>unread.why                                       <span class="co"># unread.reason</span></span>
-<span id="cb16-18"><a href="#cb16-18" aria-hidden="true" tabindex="-1"></a>upstream.why, upstream.assertions                <span class="co"># .why_unverified, .evidence</span></span>
-<span id="cb16-19"><a href="#cb16-19" aria-hidden="true" tabindex="-1"></a>sverify.engines.run(con, node.internal_plan)     <span class="co"># run(con, plan_json)</span></span></code></pre></div>
+<div class="sourceCode" id="cb18"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.types <span class="im">import</span> Lenses, Postcondition  <span class="co"># Observation, CheckedCondition</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> SQLError              <span class="co"># SqlError</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.odcs <span class="im">import</span> ODCSContract            <span class="co"># OdcsContract</span></span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>issue.suggested_requires                         <span class="co"># issue.hint_needs</span></span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>route.taken, route.why                           <span class="co"># route.kind, route.reason</span></span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>route.engine_facts, route.theorem_facts          <span class="co"># route.facts, route.proved_facts</span></span>
+<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>route.probed_version                             <span class="co"># route.version</span></span>
+<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a>contract.semantics, stored.semantics             <span class="co"># .profile</span></span>
+<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>stored.location, stored.location_key             <span class="co"># stored.where, stored.where_key</span></span>
+<span id="cb18-11"><a href="#cb18-11" aria-hidden="true" tabindex="-1"></a>write.inserts, write.deletes                     <span class="co"># write.inserted, write.deleted</span></span>
+<span id="cb18-12"><a href="#cb18-12" aria-hidden="true" tabindex="-1"></a>batch.assumes, batch.mode                        <span class="co"># batch.trusted, batch.kind</span></span>
+<span id="cb18-13"><a href="#cb18-13" aria-hidden="true" tabindex="-1"></a>SourceBatch.from_changes(<span class="dv">0</span>, <span class="dv">1</span>, inserts<span class="op">=</span>rows, assumes<span class="op">=</span><span class="st">"the log"</span>)  <span class="co"># trusted=</span></span>
+<span id="cb18-14"><a href="#cb18-14" aria-hidden="true" tabindex="-1"></a>SourceBatch.from_snapshot(<span class="dv">0</span>, <span class="dv">1</span>, table, why<span class="op">=</span><span class="st">"first read"</span>)             <span class="co"># reason=</span></span>
+<span id="cb18-15"><a href="#cb18-15" aria-hidden="true" tabindex="-1"></a>retention.node                                   <span class="co"># retention.view</span></span>
+<span id="cb18-16"><a href="#cb18-16" aria-hidden="true" tabindex="-1"></a>FlightSource(uri, <span class="st">"orders"</span>, credentials<span class="op">=</span><span class="st">"flight"</span>)  <span class="co"># secret=</span></span>
+<span id="cb18-17"><a href="#cb18-17" aria-hidden="true" tabindex="-1"></a>unread.why                                       <span class="co"># unread.reason</span></span>
+<span id="cb18-18"><a href="#cb18-18" aria-hidden="true" tabindex="-1"></a>upstream.why, upstream.assertions                <span class="co"># .why_unverified, .evidence</span></span>
+<span id="cb18-19"><a href="#cb18-19" aria-hidden="true" tabindex="-1"></a>sverify.engines.run(con, node.internal_plan)     <span class="co"># run(con, plan_json)</span></span></code></pre></div>
 <p>A job that reads the JSON reads the new keys: a route’s <a href="../reference/types.Route.html#sverify.types.Route.taken" class="gdls-link gdls-code">taken</a>, <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">why</a>, <a href="../reference/types.Route.html#sverify.types.Route.engine_facts" class="gdls-link gdls-code">engine_facts</a>, <a href="../reference/types.Route.html#sverify.types.Route.probed_version" class="gdls-link gdls-code">probed_version</a> and <a href="../reference/types.Route.html#sverify.types.Route.theorem_facts" class="gdls-link gdls-code">theorem_facts</a>, and a write’s <a href="../reference/io.SinkChange.html#sverify.io.SinkChange.inserts" class="gdls-link gdls-code">inserts</a> and <a href="../reference/io.SinkChange.html#sverify.io.SinkChange.deletes" class="gdls-link gdls-code">deletes</a>. <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> and <a href="../reference/io.Contract.html#sverify.io.Contract.from_json" class="gdls-link gdls-code">Contract.from_json</a> read the earlier formats.</p>
 </section>
 <section id="sverifycontracts" class="level3">
 <h3 class="anchored" data-anchor-id="sverifycontracts"><code>sverify.contracts</code></h3>
 <p>Import public names from <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> and <code>sverify.types</code>.</p>
-<div class="sourceCode" id="cb17"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.contracts <span class="im">import</span> unique, Report, Unique</span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
-<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.types <span class="im">import</span> Unique</span>
-<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a>sv.unique(<span class="st">"id"</span>), sv.Report</span></code></pre></div>
+<div class="sourceCode" id="cb19"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.contracts <span class="im">import</span> unique, Report, Unique</span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.types <span class="im">import</span> Unique</span>
+<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a>sv.unique(<span class="st">"id"</span>), sv.Report</span></code></pre></div>
 </section>
 <section id="refreshreportdiffed-is-a-dict" class="level3">
 <h3 class="anchored" data-anchor-id="refreshreportdiffed-is-a-dict"><code>RefreshReport.diffed</code> is a dict</h3>
 <p><a href="../reference/types.BatchRefresh.html#sverify.types.BatchRefresh.diffed" class="gdls-link gdls-code">BatchRefresh.diffed</a> maps each view recomputed and diffed to why.</p>
-<div class="sourceCode" id="cb18"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> view <span class="kw">in</span> batch.diffed: <span class="bu">print</span>(view)</span>
-<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>batch.diffed[<span class="dv">0</span>]</span>
-<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> view, why <span class="kw">in</span> batch.diffed.items(): <span class="bu">print</span>(view, why)</span>
-<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a><span class="bu">next</span>(<span class="bu">iter</span>(batch.diffed))</span></code></pre></div>
+<div class="sourceCode" id="cb20"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> view <span class="kw">in</span> batch.diffed: <span class="bu">print</span>(view)</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>batch.diffed[<span class="dv">0</span>]</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> view, why <span class="kw">in</span> batch.diffed.items(): <span class="bu">print</span>(view, why)</span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a><span class="bu">next</span>(<span class="bu">iter</span>(batch.diffed))</span></code></pre></div>
 </section>
 <section id="reportneeds-and-keyword-only-results" class="level3">
 <h3 class="anchored" data-anchor-id="reportneeds-and-keyword-only-results"><a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a>, and keyword-only results</h3>
-<div class="sourceCode" id="cb19"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>report.needed_text</span>
-<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>Batch(rows, n)</span>
-<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a>[n.text <span class="cf">for</span> n <span class="kw">in</span> report.needs]</span>
-<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a>Batch(table<span class="op">=</span>rows, cursor<span class="op">=</span>n)</span></code></pre></div>
+<div class="sourceCode" id="cb21"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>report.needed_text</span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>Batch(rows, n)</span>
+<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a>[n.text <span class="cf">for</span> n <span class="kw">in</span> report.needs]</span>
+<span id="cb21-6"><a href="#cb21-6" aria-hidden="true" tabindex="-1"></a>Batch(table<span class="op">=</span>rows, cursor<span class="op">=</span>n)</span></code></pre></div>
 <p><a href="../reference/Report.html#sverify.Report" class="gdls-link gdls-code">Report</a>, <a href="../reference/io.Contract.html#sverify.io.Contract" class="gdls-link gdls-code">Contract</a>, <a href="../reference/io.Batch.html#sverify.io.Batch" class="gdls-link gdls-code">Batch</a>, <a href="../reference/io.Snapshot.html#sverify.io.Snapshot" class="gdls-link gdls-code">Snapshot</a>, <a href="../reference/io.SourceBatch.html#sverify.io.SourceBatch" class="gdls-link gdls-code">SourceBatch</a> and <a href="../reference/io.SinkWrite.html#sverify.io.SinkWrite" class="gdls-link gdls-code">SinkWrite</a> take keywords only.</p>
 </section>
 <section id="one-verb-for-proving-and-the-plan-layer" class="level3">
 <h3 class="anchored" data-anchor-id="one-verb-for-proving-and-the-plan-layer">One verb for proving, and the plan layer</h3>
-<div class="sourceCode" id="cb20"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> orders_by_day.check(orders<span class="op">=</span>schema)</span>
-<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(on_unproved<span class="op">=</span><span class="st">"runtime"</span>)</span>
-<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines <span class="im">import</span> to_sql</span>
-<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> orders_by_day.verify(orders<span class="op">=</span>schema)</span>
-<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(on_unproved<span class="op">=</span><span class="st">"check"</span>)</span>
-<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines.plan <span class="im">import</span> to_sql</span></code></pre></div>
+<div class="sourceCode" id="cb22"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> orders_by_day.check(orders<span class="op">=</span>schema)</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(on_unproved<span class="op">=</span><span class="st">"runtime"</span>)</span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines <span class="im">import</span> to_sql</span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> orders_by_day.verify(orders<span class="op">=</span>schema)</span>
+<span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(on_unproved<span class="op">=</span><span class="st">"check"</span>)</span>
+<span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines.plan <span class="im">import</span> to_sql</span></code></pre></div>
 <p><code>sverify.engines.create_table</code> and <code>table_rows</code> are <code>con.create</code> and <code>con.rows</code>.</p>
 </section>
 </section>
@@ -675,28 +686,28 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb21"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> refresh pipeline.py:orders <span class="kw">||</span> <span class="bu">[</span> <span class="va">$?</span> <span class="ot">-eq</span> 5 <span class="bu">]</span>   <span class="co"># quarantined is fine</span></span>
-<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> refresh pipeline.py:orders <span class="kw">||</span> <span class="bu">[</span> <span class="va">$?</span> <span class="ot">-eq</span> 6 <span class="bu">]</span></span></code></pre></div>
-<div class="sourceCode" id="cb22"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.cli <span class="im">import</span> ExitCode</span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> code <span class="op">==</span> ExitCode.QUARANTINED: ...</span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>worst <span class="op">=</span> <span class="bu">max</span>(codes)  <span class="co"># the worst of several runs</span></span></code></pre></div>
+<div class="sourceCode" id="cb23"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> refresh pipeline.py:orders <span class="kw">||</span> <span class="bu">[</span> <span class="va">$?</span> <span class="ot">-eq</span> 5 <span class="bu">]</span>   <span class="co"># quarantined is fine</span></span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> refresh pipeline.py:orders <span class="kw">||</span> <span class="bu">[</span> <span class="va">$?</span> <span class="ot">-eq</span> 6 <span class="bu">]</span></span></code></pre></div>
+<div class="sourceCode" id="cb24"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.cli <span class="im">import</span> ExitCode</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> code <span class="op">==</span> ExitCode.QUARANTINED: ...</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>worst <span class="op">=</span> <span class="bu">max</span>(codes)  <span class="co"># the worst of several runs</span></span></code></pre></div>
 </section>
 <section id="check---require-proved" class="level3">
 <h3 class="anchored" data-anchor-id="check---require-proved"><code>check --require-proved</code></h3>
 <p>A node whose postconditions are only checked on the data exits 1 under <code>--require-proved</code>. Drop the flag where such a node is accepted, or state what the proof needs:</p>
-<div class="sourceCode" id="cb23"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipeline.py <span class="at">--require-proved</span></span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipeline.py <span class="at">--require-proved</span></span></code></pre></div>
 </section>
 <section id="--format" class="level3">
 <h3 class="anchored" data-anchor-id="--format"><code>--format</code></h3>
 <p><code>--output-format</code> and <code>--json</code> are removed, and the error says what to write.</p>
-<div class="sourceCode" id="cb24"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipeline.py <span class="at">--output-format</span> sarif</span>
-<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipeline.py <span class="at">--json</span></span>
-<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipeline.py <span class="at">--format</span> sarif</span>
-<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipeline.py <span class="at">--format</span> json</span></code></pre></div>
+<div class="sourceCode" id="cb26"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipeline.py <span class="at">--output-format</span> sarif</span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipeline.py <span class="at">--json</span></span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipeline.py <span class="at">--format</span> sarif</span>
+<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipeline.py <span class="at">--format</span> json</span></code></pre></div>
 <p><code>sverify contract export</code> writes ODCS alone, so drop its <code>--format odcs</code>.</p>
 </section>
 </section>
@@ -705,31 +716,31 @@ main section.level2 {
 <section id="the-default-lenses-read-one-zero-and-a-multiset-of-elements" class="level3">
 <h3 class="anchored" data-anchor-id="the-default-lenses-read-one-zero-and-a-multiset-of-elements">The default lenses read one zero and a multiset of elements</h3>
 <p>Name the lens to keep observing what 0.8 observed.</p>
-<div class="sourceCode" id="cb25"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9: -0.0 equals 0.0, and a list's elements are a multiset</span></span>
-<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(ensures<span class="op">=</span>[sv.unique(<span class="st">"id"</span>)])</span>
-<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8's reading</span></span>
-<span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(ensures<span class="op">=</span>[sv.unique(<span class="st">"id"</span>), sv.equivalent(zeros<span class="op">=</span><span class="st">"exact"</span>, elements<span class="op">=</span><span class="st">"sequence"</span>)])</span></code></pre></div>
+<div class="sourceCode" id="cb27"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9: -0.0 equals 0.0, and a list's elements are a multiset</span></span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(ensures<span class="op">=</span>[sv.unique(<span class="st">"id"</span>)])</span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8's reading</span></span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(ensures<span class="op">=</span>[sv.unique(<span class="st">"id"</span>), sv.equivalent(zeros<span class="op">=</span><span class="st">"exact"</span>, elements<span class="op">=</span><span class="st">"sequence"</span>)])</span></code></pre></div>
 </section>
 <section id="an-integer-cast-of-a-double-in-duckdb-sql" class="level3">
 <h3 class="anchored" data-anchor-id="an-integer-cast-of-a-double-in-duckdb-sql">An integer cast of a double in DuckDB SQL</h3>
 <p>Under <code>semantics="portable"</code>, DuckDB SQL’s integer cast of a double is refused, since DuckDB rounds it. Say which rounding you mean:</p>
-<div class="sourceCode" id="cb26"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="co">-- 0.8</span></span>
-<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(price <span class="kw">AS</span> BIGINT) <span class="kw">FROM</span> orders</span>
-<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a><span class="co">-- 0.9</span></span>
-<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(<span class="fu">round</span>(price) <span class="kw">AS</span> BIGINT) <span class="kw">FROM</span> orders  <span class="co">-- or floor(price), ceil(price)</span></span></code></pre></div>
+<div class="sourceCode" id="cb28"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="co">-- 0.8</span></span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(price <span class="kw">AS</span> BIGINT) <span class="kw">FROM</span> orders</span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a><span class="co">-- 0.9</span></span>
+<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(<span class="fu">round</span>(price) <span class="kw">AS</span> BIGINT) <span class="kw">FROM</span> orders  <span class="co">-- or floor(price), ceil(price)</span></span></code></pre></div>
 </section>
 </section>
 <section id="sverify-dbt" class="level2">
 <h2 class="anchored" data-anchor-id="sverify-dbt">sverify-dbt</h2>
-<div class="sourceCode" id="cb27"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>doc[<span class="st">"models"</span>]<span class="op">;</span> result.proved<span class="op">;</span> test.status <span class="op">==</span> <span class="st">"not proved"</span></span>
-<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>doc[<span class="st">"items"</span>]<span class="op">;</span> result.proved_tests<span class="op">;</span> test.status <span class="op">==</span> <span class="st">"not_proved"</span></span></code></pre></div>
+<div class="sourceCode" id="cb29"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>doc[<span class="st">"models"</span>]<span class="op">;</span> result.proved<span class="op">;</span> test.status <span class="op">==</span> <span class="st">"not proved"</span></span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a>doc[<span class="st">"items"</span>]<span class="op">;</span> result.proved_tests<span class="op">;</span> test.status <span class="op">==</span> <span class="st">"not_proved"</span></span></code></pre></div>
 <p><code>sverify_dbt.Needed</code> is <code>NeededTest</code>, <code>because</code> is <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">why</a> on it and on <code>Suggestion</code>, and its result types take keywords.</p>
-<div class="sourceCode" id="cb28"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
-<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check . <span class="at">--output-format</span> json</span>
-<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
-<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check . <span class="at">--format</span> json</span></code></pre></div>
+<div class="sourceCode" id="cb30"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.8</span></span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check . <span class="at">--output-format</span> json</span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 0.9</span></span>
+<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check . <span class="at">--format</span> json</span></code></pre></div>
 </section>
 <section id="soundness-fixes-and-their-evidence-1" class="level2">
 <h2 class="anchored" data-anchor-id="soundness-fixes-and-their-evidence-1">Soundness fixes and their evidence</h2>

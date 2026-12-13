@@ -61,13 +61,15 @@ The profile stands beside the others; it refines neither DuckDB's nor Polars's n
 
 # Shims
 
-Spark gives the reference's value natively for 32 options. For the rest, the translation applies 10 shims, each proved to give the reference's value:
+Spark gives the reference's value natively for 32 options. For the rest, the translation applies 12 shims, each proved to give the reference's value:
 
 | Shim | What it does | Cost | Options |
 |----|----|----|----|
 | `decimal_negate_sub` | negates a decimal as `0 - x`, since Spark's `-x` rounds past 34 digits ([SP-1](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/SP-1.json)) | expression | dec.arith: `overflow` |
 | `int_sum_decimal` | sums an integer column as exact `DECIMAL(38,0)` values, since Spark raises as soon as a partial sum leaves 64 bits | expression | agg.isum: `overflow` |
+| `integer power as checked products` | writes integer `POWER` as products that raise on overflow | expression | int.pow: `on_domain_error`, int.pow: `overflow` |
 | [decimal_cast](../reference/sql.Dialect.md#sverify.sql.Dialect.decimal_cast) | writes a double-to-decimal cast as the reference rounds it | expression | cast.dec: `decimal_rescale` |
+| `log(b, x) domain guard` | guards a logarithm's domain | expression | fp.log: `on_domain_error` |
 | `int_avg_decimal` | computes an integer `AVG` as the exact sum divided by the count | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | sort | `quantile_interp` |
 | `writer_sort` | sorts on the keys, so that ties are picked by the reference's order | sort | agg.first: `tie_pick`, agg.list: `tie_order` |
@@ -93,6 +95,26 @@ The [ledgers](../ledgers/) render every Spark fact, searchable by id, function a
 # Settings
 
 A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive` and `spark.sql.parser.escapedStringLiterals`. These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
+
+
+# Reading tables in object stores
+
+A Delta or Iceberg source reaches Spark as the Parquet files of its version, which the session reads with its own Parquet reader on a local session, a cluster and Spark Connect alike ([table formats](../examples/how-to-table-formats.md#reading-a-table-as-a-change-source)). The driver opens no data file: the read finds each column by field id or by the table's physical name ([\#3684](https://github.com/AlexanderNenninger/sverify/issues/3684)). Spark reads the files at the table's column types and doesn't compare them with each file's own types, which the format's protocol keeps equal to the table's or narrower ([trusted base](../design/trusted-base.md)).
+
+The session reads with its own settings and credentials, never the source's [Storage](../reference/io.Storage.md#sverify.io.Storage). Spark has no filesystem for `s3://`, so give it Hadoop's S3A for that scheme, with the store's endpoint and credentials as for any of its reads:
+
+``` python
+# skip: fetches hadoop-aws and the AWS SDK from Maven Central
+from pyspark.sql import SparkSession
+
+spark = (
+    SparkSession.builder.config("spark.jars.packages", "org.apache.hadoop:hadoop-aws:3.5.0")
+    .config("spark.hadoop.fs.s3.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
+    .getOrCreate()
+)
+```
+
+hadoop-aws matches the Hadoop of PySpark 4.3, 3.5.0. Iceberg tables, and Delta tables with column mapping by id, are read by Parquet field id, which Spark does only with `spark.sql.parquet.fieldId.read.enabled` on the session (sverify's own session sets it, in `SPARK_CONF`). It changes only reads whose schema names field ids. A local session without a filesystem for the files' scheme reads the table through Arrow instead. A source with a [where](../reference/sql.Dialect.md#sverify.sql.Dialect.where) reads through Arrow on a local session and is refused on a cluster or Connect session, since its condition is DuckDB SQL.
 
 
 # Limits

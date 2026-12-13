@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="167 facts: what the engine does, with provenance">
+<meta name="description" content="170 facts: what the engine does, with provenance">
 
 <title>DuckDB facts – sverify (dev)</title>
 <style>
@@ -85,7 +85,7 @@ ul.task-list li input[type="checkbox"] {
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -95,12 +95,12 @@ ul.task-list li input[type="checkbox"] {
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="DuckDB facts – sverify (dev)">
-  <meta property="og:description" content="167 facts: what the engine does, with provenance">
+  <meta property="og:description" content="170 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/duckdb-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="DuckDB facts – sverify (dev)">
-  <meta name="twitter:description" content="167 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="170 facts: what the engine does, with provenance">
 </head>
 
 <body class="nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
@@ -111,8 +111,8 @@ ul.task-list li input[type="checkbox"] {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -138,15 +138,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -157,15 +157,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -176,11 +176,11 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -218,7 +218,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    167 facts: what the engine does, with provenance
+    170 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -885,11 +885,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
   });
 })();
 </script>
-<nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html" aria-current="page">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
+<nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html" aria-current="page">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the reference semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="167 facts: 100 settled, 28 handled by sverify, 39 open"><span class="lg-g-settled" style="width: 59.88%"></span><span class="lg-g-handled" style="width: 16.77%"></span><span class="lg-g-open" style="width: 23.35%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>100</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>28</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>39</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="170 facts: 110 settled, 34 handled by sverify, 26 open"><span class="lg-g-settled" style="width: 64.71%"></span><span class="lg-g-handled" style="width: 20.00%"></span><span class="lg-g-open" style="width: 15.29%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>110</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>34</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>26</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">32</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">27</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">4</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">3</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">34</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">28</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">4</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">3</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 17 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F1">duckdb-F1</a></th><td>/ and // on integers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -902,7 +902,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R15-shift-left">duckdb-R15-shift-left</a></th><td>BIGINT &lt;&lt; BIGINT</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R15-shift-right">duckdb-R15-shift-right</a></th><td>BIGINT &gt;&gt; BIGINT</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R2">duckdb-R2</a></th><td>Integer division by zero</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-R3">duckdb-R3</a></th><td>Integer modulus: zero divisor and sign</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-R3">duckdb-R3</a></th><td>Integer modulus: zero divisor and sign</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-coerce-boolean-integer">duckdb-coerce-boolean-integer</a></th><td>A BOOLEAN against an integer is cast to the integer</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-coerce-int-literal-width">duckdb-coerce-int-literal-width</a></th><td>An integer literal next to a narrower integer operand takes that operand's type where it fits, and the sum raises at that width</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-int-div-domain">duckdb-int-div-domain</a></th><td>Integer // has no domain error</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -918,9 +918,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-div-rendering">duckdb-decimal-div-rendering</a></th><td>decimal_div: a decimal by an integer in HUGEINT steps, rounded half away from zero</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-int-literal-digits">duckdb-decimal-int-literal-digits</a></th><td>An integer literal next to a decimal counts as INTEGER (10 digits), or BIGINT (19) where it needs it; * stays at 18 digits when both operands fit 18</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-modulus">duckdb-decimal-modulus</a></th><td>Decimal %: truncated, the dividend's sign; the operands' common decimal type, a DOUBLE past 38 digits; raises by zero</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-trunc">duckdb-decimal-trunc</a></th><td>trunc(x) of a decimal: exact, toward zero, a DECIMAL(p', 0) for every type</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-decimal-trunc">duckdb-decimal-trunc</a></th><td>trunc(x) of a decimal: exact, toward zero, a DECIMAL(p', 0) for every type</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 8 facts in decimals</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-doubles"><h2 id="overview-doubles" class="anchored">doubles <span class="lg-sub">· 32 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-doubles"><h2 id="overview-doubles" class="anchored">doubles <span class="lg-sub">· 34 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R12">duckdb-R12</a></th><td>fp32</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R14">duckdb-R14</a></th><td>-0.0 and 0.0</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R15-atan2">duckdb-R15-atan2</a></th><td>atan2(0, 0)</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -936,7 +936,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-double-overflow">duckdb-double-overflow</a></th><td>Double operations that overflow give ±inf</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-float-ieee">duckdb-float-ieee</a></th><td>FLOAT and DOUBLE are IEEE 754 binary32 and binary64</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-float-keys">duckdb-float-keys</a></th><td>Double keys at joins, grouping, DISTINCT and partitions: one zero and one NaN</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-float-math-double">duckdb-float-math-double</a></th><td>Math functions compute in DOUBLE, also for FLOAT</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-float-math-double">duckdb-float-math-double</a></th><td>Math functions compute in DOUBLE, also for FLOAT</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-float-round-floor-fp32">duckdb-float-round-floor-fp32</a></th><td>round, floor, ceil, atan2, sqrt and power on FLOAT and DOUBLE: zero signs, types and power(1, ±inf)</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-float-signs">duckdb-float-signs</a></th><td>Signs of zero and NaN through FLOAT and DOUBLE operations</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ieee-arith-linux-x86-64">duckdb-ieee-arith-linux-x86-64</a></th><td>Double + - * / are binary64, round to nearest even, on Linux x86_64 (D31)</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -948,12 +948,14 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-pow-one-inf">duckdb-pow-one-inf</a></th><td>power(±1, ±inf) and power(1, NaN) are 1, C's pow</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-radians-degrees">duckdb-radians-degrees</a></th><td>radians(x) is x * (pi / 180) and degrees(x) is x * (180 / pi), the constants multiplied</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-round-digits-2">duckdb-round-digits-2</a></th><td>round(DOUBLE, d): an overflowing result keeps the input</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-round-digits-3">duckdb-round-digits-3</a></th><td>round(DOUBLE, d) at 1 ≤ d ≤ 22: the exact product decides a midpoint</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-round-digits-3">duckdb-round-digits-3</a></th><td>round(DOUBLE, d) at 1 ≤ d ≤ 22: the exact product decides a midpoint</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-round-even">duckdb-round-even</a></th><td>round_even(DOUBLE, 0) rounds half to even</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-sign-nan">duckdb-sign-nan</a></th><td>sign of NaN</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-signbit">duckdb-signbit</a></th><td>signbit reads the sign of -0.0 and of NaN</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-arith">duckdb-ulp-arith</a></th><td>+ - * / on DOUBLE and FLOAT round once</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-libm">duckdb-ulp-libm</a></th><td>Elementary functions and logarithms: the platform libm on doubles</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-libm">duckdb-ulp-libm</a></th><td>Elementary functions and logarithms: the platform libm on doubles</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-round">duckdb-ulp-round</a></th><td>round(x, d): one rounding after the decimal pick</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 32 facts in doubles</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 34 facts in doubles</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 18 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F4">duckdb-F4</a></th><td>Collations, macros and identifiers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R13">duckdb-R13</a></th><td>substring with a negative start</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1023,19 +1025,19 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-struct-equality">duckdb-struct-equality</a></th><td>Structs: NULL fields equal in = and grouping; in order a NULL field is the greatest, also in &lt;</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-unnest">duckdb-unnest</a></th><td>UNNEST drops a NULL list and an empty one; parallel UNNESTs pad with NULL</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 9 facts in nested</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 27 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 28 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R6">duckdb-R6</a></th><td>Integer sum</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>deviation</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R7">duckdb-R7</a></th><td>sum/avg of a double constant</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-arg-min-nulls">duckdb-arg-min-nulls</a></th><td>ARG_MIN/ARG_MAX: rows with a NULL on either side are skipped</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-avg-double">duckdb-avg-double</a></th><td>AVG of doubles: plain sum by the count</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-avg-int">duckdb-avg-int</a></th><td>AVG of integers: a DOUBLE within a bound of the exact mean</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-avg-double">duckdb-avg-double</a></th><td>AVG of doubles: plain sum by the count</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-avg-int">duckdb-avg-int</a></th><td>AVG of integers: a DOUBLE within a bound of the exact mean</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-avg-int-rendering">duckdb-avg-int-rendering</a></th><td>int_avg: an integer AVG as the HUGEINT sum truncated toward zero by the count</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-collect-empty">duckdb-collect-empty</a></th><td>list and array_agg of no values are NULL; without a filter they keep NULLs</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-corr">duckdb-corr</a></th><td>CORR: three separate states; NaN for one pair or zero variance</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-covar">duckdb-covar</a></th><td>COVAR_* of doubles: Welford co-moment, Chan merge</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-covar">duckdb-covar</a></th><td>COVAR_* of doubles: Welford co-moment, Chan merge</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-first-last-rendering">duckdb-first-last-rendering</a></th><td>pick: first and last with FILTER (WHERE v IS NOT NULL)</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-first-last-ties">duckdb-first-last-ties</a></th><td>first, last: a row of the tie, in the order DuckDB reads the rows</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-float-sum-order">duckdb-float-sum-order</a></th><td>SUM and AVG of floats depend on the order of the rows; IEEE special values</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-float-sum-order">duckdb-float-sum-order</a></th><td>SUM and AVG of floats depend on the order of the rows; IEEE special values</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-fsum-infinity">duckdb-fsum-infinity</a></th><td>fsum, kahan_sum, sumkahan and favg at 2.0.1: Neumaier's summation; an infinity with finite values gives the infinity (NaN at 2.0.0)</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-kahan-sum">duckdb-kahan-sum</a></th><td>kahan_sum, fsum, sumkahan, favg: classic Kahan at 2.0.0</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-engine_test">engine test</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-minmax-zero-sign">duckdb-minmax-zero-sign</a></th><td>MIN and MAX of floats: -0.0 and 0.0 tie, and the last one read wins</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1044,19 +1046,20 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-nonfinite-aggregates">duckdb-nonfinite-aggregates</a></th><td>±inf in variance, correlation and Kahan sums</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-quantile-cont-interpolation">duckdb-quantile-cont-interpolation</a></th><td>QUANTILE_CONT: lo·(1−d) + hi·d in doubles, NaN between -inf and +inf</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-quantile-disc">duckdb-quantile-disc</a></th><td>QUANTILE_DISC: the value at position ⌈n·q⌉, exact for a decimal fraction</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-stat-arg-types">duckdb-stat-arg-types</a></th><td>Statistical aggregates of integers and decimals: cast to DOUBLE first</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-stat-arg-types">duckdb-stat-arg-types</a></th><td>Statistical aggregates of integers and decimals: cast to DOUBLE first</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-statistical-aggregates">duckdb-statistical-aggregates</a></th><td>product, mad, histogram, weighted_avg and bit_count: types and edge cases</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-sum-double">duckdb-sum-double</a></th><td>SUM of doubles: plain sequential</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-sum-double">duckdb-sum-double</a></th><td>SUM of doubles: plain sequential</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-sum-negative-zero">duckdb-sum-negative-zero</a></th><td>SUM and AVG of only -0.0 give +0.0</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-sum-partial-overflow">duckdb-sum-partial-overflow</a></th><td>A double SUM whose finite partial sum overflows beside an infinity: NaN</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-var-distribution">duckdb-var-distribution</a></th><td>variance and stddev are the sample's</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-var-pop-one-value">duckdb-var-pop-one-value</a></th><td>VAR_POP and STDDEV_POP of one value are 0, even for NaN or ±inf</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-var-stddev">duckdb-var-stddev</a></th><td>VAR_* and STDDEV_* of doubles: Welford, Chan merge</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 27 facts in aggregates</button></p></section>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-var-stddev">duckdb-var-stddev</a></th><td>VAR_* and STDDEV_* of doubles: Welford, Chan merge</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 28 facts in aggregates</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-windows"><h2 id="overview-windows" class="anchored">windows <span class="lg-sub">· 4 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ntile">duckdb-ntile</a></th><td>NTILE: the SQL standard's buckets, the larger first</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-window-arg-order">duckdb-window-arg-order</a></th><td>Ranking functions with an ORDER BY of their own rank within the frame</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-window-frame">duckdb-window-frame</a></th><td>Default frame: RANGE up to the current row's peers with an order, the whole partition without; NULLs last in ranks</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#duckdb-window-sum-order">duckdb-window-sum-order</a></th><td>Windowed SUM/AVG of doubles: a segment tree of fanout 16, or per-thread partials</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-window-sum-order">duckdb-window-sum-order</a></th><td>Windowed SUM/AVG of doubles: a segment tree of fanout 16, or per-thread partials</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 4 facts in windows</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 5 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F2">duckdb-F2</a></th><td>NULLs in ORDER BY</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1169,7 +1172,7 @@ Provenance
 <div class="lg-meta">
 <p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>deviation</span> <span class="lg-ev lg-ev-fuzz">fuzz</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">integers</span></p>
 </div>
-<p>Verdict: deviation: unbounded, and reported as a warning</p>
+<p>Verdict: native: DuckDB raises at the declared width, as the reference does</p>
 <p>DuckDB raises <code>Out of Range Error: Overflow …</code> at the declared width, <code>TINYINT</code> included, which is the reference (native). If a plan asks for <code>SILENT</code> or <code>SATURATE</code>, it needs a shim: compute in <code>HUGEINT</code> and wrap, <code>((x::HUGEINT + y + 2^(w-1)) % 2^w + 2^w) % 2^w - 2^(w-1)</code>, or clamp, <code>LEAST(GREATEST(x::HUGEINT + y, MIN_w), MAX_w)</code>, then cast back. <code>HUGEINT</code> holds every <code>i64</code> product, so both are exact. The written plan must emit the arithmetic at its declared width (S2 in the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/README.md">README</a>).</p>
 <p>Frontend (duckdb-F3): DuckDB gives an integer literal the narrowest type that holds it, so <code>100::TINYINT + 50</code> is an <code>i8</code> addition in DuckDB, and an <code>i64</code> one in DataFusion’s plan.</p>
 <p>The docs are silent on integer arithmetic raising at the operands’ declared width: a docs gap.</p>
@@ -1177,8 +1180,8 @@ Provenance
 <dl>
 <dt>Reference</dt>
 <dd>
-Substrait and the reference: <code>add</code>, <code>subtract</code>, <code>multiply</code>, <code>negate</code> and <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> on <code>i8</code>/<code>i16</code>/<code>i32</code>/<code>i64</code> return the same type; <code>divide</code> on integers overflows for <code>MIN / -1</code>. With <code>overflow</code> omitted, the reference raises when the result does not fit the declared type.
-Lean, <code>+ - *</code> and negation: deviation. <code>Rel.eval</code>’s integers are unbounded, and <code>UnFn.wrap n</code>, which marks arithmetic narrower than 64 bits, is the identity (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/core/Sverify/Core/Expr.lean#L134"><code>Expr.lean:134</code></a>). <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports the overflow only as a warning (<code>may wrap around</code>, not an error), and the parser accepts only <code>SILENT</code> for <code>+ - *</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/frontend/Sverify/Frontend/Parse.lean#L770"><code>Parse.lean:770</code></a>). So <code>9223372036854775800 + 5000</code> and <code>100::TINYINT + 50::TINYINT</code> answer <code>9223372036854780800</code> and <code>150</code>, with no error, where the reference raises. The fix: report overflow at the declared width as an error, and accept <code>overflow: ERROR</code> (and the omitted option) rather than only <code>SILENT</code>.
+Substrait and the reference: <code>add</code>, <code>subtract</code>, <code>multiply</code>, <a href="../reference/engines.parts.Backend.html#sverify.engines.parts.Backend.negate" class="gdls-link gdls-code">negate</a> and <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> on <code>i8</code>/<code>i16</code>/<code>i32</code>/<code>i64</code> return the same type; <code>divide</code> on integers overflows for <code>MIN / -1</code>. With <code>overflow</code> omitted, the reference raises when the result does not fit the declared type.
+Lean: the reference raises at the declared width (#202, #241). <code>+</code>, <code>-</code>, <code>*</code> and negation report the overflow (<code>BinFn.issue</code>, <code>UnFn.issue</code>), and wrap around or clamp only where the plan asks for <code>SILENT</code> or <code>SATURATE</code> (<code>UnFn.fit</code>). So <code>9223372036854775800 + 5000</code> and <code>100::TINYINT + 50::TINYINT</code> raise, as DuckDB does, and the table states DuckDB’s <code>overflow</code> as native (<code>Profile.duckdb.table</code>).
 </dd>
 <dt>Options</dt>
 <dd>
@@ -1190,7 +1193,7 @@ Lean, <code>+ - *</code> and negation: deviation. <code>Rel.eval</code>’s inte
 </dd>
 <dt>Constructs</dt>
 <dd>
-<code>+</code>, <code>-</code>, <code>*</code>, <code>unary -</code>, <code>add</code>, <code>subtract</code>, <code>multiply</code>, <code>negate</code>
+<code>+</code>, <code>-</code>, <code>*</code>, <code>unary -</code>, <code>add</code>, <code>subtract</code>, <code>multiply</code>, <a href="../reference/engines.parts.Backend.html#sverify.engines.parts.Backend.negate" class="gdls-link gdls-code">negate</a>
 </dd>
 <dt>See</dt>
 <dd>
@@ -1321,7 +1324,7 @@ Provenance
 <dl>
 <dt>Reference</dt>
 <dd>
-<code>add</code>, <code>subtract</code>, <code>multiply</code>, <code>negate</code> with <code>overflow: ERROR</code>.
+<code>add</code>, <code>subtract</code>, <code>multiply</code>, <a href="../reference/engines.parts.Backend.html#sverify.engines.parts.Backend.negate" class="gdls-link gdls-code">negate</a> with <code>overflow: ERROR</code>.
 </dd>
 <dt>Options</dt>
 <dd>
@@ -1491,7 +1494,7 @@ Provenance
 <p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">integers</span></p>
 </div>
 <p>Verdict: no option matches</p>
-<p>Raises on a negative operand, on bits shifted out, and on shifts below 0 or beyond 63 (but <code>0 &lt;&lt; y</code> is 0 for any <code>y</code>).</p>
+<p>Raises on a negative operand, on bits shifted out, and on shifts below 0 or beyond 63 (but <code>0 &lt;&lt; y</code> is 0 for any <code>y ≥ 0</code>; a negative count raises first, <code>0 &lt;&lt; -1</code> included).</p>
 <p>The docs are silent on negative operands, shifted-out bits and out-of-range shifts: a docs gap.</p>
 <div class="lg-fields">
 <dl>
@@ -1675,7 +1678,7 @@ Provenance
 <section id="duckdb-R3" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-R3">duckdb-R3: Integer <code>modulus</code>: zero divisor and sign</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-fuzz">fuzz</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">integers</span></p>
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-fuzz">fuzz</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">integers</span></p>
 </div>
 <p>Verdict: no finding; <code>division_type</code> open, no diff</p>
 <p>Native, except <code>MIN % -1</code>. <code>%</code> raises on zero and truncates (<code>-7 % 2 = -1</code>, <code>7 % -2 = 1</code>), as Lean does, so <code>division_type</code> makes no difference between the two. But <code>MIN % -1</code> raises <code>Overflow in division</code>, where the reference gives 0 (found by the probes, duckdb-R15-int-modulus), so the SQL writes that case out.</p>
@@ -1898,7 +1901,7 @@ Provenance
 </div>
 <p>Verdict: <code>MIN % -1</code> is 0 at every integer width at 2.0.1, as the reference says; at 2.0.0 it raised <code>Overflow in division</code>; the SQL writes the case out at both versions</p>
 <p>The probe of <code>BIGINT % BIGINT</code> (<code>engines/duckdb/replay/probes.json</code>) over the 64-bit bounds finds one row that moved: <code>-9223372036854775808 % -1</code> raised <code>Out of Range Error: Overflow in division of -9223372036854775808 / -1</code> at 2.0.0 (<code>duckdb-R15-int-modulus</code>) and is 0 at 2.0.1 (DD-18). At 2.0.1 the candidate <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a> of <code>on_division_by_zero</code> matches all 121 rows of the probe (the NULL candidate for the rows where <code>error_on_division_by_zero</code> is off), where at 2.0.0 none did. The probes <code>int-mod-min-i8</code>, <code>int-mod-min-i16</code>, <code>int-mod-min-i32</code> and <code>int-mod-min-i64</code> (observations of <code>probes.json</code>) each raised at 2.0.0 and give 0 at 2.0.1.</p>
-<p>The change is error-side (D70): DuckDB raises less than at 2.0.0, and gives the reference’s value. The profile’s <code>min_mod_neg_one</code> row still says <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, which stays a safe bound at 2.0.1 (a plan verified under the engine’s own semantics is not claimed to avoid a raise that no longer happens). The lowering writes the case out (<code>MIN % -1 written out</code>), so a plan runs the same at both versions.</p>
+<p>The change is error-side (D70): DuckDB raises less than at 2.0.0, and gives the reference’s value. The profile’s <code>min_mod_neg_one</code> row allows both, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a> (2.0.0) and <code>ZERO</code> (2.0.1), since the table holds at both versions. The lowering writes the case out (<code>MIN % -1 written out</code>), so a plan runs the same at both versions.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -2449,7 +2452,7 @@ Provenance
 <section id="duckdb-decimal-trunc" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-decimal-trunc">duckdb-decimal-trunc: <code>trunc(x)</code> of a decimal: exact, toward zero, a <code>DECIMAL(p', 0)</code> for every type</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">decimals</span></p>
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">decimals</span></p>
 </div>
 <p>Verdict: <code>trunc</code> of a decimal is the truncated integer at scale 0, never a DOUBLE; <code>CAST(trunc(x) AS HUGEINT)</code> is exact on 38 digits</p>
 <p><code>trunc(x)</code> of a <code>DECIMAL(p, s)</code> is <code>x</code> truncated toward zero, as a decimal of scale 0, for every one of the 779 types (1 ≤ p ≤ 38, 0 ≤ s ≤ p): 38 result types <code>DECIMAL(p', 0)</code>, never a DOUBLE, <code>DECIMAL(38,38)</code> included, where <code>x % 1</code> falls back to DOUBLE (duckdb-decimal-modulus). <code>trunc</code> of <code>0.99…9</code> (38 nines) at <code>DECIMAL(38,38)</code> is <code>0</code>.</p>
@@ -2688,7 +2691,7 @@ Provenance
 </div>
 <p>Verdict: no option matches: NaN from ±inf; <code>/</code> by zero is IEEE</p>
 <p>Operations on ±inf that have no value give NaN (<code>inf - inf</code>, <code>0 * inf</code>, <code>inf / inf</code>), where the reference raises a domain error (#257); <code>/</code> by zero is IEEE (duckdb-R5).</p>
-<p>With <code>ieee_floating_point_ops</code> off, a zero divisor of doubles raises, and so do the elementary functions outside their domains (as the reference does), and <code>power(0, negative)</code> raises; the NaN of <code>inf - inf</code>, <code>0 * inf</code> and <code>inf / inf</code>, <code>atan2(0, 0)</code> and the shifts are unchanged.</p>
+<p>With <code>ieee_floating_point_ops</code> off, a zero divisor of doubles raises (NULL with <code>error_on_division_by_zero</code> off too), and so do the elementary functions outside their domains (as the reference does), and <code>power(0, negative)</code> raises; the NaN of <code>inf - inf</code>, <code>0 * inf</code> and <code>inf / inf</code>, <code>atan2(0, 0)</code> and the shifts are unchanged.</p>
 <p><code>FLOAT</code> behaves the same by the docs (2.0, PostgreSQL Compatibility): <code>'Infinity'::FLOAT / 'Infinity'::FLOAT</code> and <code>'Infinity'::FLOAT - 'Infinity'::FLOAT</code> are NaN, and DuckDB follows IEEE 754 for division by zero and operations on infinities. <code>inf / inf</code> is the reference’s domain error of <code>divide</code> (<code>on_domain_error</code>), which DuckDB answers with NaN.</p>
 <p>Round 4 (probes): on FLOAT, <code>inf / inf</code>, <code>0 * inf</code>, <code>inf - inf</code> and <code>0 / 0</code> are NaN, <code>1 / 0</code> is <code>inf</code> and <code>-1 / 0</code> is <code>-inf</code>, with a FLOAT result: as on DOUBLE.</p>
 <div class="lg-fields">
@@ -3215,7 +3218,7 @@ Provenance
 </div>
 <p>Verdict: fixed (#204): an error unless the plan asks for IEEE, LIMIT or NULL</p>
 <p>IEEE, under DuckDB’s default settings (corrected by the probes, duckdb-R15). <code>error_on_division_by_zero</code> is about integers; doubles follow <code>ieee_floating_point_ops</code>, on by default, under which <code>x / 0.0</code> is <code>±inf</code> and <code>0.0 / 0.0</code> NaN, whatever <code>error_on_division_by_zero</code> says.</p>
-<p>So the reference default (<a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>) needs the guard of duckdb-R2, and so does <code>IEEE</code> where the dividend is infinite (<code>inf / inf</code> is NaN in DuckDB, a domain error in the reference). With <code>ieee_floating_point_ops</code> off, a zero divisor raises, which is the reference. <code>NULL</code> and <code>LIMIT</code> need a <code>CASE</code>.</p>
+<p>So the reference default (<a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>) needs the guard of duckdb-R2, and so does <code>IEEE</code> where the dividend is infinite (<code>inf / inf</code> is NaN in DuckDB, a domain error in the reference). With <code>ieee_floating_point_ops</code> off, a zero divisor raises under <code>error_on_division_by_zero</code> (the default), which is the reference, and gives NULL with that setting off too. <code>NULL</code> and <code>LIMIT</code> need a <code>CASE</code>.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -3462,7 +3465,7 @@ Provenance
 <section id="duckdb-float-math-double" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-float-math-double">duckdb-float-math-double: Math functions compute in DOUBLE, also for FLOAT</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">doubles</span></p>
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">doubles</span></p>
 </div>
 <p>Verdict: fp32 inputs widen to DOUBLE and the result is DOUBLE; <code>round(FLOAT)</code> stays FLOAT</p>
 <p><code>sqrt</code>, <code>exp</code>, <code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>, <code>acos</code>, <code>atan</code>, <code>atan2</code>, <code>power</code>, <code>ln</code>, <code>log</code>, <code>log10</code> and <code>log2</code> each have one signature, of DOUBLE to DOUBLE. A FLOAT argument is cast to DOUBLE, which is exact (<code>TryCastWithOverflowCheck(float, double)</code> is a plain conversion), and the result is a DOUBLE: one libm call on doubles, rounded once to binary64. DuckDB has no binary32 version of these functions, so a FLOAT input gets the fp64 answer.</p>
@@ -3533,7 +3536,7 @@ Provenance
 <div class="lg-meta">
 <p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">doubles</span></p>
 </div>
-<p>Verdict: as the profile: <code>round_zero_sign</code> = <code>IEEE</code>, <code>zero_sign</code> = <code>IEEE</code>, <code>pow_one_inf</code> = <code>ONE</code>; no integer conversion (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a> does not arise)</p>
+<p>Verdict: as the profile: <code>round_zero_sign</code> = <code>IEEE</code>, <code>zero_sign</code> = <code>ONE_ZERO</code>, <code>pow_one_inf</code> = <code>ONE</code>; no integer conversion (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a> does not arise)</p>
 <p><code>round</code>, <code>ceil</code> and <code>floor</code> return the argument’s own type, DOUBLE for DOUBLE and FLOAT for FLOAT, never an integer: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a> does not arise for them (past 2^63 the value stays a float: <code>round(1e30)</code> is 1e30). A negative value that reaches zero gives <code>-0.0</code> (<code>round(-0.4)</code>, <code>ceil(-0.4)</code>, <code>ceil(-0.6)</code>), and <code>-0.0</code> stays <code>-0.0</code> through all three, for FLOAT as for DOUBLE. NaN and ±inf come back unchanged.</p>
 <p><code>atan2</code> and <code>sqrt</code> keep the sign of a zero argument: <code>atan2(-0.0, 1)</code> and <code>sqrt(-0.0)</code> are <code>-0.0</code>, <code>atan2(0.0, -1)</code> is π and <code>atan2(±0.0, -0.0)</code> is -π. <code>atan2</code> of FLOATs is typed DOUBLE (the arguments are cast); <code>sqrt</code> and <code>power</code> of FLOATs likewise give DOUBLE.</p>
 <p><code>power(1, ±inf)</code>, <code>power(-1, ±inf)</code>, <code>power(1, NaN)</code> and <code>power(NaN, 0)</code> are 1.0 on FLOAT arguments, as on DOUBLE (duckdb-pow-one-inf).</p>
@@ -3541,7 +3544,7 @@ Provenance
 <dl>
 <dt>Reference</dt>
 <dd>
-The sign of a zero result of <code>round</code>, <code>floor</code> and <code>ceil</code> is <code>round_zero_sign</code>, left open by the reference (<code>eval</code> gives <code>+0.0</code>; the ruling of 2026-11-09 in duckdb-R15-round); <code>zero_sign</code> = <code>ONE_ZERO</code>; <code>pow_one_inf</code> = <code>ONE</code> (D40). <code>round</code>, <code>floor</code> and <code>ceil</code> return the double, so <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a> does not arise.
+The sign of a zero result of <code>round</code>, <code>floor</code> and <code>ceil</code> is <code>round_zero_sign</code>, left open by the reference (<code>eval</code> gives IEEE’s <code>-0.0</code>, D75); <code>zero_sign</code> = <code>ONE_ZERO</code>; <code>pow_one_inf</code> = <code>ONE</code> (D40). <code>round</code>, <code>floor</code> and <code>ceil</code> return the double, so <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a> does not arise.
 </dd>
 <dt>Options</dt>
 <dd>
@@ -4116,7 +4119,7 @@ Provenance
 <section id="duckdb-round-digits-3" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-round-digits-3">duckdb-round-digits-3: <code>round(DOUBLE, d)</code> at 1 ≤ d ≤ 22: the exact product decides a midpoint</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">doubles</span></p>
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">doubles</span></p>
 </div>
 <p>Verdict: another value than the reference at a midpoint product, for 1 ≤ d ≤ 22</p>
 <p>DuckDB 2.0.1 rounds to <code>d</code> digits as 2.0.0 does (<code>duckdb-round-digits-2</code>), except at <code>1 ≤ d ≤ 22</code>: where <code>x · 10^d</code> rounds onto a midpoint that the stored <code>x</code> is not on, the exact product decides. <code>round(2.675, 2)</code> is <code>2.67</code>, where <code>round(2.675 * 100) / 100</code> is <code>2.68</code>.</p>
@@ -4163,6 +4166,86 @@ Provenance
 <ul>
 <li><code>SELECT round(2.675::DOUBLE, 2), round(2.675::DOUBLE * 100) / 100, round(-2.675::DOUBLE, 2), round(527.55::DOUBLE, 1), round(37.485::DOUBLE, 2), round(858.3095::DOUBLE, 3), round(2.5::DOUBLE, 0), round(0.125::DOUBLE, 2), round(1.005::DOUBLE, 2), round(2.675e-21::DOUBLE, 23), round(2.675e-21::DOUBLE * 1e23) / 1e23</code> gives <code>(2.67, 2.68, -2.67, 527.5, 37.48, 858.309, 3.0, 0.13, 1.0, 2.6800000000000003e-21, 2.6800000000000003e-21)</code></li>
 <li><code>import duckdb, math, random; random.seed(7); con = duckdb.connect(); for d in [-3, -1, 0, 1, 2, 3, 6, 15, 22, 23, 25, 30, 100, 308, 309, 400]: e = min(max(d, -300), 300); ks = [random.randint(-10**6, 10**6) for _ in range(4000)]; vs = [(k + 0.5) / 10**e if e &gt;= 0 else (k + 0.5) * 10**(-e) for k in ks]; xs = [w for v in vs for w in (v, math.nextafter(v, math.inf), math.nextafter(v, -math.inf))] + [2.675, -2.675, 1.005, 0.125, 1e300, -1e-300, 5e-324]; con.execute('CREATE OR REPLACE TABLE t AS SELECT unnest(?::DOUBLE[]) x', [xs]); m = f'pow(10.0, {abs(d)})'; g = f'round(x * {m}) / {m}' if d &gt;= 0 else f'round(x / {m}) * {m}'; print(d, con.execute(f'SELECT count(*) FILTER (WHERE NOT (r IS NOT DISTINCT FROM g OR isinf(g) OR isnan(g))), count(*) FILTER (WHERE isinf(g) OR isnan(g)) FROM (SELECT round(x, {d}) r, {g} g FROM t)').fetchone(), len(xs))</code> gives <code>-3 (0, 0); -1 (0, 0); 0 (0, 0); 1 (2013, 0); 2 (1968, 0); 3 (1973, 0); 6 (1974, 0); 15 (2122, 1); 22 (2001, 1); 23 (0, 1); 25 (0, 1); 30 (0, 1); 100 (0, 1); 308 (0, 3); 309 (0, 12007); 400 (0, 12007), of 12007 rows each: the rows that differ from the formula where it is finite, and the rows where it is not</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="duckdb-round-even" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-round-even">duckdb-round-even: <code>round_even(DOUBLE, 0)</code> rounds half to even</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">doubles</span></p>
+</div>
+<p>Verdict: native: the reference’s <code>TIE_TO_EVEN</code> at <code>fp.round</code></p>
+<p><code>round_even(x, 0)</code> of a double rounds a half to the even integer: 2.5 gives 2.0, 3.5 gives 4.0, -2.5 gives -2.0 and 0.5 gives 0.0. A negative value that rounds to zero keeps IEEE’s sign (<code>round_even(-0.5, 0)</code> is -0.0), NaN and ±∞ stay, NULL gives NULL, and the result is a <code>DOUBLE</code>. This is the form the DuckDB writer gives <code>round</code> with <code>TIE_TO_EVEN</code> (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_round_even" class="gdls-link gdls-code">Dialect.float_round_even</a>).</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+<code>UnFn.froundEven</code> rounds half to even, the reference’s <code>TIE_TO_EVEN</code> member at <code>fp.round</code>, with either zero for a rounded zero (<code>round_zero_sign</code> <code>ANY</code>).
+</dd>
+<dt>Options</dt>
+<dd>
+<code>rounding</code>
+</dd>
+<dt>Choice rows</dt>
+<dd>
+<code>fp.round</code> <code>rounding</code> (fp64)
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>round_even</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3738">#3738</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-12, probe, by L5 engine-table lane (#3738), duckdb 2.0.1, Python
+<ul>
+<li><code>SELECT round_even(2.5::DOUBLE, 0), round_even(0.5::DOUBLE, 0), round_even(-2.5::DOUBLE, 0), round_even(-0.5::DOUBLE, 0), round_even(3.5::DOUBLE, 0), round_even('nan'::DOUBLE, 0), round_even('inf'::DOUBLE, 0), round_even(NULL::DOUBLE, 0), round_even(-0.0::DOUBLE, 0), typeof(round_even(2.5::DOUBLE, 0))</code> gives <code>2.0, 0.0, -2.0, -0.0, 4.0, nan, inf, NULL, -0.0, DOUBLE</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="duckdb-sign-nan" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-sign-nan">duckdb-sign-nan: <code>sign</code> of NaN</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">doubles</span></p>
+</div>
+<p>Verdict: not written: sverify’s plans reach DuckDB with no <code>sign</code></p>
+<p><code>sign</code> of a DOUBLE or FLOAT NaN is 0, of either sign of NaN. Of ±inf it is ±1, of both zeros 0, of NULL NULL.</p>
+<p>Ibis’s DuckDB SQL writes <code>sign(x)</code>, so Ibis on DuckDB gives 0.0 for NaN where the reference gives NaN (D74, ruling 425).</p>
+<p>sverify writes no <code>sign</code> for DuckDB: the Ibis producer writes it as <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.is_nan" class="gdls-link gdls-code">is_nan</a>, <code>&lt;</code> and <code>&gt;</code> (<code>ibis_substrait.core._sign</code>), so a plan gives NaN for NaN on DuckDB too. The fact backs D74’s row for Ibis’s own SQL only.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+<code>sign</code> of NaN is NaN, of ±inf ±1, of both zeros 0, of NULL NULL.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>sign</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3831">#3831</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-13, probe, by review lane L13, #3831: DuckDB 2.0.1 from the root venv, default settings. The coverage case <code>sign</code> on Ibis 12.0.0 gives 0.0 for a NaN <code>amount</code> through Ibis’s DuckDB backend.
+<ul>
+<li><code>SELECT sign('NaN'::DOUBLE), sign('-NaN'::DOUBLE), sign('inf'::DOUBLE), sign('-inf'::DOUBLE), sign(0.0::DOUBLE), sign(-0.0::DOUBLE), sign(NULL::DOUBLE), sign(-2.5::DOUBLE), sign('NaN'::FLOAT)</code> gives <code>0, 0, 1, -1, 0, 0, NULL, -1, 0</code></li>
 </ul></li>
 </ul>
 </details>
@@ -4284,7 +4367,7 @@ Provenance
 <section id="duckdb-ulp-libm" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-ulp-libm">duckdb-ulp-libm: Elementary functions and logarithms: the platform libm on doubles</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">doubles</span></p>
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">doubles</span></p>
 </div>
 <p>Verdict: sqrt correctly rounded; macOS: tan 2.4 ulp, log(b, x) 1.4 ulp, the rest &lt; 1 ulp; Linux: glibc’s bounds</p>
 <p>Each function is one <code>&lt;cmath&gt;</code> call on <code>double</code> (<code>std::sqrt</code>, <code>std::exp</code>, <code>std::log</code>, <code>std::log10</code>, <code>std::log2</code>, <code>std::pow</code>, <code>std::sin</code>, …): the platform’s libm, so every bound but sqrt’s is platform-dependent. <code>log(b, x)</code> is <code>log10(x) / log10(b)</code>: two libm calls and a division. <code>pow</code> has no shortcuts. A FLOAT argument widens exactly to DOUBLE and the result is DOUBLE (duckdb-float-math-double), so an fp32 input gets the fp64 libm answer.</p>
@@ -7338,7 +7421,7 @@ Provenance
 <div class="lg-meta">
 <p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>deviation</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
-<p>Verdict: deviation: unbounded, and reported as a warning</p>
+<p>Verdict: shimmed: <code>SUM(BIGINT)</code> is a HUGEINT in DuckDB; the written plan raises past <code>i64</code>, as the reference does</p>
 <p>Shim. <code>SUM(BIGINT)</code> returns <code>HUGEINT</code> and never overflows at 64 bits, so DuckDB alone answers where the reference raises. <code>CAST(SUM(x) AS BIGINT)</code> raises past <code>i64</code>. sverify’s written plan already guards this and raises (<code>test_sum.test:68</code>).</p>
 <p><code>avg</code> of integers returns <code>DOUBLE</code> in DuckDB (duckdb-avg-int). sverify’s written SQL computes an <code>i64</code> average as the exact <code>HUGEINT</code> sum <code>//</code> the count (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.int_avg" class="gdls-link gdls-code">int_avg</a> in <code>engines/duckdb/src/sverify_duckdb/dialect.py</code>). DataFusion’s <code>avg</code> is a double, so it refuses an integer one.</p>
 <p>Round 4 (probes): <code>sum</code> of TINYINT and SMALLINT is a HUGEINT, so 127 + 126 = 253 and 32767 + 32766 = 65533 without an error.</p>
@@ -7348,7 +7431,7 @@ Provenance
 <dt>Reference</dt>
 <dd>
 Substrait and the reference: <code>sum</code> of <code>i8</code>…<code>i64</code> returns <code>i64?</code>; with <code>overflow</code> omitted, a sum outside <code>i64</code> raises.
-Lean: deviation. The sum is unbounded, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports it as a warning (<code>may wrap around</code>, <code>sumWraps</code>); the parser accepts only <code>SILENT</code>. <code>SUM(b)</code> of values summing past <code>2⁶³</code> answers <code>4611686018427388403500</code>, and <code>SUM(b)::BIGINT</code> the same, since a cast to <code>BIGINT</code> is not checked.
+Lean: a sum outside <code>i64</code> is the issue <code>sumWraps</code> (<a href="../reference/types.Issue.html#sverify.types.Issue.assumed" class="gdls-link gdls-code">Issue.assumed</a>), an error of the reference that an inferred precondition rules out, checked on the data while the job runs where the bounds do not prove it (ruling 311). DuckDB’s HUGEINT sum does not raise there, so the written plan casts it back to <code>BIGINT</code>, which raises past <code>i64</code>.
 <code>avg</code> of integers (decided on #209, fixed): it follows the plan’s declared output type. With <code>fp64</code> (DataFusion’s plans), it is the mean as a double; with <code>i64</code> (Substrait’s own impl), it is the exact mean truncated toward zero (<code>AggFn.iavg</code>), which always fits.
 </dd>
 <dt>Options</dt>
@@ -7532,7 +7615,7 @@ Provenance
 <section id="duckdb-avg-double" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-avg-double">duckdb-avg-double: <code>AVG</code> of doubles: plain sum by the count</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
 <p>Verdict: plain sum / n</p>
 <p><code>AVG(DOUBLE)</code> is the plain sequential sum (duckdb-sum-double) divided by the count; <code>favg</code> uses the Kahan sum (duckdb-kahan-sum).</p>
@@ -7605,7 +7688,7 @@ Provenance
 <section id="duckdb-avg-int" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-avg-int">duckdb-avg-int: <code>AVG</code> of integers: a <code>DOUBLE</code> within a bound of the exact mean</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
 <p>Verdict: <code>DOUBLE</code>; for exact sum s and count n: |s| &lt;= 2^53 and n &lt;= 2^53, one of the two doubles around s/n (s/n itself when it is a double); otherwise within 8 * 2^-53 of s/n, relatively</p>
 <p>For the non-NULL values with exact sum <code>s</code> and count <code>n</code>, <code>avg</code> of <code>INTEGER</code> or <code>BIGINT</code> returns a double <code>r</code> with: <code>|s| &lt;= 2^53</code> and <code>n &lt;= 2^53</code>, <code>r</code> is one of the two doubles around <code>s / n</code>, and <code>s / n</code> itself when that is a double; otherwise <code>|r - s / n| &lt;= 8 * 2^-53 * |s / n|</code>, a bound that covers every path below (the sum rounded to a double, then divided; the 80-bit quotient rounded again; the two-rounding cast of a negative sum; a count past <code>2^53</code> rounded). The constant is derived path by path in the last provenance entry (12d-2 of #1608). Which member of the set comes back depends on the platform’s <code>long double</code>, on the plan’s shape, on sibling aggregates, on statistics and on optimizer settings, so the set is the fact and no shape is. The paragraphs below are the evidence.</p>
@@ -7881,7 +7964,7 @@ Provenance
 <section id="duckdb-covar" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-covar">duckdb-covar: <code>COVAR_*</code> of doubles: Welford co-moment, Chan merge</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
 <p>Verdict: Welford co-moment; Chan merge</p>
 <p>The co-moment is updated online (Schubert and Gertz 2018, eq. 4.3): <code>C += dx * (y - meany_new)</code>, where <code>dx</code> uses the old mean of x. Partial states merge with means <code>(n_s * mean_s + n_t * mean_t) / n</code> and <code>C = C_s + C_t + dx * dy * n_s * n_t / n</code>.</p>
@@ -8036,7 +8119,7 @@ Provenance
 <section id="duckdb-float-sum-order" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-float-sum-order">duckdb-float-sum-order: <code>SUM</code> and <code>AVG</code> of floats depend on the order of the rows; IEEE special values</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
 <p>Verdict: order-dependent plain sum; <code>fsum</code>/<code>favg</code> Kahan; NaN from <code>+inf</code> and <code>-inf</code></p>
 <p>“The floating-point versions of” <code>sum</code> “are affected by ordering”; so are <code>avg</code>, <code>fsum</code> and <code>favg</code>, the last two with Kahan summation. The order in which rows reach a whole-table or grouped aggregate is not guaranteed unless the aggregate states an <code>ORDER BY</code> (Order Preservation). Both <code>FLOAT</code> and <code>DOUBLE</code> are named: the docs do not say whether a <code>FLOAT</code> sum accumulates in <code>FLOAT</code> or <code>DOUBLE</code>, nor its result type (round 2, source).</p>
@@ -8217,7 +8300,7 @@ Provenance
 <p>Verdict: the zeros compare equal; the sign of the result depends on the order of the rows</p>
 <p><code>min</code> and <code>max</code> of <code>FLOAT</code> and <code>DOUBLE</code> are the <code>float</code> and <code>double</code> instantiations of one template (<code>NumericMinMaxBase</code>). Each update is <code>Min::Operation(state, input)</code>, which for floats is <code>MinFloatingPoint</code>: a NaN is skipped, otherwise <code>right &gt; left ? left : right</code>. When the state and the input compare equal, as <code>-0.0</code> and <code>0.0</code> do, the input replaces the state. <code>MaxFloatingPoint</code> is <code>left &gt; right ? left : right</code> (a NaN wins), with the same rule for ties. Merging two partial states applies the same operation, the other state as the input.</p>
 <p>So <code>MIN</code> over <code>0.0</code> and <code>-0.0</code> returns the zero read last, which depends on the order rows reach the aggregate and on how the parallel states merge. The sign is kept. A sort also treats the zeros as equal: <code>Radix::EncodeDouble</code> and <code>EncodeFloat</code> give both zeros the same key.</p>
-<p>The group’s <code>quantile_disc</code> and <code>median</code> were not read for this row.</p>
+<p>The group’s <code>quantile_disc</code> and <code>median</code> were not read for this row. A <code>QUANTILE_CONT</code> or <code>median</code> between neighbours that are zeros gives DuckDB’s own member as well: sverify’s SQL prints what DuckDB gives (ruling 411, #3683, which removed the writer’s <code>+ 0.0</code>), and the exact level names a continuous quantile open.</p>
 <p>Round 4 (probes): <code>min</code> and <code>max</code> of the rows 0.0, -0.0 are both <code>-0.0</code>, and of -0.0, 0.0 both <code>+0.0</code>, for DOUBLE and FLOAT: the zero read last wins. Over 1M rows the result was the last zero in table order at 1 and at 4 threads, in every run (10 to 20 each), so the merge order the source allows to vary did not show.</p>
 <p>Round 5 (probes, #1512): over a frame of both zeros, <code>min</code> and <code>max</code> also keep the zero read last, at 1 and at 4 threads (<code>minmax-zero-frames-*-threads</code>). <code>quantile_disc</code> of the rows 0.0, -0.0, 0.0, -0.0 gives <code>+0.0</code> at q = 0 and <code>-0.0</code> at q = 0.5 and 1: the zero at the picked position, whatever the thread count (<code>quantile-disc-zero-*-threads</code>).</p>
 <p>The docs are silent on which of two equal zeros <code>min</code> and <code>max</code> return: a docs gap. No upstream test pins this; it may change between versions.</p>
@@ -8708,7 +8791,7 @@ Provenance
 <section id="duckdb-stat-arg-types" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-stat-arg-types">duckdb-stat-arg-types: Statistical aggregates of integers and decimals: cast to <code>DOUBLE</code> first</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
 <p>Verdict: one <code>DOUBLE</code> overload each; <code>BIGINT</code> and <code>DECIMAL</code> arguments are cast, then the doubles’ algorithm</p>
 <p><code>var_samp</code>, <code>var_pop</code>, <code>stddev_samp</code>, <code>stddev_pop</code> (and the aliases <code>variance</code>, <code>stddev</code>) each have a single overload, <code>DOUBLE</code> to <code>DOUBLE</code>; <code>covar_samp</code>, <code>covar_pop</code> and <code>corr</code> a single <code>(DOUBLE, DOUBLE)</code> one. A <code>BIGINT</code> or <code>DECIMAL</code> argument binds through the implicit cast to <code>DOUBLE</code>. <code>BIGINT</code> to <code>DOUBLE</code> is the C++ conversion, round to nearest, exact up to 2^53. <code>DECIMAL</code> to <code>DOUBLE</code> is correctly rounded: one division by an exact power of ten when the operands are exact, otherwise fast_float’s decimal-to-binary conversion.</p>
@@ -8873,7 +8956,7 @@ Provenance
 <section id="duckdb-sum-double" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-sum-double">duckdb-sum-double: <code>SUM</code> of doubles: plain sequential</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
 <p>Verdict: plain recursive summation</p>
 <p><code>SUM(DOUBLE)</code> adds each value to the state in turn (<code>state.value += input</code>), and partial states merge by plain addition. The order of the values depends on the parallel plan.</p>
@@ -8955,6 +9038,51 @@ Provenance
 <li>2026-11-24, probe, by session types-casts (#2587, ruling 285 F2), engines/polars/probes/negzero_sum.py: duckdb 2.0.1 Python package, macOS arm64, Python 3.12.
 <ul>
 <li><code>SUM and AVG of a double column holding {-0.0} and {-0.0, -0.0}: ungrouped, GROUP BY, a PARTITION window and a running window</code> gives <code>+0.0 in all 14 cases</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/negzero_sum.py"><code>engines/polars/probes/negzero_sum.py</code></a></li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="duckdb-sum-partial-overflow" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-sum-partial-overflow">duckdb-sum-partial-overflow: A double <code>SUM</code> whose finite partial sum overflows beside an infinity: NaN</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">aggregates</span></p>
+</div>
+<p>Verdict: NaN where the finite values are added before the infinity and overflow to the other infinity; the reference gives the infinity</p>
+<p><code>SUM</code> and <code>AVG</code> of doubles, ungrouped, grouped and over a window, add the values in table order: [1.7e308, 1.7e308, -inf] gives NaN (1.7e308 + 1.7e308 overflows to <code>+inf</code>, and <code>+inf + -inf</code> is NaN), and any order with the infinity before the second finite value gives <code>-inf</code>. The mirror [-1.7e308, -1.7e308, inf] gives NaN and <code>inf</code> the same way. Nothing raises.</p>
+<p>With one kind of infinity of the same sign as the overflow ([1.7e308, 1.7e308, inf]) every order gives <code>inf</code>; finite values alone that overflow ([1.7e308, 1.7e308]) give <code>inf</code> (duckdb-sum-double).</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s sum is the exact sum rounded once (<code>floatSumCR</code>): beside one kind of infinity, that infinity, so <code>-inf</code> for [1.7e308, 1.7e308, -inf] (ruling 417). Every <code>sum_order</code> but <code>EXACT</code> allows the NaN already (<code>SumOrder</code>: a permutation or a tree of IEEE additions, and <code>SumBound</code> needs finite inputs), so no model widens. The written plan flags a value its inputs do not explain (<code>Shim.sum_unexplained</code>) and raises “overflow to infinity”, one-sided as F249.
+</dd>
+<dt>Options</dt>
+<dd>
+<code>float_overflow</code>
+</dd>
+<dt>Choice rows</dt>
+<dd>
+<code>agg.fsum</code> <code>float_overflow</code> (fp64)
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>sum</code>, <code>avg</code>, <code>sum window</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3802">#3802</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-12, probe, by session for #3802 (ruling 417), duckdb 2.0.1 Python, macOS arm64
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/sum_partial_overflow.py"><code>engines/polars/probes/sum_partial_overflow.py</code></a></li>
+<li><code>SUM(x), AVG(x), SUM(x) GROUP BY g, SUM(x) OVER () over every order of [1.7e308, 1.7e308, -inf], [-1.7e308, -1.7e308, inf], [1.7e308, 1.7e308, inf] and [1.7e308, 1.7e308]</code> gives <code>partial-overflow: NaN with -inf last, -inf otherwise; mirrored: NaN with inf last, inf otherwise; same-sign and finite-only: inf in every order; sum, avg, grouped and window alike</code></li>
 </ul></li>
 </ul>
 </details>
@@ -9081,7 +9209,7 @@ Provenance
 <section id="duckdb-var-stddev" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-var-stddev">duckdb-var-stddev: <code>VAR_*</code> and <code>STDDEV_*</code> of doubles: Welford, Chan merge</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
 <p>Verdict: Welford; Chan merge with fma; no clamp</p>
 <p>Welford’s online update: <code>mean_differential = (x - mean) / count</code>, <code>new_mean = mean + mean_differential</code>, <code>dsquared += (x - new_mean) * (x - mean)</code>. Partial states merge by Chan et al.: <code>delta = s.mean - t.mean</code>, <code>mean = fma(n_s / n, delta, t.mean)</code>, <code>M2 = M2_s + M2_t + delta * delta * n_s * n_t / n</code>.</p>
@@ -9314,7 +9442,7 @@ Provenance
 <section id="duckdb-window-sum-order" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-window-sum-order">duckdb-window-sum-order: Windowed <code>SUM</code>/<code>AVG</code> of doubles: a segment tree of fanout 16, or per-thread partials</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">windows</span></p>
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.0</span> <span class="lg-tag">windows</span></p>
 </div>
 <p>Verdict: a tree of sequential nodes (fanout 16) for framed windows; per-thread sequential partials for a whole-partition frame</p>
 <p>A windowed <code>sum</code> or <code>avg</code> of doubles picks its aggregator in order: DISTINCT a merge sort tree; a frame that is the whole partition (<code>OVER ()</code>, or unbounded on both sides, or <code>CURRENT ROW</code> in RANGE mode without ORDER BY) <code>WindowConstantAggregator</code>; otherwise <code>WindowSegmentTree</code> (<code>sum</code> has no custom window callback). The constant aggregator adds each thread’s rows of a partition in turn to a local state and combines the local states into the partition’s state. The segment tree sums each run of 16 rows in turn into a leaf state, and each level combines 16 states of the level below in turn; a frame’s state takes the ragged leaf values on its left, then whole nodes level by level, then the ragged right parts, each added in turn. All of it is the aggregate’s <code>+=</code> and combine (duckdb-sum-double), in <code>DOUBLE</code>.</p>
@@ -9452,16 +9580,21 @@ Provenance
 </div>
 <p>Verdict: no-finding: the join returns a result the as-of shape allows</p>
 <p>Per left row, the right row of its equality group with the greatest <code>r.t</code> at or before <code>l.t</code> (<code>l.t &gt;= r.t</code>, equal values match). A NULL key or a NULL <code>t</code> on either side never matches. LEFT keeps the unmatched left rows with NULLs, INNER drops them. Equal left rows each keep their match: the join returns one row per matched left row. At a tie on <code>r.t</code> the result is one of the tied rows, whole (every right column comes from the same row). With no equality there is one group. An empty right side matches nothing; an empty left side gives no rows.</p>
-<p>Probed on DATE, TIMESTAMP, INTEGER, BIGINT and VARCHAR <code>t</code> and on INTEGER and VARCHAR keys. Doubles are not covered (NaN and the zeros): the writer keeps the range join for them (ruling 162 A3). The strict and mirrored comparisons (<code>&gt;</code>, <code>&lt;=</code>, <code>&lt;</code>) are not covered either: the writer emits <code>&gt;=</code> only.</p>
+<p>Probed on DATE, TIMESTAMP, TIMESTAMPTZ, INTEGER, BIGINT (its bounds included), DOUBLE, DECIMAL and VARCHAR <code>t</code> and on INTEGER, DOUBLE, VARCHAR and BOOLEAN keys. Doubles compare as the reference’s do: NaN equals NaN and is the greatest value, and the two zeros are equal, in the key and in <code>t</code>. The strict and mirrored comparisons (<code>&gt;</code>, <code>&lt;=</code>, <code>&lt;</code>) are not covered: the writer emits <code>&gt;=</code> only.</p>
+<p><code>ON</code> takes one inequality: a second one (<code>r.t &gt;= l.t - 1</code>) is a binder error, <code>Multiple ASOF JOIN inequalities</code>. The join’s latest row filtered by such a bound gives what the range join with the bound in its condition gives.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
 <dd>
-<a href="../reference/asof_join.html#sverify.asof_join" class="gdls-link gdls-code">sverify.asof_join</a> and the lift of DuckDB’s <code>ASOF JOIN</code> (<code>sverify.sql_lift</code>, #805) write the shape: the left rows numbered, the inner (left) join on the equalities and <code>NOT(l.t &lt; r.t)</code>, ranked per left row by <code>r.t</code> descending, the first kept. The DuckDB writer emits <code>ASOF JOIN</code> for that shape (#1447 item 6); at a tie on <code>r.t</code> the pick may differ from the range join’s, and the report says <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> is false there.
+<a href="../reference/asof_join.html#sverify.asof_join" class="gdls-link gdls-code">sverify.asof_join</a> and the lift of DuckDB’s <code>ASOF JOIN</code> (<code>sverify.sql_lift</code>, #805) write the shape: the left rows numbered, the inner (left) join on the equalities and <code>NOT(l.t &lt; r.t)</code>, ranked per left row by <code>r.t</code> descending, the first kept. The DuckDB writer emits <code>ASOF JOIN</code> for that shape (#1447 item 6, #3824); at a tie on <code>r.t</code> the pick may differ from the range join’s, and the report says <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> is false there. A tolerance, the further conjunct <code>r.t &gt;= l.t - tolerance</code>, keeps the range join, which DuckDB runs without comparing most pairs (ruling 424, amendment E).
 </dd>
 <dt>Constructs</dt>
 <dd>
 <code>ASOF JOIN</code>, <code>ASOF LEFT JOIN</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3824">#3824</a>
 </dd>
 </dl>
 </div>
@@ -9490,6 +9623,23 @@ Provenance
 <li>2026-11-29, probe, by #2824’s DuckDB 2.0.1 sweep (duckdb 2.0.1, Python 3.12, macOS arm64): DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 14 recorded queries (a multi-statement entry checked statement by statement).
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/facts_replay.py"><code>engines/duckdb/probes/facts_replay.py</code></a> each recorded SQL query of this fact, run again: python facts_replay.py duckdb-asof-join</li>
+</ul></li>
+<li>2026-12-12, probe, by Claude session for #3824 (duckdb 2.0.1, Python 3.12, macOS arm64): Doubles (NaN, both zeros, both infinities, in the key and in <code>t</code>), DECIMAL and TIMESTAMPTZ <code>t</code>, a BOOLEAN key, the bounds of BIGINT, and a tolerance: the join’s latest row filtered by <code>r.t &gt;= l.t - 2</code> gives the <code>r.t</code> of the range join that holds the conjunct, and a second inequality in <code>ON</code> is a binder error.
+<ul>
+<li><code>SELECT l.id, r.v FROM (VALUES (1.0,'nan'::DOUBLE,1),(1.0,'inf'::DOUBLE,2),('nan'::DOUBLE,5.0,3),(0.0,0.0,4),(-0.0,-0.0,5),(1.0,-0.0,6),(1.0,1e308,7),(1.0,'-inf'::DOUBLE,8)) AS l(k,t,id) ASOF LEFT JOIN (VALUES (1.0,'nan'::DOUBLE,100),(1.0,'inf'::DOUBLE,101),(1.0,-0.0,102),('nan'::DOUBLE,4.0,103),(0.0,0.0,104),(-0.0,-1.0,105),(1.0,0.0,106)) AS r(k,t,v) ON l.k = r.k AND l.t &gt;= r.t ORDER BY l.id</code> gives <code>[(1, 100), (2, 101), (3, 103), (4, 104), (5, 104), (6, 102), (7, 102), (8, None)]</code></li>
+<li><code>SELECT l.id, r.v FROM (VALUES (1.0,'nan'::DOUBLE,1),(1.0,'inf'::DOUBLE,2),('nan'::DOUBLE,5.0,3),(0.0,0.0,4),(-0.0,-0.0,5),(1.0,-0.0,6),(1.0,1e308,7),(1.0,'-inf'::DOUBLE,8)) AS l(k,t,id) ASOF LEFT JOIN (VALUES (1.0,'nan'::DOUBLE,100),(1.0,'inf'::DOUBLE,101),(1.0,-0.0,102),('nan'::DOUBLE,4.0,103),(0.0,0.0,104),(-0.0,-1.0,105),(1.0,0.0,106)) AS r(k,t,v) ON l.t &gt;= r.t ORDER BY l.id</code> gives <code>[(1, 100), (2, 101), (3, 103), (4, 102), (5, 102), (6, 102), (7, 103), (8, None)]</code></li>
+<li><code>SELECT l.id, r.t = 0 FROM (VALUES (1.0,'nan'::DOUBLE,1),(1.0,'inf'::DOUBLE,2),('nan'::DOUBLE,5.0,3),(0.0,0.0,4),(-0.0,-0.0,5),(1.0,-0.0,6),(1.0,1e308,7),(1.0,'-inf'::DOUBLE,8)) AS l(k,t,id) ASOF LEFT JOIN (VALUES (1.0,'nan'::DOUBLE,100),(1.0,'inf'::DOUBLE,101),(1.0,-0.0,102),('nan'::DOUBLE,4.0,103),(0.0,0.0,104),(-0.0,-1.0,105),(1.0,0.0,106)) AS r(k,t,v) ON l.k = r.k AND l.t &gt;= r.t WHERE l.id IN (6, 7) ORDER BY l.id</code> gives <code>[(6, True), (7, True)]</code></li>
+<li><code>SELECT a.t, b.t FROM (SELECT 5.50::DECIMAL(9,2) AS t) a ASOF LEFT JOIN (SELECT * FROM (VALUES (5.49::DECIMAL(9,2)),(5.51::DECIMAL(9,2))) x(t)) b ON a.t &gt;= b.t</code> gives <code>[(Decimal('5.50'), Decimal('5.49'))]</code></li>
+<li><code>SELECT a.id, b.v FROM (VALUES (true,5,1),(false,5,2),(NULL,5,3)) a(k,t,id) ASOF LEFT JOIN (VALUES (true,4,1),(false,5,2),(NULL,5,3)) b(k,t,v) ON a.k = b.k AND a.t &gt;= b.t ORDER BY a.id</code> gives <code>[(1, 1), (2, 2), (3, None)]</code></li>
+<li><code>SELECT b.v FROM (SELECT TIMESTAMPTZ '2024-01-02 00:00:00+00' AS t) a ASOF LEFT JOIN (SELECT * FROM (VALUES (TIMESTAMPTZ '2024-01-01 00:00:00+00',1),(TIMESTAMPTZ '2024-01-03 00:00:00+00',2)) x(t,v)) b ON a.t &gt;= b.t</code> gives <code>[(1,)]</code></li>
+<li><code>SELECT a.id, b.v FROM (VALUES (9223372036854775807,1),(-9223372036854775808,2)) a(t,id) ASOF LEFT JOIN (VALUES (-9223372036854775808,10),(9223372036854775807,11)) b(t,v) ON a.t &gt;= b.t ORDER BY a.id</code> gives <code>[(1, 11), (2, 10)]</code></li>
+<li><code>SELECT l.id, CASE WHEN r.t &gt;= l.t - 2 THEN r.t END FROM (VALUES (1,5,1),(1,10,2),(1,10,3),(1,4,4),(2,7,5),(NULL,7,6),(3,NULL,7),(4,9,8),(1,NULL,9)) AS l(k,t,id) ASOF LEFT JOIN (VALUES (1,5,100),(1,8,101),(1,8,102),(2,7,103),(2,9,104),(NULL,7,105),(3,NULL,106),(3,1,107),(1,NULL,108)) AS r(k,t,v) ON l.k = r.k AND l.t &gt;= r.t ORDER BY l.id</code> gives <code>[(1, 5), (2, 8), (3, 8), (4, None), (5, 7), (6, None), (7, None), (8, None), (9, None)]</code></li>
+<li><code>SELECT id, t FROM (SELECT l.id, r.t, row_number() OVER (PARTITION BY l.id ORDER BY r.t DESC) rn FROM (VALUES (1,5,1),(1,10,2),(1,10,3),(1,4,4),(2,7,5),(NULL,7,6),(3,NULL,7),(4,9,8),(1,NULL,9)) AS l(k,t,id) LEFT JOIN (VALUES (1,5,100),(1,8,101),(1,8,102),(2,7,103),(2,9,104),(NULL,7,105),(3,NULL,106),(3,1,107),(1,NULL,108)) AS r(k,t,v) ON l.k = r.k AND l.t &gt;= r.t AND r.t &gt;= l.t - 2) WHERE rn = 1 ORDER BY id</code> gives <code>[(1, 5), (2, 8), (3, 8), (4, None), (5, 7), (6, None), (7, None), (8, None), (9, None)]</code></li>
+<li><code>SELECT l.id, r.v FROM (VALUES (1,5,1),(1,10,2),(1,10,3),(1,4,4),(2,7,5),(NULL,7,6),(3,NULL,7),(4,9,8),(1,NULL,9)) AS l(k,t,id) ASOF LEFT JOIN (VALUES (1,5,100),(1,8,101),(1,8,102),(2,7,103),(2,9,104),(NULL,7,105),(3,NULL,106),(3,1,107),(1,NULL,108)) AS r(k,t,v) ON l.k = r.k AND l.t &gt;= r.t AND r.t &gt;= l.t - 1</code> gives <code>BinderException: Binder Error: Multiple ASOF JOIN inequalities</code></li>
+</ul></li>
+<li>2026-12-12, engine-test, by Claude session for #3824 (duckdb 2.0.1, Python 3.12, macOS arm64), the test file read at v2.0.0: sverify’s replay of this file skips its 11 as-of queries with “DuckDB’s own result differs from the expected one” (<code>engines/duckdb/replay/join.json</code>): their expected block is empty, since the result is given by the label, and the replay reads no labels. DuckDB’s results do not differ.
+<ul>
+<li><a href="https://github.com/duckdb/duckdb/blob/v2.0.0/test/sql/join/asof/test_asof_join_doubles.test" class="uri">https://github.com/duckdb/duckdb/blob/v2.0.0/test/sql/join/asof/test_asof_join_doubles.test</a> As-of joins on a DOUBLE <code>begin</code> with an infinite end, inner and left, with and without equalities. Each <code>query II nosort &lt;label&gt;</code> asserts that the join gives the rows of the window formulation above it with the same label. Run statement by statement on 2.0.1: all 10 labelled queries after their label’s first give that first one’s rows.</li>
 </ul></li>
 </ul>
 </details>

@@ -117,7 +117,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -172,8 +172,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -199,15 +199,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -218,15 +218,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -237,11 +237,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -268,7 +268,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <h1 class="quarto-secondary-nav-title no-breadcrumbs gd-ref-title"><span class="gd-ref-title-prefix">API</span><span class="gd-ref-title-sep">/</span><span class="gd-ref-title-name">apply()</span></h1>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs gd-ref-title"><span class="gd-ref-title-prefix">API</span><span class="gd-ref-title-sep">/</span><span class="gd-ref-title-name">issue_free</span></h1>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -380,6 +380,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/DATASET_KINDS.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">DATASET_KINDS</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/label.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">label</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1120,6 +1126,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Scan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Scan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.EqualityDelete.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.EqualityDelete</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.Dialect.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.Dialect</span></a>
   </div>
@@ -1184,8 +1202,62 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.asof_joins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.asof_joins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.delta_plans.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.delta_plans</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.read_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.read_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.rename_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.rename_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.engine_plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.function_names.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.function_names</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.quantile_fraction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.quantile_fraction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.sum_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.sum_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.avg_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.avg_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.mod_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.mod_digits</span></a>
   </div>
 </li>
       </ul>
@@ -1450,6 +1522,90 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">profiles.plugins</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsStore.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsStore</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsRows.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsRows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Backend.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Backend</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsState.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsState</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Part.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Part</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Lazy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Lazy</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_A.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_A</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_B.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_B</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MIN_MOD_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MIN_MOD_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.RANGE_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.RANGE_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.DECIMAL_MOD_38.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.DECIMAL_MOD_38</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1556,8 +1712,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/errors.NotShardable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.NotShardable</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/errors.CheckerVersionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.CheckerVersionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.EngineMissingError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.EngineMissingError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1570,6 +1738,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.EngineSettingsError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.EngineSettingsError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.PluginConflictError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.PluginConflictError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1628,6 +1802,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">errors.ProfilePluginWarning</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SverifyDeprecationWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SverifyDeprecationWarning</span></a>
+  </div>
+</li>
       </ul>
   </li>
     </ul>
@@ -1640,19 +1820,37 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h3 id="toc-title">On this page</h3>
    
   <ul class="collapse">
-  <li><a href="#methods" id="toc-methods" class="nav-link active" data-scroll-target="#methods">Methods</a>
+  <li><a href="#attributes" id="toc-attributes" class="nav-link active" data-scroll-target="#attributes">Attributes</a>
+  <ul class="collapse">
+  <li><a href="#issue_free" id="toc-issue_free" class="nav-link" data-scroll-target="#issue_free"><span class="doc-object-name doc-attribute doc-label doc-label-constant">issue_free</span></a></li>
+  </ul></li>
+  <li><a href="#methods" id="toc-methods" class="nav-link" data-scroll-target="#methods">Methods</a>
   <ul class="collapse">
   <li><a href="#apply" id="toc-apply" class="nav-link" data-scroll-target="#apply"><span class="doc-object-name doc-function doc-label doc-label-method">apply()</span></a></li>
+  <li><a href="#consolidated" id="toc-consolidated" class="nav-link" data-scroll-target="#consolidated"><span class="doc-object-name doc-function doc-label doc-label-method">consolidated()</span></a></li>
   <li><a href="#copy" id="toc-copy" class="nav-link" data-scroll-target="#copy"><span class="doc-object-name doc-function doc-label doc-label-method">copy()</span></a></li>
+  <li><a href="#duplicate_key_rows" id="toc-duplicate_key_rows" class="nav-link" data-scroll-target="#duplicate_key_rows"><span class="doc-object-name doc-function doc-label doc-label-method">duplicate_key_rows()</span></a></li>
+  <li><a href="#duplicate_keys" id="toc-duplicate_keys" class="nav-link" data-scroll-target="#duplicate_keys"><span class="doc-object-name doc-function doc-label doc-label-method">duplicate_keys()</span></a></li>
   <li><a href="#expanded" id="toc-expanded" class="nav-link" data-scroll-target="#expanded"><span class="doc-object-name doc-function doc-label doc-label-method">expanded()</span></a></li>
   <li><a href="#has_negative" id="toc-has_negative" class="nav-link" data-scroll-target="#has_negative"><span class="doc-object-name doc-function doc-label doc-label-method">has_negative()</span></a></li>
+  <li><a href="#ibis" id="toc-ibis" class="nav-link" data-scroll-target="#ibis"><span class="doc-object-name doc-function doc-label doc-label-method">ibis()</span></a></li>
   <li><a href="#kept" id="toc-kept" class="nav-link" data-scroll-target="#kept"><span class="doc-object-name doc-function doc-label doc-label-method">kept()</span></a></li>
+  <li><a href="#key_counts" id="toc-key_counts" class="nav-link" data-scroll-target="#key_counts"><span class="doc-object-name doc-function doc-label doc-label-method">key_counts()</span></a></li>
+  <li><a href="#key_indices" id="toc-key_indices" class="nav-link" data-scroll-target="#key_indices"><span class="doc-object-name doc-function doc-label doc-label-method">key_indices()</span></a></li>
+  <li><a href="#limits" id="toc-limits" class="nav-link" data-scroll-target="#limits"><span class="doc-object-name doc-function doc-label doc-label-method">limits()</span></a></li>
+  <li><a href="#matching" id="toc-matching" class="nav-link" data-scroll-target="#matching"><span class="doc-object-name doc-function doc-label doc-label-method">matching()</span></a></li>
   <li><a href="#merge" id="toc-merge" class="nav-link" data-scroll-target="#merge"><span class="doc-object-name doc-function doc-label doc-label-method">merge()</span></a></li>
+  <li><a href="#missing" id="toc-missing" class="nav-link" data-scroll-target="#missing"><span class="doc-object-name doc-function doc-label doc-label-method">missing()</span></a></li>
   <li><a href="#negated" id="toc-negated" class="nav-link" data-scroll-target="#negated"><span class="doc-object-name doc-function doc-label doc-label-method">negated()</span></a></li>
   <li><a href="#prune" id="toc-prune" class="nav-link" data-scroll-target="#prune"><span class="doc-object-name doc-function doc-label doc-label-method">prune()</span></a></li>
+  <li><a href="#read" id="toc-read" class="nav-link" data-scroll-target="#read"><span class="doc-object-name doc-function doc-label doc-label-method">read()</span></a></li>
   <li><a href="#reads" id="toc-reads" class="nav-link" data-scroll-target="#reads"><span class="doc-object-name doc-function doc-label doc-label-method">reads()</span></a></li>
   <li><a href="#retire" id="toc-retire" class="nav-link" data-scroll-target="#retire"><span class="doc-object-name doc-function doc-label doc-label-method">retire()</span></a></li>
+  <li><a href="#row_count" id="toc-row_count" class="nav-link" data-scroll-target="#row_count"><span class="doc-object-name doc-function doc-label doc-label-method">row_count()</span></a></li>
+  <li><a href="#sink_writer" id="toc-sink_writer" class="nav-link" data-scroll-target="#sink_writer"><span class="doc-object-name doc-function doc-label doc-label-method">sink_writer()</span></a></li>
+  <li><a href="#split_matching" id="toc-split_matching" class="nav-link" data-scroll-target="#split_matching"><span class="doc-object-name doc-function doc-label doc-label-method">split_matching()</span></a></li>
   <li><a href="#weighted" id="toc-weighted" class="nav-link" data-scroll-target="#weighted"><span class="doc-object-name doc-function doc-label doc-label-method">weighted()</span></a></li>
+  <li><a href="#weights_in" id="toc-weights_in" class="nav-link" data-scroll-target="#weights_in"><span class="doc-object-name doc-function doc-label doc-label-method">weights_in()</span></a></li>
   <li><a href="#widen" id="toc-widen" class="nav-link" data-scroll-target="#widen"><span class="doc-object-name doc-function doc-label doc-label-method">widen()</span></a></li>
   <li><a href="#with_keys" id="toc-with_keys" class="nav-link" data-scroll-target="#with_keys"><span class="doc-object-name doc-function doc-label doc-label-method">with_keys()</span></a></li>
   <li><a href="#without_keys" id="toc-without_keys" class="nav-link" data-scroll-target="#without_keys"><span class="doc-object-name doc-function doc-label doc-label-method">without_keys()</span></a></li>
@@ -1687,7 +1885,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L172-L348" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L226-L511" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">profiles</span><span class="op">.</span><span class="sig-name">Runtime</span>()</span></code></pre></div>
@@ -1697,8 +1895,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>The class says what the engine runs, each None where it does not:</p>
 <ul>
 <li><code>run(con, plan_json, session, *, keep, finite, tie_free)</code> runs a plan in Lean’s written form over a <a href="engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a>’s tables, with <code>session</code> the object <code>session</code> recognised (None: the engine’s own); <a href="engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a> runs plans with it.</li>
-<li><code>run_tables(plan_json, tables, *, guard_free=False, finite=True)</code> runs one over Arrow tables by name. <code>guard_free=True</code> leaves out the per-row checks a <code>guard_free</code> contract report discharged, keeping the assumed issues’ checks (<a href="profiles.Profile.html#sverify.profiles.Profile.guard_free_theorem" class="gdls-link gdls-code">Profile.guard_free_theorem</a>). <a href="sql.Dialect.html#sverify.sql.Dialect.finite" class="gdls-link gdls-code">finite</a> is a <code>Finite</code>: True checks every overflow to ±∞, False none, and “aggregates” only a <code>SUM</code>’s or <code>AVG</code>’s. For <a href="engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.partition.run_sharded</a> and guard-free runs.</li>
-<li><code>fallbacks(plan, tables)</code>: the nodes of a plan (Lean’s written form, parsed) the engine runs outside its chosen executor over these tables (Polars’s in-memory nodes of a streaming plan). A route records them; <code>streaming="require"</code> refuses a plan with any.</li>
+<li><code>run_tables(plan_json, tables, *, guard_free=False, finite=True)</code> runs one over Arrow tables by name. <code>guard_free=True</code> leaves out the per-row checks a <code>guard_free</code> contract report discharged, keeping the assumed issues’ checks (<a href="profiles.Profile.html#sverify.profiles.Profile.guard_free_theorem" class="gdls-link gdls-code">Profile.guard_free_theorem</a>). <a href="sql.Dialect.html#sverify.sql.Dialect.finite" class="gdls-link gdls-code">finite</a> is a <a href="profiles.Finite.html#sverify.profiles.Finite" class="gdls-link gdls-code">Finite</a>: True checks every overflow to ±∞, False none, and “aggregates” only a <code>SUM</code>’s or <code>AVG</code>’s. For <a href="engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.partition.run_sharded</a> and guard-free runs.</li>
+<li><code>fallbacks(plan, tables)</code>: the nodes of a plan (Lean’s written form, parsed) the engine runs outside its chosen executor over these tables (Polars’s in-memory nodes of a streaming plan). Each table comes as the engine reads it: the connection’s <a href="engines.Native.html#sverify.engines.Native" class="gdls-link gdls-code">Native</a> table where <code>read_route</code> says <code>"native"</code>, else Arrow. A route records them; <code>streaming="require"</code> refuses a plan with any.</li>
+<li><code>read_route(con, name, session)</code>: how <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> reads table <a href="io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a> of the <a href="engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a> on <code>session</code> (None: the engine’s own), as a <code>sverify.routes.ReadRoute</code> and why: <code>("native", "Parquet files")</code>, <code>("arrow", "a filter the scan doesn't apply")</code>, <code>("refused", …)</code>. <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> reads each table so, and <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> records it (<a href="types.Route.html#sverify.types.Route.read_routes" class="gdls-link gdls-code">Route.read_routes</a>).</li>
 <li><code>session(obj)</code>: whether <code>obj</code> is a session of the engine passed as <code>engine=</code> in place of its name (a Spark session).</li>
 <li><code>version()</code>: the engine version this process runs, where it can tell.</li>
 <li><code>read_settings(names, session)</code>: the values of the named settings in <code>session</code> (None: the session the next run uses); empty where it cannot tell yet. None: they are read where the engine runs.</li>
@@ -1706,9 +1905,47 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>refuse_declared_types(backend, table_op)</code> refuses an Ibis base table of the engine’s backend by the types the engine declares for its columns, which Ibis may type as another kind (DuckDB’s ENUM is <code>string</code> to Ibis), raising <code>ValueError</code> with the exit. Called once for each base table of an expression that <a href="Node.to_substrait.html#sverify.Node.to_substrait" class="gdls-link gdls-code">to_substrait</a> compiles.</li>
 </ul>
 <p><code>local</code>: a <a href="engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a> takes the engine as the one it runs plans on. <code>modules</code>: the modules a run needs (<a href="testing.installed_engines.html#sverify.testing.installed_engines" class="gdls-link gdls-code">sverify.testing.installed_engines</a>). <a href="Node.credentials.html#sverify.Node.credentials" class="gdls-link gdls-code">credentials</a>: the secrets <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> takes, by keyword, each with the name the caller’s configuration looks it up by (<a href="io.Secret.html#sverify.io.Secret" class="gdls-link gdls-code">sverify.io.Secret</a>, #775). A run passes each as a <a href="io.Secret.html#sverify.io.Secret" class="gdls-link gdls-code">Secret</a> (the caller’s own reference where <code>sverify.engines.run(credentials=)</code> gives one), so the runner reads the value through the configured resolver when it connects and no value passes through sverify.</p>
-<p>An instance is the engine’s state store. <code>S</code> is the engine’s own handle on a weighted table (<code>Resident</code> for a table DuckDB holds, <code>sverify._parts.PartsState</code> for Polars and Spark), opaque to sverify. The invariant: state stays a handle. The operations take and give back handles, so the state stays where the engine keeps it; only answers cross into concrete data (a count, whether a weight is negative, how many buckets were retired, a bounded set of violating keys), and the rows a sink writes at the end.</p>
+<p>An instance is the engine’s state store. <code>S</code> is the engine’s own handle on a weighted table (<code>Resident</code> for a table DuckDB holds, <a href="engines.parts.PartsState.html#sverify.engines.parts.PartsState" class="gdls-link gdls-code">sverify._parts.PartsState</a> for Polars and Spark), opaque to sverify. The invariant: state stays a handle. The operations take and give back handles, so the state stays where the engine keeps it; only answers cross into concrete data (a count, whether a weight is negative, how many buckets were retired, a bounded set of violating keys), and the rows a sink writes at the end.</p>
 <p><code>keep</code>: whether merges leave their result where the engine holds it.</p>
 </div>
+<section id="attributes" class="level2 doc-attributes">
+<h2 class="doc-attributes">Attributes</h2>
+<table class="gd-summary-table">
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<a href="#issue_free" class="doc-attribute doc-label doc-label-constant">issue_free</a>
+</td>
+<td>
+<a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> takes the keyword <a href="sql.Dialect.html#sverify.sql.Dialect.issue_free" class="gdls-link gdls-code">issue_free</a>: True where the report found no
+</td>
+</tr>
+</tbody>
+</table>
+<hr style="border: none; border-top: 2px solid #c5c8cd; margin: 1.5rem 0 1rem 0;">
+<section id="issue_free" class="level3">
+<h4 class="anchored" data-anchor-id="issue_free"><span class="doc-object-name doc-attribute doc-label doc-label-constant">issue_free</span></h4>
+<div class="doc-subject">
+<p><a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> takes the keyword <a href="sql.Dialect.html#sverify.sql.Dialect.issue_free" class="gdls-link gdls-code">issue_free</a>: True where the report found no</p>
+</div>
+<div class="doc-signature doc-attribute">
+<p><code><span class="doc-parameter-name">issue_free</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></p>
+</div>
+<div class="doc-text">
+<p>runtime error in the plan, assumes none, and its preconditions were checked on the run’s tables, so that no check the runner writes can fire. A writer may then take a form it writes only for such a plan: an as-of join with a tolerance as the engine’s own join and a condition on the matched pair (ruling 424, amendment G).</p>
+</div>
+</section>
+</section>
 <section id="methods" class="level2 doc-methods">
 <h2 class="doc-methods">Methods</h2>
 <table class="gd-summary-table">
@@ -1733,10 +1970,34 @@ For each <code>(state, change, merged)</code>, all or none: replace the rows
 </tr>
 <tr>
 <td>
+<a href="#consolidated" class="doc-function doc-label doc-label-method">consolidated()</a>
+</td>
+<td>
+The weighted tables added up: the weights of equal rows summed,
+</td>
+</tr>
+<tr>
+<td>
 <a href="#copy" class="doc-function doc-label doc-label-method">copy()</a>
 </td>
 <td>
 A state with the rows of <code>z</code> that a later <a href="io.StaticSource.html#sverify.io.StaticSource.apply" class="gdls-link gdls-code">apply</a> leaves alone:
+</td>
+</tr>
+<tr>
+<td>
+<a href="#duplicate_key_rows" class="doc-function doc-label doc-label-method">duplicate_key_rows()</a>
+</td>
+<td>
+Up to <a href="errors.MemoryLimitError.html#sverify.errors.MemoryLimitError.limit" class="gdls-link gdls-code">limit</a> rows of <a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a> (or, with <code>among</code>, of <code>among</code>) whose
+</td>
+</tr>
+<tr>
+<td>
+<a href="#duplicate_keys" class="doc-function doc-label doc-label-method">duplicate_keys()</a>
+</td>
+<td>
+How many copies beyond the first the keys <code>cols</code> of <a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a> (or
 </td>
 </tr>
 <tr>
@@ -1757,6 +2018,14 @@ Does a row of <code>z</code> have a negative weight?
 </tr>
 <tr>
 <td>
+<a href="#ibis" class="doc-function doc-label doc-label-method">ibis()</a>
+</td>
+<td>
+The Ibis backend a connection’s own Ibis queries and the pipelines’
+</td>
+</tr>
+<tr>
+<td>
 <a href="#kept" class="doc-function doc-label doc-label-method">kept()</a>
 </td>
 <td>
@@ -1765,10 +2034,50 @@ A weighted Arrow table as the store’s state: the table itself, for
 </tr>
 <tr>
 <td>
+<a href="#key_counts" class="doc-function doc-label doc-label-method">key_counts()</a>
+</td>
+<td>
+For each row of the weighted table <code>z</code>, the copies over all rows
+</td>
+</tr>
+<tr>
+<td>
+<a href="#key_indices" class="doc-function doc-label doc-label-method">key_indices()</a>
+</td>
+<td>
+The positions of the rows of <code>z</code> whose <code>cols</code> equal a row of
+</td>
+</tr>
+<tr>
+<td>
+<a href="#limits" class="doc-function doc-label doc-label-method">limits()</a>
+</td>
+<td>
+What the engine makes of the memory limit <a href="cli.budget.html#sverify.cli.budget" class="gdls-link gdls-code">budget</a>
+</td>
+</tr>
+<tr>
+<td>
+<a href="#matching" class="doc-function doc-label doc-label-method">matching()</a>
+</td>
+<td>
+The rows of the weighted table <code>z</code> (or handle) equal to some row
+</td>
+</tr>
+<tr>
+<td>
 <a href="#merge" class="doc-function doc-label doc-label-method">merge()</a>
 </td>
 <td>
 The weighted tables <code>a</code> and <code>b</code> added up by the merge <a href="io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a>
+</td>
+</tr>
+<tr>
+<td>
+<a href="#missing" class="doc-function doc-label doc-label-method">missing()</a>
+</td>
+<td>
+The rows the weighted table <a href="io.SinkChange.html#sverify.io.SinkChange.change" class="gdls-link gdls-code">change</a> deletes more copies of than
 </td>
 </tr>
 <tr>
@@ -1789,6 +2098,14 @@ The weighted tables <code>a</code> and <code>b</code> added up by the merge <a h
 </tr>
 <tr>
 <td>
+<a href="#read" class="doc-function doc-label doc-label-method">read()</a>
+</td>
+<td>
+The rows of <code>scan</code> (<a href="engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">sverify._scan.Scan</a>, a table format’s version
+</td>
+</tr>
+<tr>
+<td>
 <a href="#reads" class="doc-function doc-label doc-label-method">reads()</a>
 </td>
 <td>
@@ -1805,10 +2122,42 @@ Drop the rows of <code>view.state</code> whose bucket <a href="types.Issue.html#
 </tr>
 <tr>
 <td>
+<a href="#row_count" class="doc-function doc-label doc-label-method">row_count()</a>
+</td>
+<td>
+How many rows <a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a> has: an Arrow table’s here, an engine
+</td>
+</tr>
+<tr>
+<td>
+<a href="#sink_writer" class="doc-function doc-label doc-label-method">sink_writer()</a>
+</td>
+<td>
+The engine’s writer of a Delta or Iceberg sink’s Parquet files from
+</td>
+</tr>
+<tr>
+<td>
+<a href="#split_matching" class="doc-function doc-label doc-label-method">split_matching()</a>
+</td>
+<td>
+The rows of <a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a> equal to some row of <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a>, and the others.
+</td>
+</tr>
+<tr>
+<td>
 <a href="#weighted" class="doc-function doc-label doc-label-method">weighted()</a>
 </td>
 <td>
 <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> (a batch the engine read) with the weight <code>weight</code> on
+</td>
+</tr>
+<tr>
+<td>
+<a href="#weights_in" class="doc-function doc-label doc-label-method">weights_in()</a>
+</td>
+<td>
+The weight in <code>z</code> (or handle) of each row of <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a>, 0 where <code>z</code>
 </td>
 </tr>
 <tr>
@@ -1845,13 +2194,30 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L269-L273" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L372-L376" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">apply</span>(updates)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>of <code>state</code> equal to a row of <a href="io.SinkChange.html#sverify.io.SinkChange.change" class="gdls-link gdls-code">change</a> by <code>merged</code>, in place. Only a store whose states are changed in place (<code>keep</code>) has it.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="consolidated" class="level3">
+<h4 class="anchored" data-anchor-id="consolidated"><span class="doc-object-name doc-function doc-label doc-label-method">consolidated()</span></h4>
+<div class="doc-subject">
+<p>The weighted tables added up: the weights of equal rows summed,</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L458-L461" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>consolidated(<span class="op">*</span>parts)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>rows of weight 0 left out.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1862,13 +2228,47 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L264-L267" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L367-L370" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>copy(z)</span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>copy(z)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p><code>z</code> itself, for a store whose states are never changed in place.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="duplicate_key_rows" class="level3">
+<h4 class="anchored" data-anchor-id="duplicate_key_rows"><span class="doc-object-name doc-function doc-label doc-label-method">duplicate_key_rows()</span></h4>
+<div class="doc-subject">
+<p>Up to <a href="errors.MemoryLimitError.html#sverify.errors.MemoryLimitError.limit" class="gdls-link gdls-code">limit</a> rows of <a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a> (or, with <code>among</code>, of <code>among</code>) whose</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L487-L492" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>duplicate_key_rows(table, cols, among, limit)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>key <code>cols</code> occurs more than once in <a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a>; NULLs equal.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="duplicate_keys" class="level3">
+<h4 class="anchored" data-anchor-id="duplicate_keys"><span class="doc-object-name doc-function doc-label doc-label-method">duplicate_keys()</span></h4>
+<div class="doc-subject">
+<p>How many copies beyond the first the keys <code>cols</code> of <a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a> (or</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L482-L485" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>duplicate_keys(table, cols, among<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>handle) have, over all keys or only those of <code>among</code>; NULLs equal.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1879,10 +2279,10 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L293-L297" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L396-L400" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>expanded(z)</span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>expanded(z)</span></code></pre></div>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1893,10 +2293,27 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L320-L324" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L421-L425" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>has_negative(z)</span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>has_negative(z)</span></code></pre></div>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="ibis" class="level3">
+<h4 class="anchored" data-anchor-id="ibis"><span class="doc-object-name doc-function doc-label doc-label-method">ibis()</span></h4>
+<div class="doc-subject">
+<p>The Ibis backend a connection’s own Ibis queries and the pipelines’</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L336-L345" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>ibis()</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>state tables run on, holding the connection’s tables (<a href="engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">sverify.engine.Connection</a>), as an object with the backend’s <a href="io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a>, the <code>backend</code>, made on first need, and <code>put(name, table)</code> and <code>drop(name)</code> for the tables. A connection’s tables belong to no engine, so a connection asks the default engine’s runtime (ruling 403, amendment F). Default: None, and an Ibis query over a connection’s tables is refused.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1907,13 +2324,81 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L259-L262" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L362-L365" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>kept(table)</span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>kept(table)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>a store that holds Arrow tables.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="key_counts" class="level3">
+<h4 class="anchored" data-anchor-id="key_counts"><span class="doc-object-name doc-function doc-label doc-label-method">key_counts()</span></h4>
+<div class="doc-subject">
+<p>For each row of the weighted table <code>z</code>, the copies over all rows</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L494-L497" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb11"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>key_counts(z, cols)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>with its key <code>cols</code>; NULLs equal.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="key_indices" class="level3">
+<h4 class="anchored" data-anchor-id="key_indices"><span class="doc-object-name doc-function doc-label doc-label-method">key_indices()</span></h4>
+<div class="doc-subject">
+<p>The positions of the rows of <code>z</code> whose <code>cols</code> equal a row of</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L499-L502" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb12"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>key_indices(z, cols, keys)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p><code>keys</code>, NULLs equal, in <code>z</code>’s order.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="limits" class="level3">
+<h4 class="anchored" data-anchor-id="limits"><span class="doc-object-name doc-function doc-label doc-label-method">limits()</span></h4>
+<div class="doc-subject">
+<p>What the engine makes of the memory limit <a href="cli.budget.html#sverify.cli.budget" class="gdls-link gdls-code">budget</a></p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L321-L327" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb13"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>limits(budget)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>(<code>SVERIFY_MEMORY_LIMIT</code>, such as <code>4GB</code>): None where it applies it, else a note saying why it does not, which <code>sverify refresh</code> prints once. Default: None.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="matching" class="level3">
+<h4 class="anchored" data-anchor-id="matching"><span class="doc-object-name doc-function doc-label doc-label-method">matching()</span></h4>
+<div class="doc-subject">
+<p>The rows of the weighted table <code>z</code> (or handle) equal to some row</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L463-L466" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb14"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>matching(z, rows)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>of <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a>, with their weights.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1924,13 +2409,30 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L251-L257" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L354-L360" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>merge(plan, schema, a, b, <span class="op">*</span>, keep)</span></code></pre></div>
+<div class="sourceCode" id="cb15"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>merge(plan, schema, a, b, <span class="op">*</span>, keep)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>(<code>sverify._state.Merger</code>: its tables are <code>MERGE_A</code> and <code>MERGE_B</code>), run on the store’s engine: the result as the store’s state with <code>keep</code>, else an Arrow table. Raises <a href="sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a> where the engine refuses the plan.</p>
+<p>(<code>sverify._state.Merger</code>: its tables are <a href="profiles.MERGE_A.html#sverify.profiles.MERGE_A" class="gdls-link gdls-code">MERGE_A</a> and <a href="profiles.MERGE_B.html#sverify.profiles.MERGE_B" class="gdls-link gdls-code">MERGE_B</a>), run on the store’s engine: the result as the store’s state with <code>keep</code>, else an Arrow table. Raises <a href="sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a> where the engine refuses the plan.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="missing" class="level3">
+<h4 class="anchored" data-anchor-id="missing"><span class="doc-object-name doc-function doc-label doc-label-method">missing()</span></h4>
+<div class="doc-subject">
+<p>The rows the weighted table <a href="io.SinkChange.html#sverify.io.SinkChange.change" class="gdls-link gdls-code">change</a> deletes more copies of than</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L472-L475" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb16"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>missing(table, change)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p><a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a> (or handle) holds, each weighted by the copies it lacks.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1941,10 +2443,10 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L287-L291" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L390-L394" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>negated(z)</span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>negated(z)</span></code></pre></div>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1955,13 +2457,30 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L299-L313" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L402-L414" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>prune(rows, keep)</span></code></pre></div>
+<div class="sourceCode" id="cb18"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>prune(rows, keep)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>(#1329, reduction 2): here, the others NULL, which Parquet stores at almost no cost. <code>WEIGHT</code> stays.</p>
+<p>(#1329, reduction 2): here, the others NULL, which Parquet stores at almost no cost. <a href="profiles.WEIGHT.html#sverify.profiles.WEIGHT" class="gdls-link gdls-code">WEIGHT</a> stays.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="read" class="level3">
+<h4 class="anchored" data-anchor-id="read"><span class="doc-object-name doc-function doc-label doc-label-method">read()</span></h4>
+<div class="doc-subject">
+<p>The rows of <code>scan</code> (<a href="engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">sverify._scan.Scan</a>, a table format’s version</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L329-L334" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb19"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>read(scan)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>as its files) as an Arrow table in its schema: the reference reader, which an engine’s own scan of the files must equal (<code>Scan.to_arrow</code>). Default: none.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1972,10 +2491,10 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L244-L249" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L314-L319" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb10"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>reads(scan, engine)</span></code></pre></div>
+<div class="sourceCode" id="cb20"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>reads(scan, engine)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p><code>scan</code>, a table format’s version as its files, itself, so that a pipeline holds such a source as those files and keeps no copy of it (#2907). Default: no.</p>
@@ -1989,13 +2508,61 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L326-L334" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L427-L435" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb11"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>retire(view, column, cutoff)</span></code></pre></div>
+<div class="sourceCode" id="cb21"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a>retire(view, column, cutoff)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>before <code>cutoff</code> (<code>sverify._retention</code>); returns how many buckets.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="row_count" class="level3">
+<h4 class="anchored" data-anchor-id="row_count"><span class="doc-object-name doc-function doc-label doc-label-method">row_count()</span></h4>
+<div class="doc-subject">
+<p>How many rows <a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a> has: an Arrow table’s here, an engine</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L504-L511" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb22"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>row_count(table)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>handle’s in the store that reads it.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="sink_writer" class="level3">
+<h4 class="anchored" data-anchor-id="sink_writer"><span class="doc-object-name doc-function doc-label doc-label-method">sink_writer()</span></h4>
+<div class="doc-subject">
+<p>The engine’s writer of a Delta or Iceberg sink’s Parquet files from</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L347-L352" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb23"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a>sink_writer()</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>its state (#173), a private protocol of the core (<code>sverify.io._sink</code>, <code>_SinkWriter</code>). Default: None, and a sink writes the Arrow tables through delta-rs or pyiceberg.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="split_matching" class="level3">
+<h4 class="anchored" data-anchor-id="split_matching"><span class="doc-object-name doc-function doc-label doc-label-method">split_matching()</span></h4>
+<div class="doc-subject">
+<p>The rows of <a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a> equal to some row of <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a>, and the others.</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L468-L470" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb24"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>split_matching(table, rows)</span></code></pre></div>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2006,13 +2573,30 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L280-L285" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L383-L388" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb12"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>weighted(rows, weight<span class="op">=</span><span class="dv">1</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>weighted(rows, weight<span class="op">=</span><span class="dv">1</span>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>every row.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="weights_in" class="level3">
+<h4 class="anchored" data-anchor-id="weights_in"><span class="doc-object-name doc-function doc-label doc-label-method">weights_in()</span></h4>
+<div class="doc-subject">
+<p>The weight in <code>z</code> (or handle) of each row of <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a>, 0 where <code>z</code></p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L477-L480" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb26"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>weights_in(z, rows)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>lacks it.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2023,10 +2607,10 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L315-L318" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L416-L419" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb13"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>widen(rows, schema)</span></code></pre></div>
+<div class="sourceCode" id="cb27"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>widen(rows, schema)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>of <a href="Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>, a column <a href="profiles.Runtime.html#sverify.profiles.Runtime.prune" class="gdls-link gdls-code">prune</a> dropped as NULL: here, <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> as they are.</p>
@@ -2040,10 +2624,10 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L336-L341" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L437-L442" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb14"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>with_keys(z, columns, keys)</span></code></pre></div>
+<div class="sourceCode" id="cb28"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>with_keys(z, columns, keys)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>number of columns, in order), NULLs equal.</p>
@@ -2057,10 +2641,10 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L343-L348" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L444-L449" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb15"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>without_keys(z, columns, keys)</span></code></pre></div>
+<div class="sourceCode" id="cb29"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>without_keys(z, columns, keys)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p><a href="profiles.Runtime.html#sverify.profiles.Runtime.with_keys" class="gdls-link gdls-code">with_keys</a> leaves out.</p>

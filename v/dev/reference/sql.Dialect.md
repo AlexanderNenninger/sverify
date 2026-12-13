@@ -10,9 +10,10 @@ Usage
 sql.Dialect(
     name,
     guards=True,
+    issue_free=False,
     finite=True,
     orders_text=False,
-    decimals=False,
+    decimals=False
 )
 ```
 
@@ -33,16 +34,33 @@ The engine's name, used in [Unsupported](sql.Unsupported.md#sverify.sql.Unsuppor
 
 | Name | Description |
 |----|----|
+| [asof_range](#asof_range) | The engine runs an as-of join's range join without comparing most of |
 | [context_native](#context_native) | The engine's own function for each context column, at its native type, |
 | [engine_plan](#engine_plan) | The engine's writer takes the plan the checker writes for the engine |
 | [list_sort_keys](#list_sort_keys) | The engine orders lists as `Value.le` does, a NULL element greatest |
 | [nan_orders](#nan_orders) | The engine compares and sorts doubles as `Value.le` does: NaN equal to |
-| [native_asof](#native_asof) | The dialect writes an as-of join natively ([asof_join](asof_join.md#sverify.asof_join)). |
+| [native_asof](#native_asof) | The dialect writes an as-of join as its engine's own ([asof_join](asof_join.md#sverify.asof_join)), on |
 | [not_yet](#not_yet) | What this dialect's refusals of what its writer does not write yet |
-| [quantile_zero_rep](#quantile_zero_rep) | Whether the engine's `QUANTILE_CONT` of equal zeros depends on row order, so the |
+| [refusals](#refusals) | The functions of the table the engine does not write, by name, with |
 | [rows](#rows) | What it writes for the rows ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s [rows](io.Fact.md#sverify.io.Fact.rows)), and what a runner |
 | [smallest_modes](#smallest_modes) | The engine has a `MODE` that keeps the smallest of the tied values |
+| [spellings](#spellings) | The engine's own SQL of a function of the table (`sverify._functions`), |
 | [two_stage_sums](#two_stage_sums) | Internal (ruling 212 C5): write a grouped double `SUM` or `AVG` in two |
+
+------------------------------------------------------------------------
+
+
+#### asof_range
+
+
+The engine runs an as-of join's range join without comparing most of
+
+
+`asof_range: bool = ``False`
+
+
+its pairs (DuckDB's, \#1463), so an as-of join with a tolerance, which no engine's own as-of join takes, runs as the plan states it. A dialect without it refuses the plan (ruling 424, amendment E).
+
 
 ------------------------------------------------------------------------
 
@@ -71,7 +89,7 @@ The engine's writer takes the plan the checker writes for the engine
 `engine_plan: bool = ``False`
 
 
-(`sverify.engine.engine_plan`: `Rel.aggShims`, then `Rel.writeSorts`), so the shims its proofs cover reach the SQL, as D77 states (ruling 331 F3-2). Off: the plan as stated (`sverify.engine.stated_plan`). The entry points to a writer choose (`sverify.engine.writer_plan`); the writer itself takes the plan it is given.
+([sverify.engine.engine_plan](engines.plan.engine_plan.md#sverify.engines.plan.engine_plan): `Rel.aggShims`, then `Rel.writeSorts`), so the shims its proofs cover reach the SQL, as D77 states (ruling 331 F3-2). Off: the plan as stated (`sverify.engine.stated_plan`). The entry points to a writer choose (`sverify.engine.writer_plan`); the writer itself takes the plan it is given.
 
 
 ------------------------------------------------------------------------
@@ -110,10 +128,13 @@ NaN and above `+∞` (an engine fact, e.g. `duckdb-nan-order`). Then `=`, `<` a
 #### native_asof
 
 
-The dialect writes an as-of join natively ([asof_join](asof_join.md#sverify.asof_join)).
+The dialect writes an as-of join as its engine's own ([asof_join](asof_join.md#sverify.asof_join)), on
 
 
 `native_asof: bool = ``False`
+
+
+a fact that probes it (ruling 424). A dialect without one refuses the plan: sverify runs no as-of join it built as a pairwise join.
 
 
 ------------------------------------------------------------------------
@@ -134,16 +155,16 @@ name: the open coverage issues, or the dialect's own.
 ------------------------------------------------------------------------
 
 
-#### quantile_zero_rep
+#### refusals
 
 
-Whether the engine's `QUANTILE_CONT` of equal zeros depends on row order, so the
+The functions of the table the engine does not write, by name, with
 
 
-`quantile_zero_rep: bool = ``False`
+`refusals: Mapping[str, str] = {}`
 
 
-writer prints the class's canonical value ([Dialect.zero_rep](sql.Dialect.md#sverify.sql.Dialect.zero_rep)).
+the reason its refusal gives ([Dialect.fn](sql.Dialect.md#sverify.sql.Dialect.fn)).
 
 
 ------------------------------------------------------------------------
@@ -179,6 +200,21 @@ The engine has a `MODE` that keeps the smallest of the tied values
 ------------------------------------------------------------------------
 
 
+#### spellings
+
+
+The engine's own SQL of a function of the table (`sverify._functions`),
+
+
+`spellings: Mapping[str, str] = {}`
+
+
+by the function's name, with `{0}`, `{1}` for the operands: where it is not the table's (`Fn.sql`), or where the table has none.
+
+
+------------------------------------------------------------------------
+
+
 #### two_stage_sums
 
 
@@ -198,7 +234,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [add_months()](#add_months) | `Time.addMonths`: the same day `months` months later, clamped to |
 | [agg_filter()](#agg_filter) | `FILTER (WHERE keep)` of an aggregate, nothing without `keep`. |
 | [as_time()](#as_time) | `UnFn.asTime`: the timestamp `us` microseconds after 1970-01-01. |
-| [asof_join()](#asof_join) | `left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`: per |
+| [asof_join()](#asof_join) | The engine's own as-of join of `left` and `right` (DuckDB's |
 | [bit_agg()](#bit_agg) | `AggFn.bit` (`bit_and`, `bit_or`, `bit_xor`) of the BIGINT column |
 | [black_box()](#black_box) | The scalar black box `row` of `args` (`sverify.black_box`). |
 | [black_box_agg()](#black_box_agg) | The aggregate black box `row` of the column `v`, NULLs skipped, |
@@ -252,7 +288,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [float_to_int()](#float_to_int) | `CAST(x AS BIGINT)`: truncation toward zero; NaN, ±inf and values |
 | [float_to_int_or_null()](#float_to_int_or_null) | `TRY_CAST(x AS BIGINT)` (`UnFn.ftoiOrNull`, \#58): truncation toward |
 | [float_var()](#float_var) | `AggFn.var` of the doubles of `v` with the engine's own algorithm |
-| [fn()](#fn) | The function [name](io.Secret.md#sverify.io.Secret.name) of `args` (SQL text), as the function table |
+| [fn()](#fn) | The function [name](io.Secret.md#sverify.io.Secret.name) of `args` (SQL text), as this dialect spells it |
 | [greatest()](#greatest) | `GREATEST(a, b)`, skipping NULLs. |
 | [ilike()](#ilike) | `LIKE` ignoring case (ASCII text only), with [like](sql.Dialect.md#sverify.sql.Dialect.like)'s escapes. |
 | [int_avg()](#int_avg) | `AggFn.iavg` of the BIGINT column `v` (over the window `over`, or |
@@ -293,6 +329,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [quantile()](#quantile) | `AggFn.quantile` (#53) of the column `v` for the decimal literal `q`: |
 | [raise_()](#raise_) | An expression of type [kind](types.Issue.md#sverify.types.Issue.kind) that fails at run time with [message](types.Issue.md#sverify.types.Issue.message) |
 | [range_time_key()](#range_time_key) | The ORDER BY key of a RANGE frame with offsets over the timestamp |
+| [refuse_plan()](#refuse_plan) | Raise `ValueError` for a plan (Substrait JSON) this writer cannot write |
 | [refused()](#refused) | The refusal of a function this dialect does not run. [to_sql](sql.to_sql.md#sverify.sql.to_sql) |
 | [regex_extract()](#regex_extract) | `UnFn.regexExtract` (#50): group [group](group.md#sverify.group) of the first match of the |
 | [regex_replace()](#regex_replace) | `UnFn.regexReplace` (#50): the first match of the constant `pattern` |
@@ -331,7 +368,6 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [window_pick()](#window_pick) | `AggFn.pick` over the frame `w` (#811): the frame's first or last value of |
 | [window_string_agg()](#window_string_agg) | `AggFn.concat` over the frame `w` (#1915): the frame's non-NULL |
 | [zero_pad()](#zero_pad) | The integer `n ≥ 0` in decimal, padded with zeros to `width` digits |
-| [zero_rep()](#zero_rep) | `x`, a `QUANTILE_CONT` of doubles, as the class's canonical value where |
 
 ------------------------------------------------------------------------
 
@@ -390,7 +426,7 @@ as_time(us)
 #### asof_join()
 
 
-`left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`: per
+The engine's own as-of join of `left` and `right` (DuckDB's
 
 
 Usage
@@ -400,7 +436,7 @@ asof_join(left, right, eqs, on, outer)
 ```
 
 
-left row the right row of its equality group with the greatest `r.on` at or before `l.on` (#1447, ruling 162). New on DuckDB only.
+`left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`): per left row the right row of its equality group with the greatest `r.on` at or before `l.on` (#1447, \#3824; rulings 162 and 424).
 
 
 ------------------------------------------------------------------------
@@ -823,7 +859,7 @@ decimal_compare(op, a, ka, b, kb, lits=(None, None))
 ```
 
 
-any scales (#27). The engine's own comparison casts both sides to one type, which raises where a value does not fit it (#1498); a dialect that does so writes the comparison without the cast. `lits` says which side is a constant, as its unscaled value and scale (`_literal`).
+any scales (#27). The engine's own comparison casts both sides to one type, which raises where a value does not fit it (#1498; DuckDB's `DECIMAL(38, s)`, duckdb-coerce-int-decimal); a dialect that does so writes the comparison without the cast. `lits` says which side is a constant, as its unscaled value and scale (`_literal`).
 
 
 ------------------------------------------------------------------------
@@ -1338,7 +1374,7 @@ float_var(fn, v)
 #### fn()
 
 
-The function [name](io.Secret.md#sverify.io.Secret.name) of `args` (SQL text), as the function table
+The function [name](io.Secret.md#sverify.io.Secret.name) of `args` (SQL text), as this dialect spells it
 
 
 Usage
@@ -1348,7 +1384,7 @@ fn(name, *args)
 ```
 
 
-writes it for this dialect (`sverify._functions`).
+([spellings](sql.Dialect.md#sverify.sql.Dialect.spellings)) or else as the function table does (`sverify._functions`).
 
 
 ------------------------------------------------------------------------
@@ -1641,7 +1677,7 @@ keeps_nulls(fn)
 ```
 
 
-Only a writer of the checker's plan ([engine_plan](sql.Dialect.md#sverify.sql.Dialect.engine_plan)) asks: that plan's filter skips the NULLs (`AggShimKind.nulls`), so the writer writes the filter as a `FILTER` (ruling 347).
+Only a writer of the checker's plan ([engine_plan](engines.plan.engine_plan.md#sverify.engines.plan.engine_plan)) asks: that plan's filter skips the NULLs (`AggShimKind.nulls`), so the writer writes the filter as a `FILTER` (ruling 347).
 
 
 ------------------------------------------------------------------------
@@ -2061,6 +2097,25 @@ range_time_key(x)
 
 
 `x`, as microseconds, for a dialect that takes such an offset as a number; None orders by `x` with `interval_lit` offsets.
+
+
+------------------------------------------------------------------------
+
+
+#### refuse_plan()
+
+
+Raise `ValueError` for a plan (Substrait JSON) this writer cannot write
+
+
+Usage
+
+``` python
+refuse_plan(plan)
+```
+
+
+for its engine, which the route check reports before anything runs (`sverify.routes`). A plan the writer cannot read is not refused here. None by default; DuckDB's refuses a `DECIMAL(38, 38)` cast to a string (ruling 405).
 
 
 ------------------------------------------------------------------------
@@ -2738,22 +2793,3 @@ zero_pad(n, width)
 
 
 (`lpad` would cut a longer one).
-
-
-------------------------------------------------------------------------
-
-
-#### zero_rep()
-
-
-`x`, a `QUANTILE_CONT` of doubles, as the class's canonical value where
-
-
-Usage
-
-``` python
-zero_rep(x)
-```
-
-
-the engine's interpolation between equal zeros depends on row order ([quantile_zero_rep](sql.Dialect.md#sverify.sql.Dialect.quantile_zero_rep)): `QUANTILE_CONT` picks no member (`AggFn.classPick`), so the reference's value is exact and a rerun gives the same sign. A `MIN`, `MAX`, `QUANTILE_DISC` or key gives the engine's member (D47 rule 1, as amended; ruling 301).

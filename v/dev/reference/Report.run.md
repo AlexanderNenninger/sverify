@@ -16,7 +16,8 @@ Report.run(
     reproducible=None,
     check_requires=True,
     streaming="allow",
-    optimize=True
+    optimize=True,
+    params=None
 )
 ```
 
@@ -55,7 +56,10 @@ Check the preconditions ([requires](ContractedTransform.md#sverify.ContractedTra
 On Polars, `"require"` refuses a plan any of whose nodes runs on the in-memory engine (`sverify_polars.engine.fallback_nodes`); `"allow"` (the default) runs it. Either way a chosen route records the nodes in [Route.fallbacks](types.Route.md#sverify.types.Route.fallbacks).
 
 `optimize: bool = ``True`  
-Run the plan the checker rewrote with the facts of the preconditions (`docs/optimizations.md`, "The gate"), where it gave one and this run checks the preconditions on the data (`check_requires`). Default True; False runs the plan as written. The name is provisional (#1787).
+Run the plan the checker rewrote with the facts of the preconditions (`docs/optimizations.md`, "When an engine runs a rewrite"), where it gave one and this run checks the preconditions on the data (`check_requires`): a rewrite is taken by default exactly where its preconditions are checked on the data. Default True; False runs the plan as written.
+
+`params: Mapping[Any, Any] | None = None`  
+A value for each `ibis.param` [verify](verify.md#sverify.verify) left unbound, as `verify(params=...)` and Ibis's `execute(params=...)` take them. The run reads them from the context, and the report's notes show the binding. Default: none, which a plan with an unbound parameter refuses.
 
 
 ## Returns
@@ -84,6 +88,9 @@ The engine's version is outside its profile's range (D70), and `unverified` is F
 
 `sverify.errors.PreconditionError`  
 With [check_inputs](Report.check_inputs.md#sverify.Report.check_inputs), a precondition does not hold on the data: nothing ran.
+
+`TypeError`  
+A key of `params` is not an `ibis.param`, or its value is not of the parameter's type.
 
 
 ## Examples

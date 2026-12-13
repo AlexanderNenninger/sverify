@@ -119,7 +119,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -146,8 +146,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -173,15 +173,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -192,15 +192,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -211,11 +211,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -285,7 +285,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#when-you-need-it" id="toc-when-you-need-it" class="nav-link active" data-scroll-target="#when-you-need-it">When you need it</a></li>
   <li><a href="#install" id="toc-install" class="nav-link" data-scroll-target="#install">Install</a></li>
   <li><a href="#what-sverify-proves-on-duckdb" id="toc-what-sverify-proves-on-duckdb" class="nav-link" data-scroll-target="#what-sverify-proves-on-duckdb">What sverify proves on DuckDB</a></li>
-  <li><a href="#the-profile-in-plain-words" id="toc-the-profile-in-plain-words" class="nav-link" data-scroll-target="#the-profile-in-plain-words">The profile in plain words</a></li>
+  <li><a href="#duckdbs-profile" id="toc-duckdbs-profile" class="nav-link" data-scroll-target="#duckdbs-profile">DuckDB’s profile</a></li>
   <li><a href="#shims" id="toc-shims" class="nav-link" data-scroll-target="#shims">Shims</a></li>
   <li><a href="#known-engine-differences" id="toc-known-engine-differences" class="nav-link" data-scroll-target="#known-engine-differences">Known engine differences</a></li>
   <li><a href="#settings" id="toc-settings" class="nav-link" data-scroll-target="#settings">Settings</a></li>
@@ -355,11 +355,11 @@ main section.level2 {
 </section>
 <section id="what-sverify-proves-on-duckdb" class="level1">
 <h1>What sverify proves on DuckDB</h1>
-<p>Sverify verifies a plan under the reference profile and runs it on DuckDB as SQL that a generated lowering writes. The lowering’s entries are proved against a model of DuckDB’s functions. The proof states the result: for a plan proved never to raise, DuckDB returns what the reference computes. The code that writes the SQL is tested against the reference and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
+<p>Sverify verifies a plan under the reference profile and runs it on DuckDB as SQL that a generated lowering writes. The lowering’s entries are proved against a model of DuckDB’s functions: for a plan proved never to raise, DuckDB returns what the reference computes. The code that writes the SQL is tested against the reference and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
 <p>With <code>semantics="duckdb"</code>, <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves the plan’s meaning under DuckDB’s profile. The route then says how the proof reaches DuckDB (<a href="../design/verifying.html">Verifying: the two paths</a>).</p>
 </section>
-<section id="the-profile-in-plain-words" class="level1">
-<h1>The profile in plain words</h1>
+<section id="duckdbs-profile" class="level1">
+<h1>DuckDB’s profile</h1>
 <p>DuckDB’s profile states what DuckDB 2.0 computes under its default settings, from its <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines/duckdb/facts">facts</a>:</p>
 <ul>
 <li>Integer arithmetic raises on overflow at the declared width, and a division by zero raises (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R1.json">R1</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R2.json">R2</a>). Integer division and remainder truncate toward zero.</li>
@@ -368,7 +368,7 @@ main section.level2 {
 <li>Casts of doubles to integers round half to even, and casts of decimals round half away from zero (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R9.json">R9</a>).</li>
 <li>A sum of doubles adds in the order the parallel plan delivers (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-sum-double.json">sum-double</a>), so the proof allows it within the plan’s float bound.</li>
 </ul>
-<p>Each engine profile stands beside the others; none refines another or the reference (<a href="../design/engine-profiles.html">Engine profiles</a>).</p>
+<p>The engine profiles are siblings, and no engine profile refines another or the reference (<a href="../design/engine-profiles.html">Engine profiles</a>).</p>
 </section>
 <section id="shims" class="level1">
 <h1>Shims</h1>
@@ -463,7 +463,7 @@ main section.level2 {
 </section>
 <section id="known-engine-differences" class="level1">
 <h1>Known engine differences</h1>
-<p>The facts record each difference with its evidence and the engine version. The ones that shape a plan:</p>
+<p>The facts record each difference with its evidence and the engine version. These differences shape a plan:</p>
 <ul>
 <li>Integer <code>SUM</code> returns a <code>HUGEINT</code> that never overflows at 64 bits, so the written SQL casts the result back and raises past <code>i64</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R6.json">R6</a>).</li>
 <li>Integer <code>AVG</code> is a <code>DOUBLE</code> within a bound of the exact mean (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-int.json">avg-int</a>).</li>

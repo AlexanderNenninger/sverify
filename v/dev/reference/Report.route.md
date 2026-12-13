@@ -8,7 +8,7 @@ Usage
 
 ``` python
 Report.route(
-    engine,
+    engine=None,
     route="auto",
     *,
     reproducible=None,
@@ -22,8 +22,8 @@ plan's class there, without running it: the route `report.routes` records after 
 ## Parameters
 
 
-`engine: Any`  
-The engine's name (`"duckdb"`, `"polars"`, …) or a Spark session.
+`engine: Any = None`  
+The engine's name (`"duckdb"`, `"polars"`, …) or a Spark session. Default: the default engine (`sv.connect()`'s).
 
 `route: RouteKind | Literal[``"auto"]`` = ``"auto"`  
 `"auto"` (the default) tries the routes in turn; a route by name (`"native"`, `"translated"`, `"transfer"`, `"recheck"`) is taken or refused.

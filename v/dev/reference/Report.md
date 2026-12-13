@@ -22,7 +22,8 @@ Report(
     _guard_free=False,
     _unchecked=None,
     _optimized=None,
-    _rewrite_names=list(),
+    _optimized_rules=list(),
+    _rewrite_rules=list(),
     _fk_joins=list(),
     _run_plan=None,
     _run_gate=None,
@@ -31,6 +32,7 @@ Report(
     _run_exact_lowering=None,
     _assumed_check=None,
     _run_gates=dict(),
+    _proposals=list(),
     _inferred=dict(),
     _implied=dict(),
     assumed=list(),
@@ -38,6 +40,7 @@ Report(
     _params=list(),
     _context=None,
     _context_bound=dict(),
+    _unbound=dict(),
     _hints=list(),
     _bounds=dict(),
     rows=None,
@@ -57,13 +60,12 @@ Report(
     output=dict(),
     _epsilon=None,
     _asof_checks=list(),
-    _asof_max_pairs=None,
     _margin_checks=list(),
     black_boxes=dict(),
     _margin_flags=dict(),
     _rows_exact=None,
     _engines=None,
-    _generated_proofs=None,
+    _checker=dict(),
     _sorted=None,
     _sequence_determined=False,
     _conditions=dict(),
@@ -105,7 +107,7 @@ What the checker established about each output column, as data ([ColumnFacts](ty
 True when every result the reference allows is one up to row order and up to the member of each class of doubles (`-0.0` and `0.0`; every NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of a class, which leaves the result determined. False when rows may tie in the ORDER BY of a window or of an ordered aggregate (`first`, `last`, `group_concat`; without an `order_by` every row ties), when a `LIMIT` takes rows that tie in its `ORDER BY` or has none, when an expression reads a picked double and can tell the members apart (`atan2`), when the reference leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (`run(reproducible=sv.equivalent())`, a refresh, a sink's `reproducible=`) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).
 
 `_exact: bool = ``True`  
-Every result the reference allows is one up to row order, members of a class included (`check_deterministic_sound`): [deterministic](types.Route.md#sverify.types.Route.deterministic) with no class pick. The SQL writers' tie-free windows read this level.
+Every result the reference allows is one up to row order, members of a class included (`check_deterministic_sound`): [deterministic](types.Route.md#sverify.types.Route.deterministic) with no class pick and no open zero (ruling 411). The rerun and the lenses that read members (`zeros="exact"`) read this level; the SQL writers' tie-free windows read `_tie_free`.
 
 `_class_places: list[TiePlace] = list()`  
 What the class level leaves open, one entry per place; empty exactly when [deterministic](types.Route.md#sverify.types.Route.deterministic) (`Request.classDeterminedIn_eq`).
@@ -117,7 +119,7 @@ False only for the window and ordered-aggregate ties of [deterministic](types.Ro
 For each table condition of the postconditions, the open aggregate columns it reads and the components the observation ignores that it depends on, as the checker reports them (#1071).
 
 `_tie_places: list[TiePlace] = list()`  
-Where the plan leaves its result open, one entry per window, ordered aggregate, `LIMIT` or value the reference leaves open, class picks included (kind `"class"`); empty exactly when `_exact` (`Request.deterministicIn_eq`).
+Where the plan leaves its result open, one entry per window, ordered aggregate, `LIMIT` or value the reference leaves open, class picks (kind `"class"`) and open zeros (kind `"zero"`) included; empty exactly when `_exact` (`Request.deterministicIn_eq`).
 
 `issues: list[Issue] = list()`  
 Runtime errors, SUM overflows among them, the checker could not rule out; when empty, the transformation provably runs without them.
@@ -129,10 +131,13 @@ The only issues are assumed ones (`SUM`s that may overflow, double operations th
 The expressions that run correctly without their checks, on data that meets the preconditions (`Rel.evalG_marks`), as a tree parallel to the plan the checker writes; pass it to `sverify.engines.plan.to_sql(..., unchecked=...)` with [written_plan](engines.plan.written_plan.md#sverify.engines.plan.written_plan)'s output, and only the other expressions keep their checks (ruling 228). None when Lean found none (a left join with a filter on its right side, for one).
 
 `_optimized: dict | None = None`  
-The transformation as a Substrait JSON plan, rewritten with the facts and keys of the preconditions (`Rel.optimize` in `analysis/Sverify/Analysis/Semantic.lean`): for example a `DISTINCT` over a key is gone. On data that meets the preconditions it gives the same rows (`Rel.optimize_sound`); pass it to [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql), or as JSON to [sverify.engines.run](engines.run.md#sverify.engines.run), instead of the transformation. None if Lean did not return one.
+The transformation as a Substrait JSON plan, rewritten by every rule with the facts and keys of the preconditions (`Rel.optimize` in `analysis/Sverify/Analysis/Semantic.lean`), for inspection: for example a `DISTINCT` over a key is gone. On data that meets the preconditions it gives the same rows (`check_optimized_sound`), which says nothing of the errors it raises, so no theorem licenses running it. The plan an engine runs is `_run_plan` (`check_run_plan_sound`). None if Lean did not return one.
 
-`_rewrite_names: list[str] = list()`  
-The rewrites in `optimized`, such as "DISTINCT on a key".
+`_optimized_rules: list[str] = list()`  
+The rules of the rewrite in `optimized`, with every rule on, by id (`_rule_ids` of the checker's [rewrites](Report.rewrites.md#sverify.Report.rewrites)): what `Rel.optimize` does, which the tests of the rules and the bench read. A run reads `_rewrite_rules`.
+
+`_rewrite_rules: list[str] = list()`  
+The rules that fired in the plan to run (`_run_plan`), by id such as `"distinct_key"`, in the order they first fired (the checker's `run_rules`); empty where a gate keeps the plan as written.
 
 `_fk_joins: list[tuple[str, str, str, str, bool]] = list()`  
 The transformation's left joins on a foreign key, as (table, column, referenced table, column, declared): the proofs read the declared ones as inner joins, since every left row has a match (`contract_sound_all_fk`); for the others, [references](references.md#sverify.references) would be what the join needs.
@@ -140,8 +145,8 @@ The transformation's left joins on a foreign key, as (table, column, referenced 
 `_run_plan: dict | None = None`  
 The plan an engine runs on a route that rests on this report (`_plan_to_run`): the transformation rewritten by the rules the gate turns on, where every gate passes (`Request.runPlanIn` in `SubstraitLean/RunPlan.lean`, `check_run_plan_sound`). None where a gate keeps the plan as written (`_run_gate`).
 
-`_run_gate: str | None = None`  
-The gate that kept the plan as written (`"no_rewrite"`, `"profile"`, `"rows"`, `"issues"`, `"guard_free"`, `"near"`, `"closed"`, `"reads"`, `"functions"`, or `"writer"` where an engine's writer refused the rewrite), or None where the plan to run is the rewrite.
+`_run_gate: RewriteGate | None = None`  
+The gate that kept the plan as written (`RewriteGate`), or None where the plan to run is the rewrite.
 
 `_run_unchecked: dict | None = None`  
 `_unchecked` for `_run_plan`, as the checker writes it: the marks of its expressions (ruling 226).
@@ -155,8 +160,11 @@ Per engine whose generated table has a one-sided entry, whether the plan as writ
 `_assumed_check: tuple[dict, list[tuple[str, str]]] | None = None`  
 The check of the assumed issues (#2018, ruling 195): a plan of one row whose columns say where an issue of [assumed](types.Issue.md#sverify.types.Issue.assumed) occurs on the data, on the plan as written (`assumedCheck`, `Sverify/Analysis/AssumedCheck.lean`), and the issue each column checks, by the checker's kind and expression. None without assumed issues.
 
-`_run_gates: dict[str, str] = dict()`  
+`_run_gates: dict[str, RewriteRunReason] = dict()`  
 Per engine (or `"to_sql"`), why its last run took the plan as written where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route that does not rest on this report), `"unchecked"` (the run did not check the preconditions on its data, or [to_sql](sql.to_sql.md#sverify.sql.to_sql) without `optimize=True`), `"optimize"` (`run(optimize=False)`) or `"writer"` (the engine's writer refused the rewrite). A run's own gate, apart from the checker's (ruling 150, C2).
+
+`_proposals: list[Proposal] = list()`  
+[Rewrites.proposals](types.Rewrites.md#sverify.types.Rewrites.proposals), appended to by `sverify.proposers.propose_rewrite`.
 
 `_inferred: dict[str, list[Condition]] = dict()`  
 The bounds inferred to rule out overflow (`infer_bounds`), per input table: also in [requires](ContractedTransform.md#sverify.ContractedTransform.requires), and assumed like the rest of it.
@@ -178,6 +186,9 @@ The context's schema where the plan reads it (D80): a run binds it.
 
 `_context_bound: dict[str, str] = dict()`  
 The last run's binding of the context, by column.
+
+`_unbound: dict[Any, str] = dict()`  
+Each `ibis.param` the transformation left unbound, with its column in the context (`param2`): a run binds it (`run(params=...)`, ruling 434).
 
 `_hints: list[str] = list()`  
 What to add to the contract for the [issues](types.Route.md#sverify.types.Route.issues) it names (#379): bounds on a truncated timestamp column, or on the column an integer `SUM` adds up, with the largest group the bound lets fit.
@@ -234,10 +245,7 @@ The output's columns with their Ibis types, a decimal's precision and scale as t
 How far each double output column may be from a result the reference allows on an engine whose summation order differs (`{"abs", "rel"}` per column, \#568), as the checker computes it for this plan; None where it does not.
 
 `_asof_checks: list[dict[str, Any]] = list()`  
-Per as-of join of the plan (#1447, `Rel.asofSite`), a plan that counts the pairs its range join compares (`AsofSite.pairs`). [run](Report.run.md#sverify.Report.run) runs each on the engine first and refuses the run above `_asof_max_pairs` (`_check_asof_pairs`).
-
-`_asof_max_pairs: int | None = None`  
-The smallest `max_pairs` of the transform's [asof_join](asof_join.md#sverify.asof_join) calls; None: no cap (a SQL query's `ASOF JOIN`, or `max_pairs=None`).
+The plan's as-of joins (#1447, `Rel.asofSite`): where each is and what it joins on, and whether it keeps one row per left row (`left_exact`). An engine's writer reads the sites of the plan it takes itself (`sverify._checker.asof_sites`) and runs each as the engine's own as-of join.
 
 `_margin_checks: list[dict[str, Any]] = list()`  
 The margin checks of the plan's threshold filters on double sums (#929): per filter, a plan that counts the groups whose sum lies within its bound's margin of the threshold (`Rel.marginCheck`). [run](Report.run.md#sverify.Report.run) runs each on the engine before the plan (`_check_margins`); [rows_exact](engines.Sharded.md#sverify.engines.Sharded.rows_exact) holds given them.
@@ -254,8 +262,8 @@ Per engine, whether every filter, key and sort of the plan keeps the same rows a
 `_engines: dict[str, dict[str, Any]] | None = None`  
 Per engine, the checker's verdict on the plan's translation from the reference (`SubstraitLean/Realize.lean`, \#1166): its class and evidence over the options the proof depends on, the theorems and facts, the shims, the options realized only up to an observation, what refuses it, and the transfer check from each other profile. None from a checker without it.
 
-`_generated_proofs: bool | None = None`  
-Whether the checker that made this report had checked its generated lift and lowering proofs (`substrait-check --build`); None where it does not say. A checker without them proves with `sorry` in their place.
+`_checker: Mapping[str, Any] = dict()`  
+The checker that made this report (`sverify._checker.checker_record`, \#3705): `generated_proofs`, its binary's `sha256` and its [source](io.Sink.md#sverify.io.Sink.source), and the host it ran on, its `platform` and `libm` (#3794). Empty in a report read back from one written before 1.0.
 
 `_sorted: bool | None = None`  
 Whether the plan's result comes out of a sort, as the checker reads it.

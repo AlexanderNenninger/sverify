@@ -17,14 +17,14 @@ main section.level2 {
 
 A package outside this repository can give sverify an engine: a profile to verify plans under, a runtime to run them, a SQL dialect to write or read, or any of the three. This page is for an engine author who has a Python package (and, for a profile, a Lean package) and wants sverify to find it. It takes the entry point, the plugin object and the checks that keep it in step with sverify. The in-tree engines [`sverify-duckdb`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/README.md), [`sverify-polars`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/README.md) and [`sverify-spark`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/README.md) register through the same interface, and private plugins use the same API.
 
-The interface is documented and outside the 1.x promise: it may change in a minor release, and each change bumps `PLUGIN_API` ([stability](../semantics/stability.md#the-python-api)).
+The interface is documented and outside the 1.x promise: it may change in a minor release, and each change bumps [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API) ([stability](../semantics/stability.md#the-python-api)).
 
 
 # Choose what the engine brings
 
 A [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin) is made of parts. Each is optional, and a plugin brings only the ones its engine has ([the plugin's fields](engine-profiles.md#engine-profiles-from-outside)):
 
-- [profile](../reference/types.Route.md#sverify.types.Route.profile), a [Profile](../reference/profiles.Profile.md#sverify.profiles.Profile): what the engine computes, proved in a Lean package with a checker built over it. With it installed, `verify(semantics="<engine>")` checks under the profile and `sverify.routes.choose` routes plans to the engine;
+- [profile](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.profile), a [Profile](../reference/profiles.Profile.md#sverify.profiles.Profile): what the engine computes, proved in a Lean package with a checker built over it. With it installed, `verify(semantics="<engine>")` checks under the profile and `sverify.routes.choose` routes plans to the engine;
 - [runtime](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.runtime), a [Runtime](../reference/profiles.Runtime.md#sverify.profiles.Runtime) subclass: [sverify.engines.run](../reference/engines.run.md#sverify.engines.run) runs plans on the engine, a [Connection](../reference/engines.Connection.md#sverify.engines.Connection) takes it when it is `local`, and an incremental view keeps its state there;
 - [dialect](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect): the SQL that [Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write;
 - [sql](../reference/types.Needed.md#sverify.types.Needed.sql), a [SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd): the SQL that `sverify.sql(dialect=...)` and `sverify check --dialect` read.
@@ -48,9 +48,9 @@ In `my_package/__init__.py`, check the interface before anything else. A build f
 
 ``` python
 # skip: needs a package that installs beside sverify
-from sverify import _meta
+from sverify import profiles
 
-if getattr(_meta, "PLUGIN_API", None) != 8:
+if getattr(profiles, "PLUGIN_API", None) != 14:
     raise ImportError(
         "my-package needs a sverify of its own build: "
         "install both from the same release (`pip install -U sverify my-package`)"
@@ -65,7 +65,7 @@ PLUGIN = ProfilePlugin(
 )
 ```
 
-The check and the plugin follow [`sverify_fabric/__init__.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/__init__.py), the smallest of the in-tree ones; `8` is the value of `PLUGIN_API` in [`sverify/_meta.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_meta.py) at the time of writing. [`sverify.profiles.ProfilePlugin`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/profiles.py) documents each field in its docstring, and [SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd) says what [lift](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd.lift) takes and returns.
+The check and the plugin follow [`sverify_fabric/__init__.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/__init__.py), the smallest of the in-tree ones; `14` is the value of [sverify.profiles.PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API) at the time of writing. [`sverify.profiles.ProfilePlugin`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/profiles.py) documents each field in its docstring, and [SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd) says what [lift](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd.lift) takes and returns.
 
 Pin the sverify version the package was built for in its dependencies. An engine has one record. A package's record replaces a built-in one of the same engine whole, as a package that brings Snowflake's profile replaces sverify's own Snowflake writer, so it names every part, its dialect too. Where two installed packages register one engine, sverify warns and refuses the engine's name until one is uninstalled.
 
@@ -78,6 +78,8 @@ Give the plugin a runtime and a dialect to run and write plans. [`sverify_duckdb
 - [dialect](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect): a callable without arguments that returns the [sverify.sql.Dialect](../reference/sql.Dialect.md#sverify.sql.Dialect) that [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) writes (DuckDB's `_dialect` returns `DUCKDB`). The dialect also says whether the engine keeps a result's row order ([rows](../reference/io.Fact.md#sverify.io.Fact.rows)) and which context functions it writes natively ([context_native](../reference/sql.Dialect.md#sverify.sql.Dialect.context_native));
 - `profile.settings`: the engine settings the profile assumes ([Setting](../reference/profiles.Setting.md#sverify.profiles.Setting)), checked before a routed run;
 - [functions](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.functions), [window_functions](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.window_functions), [refuses](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.refuses) and [guards](../reference/sql.Dialect.md#sverify.sql.Dialect.guards): the functions the engine runs that not every engine runs, and the ones it refuses with a reason.
+
+Four methods of [Runtime](../reference/profiles.Runtime.md#sverify.profiles.Runtime) have defaults a runtime may override: [read](../reference/odcs.read.md#sverify.odcs.read) returns the rows of a table format's files ([Scan](../reference/engines.Scan.md#sverify.engines.Scan)), [ibis](../reference/profiles.Runtime.md#sverify.profiles.Runtime.ibis) the Ibis backend a connection's own Ibis queries run on, [sink_writer](../reference/profiles.Runtime.md#sverify.profiles.Runtime.sink_writer) the writer of a Delta or Iceberg sink's files from the engine's state, and [limits](../reference/profiles.Runtime.md#sverify.profiles.Runtime.limits) a note where the engine cannot apply a memory limit. DuckDB's runtime overrides the first three. Polars's and Spark's take DuckDB's [read](../reference/odcs.read.md#sverify.odcs.read) and [ibis](../reference/profiles.Runtime.md#sverify.profiles.Runtime.ibis), and Polars's [limits](../reference/profiles.Runtime.md#sverify.profiles.Runtime.limits) says it has no memory cap.
 
 A runtime takes no secrets as values. It lists them in `Runtime.credentials`, and the run passes each as a [Secret](../reference/io.Secret.md#sverify.io.Secret) that the runtime resolves when it connects ([credentials](../examples/how-to-credentials.md)).
 

@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -174,15 +174,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -193,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -212,11 +212,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -287,6 +287,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
   </div>
@@ -317,6 +323,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-credentials.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Credentials</span></a>
   </div>
@@ -343,6 +355,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../examples/how-to-export.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Exporting to Substrait and ODCS</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -439,15 +457,15 @@ main section.level2 {
 <span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span>
 <span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="co">#   retention hourly.hour: 3 bucket(s) open (bound 3), 2 retired, 6 state row(s); watermark 2026-11-03 02:50:00</span></span></code></pre></div>
 <ul>
-<li><code>arrives_within("ts", "PT2H")</code> says every row a batch inserts has <code>ts</code> at or after the watermark: the largest <code>ts</code> seen before the batch, minus two hours. The first refresh checks that <code>ts</code> has no NULLs; every later batch is checked at refresh, and a late row rejects the batch with <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>, so nothing is applied.</li>
-<li>A delete before the watermark is an expiry, the source’s own retention (a <a href="../reference/io.FlightSource.html#sverify.io.FlightSource" class="gdls-link gdls-code">FlightSource</a> floor, a Delta <code>VACUUM</code> of old partitions), when its row is in a final bucket of every view that drops buckets of <code>ts</code>. The views and their sinks keep those buckets as they were, and the report counts the expired rows. A Lean theorem proves that the final buckets in the sink and the open ones in the state are then a full recompute over every row the source received, less the deletes at or after the watermark (see <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md">the proved theorems</a>). A delete before the watermark in a bucket that is still open rejects the batch. With no view that drops buckets of <code>ts</code>, every delete is applied as it is.</li>
-<li>A bucket that ends at or before the watermark is final. A Lean theorem proves that no admissible batch changes a final bucket, for every measure, so the final buckets kept in the sink and the open ones in the state add up to a full recompute (see <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md">the proved theorems</a>).</li>
+<li><code>arrives_within("ts", "PT2H")</code> says every row a batch inserts has <code>ts</code> at or after the watermark. The watermark is the largest <code>ts</code> seen before the batch, minus two hours. The first refresh checks that <code>ts</code> has no NULLs. Every later batch is checked at refresh, and a late row rejects the batch with <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>, so nothing is applied.</li>
+<li>A bucket that ends at or before the watermark is final. A Lean theorem proves that no admissible batch changes a final bucket, for every measure. So the final buckets kept in the sink and the open ones in the state add up to a full recompute (see <a href="../design/proved-theorems.html">the proved theorems</a>).</li>
+<li>A delete before the watermark is an expiry when its row is in a final bucket of every view that drops buckets of <code>ts</code>. An expiry is the source’s own retention (a <a href="../reference/io.FlightSource.html#sverify.io.FlightSource" class="gdls-link gdls-code">FlightSource</a> floor, a Delta <code>VACUUM</code> of old partitions). The views and their sinks keep those buckets as they were, and the report counts the expired rows. The final buckets in the sink and the open ones in the state are then a full recompute over every row the source received, less the deletes at or after the watermark. A Lean theorem proves it (see <a href="../design/proved-theorems.html">the proved theorems</a>). A delete before the watermark in a bucket that is still open rejects the batch. With no view that drops buckets of <code>ts</code>, every delete is applied as it is.</li>
 <li>After the sink has written a refresh, the node drops the final buckets from its state. At most <code>⌈lateness / width⌉ + 1</code> buckets stay open, so the state holds that many rows per group. The refresh report gives the open and retired buckets, the bound and the watermark (<a href="../reference/types.RetentionReport.html#sverify.types.RetentionReport" class="gdls-link gdls-code">RetentionReport</a>).</li>
-<li>The bucket is <code>ts.truncate(unit)</code> to a second, minute, hour or day, or <code>ts.bucket(...)</code> with a constant interval of days or less, of a timestamp column of the source, under filters and projections that read only their own row. Calendar units (weeks, months) and time zones other than UTC for hours and days keep every bucket, and the report says why.</li>
-<li>Retention needs a sink that keeps what the state drops: <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> does. A custom sink that does sets <code>keeps_retired = True</code>. With a sink that may rewrite its whole table, such as <a href="../reference/io.sink_from.html#sverify.io.sink_from" class="gdls-link gdls-code">sink_from</a>, the node keeps every bucket. A node without a sink holds only its open buckets.</li>
+<li>The bucket is <code>ts.truncate(unit)</code> to a second, minute, hour or day, or <code>ts.bucket(...)</code> with a constant interval of days or less. Its column is a timestamp column of the source, under filters and projections that read only their own row. Calendar units (weeks, months), and time zones other than UTC for hours and days, keep every bucket, and the report says why.</li>
+<li>Retention needs a sink that keeps what the state drops. <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> does, and a custom sink that does sets <code>keeps_retired = True</code>. With a sink that may rewrite its whole table, such as <a href="../reference/io.sink_from.html#sverify.io.sink_from" class="gdls-link gdls-code">sink_from</a>, the node keeps every bucket. A node without a sink holds only its open buckets.</li>
 <li>A restarted job resumes from the sink with every bucket, takes the watermark from the source’s largest <code>ts</code>, and drops the final buckets at the end of its first refresh.</li>
 </ul>
-<p>The refresh still recomputes the aggregate from the source and keeps the buckets after the last one retired. Windows over time with bounded frames and interval joins keep every bucket; bounded state for them is tracked in <a href="https://github.com/AlexanderNenninger/sverify/issues/294">issue #294</a>.</p>
+<p>The refresh still recomputes the aggregate from the source, and keeps the buckets after the last one retired. Windows over time with bounded frames, and interval joins, keep every bucket. Bounded state for them is tracked in <a href="https://github.com/AlexanderNenninger/sverify/issues/294">issue #294</a>.</p>
 
 
 

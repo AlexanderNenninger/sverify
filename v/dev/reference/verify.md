@@ -37,8 +37,8 @@ Unlike [transform](transform.md#sverify.transform), [verify](verify.md#sverify.v
 `transform`  
 The transformation, as an Ibis table expression, a SQL query, or a [sverify.openlineage.Query](openlineage.Query.md#sverify.openlineage.Query) read from the events of a dbt or Airflow job (its [schema](Node.schema.md#sverify.Node.schema) facets are the tables, and its dialect picks the lift).
 
-`requires: Mapping[str, Sequence[Condition]] | Sequence[Condition] | None = None`  
-Preconditions, as a mapping from input table name to its conditions (Ibis expressions, SQL snippets, [unique](unique.md#sverify.unique) or [references](references.md#sverify.references)), or, for a transformation with one input, a list of its conditions. They are assumed, not checked. Default: none.
+`requires: Mapping[Any, Sequence[Condition]] | Sequence[Condition] | None = None`  
+Preconditions, as a mapping from input table name to its conditions (Ibis expressions, SQL snippets, [unique](unique.md#sverify.unique) or [references](references.md#sverify.references)), or, for a transformation with one input, a list of its conditions. An unbound `ibis.param` is a key too, with Ibis conditions over parameters, where `_` is the parameter (`{threshold: [_ > 0]}`). They are assumed, not checked. Default: none.
 
 `ensures: Sequence[Condition] = ()`  
 Postconditions on the output to prove, including [unique](unique.md#sverify.unique) keys. Default: none, which still reports the facts and possible runtime errors.
@@ -50,10 +50,10 @@ Input schemas by table name, as Ibis schemas, anything `ibis.schema` accepts, Ib
 How many small inputs to try per unproved postcondition when searching for one that breaks it; 0 skips the search. Default: the `SVERIFY_COUNTEREXAMPLES` environment variable, else 200 (`default_counterexamples`).
 
 `params: Mapping[ir.Scalar, Any] | None = None`  
-Values for the `ibis.param`s of an Ibis transform, as Ibis's `execute(params=...)` takes them. The report is about the transform with these values (`bind_params`); an unbound parameter is refused.
+Values for the `ibis.param`s of an Ibis transform, as Ibis's `execute(params=...)` takes them. The report is about the transform with these values (`bind_params`). A parameter left out is any value of its type, NULL included unless the type is non-null (`ibis.param("!int64")`), and each run binds it (`Report.run(params=...)`).
 
 `semantics: Semantics | None = None`  
-What the SQL [verify](verify.md#sverify.verify) lifts means, the transformation if it is a SQL string and every SQL condition: `"portable"` (the default), sverify's portable semantics (the reference profile), where an operation that would create a NaN raises; or `"duckdb"`, what DuckDB computes, NaN and ±inf included. An `sv.sql` expression inside an Ibis transformation keeps its own [semantics](io.Stored.md#sverify.io.Stored.semantics). Unstated (None), it is `"duckdb"` for a transformation whose SQL is all `sv.sql(..., semantics="duckdb")`, else `"portable"`. `"polars"` and `"spark"` name the engine's own profile: the report's [meaning](cli.ExitCode.md#sverify.cli.ExitCode.meaning) is the verdict under it, and the rest of the report is the portable route's, which runs rest on (`Report.semantics` is `"portable"`). `"substrait"` checks an Ibis transformation under Substrait's own semantics (`Profile.substrait`): the proof under the reference holds there where Substrait allows nothing more at the options the plan meets, and the report lists the options where it allows more.
+What the SQL [verify](verify.md#sverify.verify) lifts means, the transformation if it is a SQL string and every SQL condition: `"portable"` (the default), sverify's portable semantics (the reference profile), where an operation that would create a NaN raises; or `"duckdb"`, what DuckDB computes, NaN and ±inf included. An `sv.sql` expression inside an Ibis transformation keeps its own [semantics](io.Stored.md#sverify.io.Stored.semantics). Unstated (None), it is the one semantics every `sv.sql` step of the transformation names (`sv.sql(..., semantics="duckdb")`), else `"portable"`. `"polars"` and `"spark"` name the engine's own profile: the report's [meaning](cli.ExitCode.md#sverify.cli.ExitCode.meaning) is the verdict under it, and the rest of the report is the portable route's, which runs rest on (`Report.semantics` is `"portable"`). `"substrait"` checks an Ibis transformation under Substrait's own semantics (`Profile.substrait`): the proof under the reference holds there where Substrait allows nothing more at the options the plan meets, and the report lists the options where it allows more.
 
 `on_inferred: OnInferred = ``"error"`  
 What a precondition sverify infers does. sverify infers the bounds on input columns that rule out integer overflow (`infer_bounds`: `amount * 2` on BIGINT needs `_.amount < 2**62`) and the `IS NOT NULL`s a postcondition needs ([Report.needs](Report.needs.md#sverify.Report.needs)). `"error"` (the default): the plan is not proved without it, and the report says where it came from and how to state it ([Report.needs](Report.needs.md#sverify.Report.needs)). `"warn"`: it is assumed, checked on the data before each run, and a warning names it ([sverify.errors.InferredWarning](errors.InferredWarning.md#sverify.errors.InferredWarning)). `"ignore"`: it is assumed and checked without a warning. `"off"`: nothing is inferred or assumed, so an integer `SUM` that may leave 64 bits, or a double operation that may overflow to ±inf, is an error too, which the other values check on the data while the job runs (`Report.assumed`); each [Issue.hint](types.Issue.md#sverify.types.Issue.hint) suggests a bound.
@@ -72,7 +72,7 @@ runtime errors, and what is known about each output column.
 
 
 `ValueError`  
-[requires](ContractedTransform.md#sverify.ContractedTransform.requires) names an unknown table, [unique](unique.md#sverify.unique) or [references](references.md#sverify.references) names an unknown column or table, or the checker fails on the request (for example on a plan outside the Lean model).
+[requires](ContractedTransform.md#sverify.ContractedTransform.requires) names an unknown table, [unique](unique.md#sverify.unique) or [references](references.md#sverify.references) names an unknown column or table, a parameter's condition is refused (`_context.stated`), a condition on a table or a postcondition reads an unbound parameter, or the checker fails on the request (for example on a plan outside the Lean model).
 
 
 ## Examples

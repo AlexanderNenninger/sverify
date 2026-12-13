@@ -84,7 +84,7 @@ ul.task-list li input[type="checkbox"] {
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -111,8 +111,8 @@ ul.task-list li input[type="checkbox"] {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -138,15 +138,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -157,15 +157,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -176,11 +176,11 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -268,6 +268,7 @@ ul.task-list li input[type="checkbox"] {
   <li><a href="#nested-lists-and-structs" id="toc-nested-lists-and-structs" class="nav-link" data-scroll-target="#nested-lists-and-structs">Nested: lists and structs</a></li>
   <li><a href="#casts" id="toc-casts" class="nav-link" data-scroll-target="#casts">Casts</a></li>
   <li><a href="#duckdb-sql-under-the-reference" id="toc-duckdb-sql-under-the-reference" class="nav-link" data-scroll-target="#duckdb-sql-under-the-reference">DuckDB SQL under the reference</a></li>
+  <li><a href="#what-the-sql-lift-reads" id="toc-what-the-sql-lift-reads" class="nav-link" data-scroll-target="#what-the-sql-lift-reads">What the SQL lift reads</a></li>
   <li><a href="#aggregates" id="toc-aggregates" class="nav-link" data-scroll-target="#aggregates">Aggregates</a>
   <ul class="collapse">
   <li><a href="#of-integers" id="toc-of-integers" class="nav-link" data-scroll-target="#of-integers">Of integers</a></li>
@@ -339,13 +340,15 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>What sverify’s plans mean. <code>Rel.eval</code> (<code>core/Sverify/Core/Rel.lean</code>) is the reference semantics, the strict profile plans are proved under: <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves things about it, and every engine’s row of the realizability table is its difference from it. The reference is one profile of the core, which leaves open every point where engines or Substrait differ; the other profiles and the engines are in <a href="../design/core-and-profiles.html">The core and the profiles</a>, and what a result rests on in <a href="../design/trusted-base.html">What a result rests on</a>. Below are the choices the reference makes, the options where it leaves a choice open (<a href="#open-choices">Open choices</a>) and each option’s value (<a href="#options">Options</a>), with whether each row holds on <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a>. The reasons behind each choice are in the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md">decision log</a>, for contributors.</p>
-<p>Status marks: ✓ holds on <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a>. A row that holds “on DuckDB” runs there only: the other engines refuse it until their lowerings exist; see the <a href="https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage">open coverage issues</a>.</p>
+<p>Sverify proves plans under the reference semantics, a strict profile of the core. <code>Rel.eval</code> (<code>core/Sverify/Core/Rel.lean</code>) defines it. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves things about it, and every engine’s row of the realizability table is its difference from it.</p>
+<p>The core leaves open every point where engines or Substrait differ, and the reference is one profile of it. <a href="../design/core-and-profiles.html">The core and the profiles</a> describes the other profiles and the engines, and <a href="../design/trusted-base.html">What a result rests on</a> says what a result rests on.</p>
+<p>The sections that follow give the choices the reference makes, the options where it leaves a choice open (<a href="#open-choices">Open choices</a>) and each option’s value (<a href="#options">Options</a>). Each row says whether it holds on <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a>. The <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md">decision log</a> gives the reasons behind each choice, for contributors.</p>
+<p>In the status columns, ✓ means the row holds on <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a>. A row that holds “on DuckDB” runs there only. The other engines refuse it until their lowerings exist (<a href="https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage">open coverage issues</a>).</p>
 <p>Where this page and the code disagree, the code is what <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves, and this page has a bug.</p>
 <section id="what-it-is" class="level1">
 <h1>What it is</h1>
 <p>The reference follows Substrait. Where it overrides Substrait, it says so (<a href="#overrides">Overrides</a>).</p>
-<p>The reference is a relation: for each input it allows a set of results (<code>Rel.Allowed</code>, <code>core/Sverify/Core/Allowed.lean</code>). An engine runs a plan correctly when, on every input, it returns an allowed result, or raises only where the reference may raise; resource errors, such as running out of memory, are excluded. A Lean theorem proves partial correctness today, an allowed result or an error (<code>Rel.duckdb_shim_sound</code>); for a plan proved to never raise the two agree (<code>Rel.duckdb_sound</code>). <code>Rel.eval</code> (<code>core/Sverify/Core/Rel.lean</code>) computes one allowed result, a witness (<code>Rel.eval_allowed</code>), and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves its theorems through it.</p>
+<p>The reference is a relation: for each input it allows a set of results (<code>Rel.Allowed</code>, <code>core/Sverify/Core/Allowed.lean</code>). An engine runs a plan correctly when, on every input, it returns an allowed result or raises only where the reference may raise. Resource errors, such as running out of memory, are excluded. Today a Lean theorem proves partial correctness: an allowed result or an error (<code>Rel.duckdb_shim_sound</code>). For a plan proved never to raise, partial correctness is full correctness (<code>Rel.duckdb_sound</code>). <code>Rel.eval</code> (<code>core/Sverify/Core/Rel.lean</code>) computes one allowed result, a witness (<code>Rel.eval_allowed</code>), and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves its theorems through it.</p>
 <p>The set holds more than one result only where the reference leaves a choice to the engine:</p>
 <ul>
 <li>the order of rows, except what an <code>ORDER BY</code> promises, and how ties in an <code>ORDER BY</code> or a window’s order are broken;</li>
@@ -356,8 +359,17 @@ main section.level2 {
 <li>which member of an <a href="#equivalence-classes">equivalence class</a> a value takes (<code>-0.0</code> or <code>0.0</code>, which NaN), wherever the value occurs.</li>
 </ul>
 <p><a href="#open-choices">Open choices</a> lists each with what the reference allows.</p>
-<p>A plan without these choices (<code>Rel.detPlan</code>) allows only <code>Rel.eval</code>‘s rows, in any order (<code>Rel.allowed_perm_eval</code>), so a theorem about <code>Rel.eval</code>’s rows holds of every allowed result. Where a plan leaves ties open, the contract checker proves its postconditions and keys over every order (<code>Rel.OrderAllowed</code>, <code>contract_sound_all</code>, <code>core/Sverify/Core/OrderAllowed.lean</code>, <code>analysis/Sverify/Analysis/Contracts.lean</code>), and <code>Rel.eval</code>’s order is one of the allowed orders (<a href="#tie-order-and-determinism">tie order</a>). <code>Report.deterministic</code> is true when every result the reference allows is <code>Rel.eval</code>’s up to row order and up to the member of each class of doubles (<code>Rel.detClass</code>, <code>check_class_determined_sound</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads">D48</a>). Which member of a class a <code>DISTINCT</code>, a group key, <code>MIN</code>, <code>MAX</code> or <code>QUANTILE_DISC</code> keeps (D31, D45) leaves it true. It is false where rows may tie in the order of a window, of <code>FIRST</code>, <code>LAST</code>, <code>STRING_AGG</code> or <code>MODE</code>, or of a <code>FETCH</code>, where an expression reads a picked double and can tell the members apart (<code>atan2</code>), where the reference leaves a value open (the median of doubles), and where an aggregate is not proved a function of its values. <code>str(report)</code> names each place (<code>classIn_eq_nil</code>), and <code>Report.ties</code> gives the keys that would close the ties. An observation that reads the members of a class asks for the exact level, every result <code>Rel.eval</code>’s up to row order (<code>Rel.detPlan</code>, <code>check_deterministic_sound</code>). <code>RANK</code>, <code>DENSE_RANK</code>, <code>PERCENT_RANK</code> and <code>CUME_DIST</code> over the window’s own order need no key: tied rows get the same value in every arrangement (<code>window_tieFree</code>). Nor does an order-free aggregate (<code>MIN</code>, <code>MAX</code>, <code>SUM</code>, <code>AVG</code>, the variances) over the whole partition or over a <code>RANGE</code> frame, SQL’s default frame under an <code>ORDER BY</code>: a <code>RANGE</code> frame picks rows by their sort keys’ values, so tied rows share it. A key on one column of a pair an inner join’s or a filter’s condition equates is a key on the other (<code>KeyOn.eqVariants</code>), so a key breaks ties through a join from either side; it does not yet flag the other choices.</p>
-<p>The reference is not a model of any engine, DuckDB included. It is stricter than every engine in most options: where engines disagree on an edge case it raises, so a proved plan never reaches that case. Each engine is characterized as a diff against it (<code>engines/&lt;engine&gt;/facts/</code>): which behaviours it has natively, which need a shim (a guard, a cast, a <code>CASE</code>), and which the translation refuses. The shims are proved against the reference in Lean, and that each engine matches its profile is tested; both are in <a href="../design/engine-profiles.html#profiles-and-shims-in-lean">Profiles and shims in Lean</a>.</p>
+<p>A plan without these choices (<code>Rel.detPlan</code>) allows only <code>Rel.eval</code>’s rows, in any order (<code>Rel.allowed_perm_eval</code>). So a theorem about <code>Rel.eval</code>’s rows holds of every allowed result. Where a plan leaves ties open, the contract checker proves its postconditions and keys over every order (<code>Rel.OrderAllowed</code>, <code>contract_sound_all</code>). Those proofs are in <code>core/Sverify/Core/OrderAllowed.lean</code> and <code>analysis/Sverify/Analysis/Contracts.lean</code>. <code>Rel.eval</code>’s order is one of the allowed orders (<a href="#tie-order-and-determinism">tie order</a>).</p>
+<p><code>Report.deterministic</code> is true when every result the reference allows is <code>Rel.eval</code>’s, up to row order and up to the member of each class of doubles (<code>Rel.detClass</code>, <code>check_class_determined_sound</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads">D48</a>). Which member of a class a <code>DISTINCT</code>, a group key, <code>MIN</code>, <code>MAX</code> or <code>QUANTILE_DISC</code> keeps (D31, D45) leaves it true. <code>Report.deterministic</code> is false where:</p>
+<ul>
+<li>rows may tie in the order of a window, of <code>FIRST</code>, <code>LAST</code>, <code>STRING_AGG</code> or <code>MODE</code>, or of a <code>FETCH</code>;</li>
+<li>an expression reads a picked double and can tell the members apart (<code>atan2</code>);</li>
+<li>the reference leaves a value open (the median of doubles);</li>
+<li>an aggregate is not proved a function of its values.</li>
+</ul>
+<p><code>str(report)</code> names each place (<code>classIn_eq_nil</code>), and <code>Report.ties</code> gives the keys that would close the ties. An observation that reads the members of a class asks for the exact level, where every result is <code>Rel.eval</code>’s up to row order (<code>Rel.detPlan</code>, <code>check_deterministic_sound</code>).</p>
+<p>Some orders need no key. <code>RANK</code>, <code>DENSE_RANK</code>, <code>PERCENT_RANK</code> and <code>CUME_DIST</code> over the window’s own order give tied rows the same value in every arrangement (<code>window_tieFree</code>). An order-free aggregate (<code>MIN</code>, <code>MAX</code>, <code>SUM</code>, <code>AVG</code>, the variances) needs none over the whole partition, or over a <code>RANGE</code> frame, SQL’s default frame under an <code>ORDER BY</code>. A <code>RANGE</code> frame picks rows by their sort keys’ values, so tied rows share it. An inner join’s or a filter’s condition may equate a pair of columns, and a key on one column of the pair is a key on the other (<code>KeyOn.eqVariants</code>). So a key breaks ties through a join from either side.</p>
+<p>The reference is not a model of any engine, DuckDB included. It is stricter than every engine in most options: where engines disagree on an edge case it raises, so a proved plan never reaches that case. Each engine’s facts (<code>engines/&lt;engine&gt;/facts/</code>) describe it as a diff against the reference: which behaviours it has natively, which need a shim (a guard, a cast, a <code>CASE</code>), and which the translation refuses. Lean proves the shims against the reference, and tests check that each engine matches its profile. <a href="../design/engine-profiles.html#profiles-and-shims-in-lean">Profiles and shims in Lean</a> covers both.</p>
 <p>New functions run on DuckDB first, and the other engines refuse them until their lowerings exist.</p>
 </section>
 <section id="open-choices" class="level1">
@@ -404,23 +416,23 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p>Every other option has one value in the reference, listed in <a href="#options">Options</a>. <code>sum_order</code> and <code>stat_algo</code> are among them: the reference’s value is <code>EXACT</code> for both (D25, D30), and the engines’ own orders and algorithms stay bounded choices of the engines (D35). An engine whose pick is one the reference allows runs the plan natively at that option; elsewhere its result is within the plan’s bound of an allowed one, or the plan is refused there (<a href="../design/verifying.html">Verifying: the two paths</a>).</p>
+<p>Every other option has one value in the reference, listed in <a href="#options">Options</a>. <code>sum_order</code> and <code>stat_algo</code> are among them, both <code>EXACT</code> in the reference (D25, D30). The engines’ own orders and algorithms stay bounded choices of the engines (D35). Where an engine’s pick is one the reference allows, the engine runs the plan natively at that option. Elsewhere its result is within the plan’s bound of an allowed one, or the plan is refused there (<a href="../design/verifying.html">Verifying: the two paths</a>).</p>
 <section id="tie-order-and-determinism" class="level2">
 <h2 class="anchored" data-anchor-id="tie-order-and-determinism">Tie order and determinism</h2>
-<p>Rows that tie come in any order, so a <code>FETCH</code> or <code>LIMIT</code> takes the first rows of any order the plan allows, and a window or ordered aggregate sees ties in any order. <code>Report.deterministic</code> is false where that happens, and <code>str(report)</code> names each place and <code>Report.ties</code> the keys that would close it.</p>
-<p><code>Rel.eval</code> fixes one order: a stable sort, rows in the order the model holds them. The checker proves determinism of a plan; no profile states it. A consumer that needs a rerun to give the same rows asks for it with <code>run(reproducible=sv.equivalent())</code> or a sink’s <code>reproducible=</code>. Engines read tables in an order of their own, so the plan’s order must be total, by a tie-break key or a uniqueness precondition, and a plan without one is refused for that requirement.</p>
+<p>Rows that tie come in any order. A <code>FETCH</code> or <code>LIMIT</code> takes the first rows of any order the plan allows, and a window or ordered aggregate sees ties in any order. <code>Report.deterministic</code> is false where that happens. <code>str(report)</code> names each place, and <code>Report.ties</code> gives the keys that would close the ties.</p>
+<p><code>Rel.eval</code> fixes one order: a stable sort, with rows in the order the model holds them. The checker proves a plan’s determinism, and no profile states it. If you need a rerun to give the same rows, ask for it with <code>run(reproducible=sv.equivalent())</code> or a sink’s <code>reproducible=</code>. Engines read tables in an order of their own, so the plan’s order must then be total, by a tie-break key or a uniqueness precondition. A plan without one is refused for that requirement.</p>
 </section>
 <section id="equivalence-classes" class="level2">
 <h2 class="anchored" data-anchor-id="equivalence-classes">Equivalence classes</h2>
-<p>Some values are one value to the reference, and an engine may return any of them. Each such set is a class:</p>
+<p>Some sets of values are one value to the reference, and an engine may return any member. Each such set is a class:</p>
 <ul>
 <li>a zero: <code>0.0</code> and <code>-0.0</code>;</li>
 <li>a NaN: every NaN, of either sign and any payload;</li>
 <li>a list, struct or row whose parts are members of their parts’ classes;</li>
 <li>the rows a <code>LIMIT</code> or <code>FETCH</code> takes where the order ties: any rows the order allows (<a href="#tie-order-and-determinism">tie order</a>).</li>
 </ul>
-<p>At every place a value occurs, a scalar function’s result included, an engine may return any member of the value’s class, and sverify proves each postcondition for every member (<code>check_class_determined_sound</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads">D48</a>). Where a zero’s sign would decide a result’s class, the reference raises: <code>atan2</code> of a zero and a zero or negative <code>x</code> (<a href="#floating-point">Floating point</a>). <code>signbit</code>, which reads the sign, runs on DuckDB only. Doubles within a tolerance, a decimal at two scales and strings equal up to case are not classes; lenses read those (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">lenses</a>).</p>
-<p><code>Rel.eval</code> computes one member, IEEE’s, as the model’s witness; the promise is the class (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d47-raise-value-or-open-where-engines-differ">D47</a>). An engine’s rerun may return another member of the class. A plan gives the same bits on every run where it fixes the member: a double literal keeps its member, and a <code>CASE</code> returns its branch’s value unchanged on DuckDB, Polars and Spark (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-literal-sign.json">duckdb-literal-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-literal-sign.json">polars-literal-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-literal-sign.json">spark-literal-sign</a>). <a href="../examples/how-to-engines-and-sql.html#fixing-a-zeros-or-a-nans-member">Fixing a member</a> shows the projection.</p>
+<p>Wherever a value occurs, a scalar function’s result included, an engine may return any member of the value’s class. Sverify proves each postcondition for every member (<code>check_class_determined_sound</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads">D48</a>). Where a zero’s sign would decide a result’s class, the reference raises: <code>atan2</code> of a zero and a zero or negative <code>x</code> (<a href="#floating-point">Floating point</a>). <code>signbit</code>, which reads the sign, runs on DuckDB only. Doubles within a tolerance, a decimal at two scales and strings equal up to case are not classes. Lenses read those (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">lenses</a>).</p>
+<p><code>Rel.eval</code> computes one member, IEEE’s, as the model’s witness. The promise is the class (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d47-raise-value-or-open-where-engines-differ">D47</a>), and an engine’s rerun may return another member. A plan gives the same bits on every run where it fixes the member. A double literal keeps its member, and a <code>CASE</code> returns its branch’s value unchanged on DuckDB, Polars and Spark (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-literal-sign.json">duckdb-literal-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-literal-sign.json">polars-literal-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-literal-sign.json">spark-literal-sign</a>). <a href="../examples/how-to-engines-and-sql.html#fixing-a-zeros-or-a-nans-member">Fixing a member</a> shows the projection.</p>
 </section>
 </section>
 <section id="principles" class="level1">
@@ -487,17 +499,20 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p>Engine quirks belong in the profiles; the reference has none. While sverify is on 0.x, a change to the reference ships in a minor version bump, with a <code>docs/changelog.d/</code> fragment that says what changed (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d17-changing-the-reference">changing the reference</a>).</p>
+<p>Engine quirks belong in the profiles, and the reference has none. While sverify is on 0.x, a change to the reference ships in a minor version bump. A <code>docs/changelog.d/</code> fragment says what changed (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d17-changing-the-reference">changing the reference</a>).</p>
 </section>
 <section id="errors" class="level1">
 <h1>Errors</h1>
-<p><code>Rel.eval</code> has no error value. It gives a row’s value as if nothing went wrong, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports separately where the plan may raise (<code>Rel.mayIssues</code>, <code>analysis/Sverify/Analysis/Safety.lean</code>). On a row where an error issue fires, <code>Rel.eval</code>’s value is not the answer.</p>
+<p><code>Rel.eval</code> has no error value. It gives a row’s value as if nothing went wrong, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports separately where the plan may raise (<code>Rel.mayIssues</code>, <code>analysis/Sverify/Analysis/Safety.lean</code>). Those places make up the reference’s raise set. <a href="../design/rejections.html">The raise set</a> lists its cases and what rules each out. On a row where an error issue fires, <code>Rel.eval</code>’s value is not the answer.</p>
 <ul>
-<li>An error means “may raise”. The reference may raise wherever the plan hits an error issue. ✓</li>
-<li>Rewrites are refinements. An optimized plan may raise in fewer cases than the original, and allow fewer results. It never gives a result the original doesn’t allow, up to an observation, and never raises where the original didn’t (<code>Rel.RefinesUpTo</code>). <code>Rel.Refines</code> is the exact case, which keeps the order an <code>ORDER BY</code> fixes, and <code>Rel.RefinesBag</code> the case up to the order of rows. A rewrite to a plan without choices whose rows are the original’s refines it up to the order of rows (<code>Rel.refines_of_perm</code>, <code>Rel.refines_of_same</code>); <code>optimize</code>’s rewrites do (<code>Rel.optimize_refines</code>). An unsorted plan refines its <code>ORDER BY</code> twin up to the order of rows and not exactly (<code>Rel.unsorted_refinesBag_not_refines</code>). ✓</li>
-<li>An error that can’t be ruled out makes the report unproved. A precondition sverify infers to rule one out (<code>total // qty</code> needs <code>qty != 0</code>) leaves the report unproved until <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> states it, by default (<code>on_inferred="error"</code>); <code>"warn"</code> and <code>"ignore"</code> assume it and check it on the data, and <code>"off"</code> infers nothing. <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">Report.verdict</a> is <a href="../reference/Report.unproved.html#sverify.Report.unproved" class="gdls-link gdls-code">unproved</a> until a precondition excludes it. ✓ for division by zero, casts out of range, domain errors, decimal precision and the other error issues, and for integer <code>+ - *</code> and negation overflow at the declared width. Inferred bounds discharge most overflows.</li>
-<li>An overflow to <code>±∞</code> raises; an inferred precondition rules it out. An operation on finite doubles whose result is <code>±∞</code> raises (<a href="#floating-point">Floating point</a>). <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> rules it out by an inferred precondition, as for a <code>SUM</code> below: proved from the bounds where they do it, otherwise listed in <code>Report.assumed</code> and checked on the data by the written SQL while the job runs. The proof holds under these assumptions (<code>Rel.noIssue_of_assumedHold</code>). With <code>on_inferred="off"</code> it is an error that makes the report unproved.</li>
-<li><code>SUM</code> overflow is an assumption, checked at run time. A group’s integer sum may leave 64 bits, and a decimal sum its precision (<code>DECIMAL(min(38, p + 10), s)</code>); the reference raises there, and so does DuckDB past 38 digits. Where the plan bounds a group’s rows (a <code>VALUES</code> list, a <code>FETCH</code> count, an aggregate without groups: <code>Rel.maxRows</code>) and the argument’s range bounds each value (<code>Measure.sumFits</code>), it is ruled out. A group has fewer than 2⁶³ rows by the size hypothesis (<code>Rel.sumRows</code>), so an integer <code>SUM</code> of values in <code>[-1, 1]</code>, such as <code>SUM(CASE WHEN … THEN 1 ELSE 0 END)</code>, always fits. Elsewhere <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> assumes each sum fits, as it assumes inferred bounds, and lists it in <code>Report.assumed</code>; the written SQL checks it on the data while the job runs and raises if a sum does not fit. The proof holds under that assumption (<code>Rel.noIssue_of_sumsFit</code>). With <code>on_inferred="off"</code> it is an error that makes the report unproved. A row cap on the inputs (<code>sv.max_rows(n)</code>) or a bound on the rows per grouping key (<code>sv.rows_per(cols, at_most=n)</code>) discharges it statically: with values in <code>[-m, m]</code> and at most <code>n</code> rows in a group, <code>n · m &lt; 2⁶³</code> proves the sum fits (<code>Rel.issuesCapped_sound</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Rows.lean">Rows.lean</a>).</li>
+<li><p>An error means “may raise”. The reference may raise wherever the plan hits an error issue. ✓</p></li>
+<li><p>Rewrites are refinements. An optimized plan may raise in fewer cases than the original, and allow fewer results. It never gives a result the original doesn’t allow, up to an observation, and never raises where the original didn’t (<code>Rel.RefinesUpTo</code>). <code>Rel.Refines</code> is the exact case, which keeps the order an <code>ORDER BY</code> fixes. <code>Rel.RefinesBag</code> is the case up to the order of rows. A rewrite to a plan without choices, whose rows are the original’s, refines the original up to the order of rows (<code>Rel.refines_of_perm</code>, <code>Rel.refines_of_same</code>). <code>optimize</code>’s rewrites are of this kind (<code>Rel.optimize_refines</code>). An unsorted plan refines its <code>ORDER BY</code> twin up to the order of rows, and not exactly (<code>Rel.unsorted_refinesBag_not_refines</code>). ✓</p></li>
+<li><p>An error that can’t be ruled out makes the report unproved. Sverify may infer a precondition that rules the error out: <code>total // qty</code> needs <code>qty != 0</code>. By default (<code>on_inferred="error"</code>), the report stays unproved until <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> states that precondition. <code>"warn"</code> and <code>"ignore"</code> assume it and check it on the data, and <code>"off"</code> infers nothing. <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">Report.verdict</a> is <a href="../reference/Report.unproved.html#sverify.Report.unproved" class="gdls-link gdls-code">unproved</a> until a precondition excludes the error. ✓ for division by zero, casts out of range, domain errors, decimal precision and the other error issues, and for integer <code>+ - *</code> and negation overflow at the declared width. Inferred bounds discharge most overflows.</p></li>
+<li><p>An overflow to <code>±∞</code> raises; an inferred precondition rules it out. An operation on finite doubles whose result is <code>±∞</code> raises (<a href="#floating-point">Floating point</a>). <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> rules the overflow out by an inferred precondition, as for a <code>SUM</code> below. The precondition is proved from the bounds where they suffice. Otherwise <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> lists it in <code>Report.assumed</code>, and the written SQL checks it on the data while the job runs. The proof holds under these assumptions (<code>Rel.noIssue_of_assumedHold</code>). With <code>on_inferred="off"</code>, the overflow is an error that makes the report unproved.</p></li>
+<li><p><code>SUM</code> overflow is an assumption, checked at run time. A group’s integer sum may leave 64 bits, and a decimal sum its precision (<code>DECIMAL(min(38, p + 10), s)</code>). The reference raises there, and so does DuckDB past 38 digits.</p>
+<p>The overflow is ruled out where the plan bounds a group’s rows and the argument’s range bounds each value (<code>Measure.sumFits</code>). A <code>VALUES</code> list, a <code>FETCH</code> count and an aggregate without groups bound the rows (<code>Rel.maxRows</code>). A group has fewer than 2⁶³ rows by the size hypothesis (<code>Rel.sumRows</code>). So an integer <code>SUM</code> of values in <code>[-1, 1]</code>, such as <code>SUM(CASE WHEN … THEN 1 ELSE 0 END)</code>, always fits.</p>
+<p>Elsewhere <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> assumes each sum fits, as it assumes inferred bounds, and lists the assumption in <code>Report.assumed</code>. The written SQL checks it on the data while the job runs, and raises if a sum does not fit. The proof holds under that assumption (<code>Rel.noIssue_of_sumsFit</code>). With <code>on_inferred="off"</code>, the overflow is an error that makes the report unproved.</p>
+<p>A row cap on the inputs (<code>sv.max_rows(n)</code>) or a bound on the rows per grouping key (<code>sv.rows_per(cols, at_most=n)</code>) discharges the assumption statically. With values in <code>[-m, m]</code> and at most <code>n</code> rows in a group, <code>n · m &lt; 2⁶³</code> proves the sum fits (<code>Rel.issuesCapped_sound</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Rows.lean">Rows.lean</a>).</p></li>
 </ul>
 </section>
 <section id="core-numbers-and-nulls" class="level1">
@@ -637,7 +652,7 @@ main section.level2 {
 </section>
 <section id="decimals" class="level2">
 <h2 class="anchored" data-anchor-id="decimals">Decimals</h2>
-<p>A <code>DECIMAL(p, s)</code> is its unscaled integer with the scale <code>s</code>. Arithmetic is exact, and a result of more than <code>p</code> digits is an overflow error (<code>UnFn.decimal</code>, <code>Safety.lean</code>). The rules, from <code>Parse.decimalCall</code>, <code>Parse.parseMeasure</code> and <code>Aggregate.lean</code>; the aggregates’ are in <a href="#of-decimals">Aggregates of decimals</a>:</p>
+<p>A <code>DECIMAL(p, s)</code> is its unscaled integer with the scale <code>s</code>. Arithmetic is exact, and a result of more than <code>p</code> digits is an overflow error (<code>UnFn.decimal</code>, <code>Safety.lean</code>). The rules come from the parser (<code>Parse.decimalCall</code>, <code>Parse.parseMeasure</code>) and <code>Aggregate.lean</code>. The aggregates’ rules are in <a href="#of-decimals">Aggregates of decimals</a>.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -699,7 +714,7 @@ main section.level2 {
 </tbody>
 </table>
 <p>If the plan declares a precision smaller than the exact result’s, a value that needs more digits raises. Rounding, when a cast drops places, is half away from zero. Casts are in <a href="#casts">Casts</a>.</p>
-<p>DuckDB computes some of these differently (result types, <code>×</code> past 18 digits, <code>AVG</code> as a <code>DOUBLE</code>); its translation compensates, see <a href="../design/engine-profiles.html#decimals">decimals in Engine profiles</a>.</p>
+<p>DuckDB computes some of these differently: result types, <code>×</code> past 18 digits and <code>AVG</code> as a <code>DOUBLE</code>. Its translation compensates (<a href="../design/engine-profiles.html#decimals">decimals in Engine profiles</a>).</p>
 </section>
 <section id="null" class="level2">
 <h2 class="anchored" data-anchor-id="null">NULL</h2>
@@ -724,8 +739,8 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td>Errors under <code>AND</code>, <code>OR</code></td>
-<td>The core is eager (D19), and the SQL and Ibis frontends lift <code>p AND q</code> so an operation in <code>q</code> runs only where <code>p</code> is not FALSE (<code>OR</code>: not TRUE), D50. <code>x &lt;&gt; 0 AND 10 // x &gt; 1</code> is proved, for the top three levels of a nest (interim, D50). <code>semantics="duckdb"</code> keeps the eager reading.</td>
-<td>✓ (<code>Expr.andLift</code>, <code>Expr.andG_false</code>)</td>
+<td>The core is eager (D19), and the SQL and Ibis frontends lift <code>p AND q</code> so an operation in <code>q</code> runs only where <code>p</code> is not FALSE (<code>OR</code>: not TRUE), D50. <code>x &lt;&gt; 0 AND 10 // x &gt; 1</code> is proved, for the top three levels of a nest (interim, D50), and so is a range guard before a cast, <code>x BETWEEN 0 AND 100 AND CAST(x AS TINYINT) &gt; 1</code> (D50-e). <code>semantics="duckdb"</code> keeps the eager reading.</td>
+<td>✓ (<code>Expr.andLift</code>, <code>Expr.andG_false</code>, <code>Expr.refineNF_sound</code>)</td>
 </tr>
 <tr class="even">
 <td><code>WHERE</code>, <code>ON</code>, <code>HAVING</code>-style conditions</td>
@@ -1027,7 +1042,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>typeof</code></td>
-<td>Of a column, a string constant: DuckDB’s name of the column’s type (<code>BIGINT</code>, <code>DECIMAL(10,2)</code>, <code>VARCHAR[]</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-typeof-names.json"><code>duckdb-typeof-names</code></a>), whichever engine runs the plan, so every engine gives the same string. The Ibis producer folds it before the plan is checked. Of an expression, or of a struct or map, it is refused: DuckDB infers that type its own way.</td>
+<td>Of a column, a string constant: DuckDB’s name of the column’s type (<code>BIGINT</code>, <code>DECIMAL(10,2)</code>, <code>VARCHAR[]</code>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-typeof-names.json"><code>duckdb-typeof-names</code></a>), whichever engine runs the plan, so every engine gives the same string. The Ibis producer folds it before the plan is checked. Of an expression, or of a struct or map, it is refused: DuckDB infers that type its own way. Of a timestamp column of scale 0 or 3 (<code>timestamp(0)</code>, <code>timestamp(3)</code>) it is refused too: the run reads such a column as microseconds, so its type there is <code>TIMESTAMP</code>, which the declared type’s name does not say (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d61-timestamp-precisions">D61</a>). The message’s exit is to write the type’s name as a constant.</td>
 <td>✓</td>
 </tr>
 <tr class="odd">
@@ -1050,7 +1065,8 @@ main section.level2 {
 </section>
 <section id="duckdb-sql-under-the-reference" class="level1">
 <h1>DuckDB SQL under the reference</h1>
-<p>A SQL text reads as DuckDB’s under both semantics: <code>/</code>, <code>//</code>, NULL order and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a> mean what they mean on DuckDB. The semantics is what the functions then do. Under <code>semantics="portable"</code> the lift refines the dialect (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d54-the-lift-refines-the-dialect">D54</a>): where the reference gives a value, DuckDB running the same text gives that value; where the reference raises, DuckDB may give a value, and the inferred preconditions name those inputs. Where the reference gives another value, the lift refuses the construct or lists it:</p>
+<p>Sverify reads a SQL text as DuckDB’s under both semantics: <code>/</code>, <code>//</code>, NULL order and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a> mean what they mean on DuckDB. The semantics decides what the functions then do.</p>
+<p>Under <code>semantics="portable"</code>, the lift refines the dialect (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d54-the-lift-refines-the-dialect">D54</a>). Where the reference gives a value, DuckDB running the same text gives that value. Where the reference raises, DuckDB may give a value, and the inferred preconditions name those inputs. Where the reference gives a different value, the lift refuses the construct or lists it:</p>
 <ul>
 <li><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a>: <code>CAST(x AS BIGINT)</code> of a double rounds half to even on DuckDB and truncates in the reference (R9). The lift reads it, under both semantics, as the cast of <code>round(x, rounding: TIE_TO_EVEN)</code> (D55, #322). Narrower integer targets are refused; the hint names <code>CAST(x AS BIGINT)</code> and <code>CAST(round(x) AS the type)</code>.</li>
 <li>A cast of a decimal to an integer rounds half away from zero on DuckDB. The lift reads it, under both semantics, as the rescale to scale 0 (which rounds half away from zero) and the exact cast (#322).</li>
@@ -1059,7 +1075,113 @@ main section.level2 {
 <li><code>list_contains_null_needle</code>: <code>list_contains([], NULL)</code> is NULL here and FALSE on DuckDB 2.0.1 (NULL at 2.0.0); every other list gives NULL. The report lists each <code>list_contains</code> whose needle is not a literal, under every semantics: the plan gives NULL, and the SQL run natively on 2.0.1 gives FALSE.</li>
 <li><code>list_null_order</code>: an ordering comparison of lists (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>BETWEEN</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.least" class="gdls-link gdls-code">least</a>) is lexicographic, and a NULL element against a value makes it NULL here; DuckDB orders the NULL last. <code>[1,2] &lt; [1,NULL,3]</code> is NULL here and TRUE on DuckDB (R11, #2163). The report lists each such comparison, under every semantics, unless every operand is a constant list without a NULL element.</li>
 </ul>
-<p>The verdict is unchanged by the list. The list is empty for an Ibis transformation, and under <code>semantics="duckdb"</code> it holds only <code>list_contains</code> and <code>list_null_order</code>.</p>
+<p>The list leaves the verdict unchanged. The list is empty for an Ibis transformation. Under <code>semantics="duckdb"</code> it holds only <code>list_contains</code> and <code>list_null_order</code>.</p>
+</section>
+<section id="what-the-sql-lift-reads" class="level1">
+<h1>What the SQL lift reads</h1>
+<p><code>sv.sql</code> reads DuckDB’s SQL by default, and the lists below are DuckDB’s. The sections above say what each construct computes and for which types.</p>
+<p>With sverify-spark, <code>dialect="spark"</code> reads Spark SQL. Each construct it reads is backed by a Spark fact (<code>RULES</code> in <code>engines/spark/src/sverify_spark/sql.py</code>), over the types that fact covers:</p>
+<ul>
+<li><code>SELECT</code>, <code>WHERE</code>, <code>GROUP BY</code>, <code>HAVING</code>, joins, <code>ORDER BY</code>, <code>LIMIT</code>, <code>DISTINCT</code>, CTEs and the set operations;</li>
+<li>logic, <code>IN</code> lists, arithmetic, <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a>, <code>CAST</code>, the elementary functions, <code>power</code>, <code>sign</code> and <code>||</code>;</li>
+<li><code>count</code>, <code>sum</code>, <code>avg</code>, <code>min</code> and <code>max</code>.</li>
+</ul>
+<p>The Spark front end refuses the rest, naming <a href="https://github.com/AlexanderNenninger/sverify/issues/3499">#3499</a>.</p>
+<p>DuckDB’s SQL:</p>
+<ul>
+<li>Queries: <code>SELECT</code> (also FROM-first, <code>* EXCLUDE</code>, <code>* REPLACE</code>), <code>WHERE</code>, <code>DISTINCT</code>, <code>ORDER BY</code> with <code>NULLS FIRST</code>/<code>LAST</code>, constant <code>LIMIT</code> and <code>OFFSET</code>, non-recursive <code>WITH</code>, and <code>UNION</code>, <code>INTERSECT</code> and <code>EXCEPT</code>, with or without <code>ALL</code>.</li>
+<li>Sources: the input tables, subqueries, <code>VALUES</code>, <a href="../reference/engines.parts.PartsState.html#sverify.engines.parts.PartsState.range" class="gdls-link gdls-code">range</a> and <code>generate_series</code> with constant bounds, <code>UNNEST</code> of one list (in <code>FROM</code> or the select list) and <code>UNPIVOT</code> of one value column.</li>
+<li>Joins: inner, left, right, full, cross, semi, anti and <code>ASOF</code>, with <code>ON</code>, <code>USING</code> or <code>NATURAL</code>.</li>
+<li>Subqueries: uncorrelated scalar, <code>IN</code> and <code>EXISTS</code>; correlated <code>[NOT] EXISTS</code> and <code>[NOT] IN</code> as conjuncts of <code>WHERE</code>; correlated scalar subqueries of an aggregate per key.</li>
+<li>Grouping: <code>GROUP BY</code> of expressions or positions, <code>GROUP BY ALL</code>, <code>ROLLUP</code>, <code>CUBE</code>, <code>GROUPING SETS</code>, <code>GROUPING()</code> and <code>HAVING</code>.</li>
+<li>Aggregates: <code>count</code> (also <code>count(*)</code>), <code>sum</code>, <code>avg</code>, <code>min</code>, <code>max</code>, <code>bool_and</code>, <code>bool_or</code>, <code>variance</code>, <code>var_samp</code>, <code>var_pop</code>, <code>stddev</code>, <code>stddev_samp</code>, <code>stddev_pop</code>, <code>covar_samp</code>, <code>covar_pop</code>, <code>corr</code>, <code>median</code>, <code>quantile_cont</code>, <code>quantile_disc</code> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.quantile" class="gdls-link gdls-code">quantile</a> with a constant fraction, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.mode" class="gdls-link gdls-code">mode</a> with an <code>ORDER BY</code>, <code>arg_min</code>, <code>arg_max</code> (<code>min_by</code>, <code>max_by</code>), <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.string_agg" class="gdls-link gdls-code">string_agg</a> (<code>group_concat</code>), <code>list</code> (<code>array_agg</code>), <code>first</code>, <code>last</code>, <code>any_value</code> and <code>arbitrary</code>; <code>DISTINCT</code> of one value and <code>FILTER (WHERE …)</code>.</li>
+<li>Windows: <code>PARTITION BY</code>, <code>ORDER BY</code>, <code>ROWS</code> and <code>RANGE</code> frames (an integer offset, or an <code>INTERVAL</code> of days or less over a date or timestamp), <code>WINDOW w AS (…)</code> and <code>QUALIFY</code>. The functions are <code>row_number</code>, <code>rank</code>, <code>dense_rank</code>, <code>percent_rank</code>, <code>cume_dist</code>, <code>ntile(k)</code>, <code>lag</code> and <code>lead</code> with a constant offset, <code>first_value</code>, <code>last_value</code> (also <code>IGNORE NULLS</code>), <code>nth_value</code>, and <code>count</code>, <code>sum</code>, <code>avg</code>, <code>min</code>, <code>max</code> and the variance family over a frame.</li>
+<li>Logic and numbers: comparisons, <code>AND</code>, <code>OR</code>, <code>NOT</code>, <code>IS [NOT] NULL</code>, <code>IS [NOT] DISTINCT FROM</code>, <code>BETWEEN</code>, <code>IN</code> lists, <code>CASE</code>, <code>IF</code>, <code>COALESCE</code>, <code>NULLIF</code>, <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>//</code>, <code>%</code>, <code>power</code> (<code>**</code>), <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a>, <code>round</code>, <code>floor</code>, <code>ceil</code>, <code>sign</code>, <code>isnan</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.least" class="gdls-link gdls-code">least</a>, <code>sqrt</code>, <code>exp</code>, <code>ln</code>, <code>log</code>, <code>log10</code>, <code>log2</code>, <code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>, <code>acos</code>, <code>atan</code>, <code>radians</code> and <code>degrees</code>.</li>
+<li>Strings: <code>length</code> (<code>char_length</code>), <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a>, <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.trim" class="gdls-link gdls-code">trim</a>, <code>ltrim</code>, <code>rtrim</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a>, <code>strpos</code> (<code>instr</code>, <code>position</code>), <code>contains</code>, <code>starts_with</code> (<code>prefix</code>), <code>ends_with</code> (<code>suffix</code>), <code>LIKE</code>, <code>ILIKE</code>, <code>||</code>, <code>concat</code>, <code>concat_ws</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a>, <code>left</code>, <code>right</code>, <code>lpad</code>, <code>rpad</code>, <code>split_part</code>, <code>ascii</code>, <code>levenshtein</code>, <code>md5</code>, <code>sha256</code>, <code>regexp_matches</code>, <code>regexp_full_match</code>, <code>regexp_extract</code> and <code>regexp_replace</code>.</li>
+<li>Dates and timestamps: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a>, <code>EXTRACT</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a>, <code>year</code> to <code>second</code>, <code>dayofweek</code>, <code>dayofyear</code>, <code>isodow</code>, <code>isoyear</code>, <code>weekday</code>, <code>dayname</code>, <code>monthname</code>, <code>last_day</code>, <code>make_date</code>, a constant <code>INTERVAL</code> added or subtracted, <code>DATE - DATE</code>, <code>datediff</code>, <a href="../reference/io.Contract.html#sverify.io.Contract.epoch" class="gdls-link gdls-code">epoch</a>, <code>epoch_ms</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.epoch_us" class="gdls-link gdls-code">epoch_us</a>, <code>strftime</code>, <code>time_bucket</code>, <code>AT TIME ZONE</code>, <code>CURRENT_DATE</code> and <code>CURRENT_TIMESTAMP</code>.</li>
+<li>Lists: <code>[a, b]</code> (<code>array_value</code>), <code>l[i]</code> (<code>list_extract</code>), <code>len</code>, <code>list_contains</code>, <code>list_concat</code>, <code>list_append</code>, <code>list_prepend</code>, <code>flatten</code>, <code>list_position</code>, <code>list_first</code> and <code>list_last</code>.</li>
+<li>Casts and black boxes: <code>CAST</code> and <code>TRY_CAST</code> as <a href="#casts">Casts</a> lists, and the functions of <a href="#black-boxes">Black boxes</a>.</li>
+</ul>
+<p>Some refusals name what to write instead:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Refused</th>
+<th>Write instead</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>DISTINCT ON</code></td>
+<td><code>ROW_NUMBER() OVER (PARTITION BY … ORDER BY …) = 1</code> in a subquery</td>
+</tr>
+<tr class="even">
+<td><code>LIMIT … PERCENT</code>, <code>WITH TIES</code></td>
+<td><code>LIMIT n</code></td>
+</tr>
+<tr class="odd">
+<td><code>USING SAMPLE</code></td>
+<td>sample the input before sverify reads it</td>
+</tr>
+<tr class="even">
+<td>Nested aggregates</td>
+<td>the inner aggregate in a subquery</td>
+</tr>
+<tr class="odd">
+<td><code>mode(x)</code></td>
+<td><code>mode(x ORDER BY x)</code></td>
+</tr>
+<tr class="even">
+<td><code>median</code> of a date or timestamp</td>
+<td><code>quantile_disc(x, 0.5)</code>, or a cast to <code>DOUBLE</code></td>
+</tr>
+<tr class="odd">
+<td><code>median</code>, <code>quantile_cont</code> of a <code>DECIMAL</code></td>
+<td>a cast to <code>DOUBLE</code> first</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.string_agg" class="gdls-link gdls-code">string_agg</a> of a non-string</td>
+<td>a cast to <code>VARCHAR</code></td>
+</tr>
+<tr class="odd">
+<td>A double cast to an integer narrower than <code>BIGINT</code></td>
+<td><code>CAST(x AS BIGINT)</code>, or <code>CAST(round(x) AS …)</code></td>
+</tr>
+<tr class="even">
+<td><code>CAST(DECIMAL(p, p) AS VARCHAR)</code></td>
+<td>a cast to <code>DECIMAL(p + 1, p)</code> first</td>
+</tr>
+<tr class="odd">
+<td>A cast to <code>TIMESTAMP_S</code>, <code>TIMESTAMP_MS</code></td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> to the unit</td>
+</tr>
+<tr class="even">
+<td>A cast to or from <code>TIMESTAMPTZ</code></td>
+<td><code>x AT TIME ZONE 'UTC'</code></td>
+</tr>
+<tr class="odd">
+<td><code>CAST</code> inside an aggregate with <code>FILTER</code></td>
+<td><code>TRY_CAST</code></td>
+</tr>
+<tr class="even">
+<td>The <code>~</code> operator</td>
+<td><code>regexp_matches(s, p)</code></td>
+</tr>
+<tr class="odd">
+<td>A <code>RANGE</code> frame of months or years</td>
+<td>an <code>INTERVAL</code> of days or less</td>
+</tr>
+<tr class="even">
+<td><code>random()</code>, <code>uuid()</code> and other per-run values</td>
+<td>the value as a column or a constant</td>
+</tr>
+<tr class="odd">
+<td>Other correlated subqueries</td>
+<td>a join</td>
+</tr>
+</tbody>
+</table>
+<p>Anything else raises <a href="../reference/sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a>, naming the construct.</p>
 </section>
 <section id="aggregates" class="level1">
 <h1>Aggregates</h1>
@@ -1123,7 +1245,8 @@ main section.level2 {
 </section>
 <section id="statistical-aggregates" class="level2">
 <h2 class="anchored" data-anchor-id="statistical-aggregates">Statistical aggregates</h2>
-<p>Engines compute <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> with different algorithms, none documented: DuckDB 2.0 and Spark 4.3 use Welford’s update with Chan’s merge, Polars 2.1 a two-pass per block of 128 values when ungrouped and Welford when grouped (<code>engines/*/facts/</code>, ids <code>duckdb-var-stddev</code>, <code>duckdb-covar</code>, <code>duckdb-corr</code>, <code>polars-var-std-streaming</code>, <code>polars-cov</code>, <code>polars-corr</code>, <code>spark-var-stddev</code>, <code>spark-covar</code>, <code>spark-corr</code>). The reference picks none. Its value is the exact moments rounded once (<code>varOf</code>, <code>covOf</code>, <code>corrOf</code>): one value, whatever the order of the rows. The generic properties below are what an engine’s algorithm may give (<code>StatProps</code> in <code>core/Sverify/Core/StatProps.lean</code>, <code>StatAlgo</code> in <code>AllowedP.lean</code>), and each engine is within the plan’s bound of the reference. For <code>n ≤ 2³²</code> finite values at most <code>2³⁹⁸</code>, with <code>u = 2⁻⁵³</code>, <code>tiny = 2⁻¹⁰²²</code>, the exact co-moments <code>C = Σxy − Σx · Σy / n</code>, <code>S_xx</code> and <code>S_yy</code>, and <code>Q' = Σ (|xᵢ| + tiny)²</code> of each side:</p>
+<p>Engines compute <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> with different algorithms, none documented. DuckDB 2.0 and Spark 4.3 use Welford’s update with Chan’s merge. Polars 2.2 uses a two-pass per block of 128 values when ungrouped, and Welford when grouped. The facts are in <code>engines/*/facts/</code>, ids <code>duckdb-var-stddev</code>, <code>duckdb-covar</code>, <code>duckdb-corr</code>, <code>polars-var-std-streaming</code>, <code>polars-cov</code>, <code>polars-corr</code>, <code>spark-var-stddev</code>, <code>spark-covar</code> and <code>spark-corr</code>.</p>
+<p>The reference picks none of these algorithms. Its value is the exact moments rounded once (<code>varOf</code>, <code>covOf</code>, <code>corrOf</code>): one value, whatever the order of the rows. The generic properties below are what an engine’s algorithm may give (<code>StatProps</code> in <code>core/Sverify/Core/StatProps.lean</code>, <code>StatAlgo</code> in <code>AllowedP.lean</code>), and each engine is within the plan’s bound of the reference. They hold for <code>n ≤ 2³²</code> finite values at most <code>2³⁹⁸</code>. They use <code>u = 2⁻⁵³</code>, <code>tiny = 2⁻¹⁰²²</code>, the exact co-moments <code>C = Σxy − Σx · Σy / n</code>, <code>S_xx</code> and <code>S_yy</code>, and <code>Q' = Σ (|xᵢ| + tiny)²</code> of each side:</p>
 <ul>
 <li><code>NULL</code> for no values and for a sample of one value; for <code>CORR</code>, for fewer than two pairs and for a side whose values are all equal.</li>
 <li>A variance or deviation is <code>≥ 0</code>.</li>
@@ -1132,11 +1255,14 @@ main section.level2 {
 <li><code>STDDEV_*</code> is within <code>(1 ± u)</code> of <code>√(V ± τ)</code>.</li>
 <li><code>|CORR| ≤ 1 + 3E/L + 8u</code>, <code>E = 447 n u R + 11883 n² u² (Q'_x + Q'_y) + 2379 n² u · tiny</code> (<code>corrErr</code>), where <code>R</code> is at least <code>√(Q' S)</code> of each side, <code>√(Q'_x S_yy)</code>, <code>√(Q'_y S_xx)</code> and <code>√(S_xx S_yy)</code>, when the co-moments of both sides are at least <code>L ≥ 8E</code>. Without such a lower bound <code>CORR</code> can be any double; the writers clamp each engine’s to <code>[−1, 1]</code>.</li>
 </ul>
-<p>The bounds scale with the spread of the values: for values near <code>10⁶</code> that vary by about <code>1</code>, the variance of <code>10⁶</code> of them is within about <code>2 · 10⁻²</code>. <code>StatProps</code> states each square root by a rational witness above it, so the core needs no square roots. The bounds are proved for the two-pass algorithm and for DuckDB’s Welford update with Chan’s merge in any tree (<a href="../design/float-bounds.html">float bounds</a>), and a property test checks DuckDB’s results against them (<code>tests/test_float_bounds.py</code>). The textbook formula <code>Σx² − (Σx)²/n</code> cancels and is outside them. A NaN or an infinity among the values gives the reference’s own value. Finite values outside the range above (<code>Stat.fits</code>) allow any double: an engine’s algorithm may overflow on the way or round differently there (<code>var_pop([1e150, 3e150])</code> is <code>1.0000000000000002e+300</code> exactly rounded, <code>9.999999999999999e+299</code> on DuckDB and streaming Polars; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments">D30</a>). An engine profile may name a stricter algorithm (<code>Profile.statAlgo</code>, <code>Profile.sumAlgo</code>, <code>AggAlgo</code>); without one, the generic properties hold. No profile names one yet. Engines differ from the reference where it raises: DuckDB and Polars give NaN for an infinite value and for <code>CORR</code> with a zero variance, Spark NULL for the latter.</p>
+<p>The bounds scale with the spread of the values: for values near <code>10⁶</code> that vary by about <code>1</code>, the variance of <code>10⁶</code> of them is within about <code>2 · 10⁻²</code>. <code>StatProps</code> states each square root by a rational witness above it, so the core needs no square roots.</p>
+<p>The bounds are proved for the two-pass algorithm and for DuckDB’s Welford update with Chan’s merge in any tree (<a href="../design/float-bounds.html">float bounds</a>). A property test checks DuckDB’s results against them (<code>tests/test_float_bounds.py</code>). The textbook formula <code>Σx² − (Σx)²/n</code> cancels and is outside them.</p>
+<p>A NaN or an infinity among the values gives the reference’s own value. Finite values outside the range above (<code>Stat.fits</code>) allow any double, since an engine’s algorithm may overflow on the way or round differently there. For example, <code>var_pop([1e150, 3e150])</code> is <code>1.0000000000000002e+300</code> exactly rounded, and <code>9.999999999999999e+299</code> on DuckDB and streaming Polars (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments">D30</a>).</p>
+<p>An engine profile may name a stricter algorithm (<code>Profile.statAlgo</code>, <code>Profile.sumAlgo</code>, <code>AggAlgo</code>). Without one, the generic properties hold, and no profile names one yet. Engines differ from the reference where it raises. DuckDB and Polars give NaN for an infinite value and for <code>CORR</code> with a zero variance, and Spark gives NULL for the latter.</p>
 </section>
 <section id="quantiles-mode-and-arg_min" class="level2">
 <h2 class="anchored" data-anchor-id="quantiles-mode-and-arg_min">Quantiles, mode and arg_min</h2>
-<p>These need every value of a group. NULLs are skipped, no values give NULL, and <code>DISTINCT</code> and <code>FILTER</code> apply as for the others. The fraction <code>q</code> of a quantile is a constant decimal in <code>[0, 1]</code>, exact (<code>0.1</code> is one tenth); the frontends write it as a DECIMAL literal, which DuckDB reads exactly. Approximate quantiles are refused, tracked in <a href="https://github.com/AlexanderNenninger/sverify/issues/469">issue #469</a>.</p>
+<p>Quantiles, <code>MODE</code>, <code>ARG_MIN</code> and <code>ARG_MAX</code> need every value of a group. NULLs are skipped, no values give NULL, and <code>DISTINCT</code> and <code>FILTER</code> apply as for the other aggregates. A quantile’s fraction <code>q</code> is an exact constant decimal in <code>[0, 1]</code> (<code>0.1</code> is one tenth). The frontends write it as a DECIMAL literal, which DuckDB reads exactly. Approximate quantiles are refused, tracked in <a href="https://github.com/AlexanderNenninger/sverify/issues/469">issue #469</a>.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -1439,9 +1565,8 @@ main section.level2 {
 </section>
 <section id="the-ibis-frontend" class="level1">
 <h1>The Ibis frontend</h1>
-<p>What an Ibis expression means to <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a>.</p>
-<p><code>sverify.verify(expr)</code> compiles an Ibis expression with the vendored producer (<code>sverify.ibis_substrait</code>); Ibis’s SQL for a backend plays no part. A proof is about the plan that producer writes, under <code>Rel.eval</code>. So the meaning of an Ibis expression is the producer’s, and it is the same whichever Ibis backend the expression came from.</p>
-<p>Where Ibis backends disagree (see <code>catalogue/backend_semantics.py</code>), this table says which meaning <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> takes. <code>python/tests/test_ibis_semantics.py</code> runs each row through the producer and checks Lean’s evaluation against it.</p>
+<p>An Ibis expression means to <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> what the plan its producer writes means. <code>sverify.verify(expr)</code> compiles the expression with the vendored producer (<code>sverify.ibis_substrait</code>), and Ibis’s SQL for a backend plays no part. A proof is about the plan that producer writes, under <code>Rel.eval</code>. So the meaning is the same whichever Ibis backend the expression came from.</p>
+<p>Where Ibis backends disagree (<code>catalogue/backend_semantics.py</code>), the table gives the meaning <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> takes. <code>python/tests/test_ibis_semantics.py</code> runs each row through the producer and checks Lean’s evaluation against it.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -1513,6 +1638,54 @@ main section.level2 {
 <td>truncates</td>
 </tr>
 <tr class="odd">
+<td><code>ts.cast("timestamp(3)")</code>, <code>"timestamp(0)"</code></td>
+<td>floors to the unit: <code>00:00:00.0005</code> is <code>00:00:00</code></td>
+<td>rounds a timestamp or a string to the nearest unit, keeps a double’s microseconds</td>
+<td>floors, except to <code>timestamp(0)</code>: keeps a timestamp’s microseconds, refuses a string</td>
+</tr>
+<tr class="even">
+<td><code>ts.time().truncate("h")</code></td>
+<td>the time truncated to the unit: <code>13:45:01</code> is <code>13:00:00</code></td>
+<td>error: DuckDB has no <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> of a <code>TIME</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-2.json">IB-2</a>)</td>
+<td>error: no translation</td>
+</tr>
+<tr class="odd">
+<td><code>ts.date() - d &gt; ibis.interval(days=3)</code></td>
+<td>compares the interval between the dates</td>
+<td>error: compares a day count with an interval (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-15.json">IB-15</a>)</td>
+<td>same</td>
+</tr>
+<tr class="even">
+<td><code>x &lt;&lt; 1</code> with <code>x = -3</code></td>
+<td><code>-6</code>: the bits shifted out are dropped</td>
+<td>error: a left shift of a negative number</td>
+<td>same</td>
+</tr>
+<tr class="odd">
+<td><code>v.corr(w)</code> of one pair, or a side with no spread</td>
+<td>NULL</td>
+<td>NaN</td>
+<td>NaN</td>
+</tr>
+<tr class="even">
+<td><code>v.sign()</code> with <code>v = NaN</code></td>
+<td>NaN</td>
+<td><code>0</code></td>
+<td>NaN</td>
+</tr>
+<tr class="odd">
+<td><code>x.argmin(y)</code>, <code>x.argmax(y)</code></td>
+<td>skips a row with a NULL on either side: <code>7</code> from rows <code>(NULL, 1.0)</code> and <code>(7, 2.0)</code></td>
+<td>keeps the NULL <code>x</code>, and gives a value where every <code>y</code> is NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-3.json">IB-3</a>)</td>
+<td>keeps the NULL <code>x</code></td>
+</tr>
+<tr class="even">
+<td><code>s.find(t, start)</code></td>
+<td><a href="../reference/types.SourceRefresh.html#sverify.types.SourceRefresh.start" class="gdls-link gdls-code">start</a> is a non-negative integer constant; another start is refused, since a negative start has no agreed meaning</td>
+<td>same for such a start</td>
+<td>same</td>
+</tr>
+<tr class="odd">
 <td><code>v == 0.0</code> with <code>v = -0.0</code></td>
 <td>true: one zero</td>
 <td>true</td>
@@ -1568,20 +1741,31 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p>“Same” means the backend’s Ibis result agrees with <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a>’s meaning on the notebook’s edge rows. A refused operation is outside what <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> can give a backend-independent meaning today.</p>
-<p>Which Ibis backends implement this semantics fully: none of them on every row. To run a proved expression with exactly this meaning, run the plan: <code>sverify.engines.run(con, plan, engine)</code> on DuckDB, Polars or Spark (<a href="../semantics/stability.html#engines">the engines</a>), whose translations raise where they would differ.</p>
+<p>“Same” means the backend’s Ibis result agrees with <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a>’s meaning on the notebook’s edge rows. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> can’t yet give a refused operation a backend-independent meaning.</p>
+<p>No Ibis backend implements this semantics on every row. To run a proved expression with exactly this meaning, run the plan with <code>sverify.engines.run(con, plan, engine)</code> on DuckDB, Polars or Spark (<a href="../semantics/stability.html#engines">the engines</a>). Their translations raise where they would differ.</p>
 <section id="any-rows-value" class="level2">
 <h2 class="anchored" data-anchor-id="any-rows-value">Any row’s value</h2>
-<p><code>first()</code> and <code>last()</code> without <code>order_by</code>, and so <code>distinct(on=…)</code>, which Ibis writes as <code>FIRST</code> (or <code>LAST</code>) of each other column, take any row’s value. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves what holds for every row an engine may take, and reports the result as not <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> unless the grouping (<code>on</code>) columns form a key (<a href="#tie-order-and-determinism">tie order</a>). Each column is chosen on its own: <code>FIRST</code> skips NULLs column by column, so <code>distinct(on="name")</code> may keep <code>a</code> from one row and <code>b</code> from another, and a fact about every input row, such as <code>a &lt;= b</code>, need not hold of the result. <code>keep=None</code> keeps the groups of one row, but the report still calls it not <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a>. The plan runs on DuckDB only.</p>
+<p><code>first()</code> and <code>last()</code> without <code>order_by</code> take any row’s value. So does <code>distinct(on=…)</code>, which Ibis writes as <code>FIRST</code> (or <code>LAST</code>) of each other column. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves what holds for every row an engine may take. It reports the result as not <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> unless the grouping (<code>on</code>) columns form a key (<a href="#tie-order-and-determinism">tie order</a>).</p>
+<p>Each column is chosen on its own. <code>FIRST</code> skips NULLs column by column, so <code>distinct(on="name")</code> may keep <code>a</code> from one row and <code>b</code> from another. A fact about every input row, such as <code>a &lt;= b</code>, need not hold of the result. <code>keep=None</code> keeps the groups of one row, but the report still calls the result not <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a>. The plan runs on DuckDB only.</p>
 </section>
 <section id="parameters" class="level2">
 <h2 class="anchored" data-anchor-id="parameters">Parameters</h2>
-<p>An <code>ibis.param</code> has no value until the expression runs, so <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> takes one, as Ibis’s <code>execute(params=...)</code> does: <code>sv.verify(expr, params={p: 5})</code> replaces each parameter with a literal of its type before compiling. The report is then about the expression with those values, and says so (<a href="../reference/Report.notes.html#sverify.Report.notes" class="gdls-link gdls-code">Report.notes</a>): a proof for <code>p = 5</code> says nothing about <code>p = 0</code>. A parameter left unbound is refused. Proving a contract for every value of a parameter, as an unknown value of its type, is tracked in <a href="https://github.com/AlexanderNenninger/sverify/issues/354">issue #354</a>.</p>
+<p>An <code>ibis.param</code> has no value until the expression runs. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves a contract for every value of a parameter left unbound, as an unknown of its type: NULL among them unless the type is non-null (<code>ibis.param("!int64")</code>). Each run then binds it, as Ibis’s <code>execute(params=...)</code> does: <code>report.run(con, params={threshold: 50})</code>.</p>
+<p><a href="../reference/Report.notes.html#sverify.Report.notes" class="gdls-link gdls-code">Report.notes</a> names the parameters and their types, as <code>param1 (int64)</code>. A run needs a value for each of them, and refuses a missing one, a value of the wrong type, or a parameter the plan does not read, before anything runs. A counterexample shows the parameter’s value beside the rows. The parameters are read as columns of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d80-environment-values-are-inputs-the-context-source">the context source</a>, so they run on every engine.</p>
+<p><code>sv.verify(expr, params={p: 5})</code> binds a value at verification instead: it replaces the parameter with a literal of its type before compiling. The report is then about the expression with that value, and says so in <a href="../reference/Report.notes.html#sverify.Report.notes" class="gdls-link gdls-code">Report.notes</a>: a proof for <code>p = 5</code> says nothing about <code>p = 0</code>.</p>
+<p>An unbound parameter is refused by <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a>, by a transform, a pipeline or a sink, and in a type the context cannot hold (<code>time</code>, a timestamp with a time zone, <code>binary</code>, arrays, intervals).</p>
+<p><a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> keys a parameter’s conditions by the parameter, as it keys a table’s by the table’s name: <code>requires={threshold: [_ &gt; 0]}</code>, where <code>_</code> is the parameter. A condition there is an Ibis boolean expression that reads parameters only, the key’s and others (<code>lo &lt;= hi</code>). The report lists it under <code>parameters</code>, and each run checks it on the binding before anything runs. <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> refuses there a SQL string, <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>, <a href="../reference/references.html#sverify.references" class="gdls-link gdls-code">references</a> and <a href="../reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a>, and a key that <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> binds with <code>params=</code>. A condition on a table, or a postcondition, that reads an unbound parameter relates two inputs, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> refuses it (<a href="https://github.com/AlexanderNenninger/sverify/issues/354">issue #354</a>). A precondition sverify infers on a parameter, such as an overflow bound, is stated in that form in <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a>, keyed by the name the report shows the parameter by: <code>requires={param1: [(_ &lt; 9 * 10**18)]}</code>.</p>
 </section>
 </section>
 <section id="options" class="level1">
 <h1>Options</h1>
-<p>Each row is one option. “Core” is the set of behaviours the core allows; “Substrait” is what the extension YAMLs at <code>v0.106.0</code> (the <code>substrait-extensions</code> package <code>uv.lock</code> pins) list, none with a default; “Reference” is the reference’s choice; “DuckDB” is DuckDB 2.0 under its default settings, with the fact that records it. The ids in the first column are the names the tables below use.</p>
+<p>Each row is one option. The ids in the first column are the names the tables below use. The other columns are:</p>
+<ul>
+<li>Core: the set of behaviours the core allows.</li>
+<li>Substrait: what the extension YAMLs at <code>v0.106.0</code> list, none with a default. That version is the <code>substrait-extensions</code> package <code>uv.lock</code> pins.</li>
+<li>Reference: the reference’s choice.</li>
+<li>DuckDB: DuckDB 2.0 under its default settings, with the fact that records it.</li>
+</ul>
 <section id="integers-and-decimals" class="level2">
 <h2 class="anchored" data-anchor-id="integers-and-decimals">Integers and decimals</h2>
 <table class="caption-top table">
@@ -1710,41 +1894,48 @@ main section.level2 {
 <td><code>NAN</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">R15-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-nonfinite-aggregates.json">nonfinite-aggregates</a>)</td>
 </tr>
 <tr class="odd">
+<td><code>float_overflow</code> (sverify’s: a finite double operation, <code>SUM</code> or <code>AVG</code> whose result overflows)</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>INFINITY</code></td>
+<td>IEEE: <code>±∞</code></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>: an inferred precondition, proved from the bounds or checked on the data</td>
+<td><code>INFINITY</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-double-overflow.json">double-overflow</a>)</td>
+</tr>
+<tr class="even">
 <td><code>zero_sign</code> (sverify’s)</td>
 <td><code>IEEE</code> (two zeros), <code>ONE_ZERO</code></td>
 <td>IEEE; grouping and order of <code>-0.0</code> unspecified</td>
 <td><code>ONE_ZERO</code> at the identity boundaries, IEEE’s signed zeros elsewhere (an override)</td>
 <td><code>ONE_ZERO</code>: values are IEEE’s (<code>1.0 / -0.0 = -∞</code> under <code>on_division_by_zero = IEEE</code>) and the zeros are peers at <code>=</code>, <code>&lt;</code>, keys and sort keys; the written plan prints raw values, and <code>+ 0.0</code> where DuckDB’s pick among equal zeros depends on row order (<code>MIN</code>, <code>MAX</code>, keys) (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R14.json">R14</a>)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>round_zero_sign</code> (sverify’s: which zero <code>round</code> and <code>ceil</code> give a negative value that rounds to zero)</td>
 <td><code>ANY</code>, <code>IEEE</code> (<code>-0.0</code>), <code>POSITIVE</code> (<code>+0.0</code>)</td>
 <td>unspecified</td>
 <td><code>ANY</code>, observed up to <code>canon</code>; <code>eval</code> gives <code>+0.0</code></td>
 <td><code>IEEE</code> (<code>round(-0.4)</code> is <code>-0.0</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json">R15-round</a>); the written plan prints the proved template (<code>0.0</code>). Polars too; Spark gives <code>+0.0</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-round.json">spark-round</a>), and its <code>ceil</code> is a <code>BIGINT</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-floor-ceil-bigint.json">spark-floor-ceil-bigint</a>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>pow_one_inf</code> (sverify’s: <code>power(±1, ±∞)</code> and <code>power(1, NaN)</code>)</td>
 <td><code>ONE</code>, <code>NAN</code></td>
 <td>unspecified</td>
 <td><code>ONE</code>, C’s <code>pow</code> (D40)</td>
 <td><code>ONE</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-pow-one-inf.json">pow-one-inf</a>); Polars too (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-pow-one-inf.json">pow-one-inf</a>); Spark’s <code>StrictMath.pow</code> gives <code>NAN</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json">math-domain</a>), and its writer refuses double <code>power</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>nan_equality</code> (sverify’s for <code>=</code>, grouping, <code>DISTINCT</code>, joins; Substrait’s for <code>index_in</code>)</td>
 <td><code>NAN_IS_NAN</code>, <code>NAN_IS_NOT_NAN</code></td>
 <td>IEEE <code>=</code> (NaN unequal); <code>index_in</code> takes the option</td>
 <td><code>NAN_IS_NAN</code> (an override)</td>
 <td><code>NAN_IS_NAN</code>, either sign (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-nan-equality.json">nan-equality</a>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>nan_order</code> (sverify’s: sort, <code>MIN</code>, <code>MAX</code>, <code>&lt;</code>)</td>
 <td><code>GREATEST</code>, <code>UNORDERED</code></td>
 <td>IEEE comparisons (<code>NaN &lt; x</code> false)</td>
 <td><code>GREATEST</code>, above <code>+∞</code></td>
 <td><code>GREATEST</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-arg-min-nulls.json">arg-min-nulls</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-quantile-disc.json">quantile-disc</a>)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>nan_kind</code> (sverify’s: a NaN’s sign and payload)</td>
 <td><code>IEEE</code>, <code>ONE_NAN</code></td>
 <td>IEEE</td>
@@ -1875,11 +2066,25 @@ main section.level2 {
 <td>Welford with Chan’s merge (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-stddev.json">var-stddev</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-covar.json">covar</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-corr.json">corr</a>); <code>VAR_POP</code> of one NaN is <code>0</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-pop-one-value.json">one-value</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/DD-3.json">DD-3</a>), shimmed by the writer’s NaN guard (<code>Stat.nanGuard_varStat</code>)</td>
 </tr>
 <tr class="odd">
+<td><code>distribution</code> (<code>variance</code>, <code>std_dev</code>)</td>
+<td><code>SAMPLE</code>, <code>POPULATION</code></td>
+<td>the two</td>
+<td><code>SAMPLE</code>; <code>POPULATION</code> when the plan asks</td>
+<td>the two, native (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-distribution.json">var-distribution</a>)</td>
+</tr>
+<tr class="even">
 <td><code>empty_group_aggregates</code> (sverify’s: <code>SUM</code> of no values or of NULLs only)</td>
 <td><code>NULL</code>, <code>ZERO</code></td>
 <td><code>sum</code> is <code>NULL</code>, <code>sum0</code> is <code>0</code></td>
 <td><code>NULL</code></td>
 <td><code>NULL</code> natively (no fact); Polars’s integer <code>sum</code> gives <code>0</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-int.json">polars-sum-int</a>)</td>
+</tr>
+<tr class="odd">
+<td><code>agg_nulls</code> (sverify’s: a NULL among the values of <code>FIRST</code>, <code>LAST</code> or a list aggregate)</td>
+<td><code>SKIP</code>, <code>KEEP</code></td>
+<td>not specified</td>
+<td><code>SKIP</code></td>
+<td><code>KEEP</code>, shimmed to skip (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-list-functions-nulls.json">list-functions-nulls</a>)</td>
 </tr>
 <tr class="even">
 <td><code>stat_degenerate</code> (sverify’s: <code>CORR</code> of one pair or a constant side)</td>
@@ -1900,7 +2105,7 @@ main section.level2 {
 <td>any double between them</td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.quantile" class="gdls-link gdls-code">quantile</a> has <code>rounding</code></td>
 <td>any double between them (<code>contAllowed</code>)</td>
-<td><code>lo·(1−d) + hi·d</code> at the neighbours of its double position <code>(n − 1)·q</code>, an ulp past them where the lower neighbour is first (<code>LINEAR</code>); the written plan takes <code>quantile_disc</code> at a whole exact position and bounds a first lower neighbour (<code>quantile_guard</code>, #900) (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-quantile-cont-interpolation.json">quantile-cont-interpolation</a>)</td>
+<td><code>lo·(1−d) + hi·d</code> at the neighbours of its double position <code>(n − 1)·q</code>, an ulp past them where the lower neighbour is first (<code>LINEAR</code>); where the double can miss the exact neighbours the written plan takes <code>quantile_disc</code> at the nearest whole position, and it bounds a first lower neighbour (<code>quantile_guard</code>, #900) (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-quantile-cont-interpolation.json">quantile-cont-interpolation</a>)</td>
 </tr>
 <tr class="odd">
 <td><code>tie_pick</code> (sverify’s: <code>FIRST</code>, <code>LAST</code>, <code>ARG_MIN</code>, <code>ARG_MAX</code>, <code>any_value</code>, <code>MODE</code>, ranks over ties)</td>
@@ -1938,20 +2143,27 @@ main section.level2 {
 <td>the SQL standard’s (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-ntile.json">ntile</a>)</td>
 </tr>
 <tr class="even">
+<td><code>window_sum_algo</code> (sverify’s: how a windowed double <code>SUM</code> or <code>AVG</code> sums its frame)</td>
+<td><code>RECOMPUTE</code>, <code>TREE</code>, <code>RUNNING_ADD</code>, <code>SLIDING</code></td>
+<td>not specified</td>
+<td><code>RECOMPUTE</code>: each frame summed anew</td>
+<td><code>TREE</code>, a segment tree of fanout 16, within the plan’s bound (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-window-sum-order.json">window-sum-order</a>)</td>
+</tr>
+<tr class="odd">
 <td><code>null_join_keys</code> (sverify’s: a <code>NULL</code> key in a join’s equality)</td>
 <td><code>NO_MATCH</code>, <code>MATCH</code></td>
 <td><a href="../reference/types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> is <code>NULL</code> on <code>NULL</code>: no match</td>
 <td><code>NO_MATCH</code>, SQL’s <code>=</code></td>
 <td><code>NO_MATCH</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-null-keys.json">null-keys</a>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a> (casts)</td>
 <td><code>TRUNCATE</code>, <code>TIE_AWAY_FROM_ZERO</code>, <code>TIE_TO_EVEN</code></td>
 <td>not specified</td>
 <td><code>TRUNCATE</code></td>
 <td><code>TIE_TO_EVEN</code> from <code>FLOAT</code>/<code>DOUBLE</code>, <code>TIE_AWAY_FROM_ZERO</code> from <code>DECIMAL</code>; shimmed with <code>trunc</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R9.json">R9</a>)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>cast_failure</code></td>
 <td><code>THROW_EXCEPTION</code>, <code>RETURN_NULL</code></td>
 <td>the cast’s <code>failureBehavior</code>; <code>UNSPECIFIED</code> exists</td>
@@ -1965,25 +2177,62 @@ main section.level2 {
 </section>
 <section id="how-the-model-holds-a-plan" class="level1">
 <h1>How the model holds a plan</h1>
-<p>Choices of the Lean model that shape how a plan is represented and evaluated.</p>
+<p>The Lean model makes these choices about how it represents and evaluates a plan.</p>
 <ul>
-<li>Positional schemas. Substrait field references are ordinals, so a schema is an arity, with a kind per column that the kind checker keeps (<code>Rel.kinds_sound</code> in <code>Kinds.lean</code>).</li>
-<li>Project appends, Emit narrows. This matches Substrait’s <code>ProjectRel</code> + <code>RelCommon.emit</code>. Here <code>Emit</code> is its own node, and no rel carries an emit field.</li>
-<li>Bags as lists. <code>Rel.eval</code> returns a <code>List</code>, and plan equivalence is <code>List.Perm</code>. Several rewrites are stronger than that and hold as exact list equality.</li>
-<li>Semi joins and <code>DISTINCT</code> are their own operators. <code>Rel.semi</code> keeps the left rows with some (or, for anti joins, no) matching right row; <code>Rel.distinct</code> keeps the first occurrence of every row (NULLs equal, doubles by their codes as the reference reads them: one zero and one NaN). <code>DISTINCT</code> rows are a key (<code>Rel.keys</code>). The parser reads an aggregate with one empty grouping and no measures as <code>DISTINCT</code> of all columns.</li>
-<li>Aggregates have one grouping set. <code>Rel.aggregate</code> outputs one row per distinct grouping value (NULLs group together; doubles by their codes, so -0.0 and 0.0 are one group), or exactly one row without grouping expressions, even on an empty input. Measures skip NULLs; on no values <code>COUNT</code> is 0 and the rest are NULL. Integer <code>SUM</code> is exact (the reference raises outside 64 bits, checked while the job runs), double <code>SUM</code>/<code>AVG</code> are the correctly rounded exact sum and mean (<a href="#of-doubles">Of doubles</a>), and <code>AVG</code> of integers is the <code>AVG</code> of their conversion to double. <code>MIN</code>/<code>MAX</code> of doubles compare in the order <code>-∞ &lt; … &lt; +∞ &lt; NaN</code> with one zero and one NaN, and return either member of a class a group holds. Contracts see <code>MIN</code>, <code>MAX</code>, an integer <code>AVG</code> and a decimal <code>AVG</code> within the values’ bounds, measures over a group of a column that is never NULL as never NULL, and <code>MIN ≤ MAX</code>. An <code>AVG</code> of doubles rounds, so it is some double. The grouping columns are a key of the result.</li>
-<li>Ill-typed calls evaluate to <code>null</code>. This keeps <code>eval</code> total. <code>Rel.WF</code> rules out out-of-range field references.</li>
-<li>Some operations are rewrites in the parser. <code>IN</code> lists become <code>OR</code>s of equalities; <code>COALESCE</code>, <code>NULLIF</code>, <code>GREATEST</code>, <code>LEAST</code> and <code>ABS</code> become conditionals; <code>RIGHT JOIN</code> becomes a <code>LEFT JOIN</code> with its sides swapped; <code>FULL OUTER JOIN</code> becomes the left join plus the anti join of the right side, padded with NULLs; <code>x IN (subquery)</code> in a filter becomes a semi join on <code>=</code>; <code>UNION</code> is <code>DISTINCT</code> of <code>UNION ALL</code>; <code>IS NOT DISTINCT FROM</code> becomes a conditional. The rewrites are trusted code, checked against DuckDB by <code>python/tests/test_rewrites.py</code> and <code>python/tests/test_relations.py</code>. (<code>ABS</code> of the smallest <code>BIGINT</code> is reported as an overflow.)</li>
-<li>Overflow is an error at the declared width. <code>Rel.eval</code> computes exact integers, and <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Safety.lean">Safety.lean</a> reports every operation whose result may not fit its declared width (64 bits, or narrower integers). Where division, <code>POWER</code> or a cast fails, the value in the model is <code>NULL</code>.</li>
-<li>Strings are Unicode scalar values. <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a>, <code>strpos</code>, <code>LIKE</code>, <code>btrim</code>, <code>||</code>, <code>character_length</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a>, <code>reverse</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a>, <code>ascii</code> and <code>levenshtein</code> are computed exactly, by Rust’s string functions: <code>python/tests/test_text.py</code> checks them against DuckDB where DuckDB computes them so, and Polars and DuckDB running Lean’s plans everywhere; a <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a> of more than 2³¹ - 1 bytes is an error. <code>UPPER</code>, <code>LOWER</code>, <code>ILIKE</code>, regular expressions, <code>md5</code> and <code>sha256</code> are black boxes (<code>opaque</code>): no proof depends on what they compute. Lean’s evaluator handles only ASCII case, and evaluates regular expressions with RE2’s leftmost-first matching (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Regex.lean">Regex.lean</a>) where RE2 and Rust agree, checked against DuckDB by <code>python/tests/test_regex.py</code>. <code>translate</code> is refused. A pattern is an error (for <code>regexp_match</code>) or refused (for <code>regexp_extract</code> and <code>regexp_replace</code>) unless <code>Text.simpleRegex</code> accepts it, a conservative subset of Rust’s and RE2’s syntax that is tested to compile in both.</li>
-<li>Elementary functions follow Substrait, with errors outside their domains. <code>sqrt</code>, <code>exp</code>, <code>ln</code>, <code>log10</code>, <code>log2</code>, <code>logb</code>, the trigonometric functions and <code>atan2</code> are computed with C’s libm (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Numeric.lean">Numeric.lean</a>), and contracts treat each result as “some double”. Outside a function’s domain (<code>sqrt</code> of a negative, the logarithm of zero or a negative, <code>asin</code> and <code>acos</code> outside <code>[-1, 1]</code>, <code>atan2(0, 0)</code>, <code>logb</code> to a base that is not positive or is 1) the result is an error, Substrait’s <code>on_domain_error</code> = ERROR when a plan omits the option; NaN is in every domain. Bitwise operations are exact in 64-bit two’s complement, and a shift count outside 0–63, which Substrait leaves open, is an error too. Polars and the SQL of DuckDB raise where the checker reports a domain error. Spark runs <code>sqrt</code> and the bitwise operations (its other functions are Java’s <code>StrictMath</code>); Snowflake runs <code>&amp;</code>, <code>|</code> and <code>^</code> only (its shifts are not 64-bit, and its libm is not documented). Checked by <code>python/tests/test_math.py</code>.</li>
-<li>Timestamps are microseconds (UTC). <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> are computed exactly, checked against DuckDB and Python’s calendar by <code>python/tests/test_time.py</code>, including at the ends of the nanosecond range; dates are in <a href="#temporal">Temporal</a>.</li>
-<li>Integer <code>//</code> from Ibis is exact. Ibis compiles it through doubles (<code>CAST(FLOOR(CAST(a AS DOUBLE) / b) AS BIGINT)</code>), which is wrong beyond 2⁵³; sverify compiles it to integer division.</li>
+<li><p>Positional schemas. Substrait field references are ordinals, so a schema is an arity, with a kind per column that the kind checker keeps (<code>Rel.kinds_sound</code> in <code>Kinds.lean</code>).</p></li>
+<li><p>Project appends, Emit narrows. This matches Substrait’s <code>ProjectRel</code> + <code>RelCommon.emit</code>. Here <code>Emit</code> is its own node, and no rel carries an emit field.</p></li>
+<li><p>Bags as lists. <code>Rel.eval</code> returns a <code>List</code>, and plan equivalence is <code>List.Perm</code>. Several rewrites are stronger than that and hold as exact list equality.</p></li>
+<li><p>Semi joins and <code>DISTINCT</code> are their own operators. <code>Rel.semi</code> keeps the left rows with some (or, for anti joins, no) matching right row. <code>Rel.distinct</code> keeps the first occurrence of every row. It treats NULLs as equal and compares doubles by their codes as the reference reads them, with one zero and one NaN. <code>DISTINCT</code> rows are a key (<code>Rel.keys</code>). The parser reads an aggregate with one empty grouping and no measures as <code>DISTINCT</code> of all columns.</p></li>
+<li><p>Aggregates have one grouping set. <code>Rel.aggregate</code> outputs one row per distinct grouping value, or exactly one row without grouping expressions, even on an empty input. NULLs group together, and doubles group by their codes, so -0.0 and 0.0 are one group.</p>
+<p>Measures skip NULLs; on no values <code>COUNT</code> is 0 and the rest are NULL. Integer <code>SUM</code> is exact: the reference raises outside 64 bits, checked while the job runs. Double <code>SUM</code>/<code>AVG</code> are the correctly rounded exact sum and mean (<a href="#of-doubles">Of doubles</a>), and <code>AVG</code> of integers follows the declared output type: for <code>fp64</code> the <code>AVG</code> of their conversion to double, for <code>i64</code> the exact mean truncated toward zero (<code>AggFn.iavg</code>). <code>MIN</code>/<code>MAX</code> of doubles compare in the order <code>-∞ &lt; … &lt; +∞ &lt; NaN</code> with one zero and one NaN, and return either member of a class a group holds.</p>
+<p>Contracts see:</p>
+<ul>
+<li><code>MIN</code>, <code>MAX</code>, an integer <code>AVG</code> and a decimal <code>AVG</code> within the values’ bounds;</li>
+<li>measures over a group of a column that is never NULL as never NULL;</li>
+<li><code>MIN ≤ MAX</code>.</li>
+</ul>
+<p>An <code>AVG</code> of doubles rounds, so it is some double. The grouping columns are a key of the result.</p></li>
+<li><p>Ill-typed calls evaluate to <code>null</code>. This keeps <code>eval</code> total. <code>Rel.WF</code> rules out out-of-range field references.</p></li>
+<li><p>Some operations are rewrites in the parser:</p>
+<ul>
+<li><code>IN</code> lists become <code>OR</code>s of equalities.</li>
+<li><code>COALESCE</code>, <code>NULLIF</code>, <code>GREATEST</code>, <code>LEAST</code> and <code>ABS</code> become conditionals. <code>ABS</code> of the smallest <code>BIGINT</code> is reported as an overflow.</li>
+<li><code>RIGHT JOIN</code> becomes a <code>LEFT JOIN</code> with its sides swapped.</li>
+<li><code>FULL OUTER JOIN</code> becomes the left join plus the anti join of the right side, padded with NULLs.</li>
+<li><code>x IN (subquery)</code> in a filter becomes a semi join on <code>=</code>.</li>
+<li><code>UNION</code> is <code>DISTINCT</code> of <code>UNION ALL</code>.</li>
+<li><code>IS NOT DISTINCT FROM</code> becomes a conditional.</li>
+</ul>
+<p>The rewrites are trusted code, checked against DuckDB by <code>python/tests/test_rewrites.py</code> and <code>python/tests/test_relations.py</code>.</p></li>
+<li><p>Overflow is an error at the declared width. <code>Rel.eval</code> computes exact integers, and <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Safety.lean">Safety.lean</a> reports every operation whose result may not fit its declared width (64 bits, or narrower integers). Where division, <code>POWER</code> or a cast fails, the value in the model is <code>NULL</code>.</p></li>
+<li><p>Strings are Unicode scalar values. <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a>, <code>strpos</code>, <code>LIKE</code>, <code>btrim</code>, <code>||</code>, <code>character_length</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a>, <code>reverse</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a>, <code>ascii</code> and <code>levenshtein</code> are computed exactly, by Rust’s string functions. <code>python/tests/test_text.py</code> checks them against DuckDB where DuckDB computes them so, and against Polars and DuckDB running Lean’s plans everywhere. A <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a> of more than 2³¹ - 1 bytes is an error.</p>
+<p><code>ILIKE</code>, regular expressions, <code>md5</code> and <code>sha256</code> are black boxes (<code>opaque</code>): no proof depends on what they compute. Lean’s evaluator handles <code>ILIKE</code>’s case on ASCII only. It evaluates regular expressions with RE2’s leftmost-first matching (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Regex.lean">Regex.lean</a>) where RE2 and Rust agree, checked against DuckDB by <code>python/tests/test_regex.py</code>. <code>translate</code> is refused.</p>
+<p>A pattern is an error (for <code>regexp_match</code>) or refused (for <code>regexp_extract</code> and <code>regexp_replace</code>) unless <code>Text.simpleRegex</code> accepts it. <code>Text.simpleRegex</code> is a conservative subset of Rust’s and RE2’s syntax, tested to compile in both.</p></li>
+<li><p>Elementary functions follow Substrait, with errors outside their domains. <code>sqrt</code>, <code>exp</code>, <code>ln</code>, <code>log10</code>, <code>log2</code>, <code>logb</code>, the trigonometric functions and <code>atan2</code> are computed with C’s libm (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Numeric.lean">Numeric.lean</a>). Contracts treat each result as “some double”. Outside a function’s domain the result is an error, Substrait’s <code>on_domain_error</code> = ERROR when a plan omits the option. These inputs are outside the domain:</p>
+<ul>
+<li><code>sqrt</code> of a negative;</li>
+<li>the logarithm of zero or a negative;</li>
+<li><code>asin</code> and <code>acos</code> outside <code>[-1, 1]</code>;</li>
+<li><code>atan2(0, 0)</code>;</li>
+<li><code>logb</code> to a base that is not positive or is 1.</li>
+</ul>
+<p>NaN is in every domain. Bitwise operations are exact in 64-bit two’s complement, and a shift count outside 0–63, which Substrait leaves open, is an error too. Polars and the SQL of DuckDB raise where the checker reports a domain error. Spark runs <code>sqrt</code> and the bitwise operations (its other functions are Java’s <code>StrictMath</code>). Snowflake runs <code>&amp;</code>, <code>|</code> and <code>^</code> only: its shifts are not 64-bit, and its libm is not documented. Checked by <code>python/tests/test_math.py</code>.</p></li>
+<li><p>Timestamps are microseconds (UTC). <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> are computed exactly, checked against DuckDB and Python’s calendar by <code>python/tests/test_time.py</code>, including at the ends of the nanosecond range; dates are in <a href="#temporal">Temporal</a>.</p></li>
+<li><p>Integer <code>//</code> from Ibis is exact. Ibis compiles it through doubles (<code>CAST(FLOOR(CAST(a AS DOUBLE) / b) AS BIGINT)</code>), which is wrong beyond 2⁵³; sverify compiles it to integer division.</p></li>
 </ul>
 </section>
 <section id="trusted-assumptions" class="level1">
 <h1>Trusted assumptions</h1>
-<p>A theorem about <code>Rel.eval</code> holds for the model; what links it to a real run is trusted: the size hypothesis (an override of Substrait, <a href="#overrides">Overrides</a>), the frontends, black boxes as DuckDB’s functions, the engines’ match with their profiles, the printers and the parser, and native <code>Float</code> for <code>pow</code>, <code>log</code> and the other libm functions (<code>+ − × ÷</code> are exact). <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md#what-is-trusted">What is trusted</a> states each, with its status.</p>
+<p>A theorem about <code>Rel.eval</code> holds for the model. What links the model to a real run is trusted:</p>
+<ul>
+<li>the size hypothesis, an override of Substrait (<a href="#overrides">Overrides</a>);</li>
+<li>the frontends;</li>
+<li>black boxes as DuckDB’s functions;</li>
+<li>the engines’ match with their profiles;</li>
+<li>the printers and the parser;</li>
+<li>native <code>Float</code> for <code>pow</code>, <code>log</code> and the other libm functions (<code>+ − × ÷</code> are exact).</li>
+</ul>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md#what-is-trusted">What is trusted</a> states each, with its status.</p>
 </section>
 <section id="where-things-are-decided" class="level1">
 <h1>Where things are decided</h1>

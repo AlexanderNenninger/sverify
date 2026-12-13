@@ -7,9 +7,9 @@ Run a plan in Lean's written form on [engine](io.Stored.md#sverify.io.Stored.eng
 Usage
 
 ``` python
-engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: Literal[False] = False, finite: Finite = True, tie_free: bool = False, asof: Sequence[dict] = (), credentials: Mapping[str, Any] | None = None) -> pa.Table
+engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: Literal[False] = False, finite: Finite = True, tie_free: bool = False, credentials: Mapping[str, Any] | None = None) -> pa.Table
  
-engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: bool, finite: Finite = True, tie_free: bool = False, asof: Sequence[dict] = (), credentials: Mapping[str, Any] | None = None) -> pa.Table | Resident
+engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: bool, finite: Finite = True, tie_free: bool = False, credentials: Mapping[str, Any] | None = None) -> pa.Table | Resident
 ```
 
 
@@ -38,9 +38,6 @@ On DuckDB, Polars and Spark, check that no operation on finite doubles gives `±
 
 `tie_free: bool = ``False`  
 On Spark, the plan's windows have no ties on data that meets its preconditions (a proved report's [deterministic](types.Route.md#sverify.types.Route.deterministic)), so they run with the sort keys alone ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s [deterministic](types.Route.md#sverify.types.Route.deterministic)). Default: False; [Report.run](Report.run.md#sverify.Report.run) and a stored node's refresh pass the report's fact.
-
-`asof: Sequence[dict] = ()`  
-The plan's as-of join sites, as the checker reports them (`asof_checks`): on DuckDB, the plan's as-of joins run as its ASOF JOIN where the writer can ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s `asof`). Other engines are not given any. Default: none.
 
 `credentials: Mapping[str, Any] | None = None`  
 For an engine whose runner takes secrets (`Runtime.credentials`): a secret's name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret)) by keyword, in place of the plugin's default name. The runner gets each as a [Secret](io.Secret.md#sverify.io.Secret), never a value. Default: the plugin's names, which [Report.run](Report.run.md#sverify.Report.run) and a refresh always use.

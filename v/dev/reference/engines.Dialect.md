@@ -8,7 +8,12 @@ Usage
 
 ``` python
 engines.Dialect(
-    name, guards=True, finite=True, orders_text=False, decimals=False
+    name,
+    guards=True,
+    issue_free=False,
+    finite=True,
+    orders_text=False,
+    decimals=False
 )
 ```
 

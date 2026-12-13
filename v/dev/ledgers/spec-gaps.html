@@ -85,7 +85,7 @@ ul.task-list li input[type="checkbox"] {
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -112,8 +112,8 @@ ul.task-list li input[type="checkbox"] {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -139,15 +139,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -158,15 +158,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -177,11 +177,11 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -248,6 +248,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../ledgers/polars-facts.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Polars facts</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/spark-facts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Spark facts</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -976,7 +982,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
   });
 })();
 </script>
-<nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html" aria-current="page">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
+<nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html" aria-current="page">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Behaviour Substrait’s extension YAMLs leave unspecified, though Substrait could express it with an option, an option’s value or a default, where engines differ (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md">core-semantics.md</a>).</p>
 <section id="substrait" class="level1">
 <h1>Substrait</h1>
@@ -1047,7 +1053,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <li>Could be expressed as: An option, such as <code>on_degenerate: [NULL, NAN]</code> and the existing <code>on_domain_error</code> for non-finite input, or a sentence in each description.</li>
 </ul>
 <p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L1492-L1516"><code>functions_arithmetic.yaml</code> L1492-L1516</a> says only that <code>corr</code> of no input is null, and <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L1394-L1491"><code>functions_arithmetic.yaml</code> L1394-L1491</a> (<code>std_dev</code>, <code>variance</code>) say nothing beyond their names; no option or sentence covers one pair, a constant side, or <code>±inf</code>/NaN input. No existing issue.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-corr">duckdb-corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-corr">spark-corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-corr">polars-corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-nonfinite-aggregates">duckdb-nonfinite-aggregates</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-var-stddev">duckdb-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-nonfinite-aggregates">polars-nonfinite-aggregates</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-corr">duckdb-corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-corr">spark-corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-corr">polars-corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-nonfinite-aggregates">duckdb-nonfinite-aggregates</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-var-stddev">duckdb-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-nonfinite-aggregates">polars-nonfinite-aggregates</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
 <p>Found by the design pass of the loose core (#444), docs/core-semantics.md.</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: the extension YAMLs and site/docs on main; the gap is there</li>
@@ -1170,7 +1176,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <li>Could be expressed as: a <code>rounding</code> option on the decimal functions and casts, with the values of <code>round</code>’s.</li>
 </ul>
 <p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic_decimal.yaml#L49-L87"><code>functions_arithmetic_decimal.yaml</code> L49-L87</a> (and <code>add</code>/<code>subtract</code> L8-L47) give result types and <code>overflow</code> only, with no rounding. Existing issue: <a href="https://github.com/substrait-io/substrait/issues/1224">#1224</a> asks exactly this for the precision-38 borrow; divide’s always-inexact result and casts between scales are not in it. Related: <a href="https://github.com/substrait-io/substrait/issues/1318">#1318</a> (decimal handling, vbarua), <a href="https://github.com/substrait-io/substrait/pull/1223">#1223</a>, <a href="https://github.com/substrait-io/substrait/pull/1274">#1274</a>. Proposal drafted, not posted (the maintainer is discussing it with the Substrait community first): <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/substrait-proposals.md#st-8-decimal-rounding">substrait-proposals.md</a>.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-decimal-arith">polars-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-decimal-arith">duckdb-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-decimal-casts">polars-decimal-casts</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-double-to-decimal">spark-double-to-decimal</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/27">#27</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/1224" class="uri">https://github.com/substrait-io/substrait/issues/1224</a>, <a href="https://github.com/substrait-io/substrait/issues/1318" class="uri">https://github.com/substrait-io/substrait/issues/1318</a>, <a href="https://github.com/substrait-io/substrait/pull/1223" class="uri">https://github.com/substrait-io/substrait/pull/1223</a>, <a href="https://github.com/substrait-io/substrait/pull/1274" class="uri">https://github.com/substrait-io/substrait/pull/1274</a>, <a href="https://github.com/substrait-io/substrait/pull/1213" class="uri">https://github.com/substrait-io/substrait/pull/1213</a>, <a href="https://github.com/substrait-io/substrait/issues/1216" class="uri">https://github.com/substrait-io/substrait/issues/1216</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/probes.json"><code>engines/polars/probes/probes.json</code></a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-decimal-arith">polars-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-decimal-arith">duckdb-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-decimal-casts">polars-decimal-casts</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-double-to-decimal">spark-double-to-decimal</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/27">#27</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/1224" class="uri">https://github.com/substrait-io/substrait/issues/1224</a>, <a href="https://github.com/substrait-io/substrait/issues/1318" class="uri">https://github.com/substrait-io/substrait/issues/1318</a>, <a href="https://github.com/substrait-io/substrait/pull/1223" class="uri">https://github.com/substrait-io/substrait/pull/1223</a>, <a href="https://github.com/substrait-io/substrait/pull/1274" class="uri">https://github.com/substrait-io/substrait/pull/1274</a>, <a href="https://github.com/substrait-io/substrait/pull/1213" class="uri">https://github.com/substrait-io/substrait/pull/1213</a>, <a href="https://github.com/substrait-io/substrait/issues/1216" class="uri">https://github.com/substrait-io/substrait/issues/1216</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/probes.json"><code>engines/polars/probes/probes.json</code></a>.</p>
 <p>Found by the Polars characterization (sverify_dev.probe_polars, engines/polars/probes/probes.json).</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: functions_arithmetic_decimal.yaml on main: result types only, no rounding and no options</li>
@@ -1293,7 +1299,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <li>Could be expressed as: add <code>NULL</code> to <code>on_log_zero</code>’s values, as <code>on_domain_error</code> has it.</li>
 </ul>
 <p>Status: Open on main (ecb826b53abd, 2026-11-05): <code>functions_logarithmic.yaml</code> gives <code>ln</code>, <code>log10</code>, <code>log2</code>, <code>logb</code> and <code>log1p</code> <code>on_log_zero: [NAN, ERROR, MINUS_INFINITY]</code>, while their <code>on_domain_error</code> lists <code>NULL</code>. No existing issue or PR (searched <code>on_log_zero</code>, “log of zero null”). On main b1fb698a3e4e (= v0.110.0) still open; <code>ln.test</code> L17 expects <code>null</code> under <code>on_log_zero: NAN</code>, which <a href="https://github.com/substrait-io/substrait/issues/1354">#1354</a> (ST-15) reports. Drafted for #1093 as a new issue.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/other-facts.md#spark-math-domain">spark-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-math-domain">polars-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-math-domain">duckdb-R15-math-domain</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/738">#738</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/215">#215</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-math-domain">spark-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-math-domain">polars-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-math-domain">duckdb-R15-math-domain</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/738">#738</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/215">#215</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a>.</p>
 <p>Found by the Spark characterization (#738): sverify_dev.probe_spark, probe double-math-domain.</p>
 <ul>
 <li>Checked 2026-11-05 against substrait main@a4d8e00342d0: extensions/functions_logarithmic.yaml on main: on_log_zero values [NAN, ERROR, MINUS_INFINITY] for every logarithm</li>

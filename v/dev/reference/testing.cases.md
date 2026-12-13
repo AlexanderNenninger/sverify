@@ -15,7 +15,7 @@ testing.cases(
 ```
 
 
-Each example maps the name of each table the node reads (as in [assert_contract](testing.assert_contract.md#sverify.testing.assert_contract)'s `data`) to an Arrow table of at most [max_rows](max_rows.md#sverify.max_rows) rows. Values are drawn from small ranges, the boundaries of the constants in the node's plans (`sverify.counterexample`) and NULL for nullable columns; then the rows that violate a precondition (evaluated by Lean, `Rel.eval`) are dropped, repeated keys keep their first row, and a foreign key that matches nothing takes a value of the referenced column (or its row goes). So every example meets the preconditions, and the node's guarantees hold on its output.
+Each example maps the name of each table the node reads (as in [assert_contract](testing.assert_contract.md#sverify.testing.assert_contract)'s `data`) to an Arrow table of at most [max_rows](max_rows.md#sverify.max_rows) rows. Values are drawn from small ranges, the boundaries of the constants in the node's plans (`sverify.counterexample`) and NULL for nullable columns, and timestamps also from minutes around 2024-01-01; then the rows that violate a precondition (evaluated by Lean, `Rel.eval`) are dropped, a row goes when it breaks a table condition beside the rows kept before it (a repeated key, an overlapping range, a row past [max_rows](max_rows.md#sverify.max_rows)), and a foreign key that matches nothing takes a value of the referenced column (or its row goes). So every example meets the preconditions, and the node's guarantees hold on its output.
 
 Needs Hypothesis (`pip install 'sverify[testing]'`). Integers, doubles, strings, booleans, dates and timestamps without a time zone are supported.
 
@@ -41,7 +41,7 @@ A strategy of `{table name: pyarrow.Table}`.
 
 
 `TypeError`  
-A column has a type [cases](testing.cases.md#sverify.testing.cases) cannot generate.
+A column has a type [cases](testing.cases.md#sverify.testing.cases) cannot generate, or a table condition is one it cannot meet.
 
 `ImportError`  
 Hypothesis is not installed.

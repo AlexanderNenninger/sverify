@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -174,15 +174,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -193,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -212,11 +212,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -287,6 +287,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
   </div>
@@ -313,6 +319,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../examples/how-to-table-formats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Delta Lake and Iceberg</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -347,6 +359,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-production.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Reproducible sinks, engine settings, sharding and pytest</span></a>
   </div>
@@ -361,8 +379,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#conditions-and-the-report" id="toc-conditions-and-the-report" class="nav-link active" data-scroll-target="#conditions-and-the-report">Conditions and the report</a></li>
-  <li><a href="#what-the-checker-tracks" id="toc-what-the-checker-tracks" class="nav-link" data-scroll-target="#what-the-checker-tracks">What the checker tracks</a></li>
+  <li><a href="#writing-conditions-and-reading-the-report" id="toc-writing-conditions-and-reading-the-report" class="nav-link active" data-scroll-target="#writing-conditions-and-reading-the-report">Writing conditions and reading the report</a></li>
+  <li><a href="#using-what-the-checker-tracks" id="toc-using-what-the-checker-tracks" class="nav-link" data-scroll-target="#using-what-the-checker-tracks">Using what the checker tracks</a></li>
   </ul>
 </nav>
     </div>
@@ -418,7 +436,7 @@ main section.level2 {
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>], <span class="st">"customer"</span>: [<span class="st">"ada"</span>, <span class="st">"bob"</span>], <span class="st">"amount"</span>: [<span class="dv">30</span>, <span class="dv">5</span>]}), name<span class="op">=</span><span class="st">"orders"</span></span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>orders.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="dv">3</span>, <span class="st">"cy"</span>, <span class="dv">50</span>)], deletes<span class="op">=</span>[(<span class="dv">1</span>, <span class="st">"ada"</span>, <span class="dv">30</span>)]))  <span class="co"># now orders holds bob and cy</span></span></code></pre></div>
-<p><code>@sv.transform</code> decorates a function from Ibis tables to an Ibis table. Called on a source or another node, it builds a node (and on Ibis tables, an Ibis expression). Each call proves the postconditions before it returns:</p>
+<p><code>@sv.transform</code> decorates a function from Ibis tables to an Ibis table. Called on a source or another node, the decorated function builds a node. Called on Ibis tables, it builds an Ibis expression. Each call proves the postconditions before it returns:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>, _.amount <span class="op">&lt;</span> <span class="dv">1_000_000_000</span>, _.<span class="bu">id</span>.notnull()]},</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[_.doubled <span class="op">&gt;=</span> <span class="dv">0</span>, _.doubled.notnull(), <span class="st">"id IS NOT NULL"</span>],</span>
@@ -440,7 +458,7 @@ main section.level2 {
 <span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="co"># Known about the output:</span></span>
 <span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="co">#   id: any integer</span></span>
 <span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="co">#   doubled: an integer in [22, 1999999998]</span></span></code></pre></div>
-<p>The checker works out that <code>doubled</code> is at least 22: the filter keeps only <code>amount &gt; 10</code>, and doubling preserves that. The bound on <code>amount</code> keeps <code>amount * 2</code> within 64 bits, and caps <code>doubled</code>; without a bound, the report names the one the plan needs (<a href="../examples/how-to-bounds.html#inferred-bounds">Inferred bounds</a>). A postcondition that doesn’t follow is refused, with what is known:</p>
+<p>The checker works out that <code>doubled</code> is at least 22: the filter keeps only <code>amount &gt; 10</code>, and doubling preserves that. The bound on <code>amount</code> keeps <code>amount * 2</code> within 64 bits, and caps <code>doubled</code>. Without a bound, the report names the bound the plan needs (<a href="../examples/how-to-bounds.html#inferred-bounds">Inferred bounds</a>). If a postcondition doesn’t follow, sverify refuses it and reports what is known:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>]}, ensures<span class="op">=</span>[_.total <span class="op">&gt;</span> <span class="dv">5</span>])</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> plus_one(orders):</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> orders.select(orders.<span class="bu">id</span>, total<span class="op">=</span>orders.amount <span class="op">+</span> <span class="dv">1</span>)</span>
@@ -455,44 +473,46 @@ main section.level2 {
 <span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co">#   ...</span></span>
 <span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="co">#   not proved: (_.total &gt; 5): it may be FALSE on some rows ...</span></span>
 <span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="co">#     would hold with `(_.amount &gt;= 5)` in the requires of 'orders'</span></span></code></pre></div>
-<p>The <code>would hold with</code> line is a suggested precondition (<code>CheckedCondition.needs</code>). Sverify finds it by running the range analysis backwards from the postcondition’s comparison to the input columns, through filters, <code>+</code>, <code>-</code>, <code>*</code>, <code>MIN</code>, <code>MAX</code>, <code>SUM</code> and <code>COUNT</code>. A suggestion is never assumed and leaves the verdict as it was: before the report shows one, sverify adds it to <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> and proves again, and drops it if the postcondition is still unproved. Where several ranges would do, as for <code>_.qty * _.price &gt;= 0</code>, the report shows one of them, here <code>qty &gt;= 0</code> and <code>price &gt;= 0</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_suggestions.py">tests</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/663">#663</a>).</p>
-<section id="conditions-and-the-report" class="level1">
-<h1>Conditions and the report</h1>
+<p>The <code>would hold with</code> line is a suggested precondition (<code>CheckedCondition.needs</code>). Sverify finds it by running the range analysis backwards, from the postcondition’s comparison to the input columns. The analysis passes through filters, <code>+</code>, <code>-</code>, <code>*</code>, <code>MIN</code>, <code>MAX</code>, <code>SUM</code> and <code>COUNT</code>. A suggestion is never assumed, and it leaves the verdict as it was. Before the report shows a suggestion, sverify adds it to <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> and proves again. If the postcondition is still unproved, sverify drops the suggestion.</p>
+<p>Where several ranges would do, the report shows one of them. For <code>_.qty * _.price &gt;= 0</code>, it shows <code>qty &gt;= 0</code> and <code>price &gt;= 0</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_suggestions.py">tests</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/663">#663</a>).</p>
+<section id="writing-conditions-and-reading-the-report" class="level1">
+<h1>Writing conditions and reading the report</h1>
 <ul>
-<li><p>Conditions are Ibis expressions (<code>_.amount &gt;= 0</code>) or SQL snippets (<code>"amount &gt;= 0"</code>), whichever language the transformation is in. SQL transformations are checked with <code>sv.verify(sql, tables=..., requires=..., ensures=...)</code>, which returns the report; an Ibis condition there reads the query’s output, or in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> its input table.</p></li>
-<li><p><code>report.run(con)</code> runs the plan the report checked over the tables of an <code>sv.connect()</code> connection, on its engine or the one you name (<code>report.run(con, "polars")</code>). The result is the one the report is about, <code>params</code> and <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> included. It first checks the report’s preconditions on the tables, the inferred ones included, and refuses a batch that breaks one with a <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a> that names it, before anything runs. <code>check_requires=False</code> skips the check for a caller that has made it already; the report’s guarantee then holds only on data that meets them:</p>
+<li><p>Write conditions as Ibis expressions (<code>_.amount &gt;= 0</code>) or SQL snippets (<code>"amount &gt;= 0"</code>), in whichever language the transformation is in. To check a SQL transformation, call <code>sv.verify(sql, tables=..., requires=..., ensures=...)</code>, which returns the report. There, an Ibis condition reads the query’s output, or in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> its input table.</p></li>
+<li><p><code>report.run(con)</code> runs the plan the report checked over the tables of an <code>sv.connect()</code> connection. The plan runs on the connection’s engine, or on the one you name (<code>report.run(con, "polars")</code>). The result is the one the report is about, <code>params</code> and <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> included. Before anything runs, <code>report.run</code> checks the report’s preconditions on the tables, the inferred ones included. It refuses a batch that breaks one with a <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a> that names the precondition. If your code has made the check already, pass <code>check_requires=False</code> to skip it. The report’s guarantee then holds only on data that meets the preconditions:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: a fragment: query and con are the reader's</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(query, tables<span class="op">=</span>{<span class="st">"t"</span>: con.table(<span class="st">"t"</span>)}, ensures<span class="op">=</span>[sv.unique(<span class="st">"host"</span>)])</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> report.verdict <span class="op">==</span> sv.Verdict.PROVED:</span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    result <span class="op">=</span> report.run(con)</span></code></pre></div></li>
 <li><p><a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> maps each input to its conditions. A transformation with one input also takes a plain list, <code>requires=[_.amount &gt;= 0]</code>. A key that names no input raises a <code>ValueError</code> that lists the inputs.</p></li>
-<li><p>Preconditions describe data that comes from outside. On a source, they are checked on the data when the node is first refreshed and then on each batch (<a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>), or proved from the table’s metadata; on Ibis tables bound to data (<code>sv.connect()</code>), at call time. The error carries the table (<code>e.source</code>), the condition as stated or inferred (<code>e.condition</code>) and up to ten of the rows that break it, as an Arrow table (<code>e.rows</code>; None for <a href="../reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a> and <a href="../reference/rows_per.html#sverify.rows_per" class="gdls-link gdls-code">rows_per</a>):</p>
+<li><p>An <code>ibis.param</code> the plan leaves unbound is an input too: key its conditions by the parameter, <code>requires={"orders": [...], threshold: [_ &gt; 0]}</code>, where <code>_</code> is the parameter. Such a condition reads parameters only (<code>lo &lt;= hi</code>), and each run checks it on the binding (<a href="../semantics/reference-semantics.html#parameters">parameters</a>).</p></li>
+<li><p>Preconditions describe data that comes from outside. On a source, sverify checks them on the data when the node is first refreshed and then on each batch (<a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>), or proves them from the table’s metadata. On Ibis tables bound to data (<code>sv.connect()</code>), sverify checks them at call time. The error carries the table (<code>e.source</code>) and the condition as stated or inferred (<code>e.condition</code>). It also carries up to ten of the rows that break the condition, as an Arrow table (<code>e.rows</code>; None for <a href="../reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a> and <a href="../reference/rows_per.html#sverify.rows_per" class="gdls-link gdls-code">rows_per</a>):</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: a fragment: node, log and quarantine are the reader's</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    node.refresh()</span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> PreconditionError <span class="im">as</span> e:</span>
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    log.error(<span class="st">"</span><span class="sc">%s</span><span class="st"> breaks </span><span class="sc">%s</span><span class="st">"</span>, e.source, e.condition)</span>
 <span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    quarantine.write(e.rows)</span></code></pre></div></li>
-<li><p>A check that lets some rows fail, such as Great Expectations’ <code>mostly</code>, Soda’s <code>invalid_count &lt; 10</code> or dbt’s <code>error_if: "&gt; 10"</code>, goes into <code>ensures</code> as <code>sv.threshold(cond, passes=["&lt; 10"])</code>. <code>cond</code> is the condition every row meets when none fails, and proving it proves the check. <a href="../reference/threshold.html#sverify.threshold" class="gdls-link gdls-code">threshold</a> refuses a check that fails even with no failing row (a share that divides by the row count fails on an empty table), and <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> refuses a threshold, since rows may break it. <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">sverify.odcs.read</a> and sverify-dbt read such rules this way.</p></li>
-<li><p>A check on a dataset as a whole has no condition on each row: an aggregate statistic, a row-count lower bound, freshness against the clock, or a metric of another dataset. <code>sv.DATASET_KINDS</code> lists these kinds by code. <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">sverify.odcs.read</a> lists such a rule in <code>unread</code> with its code as <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>, and sverify-dbt leaves such a test not checked with its code as <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a>, so a tool can leave the check to the data tool that runs it.</p></li>
-<li><p>Unproved postconditions raise <a href="../reference/errors.VerificationError.html#sverify.errors.VerificationError" class="gdls-link gdls-code">VerificationError</a>. With <code>on_unproved="check"</code> they are checked on the output data instead (<a href="../reference/errors.PostconditionError.html#sverify.errors.PostconditionError" class="gdls-link gdls-code">PostconditionError</a>): on bound tables at call time, on a node at every refresh (see <a href="../examples/how-to-nodes.html#nodes-composing-storing-refreshing">Nodes</a>). With <code>on_unproved="warn"</code> you get a warning.</p></li>
+<li><p>Put a check that lets some rows fail into <code>ensures</code> as <code>sv.threshold(cond, passes=["&lt; 10"])</code>. Such checks include Great Expectations’ <code>mostly</code>, Soda’s <code>invalid_count &lt; 10</code> and dbt’s <code>error_if: "&gt; 10"</code>. <code>cond</code> is the condition every row meets when none fails, and proving <code>cond</code> proves the check. <a href="../reference/threshold.html#sverify.threshold" class="gdls-link gdls-code">threshold</a> refuses a check that fails even with no failing row: a share that divides by the row count fails on an empty table. <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> refuses a threshold, since rows may break it. <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">sverify.odcs.read</a> and sverify-dbt read such rules this way.</p></li>
+<li><p>A check on a dataset as a whole has no condition on each row. Such checks are an aggregate statistic, a row-count lower bound, freshness against the clock, or a metric of another dataset. <code>sv.DATASET_KINDS</code> lists these kinds by code. <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">sverify.odcs.read</a> lists such a rule in <code>unread</code>, with its code as <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>. sverify-dbt leaves such a test not checked, with its code as <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a>. A tool can then leave the check to the data tool that runs it.</p></li>
+<li><p>Unproved postconditions raise <a href="../reference/errors.VerificationError.html#sverify.errors.VerificationError" class="gdls-link gdls-code">VerificationError</a>. With <code>on_unproved="check"</code>, sverify checks them on the output data (<a href="../reference/errors.PostconditionError.html#sverify.errors.PostconditionError" class="gdls-link gdls-code">PostconditionError</a>). It checks them on bound tables at call time, and on a node at every refresh (<a href="../examples/how-to-nodes.html#nodes-composing-storing-refreshing">Nodes</a>). With <code>on_unproved="warn"</code>, you get a warning.</p></li>
 <li><p>Every exception sverify raises on purpose derives from <a href="../reference/errors.SverifyError.html#sverify.errors.SverifyError" class="gdls-link gdls-code">sverify.errors.SverifyError</a>, and keeps its built-in base (<code>ValueError</code>, <code>RuntimeError</code>); import the exceptions from <code>sverify.errors</code>.</p></li>
 </ul>
 </section>
-<section id="what-the-checker-tracks" class="level1">
-<h1>What the checker tracks</h1>
+<section id="using-what-the-checker-tracks" class="level1">
+<h1>Using what the checker tracks</h1>
 <ul>
-<li>Per column: whether it can be NULL, integer, double and timestamp ranges, which booleans it can be, and whether it can be a string. Filters (<code>amount &gt; 10</code>, <code>x IN (1, 2, 3)</code>, <code>x IS NOT NULL</code>) refine those facts; arithmetic, <code>CASE</code>, <code>COALESCE</code>, joins and <code>UNION ALL</code> carry them through. Schemas count: a non-nullable column is never NULL. <code>x IN (0, 1)</code>, and <code>isin([0, 1])</code>, of integers that fill a range is read as <code>x BETWEEN 0 AND 1</code>, so a column known to lie in <code>[0, 1]</code> meets it. <code>report.output</code> types the output columns the checker shows are never NULL as not nullable (<code>count(*)</code> is <code>!int64</code>).</li>
-<li>Relations between columns: join and filter conditions such as <code>w1.ts = w0.ts + 60</code>, <code>a.ts = b.ts</code>, <code>t0 &lt; t1</code> or <code>value != -9999</code> become facts about each row, so postconditions like <code>t1 - t0 == 60</code> or <code>first_txn &lt; duplicate_txn</code> follow.</li>
-<li>Conditions kept whole: each precondition and filter condition, of any shape, is also a fact about each row, as stated. A postcondition that restates one is proved where the plan keeps it: through projections that keep its columns (renamed or not), filters, sorts, limits, joins and <code>UNION ALL</code>s whose inputs all have it. The right side of a left join loses it, since its padded rows are NULL. Under a filter or in a <code>CASE</code> branch, a disjunct that cannot be TRUE drops out, and the rest narrows the columns: with <code>(_.a &lt;= 0) | (_.b &lt; 0)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, <code>t.filter(_.a &gt; 0)</code> gives <code>b &lt;= -1</code>, and so does the branch <code>ifelse(_.a &gt; 0, ..., ...)</code>. A NULL disjunct is not TRUE either, so the columns need not be NOT NULL. Implications written <code>ifelse(_.a &gt; 0, _.b &lt; 0, True)</code> work the same way. Comparisons between columns other than <code>x - y</code> against a constant (<code>a &lt; 2 * b</code>), products and facts through aggregates are not facts yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/597">issue #597</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_relational_preconditions.py">the tests</a>).</li>
-<li>Keys: <code>sv.unique("user_id", "ts")</code> says there is at most one row per key. In <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> it is checked on the data; in <code>ensures</code> it is proved (keys survive filters, projections, aggregates and joins whose condition pins down the other side’s key). An Arrow column is nullable unless its schema says otherwise (<a href="https://arrow.apache.org/docs/python/generated/pyarrow.field.html"><code>pyarrow.field</code></a>), and <code>sv.unique("id")</code> leaves a nullable <code>id</code> able to be NULL. <code>sv.key("id")</code> is a primary key: <code>sv.unique("id")</code> and <code>'"id" IS NOT NULL'</code>, which the report lists in its place.</li>
-<li>Foreign keys: <code>sv.references("cust", to=customers.id)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> says every non-NULL <code>cust</code> occurs in <code>customers.id</code> (checked on the data, like <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>). <code>to</code> also takes a pair of names, <code>("customers", "id")</code>. Nothing proves it in <code>ensures</code>, so it stays an assumption. A <code>LEFT JOIN</code> from <code>cust</code> to a per-key aggregate of <code>customers</code> then gives every left row a match, so the aggregate’s columns stay as non-NULL as they are on their own (a <code>SUM</code> of a non-NULL column over a group, for instance): the report says “left join on a foreign key” and the step is conditional on the reference. Without it, the column stays unproved and the report proposes the <code>sv.references</code> that would prove it.</li>
-<li>Windows: <code>LAG</code>, <code>LEAD</code> and <code>ROW_NUMBER</code> over <code>PARTITION BY … ORDER BY</code>. If rows can tie in the order, the engine decides which comes first: <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves the postconditions that hold for every order of the ties, <code>report.deterministic</code> is <code>False</code>, <code>str(report)</code> names the window and <code>report.ties</code> the key that would close it (<a href="../semantics/reference-semantics.html#tie-order-and-determinism">tie order</a>). A key on the partition and order columns makes the order total, which facts such as <code>prev_ts &lt; ts</code> and a rerun that must give the same rows need.</li>
-<li>ASOF joins: <code>sv.asof_join(left, right, on="ts", by="device", tolerance=...)</code> matches each row with the latest earlier row of the other table, built from a range join and <code>ROW_NUMBER</code> that the checker checks like any plan.</li>
-<li>Doubles and time: comparisons with constants are exact, including sentinels like <code>-9999.0</code>, <code>isnan()</code> and intervals; doubles compare as SQL engines compare them, with one zero and one NaN above every number (<a href="../semantics/reference-semantics.html#overrides">Overrides</a>).</li>
-<li>Sums and means of doubles round once. Their signs are exact, a mean of values in <code>[0, 100]</code> is in <code>[0, 100]</code>, and with a row cap in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, <code>sv.max_rows(10_000_000)</code> (checked on the data), a sum of values in <code>[0, 100]</code> is in <code>[0, 10⁹]</code> (<a href="../design/float-bounds.html">float bounds</a>). <code>sv.approx(_.total &lt;= 1e9)</code> states a postcondition up to rounding; the report suggests it when an exact claim misses only by rounding.</li>
-<li>Strings: a column’s strings while they are few (up to 64), from constants, <code>IN</code> lists, <code>=</code> and <code>&lt;&gt;</code> filters, <code>CASE</code>, <code>COALESCE</code> and <code>UNION ALL</code>. That proves dbt’s <code>accepted_values</code> and keys over <code>UNION ALL</code> branches tagged by a constant.</li>
-<li>Not tracked yet: what is inside a string (<code>LIKE</code>, lengths) and counts across rows (so <code>COUNT(*) &gt;= 1</code> in a group is not known).</li>
+<li><p><em>Per column:</em> whether it can be NULL, integer, double and timestamp ranges, which booleans it can be, and whether it can be a string. Filters (<code>amount &gt; 10</code>, <code>x IN (1, 2, 3)</code>, <code>x IS NOT NULL</code>) refine those facts. Arithmetic, <code>CASE</code>, <code>COALESCE</code>, joins and <code>UNION ALL</code> carry them through. Schemas count: a non-nullable column is never NULL. <code>x IN (0, 1)</code> (or <code>isin([0, 1])</code>) of integers that fill a range is read as <code>x BETWEEN 0 AND 1</code>. So a column known to lie in <code>[0, 1]</code> meets it. <code>report.output</code> types the output columns the checker shows are never NULL as not nullable (<code>count(*)</code> is <code>!int64</code>).</p></li>
+<li><p><em>Relations between columns:</em> join and filter conditions such as <code>w1.ts = w0.ts + 60</code>, <code>a.ts = b.ts</code>, <code>t0 &lt; t1</code> or <code>value != -9999</code> become facts about each row, so postconditions like <code>t1 - t0 == 60</code> or <code>first_txn &lt; duplicate_txn</code> follow.</p></li>
+<li><p><em>Conditions kept whole:</em> each precondition and filter condition, of any shape, is also a fact about each row, as stated. A postcondition that restates such a condition is proved where the plan keeps the condition. The plan keeps it through projections that keep its columns (renamed or not), filters, sorts, limits, joins, and <code>UNION ALL</code>s whose inputs all have it. The right side of a left join loses the condition, since its padded rows are NULL. Under a filter or in a <code>CASE</code> branch, a disjunct that cannot be TRUE drops out, and the rest narrows the columns. For example, with <code>(_.a &lt;= 0) | (_.b &lt; 0)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, <code>t.filter(_.a &gt; 0)</code> gives <code>b &lt;= -1</code>, and so does the branch <code>ifelse(_.a &gt; 0, ..., ...)</code>. A NULL disjunct is not TRUE either, so the columns need not be NOT NULL. Implications written <code>ifelse(_.a &gt; 0, _.b &lt; 0, True)</code> work the same way. Comparisons between columns other than <code>x - y</code> against a constant (<code>a &lt; 2 * b</code>), products and facts through aggregates are not facts yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/597">issue #597</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_relational_preconditions.py">the tests</a>).</p></li>
+<li><p><em>Keys:</em> <code>sv.unique("user_id", "ts")</code> says there is at most one row per key. In <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> it is checked on the data. In <code>ensures</code> it is proved: keys survive filters, projections, aggregates, and joins whose condition pins down the other side’s key. An Arrow column is nullable unless its schema says otherwise (<a href="https://arrow.apache.org/docs/python/generated/pyarrow.field.html"><code>pyarrow.field</code></a>). <code>sv.unique("id")</code> leaves a nullable <code>id</code> able to be NULL. <code>sv.key("id")</code> is a primary key: <code>sv.unique("id")</code> and <code>'"id" IS NOT NULL'</code>, which the report lists in its place.</p></li>
+<li><p><em>Foreign keys:</em> <code>sv.references("cust", to=customers.id)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> says every non-NULL <code>cust</code> occurs in <code>customers.id</code> (checked on the data, like <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>). <code>to</code> also takes a pair of names, <code>("customers", "id")</code>. Nothing proves a foreign key in <code>ensures</code>, so it stays an assumption. With it, a <code>LEFT JOIN</code> from <code>cust</code> to a per-key aggregate of <code>customers</code> gives every left row a match. The aggregate’s columns then stay as non-NULL as they are on their own, as for a <code>SUM</code> of a non-NULL column over a group. The report says “left join on a foreign key”, and the step is conditional on the reference. Without the foreign key, the column stays unproved, and the report proposes the <code>sv.references</code> that would prove it.</p></li>
+<li><p><em>Windows:</em> <code>LAG</code>, <code>LEAD</code> and <code>ROW_NUMBER</code> over <code>PARTITION BY … ORDER BY</code>. If rows can tie in the order, the engine decides which comes first. Then <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves the postconditions that hold for every order of the ties, and <code>report.deterministic</code> is <code>False</code>. <code>str(report)</code> names the window, and <code>report.ties</code> names the key that would close it (<a href="../semantics/reference-semantics.html#tie-order-and-determinism">tie order</a>). A key on the partition and order columns makes the order total. Facts such as <code>prev_ts &lt; ts</code> need a total order, and so does a rerun that must give the same rows.</p></li>
+<li><p><em>ASOF joins:</em> <code>sv.asof_join(left, right, on="ts", by="device", tolerance=...)</code> matches each row with the latest earlier row of the other table. It is built from a range join and <code>ROW_NUMBER</code>, and the checker checks it like any plan. Each engine runs it as its own sorted as-of join (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-asof-join.json">duckdb-asof-join</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-join-asof.json">polars-join-asof</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-asof-join.json">spark-asof-join</a>).</p></li>
+<li><p><em>Doubles and time:</em> comparisons with constants are exact, including sentinels like <code>-9999.0</code>, <code>isnan()</code> and intervals; doubles compare as SQL engines compare them, with one zero and one NaN above every number (<a href="../semantics/reference-semantics.html#overrides">Overrides</a>).</p></li>
+<li><p><em>Rounding:</em> sums and means of doubles round once. Their signs are exact, and a mean of values in <code>[0, 100]</code> is in <code>[0, 100]</code>. With a row cap in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, such as <code>sv.max_rows(10_000_000)</code> (checked on the data), a sum of values in <code>[0, 100]</code> is in <code>[0, 10⁹]</code> (<a href="../design/float-bounds.html">float bounds</a>). <code>sv.approx(_.total &lt;= 1e9)</code> states a postcondition up to rounding. The report suggests <code>sv.approx</code> when an exact claim misses only by rounding.</p></li>
+<li><p><em>Strings:</em> a column’s strings while they are few (up to 64), from constants, <code>IN</code> lists, <code>=</code> and <code>&lt;&gt;</code> filters, <code>CASE</code>, <code>COALESCE</code> and <code>UNION ALL</code>. Tracking them proves dbt’s <code>accepted_values</code>, and keys over <code>UNION ALL</code> branches tagged by a constant.</p></li>
+<li><p><em>Not tracked yet:</em> what is inside a string (<code>LIKE</code>, lengths) and counts across rows (so <code>COUNT(*) &gt;= 1</code> in a group is not known).</p></li>
 </ul>
 
 

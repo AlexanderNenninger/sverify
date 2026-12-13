@@ -12,11 +12,11 @@ profiles.Profile(
     versions=(),
     settings=(),
     translation="",
-    shim_text=dict(),
     guard_free_theorem="",
     floor_division=False,
     context_fact="",
-    context_refused=""
+    context_refused="",
+    refuse=None
 )
 ```
 
@@ -39,9 +39,6 @@ The engine settings the profile assumes, checked before a routed run.
 `translation: str = ``""`  
 The translation from the reference to the engine, with what makes it sound, as a route line names it. Empty: no translation of its own, so a route takes the reference's.
 
-`shim_text: Mapping[str, str] = dict()`  
-What each of its shims does, as a route line says it.
-
 `guard_free_theorem: str = ``""`  
 The theorem that covers `Runtime.run_tables(..., guard_free=True)`, as the checker names it (`"guard_free_theorem"`); empty: no guard-free run.
 
@@ -53,3 +50,6 @@ The engine fact that gives `CURRENT_TIMESTAMP` and `CURRENT_DATE` one value per 
 
 `context_refused: str = ``""`  
 The engine fact that says its Ibis backend gives each `ibis.now()` and `ibis.today()` a value of its own, so the context's one value would misstate a plan on it: `sverify._context.of_ibis` refuses them under this engine's semantics or on its backend, citing the fact (#3239). Never set with [context_fact](profiles.Profile.md#sverify.profiles.Profile.context_fact).
+
+`refuse: Callable[[Any], None] | None = None`  
+Raises [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) for a plan (Substrait JSON) its profile does not state what the engine computes for, called on every plan verified under the profile, whatever its frontend (ruling 403, amendment A2): DuckDB's refuses `round(x, d)` of a double where its version decides a midpoint otherwise. None: the profile refuses no plan.

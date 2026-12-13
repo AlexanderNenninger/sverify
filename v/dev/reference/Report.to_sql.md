@@ -8,7 +8,7 @@ Usage
 
 ``` python
 Report.to_sql(
-    dialect="duckdb",
+    dialect=None,
     *,
     optimize=False,
 )
@@ -23,11 +23,11 @@ The SQL keeps every run-time check, as [run](Report.run.md#sverify.Report.run) d
 ## Parameters
 
 
-`dialect: Any = ``"duckdb"`  
-`"duckdb"` (the default), `"snowflake"` or `"spark"`, or a [Dialect](sql.Dialect.md#sverify.sql.Dialect) ([sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of)).
+`dialect: Any = None`  
+`"duckdb"`, `"snowflake"` or `"spark"`, or a [Dialect](sql.Dialect.md#sverify.sql.Dialect) ([sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of)). Default: the default engine's (DuckDB's where it is installed).
 
 `optimize: bool = ``False`  
-Write the plan the checker rewrote with the facts of the preconditions (`docs/optimizations.md`, "The gate"), where it gave one. It gives the plan's rows only on data that meets the preconditions it reads, which nothing checks for this SQL, so pass it only for data you know meets them. The SQL then starts with a comment naming each of them in the terms of [requires](ContractedTransform.md#sverify.ContractedTransform.requires), and has none where the rewrite reads none. Default False: the plan as written.
+Write the plan the checker rewrote with the facts of the preconditions (`docs/optimizations.md`, "When an engine runs a rewrite"), where it gave one. A rewrite is taken by default exactly where its preconditions are checked on the data, and nothing checks the data this SQL runs on: it gives the plan's rows only on data that meets the preconditions it reads, so pass it only for data you know meets them. The SQL then starts with a comment naming each of them in the terms of [requires](ContractedTransform.md#sverify.ContractedTransform.requires), and has none where the rewrite reads none. Default False: the plan as written.
 
 
 ## Returns

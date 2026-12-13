@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -174,15 +174,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -193,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -212,11 +212,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -287,6 +287,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
   </div>
@@ -313,6 +319,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../examples/how-to-table-formats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Delta Lake and Iceberg</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -347,6 +359,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-production.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Reproducible sinks, engine settings, sharding and pytest</span></a>
   </div>
@@ -364,11 +382,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#composing-contracts" id="toc-composing-contracts" class="nav-link active" data-scroll-target="#composing-contracts">Composing contracts</a></li>
   <li><a href="#nodes-composing-storing-refreshing" id="toc-nodes-composing-storing-refreshing" class="nav-link" data-scroll-target="#nodes-composing-storing-refreshing">Nodes: composing, storing, refreshing</a>
   <ul class="collapse">
-  <li><a href="#sql-and-plain-function-steps" id="toc-sql-and-plain-function-steps" class="nav-link" data-scroll-target="#sql-and-plain-function-steps">SQL and plain-function steps</a></li>
-  <li><a href="#semantics" id="toc-semantics" class="nav-link" data-scroll-target="#semantics">Semantics</a></li>
-  <li><a href="#what-a-refresh-maintains" id="toc-what-a-refresh-maintains" class="nav-link" data-scroll-target="#what-a-refresh-maintains">What a refresh maintains</a></li>
-  <li><a href="#postconditions-checked-on-data" id="toc-postconditions-checked-on-data" class="nav-link" data-scroll-target="#postconditions-checked-on-data">Postconditions checked on data</a></li>
-  <li><a href="#storing-fanning-out-and-logging" id="toc-storing-fanning-out-and-logging" class="nav-link" data-scroll-target="#storing-fanning-out-and-logging">Storing, fanning out and logging</a></li>
+  <li><a href="#writing-steps-in-sql-or-as-plain-functions" id="toc-writing-steps-in-sql-or-as-plain-functions" class="nav-link" data-scroll-target="#writing-steps-in-sql-or-as-plain-functions">Writing steps in SQL or as plain functions</a></li>
+  <li><a href="#choosing-the-semantics" id="toc-choosing-the-semantics" class="nav-link" data-scroll-target="#choosing-the-semantics">Choosing the semantics</a></li>
+  <li><a href="#maintaining-a-node-incrementally" id="toc-maintaining-a-node-incrementally" class="nav-link" data-scroll-target="#maintaining-a-node-incrementally">Maintaining a node incrementally</a></li>
+  <li><a href="#checking-unproved-postconditions-on-data" id="toc-checking-unproved-postconditions-on-data" class="nav-link" data-scroll-target="#checking-unproved-postconditions-on-data">Checking unproved postconditions on data</a></li>
+  <li><a href="#storing-and-sharing-nodes" id="toc-storing-and-sharing-nodes" class="nav-link" data-scroll-target="#storing-and-sharing-nodes">Storing and sharing nodes</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -428,7 +446,7 @@ main section.level2 {
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink, DeltaSource</span></code></pre></div>
 <section id="composing-contracts" class="level1">
 <h1>Composing contracts</h1>
-<p>When one contracted transformation’s result feeds another, the downstream precondition is proved from the upstream contract without checking the data:</p>
+<p>When one contracted transformation’s result feeds another, sverify proves the downstream precondition from the upstream contract, with no check on the data:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>, _.amount <span class="op">&lt;</span> <span class="dv">1_000_000_000</span>, sv.unique(<span class="st">"id"</span>)]},</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>              ensures<span class="op">=</span>[_.amount <span class="op">&gt;=</span> <span class="dv">0</span>, _.amount <span class="op">&lt;</span> <span class="dv">1_000_000_000</span>, _.amount.notnull(), sv.unique(<span class="st">"id"</span>)])</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> paid(orders):</span>
@@ -453,7 +471,8 @@ main section.level2 {
 </section>
 <section id="nodes-composing-storing-refreshing" class="level1">
 <h1>Nodes: composing, storing, refreshing</h1>
-<p>A source or a node pipes into a transform to build a new node, so a job reads in the order its data flows: <code>orders.pipe(paid).pipe(doubled_paid)</code> is one plan, the same as the call form <code>doubled_paid(paid(orders))</code>. The chained node fills the transform’s first table parameter, and its other inputs come by keyword. <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> brings a node up to date from the changes to its sources, with the delta plans the checker derives, and the results come out through <a href="../reference/Node.to_arrow.html#sverify.Node.to_arrow" class="gdls-link gdls-code">to_arrow()</a>, <a href="../reference/Node.to_polars.html#sverify.Node.to_polars" class="gdls-link gdls-code">to_polars()</a>, <a href="../reference/Node.to_pandas.html#sverify.Node.to_pandas" class="gdls-link gdls-code">to_pandas()</a> and <code>.table</code>, an Ibis table to query further. An update is a delete plus an insert:</p>
+<p>A source or a node pipes into a transform to build a new node, so a job reads in the order its data flows. <code>orders.pipe(paid).pipe(doubled_paid)</code> is one plan, the same as the call form <code>doubled_paid(paid(orders))</code>. The chained node fills the transform’s first table parameter, and its other inputs come by keyword.</p>
+<p><a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> brings a node up to date from the changes to its sources, with the delta plans the checker derives. The results come out through <a href="../reference/Node.to_arrow.html#sverify.Node.to_arrow" class="gdls-link gdls-code">to_arrow()</a>, <a href="../reference/Node.to_polars.html#sverify.Node.to_polars" class="gdls-link gdls-code">to_polars()</a>, <a href="../reference/Node.to_pandas.html#sverify.Node.to_pandas" class="gdls-link gdls-code">to_pandas()</a> and <code>.table</code>, an Ibis table to query further. An update is a delete plus an insert:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>customers <span class="op">=</span> StaticSource(pa.table({<span class="st">"name"</span>: [<span class="st">"ada"</span>], <span class="st">"city"</span>: [<span class="st">"Paris"</span>]}), name<span class="op">=</span><span class="st">"customers"</span>)</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>()</span>
@@ -470,28 +489,49 @@ main section.level2 {
 <span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span>
 <span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> c.to_arrow().to_pylist() <span class="op">==</span> [{<span class="st">"id"</span>: <span class="dv">3</span>, <span class="st">"city"</span>: <span class="st">"Rome"</span>}]</span>
 <span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> c.table.<span class="bu">filter</span>(_.city <span class="op">==</span> <span class="st">"Rome"</span>).count().to_pyarrow().as_py() <span class="op">==</span> <span class="dv">1</span></span></code></pre></div>
-<section id="sql-and-plain-function-steps" class="level2">
-<h2 class="anchored" data-anchor-id="sql-and-plain-function-steps">SQL and plain-function steps</h2>
-<p>A step can also be SQL or a plain function. <code>sv.sql(query)</code> is a step whose inputs are the tables the query reads: the keyword inputs bind their own names, and the chained node binds to the one table left over (<code>name="orders"</code> names it, and is checked). A plain function from Ibis tables to an Ibis table is a transform with no contract:</p>
+<section id="writing-steps-in-sql-or-as-plain-functions" class="level2">
+<h2 class="anchored" data-anchor-id="writing-steps-in-sql-or-as-plain-functions">Writing steps in SQL or as plain functions</h2>
+<p>A step can also be SQL or a plain function. <code>sv.sql(query)</code> is a step whose inputs are the tables the query reads. The keyword inputs bind their own names, and the chained node binds to the one table left over. <code>name="orders"</code> names that table, and the name is checked. A plain function from Ibis tables to an Ibis table is a transform with no contract:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>c2 <span class="op">=</span> orders.pipe(</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    sv.sql(<span class="st">"SELECT o.id, c.city FROM customers c JOIN orders o ON o.customer = c.name"</span>),</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    customers<span class="op">=</span>customers,</span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>)                                                    <span class="co"># the chained node is `orders`</span></span>
 <span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>large <span class="op">=</span> orders.pipe(<span class="kw">lambda</span> t: t.<span class="bu">filter</span>(_.amount <span class="op">&gt;</span> <span class="dv">20</span>))</span></code></pre></div>
-<p>SQL is DuckDB’s dialect. Sverify reads it with its own lift (SQLGlot) and writes every choice DuckDB’s SQL leaves implicit into the plan: <code>/</code> divides as doubles, NULLs sort last, an integer literal has the narrowest type that holds it. The lift reads a subset (SELECT, WHERE, joins of every kind, subqueries and CTEs, GROUP BY with grouping sets, windows, set operations, ORDER BY, LIMIT, CASE, CAST, and the numeric, string, date and list functions of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage-targets.md">the coverage targets</a>) and refuses the rest, saying what.</p>
+<p>SQL is DuckDB’s dialect. Sverify reads it with its own lift (SQLGlot) and writes into the plan every choice DuckDB’s SQL leaves implicit: <code>/</code> divides as doubles, NULLs sort last, an integer literal has the narrowest type that holds it. The lift reads SELECT, WHERE, joins of every kind, subqueries and CTEs, GROUP BY with grouping sets, windows, set operations, ORDER BY, LIMIT, CASE and CAST, and the numeric, string, date and list functions of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage-targets.md">the coverage targets</a>. It refuses the rest and says what it refused.</p>
 </section>
-<section id="semantics" class="level2">
-<h2 class="anchored" data-anchor-id="semantics">Semantics</h2>
-<p>Every check uses sverify’s reference semantics unless you opt into DuckDB’s. <code>semantics="portable"</code>, the default, means what sverify’s reference computes, so a double divided by zero raises; <code>semantics="duckdb"</code> means what DuckDB computes, which gives <code>inf</code>, and models NaN and ±inf as DuckDB has them (<a href="../design/engine-profiles.html#profiles-and-shims-in-lean">DuckDB’s profile</a>). <code>sv.sql(query, semantics=...)</code> attaches the choice to the query. <code>sv.verify(..., semantics=...)</code> and <code>@sv.transform(..., semantics=...)</code> make it for the SQL they lift themselves: a SQL transformation and SQL conditions. An <code>sv.sql</code> expression inside an Ibis transformation keeps its own. The report says which semantics it used (<code>Report.semantics</code>, a <code>semantics:</code> line). <code>semantics="polars"</code> reads a plan under Polars’s own profile: Polars floors integer <code>//</code> and <code>%</code>, so <code>-7 % 2</code> is <code>1</code> there. The verdict under the profile is <code>Report.meaning</code>, and the rest of the report is the portable route’s, with the stated <code>FLOOR</code> read by the core (<a href="../design/engine-profiles.html#polars-as-a-profile">Polars as a profile</a>). <code>semantics="spark"</code> reads an Ibis transformation as Spark 4.3.0 computes it under ANSI mode, and doubles that overflow are ±inf with no precondition. The verdict under Spark’s own profile is <code>Report.meaning</code>; the rest of the report is the portable route’s, <code>report.semantics</code> says <code>"portable"</code>, and the plan reaches Spark through its translation (<a href="../design/engine-profiles.html#spark-as-a-profile">Spark as a profile</a>).</p>
+<section id="choosing-the-semantics" class="level2">
+<h2 class="anchored" data-anchor-id="choosing-the-semantics">Choosing the semantics</h2>
+<p>Every check uses sverify’s reference semantics unless you opt into an engine’s:</p>
+<ul>
+<li><code>semantics="portable"</code>, the default, means what sverify’s reference computes, so a double divided by zero raises.</li>
+<li><code>semantics="duckdb"</code> means what DuckDB computes, which gives <code>inf</code>, and models NaN and ±inf as DuckDB has them (<a href="../design/engine-profiles.html#profiles-and-shims-in-lean">DuckDB’s profile</a>).</li>
+<li><code>semantics="polars"</code> reads a plan under Polars’s own profile. Polars floors integer <code>//</code> and <code>%</code>, so <code>-7 % 2</code> is <code>1</code> there. The verdict under the profile is <code>Report.meaning</code>. The rest of the report is the portable route’s, with the stated <code>FLOOR</code> read by the core (<a href="../design/engine-profiles.html#polars-as-a-profile">Polars as a profile</a>).</li>
+<li><code>semantics="spark"</code> reads an Ibis transformation as Spark 4.3.0 computes it under ANSI mode, and doubles that overflow are ±inf with no precondition. The verdict under Spark’s own profile is <code>Report.meaning</code>. The rest of the report is the portable route’s, <code>report.semantics</code> says <code>"portable"</code>, and the plan reaches Spark through its translation (<a href="../design/engine-profiles.html#spark-as-a-profile">Spark as a profile</a>).</li>
+</ul>
+<p><code>sv.sql(query, semantics=...)</code> attaches the choice to the query. <code>sv.verify(..., semantics=...)</code> and <code>@sv.transform(..., semantics=...)</code> make it for the SQL they lift themselves: a SQL transformation and SQL conditions. An <code>sv.sql</code> expression inside an Ibis transformation keeps its own. The report says which semantics it used (<code>Report.semantics</code>, a <code>semantics:</code> line).</p>
 </section>
-<section id="what-a-refresh-maintains" class="level2">
-<h2 class="anchored" data-anchor-id="what-a-refresh-maintains">What a refresh maintains</h2>
-<p>A node that ends in <code>COUNT</code> and integer <code>SUM</code> per group, or in <code>DISTINCT</code>, over an input with delta rules, is maintained from a count and a sum per group, which each batch’s change adds to (<code>LinearAgg.aggregate_maintained</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalAgg.lean"><code>analysis/Sverify/Analysis/IncrementalAgg.lean</code></a>, <a href="../design/optimizations.html#6-incremental-maintenance">section 6 of the optimizations note</a>). <code>DECIMAL</code> <code>SUM</code> and <code>AVG</code> keep the same state, <code>SUM</code>, <code>AVG</code>, <code>VAR</code>, <code>STDDEV</code>, <code>COVAR</code> and <code>CORR</code> of doubles an exact one, rounded once, with no drift (<code>LinearAgg.fsum_no_drift</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalFloat.lean"><code>analysis/Sverify/Analysis/IncrementalFloat.lean</code></a>), and <code>MIN</code> and <code>MAX</code> keep each group’s extreme: a batch that only inserts into a group merges, and the groups it deletes from are recomputed from the new input (<code>ExtremeAgg.extreme_maintained</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalMinMax.lean"><code>analysis/Sverify/Analysis/IncrementalMinMax.lean</code></a>). On Spark the exact state of doubles costs time: a refresh of a double <code>SUM</code> and <code>VAR</code> per group took 76–85 s at a million rows on one machine, where DuckDB took 0.7–3.1 s and Polars 1.4–2.1 s (<a href="https://github.com/AlexanderNenninger/sverify/issues/1329#issuecomment-7451140150">#1329</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/2537">#2537</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/2946">#2946</a>). A node that ends in a semi or anti join on equal keys keeps a count of matches per key and reads the left input only for the keys whose count leaves or returns to 0 (<code>SemiDelta.semi_maintained</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalSemi.lean"><code>analysis/Sverify/Analysis/IncrementalSemi.lean</code></a>). A node without delta rules (left join, other aggregates, window, <code>LIMIT</code>) is recomputed and diffed, and <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status()</a> says so. An aggregate whose input has delta rules recomputes only the groups a batch touches: sverify takes the group keys of the input rows the batch inserts or deletes, recomputes those groups from the new input (a semi-join on the keys), and replaces their rows. This holds for every measure, because an aggregate’s groups are independent (see <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md">the proved theorems</a>). A projection whose window functions share one <code>PARTITION BY</code>, with the partition keys among its columns, recomputes the partitions a batch touches the same way, for inputs without ties on the partition and sort columns. With a time bucket among the keys, the recompute reads only the range the touched buckets cover. <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status()</a> says “touched groups recomputed”, and the refresh summary gives how many groups each batch touched (“12 touched group(s) recomputed”) or “recomputed and diffed”. Filters and projections over the aggregate that keep the group keys keep this strategy; SQL steps and aggregates over another aggregate or a window are recomputed and diffed.</p>
-<p>Window aggregates over bounded RANGE frames of one time column, such as the sum over the last five minutes per host, recompute only the rows near the change: for a batch whose rows span <code>[t0, t1]</code>, the output rows from <code>t0 - end</code> to <code>t1 - start</code> of the touched partitions (or of the whole table, without <code>PARTITION BY</code>), from the input rows in that span widened by the frame. A Lean theorem proves that a window value depends only on the rows in its frame, so this equals a full recompute for inputs without ties on the partition and time columns (<code>TouchedFrames.framed_batch</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/TouchedFrames.lean"><code>analysis/Sverify/Analysis/TouchedFrames.lean</code></a>), and <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status()</a> says “touched frames recomputed”. The tests (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_touched_frames.py"><code>test_touched_frames.py</code></a>) compare every refresh with a full recompute on random streams with late rows, rows on the frame edges, and duplicate and NULL times. Contracted nodes keep their guarantees in every state: their preconditions on the sources are checked in full once, then only on each batch.</p>
+<section id="maintaining-a-node-incrementally" class="level2">
+<h2 class="anchored" data-anchor-id="maintaining-a-node-incrementally">Maintaining a node incrementally</h2>
+<p>A refresh maintains some nodes from a state it keeps per group or key, and recomputes the others.</p>
+<p>A node that ends in <code>COUNT</code> and integer <code>SUM</code> per group, or in <code>DISTINCT</code>, over an input with delta rules, is maintained from a count and a sum per group. Each batch’s change adds to that state (<code>LinearAgg.aggregate_maintained</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalAgg.lean"><code>analysis/Sverify/Analysis/IncrementalAgg.lean</code></a>, <a href="../design/optimizations.html#6-incremental-maintenance">section 6 of the optimizations note</a>). Other aggregates keep a state of their own:</p>
+<ul>
+<li><code>DECIMAL</code> <code>SUM</code> and <code>AVG</code> keep the same state.</li>
+<li><code>SUM</code>, <code>AVG</code>, <code>VAR</code>, <code>STDDEV</code>, <code>COVAR</code> and <code>CORR</code> of doubles keep an exact state, rounded once, with no drift (<code>LinearAgg.fsum_no_drift</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalFloat.lean"><code>analysis/Sverify/Analysis/IncrementalFloat.lean</code></a>).</li>
+<li><code>MIN</code> and <code>MAX</code> keep each group’s extreme. A batch that only inserts into a group merges, and the groups it deletes from are recomputed from the new input (<code>ExtremeAgg.extreme_maintained</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalMinMax.lean"><code>analysis/Sverify/Analysis/IncrementalMinMax.lean</code></a>).</li>
+</ul>
+<p>On Spark the exact state of doubles costs time. A refresh of a double <code>SUM</code> and <code>VAR</code> per group took 76–85 s at a million rows on one machine, where DuckDB took 0.7–3.1 s and Polars 1.4–2.1 s (<a href="https://github.com/AlexanderNenninger/sverify/issues/1329#issuecomment-7451140150">#1329</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/2537">#2537</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/2946">#2946</a>).</p>
+<p>A node that ends in a semi or anti join on equal keys keeps a count of matches per key. It reads the left input only for the keys whose count leaves or returns to 0 (<code>SemiDelta.semi_maintained</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/IncrementalSemi.lean"><code>analysis/Sverify/Analysis/IncrementalSemi.lean</code></a>). A node without delta rules (left join, other aggregates, window, <code>LIMIT</code>) is recomputed and diffed, and <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status()</a> says so.</p>
+<p>An aggregate whose input has delta rules recomputes only the groups a batch touches. Sverify takes the group keys of the input rows the batch inserts or deletes, and recomputes those groups from the new input (a semi-join on the keys). Then it replaces their rows. This holds for every measure, because an aggregate’s groups are independent (see <a href="../design/proved-theorems.html">the proved theorems</a>).</p>
+<p>A projection whose window functions share one <code>PARTITION BY</code> recomputes the partitions a batch touches the same way. This needs the partition keys among the projection’s columns, and inputs without ties on the partition and sort columns. With a time bucket among the keys, the recompute reads only the range the touched buckets cover.</p>
+<p><a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status()</a> says “touched groups recomputed”. The refresh summary gives how many groups each batch touched (“12 touched group(s) recomputed”) or “recomputed and diffed”. Filters and projections over the aggregate that keep the group keys keep this strategy. SQL steps, and aggregates over another aggregate or a window, are recomputed and diffed.</p>
+<p>Window aggregates over bounded RANGE frames of one time column recompute only the rows near the change. The sum over the last five minutes per host is one such window. For a batch whose rows span <code>[t0, t1]</code>, sverify recomputes the output rows from <code>t0 - end</code> to <code>t1 - start</code> of the touched partitions (or of the whole table, without <code>PARTITION BY</code>). It reads the input rows in that span widened by the frame.</p>
+<p>A Lean theorem proves that a window value depends only on the rows in its frame. So the touched frames equal a full recompute for inputs without ties on the partition and time columns (<code>TouchedFrames.framed_batch</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/TouchedFrames.lean"><code>analysis/Sverify/Analysis/TouchedFrames.lean</code></a>), and <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status()</a> says “touched frames recomputed”. The tests (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_touched_frames.py"><code>test_touched_frames.py</code></a>) compare every refresh with a full recompute on random streams. The streams have late rows, rows on the frame edges, and duplicate and NULL times.</p>
+<p>Contracted nodes keep their guarantees in every state. Sverify checks their preconditions on the sources in full once, then only on each batch.</p>
 </section>
-<section id="postconditions-checked-on-data" class="level2">
-<h2 class="anchored" data-anchor-id="postconditions-checked-on-data">Postconditions checked on data</h2>
-<p>A node whose transform has <code>on_unproved="check"</code> checks the postconditions the checker could not prove on its output at every refresh: on the full result the first time, then on the rows each batch inserts, before its sink commits. A violation raises <a href="../reference/errors.PostconditionError.html#sverify.errors.PostconditionError" class="gdls-link gdls-code">PostconditionError</a>, and the refresh writes nothing. The report marks those postconditions as checked on data, and transforms downstream may assume only the proved ones, so such a node is stored with <code>.write</code> before another transform reads it:</p>
+<section id="checking-unproved-postconditions-on-data" class="level2">
+<h2 class="anchored" data-anchor-id="checking-unproved-postconditions-on-data">Checking unproved postconditions on data</h2>
+<p>With <code>on_unproved="check"</code> on its transform, a node checks on its output the postconditions the checker could not prove. It checks them at every refresh: on the full result the first time, then on the rows each batch inserts, before its sink commits. A violation raises <a href="../reference/errors.PostconditionError.html#sverify.errors.PostconditionError" class="gdls-link gdls-code">PostconditionError</a>, and the refresh writes nothing.</p>
+<p>The report marks those postconditions as checked on data. Transforms downstream may assume only the proved ones, so store such a node with <code>.write</code> before another transform reads it:</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(ensures<span class="op">=</span>[_.amount <span class="op">&lt;</span> <span class="dv">1_000</span>], on_unproved<span class="op">=</span><span class="st">"check"</span>)</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> capped(orders):</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> orders.select(orders.<span class="bu">id</span>, orders.amount)</span>
@@ -506,22 +546,22 @@ main section.level2 {
 <span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="co">#   computed</span></span>
 <span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="co">#   ensures capped: (_.amount &lt; 1000) (checked on data)</span></span></code></pre></div>
 </section>
-<section id="storing-fanning-out-and-logging" class="level2">
-<h2 class="anchored" data-anchor-id="storing-fanning-out-and-logging">Storing, fanning out and logging</h2>
-<p><code>.write(sink)</code> stores a node, as a cache in the middle of a job or as its output, and returns the stored node, which transforms downstream read as a versioned source. Without a <code>.write</code> in between, transforms fuse into one plan and the intermediate rows are never stored:</p>
+<section id="storing-and-sharing-nodes" class="level2">
+<h2 class="anchored" data-anchor-id="storing-and-sharing-nodes">Storing and sharing nodes</h2>
+<p><code>.write(sink)</code> stores a node, as a cache in the middle of a job or as its output. It returns the stored node, which transforms downstream read as a versioned source. Without a <code>.write</code> in between, transforms fuse into one plan and the intermediate rows are never stored:</p>
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>paid_orders <span class="op">=</span> orders.pipe(paid).write(DeltaSink(<span class="st">"lake/paid"</span>))         <span class="co"># stored: a source</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> paid_orders.pipe(doubled_paid).write(DeltaSink(<span class="st">"lake/report"</span>))</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(report.refresh(engine<span class="op">=</span><span class="st">"polars"</span>))  <span class="co"># paid first, then report; each written once</span></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="co"># paid:</span></span>
 <span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="co">#   computed</span></span>
 <span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span></code></pre></div>
-<p><a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> on any node brings its whole lineage up to date, upstream first, writing every stored node exactly once per state. To fan out, assign the shared node to a variable and pipe it into each branch; <code>sv.group(a, b).refresh()</code> refreshes several nodes against the same source versions, and a stored node they share is refreshed and written once:</p>
+<p><a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> on any node brings its whole lineage up to date, upstream first. It writes every stored node exactly once per state. To fan out, assign the shared node to a variable and pipe it into each branch. <code>sv.group(a, b).refresh()</code> refreshes several nodes against the same source versions, and a stored node they share is refreshed and written once:</p>
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>totals <span class="op">=</span> paid_orders.pipe(<span class="kw">lambda</span> t: t.group_by(<span class="st">"customer"</span>).aggregate(n<span class="op">=</span>t.count()))</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(sv.group(report, totals).refresh())  <span class="co"># paid is refreshed and written once</span></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="co"># paid:</span></span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span></code></pre></div>
-<p>The engine is chosen at refresh time: <code>"duckdb"</code> (the default, in memory), <code>"polars"</code>, <code>"spark"</code> or a Spark session. The nodes keep their state while the process runs; a stored node’s table is its durable state.</p>
-<p>A job that refreshes every minute logs <a href="../reference/cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary()</a>, one line per node, and <code>str()</code> keeps the full report. A node’s entry is in full when its refresh did something notable: its first refresh, a source recomputed for want of a change feed, a schema change, or a sink overwriting its table. A failed check raises, and its message says which rows failed what:</p>
+<p>You choose the engine at refresh time: <code>"duckdb"</code> (the default, in memory), <code>"polars"</code>, <code>"spark"</code> or a Spark session. The nodes keep their state while the process runs, and a stored node’s table is its durable state.</p>
+<p>For a job that refreshes every minute, log <a href="../reference/cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary()</a>, one line per node. <code>str()</code> keeps the full report. A node’s entry is in full when its refresh did something notable: its first refresh, a source recomputed for want of a change feed, a schema change, or a sink overwriting its table. A failed check raises, and its message says which rows failed what:</p>
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>customers.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="st">"dan"</span>, <span class="st">"Oslo"</span>)]))</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(c.refresh().summary())</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="co"># cities: changes from orders v1, customers v1→v2 (change feed)</span></span></code></pre></div>

@@ -15,7 +15,7 @@ ContractedTransform(
     on_unproved="error",
     check_requires=True,
     check_engine=None,
-    semantics="portable",
+    semantics=None,
     on_inferred="error",
     on_violation=None,
     schemas=None
@@ -43,7 +43,7 @@ The wrapped function's name; also the name of the nodes it builds.
 | [report](#report) | The [Report](Report.md#sverify.Report) of the proof of the postconditions in the last call, |
 | [requires](#requires) | The preconditions, by parameter name. |
 | [schemas](#schemas) | The input schemas the decorator declares (`transform(schemas=)`), |
-| [semantics](#semantics) | The profile the contract is proved under (`transform(semantics=)`). |
+| [semantics](#semantics) | The profile the contract is proved under (`transform(semantics=)`); |
 | [signature](#signature) | The wrapped function's signature. |
 
 ------------------------------------------------------------------------
@@ -136,10 +136,13 @@ by parameter name; None when it declares none. `sverify check` proves the contra
 #### semantics
 
 
-The profile the contract is proved under (`transform(semantics=)`).
+The profile the contract is proved under (`transform(semantics=)`);
 
 
-`semantics=_checked_semantics(semantics)`
+`semantics=None if semantics is None else _checked_semantics(semantics)`
+
+
+None: inferred from each body's `sv.sql` steps, as [verify](verify.md#sverify.verify) infers it.
 
 
 ------------------------------------------------------------------------

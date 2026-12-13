@@ -72,7 +72,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../site_libs/quarto-search/fuse.min.js"></script>
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
-<link href="../examples/how-to-credentials.html" rel="next">
+<link href="../examples/how-to-custom-io.html" rel="next">
 <link href="../examples/how-to-quarantine.html" rel="prev">
 <link href="../favicon.svg" rel="icon" type="image/svg+xml">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -174,15 +174,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -193,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -212,11 +212,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -287,6 +287,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
   </div>
@@ -313,6 +319,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../examples/how-to-table-formats.html" class="sidebar-item-text sidebar-link active">
  <span class="menu-text">Delta Lake and Iceberg</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -347,6 +359,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-production.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Reproducible sinks, engine settings, sharding and pytest</span></a>
   </div>
@@ -361,12 +379,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#a-complete-job-in-outline" id="toc-a-complete-job-in-outline" class="nav-link active" data-scroll-target="#a-complete-job-in-outline">A complete job, in outline</a></li>
-  <li><a href="#delta-lake-and-iceberg-in-four-roles" id="toc-delta-lake-and-iceberg-in-four-roles" class="nav-link" data-scroll-target="#delta-lake-and-iceberg-in-four-roles">Delta Lake and Iceberg in four roles</a></li>
-  <li><a href="#schema-changes" id="toc-schema-changes" class="nav-link" data-scroll-target="#schema-changes">Schema changes</a></li>
-  <li><a href="#tables-outside-a-table-format" id="toc-tables-outside-a-table-format" class="nav-link" data-scroll-target="#tables-outside-a-table-format">Tables outside a table format</a></li>
-  <li><a href="#sources-and-sinks-of-your-own" id="toc-sources-and-sinks-of-your-own" class="nav-link" data-scroll-target="#sources-and-sinks-of-your-own">Sources and sinks of your own</a></li>
-  <li><a href="#arrow-flight" id="toc-arrow-flight" class="nav-link" data-scroll-target="#arrow-flight">Arrow Flight</a></li>
+  <li><a href="#setting-up-a-complete-job" id="toc-setting-up-a-complete-job" class="nav-link active" data-scroll-target="#setting-up-a-complete-job">Setting up a complete job</a></li>
+  <li><a href="#using-delta-lake-and-iceberg-tables" id="toc-using-delta-lake-and-iceberg-tables" class="nav-link" data-scroll-target="#using-delta-lake-and-iceberg-tables">Using Delta Lake and Iceberg tables</a>
+  <ul class="collapse">
+  <li><a href="#reading-a-table-as-a-change-source" id="toc-reading-a-table-as-a-change-source" class="nav-link" data-scroll-target="#reading-a-table-as-a-change-source">Reading a table as a change source</a></li>
+  <li><a href="#proving-preconditions-from-table-metadata" id="toc-proving-preconditions-from-table-metadata" class="nav-link" data-scroll-target="#proving-preconditions-from-table-metadata">Proving preconditions from table metadata</a></li>
+  <li><a href="#pruning-delta-files-with-a-proof" id="toc-pruning-delta-files-with-a-proof" class="nav-link" data-scroll-target="#pruning-delta-files-with-a-proof">Pruning Delta files with a proof</a></li>
+  <li><a href="#writing-a-sink-that-carries-the-contract" id="toc-writing-a-sink-that-carries-the-contract" class="nav-link" data-scroll-target="#writing-a-sink-that-carries-the-contract">Writing a sink that carries the contract</a></li>
+  </ul></li>
+  <li><a href="#handling-schema-changes" id="toc-handling-schema-changes" class="nav-link" data-scroll-target="#handling-schema-changes">Handling schema changes</a></li>
+  <li><a href="#using-tables-outside-a-table-format" id="toc-using-tables-outside-a-table-format" class="nav-link" data-scroll-target="#using-tables-outside-a-table-format">Using tables outside a table format</a></li>
+  <li><a href="#writing-your-own-sources-and-sinks" id="toc-writing-your-own-sources-and-sinks" class="nav-link" data-scroll-target="#writing-your-own-sources-and-sinks">Writing your own sources and sinks</a></li>
+  <li><a href="#reading-from-arrow-flight" id="toc-reading-from-arrow-flight" class="nav-link" data-scroll-target="#reading-from-arrow-flight">Reading from Arrow Flight</a></li>
   <li><a href="#restarting-a-job" id="toc-restarting-a-job" class="nav-link" data-scroll-target="#restarting-a-job">Restarting a job</a></li>
   <li><a href="#keeping-a-delta-sink-small" id="toc-keeping-a-delta-sink-small" class="nav-link" data-scroll-target="#keeping-a-delta-sink-small">Keeping a Delta sink small</a></li>
   <li><a href="#what-a-refresh-trusts-and-proves" id="toc-what-a-refresh-trusts-and-proves" class="nav-link" data-scroll-target="#what-a-refresh-trusts-and-proves">What a refresh trusts and proves</a></li>
@@ -414,7 +438,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>The examples on this page run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
+<p>The examples run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
@@ -426,9 +450,9 @@ main section.level2 {
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>orders.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="dv">3</span>, <span class="st">"cy"</span>, <span class="dv">50</span>)], deletes<span class="op">=</span>[(<span class="dv">1</span>, <span class="st">"ada"</span>, <span class="dv">30</span>)]))  <span class="co"># now orders holds bob and cy</span></span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink, DeltaSource</span></code></pre></div>
-<section id="a-complete-job-in-outline" class="level1">
-<h1>A complete job, in outline</h1>
-<p>The tasks below build on this job, the first notebook of the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/README.md#the-tour">tour</a> in outline: a Delta table of card payments, a contract that finds double charges, a sink, and a refresh from the Change Data Feed.</p>
+<section id="setting-up-a-complete-job" class="level1">
+<h1>Setting up a complete job</h1>
+<p>The sections below build on this job, the first notebook of the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/README.md#the-tour">tour</a> in outline. It has a Delta table of card payments, a contract that finds double charges, a sink, and a refresh from the Change Data Feed.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> datetime <span class="im">as</span> dt</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tempfile <span class="im">import</span> mkdtemp</span>
@@ -503,32 +527,70 @@ main section.level2 {
 <span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a>    again.refresh(engine<span class="op">=</span>engine)</span>
 <span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> again.to_arrow().to_pylist() <span class="op">==</span> stored.to_arrow().to_pylist()</span></code></pre></div>
 </section>
-<section id="delta-lake-and-iceberg-in-four-roles" class="level1">
-<h1>Delta Lake and Iceberg in four roles</h1>
-<p><code>sverify.io</code> reads and writes Delta Lake (delta-rs) and Iceberg (pyiceberg) tables. A table format plays four roles:</p>
+<section id="using-delta-lake-and-iceberg-tables" class="level1">
+<h1>Using Delta Lake and Iceberg tables</h1>
+<p><code>sverify.io</code> reads and writes Delta Lake (delta-rs) and Iceberg (pyiceberg) tables. A table format plays four roles: a change source, a source of preconditions, proved file pruning (Delta only), and a sink that carries the contract.</p>
+<section id="reading-a-table-as-a-change-source" class="level2">
+<h2 class="anchored" data-anchor-id="reading-a-table-as-a-change-source">Reading a table as a change source</h2>
+<p>A transform reads <code>DeltaSource(uri)</code> or <code>IcebergSource(catalog, identifier)</code> directly. The first <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> loads a snapshot and records its version. Each later refresh reads the changes from that version to the latest, applies them, and records the new version. For Delta the changes come from the Change Data Feed, and for Iceberg from the files that appends added. A failed refresh changes nothing, so a retry never applies a batch twice.</p>
+<p>Where the history is gone (CDF off, files vacuumed, row-level deletes in Iceberg), sverify diffs the data files that changed, and the report says so. <code>refresh(audit=True)</code> also compares the batch with the new snapshot and every node with a recompute, before committing anything (<a href="../reference/errors.AuditError.html#sverify.errors.AuditError" class="gdls-link gdls-code">AuditError</a>).</p>
+<p>A Delta table, local or on S3, and a local Iceberg table are never loaded into Python. The pipeline holds the Parquet files of its version, with the rows that deletion vectors or position delete files remove. Each engine reads the files itself:</p>
 <ul>
-<li>A change source. A transform reads <code>DeltaSource(uri)</code> or <code>IcebergSource(catalog, identifier)</code> directly. The first <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> loads a snapshot and records its version; each later one reads the Change Data Feed (or, for Iceberg, the files that appends added) from that version to the latest, applies it, and records the new version. A failed refresh changes nothing, so a retry never applies a batch twice. Where the history is gone (CDF off, files vacuumed, row-level deletes in Iceberg), the data files that changed are diffed, and the report says so. <code>refresh(audit=True)</code> also compares the batch with the new snapshot and every node with a recompute, before committing anything (<a href="../reference/errors.AuditError.html#sverify.errors.AuditError" class="gdls-link gdls-code">AuditError</a>). A Delta table, local or on S3, and a local Iceberg table are never loaded into Python: the pipeline holds the Parquet files of its version, with the rows that deletion vectors or position delete files remove, and each engine reads them itself: DuckDB with <code>read_parquet</code>, Polars with <code>scan_parquet</code> on the streaming engine, Spark with its Parquet reader. A Delta table’s partition values come from its log, and its column mapping by name or by id is followed, so a renamed column is found. Iceberg files are read by field id, and equality deletes apply to the files written before them. S3 tables are read through DuckDB’s <code>httpfs</code> with a temporary secret made from the <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a>, kept out of SQL text and logs; with no explicit key, DuckDB’s <code>aws</code> extension is needed, and without it the table reads through Arrow (sverify installs nothing). A table the scan cannot describe also reads through Arrow: a Delta table with other reader features, column mapping over nested columns, partition columns whose type the log’s values do not give exactly, or deletion vectors on S3; stores other than S3; an Iceberg table whose files are not local Parquet or have no field ids.</li>
-<li>A source of preconditions. <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> conditions are proved from schema nullability, Delta CHECK constraints and per-file statistics: min/max of integers, doubles (only where the files count no NaN), dates and timestamps, and NULL counts, so a nullable column still proves <code>amount &gt;= 0 OR amount IS NULL</code>. A batch only uses the statistics of the files it added. Strings, decimals and zoned timestamps get no bounds, and keys are always checked on the data, since neither format enforces them. A CHECK constraint the checker can’t read, such as a regular expression, proves nothing and leaves the others in use; a precondition then checked on the data names it, as in <code>checked on data; unread: card_last4 ~ '^[0-9]{4}$' (Delta constraint)</code>.</li>
-<li>Proved file pruning (Delta). <code>DeltaSource(uri, where="amount * 2 &gt; 100")</code> reads only the rows on which the condition is TRUE, and skips a file only if the checker proves from its statistics that the condition is TRUE on none of its rows. That covers conditions the readers’ own statistics pushdown doesn’t, such as arithmetic on a column. Changes are filtered the same way, and the condition becomes a fact about every row for the contracts.</li>
-<li>A sink that carries the contract. <code>node.write(DeltaSink(uri))</code> and <code>node.write(IcebergSink(catalog, identifier))</code> store a node in one commit per state, exactly once (keyed by the source versions). A Delta source dropped and created again at the same path has a new table id, which the contract records: its sinks are rewritten from the new table. When two processes refresh the same <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a>, the second to commit an epoch writes nothing: if the first wrote the same state, its refresh reports “already committed”; otherwise it raises <a href="../reference/errors.ConcurrentWriteError.html#sverify.errors.ConcurrentWriteError" class="gdls-link gdls-code">ConcurrentWriteError</a>, and its next refresh recovers. The proved guarantees become NOT NULL columns and CHECK constraints (Delta) or table properties (Iceberg). The NOT NULL columns are those <code>ensures</code> states (<code>_.id.notnull()</code>) and those the proved report shows are never NULL (not nullable in <code>report.output</code>). The commit records the plan hash, the source versions and the contract (<a href="../reference/io.Contract.html#sverify.io.Contract" class="gdls-link gdls-code">sverify.io.Contract</a>, under the key <code>sverify.contract</code>, in the format of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/sink-contract.schema.json"><code>sink-contract.schema.json</code></a>, which every 1.x release reads: <a href="../semantics/stability.html#the-formats">the formats</a>). A job that reads the table gets its preconditions from them. After the first write, <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> MERGEs each change in one commit, and <a href="../reference/io.IcebergSink.html#sverify.io.IcebergSink" class="gdls-link gdls-code">IcebergSink</a> writes it as one snapshot of position delete files and a data file of the new rows. <code>IcebergSink(catalog, identifier, location=..., partition_by=[("ts", "day")], properties={...})</code> creates its table at that location, partitioned and with those properties, which a catalog without a default location, such as Unity Catalog’s, needs. A streaming sink adds a snapshot and small files on every refresh. <code>DeltaSink(uri, compact_every=..., vacuum_retention=...)</code> and <code>IcebergSink(catalog, identifier, compact_every=..., snapshot_retention=...)</code> compact the table after every so many writes and then remove what older versions alone used; <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink.maintain" class="gdls-link gdls-code">maintain()</a> does it on demand.</li>
+<li>DuckDB with <code>read_parquet</code>;</li>
+<li>Polars with <code>scan_parquet</code> on the streaming engine;</li>
+<li>Spark with its Parquet reader.</li>
 </ul>
+<p>A Delta table’s partition values come from its log. Its column mapping by name or by id is followed, so a renamed column is found. Iceberg files are read by field id, and equality deletes apply to the files written before them.</p>
+<p>DuckDB reads S3 tables through its <code>httpfs</code> extension, with a temporary secret made from the <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a>, kept out of SQL text and logs. With no explicit key, DuckDB’s <code>aws</code> extension is needed. Without that extension the table reads through Arrow (sverify installs nothing). A table the scan cannot describe also reads through Arrow:</p>
+<ul>
+<li>a Delta table with other reader features, column mapping over nested columns, partition columns whose type the log’s values do not give exactly, or deletion vectors on S3;</li>
+<li>a store other than S3;</li>
+<li>an Iceberg table whose files are not local Parquet or have no field ids.</li>
+</ul>
+<p>Spark reads S3 files with its own settings and credentials, never the <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a>, and needs Hadoop’s S3A for <code>s3://</code> (<a href="../engines/engine-spark.html#reading-tables-in-object-stores">Reading tables in object stores</a>).</p>
 </section>
-<section id="schema-changes" class="level1">
-<h1>Schema changes</h1>
-<p>A batch whose data fits the old schema (added columns, widened types whose values still fit) is read in it, and the report names the change. Otherwise the nodes reading the source are planned again and recomputed, except a node with a contract, whose proof was for the old schema: <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> then raises <a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="gdls-link gdls-code">SchemaError</a> and changes nothing.</p>
+<section id="proving-preconditions-from-table-metadata" class="level2">
+<h2 class="anchored" data-anchor-id="proving-preconditions-from-table-metadata">Proving preconditions from table metadata</h2>
+<p><a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> conditions are proved from schema nullability, Delta CHECK constraints and per-file statistics. The statistics are min/max of integers, doubles (only where the files count no NaN), dates and timestamps, and NULL counts. So a nullable column still proves <code>amount &gt;= 0 OR amount IS NULL</code>. A batch only uses the statistics of the files it added.</p>
+<p>Strings, decimals and zoned timestamps get no bounds. Keys are always checked on the data, since neither format enforces them. A CHECK constraint the checker can’t read, such as a regular expression, proves nothing and leaves the others in use. A precondition then checked on the data names it, as in <code>checked on data; unread: card_last4 ~ '^[0-9]{4}$' (Delta constraint)</code>.</p>
 </section>
-<section id="tables-outside-a-table-format" class="level1">
-<h1>Tables outside a table format</h1>
-<p>Tables outside a table format, such as a small lookup table, are <code>StaticSource(table, version=1, name="regions")</code>, so that sinks still have a version for every input; <code>regions.apply(Changes(...))</code> changes some rows, and <code>regions.replace(new_table, version=2)</code> swaps the table, which recomputes the nodes that read it.</p>
+<section id="pruning-delta-files-with-a-proof" class="level2">
+<h2 class="anchored" data-anchor-id="pruning-delta-files-with-a-proof">Pruning Delta files with a proof</h2>
+<p><code>DeltaSource(uri, where="amount * 2 &gt; 100")</code> reads only the rows on which the condition is TRUE. It skips a file only if the checker proves from the file’s statistics that the condition is TRUE on none of its rows. That covers conditions the readers’ own statistics pushdown doesn’t, such as arithmetic on a column. Changes are filtered the same way, and the condition becomes a fact about every row for the contracts.</p>
 </section>
-<section id="sources-and-sinks-of-your-own" class="level1">
-<h1>Sources and sinks of your own</h1>
-<p>Your own sources and sinks take one method each. A <a href="../reference/io.Source.html#sverify.io.Source" class="gdls-link gdls-code">sverify.io.Source</a> implements <code>read(since)</code>, which returns the new rows and a cursor; <code>from_query(fn, cursor_on="ts")</code>, <code>from_frame(fn)</code> and <code>from_files(path)</code> build one from a function or a directory. Sverify numbers the reads as versions, works out the change, and says in the report what the reads assume (“rows only arrive with a greater ts”), which <code>refresh(audit=True)</code> checks. A <a href="../reference/io.Sink.html#sverify.io.Sink" class="gdls-link gdls-code">sverify.io.Sink</a> implements <code>write(change)</code> and optionally <a href="../reference/io.Sink.html#sverify.io.Sink.contract" class="gdls-link gdls-code">contract()</a>, and sverify writes each state once, with its contract; <code>sink_from(fn)</code> hands the whole table to a function. <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a> holds object store options and credentials by name for every table that needs them (<a href="../examples/how-to-credentials.html#credentials">Credentials</a>). <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/notebooks/05_pipelines_and_engines.py">Notebook 5</a> of the tour walks through both.</p>
+<section id="writing-a-sink-that-carries-the-contract" class="level2">
+<h2 class="anchored" data-anchor-id="writing-a-sink-that-carries-the-contract">Writing a sink that carries the contract</h2>
+<p><code>node.write(DeltaSink(uri))</code> and <code>node.write(IcebergSink(catalog, identifier))</code> store a node in one commit per state, exactly once (keyed by the source versions). A Delta source dropped and created again at the same path has a new table id, which the contract records. Its sinks are then rewritten from the new table.</p>
+<p>When two processes refresh the same <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a>, the second to commit an epoch writes nothing. If the first wrote the same state, the second’s refresh reports “already committed”. Otherwise the second raises <a href="../reference/errors.ConcurrentWriteError.html#sverify.errors.ConcurrentWriteError" class="gdls-link gdls-code">ConcurrentWriteError</a>, and its next refresh recovers.</p>
+<p>The proved guarantees become NOT NULL columns and CHECK constraints (Delta) or table properties (Iceberg). The NOT NULL columns are those <code>ensures</code> states (<code>_.id.notnull()</code>) and those the proved report shows are never NULL (not nullable in <code>report.output</code>).</p>
+<p>The commit records the plan hash, the source versions and the contract. The contract is a <a href="../reference/io.Contract.html#sverify.io.Contract" class="gdls-link gdls-code">sverify.io.Contract</a>, under the key <code>sverify.contract</code>, in the format of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/sink-contract.schema.json"><code>sink-contract.schema.json</code></a>, which every 1.x release reads (<a href="../semantics/stability.html#the-formats">the formats</a>). A job that reads the table gets its preconditions from these records. After the first write, <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> MERGEs each change in one commit. <a href="../reference/io.IcebergSink.html#sverify.io.IcebergSink" class="gdls-link gdls-code">IcebergSink</a> writes each change as one snapshot of position delete files and a data file of the new rows.</p>
+<p><code>IcebergSink(catalog, identifier, location=..., partition_by=[("ts", "day")], properties={...})</code> creates its table at that location, partitioned and with those properties. A catalog without a default location, such as Unity Catalog’s, needs them.</p>
+<p>A streaming sink adds a snapshot and small files on every refresh. <code>DeltaSink(uri, compact_every=..., vacuum_retention=...)</code> and <code>IcebergSink(catalog, identifier, compact_every=..., snapshot_retention=...)</code> compact the table after every so many writes. They then remove what only older versions used. <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink.maintain" class="gdls-link gdls-code">maintain()</a> does the same on demand.</p>
 </section>
-<section id="arrow-flight" class="level1">
-<h1>Arrow Flight</h1>
-<p><code>sverify.io.flight.FlightSource(location, table)</code> reads a table of a numbered batch log on an Arrow Flight server (<code>pip install 'sverify[flight]'</code>). The server numbers each batch it receives with <a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog.do_put" class="gdls-link gdls-code">do_put</a>, one counter across tables, and keeps them in order. <a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog.do_get" class="gdls-link gdls-code">do_get</a> with the ticket <code>{"table": t, "after": n}</code> streams the batches numbered above <code>n</code>, each with <code>{"seq": s}</code> as app metadata, and names in the stream’s schema metadata the <code>floor</code>, the lowest number it still holds, and optionally the <code>log</code>, an identity it chose when it started; an optional <code>"until": m</code> stops at <code>m</code>. The source’s cursor is <code>{"seq": n, "floor": f}</code> with <code>"log": id</code> where the server names one: the number of the last batch read, the floor at that read and the log it was read from. A server that restarts and numbers its batches from 1 again names a new log, and a source whose cursor names another log raises, since the batch numbers mean other batches; reading the log again is a choice, made by starting the node on a new sink. A refresh appends the new batches, as they arrived and without a copy, and the batches below the floor, which the server dropped past its retention, come back as deletes, so the source holds the server’s window of rows. A restarted job resumes at the cursor its sink recorded, unless the server dropped batches since; then it reads the whole log again.</p>
-<p>The report states what this assumes: the server numbers batches in order of arrival, never changes one, drops only whole batches below its floor, and names a new log when it numbers batches from 1 again. <a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog" class="gdls-link gdls-code">sverify.testing.FlightLog()</a> is a small in-memory server that keeps such a log (<code>keep=</code> batches per table, or <code>drop(table, below=n)</code>), the one <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_flight.py">the tests</a> run against. With <code>schema=</code>, a <a href="../reference/io.FlightSource.html#sverify.io.FlightSource" class="gdls-link gdls-code">FlightSource</a> proves contracts without asking the server, and <code>credentials=</code> names a bearer token (<a href="../examples/how-to-credentials.html#credentials">Credentials</a>):</p>
+</section>
+<section id="handling-schema-changes" class="level1">
+<h1>Handling schema changes</h1>
+<p>A batch whose data fits the old schema is read in that schema, and the report names the change. The data fits when the change adds columns or widens types whose values still fit. Otherwise the nodes reading the source are planned again and recomputed. A node with a contract is the exception, since its proof was for the old schema: <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> then raises <a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="gdls-link gdls-code">SchemaError</a> and changes nothing.</p>
+</section>
+<section id="using-tables-outside-a-table-format" class="level1">
+<h1>Using tables outside a table format</h1>
+<p>Wrap a table outside a table format, such as a small lookup table, in <code>StaticSource(table, version=1, name="regions")</code>. Sinks then still have a version for every input. <code>regions.apply(Changes(...))</code> changes some rows. <code>regions.replace(new_table, version=2)</code> swaps the table, which recomputes the nodes that read it.</p>
+</section>
+<section id="writing-your-own-sources-and-sinks" class="level1">
+<h1>Writing your own sources and sinks</h1>
+<p>A table outside Delta, Iceberg and Arrow Flight is read by a source of your own, which implements <code>read(since)</code>, and written by a sink of your own, which implements <code>write(change)</code> and <a href="../reference/io.Sink.html#sverify.io.Sink.contract" class="gdls-link gdls-code">contract()</a>. The helpers <a href="../reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a>, <a href="../reference/io.from_frame.html#sverify.io.from_frame" class="gdls-link gdls-code">from_frame</a>, <a href="../reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> and <a href="../reference/io.sink_from.html#sverify.io.sink_from" class="gdls-link gdls-code">sink_from</a> cover the common cases. <a href="../examples/how-to-custom-io.html">Writing your own sources and sinks</a> shows both in a job that runs, with what the report assumes, the exactly-once writes, resuming after a restart and credentials.</p>
+</section>
+<section id="reading-from-arrow-flight" class="level1">
+<h1>Reading from Arrow Flight</h1>
+<p><code>sverify.io.flight.FlightSource(location, table)</code> reads a table of a numbered batch log on an Arrow Flight server (<code>pip install 'sverify[flight]'</code>). The server keeps the log this way:</p>
+<ul>
+<li>It numbers each batch it receives with <a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog.do_put" class="gdls-link gdls-code">do_put</a>, one counter across tables, and keeps the batches in order.</li>
+<li><a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog.do_get" class="gdls-link gdls-code">do_get</a> with the ticket <code>{"table": t, "after": n}</code> streams the batches numbered above <code>n</code>, each with <code>{"seq": s}</code> as app metadata. An optional <code>"until": m</code> stops at <code>m</code>.</li>
+<li>The stream’s schema metadata names the <code>floor</code>, the lowest number the server still holds. It optionally names the <code>log</code>, an identity the server chose when it started.</li>
+</ul>
+<p>The source’s cursor is <code>{"seq": n, "floor": f}</code>, with <code>"log": id</code> where the server names one. These are the number of the last batch read, the floor at that read and the log it was read from. A server that restarts and numbers its batches from 1 again names a new log. A source whose cursor names another log raises, since the batch numbers mean other batches. Reading the log again is a choice, made by starting the node on a new sink.</p>
+<p>A refresh appends the new batches, as they arrived and without a copy. The batches below the floor, which the server dropped past its retention, come back as deletes. So the source holds the server’s window of rows. A restarted job resumes at the cursor its sink recorded. If the server dropped batches since, the job reads the whole log again.</p>
+<p>The report states what the source assumes: the server numbers batches in order of arrival, never changes one, drops only whole batches below its floor, and names a new log when it numbers batches from 1 again. <a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog" class="gdls-link gdls-code">sverify.testing.FlightLog()</a> is a small in-memory server that keeps such a log (<code>keep=</code> batches per table, or <code>drop(table, below=n)</code>). <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_flight.py">The tests</a> run against it. With <code>schema=</code>, a <a href="../reference/io.FlightSource.html#sverify.io.FlightSource" class="gdls-link gdls-code">FlightSource</a> proves contracts without asking the server. <code>credentials=</code> names a bearer token (<a href="../examples/how-to-credentials.html#credentials">Credentials</a>):</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow.flight <span class="im">as</span> fl</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io.flight <span class="im">import</span> FlightSource</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> FlightLog</span>
@@ -560,7 +622,8 @@ main section.level2 {
 </section>
 <section id="restarting-a-job" class="level1">
 <h1>Restarting a job</h1>
-<p>A restarted job resumes from its sink and skips the recompute. You build the same nodes again and refresh; a stored node takes the stored rows only if its plan and source versions match what the sink recorded; otherwise it is computed, and the report says why. A source of your own resumes too if it implements <code>restore(cursor)</code>: the sink records the source’s cursor next to its version, and the restarted job starts from the table as of that cursor and reads only what is new since. <a href="../reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a> and <a href="../reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> do this; a cursor whose rows are gone (<a href="../reference/io.Source.html#sverify.io.Source.restore" class="gdls-link gdls-code">restore</a> returns None) reads the whole table again:</p>
+<p>A restarted job resumes from its sink and skips the recompute. To restart, build the same nodes again and refresh. A stored node takes the stored rows only if its plan, its source versions and each source’s <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> match what the sink recorded. Otherwise the node is computed, and the report says why. A node that reads the current time (<code>ibis.now()</code>) is computed on every refresh, and its sink takes the new rows.</p>
+<p>A source of your own resumes too if it implements <code>restore(cursor)</code> (<a href="../examples/how-to-custom-io.html#resuming-after-a-restart">Resuming after a restart</a>). A Delta source resumes from its version:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>restarted <span class="op">=</span> DeltaSource(<span class="bu">str</span>(lake <span class="op">/</span> <span class="st">"transactions"</span>)).pipe(duplicate_payments).write(</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    DeltaSink(<span class="bu">str</span>(lake <span class="op">/</span> <span class="st">"duplicate_payments"</span>)))</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(restarted.refresh())</span>
@@ -571,11 +634,19 @@ main section.level2 {
 </section>
 <section id="keeping-a-delta-sink-small" class="level1">
 <h1>Keeping a Delta sink small</h1>
-<p>A <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> that writes every minute gathers commits and small files, which readers replay and open. Its options keep the table small: <code>checkpoint_interval</code> and <code>log_retention</code> set the table’s checkpoint interval and log retention, <code>compact_every=n</code> compacts the table after every <code>n</code> writes, and <code>vacuum_retention</code> then removes the files older versions needed. <code>sink.maintain(vacuum_retention=...)</code> does the same by hand. These commits carry the contract, and a restarted job resumes past them, as it does past another writer’s <code>OPTIMIZE</code>, <code>VACUUM</code>, property or constraint change. A commit that changes rows, by anyone else, makes the job compute the node again. Keep the log retention longer than the gap between two writes: the contract is read from the log.</p>
+<p>A <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> that writes every minute gathers commits and small files, which readers replay and open. Its options keep the table small:</p>
+<ul>
+<li><code>checkpoint_interval</code> and <code>log_retention</code> set the table’s checkpoint interval and log retention;</li>
+<li><code>compact_every=n</code> compacts the table after every <code>n</code> writes;</li>
+<li><code>vacuum_retention</code> then removes the files older versions needed.</li>
+</ul>
+<p><code>sink.maintain(vacuum_retention=...)</code> does the same by hand. These commits carry the contract. A restarted job resumes past them, as it does past another writer’s <code>OPTIMIZE</code>, <code>VACUUM</code>, property or constraint change. A commit that changes rows, by anyone else, makes the job compute the node again. Keep the log retention longer than the gap between two writes, since the contract is read from the log.</p>
 </section>
 <section id="what-a-refresh-trusts-and-proves" class="level1">
 <h1>What a refresh trusts and proves</h1>
-<p>Each refresh report names what it trusted: that the change feed turns the old snapshot into the new one, and that the table’s writers kept its metadata true. That metadata is Delta’s schema nullability, CHECK constraints and file statistics, and Iceberg’s required fields and manifest statistics (Delta’s millisecond timestamp maxima are widened by 999 µs; with deletion vectors the statistics cover deleted rows too, which still bounds the live ones). A precondition proved from it reads, for example, <code>requires amount_cents &gt;= 0 (Delta constraint, trusted)</code>. Where the metadata contradicts itself, such as a NOT NULL column whose files count a NULL, it proves nothing, and every precondition is checked on the data. With <code>refresh(audit=True)</code>, the preconditions the metadata proved are checked on the data too, and a violation fails the audit (<a href="../design/trusted-base.html#the-trusted-parts-in-detail">the trusted base</a>). Iceberg tables with equality deletes are read on DuckDB from local Parquet files without partition fields, and otherwise can’t be read. What is proved is listed under <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md#table-formats">Table formats</a>.</p>
+<p>Each refresh report names what it trusted: that the change feed turns the old snapshot into the new one, and that the table’s writers kept its metadata true. That metadata is Delta’s schema nullability, CHECK constraints and file statistics, and Iceberg’s required fields and manifest statistics. Delta’s millisecond timestamp maxima are widened by 999 µs. With deletion vectors the statistics cover deleted rows too, which still bounds the live ones. A precondition proved from the metadata reads, for example, <code>requires amount_cents &gt;= 0 (Delta constraint, trusted)</code>.</p>
+<p>Where the metadata contradicts itself, such as a NOT NULL column whose files count a NULL, it proves nothing, and every precondition is checked on the data. With <code>refresh(audit=True)</code>, the preconditions the metadata proved are checked on the data too, and a violation fails the audit (<a href="../design/trusted-base.html#the-trusted-parts-in-detail">the trusted base</a>).</p>
+<p>Iceberg tables with equality deletes are read on DuckDB from local Parquet files without partition fields, and otherwise can’t be read. What is proved is listed under <a href="../design/proved-theorems.html#table-formats">Table formats</a>.</p>
 
 
 </section>
@@ -1002,8 +1073,8 @@ main section.level2 {
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../examples/how-to-credentials.html" class="pagination-link" aria-label="Credentials">
-        <span class="nav-page-text">Credentials</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../examples/how-to-custom-io.html" class="pagination-link" aria-label="Writing your own sources and sinks">
+        <span class="nav-page-text">Writing your own sources and sinks</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>

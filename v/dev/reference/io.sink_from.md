@@ -30,8 +30,8 @@ Called with the table (an Arrow table) to store; what it returns is ignored.
 `name: str`  
 The stored table's name in the plans that read it.
 
-`credentials: str | Secret | Sequence[str | Secret] | None = None`  
-The secrets [fn](sql.Dialect.md#sverify.sql.Dialect.fn) writes with, by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret)), so reports list them. Read one inside [fn](sql.Dialect.md#sverify.sql.Dialect.fn) with `Secret(name).value()`. Default: none.
+`credentials: Credentials = None`  
+The credentials [fn](sql.Dialect.md#sverify.sql.Dialect.fn) writes with, as for [Sink](io.Sink.md#sverify.io.Sink): secrets by name or reference, or a [Storage](io.Storage.md#sverify.io.Storage). Read a secret inside [fn](sql.Dialect.md#sverify.sql.Dialect.fn) with `Secret(name).value()`. Default: none.
 
 
 ## Returns

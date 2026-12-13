@@ -8,7 +8,7 @@ Usage
 
 ``` python
 types.Meaning(
-    profile,
+    semantics,
     proved,
     with_checks,
     bases,
@@ -26,7 +26,7 @@ types.Meaning(
 ## Parameter Attributes
 
 
-`profile: str`  
+`semantics: str`  
 The engine whose profile the plan's meaning is under.
 
 `proved: bool`  

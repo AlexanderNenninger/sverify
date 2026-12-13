@@ -13,7 +13,7 @@ engines.Connection(engine=None)
 
 [sverify.connect()](connect.md#sverify.connect) makes one; the class is for type hints.
 
-- `create(name, schema, rows)` and `put(name, table)` add a table; `get(name)` is the table as given, the input of every engine, and `rows(name)` its rows. A table may instead be one DuckDB reads where it is: a table format's files (`Scan`), or a table DuckDB holds, such as a view's state (`Resident`).
+- `create(name, schema, rows)` and `put(name, table)` add a table; `get(name)` is the table as given, the input of every engine, and `rows(name)` its rows. A table may instead be one DuckDB reads where it is: a table format's files ([Scan](engines.Scan.md#sverify.engines.Scan)), or a table DuckDB holds, such as a view's state (`Resident`).
 - `table(name)` is an Ibis table bound to it, through an Ibis DuckDB backend that views the Arrow tables. Contracts find a table's data and metadata through it, and Ibis's own `execute` works on it; `con.table(name).get_backend()` is the backend, for SQL of your own.
 - [engine](io.Stored.md#sverify.io.Stored.engine) runs plans ([sverify.engines.run](engines.run.md#sverify.engines.run)) unless a call names another.
 
@@ -116,7 +116,7 @@ get(name)
 ```
 
 
-reads where it is (`Scan`, `Resident`).
+reads where it is ([Scan](engines.Scan.md#sverify.engines.Scan), `Resident`).
 
 
 ------------------------------------------------------------------------
@@ -161,7 +161,7 @@ put(name, table)
 The table's name.
 
 `table: pa.Table | Native`  
-Its contents, or a table DuckDB reads where it is (a `Scan` of files, a `Resident` table), which the Ibis backend views.
+Its contents, or a table DuckDB reads where it is (a [Scan](engines.Scan.md#sverify.engines.Scan) of files, a `Resident` table), which the Ibis backend views.
 
 
 ------------------------------------------------------------------------

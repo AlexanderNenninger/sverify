@@ -20,6 +20,7 @@ io.Contract(
     cursors=dict(),
     table_ids=dict(),
     fingerprints=dict(),
+    conditions=None,
     engine=None,
     engine_version=None,
     sverify=None,

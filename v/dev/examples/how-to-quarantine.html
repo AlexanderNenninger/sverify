@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -174,15 +174,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -193,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -212,11 +212,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -287,6 +287,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
   </div>
@@ -313,6 +319,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../examples/how-to-table-formats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Delta Lake and Iceberg</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -347,6 +359,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../examples/how-to-production.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Reproducible sinks, engine settings, sharding and pytest</span></a>
   </div>
@@ -362,9 +380,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul class="collapse">
   <li><a href="#which-rows-are-set-aside" id="toc-which-rows-are-set-aside" class="nav-link active" data-scroll-target="#which-rows-are-set-aside">Which rows are set aside</a></li>
-  <li><a href="#where-set-aside-rows-go" id="toc-where-set-aside-rows-go" class="nav-link" data-scroll-target="#where-set-aside-rows-go">Where set-aside rows go</a></li>
-  <li><a href="#outcomes-and-alerts" id="toc-outcomes-and-alerts" class="nav-link" data-scroll-target="#outcomes-and-alerts">Outcomes and alerts</a></li>
-  <li><a href="#schema-changes" id="toc-schema-changes" class="nav-link" data-scroll-target="#schema-changes">Schema changes</a></li>
+  <li><a href="#storing-set-aside-rows" id="toc-storing-set-aside-rows" class="nav-link" data-scroll-target="#storing-set-aside-rows">Storing set-aside rows</a></li>
+  <li><a href="#reading-outcomes-and-alerts" id="toc-reading-outcomes-and-alerts" class="nav-link" data-scroll-target="#reading-outcomes-and-alerts">Reading outcomes and alerts</a></li>
+  <li><a href="#handling-schema-changes" id="toc-handling-schema-changes" class="nav-link" data-scroll-target="#handling-schema-changes">Handling schema changes</a></li>
   </ul>
 </nav>
     </div>
@@ -421,13 +439,14 @@ main section.level2 {
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>orders.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="dv">3</span>, <span class="st">"cy"</span>, <span class="dv">50</span>)], deletes<span class="op">=</span>[(<span class="dv">1</span>, <span class="st">"ada"</span>, <span class="dv">30</span>)]))  <span class="co"># now orders holds bob and cy</span></span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink, DeltaSource</span></code></pre></div>
-<p>A batch that breaks a precondition on a source raises <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a> by default, and the refresh commits nothing. <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.on_violation" class="gdls-link gdls-code">on_violation</a> on the transform, or on the source, chooses otherwise:</p>
+<p>A batch that breaks a precondition on a source raises <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a> by default, and the refresh commits nothing. To choose otherwise, set <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.on_violation" class="gdls-link gdls-code">on_violation</a> on the transform or on the source:</p>
 <ul>
 <li><code>"quarantine"</code> sets the rows that break a precondition aside, with the reason, and the node runs on the others.</li>
 <li><code>"hold"</code> commits nothing for the batch and holds the node at its versions. The next refresh reads the batch again, so a fix upstream lets it through.</li>
 <li><code>"error"</code> is the default.</li>
 </ul>
-<p>A run-time check of the plan that fires on a batch (a product that overflows to infinity) holds the node the same way, whatever the setting: nothing is committed and <a href="../reference/types.Refresh.html#sverify.types.Refresh.alert" class="gdls-link gdls-code">Refresh.alert()</a> names the check, with no rows. Stating the bound it needs in <code>requires=</code> removes the check. The run stopped part-way, so the node’s in-memory state is dropped: at its next refresh a node with a sink resumes from the sink, and a node without one starts from scratch.</p>
+<p>A run-time check of the plan that fires on a batch holds the node the same way, whatever the setting. A product that overflows to infinity is one such check. Nothing is committed, and <a href="../reference/types.Refresh.html#sverify.types.Refresh.alert" class="gdls-link gdls-code">Refresh.alert()</a> names the check, with no rows. To remove the check, state the bound it needs in <code>requires=</code>.</p>
+<p>The run stopped part-way, so sverify drops the node’s in-memory state. At its next refresh, a node with a sink resumes from the sink, and a node without one starts from scratch.</p>
 <p>The transform’s setting holds over the source’s. Where two transforms fused into one node state the same condition, the stricter setting holds: error, then hold, then quarantine.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> deltalake <span class="im">import</span> write_deltalake</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -459,25 +478,32 @@ main section.level2 {
 <span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>node.quarantined()  <span class="co"># the rows set aside, with _conditions, _reason, _source_version</span></span></code></pre></div>
 <section id="which-rows-are-set-aside" class="level1">
 <h1>Which rows are set aside</h1>
-<p>Which rows are set aside is a function of the source’s rows alone, so a refresh batch by batch and a recompute agree:</p>
+<p>The rows set aside depend on the source’s rows alone, so a refresh batch by batch and a recompute agree:</p>
 <ul>
 <li>A row on which a row condition is FALSE or NULL (ranges, NOT NULL, value sets, inferred bounds).</li>
-<li>Among the other rows, every row of a key that occurs on more than one distinct row (<code>sv.unique</code>, <code>sv.key</code>): both rows of a repeated <code>id</code> with different values, the one the node held before included. Rows identical in every column count once: a redelivered duplicate of a kept row is set aside beside it, and the kept row stays. The rule needs no order between rows, so it gives the same answer under every profile (<a href="../semantics/reference-semantics.html#tie-order-and-determinism">tie order</a>).</li>
+<li>Among the other rows, every row of a key that occurs on more than one distinct row (<code>sv.unique</code>, <code>sv.key</code>). Both rows of a repeated <code>id</code> with different values go, the one the node held before included. Rows identical in every column count once: a redelivered duplicate of a kept row is set aside beside it, and the kept row stays. The rule needs no order between rows, so it gives the same answer under every profile (<a href="../semantics/reference-semantics.html#tie-order-and-determinism">tie order</a>).</li>
 <li><a href="../reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a>, <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a> and the other conditions on a table as a whole have no rule for which rows break them. A batch that breaks one holds the node, as <code>"hold"</code> does, and the report says why.</li>
 </ul>
-<p>Every precondition holds on the rows kept: a Lean theorem proves it for this rule (on the snapshot with identical rows collapsed, see <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md">the proved theorems</a>), so the node’s contract holds on what it reads. The batch checks then run on the kept rows as on any batch, and a row the rule let through by mistake would raise. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_quarantine.py"><code>tests/test_quarantine.py</code></a> compares every refresh of random batches with the rule.</p>
-<p>A fix upstream releases rows. A delete or an update of a row set aside takes it out of the quarantine, and the updated row is judged again. A key that is on one row again lets that row through. The report counts what each refresh set aside, released and saw deleted upstream.</p>
+<p>Every precondition holds on the rows kept, so the node’s contract holds on what it reads. A Lean theorem proves this for the rule, on the snapshot with identical rows collapsed (see <a href="../design/proved-theorems.html">the proved theorems</a>). The batch checks then run on the kept rows as on any batch, and a row the rule let through by mistake would raise. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_quarantine.py"><code>tests/test_quarantine.py</code></a> compares every refresh of random batches with the rule.</p>
+<p>A fix upstream releases rows. A delete or an update of a row set aside takes the row out of the quarantine, and the updated row is judged again. A key that is on one row again lets that row through. The report counts what each refresh set aside, released and saw deleted upstream.</p>
 </section>
-<section id="where-set-aside-rows-go" class="level1">
-<h1>Where set-aside rows go</h1>
-<p>A stored node writes the rows it sets aside to a table next to its sink: the sink’s URI, or Iceberg identifier, with <code>_quarantine</code> appended. <code>.write(sink, quarantine=DeltaSink(...))</code> names another one, and <code>quarantine=False</code> keeps the rows in memory. The table has one row per distinct row set aside: the source, the row as JSON, its copies, the conditions it breaks, the reason, the source version that set it aside, when, and the node. Each write records the node’s epoch and source versions, and is written before the node’s sink, so the table never lags the data it explains. Its format is stable within 1.x (<a href="../semantics/stability.html">1.x stability</a>).</p>
+<section id="storing-set-aside-rows" class="level1">
+<h1>Storing set-aside rows</h1>
+<p>A stored node writes the rows it sets aside to a table next to its sink. The table’s name is the sink’s URI, or Iceberg identifier, with <code>_quarantine</code> appended. <code>.write(sink, quarantine=DeltaSink(...))</code> names another table, and <code>quarantine=False</code> keeps the rows in memory.</p>
+<p>The table has one row per distinct row set aside. Each row holds the source, the row as JSON, its copies, the conditions it breaks, the reason, the source version that set it aside, when, and the node. Each write records the node’s epoch and source versions. Sverify writes the table before the node’s sink, so the table never lags the data it explains. The table’s format is stable within 1.x (<a href="../semantics/stability.html">1.x stability</a>).</p>
 </section>
-<section id="outcomes-and-alerts" class="level1">
-<h1>Outcomes and alerts</h1>
-<p><a href="../reference/types.Refresh.html#sverify.types.Refresh.outcome" class="gdls-link gdls-code">Refresh.outcome</a> is <code>"ok"</code>, <code>"quarantined"</code> (rows are set aside) or <code>"held"</code> (a node skipped a batch), for a job’s exit code. <a href="../reference/types.Refresh.html#sverify.types.Refresh.alert" class="gdls-link gdls-code">Refresh.alert()</a> gives a short Markdown text for whoever is on call: what broke, how many rows, where they are, and what to do. <a href="../reference/types.Refresh.html#sverify.types.Refresh.to_json" class="gdls-link gdls-code">Refresh.to_json()</a> gives the whole refresh as JSON (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/refresh.schema.json"><code>refresh.schema.json</code></a>). Both leave the rows themselves out, since they go to CI artifacts and issues that more people read than read the data: <code>alert(rows=True)</code> shows five as a table, <code>to_json(examples=True)</code> writes up to ten per source in <code>examples</code>, and <code>PreconditionError.rows</code> and <code>QuarantineReport.examples</code> hold them in the process.</p>
+<section id="reading-outcomes-and-alerts" class="level1">
+<h1>Reading outcomes and alerts</h1>
+<p><a href="../reference/types.Refresh.html#sverify.types.Refresh.outcome" class="gdls-link gdls-code">Refresh.outcome</a> gives a job its exit code. It is <code>"ok"</code>, <code>"quarantined"</code> (rows are set aside) or <code>"held"</code> (a node skipped a batch).</p>
+<p><a href="../reference/types.Refresh.html#sverify.types.Refresh.alert" class="gdls-link gdls-code">Refresh.alert()</a> gives a short Markdown text for whoever is on call: what broke, how many rows, where they are, and what to do. <a href="../reference/types.Refresh.html#sverify.types.Refresh.to_json" class="gdls-link gdls-code">Refresh.to_json()</a> gives the whole refresh as JSON (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/refresh.schema.json"><code>refresh.schema.json</code></a>). Both leave the rows themselves out, since they go to CI artifacts and issues that more people read than read the data. To see rows:</p>
+<ul>
+<li><code>alert(rows=True)</code> shows five as a table.</li>
+<li><code>to_json(examples=True)</code> writes up to ten per source in <code>examples</code>.</li>
+<li><code>PreconditionError.rows</code> and <code>QuarantineReport.examples</code> hold them in the process.</li>
+</ul>
 </section>
-<section id="schema-changes" class="level1">
-<h1>Schema changes</h1>
+<section id="handling-schema-changes" class="level1">
+<h1>Handling schema changes</h1>
 <p>A change to the schema that a contract cannot follow raises <a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="gdls-link gdls-code">SchemaError</a>, and its message names the column, the version and the contract:</p>
 <pre class="text"><code>`orders.id` became nullable at v12, and the new rows have NULLs in it; `paid`
 requires _.id.notnull(). Fix the upstream, or handle NULLs in `paid` (e.g.

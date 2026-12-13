@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-Sverify builds on other people's work: the projects it runs on, the ideas behind its design, and the research it learned from, and places sverify next to related tools. The survey reflects what we found in November 2026; corrections are welcome.
+Sverify builds on the projects it runs on, the ideas behind its design and the research it learned from. [Related tools](#related-tools) places sverify next to tools that do similar work. The survey reflects what we found in November 2026; corrections are welcome.
 
 
 # What sverify builds on
@@ -39,7 +39,7 @@ Sverify builds on other people's work: the projects it runs on, the ideas behind
 
 ## Engine testing
 
-Sverify's replay and its differential oracle follow the idea of checking an engine against a reference, from:
+Sverify's replay and its differential oracle check an engine against a reference, an idea they take from this work:
 
 - P. Guagliardo, L. Libkin, "A Formal Semantics of SQL Queries, Its Validation, and Applications", PVLDB 11(1), 2017, which validates a formal semantics against real engines by random testing.
 - M. Rigger, Z. Su: "Testing Database Engines via Pivoted Query Synthesis", OSDI 2020; "Detecting Optimization Bugs in Database Engines via Non-Optimizing Reference Engine Construction", ESEC/FSE 2020; "Finding Bugs in Database Systems via Query Partitioning", OOPSLA 2020. [SQLancer](https://github.com/sqlancer/sqlancer)
@@ -90,6 +90,64 @@ Sverify found no formal semantics of Substrait; the closest work formalizes SQL 
 - P. Cousot, R. Cousot, "Abstract Interpretation: A Unified Lattice Model for Static Analysis of Programs by Construction or Approximation of Fixpoints", POPL 1977: the range analysis behind contracts.
 - E. W. Dijkstra, "Guarded Commands, Nondeterminacy and Formal Derivation of Programs", CACM 18(8), 1975: weakest preconditions, behind the inferred bounds and suggestions.
 - C. A. R. Hoare, "An Axiomatic Basis for Computer Programming", CACM 12(10), 1969: pre- and postconditions, behind [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) and `ensures`.
+
+
+# The loose core's design
+
+The design of the loose core ([core-semantics.md](https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md)) follows five lines of work, and departs from each where SQL engines need it. Full references are at the end of this section.
+
+
+## Loose specifications and profiles
+
+In CASL, a specification denotes the class of all its models, kept as large as possible to leave room for implementations \[CASL, §3.1\], and a refinement is correct when every model of the refined specification is a model of the original \[MST04, §3\]. The core is such a loose specification, a profile adds constraints, and `Allowed_P ⊆ Allowed_core` is model-class inclusion. The models here are the results of one evaluator per input, so the inclusion is a check over finite choice tables (`decide`), with no general theorem proving.
+
+WebAssembly's spec is the closest precedent for profiles of one language \[Wasm, Profiles\]. Its full profile holds every behaviour: a NaN result is any element of a set the spec defines (`nans_N`). Wasm's deterministic profile removes the rules that allow more than one, so that every NaN an operation creates is the positive canonical one, and every profile is a subset of the full one. The core is the full profile. The reference fixes the values Wasm's deterministic profile fixes, NaNs among them, and leaves the order of ties open; sverify proves a plan's result determined where no order is left open ([D24](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d24-tie-order-is-open-and-determinism-is-proved)), up to the member of each class of doubles ([D48](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)). The reference goes further on zeros: Wasm keeps `-0` and `+0` apart, and its `fmin(-0, +0)` is `-0`, while the reference has one zero (#89). D4's NaN codes by sign follow Wasm's treatment of the sign as a choice; IEEE 754 does not interpret a NaN's sign and only recommends that payloads propagate \[IEEE754, 6.3, 6.2.3\].
+
+
+## Refinement of programs
+
+CompCert proves that every behaviour of the compiled program is one of the source's (backward simulation), for sources that cannot go wrong, and that correct passes compose \[Leroy09, Defs. 2-3, Thm. 2\]. `⊑` is the same inclusion, input by input, and composes for the same reason. LLVM's refinement allows a transformation to remove non-determinism and never to add it \[Alive2, §1\], which is how a profile narrows the core.
+
+Sverify departs in what an error allows. In CompCert a source that goes wrong constrains the target not at all, and in LLVM undefined behaviour allows any result \[Leroy09, §2.1; Alive2, §5.1\]. In sverify an error means "may raise": where `P` may raise, a translated plan may raise or return a result `P` allows, and nothing else, and it may raise only where `P` may. This is Alive2's check that the target has undefined behaviour only where the source does \[Alive2, §5.3\], read for raises. Poison and `undef` \[Lee17, §2-4\] have no counterpart: the core's open choices are sets of defined values.
+
+
+## Translation validation
+
+Pnueli, Siegel and Singerman validate each run of a translator, so that the translator itself can change without a new proof \[PSS98\], and Necula validates every pass of GCC this way \[Necula00\]; Alive2 does it per function, with bounded unrolling. CompCert mixes both: an unverified translator followed by a verified validator is a verified translator \[Leroy09, Thm. 1\], and register allocation is checked this way \[Leroy09, §8.2.4\]. Sverify's lowering and lift searches are of this kind at the granularity of table entries: an unproved search proposes an entry; the entry carries its lemma, which the build checks, and `Lowering.lower_correct` composes the entries. Single plans are checked only for translations sverify does not own (D7).
+
+
+## Institutions
+
+An institution comorphism translates sentences forward and models back, so that a sentence holds of a translated model exactly when its translation holds \[GR02\], and comorphisms compose; within one logic, a refinement is a theory morphism \[GB92\]. A translation `T : P → Q` has this shape: plans go forward, `Q`'s results are read back as results of `P`, and a theorem about `Allowed_P(r)` holds of what `Q` returns for `T r`. Sverify uses only the preorder: every profile shares the core's values, so the map back is the identity, or `canon` where `Q` keeps two zeros. A translation into a profile with other values (DuckDB's `HUGEINT` sums) reads them back by a cast in the written plan.
+
+
+## Formal semantics of SQL
+
+Guagliardo and Libkin give SQL's queries one semantics, with bags and three-valued logic but without aggregation, `ORDER BY` or `LIMIT`, and test it on 100,000 random queries against PostgreSQL and Oracle, with a variant for each where they differ \[GL17, §4\]. Benzaken and Contejean mechanise SQL with grouping and aggregates in Coq, with functions and aggregates as fixed interpretations passed as parameters \[BC19, §3.2\]. HoTTSQL and its successor U-semiring model relations as K-relations and prove rewrites, leaving functions uninterpreted, without NULLs \[HoTTSQL, §7; UDP, §6.4\], and Ricciotti and Cheney mechanise SQL with NULLs over two- and three-valued logic \[RC22\].
+
+Sverify follows them in bags, three-valued logic and NULLs equal in grouping, and in taking each function's meaning as a parameter (here, the profile). None of them gives an engine's choice a set of outcomes, and none models `ORDER BY` with ties, `LIMIT`, floating point, NaN or `-0.0`. Guagliardo and Libkin's engine variants are separate semantics; here they are profiles of one core, so translations between them can be stated. Their random differential testing against two engines is the closest precedent for sverify's engine facts.
+
+Substrait's own function tests record one result per call, `<!ERROR>`, or `<!UNDEFINED>` for any result, and run an omitted option under each of its values ([Substrait's test format](https://github.com/substrait-io/substrait/blob/main/tests/README.md)). Sverify reads `<!UNDEFINED>` as the core's whole set and an omitted option as the option left open ([Substrait's test cases](https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#substraits-test-cases)).
+
+
+## References
+
+- \[Alive2\] N. P. Lopes, J. Lee, C.-K. Hur, Z. Liu, J. Regehr. Alive2: Bounded Translation Validation for LLVM. PLDI 2021. [doi:10.1145/3453483.3454030](https://doi.org/10.1145/3453483.3454030)
+- \[BC19\] V. Benzaken, É. Contejean. A Coq Mechanised Formal Semantics for Realistic SQL Queries. CPP 2019. [doi:10.1145/3293880.3294107](https://doi.org/10.1145/3293880.3294107)
+- \[CASL\] E. Astesiano, M. Bidoit, H. Kirchner, B. Krieg-Brückner, P. D. Mosses, D. Sannella, A. Tarlecki. CASL: The Common Algebraic Specification Language. TCS 286(2), 2002. [doi:10.1016/S0304-3975(01)00368-1](https://doi.org/10.1016/S0304-3975(01)00368-1)
+- \[GB92\] J. A. Goguen, R. M. Burstall. Institutions: Abstract Model Theory for Specification and Programming. JACM 39(1), 1992. [doi:10.1145/147508.147524](https://doi.org/10.1145/147508.147524)
+- \[GL17\] P. Guagliardo, L. Libkin. A Formal Semantics of SQL Queries, Its Validation, and Applications. PVLDB 11(1), 2017. [doi:10.14778/3136610.3136613](https://doi.org/10.14778/3136610.3136613)
+- \[GR02\] J. Goguen, G. Roșu. Institution Morphisms. Formal Aspects of Computing 13, 2002. [doi:10.1007/s001650200013](https://doi.org/10.1007/s001650200013)
+- \[HoTTSQL\] S. Chu, K. Weitz, A. Cheung, D. Suciu. HoTTSQL: Proving Query Rewrites with Univalent SQL Semantics. PLDI 2017. [doi:10.1145/3062341.3062348](https://doi.org/10.1145/3062341.3062348)
+- \[IEEE754\] IEEE Standard for Floating-Point Arithmetic, IEEE 754-2019. [doi:10.1109/IEEESTD.2019.8766229](https://doi.org/10.1109/IEEESTD.2019.8766229). Clauses 6.3 and 6.2.3 as quoted in [C++ LWG issue 4101](https://cplusplus.github.io/LWG/issue4101) and on LLVM's forum; the standard itself was not read.
+- \[Lee17\] J. Lee, Y. Kim, Y. Song, C.-K. Hur, S. Das, D. Majnemer, J. Regehr, N. P. Lopes. Taming Undefined Behavior in LLVM. PLDI 2017. [doi:10.1145/3062341.3062343](https://doi.org/10.1145/3062341.3062343)
+- \[Leroy09\] X. Leroy. A Formally Verified Compiler Back-end. JAR 43(4), 2009. [doi:10.1007/s10817-009-9155-4](https://doi.org/10.1007/s10817-009-9155-4)
+- \[MST04\] T. Mossakowski, D. Sannella, A. Tarlecki. A Simple Refinement Language for CASL. WADT 2004, LNCS 3423.
+- \[Necula00\] G. C. Necula. Translation Validation for an Optimizing Compiler. PLDI 2000. [doi:10.1145/349299.349314](https://doi.org/10.1145/349299.349314)
+- \[PSS98\] A. Pnueli, M. Siegel, E. Singerman. Translation Validation. TACAS 1998, LNCS 1384. [doi:10.1007/BFb0054170](https://doi.org/10.1007/BFb0054170)
+- \[RC22\] W. Ricciotti, J. Cheney. A Formalization of SQL with Nulls. JAR 66, 2022. [doi:10.1007/s10817-022-09632-4](https://doi.org/10.1007/s10817-022-09632-4)
+- \[UDP\] S. Chu, B. Murphy, J. Roesch, A. Cheung, D. Suciu. Axiomatic Foundations and Algorithms for Deciding Semantic Equivalences of SQL Queries. PVLDB 11(11), 2018. [vldb.org](https://www.vldb.org/pvldb/vol11/p1482-chu.pdf)
+- \[Wasm\] WebAssembly Core Specification, 3.0: [NaN propagation](https://webassembly.github.io/spec/core/exec/numerics.html#nan-propagation) and [Profiles](https://webassembly.github.io/spec/core/appendix/profiles.html).
 
 
 # Related tools

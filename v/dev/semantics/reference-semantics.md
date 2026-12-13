@@ -15,9 +15,13 @@ main section.level2 {
 }
 </style>
 
-What sverify's plans mean. `Rel.eval` (`core/Sverify/Core/Rel.lean`) is the reference semantics, the strict profile plans are proved under: [verify](../reference/verify.md#sverify.verify) proves things about it, and every engine's row of the realizability table is its difference from it. The reference is one profile of the core, which leaves open every point where engines or Substrait differ; the other profiles and the engines are in [The core and the profiles](../design/core-and-profiles.md), and what a result rests on in [What a result rests on](../design/trusted-base.md). Below are the choices the reference makes, the options where it leaves a choice open ([Open choices](#open-choices)) and each option's value ([Options](#options)), with whether each row holds on [main](../reference/cli.main.md#sverify.cli.main). The reasons behind each choice are in the [decision log](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), for contributors.
+Sverify proves plans under the reference semantics, a strict profile of the core. `Rel.eval` (`core/Sverify/Core/Rel.lean`) defines it. [verify](../reference/verify.md#sverify.verify) proves things about it, and every engine's row of the realizability table is its difference from it.
 
-Status marks: ✓ holds on [main](../reference/cli.main.md#sverify.cli.main). A row that holds "on DuckDB" runs there only: the other engines refuse it until their lowerings exist; see the [open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
+The core leaves open every point where engines or Substrait differ, and the reference is one profile of it. [The core and the profiles](../design/core-and-profiles.md) describes the other profiles and the engines, and [What a result rests on](../design/trusted-base.md) says what a result rests on.
+
+The sections that follow give the choices the reference makes, the options where it leaves a choice open ([Open choices](#open-choices)) and each option's value ([Options](#options)). Each row says whether it holds on [main](../reference/cli.main.md#sverify.cli.main). The [decision log](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md) gives the reasons behind each choice, for contributors.
+
+In the status columns, ✓ means the row holds on [main](../reference/cli.main.md#sverify.cli.main). A row that holds "on DuckDB" runs there only. The other engines refuse it until their lowerings exist ([open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)).
 
 Where this page and the code disagree, the code is what [verify](../reference/verify.md#sverify.verify) proves, and this page has a bug.
 
@@ -26,7 +30,7 @@ Where this page and the code disagree, the code is what [verify](../reference/ve
 
 The reference follows Substrait. Where it overrides Substrait, it says so ([Overrides](#overrides)).
 
-The reference is a relation: for each input it allows a set of results (`Rel.Allowed`, `core/Sverify/Core/Allowed.lean`). An engine runs a plan correctly when, on every input, it returns an allowed result, or raises only where the reference may raise; resource errors, such as running out of memory, are excluded. A Lean theorem proves partial correctness today, an allowed result or an error (`Rel.duckdb_shim_sound`); for a plan proved to never raise the two agree (`Rel.duckdb_sound`). `Rel.eval` (`core/Sverify/Core/Rel.lean`) computes one allowed result, a witness (`Rel.eval_allowed`), and [verify](../reference/verify.md#sverify.verify) proves its theorems through it.
+The reference is a relation: for each input it allows a set of results (`Rel.Allowed`, `core/Sverify/Core/Allowed.lean`). An engine runs a plan correctly when, on every input, it returns an allowed result or raises only where the reference may raise. Resource errors, such as running out of memory, are excluded. Today a Lean theorem proves partial correctness: an allowed result or an error (`Rel.duckdb_shim_sound`). For a plan proved never to raise, partial correctness is full correctness (`Rel.duckdb_sound`). `Rel.eval` (`core/Sverify/Core/Rel.lean`) computes one allowed result, a witness (`Rel.eval_allowed`), and [verify](../reference/verify.md#sverify.verify) proves its theorems through it.
 
 The set holds more than one result only where the reference leaves a choice to the engine:
 
@@ -39,9 +43,20 @@ The set holds more than one result only where the reference leaves a choice to t
 
 [Open choices](#open-choices) lists each with what the reference allows.
 
-A plan without these choices (`Rel.detPlan`) allows only `Rel.eval`'s rows, in any order (`Rel.allowed_perm_eval`), so a theorem about `Rel.eval`'s rows holds of every allowed result. Where a plan leaves ties open, the contract checker proves its postconditions and keys over every order (`Rel.OrderAllowed`, `contract_sound_all`, `core/Sverify/Core/OrderAllowed.lean`, `analysis/Sverify/Analysis/Contracts.lean`), and `Rel.eval`'s order is one of the allowed orders ([tie order](#tie-order-and-determinism)). `Report.deterministic` is true when every result the reference allows is `Rel.eval`'s up to row order and up to the member of each class of doubles (`Rel.detClass`, `check_class_determined_sound`, [D48](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)). Which member of a class a `DISTINCT`, a group key, `MIN`, `MAX` or `QUANTILE_DISC` keeps (D31, D45) leaves it true. It is false where rows may tie in the order of a window, of `FIRST`, `LAST`, `STRING_AGG` or `MODE`, or of a `FETCH`, where an expression reads a picked double and can tell the members apart (`atan2`), where the reference leaves a value open (the median of doubles), and where an aggregate is not proved a function of its values. `str(report)` names each place (`classIn_eq_nil`), and `Report.ties` gives the keys that would close the ties. An observation that reads the members of a class asks for the exact level, every result `Rel.eval`'s up to row order (`Rel.detPlan`, `check_deterministic_sound`). `RANK`, `DENSE_RANK`, `PERCENT_RANK` and `CUME_DIST` over the window's own order need no key: tied rows get the same value in every arrangement (`window_tieFree`). Nor does an order-free aggregate (`MIN`, `MAX`, `SUM`, `AVG`, the variances) over the whole partition or over a `RANGE` frame, SQL's default frame under an `ORDER BY`: a `RANGE` frame picks rows by their sort keys' values, so tied rows share it. A key on one column of a pair an inner join's or a filter's condition equates is a key on the other (`KeyOn.eqVariants`), so a key breaks ties through a join from either side; it does not yet flag the other choices.
+A plan without these choices (`Rel.detPlan`) allows only `Rel.eval`'s rows, in any order (`Rel.allowed_perm_eval`). So a theorem about `Rel.eval`'s rows holds of every allowed result. Where a plan leaves ties open, the contract checker proves its postconditions and keys over every order (`Rel.OrderAllowed`, `contract_sound_all`). Those proofs are in `core/Sverify/Core/OrderAllowed.lean` and `analysis/Sverify/Analysis/Contracts.lean`. `Rel.eval`'s order is one of the allowed orders ([tie order](#tie-order-and-determinism)).
 
-The reference is not a model of any engine, DuckDB included. It is stricter than every engine in most options: where engines disagree on an edge case it raises, so a proved plan never reaches that case. Each engine is characterized as a diff against it (`engines/<engine>/facts/`): which behaviours it has natively, which need a shim (a guard, a cast, a `CASE`), and which the translation refuses. The shims are proved against the reference in Lean, and that each engine matches its profile is tested; both are in [Profiles and shims in Lean](../design/engine-profiles.md#profiles-and-shims-in-lean).
+`Report.deterministic` is true when every result the reference allows is `Rel.eval`'s, up to row order and up to the member of each class of doubles (`Rel.detClass`, `check_class_determined_sound`, [D48](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)). Which member of a class a `DISTINCT`, a group key, `MIN`, `MAX` or `QUANTILE_DISC` keeps (D31, D45) leaves it true. `Report.deterministic` is false where:
+
+- rows may tie in the order of a window, of `FIRST`, `LAST`, `STRING_AGG` or `MODE`, or of a `FETCH`;
+- an expression reads a picked double and can tell the members apart (`atan2`);
+- the reference leaves a value open (the median of doubles);
+- an aggregate is not proved a function of its values.
+
+`str(report)` names each place (`classIn_eq_nil`), and `Report.ties` gives the keys that would close the ties. An observation that reads the members of a class asks for the exact level, where every result is `Rel.eval`'s up to row order (`Rel.detPlan`, `check_deterministic_sound`).
+
+Some orders need no key. `RANK`, `DENSE_RANK`, `PERCENT_RANK` and `CUME_DIST` over the window's own order give tied rows the same value in every arrangement (`window_tieFree`). An order-free aggregate (`MIN`, `MAX`, `SUM`, `AVG`, the variances) needs none over the whole partition, or over a `RANGE` frame, SQL's default frame under an `ORDER BY`. A `RANGE` frame picks rows by their sort keys' values, so tied rows share it. An inner join's or a filter's condition may equate a pair of columns, and a key on one column of the pair is a key on the other (`KeyOn.eqVariants`). So a key breaks ties through a join from either side.
+
+The reference is not a model of any engine, DuckDB included. It is stricter than every engine in most options: where engines disagree on an edge case it raises, so a proved plan never reaches that case. Each engine's facts (`engines/<engine>/facts/`) describe it as a diff against the reference: which behaviours it has natively, which need a shim (a guard, a cast, a `CASE`), and which the translation refuses. Lean proves the shims against the reference, and tests check that each engine matches its profile. [Profiles and shims in Lean](../design/engine-profiles.md#profiles-and-shims-in-lean) covers both.
 
 New functions run on DuckDB first, and the other engines refuse them until their lowerings exist.
 
@@ -59,28 +74,28 @@ The reference leaves a choice to the engine at these options, and allows every v
 | one zero, one NaN | which member of its class a value takes: `-0.0` or `0.0`, and which NaN; `round_zero_sign` and the sign of a NaN are two places an operation picks one | any member of the class ([equivalence classes](#equivalence-classes)) |
 | the sign of a NaN | the sign of a NaN an operation produces (under a profile that lets one be created) | either |
 
-Every other option has one value in the reference, listed in [Options](#options). `sum_order` and `stat_algo` are among them: the reference's value is `EXACT` for both (D25, D30), and the engines' own orders and algorithms stay bounded choices of the engines (D35). An engine whose pick is one the reference allows runs the plan natively at that option; elsewhere its result is within the plan's bound of an allowed one, or the plan is refused there ([Verifying: the two paths](../design/verifying.md)).
+Every other option has one value in the reference, listed in [Options](#options). `sum_order` and `stat_algo` are among them, both `EXACT` in the reference (D25, D30). The engines' own orders and algorithms stay bounded choices of the engines (D35). Where an engine's pick is one the reference allows, the engine runs the plan natively at that option. Elsewhere its result is within the plan's bound of an allowed one, or the plan is refused there ([Verifying: the two paths](../design/verifying.md)).
 
 
 ## Tie order and determinism
 
-Rows that tie come in any order, so a `FETCH` or `LIMIT` takes the first rows of any order the plan allows, and a window or ordered aggregate sees ties in any order. `Report.deterministic` is false where that happens, and `str(report)` names each place and `Report.ties` the keys that would close it.
+Rows that tie come in any order. A `FETCH` or `LIMIT` takes the first rows of any order the plan allows, and a window or ordered aggregate sees ties in any order. `Report.deterministic` is false where that happens. `str(report)` names each place, and `Report.ties` gives the keys that would close the ties.
 
-`Rel.eval` fixes one order: a stable sort, rows in the order the model holds them. The checker proves determinism of a plan; no profile states it. A consumer that needs a rerun to give the same rows asks for it with `run(reproducible=sv.equivalent())` or a sink's `reproducible=`. Engines read tables in an order of their own, so the plan's order must be total, by a tie-break key or a uniqueness precondition, and a plan without one is refused for that requirement.
+`Rel.eval` fixes one order: a stable sort, with rows in the order the model holds them. The checker proves a plan's determinism, and no profile states it. If you need a rerun to give the same rows, ask for it with `run(reproducible=sv.equivalent())` or a sink's `reproducible=`. Engines read tables in an order of their own, so the plan's order must then be total, by a tie-break key or a uniqueness precondition. A plan without one is refused for that requirement.
 
 
 ## Equivalence classes
 
-Some values are one value to the reference, and an engine may return any of them. Each such set is a class:
+Some sets of values are one value to the reference, and an engine may return any member. Each such set is a class:
 
 - a zero: `0.0` and `-0.0`;
 - a NaN: every NaN, of either sign and any payload;
 - a list, struct or row whose parts are members of their parts' classes;
 - the rows a `LIMIT` or `FETCH` takes where the order ties: any rows the order allows ([tie order](#tie-order-and-determinism)).
 
-At every place a value occurs, a scalar function's result included, an engine may return any member of the value's class, and sverify proves each postcondition for every member (`check_class_determined_sound`, [D48](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)). Where a zero's sign would decide a result's class, the reference raises: `atan2` of a zero and a zero or negative `x` ([Floating point](#floating-point)). `signbit`, which reads the sign, runs on DuckDB only. Doubles within a tolerance, a decimal at two scales and strings equal up to case are not classes; lenses read those ([lenses](../examples/how-to-engines-and-sql.md#routes-classes-and-profiles)).
+Wherever a value occurs, a scalar function's result included, an engine may return any member of the value's class. Sverify proves each postcondition for every member (`check_class_determined_sound`, [D48](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)). Where a zero's sign would decide a result's class, the reference raises: `atan2` of a zero and a zero or negative `x` ([Floating point](#floating-point)). `signbit`, which reads the sign, runs on DuckDB only. Doubles within a tolerance, a decimal at two scales and strings equal up to case are not classes. Lenses read those ([lenses](../examples/how-to-engines-and-sql.md#routes-classes-and-profiles)).
 
-`Rel.eval` computes one member, IEEE's, as the model's witness; the promise is the class ([D47](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d47-raise-value-or-open-where-engines-differ)). An engine's rerun may return another member of the class. A plan gives the same bits on every run where it fixes the member: a double literal keeps its member, and a `CASE` returns its branch's value unchanged on DuckDB, Polars and Spark ([duckdb-literal-sign](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-literal-sign.json), [polars-literal-sign](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-literal-sign.json), [spark-literal-sign](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-literal-sign.json)). [Fixing a member](../examples/how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member) shows the projection.
+`Rel.eval` computes one member, IEEE's, as the model's witness. The promise is the class ([D47](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d47-raise-value-or-open-where-engines-differ)), and an engine's rerun may return another member. A plan gives the same bits on every run where it fixes the member. A double literal keeps its member, and a `CASE` returns its branch's value unchanged on DuckDB, Polars and Spark ([duckdb-literal-sign](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-literal-sign.json), [polars-literal-sign](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-literal-sign.json), [spark-literal-sign](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-literal-sign.json)). [Fixing a member](../examples/how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member) shows the projection.
 
 
 # Principles
@@ -105,18 +120,28 @@ Where the reference departs from Substrait, and why:
 | One NaN | One NaN, equal to itself and greater than every number, `+∞` included. | DuckDB, Polars and Spark compare, group and sort NaN this way (`nan_equality` `NAN_IS_NAN`, `nan_order` `GREATEST` in their tables); IEEE's NaN, unequal to itself, would split `GROUP BY` and `DISTINCT` and drop rows from joins. |
 | The size hypothesis | Every string has fewer than 2³² characters (`Text.sizeCap`), every relation a window reads fewer than 2⁶² rows, and every relation an aggregate reads fewer than 2⁶³ rows (`Rel.Small`). | Substrait's types are unbounded; DuckDB's strings hold fewer than 2³² bytes, no machine's memory holds 2⁶² rows, `COUNT(*)` is a 64-bit integer in the reference and in every engine, and the range analysis needs a bound for `CHARACTER_LENGTH`, `strpos`, `ROW_NUMBER` and `SUM`. |
 
-Engine quirks belong in the profiles; the reference has none. While sverify is on 0.x, a change to the reference ships in a minor version bump, with a `docs/changelog.d/` fragment that says what changed ([changing the reference](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d17-changing-the-reference)).
+Engine quirks belong in the profiles, and the reference has none. While sverify is on 0.x, a change to the reference ships in a minor version bump. A `docs/changelog.d/` fragment says what changed ([changing the reference](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d17-changing-the-reference)).
 
 
 # Errors
 
-`Rel.eval` has no error value. It gives a row's value as if nothing went wrong, and [verify](../reference/verify.md#sverify.verify) reports separately where the plan may raise (`Rel.mayIssues`, `analysis/Sverify/Analysis/Safety.lean`). On a row where an error issue fires, `Rel.eval`'s value is not the answer.
+`Rel.eval` has no error value. It gives a row's value as if nothing went wrong, and [verify](../reference/verify.md#sverify.verify) reports separately where the plan may raise (`Rel.mayIssues`, `analysis/Sverify/Analysis/Safety.lean`). Those places make up the reference's raise set. [The raise set](../design/rejections.md) lists its cases and what rules each out. On a row where an error issue fires, `Rel.eval`'s value is not the answer.
 
 - An error means "may raise". The reference may raise wherever the plan hits an error issue. ✓
-- Rewrites are refinements. An optimized plan may raise in fewer cases than the original, and allow fewer results. It never gives a result the original doesn't allow, up to an observation, and never raises where the original didn't (`Rel.RefinesUpTo`). `Rel.Refines` is the exact case, which keeps the order an `ORDER BY` fixes, and `Rel.RefinesBag` the case up to the order of rows. A rewrite to a plan without choices whose rows are the original's refines it up to the order of rows (`Rel.refines_of_perm`, `Rel.refines_of_same`); `optimize`'s rewrites do (`Rel.optimize_refines`). An unsorted plan refines its `ORDER BY` twin up to the order of rows and not exactly (`Rel.unsorted_refinesBag_not_refines`). ✓
-- An error that can't be ruled out makes the report unproved. A precondition sverify infers to rule one out (`total // qty` needs `qty != 0`) leaves the report unproved until [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) states it, by default (`on_inferred="error"`); `"warn"` and `"ignore"` assume it and check it on the data, and `"off"` infers nothing. [Report.verdict](../reference/Report.verdict.md#sverify.Report.verdict) is [unproved](../reference/Report.unproved.md#sverify.Report.unproved) until a precondition excludes it. ✓ for division by zero, casts out of range, domain errors, decimal precision and the other error issues, and for integer `+ - *` and negation overflow at the declared width. Inferred bounds discharge most overflows.
-- An overflow to `±∞` raises; an inferred precondition rules it out. An operation on finite doubles whose result is `±∞` raises ([Floating point](#floating-point)). [verify](../reference/verify.md#sverify.verify) rules it out by an inferred precondition, as for a `SUM` below: proved from the bounds where they do it, otherwise listed in `Report.assumed` and checked on the data by the written SQL while the job runs. The proof holds under these assumptions (`Rel.noIssue_of_assumedHold`). With `on_inferred="off"` it is an error that makes the report unproved.
-- `SUM` overflow is an assumption, checked at run time. A group's integer sum may leave 64 bits, and a decimal sum its precision (`DECIMAL(min(38, p + 10), s)`); the reference raises there, and so does DuckDB past 38 digits. Where the plan bounds a group's rows (a `VALUES` list, a `FETCH` count, an aggregate without groups: `Rel.maxRows`) and the argument's range bounds each value (`Measure.sumFits`), it is ruled out. A group has fewer than 2⁶³ rows by the size hypothesis (`Rel.sumRows`), so an integer `SUM` of values in `[-1, 1]`, such as `SUM(CASE WHEN … THEN 1 ELSE 0 END)`, always fits. Elsewhere [verify](../reference/verify.md#sverify.verify) assumes each sum fits, as it assumes inferred bounds, and lists it in `Report.assumed`; the written SQL checks it on the data while the job runs and raises if a sum does not fit. The proof holds under that assumption (`Rel.noIssue_of_sumsFit`). With `on_inferred="off"` it is an error that makes the report unproved. A row cap on the inputs (`sv.max_rows(n)`) or a bound on the rows per grouping key (`sv.rows_per(cols, at_most=n)`) discharges it statically: with values in `[-m, m]` and at most `n` rows in a group, `n · m < 2⁶³` proves the sum fits (`Rel.issuesCapped_sound` in [Rows.lean](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Rows.lean)).
+
+- Rewrites are refinements. An optimized plan may raise in fewer cases than the original, and allow fewer results. It never gives a result the original doesn't allow, up to an observation, and never raises where the original didn't (`Rel.RefinesUpTo`). `Rel.Refines` is the exact case, which keeps the order an `ORDER BY` fixes. `Rel.RefinesBag` is the case up to the order of rows. A rewrite to a plan without choices, whose rows are the original's, refines the original up to the order of rows (`Rel.refines_of_perm`, `Rel.refines_of_same`). `optimize`'s rewrites are of this kind (`Rel.optimize_refines`). An unsorted plan refines its `ORDER BY` twin up to the order of rows, and not exactly (`Rel.unsorted_refinesBag_not_refines`). ✓
+
+- An error that can't be ruled out makes the report unproved. Sverify may infer a precondition that rules the error out: `total // qty` needs `qty != 0`. By default (`on_inferred="error"`), the report stays unproved until [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) states that precondition. `"warn"` and `"ignore"` assume it and check it on the data, and `"off"` infers nothing. [Report.verdict](../reference/Report.verdict.md#sverify.Report.verdict) is [unproved](../reference/Report.unproved.md#sverify.Report.unproved) until a precondition excludes the error. ✓ for division by zero, casts out of range, domain errors, decimal precision and the other error issues, and for integer `+ - *` and negation overflow at the declared width. Inferred bounds discharge most overflows.
+
+- An overflow to `±∞` raises; an inferred precondition rules it out. An operation on finite doubles whose result is `±∞` raises ([Floating point](#floating-point)). [verify](../reference/verify.md#sverify.verify) rules the overflow out by an inferred precondition, as for a `SUM` below. The precondition is proved from the bounds where they suffice. Otherwise [verify](../reference/verify.md#sverify.verify) lists it in `Report.assumed`, and the written SQL checks it on the data while the job runs. The proof holds under these assumptions (`Rel.noIssue_of_assumedHold`). With `on_inferred="off"`, the overflow is an error that makes the report unproved.
+
+- `SUM` overflow is an assumption, checked at run time. A group's integer sum may leave 64 bits, and a decimal sum its precision (`DECIMAL(min(38, p + 10), s)`). The reference raises there, and so does DuckDB past 38 digits.
+
+  The overflow is ruled out where the plan bounds a group's rows and the argument's range bounds each value (`Measure.sumFits`). A `VALUES` list, a `FETCH` count and an aggregate without groups bound the rows (`Rel.maxRows`). A group has fewer than 2⁶³ rows by the size hypothesis (`Rel.sumRows`). So an integer `SUM` of values in `[-1, 1]`, such as `SUM(CASE WHEN … THEN 1 ELSE 0 END)`, always fits.
+
+  Elsewhere [verify](../reference/verify.md#sverify.verify) assumes each sum fits, as it assumes inferred bounds, and lists the assumption in `Report.assumed`. The written SQL checks it on the data while the job runs, and raises if a sum does not fit. The proof holds under that assumption (`Rel.noIssue_of_sumsFit`). With `on_inferred="off"`, the overflow is an error that makes the report unproved.
+
+  A row cap on the inputs (`sv.max_rows(n)`) or a bound on the rows per grouping key (`sv.rows_per(cols, at_most=n)`) discharges the assumption statically. With values in `[-m, m]` and at most `n` rows in a group, `n · m < 2⁶³` proves the sum fits (`Rel.issuesCapped_sound` in [Rows.lean](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Rows.lean)).
 
 
 # Core: numbers and NULLs
@@ -157,7 +182,7 @@ Engine quirks belong in the profiles; the reference has none. While sverify is o
 
 ## Decimals
 
-A `DECIMAL(p, s)` is its unscaled integer with the scale `s`. Arithmetic is exact, and a result of more than `p` digits is an overflow error (`UnFn.decimal`, `Safety.lean`). The rules, from `Parse.decimalCall`, `Parse.parseMeasure` and `Aggregate.lean`; the aggregates' are in [Aggregates of decimals](#of-decimals):
+A `DECIMAL(p, s)` is its unscaled integer with the scale `s`. Arithmetic is exact, and a result of more than `p` digits is an overflow error (`UnFn.decimal`, `Safety.lean`). The rules come from the parser (`Parse.decimalCall`, `Parse.parseMeasure`) and `Aggregate.lean`. The aggregates' rules are in [Aggregates of decimals](#of-decimals).
 
 | Operation | Result type | Notes | Status |
 |----|----|----|----|
@@ -172,7 +197,7 @@ A `DECIMAL(p, s)` is its unscaled integer with the scale `s`. Arithmetic is exac
 
 If the plan declares a precision smaller than the exact result's, a value that needs more digits raises. Rounding, when a cast drops places, is half away from zero. Casts are in [Casts](#casts).
 
-DuckDB computes some of these differently (result types, `×` past 18 digits, `AVG` as a `DOUBLE`); its translation compensates, see [decimals in Engine profiles](../design/engine-profiles.md#decimals).
+DuckDB computes some of these differently: result types, `×` past 18 digits and `AVG` as a `DOUBLE`. Its translation compensates ([decimals in Engine profiles](../design/engine-profiles.md#decimals)).
 
 
 ## NULL
@@ -181,7 +206,7 @@ DuckDB computes some of these differently (result types, `×` past 18 digits, `A
 |----|----|----|
 | Logic | Three-valued (Kleene): `AND`, `OR`, `NOT`, comparisons. | ✓ |
 | Constants that raise | A constant subexpression that raises (`1 // 0 = 1`, in any branch of a `CASE`, in a `WHERE`) raises for the whole plan, on any data, an empty table included. Polars evaluates such a constant once for the query, so it raises in any `when` branch and on an empty frame ([polars-raising-constant](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-raising-constant.json)), and a raise that depends on no data needs no precondition (D21). DuckDB 2.0.0 raised too, folding a `CASE`'s constant conditions when it planned the query ([DD-7](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/DD-7.json), fixed in 2.0.1). No precondition rules one out; the report names the constant ([Issue.constant](../reference/types.Issue.md#sverify.types.Issue.constant)). | ✓ (`Rel.constIssues`) |
-| Errors under `AND`, `OR` | The core is eager (D19), and the SQL and Ibis frontends lift `p AND q` so an operation in `q` runs only where `p` is not FALSE (`OR`: not TRUE), D50. `x <> 0 AND 10 // x > 1` is proved, for the top three levels of a nest (interim, D50). `semantics="duckdb"` keeps the eager reading. | ✓ (`Expr.andLift`, `Expr.andG_false`) |
+| Errors under `AND`, `OR` | The core is eager (D19), and the SQL and Ibis frontends lift `p AND q` so an operation in `q` runs only where `p` is not FALSE (`OR`: not TRUE), D50. `x <> 0 AND 10 // x > 1` is proved, for the top three levels of a nest (interim, D50), and so is a range guard before a cast, `x BETWEEN 0 AND 100 AND CAST(x AS TINYINT) > 1` (D50-e). `semantics="duckdb"` keeps the eager reading. | ✓ (`Expr.andLift`, `Expr.andG_false`, `Expr.refineNF_sound`) |
 | `WHERE`, `ON`, `HAVING`-style conditions | Keep a row only when the condition `IS TRUE` (`Value.isTrue`). | ✓ |
 | Functions | Propagate NULL, unless Substrait says otherwise (`COALESCE`, `IS NULL`, `CASE`, `any_match`…). | ✓ |
 | Equality for grouping | `GROUP BY`, `DISTINCT`, `UNION`, `EXCEPT`, `INTERSECT`, a window's `PARTITION BY`, `IS NOT DISTINCT FROM` and list equality treat NULLs as equal (`[1, NULL] = [1, NULL]` is TRUE). In a predicate (`WHERE`, a join's `ON`, `IN`, a `CASE` condition) a NULL never matches. A key (`sv.unique`) uses the first: two rows with NULL in a key column collide, which is stricter than SQL's `UNIQUE`. | ✓ |
@@ -256,7 +281,7 @@ Design notes: [Nested values](../design/nested-values.md).
 | Double to decimal | `round(x · 10ˢ)` computed in doubles, half away from zero (`-2.675` gives `-2.68`). NaN, `±∞` and a product that overflows raise. Monotone, so a double's bounds bound the decimal, and [verify](../reference/verify.md#sverify.verify) reports neither the failed cast nor the precision overflow where the casts of the bounds fit (`FloatCode.toDecimal?_between`). | ✓ |
 | Decimal to double | The nearest double, halves to even: within `2⁻⁵³` of the decimal, relatively (`FloatCode.ofDecimal_rel`), and monotone. | ✓ |
 | Integer to double | The nearest double, halves to even: exact up to `2⁵³` in magnitude (`FloatCode.ofInt_exact`), within `2⁻⁵³` relatively beyond (`FloatCode.ofInt_rel`), and monotone (`ofInt_mono`). An integer up to `2⁵³` survives the round trip to a double and back (`FloatCode.toInt?_ofInt`). | ✓ |
-| `typeof` | Of a column, a string constant: DuckDB's name of the column's type (`BIGINT`, `DECIMAL(10,2)`, `VARCHAR[]`; [`duckdb-typeof-names`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-typeof-names.json)), whichever engine runs the plan, so every engine gives the same string. The Ibis producer folds it before the plan is checked. Of an expression, or of a struct or map, it is refused: DuckDB infers that type its own way. | ✓ |
+| `typeof` | Of a column, a string constant: DuckDB's name of the column's type (`BIGINT`, `DECIMAL(10,2)`, `VARCHAR[]`; [`duckdb-typeof-names`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-typeof-names.json)), whichever engine runs the plan, so every engine gives the same string. The Ibis producer folds it before the plan is checked. Of an expression, or of a struct or map, it is refused: DuckDB infers that type its own way. Of a timestamp column of scale 0 or 3 (`timestamp(0)`, `timestamp(3)`) it is refused too: the run reads such a column as microseconds, so its type there is `TIMESTAMP`, which the declared type's name does not say ([D61](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d61-timestamp-precisions)). The message's exit is to write the type's name as a constant. | ✓ |
 | `date` ↔︎ `timestamp` | A date is days since 1970-01-01, a timestamp microseconds. `date` to `timestamp` is midnight (`UnFn.dateTime`), an error outside the reference's dates; `timestamp` to `date` rounds down, before 1970 too. A date compared with a timestamp is cast to one, as DuckDB does. | ✓; other engines refuse the cast of a DATE column |
 | `timestamp` to `BIGINT` | `epoch_us(ts)`: the microseconds since 1970-01-01 (`UnFn.epochUs`), the same number. | ✓ on DuckDB |
 | A number to `timestamp`, in Ibis | Seconds since 1970-01-01, as Ibis reads them. An integer `x` is `as_timestamp("s")`, `x · 10⁶` microseconds. A double `x` is `x · 10⁶` computed as a double, rounded half to even, then cast to `BIGINT` microseconds: the double product rounds, not the exact `x · 10⁶`, so `2.5e-6` seconds is 2 microseconds and `1.5e-6` is 2. DuckDB's `to_timestamp` gives the same ([`duckdb-to-timestamp-double`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-to-timestamp-double.json)). Outside 64 bits, NaN and `±∞` raise. `try_cast` and a target with a time zone are refused ([\#1922](https://github.com/AlexanderNenninger/sverify/issues/1922)). | ✓ |
@@ -264,7 +289,9 @@ Design notes: [Nested values](../design/nested-values.md).
 
 # DuckDB SQL under the reference
 
-A SQL text reads as DuckDB's under both semantics: `/`, `//`, NULL order and [replace](../reference/sql.Dialect.md#sverify.sql.Dialect.replace) mean what they mean on DuckDB. The semantics is what the functions then do. Under `semantics="portable"` the lift refines the dialect ([D54](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d54-the-lift-refines-the-dialect)): where the reference gives a value, DuckDB running the same text gives that value; where the reference raises, DuckDB may give a value, and the inferred preconditions name those inputs. Where the reference gives another value, the lift refuses the construct or lists it:
+Sverify reads a SQL text as DuckDB's under both semantics: `/`, `//`, NULL order and [replace](../reference/sql.Dialect.md#sverify.sql.Dialect.replace) mean what they mean on DuckDB. The semantics decides what the functions then do.
+
+Under `semantics="portable"`, the lift refines the dialect ([D54](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d54-the-lift-refines-the-dialect)). Where the reference gives a value, DuckDB running the same text gives that value. Where the reference raises, DuckDB may give a value, and the inferred preconditions name those inputs. Where the reference gives a different value, the lift refuses the construct or lists it:
 
 - [float_to_int](../reference/sql.Dialect.md#sverify.sql.Dialect.float_to_int): `CAST(x AS BIGINT)` of a double rounds half to even on DuckDB and truncates in the reference (R9). The lift reads it, under both semantics, as the cast of `round(x, rounding: TIE_TO_EVEN)` (D55, \#322). Narrower integer targets are refused; the hint names `CAST(x AS BIGINT)` and `CAST(round(x) AS the type)`.
 - A cast of a decimal to an integer rounds half away from zero on DuckDB. The lift reads it, under both semantics, as the rescale to scale 0 (which rounds half away from zero) and the exact cast (#322).
@@ -273,7 +300,59 @@ A SQL text reads as DuckDB's under both semantics: `/`, `//`, NULL order and [re
 - `list_contains_null_needle`: `list_contains([], NULL)` is NULL here and FALSE on DuckDB 2.0.1 (NULL at 2.0.0); every other list gives NULL. The report lists each `list_contains` whose needle is not a literal, under every semantics: the plan gives NULL, and the SQL run natively on 2.0.1 gives FALSE.
 - `list_null_order`: an ordering comparison of lists (`<`, `<=`, `>`, `>=`, `BETWEEN`, [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest), [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least)) is lexicographic, and a NULL element against a value makes it NULL here; DuckDB orders the NULL last. `[1,2] < [1,NULL,3]` is NULL here and TRUE on DuckDB (R11, \#2163). The report lists each such comparison, under every semantics, unless every operand is a constant list without a NULL element.
 
-The verdict is unchanged by the list. The list is empty for an Ibis transformation, and under `semantics="duckdb"` it holds only `list_contains` and `list_null_order`.
+The list leaves the verdict unchanged. The list is empty for an Ibis transformation. Under `semantics="duckdb"` it holds only `list_contains` and `list_null_order`.
+
+
+# What the SQL lift reads
+
+`sv.sql` reads DuckDB's SQL by default, and the lists below are DuckDB's. The sections above say what each construct computes and for which types.
+
+With sverify-spark, `dialect="spark"` reads Spark SQL. Each construct it reads is backed by a Spark fact (`RULES` in `engines/spark/src/sverify_spark/sql.py`), over the types that fact covers:
+
+- `SELECT`, `WHERE`, `GROUP BY`, `HAVING`, joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs and the set operations;
+- logic, `IN` lists, arithmetic, [abs](../reference/types.Within.md#sverify.types.Within.abs), `CAST`, the elementary functions, `power`, `sign` and `||`;
+- `count`, `sum`, `avg`, `min` and `max`.
+
+The Spark front end refuses the rest, naming [\#3499](https://github.com/AlexanderNenninger/sverify/issues/3499).
+
+DuckDB's SQL:
+
+- Queries: `SELECT` (also FROM-first, `* EXCLUDE`, `* REPLACE`), `WHERE`, `DISTINCT`, `ORDER BY` with `NULLS FIRST`/`LAST`, constant `LIMIT` and `OFFSET`, non-recursive `WITH`, and `UNION`, `INTERSECT` and `EXCEPT`, with or without `ALL`.
+- Sources: the input tables, subqueries, `VALUES`, [range](../reference/engines.parts.PartsState.md#sverify.engines.parts.PartsState.range) and `generate_series` with constant bounds, `UNNEST` of one list (in `FROM` or the select list) and `UNPIVOT` of one value column.
+- Joins: inner, left, right, full, cross, semi, anti and `ASOF`, with `ON`, `USING` or `NATURAL`.
+- Subqueries: uncorrelated scalar, `IN` and `EXISTS`; correlated `[NOT] EXISTS` and `[NOT] IN` as conjuncts of `WHERE`; correlated scalar subqueries of an aggregate per key.
+- Grouping: `GROUP BY` of expressions or positions, `GROUP BY ALL`, `ROLLUP`, `CUBE`, `GROUPING SETS`, `GROUPING()` and `HAVING`.
+- Aggregates: `count` (also `count(*)`), `sum`, `avg`, `min`, `max`, `bool_and`, `bool_or`, `variance`, `var_samp`, `var_pop`, `stddev`, `stddev_samp`, `stddev_pop`, `covar_samp`, `covar_pop`, `corr`, `median`, `quantile_cont`, `quantile_disc` and [quantile](../reference/sql.Dialect.md#sverify.sql.Dialect.quantile) with a constant fraction, [mode](../reference/sql.Dialect.md#sverify.sql.Dialect.mode) with an `ORDER BY`, `arg_min`, `arg_max` (`min_by`, `max_by`), [string_agg](../reference/sql.Dialect.md#sverify.sql.Dialect.string_agg) (`group_concat`), `list` (`array_agg`), `first`, `last`, `any_value` and `arbitrary`; `DISTINCT` of one value and `FILTER (WHERE …)`.
+- Windows: `PARTITION BY`, `ORDER BY`, `ROWS` and `RANGE` frames (an integer offset, or an `INTERVAL` of days or less over a date or timestamp), `WINDOW w AS (…)` and `QUALIFY`. The functions are `row_number`, `rank`, `dense_rank`, `percent_rank`, `cume_dist`, `ntile(k)`, `lag` and `lead` with a constant offset, `first_value`, `last_value` (also `IGNORE NULLS`), `nth_value`, and `count`, `sum`, `avg`, `min`, `max` and the variance family over a frame.
+- Logic and numbers: comparisons, `AND`, `OR`, `NOT`, `IS [NOT] NULL`, `IS [NOT] DISTINCT FROM`, `BETWEEN`, `IN` lists, `CASE`, `IF`, `COALESCE`, `NULLIF`, `+`, `-`, `*`, `/`, `//`, `%`, `power` (`**`), [abs](../reference/types.Within.md#sverify.types.Within.abs), `round`, `floor`, `ceil`, `sign`, `isnan`, [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest), [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least), `sqrt`, `exp`, `ln`, `log`, `log10`, `log2`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `radians` and `degrees`.
+- Strings: `length` (`char_length`), [upper](../reference/types.ColumnFacts.md#sverify.types.ColumnFacts.upper), [lower](../reference/types.ColumnFacts.md#sverify.types.ColumnFacts.lower), [trim](../reference/sql.Dialect.md#sverify.sql.Dialect.trim), `ltrim`, `rtrim`, [substring](../reference/sql.Dialect.md#sverify.sql.Dialect.substring), `strpos` (`instr`, `position`), `contains`, `starts_with` (`prefix`), `ends_with` (`suffix`), `LIKE`, `ILIKE`, `||`, `concat`, `concat_ws`, [replace](../reference/sql.Dialect.md#sverify.sql.Dialect.replace), [repeat](../reference/sql.Dialect.md#sverify.sql.Dialect.repeat), `left`, `right`, `lpad`, `rpad`, `split_part`, `ascii`, `levenshtein`, `md5`, `sha256`, `regexp_matches`, `regexp_full_match`, `regexp_extract` and `regexp_replace`.
+- Dates and timestamps: [date_trunc](../reference/sql.Dialect.md#sverify.sql.Dialect.date_trunc), `EXTRACT`, [date_part](../reference/sql.Dialect.md#sverify.sql.Dialect.date_part), `year` to `second`, `dayofweek`, `dayofyear`, `isodow`, `isoyear`, `weekday`, `dayname`, `monthname`, `last_day`, `make_date`, a constant `INTERVAL` added or subtracted, `DATE - DATE`, `datediff`, [epoch](../reference/io.Contract.md#sverify.io.Contract.epoch), `epoch_ms`, [epoch_us](../reference/sql.Dialect.md#sverify.sql.Dialect.epoch_us), `strftime`, `time_bucket`, `AT TIME ZONE`, `CURRENT_DATE` and `CURRENT_TIMESTAMP`.
+- Lists: `[a, b]` (`array_value`), `l[i]` (`list_extract`), `len`, `list_contains`, `list_concat`, `list_append`, `list_prepend`, `flatten`, `list_position`, `list_first` and `list_last`.
+- Casts and black boxes: `CAST` and `TRY_CAST` as [Casts](#casts) lists, and the functions of [Black boxes](#black-boxes).
+
+Some refusals name what to write instead:
+
+| Refused | Write instead |
+|----|----|
+| `DISTINCT ON` | `ROW_NUMBER() OVER (PARTITION BY … ORDER BY …) = 1` in a subquery |
+| `LIMIT … PERCENT`, `WITH TIES` | `LIMIT n` |
+| `USING SAMPLE` | sample the input before sverify reads it |
+| Nested aggregates | the inner aggregate in a subquery |
+| `mode(x)` | `mode(x ORDER BY x)` |
+| `median` of a date or timestamp | `quantile_disc(x, 0.5)`, or a cast to `DOUBLE` |
+| `median`, `quantile_cont` of a `DECIMAL` | a cast to `DOUBLE` first |
+| [string_agg](../reference/sql.Dialect.md#sverify.sql.Dialect.string_agg) of a non-string | a cast to `VARCHAR` |
+| A double cast to an integer narrower than `BIGINT` | `CAST(x AS BIGINT)`, or `CAST(round(x) AS …)` |
+| `CAST(DECIMAL(p, p) AS VARCHAR)` | a cast to `DECIMAL(p + 1, p)` first |
+| A cast to `TIMESTAMP_S`, `TIMESTAMP_MS` | [date_trunc](../reference/sql.Dialect.md#sverify.sql.Dialect.date_trunc) to the unit |
+| A cast to or from `TIMESTAMPTZ` | `x AT TIME ZONE 'UTC'` |
+| `CAST` inside an aggregate with `FILTER` | `TRY_CAST` |
+| The `~` operator | `regexp_matches(s, p)` |
+| A `RANGE` frame of months or years | an `INTERVAL` of days or less |
+| `random()`, `uuid()` and other per-run values | the value as a column or a constant |
+| Other correlated subqueries | a join |
+
+Anything else raises [Unsupported](../reference/sql.Unsupported.md#sverify.sql.Unsupported), naming the construct.
 
 
 # Aggregates
@@ -299,7 +378,9 @@ The verdict is unchanged by the list. The list is empty for an Ibis transformati
 
 ## Statistical aggregates
 
-Engines compute `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR` with different algorithms, none documented: DuckDB 2.0 and Spark 4.3 use Welford's update with Chan's merge, Polars 2.1 a two-pass per block of 128 values when ungrouped and Welford when grouped (`engines/*/facts/`, ids `duckdb-var-stddev`, `duckdb-covar`, `duckdb-corr`, `polars-var-std-streaming`, `polars-cov`, `polars-corr`, `spark-var-stddev`, `spark-covar`, `spark-corr`). The reference picks none. Its value is the exact moments rounded once (`varOf`, `covOf`, `corrOf`): one value, whatever the order of the rows. The generic properties below are what an engine's algorithm may give (`StatProps` in `core/Sverify/Core/StatProps.lean`, `StatAlgo` in `AllowedP.lean`), and each engine is within the plan's bound of the reference. For `n ≤ 2³²` finite values at most `2³⁹⁸`, with `u = 2⁻⁵³`, `tiny = 2⁻¹⁰²²`, the exact co-moments `C = Σxy − Σx · Σy / n`, `S_xx` and `S_yy`, and `Q' = Σ (|xᵢ| + tiny)²` of each side:
+Engines compute `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR` with different algorithms, none documented. DuckDB 2.0 and Spark 4.3 use Welford's update with Chan's merge. Polars 2.2 uses a two-pass per block of 128 values when ungrouped, and Welford when grouped. The facts are in `engines/*/facts/`, ids `duckdb-var-stddev`, `duckdb-covar`, `duckdb-corr`, `polars-var-std-streaming`, `polars-cov`, `polars-corr`, `spark-var-stddev`, `spark-covar` and `spark-corr`.
+
+The reference picks none of these algorithms. Its value is the exact moments rounded once (`varOf`, `covOf`, `corrOf`): one value, whatever the order of the rows. The generic properties below are what an engine's algorithm may give (`StatProps` in `core/Sverify/Core/StatProps.lean`, `StatAlgo` in `AllowedP.lean`), and each engine is within the plan's bound of the reference. They hold for `n ≤ 2³²` finite values at most `2³⁹⁸`. They use `u = 2⁻⁵³`, `tiny = 2⁻¹⁰²²`, the exact co-moments `C = Σxy − Σx · Σy / n`, `S_xx` and `S_yy`, and `Q' = Σ (|xᵢ| + tiny)²` of each side:
 
 - `NULL` for no values and for a sample of one value; for `CORR`, for fewer than two pairs and for a side whose values are all equal.
 - A variance or deviation is `≥ 0`.
@@ -308,12 +389,18 @@ Engines compute `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR` with different algorit
 - `STDDEV_*` is within `(1 ± u)` of `√(V ± τ)`.
 - `|CORR| ≤ 1 + 3E/L + 8u`, `E = 447 n u R + 11883 n² u² (Q'_x + Q'_y) + 2379 n² u · tiny` (`corrErr`), where `R` is at least `√(Q' S)` of each side, `√(Q'_x S_yy)`, `√(Q'_y S_xx)` and `√(S_xx S_yy)`, when the co-moments of both sides are at least `L ≥ 8E`. Without such a lower bound `CORR` can be any double; the writers clamp each engine's to `[−1, 1]`.
 
-The bounds scale with the spread of the values: for values near `10⁶` that vary by about `1`, the variance of `10⁶` of them is within about `2 · 10⁻²`. `StatProps` states each square root by a rational witness above it, so the core needs no square roots. The bounds are proved for the two-pass algorithm and for DuckDB's Welford update with Chan's merge in any tree ([float bounds](../design/float-bounds.md)), and a property test checks DuckDB's results against them (`tests/test_float_bounds.py`). The textbook formula `Σx² − (Σx)²/n` cancels and is outside them. A NaN or an infinity among the values gives the reference's own value. Finite values outside the range above (`Stat.fits`) allow any double: an engine's algorithm may overflow on the way or round differently there (`var_pop([1e150, 3e150])` is `1.0000000000000002e+300` exactly rounded, `9.999999999999999e+299` on DuckDB and streaming Polars; [D30](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments)). An engine profile may name a stricter algorithm (`Profile.statAlgo`, `Profile.sumAlgo`, `AggAlgo`); without one, the generic properties hold. No profile names one yet. Engines differ from the reference where it raises: DuckDB and Polars give NaN for an infinite value and for `CORR` with a zero variance, Spark NULL for the latter.
+The bounds scale with the spread of the values: for values near `10⁶` that vary by about `1`, the variance of `10⁶` of them is within about `2 · 10⁻²`. `StatProps` states each square root by a rational witness above it, so the core needs no square roots.
+
+The bounds are proved for the two-pass algorithm and for DuckDB's Welford update with Chan's merge in any tree ([float bounds](../design/float-bounds.md)). A property test checks DuckDB's results against them (`tests/test_float_bounds.py`). The textbook formula `Σx² − (Σx)²/n` cancels and is outside them.
+
+A NaN or an infinity among the values gives the reference's own value. Finite values outside the range above (`Stat.fits`) allow any double, since an engine's algorithm may overflow on the way or round differently there. For example, `var_pop([1e150, 3e150])` is `1.0000000000000002e+300` exactly rounded, and `9.999999999999999e+299` on DuckDB and streaming Polars ([D30](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments)).
+
+An engine profile may name a stricter algorithm (`Profile.statAlgo`, `Profile.sumAlgo`, `AggAlgo`). Without one, the generic properties hold, and no profile names one yet. Engines differ from the reference where it raises. DuckDB and Polars give NaN for an infinite value and for `CORR` with a zero variance, and Spark gives NULL for the latter.
 
 
 ## Quantiles, mode and arg_min
 
-These need every value of a group. NULLs are skipped, no values give NULL, and `DISTINCT` and `FILTER` apply as for the others. The fraction `q` of a quantile is a constant decimal in `[0, 1]`, exact (`0.1` is one tenth); the frontends write it as a DECIMAL literal, which DuckDB reads exactly. Approximate quantiles are refused, tracked in [issue \#469](https://github.com/AlexanderNenninger/sverify/issues/469).
+Quantiles, `MODE`, `ARG_MIN` and `ARG_MAX` need every value of a group. NULLs are skipped, no values give NULL, and `DISTINCT` and `FILTER` apply as for the other aggregates. A quantile's fraction `q` is an exact constant decimal in `[0, 1]` (`0.1` is one tenth). The frontends write it as a DECIMAL literal, which DuckDB reads exactly. Approximate quantiles are refused, tracked in [issue \#469](https://github.com/AlexanderNenninger/sverify/issues/469).
 
 | Topic | Reference | Status |
 |----|----|----|
@@ -397,11 +484,9 @@ DuckDB functions that are hard or pointless to model exactly are black boxes: on
 
 # The Ibis frontend
 
-What an Ibis expression means to [verify](../reference/verify.md#sverify.verify).
+An Ibis expression means to [verify](../reference/verify.md#sverify.verify) what the plan its producer writes means. `sverify.verify(expr)` compiles the expression with the vendored producer (`sverify.ibis_substrait`), and Ibis's SQL for a backend plays no part. A proof is about the plan that producer writes, under `Rel.eval`. So the meaning is the same whichever Ibis backend the expression came from.
 
-`sverify.verify(expr)` compiles an Ibis expression with the vendored producer (`sverify.ibis_substrait`); Ibis's SQL for a backend plays no part. A proof is about the plan that producer writes, under `Rel.eval`. So the meaning of an Ibis expression is the producer's, and it is the same whichever Ibis backend the expression came from.
-
-Where Ibis backends disagree (see `catalogue/backend_semantics.py`), this table says which meaning [verify](../reference/verify.md#sverify.verify) takes. `python/tests/test_ibis_semantics.py` runs each row through the producer and checks Lean's evaluation against it.
+Where Ibis backends disagree (`catalogue/backend_semantics.py`), the table gives the meaning [verify](../reference/verify.md#sverify.verify) takes. `python/tests/test_ibis_semantics.py` runs each row through the producer and checks Lean's evaluation against it.
 
 | operation | meaning in [verify](../reference/verify.md#sverify.verify) | DuckDB | Polars |
 |----|----|----|----|
@@ -415,6 +500,14 @@ Where Ibis backends disagree (see `catalogue/backend_semantics.py`), this table 
 | `x.nunique()` | NULL is not a value | same | counts NULL |
 | `v.round()` | half away from zero: `2.5 → 3` | same | half to even |
 | `v.cast("int64")` (double) | truncates; NaN, ±inf and out-of-range values are an error | rounds half to even | truncates |
+| `ts.cast("timestamp(3)")`, `"timestamp(0)"` | floors to the unit: `00:00:00.0005` is `00:00:00` | rounds a timestamp or a string to the nearest unit, keeps a double's microseconds | floors, except to `timestamp(0)`: keeps a timestamp's microseconds, refuses a string |
+| `ts.time().truncate("h")` | the time truncated to the unit: `13:45:01` is `13:00:00` | error: DuckDB has no [date_trunc](../reference/sql.Dialect.md#sverify.sql.Dialect.date_trunc) of a `TIME` ([IB-2](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-2.json)) | error: no translation |
+| `ts.date() - d > ibis.interval(days=3)` | compares the interval between the dates | error: compares a day count with an interval ([IB-15](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-15.json)) | same |
+| `x << 1` with `x = -3` | `-6`: the bits shifted out are dropped | error: a left shift of a negative number | same |
+| `v.corr(w)` of one pair, or a side with no spread | NULL | NaN | NaN |
+| `v.sign()` with `v = NaN` | NaN | `0` | NaN |
+| `x.argmin(y)`, `x.argmax(y)` | skips a row with a NULL on either side: `7` from rows `(NULL, 1.0)` and `(7, 2.0)` | keeps the NULL `x`, and gives a value where every `y` is NULL ([IB-3](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-3.json)) | keeps the NULL `x` |
+| `s.find(t, start)` | [start](../reference/types.SourceRefresh.md#sverify.types.SourceRefresh.start) is a non-negative integer constant; another start is refused, since a negative start has no agreed meaning | same for such a start | same |
 | `v == 0.0` with `v = -0.0` | true: one zero | true | true |
 | `x == ibis.null()` | `x IS NULL` (TRUE for NULL rows) | same | same |
 | `ibis.row_number()` | 0-based | same | same |
@@ -425,24 +518,39 @@ Where Ibis backends disagree (see `catalogue/backend_semantics.py`), this table 
 | `ts.day_of_week.index()` | Monday = 0 | same | same |
 | `s.upper()`, `s.lower()`, `re_search` | the case mapping DuckDB, Polars and Spark agree on (D51) and `regex` classes; SQL engines raise on the scalars they map differently, and a class on non-ASCII text | utf8proc, RE2 | same |
 
-"Same" means the backend's Ibis result agrees with [verify](../reference/verify.md#sverify.verify)'s meaning on the notebook's edge rows. A refused operation is outside what [verify](../reference/verify.md#sverify.verify) can give a backend-independent meaning today.
+"Same" means the backend's Ibis result agrees with [verify](../reference/verify.md#sverify.verify)'s meaning on the notebook's edge rows. [verify](../reference/verify.md#sverify.verify) can't yet give a refused operation a backend-independent meaning.
 
-Which Ibis backends implement this semantics fully: none of them on every row. To run a proved expression with exactly this meaning, run the plan: `sverify.engines.run(con, plan, engine)` on DuckDB, Polars or Spark ([the engines](stability.md#engines)), whose translations raise where they would differ.
+No Ibis backend implements this semantics on every row. To run a proved expression with exactly this meaning, run the plan with `sverify.engines.run(con, plan, engine)` on DuckDB, Polars or Spark ([the engines](stability.md#engines)). Their translations raise where they would differ.
 
 
 ## Any row's value
 
-`first()` and `last()` without `order_by`, and so `distinct(on=…)`, which Ibis writes as `FIRST` (or `LAST`) of each other column, take any row's value. [verify](../reference/verify.md#sverify.verify) proves what holds for every row an engine may take, and reports the result as not [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic) unless the grouping (`on`) columns form a key ([tie order](#tie-order-and-determinism)). Each column is chosen on its own: `FIRST` skips NULLs column by column, so `distinct(on="name")` may keep `a` from one row and `b` from another, and a fact about every input row, such as `a <= b`, need not hold of the result. `keep=None` keeps the groups of one row, but the report still calls it not [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic). The plan runs on DuckDB only.
+`first()` and `last()` without `order_by` take any row's value. So does `distinct(on=…)`, which Ibis writes as `FIRST` (or `LAST`) of each other column. [verify](../reference/verify.md#sverify.verify) proves what holds for every row an engine may take. It reports the result as not [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic) unless the grouping (`on`) columns form a key ([tie order](#tie-order-and-determinism)).
+
+Each column is chosen on its own. `FIRST` skips NULLs column by column, so `distinct(on="name")` may keep `a` from one row and `b` from another. A fact about every input row, such as `a <= b`, need not hold of the result. `keep=None` keeps the groups of one row, but the report still calls the result not [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic). The plan runs on DuckDB only.
 
 
 ## Parameters
 
-An `ibis.param` has no value until the expression runs, so [verify](../reference/verify.md#sverify.verify) takes one, as Ibis's `execute(params=...)` does: `sv.verify(expr, params={p: 5})` replaces each parameter with a literal of its type before compiling. The report is then about the expression with those values, and says so ([Report.notes](../reference/Report.notes.md#sverify.Report.notes)): a proof for `p = 5` says nothing about `p = 0`. A parameter left unbound is refused. Proving a contract for every value of a parameter, as an unknown value of its type, is tracked in [issue \#354](https://github.com/AlexanderNenninger/sverify/issues/354).
+An `ibis.param` has no value until the expression runs. [verify](../reference/verify.md#sverify.verify) proves a contract for every value of a parameter left unbound, as an unknown of its type: NULL among them unless the type is non-null (`ibis.param("!int64")`). Each run then binds it, as Ibis's `execute(params=...)` does: `report.run(con, params={threshold: 50})`.
+
+[Report.notes](../reference/Report.notes.md#sverify.Report.notes) names the parameters and their types, as `param1 (int64)`. A run needs a value for each of them, and refuses a missing one, a value of the wrong type, or a parameter the plan does not read, before anything runs. A counterexample shows the parameter's value beside the rows. The parameters are read as columns of [the context source](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d80-environment-values-are-inputs-the-context-source), so they run on every engine.
+
+`sv.verify(expr, params={p: 5})` binds a value at verification instead: it replaces the parameter with a literal of its type before compiling. The report is then about the expression with that value, and says so in [Report.notes](../reference/Report.notes.md#sverify.Report.notes): a proof for `p = 5` says nothing about `p = 0`.
+
+An unbound parameter is refused by [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql), by a transform, a pipeline or a sink, and in a type the context cannot hold (`time`, a timestamp with a time zone, `binary`, arrays, intervals).
+
+[requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) keys a parameter's conditions by the parameter, as it keys a table's by the table's name: `requires={threshold: [_ > 0]}`, where `_` is the parameter. A condition there is an Ibis boolean expression that reads parameters only, the key's and others (`lo <= hi`). The report lists it under `parameters`, and each run checks it on the binding before anything runs. [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) refuses there a SQL string, [unique](../reference/unique.md#sverify.unique), [references](../reference/references.md#sverify.references) and [max_rows](../reference/max_rows.md#sverify.max_rows), and a key that [verify](../reference/verify.md#sverify.verify) binds with `params=`. A condition on a table, or a postcondition, that reads an unbound parameter relates two inputs, and [verify](../reference/verify.md#sverify.verify) refuses it ([issue \#354](https://github.com/AlexanderNenninger/sverify/issues/354)). A precondition sverify infers on a parameter, such as an overflow bound, is stated in that form in [Report.needs](../reference/Report.needs.md#sverify.Report.needs), keyed by the name the report shows the parameter by: `requires={param1: [(_ < 9 * 10**18)]}`.
 
 
 # Options
 
-Each row is one option. "Core" is the set of behaviours the core allows; "Substrait" is what the extension YAMLs at `v0.106.0` (the `substrait-extensions` package `uv.lock` pins) list, none with a default; "Reference" is the reference's choice; "DuckDB" is DuckDB 2.0 under its default settings, with the fact that records it. The ids in the first column are the names the tables below use.
+Each row is one option. The ids in the first column are the names the tables below use. The other columns are:
+
+- Core: the set of behaviours the core allows.
+- Substrait: what the extension YAMLs at `v0.106.0` list, none with a default. That version is the `substrait-extensions` package `uv.lock` pins.
+- Reference: the reference's choice.
+- DuckDB: DuckDB 2.0 under its default settings, with the fact that records it.
 
 
 ## Integers and decimals
@@ -469,6 +577,7 @@ Each row is one option. "Core" is the set of behaviours the core allows; "Substr
 | `on_domain_error` (`sqrt`, `asin`, `acos`, `atanh`, `acosh`, logs, `atan2`, `divide`) | `NAN`, `NULL`, [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR) | `NAN`, [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR) (logs and integer `divide` add `NULL`) | [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR) | `NAN` ([R15-math-domain](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json)); `atan2(0, 0)` is `0` ([R15-atan2](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-atan2.json)) |
 | `on_log_zero` | `NAN`, [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR), `MINUS_INFINITY` | the three | [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR) | `MINUS_INFINITY` (R15-math-domain) |
 | `nan_creation` (sverify's: `∞ − ∞`, `0 · ∞`, `∞ / ∞`, `fmod(±∞, y)`, a `SUM` or `AVG` of `+∞` and `−∞`, a variance, standard deviation, covariance or correlation of an infinity) | `NAN`, raise | IEEE: NaN | raise | `NAN` ([R15-double-arith](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json), [R15-double-modulus](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json), [nonfinite-aggregates](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-nonfinite-aggregates.json)) |
+| `float_overflow` (sverify's: a finite double operation, `SUM` or `AVG` whose result overflows) | [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR), `INFINITY` | IEEE: `±∞` | [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR): an inferred precondition, proved from the bounds or checked on the data | `INFINITY` ([double-overflow](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-double-overflow.json)) |
 | `zero_sign` (sverify's) | `IEEE` (two zeros), `ONE_ZERO` | IEEE; grouping and order of `-0.0` unspecified | `ONE_ZERO` at the identity boundaries, IEEE's signed zeros elsewhere (an override) | `ONE_ZERO`: values are IEEE's (`1.0 / -0.0 = -∞` under `on_division_by_zero = IEEE`) and the zeros are peers at `=`, `<`, keys and sort keys; the written plan prints raw values, and `+ 0.0` where DuckDB's pick among equal zeros depends on row order (`MIN`, `MAX`, keys) ([R14](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R14.json)) |
 | `round_zero_sign` (sverify's: which zero `round` and `ceil` give a negative value that rounds to zero) | `ANY`, `IEEE` (`-0.0`), `POSITIVE` (`+0.0`) | unspecified | `ANY`, observed up to `canon`; `eval` gives `+0.0` | `IEEE` (`round(-0.4)` is `-0.0`, [R15-round](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json)); the written plan prints the proved template (`0.0`). Polars too; Spark gives `+0.0` ([spark-round](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-round.json)), and its `ceil` is a `BIGINT` ([spark-floor-ceil-bigint](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-floor-ceil-bigint.json)) |
 | `pow_one_inf` (sverify's: `power(±1, ±∞)` and `power(1, NaN)`) | `ONE`, `NAN` | unspecified | `ONE`, C's `pow` (D40) | `ONE` ([pow-one-inf](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-pow-one-inf.json)); Polars too ([pow-one-inf](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-pow-one-inf.json)); Spark's `StrictMath.pow` gives `NAN` ([math-domain](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-math-domain.json)), and its writer refuses double `power` |
@@ -500,15 +609,18 @@ Each row is one option. "Core" is the set of behaviours the core allows; "Substr
 |----|----|----|----|----|
 | `sum_order` (sverify's: `SUM`, `AVG` of doubles) | any order and grouping (`FloatSums`) | not specified | `EXACT`: the correctly rounded exact sum, rounded once ([D25](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d25-float-aggregates-are-correctly-rounded-exact-sums)); an engine's order is bounded as [D35](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d35-engine-summation-orders-are-bounded-sets) states | sequential, partial states merged by addition ([sum-double](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-sum-double.json), [avg-double](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-double.json)) |
 | `stat_algo` (sverify's: `VAR_*`, `STDDEV_*`, `COVAR_*`, `CORR`) | `EXACT`: the exact moments rounded once | not specified | `EXACT`: the exact moments rounded once; an engine's value has the generic properties | Welford with Chan's merge ([var-stddev](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-stddev.json), [covar](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-covar.json), [corr](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-corr.json)); `VAR_POP` of one NaN is `0` ([one-value](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-pop-one-value.json), [DD-3](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/DD-3.json)), shimmed by the writer's NaN guard (`Stat.nanGuard_varStat`) |
+| `distribution` (`variance`, `std_dev`) | `SAMPLE`, `POPULATION` | the two | `SAMPLE`; `POPULATION` when the plan asks | the two, native ([var-distribution](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-distribution.json)) |
 | `empty_group_aggregates` (sverify's: `SUM` of no values or of NULLs only) | `NULL`, `ZERO` | `sum` is `NULL`, `sum0` is `0` | `NULL` | `NULL` natively (no fact); Polars's integer `sum` gives `0` ([polars-sum-int](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-int.json)) |
+| `agg_nulls` (sverify's: a NULL among the values of `FIRST`, `LAST` or a list aggregate) | `SKIP`, `KEEP` | not specified | `SKIP` | `KEEP`, shimmed to skip ([list-functions-nulls](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-list-functions-nulls.json)) |
 | `stat_degenerate` (sverify's: `CORR` of one pair or a constant side) | `NULL`, `NAN`, raise | not specified | `NULL` for `CORR` (D30); a statistical aggregate of `±∞` is `nan_creation`'s (D37, `AggFn.nanCase`) | `NAN` for a constant side (duckdb-corr) |
 | `avg_int_result` (sverify's: `avg` of integers) | the declared output type: `fp64` or `i64` truncated | `avg` of `i64` returns `i64` | follows the declared type | `DOUBLE` natively, the exact sum divided in `double` or `long double` ([avg-int](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-int.json)); sverify's SQL writes the `HUGEINT` sum `//` the count for `i64` ([avg-int-rendering](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-int-rendering.json)) |
-| `quantile_interp` (sverify's: `QUANTILE_CONT` between neighbours) | any double between them | [quantile](../reference/sql.Dialect.md#sverify.sql.Dialect.quantile) has `rounding` | any double between them (`contAllowed`) | `lo·(1−d) + hi·d` at the neighbours of its double position `(n − 1)·q`, an ulp past them where the lower neighbour is first (`LINEAR`); the written plan takes `quantile_disc` at a whole exact position and bounds a first lower neighbour (`quantile_guard`, \#900) ([quantile-cont-interpolation](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-quantile-cont-interpolation.json)) |
+| `quantile_interp` (sverify's: `QUANTILE_CONT` between neighbours) | any double between them | [quantile](../reference/sql.Dialect.md#sverify.sql.Dialect.quantile) has `rounding` | any double between them (`contAllowed`) | `lo·(1−d) + hi·d` at the neighbours of its double position `(n − 1)·q`, an ulp past them where the lower neighbour is first (`LINEAR`); where the double can miss the exact neighbours the written plan takes `quantile_disc` at the nearest whole position, and it bounds a first lower neighbour (`quantile_guard`, \#900) ([quantile-cont-interpolation](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-quantile-cont-interpolation.json)) |
 | `tie_pick` (sverify's: `FIRST`, `LAST`, `ARG_MIN`, `ARG_MAX`, `any_value`, `MODE`, ranks over ties) | any row of the tie | `any_value` "selects an arbitrary value" | any row; each measure may take its own | the row it read first, which depends on parallelism ([mode-ties](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-mode-ties.json), arg-min-nulls) |
 | `tie_order` (sverify's: `STRING_AGG`, [collect](../reference/sql.Dialect.md#sverify.sql.Dialect.collect), a sort, a window's order) | any order of the ties | not specified | any order | not stable (mode-ties) |
 | `null_order` (a sort key) | `NULLS_FIRST`, `NULLS_LAST` | stated by the key's direction; `UNSPECIFIED` leaves it open | as the key states; `NULLS_LAST` for `UNSPECIFIED` | `NULLS_LAST` by default ([F2](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-F2.json)); either when the SQL states it |
 | `clustered` (a sort key's `CLUSTERED` direction) | equal keys adjacent, the groups in any order | `SORT_DIRECTION_CLUSTERED` | the same relation | an `ORDER BY` on the keys, which clusters them ([clustered](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-clustered.json)) |
 | `ntile_spread` (sverify's) | the SQL standard's, spread out | not specified | the SQL standard's | the SQL standard's ([ntile](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-ntile.json)) |
+| `window_sum_algo` (sverify's: how a windowed double `SUM` or `AVG` sums its frame) | `RECOMPUTE`, `TREE`, `RUNNING_ADD`, `SLIDING` | not specified | `RECOMPUTE`: each frame summed anew | `TREE`, a segment tree of fanout 16, within the plan's bound ([window-sum-order](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-window-sum-order.json)) |
 | `null_join_keys` (sverify's: a `NULL` key in a join's equality) | `NO_MATCH`, `MATCH` | [equal](../reference/types.Lenses.md#sverify.types.Lenses.equal) is `NULL` on `NULL`: no match | `NO_MATCH`, SQL's `=` | `NO_MATCH` ([null-keys](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-null-keys.json)) |
 | [float_to_int](../reference/sql.Dialect.md#sverify.sql.Dialect.float_to_int) (casts) | `TRUNCATE`, `TIE_AWAY_FROM_ZERO`, `TIE_TO_EVEN` | not specified | `TRUNCATE` | `TIE_TO_EVEN` from `FLOAT`/`DOUBLE`, `TIE_AWAY_FROM_ZERO` from `DECIMAL`; shimmed with `trunc` ([R9](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R9.json)) |
 | `cast_failure` | `THROW_EXCEPTION`, `RETURN_NULL` | the cast's `failureBehavior`; `UNSPECIFIED` exists | `THROW_EXCEPTION` for `UNSPECIFIED` | both native ([R8](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R8.json)) |
@@ -518,25 +630,77 @@ Opaque functions need no option: the black boxes, the regexes and the digests ha
 
 # How the model holds a plan
 
-Choices of the Lean model that shape how a plan is represented and evaluated.
+The Lean model makes these choices about how it represents and evaluates a plan.
 
 - Positional schemas. Substrait field references are ordinals, so a schema is an arity, with a kind per column that the kind checker keeps (`Rel.kinds_sound` in `Kinds.lean`).
+
 - Project appends, Emit narrows. This matches Substrait's `ProjectRel` + `RelCommon.emit`. Here `Emit` is its own node, and no rel carries an emit field.
+
 - Bags as lists. `Rel.eval` returns a `List`, and plan equivalence is `List.Perm`. Several rewrites are stronger than that and hold as exact list equality.
-- Semi joins and `DISTINCT` are their own operators. `Rel.semi` keeps the left rows with some (or, for anti joins, no) matching right row; `Rel.distinct` keeps the first occurrence of every row (NULLs equal, doubles by their codes as the reference reads them: one zero and one NaN). `DISTINCT` rows are a key (`Rel.keys`). The parser reads an aggregate with one empty grouping and no measures as `DISTINCT` of all columns.
-- Aggregates have one grouping set. `Rel.aggregate` outputs one row per distinct grouping value (NULLs group together; doubles by their codes, so -0.0 and 0.0 are one group), or exactly one row without grouping expressions, even on an empty input. Measures skip NULLs; on no values `COUNT` is 0 and the rest are NULL. Integer `SUM` is exact (the reference raises outside 64 bits, checked while the job runs), double `SUM`/`AVG` are the correctly rounded exact sum and mean ([Of doubles](#of-doubles)), and `AVG` of integers is the `AVG` of their conversion to double. `MIN`/`MAX` of doubles compare in the order `-∞ < … < +∞ < NaN` with one zero and one NaN, and return either member of a class a group holds. Contracts see `MIN`, `MAX`, an integer `AVG` and a decimal `AVG` within the values' bounds, measures over a group of a column that is never NULL as never NULL, and `MIN ≤ MAX`. An `AVG` of doubles rounds, so it is some double. The grouping columns are a key of the result.
+
+- Semi joins and `DISTINCT` are their own operators. `Rel.semi` keeps the left rows with some (or, for anti joins, no) matching right row. `Rel.distinct` keeps the first occurrence of every row. It treats NULLs as equal and compares doubles by their codes as the reference reads them, with one zero and one NaN. `DISTINCT` rows are a key (`Rel.keys`). The parser reads an aggregate with one empty grouping and no measures as `DISTINCT` of all columns.
+
+- Aggregates have one grouping set. `Rel.aggregate` outputs one row per distinct grouping value, or exactly one row without grouping expressions, even on an empty input. NULLs group together, and doubles group by their codes, so -0.0 and 0.0 are one group.
+
+  Measures skip NULLs; on no values `COUNT` is 0 and the rest are NULL. Integer `SUM` is exact: the reference raises outside 64 bits, checked while the job runs. Double `SUM`/`AVG` are the correctly rounded exact sum and mean ([Of doubles](#of-doubles)), and `AVG` of integers follows the declared output type: for `fp64` the `AVG` of their conversion to double, for `i64` the exact mean truncated toward zero (`AggFn.iavg`). `MIN`/`MAX` of doubles compare in the order `-∞ < … < +∞ < NaN` with one zero and one NaN, and return either member of a class a group holds.
+
+  Contracts see:
+
+  - `MIN`, `MAX`, an integer `AVG` and a decimal `AVG` within the values' bounds;
+  - measures over a group of a column that is never NULL as never NULL;
+  - `MIN ≤ MAX`.
+
+  An `AVG` of doubles rounds, so it is some double. The grouping columns are a key of the result.
+
 - Ill-typed calls evaluate to `null`. This keeps `eval` total. `Rel.WF` rules out out-of-range field references.
-- Some operations are rewrites in the parser. `IN` lists become `OR`s of equalities; `COALESCE`, `NULLIF`, `GREATEST`, `LEAST` and `ABS` become conditionals; `RIGHT JOIN` becomes a `LEFT JOIN` with its sides swapped; `FULL OUTER JOIN` becomes the left join plus the anti join of the right side, padded with NULLs; `x IN (subquery)` in a filter becomes a semi join on `=`; `UNION` is `DISTINCT` of `UNION ALL`; `IS NOT DISTINCT FROM` becomes a conditional. The rewrites are trusted code, checked against DuckDB by `python/tests/test_rewrites.py` and `python/tests/test_relations.py`. (`ABS` of the smallest `BIGINT` is reported as an overflow.)
+
+- Some operations are rewrites in the parser:
+
+  - `IN` lists become `OR`s of equalities.
+  - `COALESCE`, `NULLIF`, `GREATEST`, `LEAST` and `ABS` become conditionals. `ABS` of the smallest `BIGINT` is reported as an overflow.
+  - `RIGHT JOIN` becomes a `LEFT JOIN` with its sides swapped.
+  - `FULL OUTER JOIN` becomes the left join plus the anti join of the right side, padded with NULLs.
+  - `x IN (subquery)` in a filter becomes a semi join on `=`.
+  - `UNION` is `DISTINCT` of `UNION ALL`.
+  - `IS NOT DISTINCT FROM` becomes a conditional.
+
+  The rewrites are trusted code, checked against DuckDB by `python/tests/test_rewrites.py` and `python/tests/test_relations.py`.
+
 - Overflow is an error at the declared width. `Rel.eval` computes exact integers, and [Safety.lean](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Safety.lean) reports every operation whose result may not fit its declared width (64 bits, or narrower integers). Where division, `POWER` or a cast fails, the value in the model is `NULL`.
-- Strings are Unicode scalar values. [substring](../reference/sql.Dialect.md#sverify.sql.Dialect.substring), `strpos`, `LIKE`, `btrim`, `||`, `character_length`, [repeat](../reference/sql.Dialect.md#sverify.sql.Dialect.repeat), `reverse`, [replace](../reference/sql.Dialect.md#sverify.sql.Dialect.replace), `ascii` and `levenshtein` are computed exactly, by Rust's string functions: `python/tests/test_text.py` checks them against DuckDB where DuckDB computes them so, and Polars and DuckDB running Lean's plans everywhere; a [repeat](../reference/sql.Dialect.md#sverify.sql.Dialect.repeat) of more than 2³¹ - 1 bytes is an error. `UPPER`, `LOWER`, `ILIKE`, regular expressions, `md5` and `sha256` are black boxes (`opaque`): no proof depends on what they compute. Lean's evaluator handles only ASCII case, and evaluates regular expressions with RE2's leftmost-first matching ([Regex.lean](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Regex.lean)) where RE2 and Rust agree, checked against DuckDB by `python/tests/test_regex.py`. `translate` is refused. A pattern is an error (for `regexp_match`) or refused (for `regexp_extract` and `regexp_replace`) unless `Text.simpleRegex` accepts it, a conservative subset of Rust's and RE2's syntax that is tested to compile in both.
-- Elementary functions follow Substrait, with errors outside their domains. `sqrt`, `exp`, `ln`, `log10`, `log2`, `logb`, the trigonometric functions and `atan2` are computed with C's libm ([Numeric.lean](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Numeric.lean)), and contracts treat each result as "some double". Outside a function's domain (`sqrt` of a negative, the logarithm of zero or a negative, `asin` and `acos` outside `[-1, 1]`, `atan2(0, 0)`, `logb` to a base that is not positive or is 1) the result is an error, Substrait's `on_domain_error` = ERROR when a plan omits the option; NaN is in every domain. Bitwise operations are exact in 64-bit two's complement, and a shift count outside 0-63, which Substrait leaves open, is an error too. Polars and the SQL of DuckDB raise where the checker reports a domain error. Spark runs `sqrt` and the bitwise operations (its other functions are Java's `StrictMath`); Snowflake runs `&`, `|` and `^` only (its shifts are not 64-bit, and its libm is not documented). Checked by `python/tests/test_math.py`.
+
+- Strings are Unicode scalar values. [substring](../reference/sql.Dialect.md#sverify.sql.Dialect.substring), `strpos`, `LIKE`, `btrim`, `||`, `character_length`, [repeat](../reference/sql.Dialect.md#sverify.sql.Dialect.repeat), `reverse`, [replace](../reference/sql.Dialect.md#sverify.sql.Dialect.replace), `ascii` and `levenshtein` are computed exactly, by Rust's string functions. `python/tests/test_text.py` checks them against DuckDB where DuckDB computes them so, and against Polars and DuckDB running Lean's plans everywhere. A [repeat](../reference/sql.Dialect.md#sverify.sql.Dialect.repeat) of more than 2³¹ - 1 bytes is an error.
+
+  `ILIKE`, regular expressions, `md5` and `sha256` are black boxes (`opaque`): no proof depends on what they compute. Lean's evaluator handles `ILIKE`'s case on ASCII only. It evaluates regular expressions with RE2's leftmost-first matching ([Regex.lean](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Regex.lean)) where RE2 and Rust agree, checked against DuckDB by `python/tests/test_regex.py`. `translate` is refused.
+
+  A pattern is an error (for `regexp_match`) or refused (for `regexp_extract` and `regexp_replace`) unless `Text.simpleRegex` accepts it. `Text.simpleRegex` is a conservative subset of Rust's and RE2's syntax, tested to compile in both.
+
+- Elementary functions follow Substrait, with errors outside their domains. `sqrt`, `exp`, `ln`, `log10`, `log2`, `logb`, the trigonometric functions and `atan2` are computed with C's libm ([Numeric.lean](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Numeric.lean)). Contracts treat each result as "some double". Outside a function's domain the result is an error, Substrait's `on_domain_error` = ERROR when a plan omits the option. These inputs are outside the domain:
+
+  - `sqrt` of a negative;
+  - the logarithm of zero or a negative;
+  - `asin` and `acos` outside `[-1, 1]`;
+  - `atan2(0, 0)`;
+  - `logb` to a base that is not positive or is 1.
+
+  NaN is in every domain. Bitwise operations are exact in 64-bit two's complement, and a shift count outside 0-63, which Substrait leaves open, is an error too. Polars and the SQL of DuckDB raise where the checker reports a domain error. Spark runs `sqrt` and the bitwise operations (its other functions are Java's `StrictMath`). Snowflake runs `&`, `|` and `^` only: its shifts are not 64-bit, and its libm is not documented. Checked by `python/tests/test_math.py`.
+
 - Timestamps are microseconds (UTC). [date_part](../reference/sql.Dialect.md#sverify.sql.Dialect.date_part) and [date_trunc](../reference/sql.Dialect.md#sverify.sql.Dialect.date_trunc) are computed exactly, checked against DuckDB and Python's calendar by `python/tests/test_time.py`, including at the ends of the nanosecond range; dates are in [Temporal](#temporal).
+
 - Integer `//` from Ibis is exact. Ibis compiles it through doubles (`CAST(FLOOR(CAST(a AS DOUBLE) / b) AS BIGINT)`), which is wrong beyond 2⁵³; sverify compiles it to integer division.
 
 
 # Trusted assumptions
 
-A theorem about `Rel.eval` holds for the model; what links it to a real run is trusted: the size hypothesis (an override of Substrait, [Overrides](#overrides)), the frontends, black boxes as DuckDB's functions, the engines' match with their profiles, the printers and the parser, and native `Float` for `pow`, `log` and the other libm functions (`+ − × ÷` are exact). [What is trusted](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md#what-is-trusted) states each, with its status.
+A theorem about `Rel.eval` holds for the model. What links the model to a real run is trusted:
+
+- the size hypothesis, an override of Substrait ([Overrides](#overrides));
+- the frontends;
+- black boxes as DuckDB's functions;
+- the engines' match with their profiles;
+- the printers and the parser;
+- native `Float` for `pow`, `log` and the other libm functions (`+ − × ÷` are exact).
+
+[What is trusted](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md#what-is-trusted) states each, with its status.
 
 
 # Where things are decided

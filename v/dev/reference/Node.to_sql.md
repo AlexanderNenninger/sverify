@@ -7,7 +7,7 @@ The node's stage as SQL, in [dialect](profiles.ProfilePlugin.md#sverify.profiles
 Usage
 
 ``` python
-Node.to_sql(dialect="duckdb")
+Node.to_sql(dialect=None)
 ```
 
 
@@ -19,8 +19,8 @@ The SQL reads the sources and stored nodes upstream by their names ([internal_pl
 ## Parameters
 
 
-`dialect: Any = ``"duckdb"`  
-`"duckdb"` (the default), `"snowflake"` or `"spark"`, or a [Dialect](sql.Dialect.md#sverify.sql.Dialect) ([sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of)).
+`dialect: Any = None`  
+`"duckdb"`, `"snowflake"` or `"spark"`, or a [Dialect](sql.Dialect.md#sverify.sql.Dialect) ([sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of)). Default: the default engine's (DuckDB's where it is installed).
 
 
 ## Returns

@@ -16,7 +16,7 @@ testing.assert_engines_agree(
 ```
 
 
-The rows are compared as bags (doubles to 12 significant digits). The data must meet the node's preconditions: outside them the engines may rightly disagree. Each output is also checked against the node's postconditions.
+The outputs must have the same columns, and their rows are compared as bags (doubles to 12 significant digits). The data must meet the node's preconditions: outside them the engines may rightly disagree. Each output is also checked against the node's postconditions.
 
 
 ## Parameters
@@ -46,7 +46,7 @@ The first engine's output.
 The data violates a precondition, an engine fails or violates a postcondition, or two engines give different rows (the message lists the rows that differ from the first engine's).
 
 `ValueError`  
-Fewer than two engines, or `data` does not match the tables the node reads.
+Fewer than two engines, a repeated engine, or `data` does not match the tables the node reads.
 
 
 ## Examples

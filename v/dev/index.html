@@ -117,7 +117,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -159,8 +159,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="./index.html" class="navbar-brand navbar-brand-logo">
-    <img src="./logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="./logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="./logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="./logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="./index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -186,15 +186,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="./dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -205,15 +205,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="./semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="./design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="./design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -224,11 +224,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="./reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -317,7 +317,7 @@ at GitHub. -->
 <p><a href="./examples/examples.html" class="svl-button">Get started</a> <a href="#install" class="svl-install-link"><code>pip install 'sverify[duckdb]'</code></a></p>
 </div>
 <div class="svl-small">
-<p>Sverify is a working prototype: its proofs, checker and code still need a human audit. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-this-is-built.md">How this project is built</a></p>
+<p>Sverify is a working prototype: its proofs, checker and code still need a human audit. <a href="./design/how-this-is-built.html">How this project is built</a></p>
 </div>
 </section>
 <section id="one-transform-checked-before-any-data-runs" class="level2 svl-eyebrow svl-example">
@@ -385,10 +385,11 @@ at GitHub. -->
 <section id="python-sverify" class="level3 svl-card-title svl-card">
 <h3 class="svl-card-title anchored" data-anchor-id="python-sverify">Python <span class="svl-pkg">sverify</span></h3>
 <p>Decorate a transform with its contract. Applying it proves it, and a refresh runs it, in full or from the changes alone.</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>big <span class="op">=</span> orders.pipe(big_orders)</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># proved here, before any data runs</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>big.refresh()</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>big.refresh(engine<span class="op">=</span><span class="st">"polars"</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>node <span class="op">=</span> source.pipe(transform)</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># proved here, before any data runs,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># or refused with a report as above</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>node.refresh()</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>node.refresh(engine<span class="op">=</span><span class="st">"polars"</span>)</span></code></pre></div>
 <p><a href="./examples/examples.html" class="svl-more">Getting started →</a></p>
 </section>
 <section id="command-line-sverify-check" class="level3 svl-card-title svl-card">
@@ -405,7 +406,7 @@ at GitHub. -->
 <h3 class="svl-card-title anchored" data-anchor-id="dbt-sverify-dbt">dbt <span class="svl-pkg">sverify-dbt</span></h3>
 <p>Check a compiled dbt project. A test proved before the models run can leave dbt build.</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> compile <span class="at">--full-refresh</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check .</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check . <span class="at">--selectors</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> build <span class="dt">\</span></span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--exclude</span> selector:sverify_proved</span></code></pre></div>
 <p><a href="./dbt/how-to-dbt.html" class="svl-more">Checking a dbt project →</a></p>
@@ -446,7 +447,7 @@ at GitHub. -->
 <div class="svl-grid svl-grid-4">
 <div class="svl-row">
 <p><a href="./dbt/how-to-dbt.html" class="svl-row-name">dbt</a></p>
-<p>sverify-dbt checks a dbt-duckdb project’s data tests and model contracts.</p>
+<p>sverify-dbt checks a dbt-duckdb or dbt-spark project’s data tests and model contracts.</p>
 </div>
 <div class="svl-row">
 <p><a href="./ci/action-check.html" class="svl-row-name">GitHub Action</a></p>
@@ -471,7 +472,7 @@ at GitHub. -->
 </section>
 <div class="svl-evidence-links">
 <div class="svl-row">
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md" class="svl-row-name svl-arrow">Proved theorems</a></p>
+<p><a href="./design/proved-theorems.html" class="svl-row-name svl-arrow">Proved theorems</a></p>
 <p>Contracts, composition, runtime errors, incremental views and table formats.</p>
 </div>
 <div class="svl-row">
@@ -480,7 +481,7 @@ at GitHub. -->
 </div>
 <div class="svl-row">
 <p><a href="ledgers/" class="svl-row-name svl-arrow">The ledgers</a></p>
-<p>147 upstream bugs and spec gaps, and 464 engine facts, each with its evidence.</p>
+<p>148 upstream bugs and spec gaps, and 477 engine facts, each with its evidence.</p>
 </div>
 </div>
 </div>

@@ -85,7 +85,7 @@ ul.task-list li input[type="checkbox"] {
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
 <meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
@@ -112,8 +112,8 @@ ul.task-list li input[type="checkbox"] {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify (dev)</span>
@@ -139,15 +139,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
         <li>
     <a class="dropdown-item" href="../dbt/how-to-dbt.html">
- <span class="dropdown-text">dbt</span></a>
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ci/action-check.html">
- <span class="dropdown-text">CI and containers</span></a>
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../examples/how-to-openlineage.html">
- <span class="dropdown-text">OpenLineage</span></a>
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
   </li>  
     </ul>
   </li>
@@ -158,15 +158,15 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
@@ -177,11 +177,11 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
         <li>
     <a class="dropdown-item" href="../reference/index.html">
- <span class="dropdown-text">API</span></a>
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../packages/sverify-dbt.html">
- <span class="dropdown-text">Packages</span></a>
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
   </li>  
     </ul>
   </li>
@@ -222,6 +222,12 @@ ul.task-list li input[type="checkbox"] {
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../design/what-sverify-proves.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What sverify proves</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../design/core-and-profiles.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">The core and the profiles</span></a>
   </div>
@@ -241,7 +247,7 @@ ul.task-list li input[type="checkbox"] {
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../design/rejections.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">The rejection set</span></a>
+ <span class="menu-text">The raise set</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -254,6 +260,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../design/how-it-works.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">How it works</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/proved-theorems.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved theorems</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -300,8 +312,20 @@ ul.task-list li input[type="checkbox"] {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../design/how-this-is-built.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How this project is built</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Add an engine from outside</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add a SQL dialect</span></a>
   </div>
 </li>
     </ul>
@@ -362,7 +386,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>These tools check data. Sverify proves a transformation’s contract before any data runs, and checks only what it can’t prove. The tools overlap in the rules they state and differ in when a rule is checked and what it covers. Each claim about sverify below links to the doc, test or issue that backs it; <a href="../design/prior-work.html#related-tools">prior work</a> has the fuller survey.</p>
+<p>These tools check data. Sverify proves a transformation’s contract before any data runs, and checks only what it can’t prove. The tools overlap in the rules they state and differ in when a rule is checked and what it covers. <a href="../design/prior-work.html#related-tools">Prior work</a> has the fuller survey.</p>
 <section id="what-each-one-checks" class="level1">
 <h1>What each one checks</h1>
 <table class="caption-top table">
@@ -381,7 +405,7 @@ main section.level2 {
 <td>After the model builds, on its rows (<a href="https://docs.getdbt.com/docs/build/data-tests">dbt data tests</a>)</td>
 <td>While or after a job runs, on its rows (<a href="../design/prior-work.html#related-tools">prior work</a>; <a href="https://pandera.readthedocs.io/en/stable/">pandera validates at runtime</a>)</td>
 <td>At build time, against the schema and constraints (<a href="../design/prior-work.html#related-tools">prior work</a>)</td>
-<td>Before the job runs, for every input that meets the preconditions (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md#contracts">contracts theorems</a>)</td>
+<td>Before the job runs, for every input that meets the preconditions (<a href="../design/proved-theorems.html#contracts">contracts theorems</a>)</td>
 </tr>
 <tr class="even">
 <td>What does a pass say?</td>
@@ -392,8 +416,8 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p>A rule sverify proves can be left out of <code>dbt build</code>: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md#how-a-project-becomes-contracts">sverify-dbt</a> reads a project’s tests as preconditions and postconditions and reports which hold on every run. Many tests hold by construction (<a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> on a <code>GROUP BY</code> key, <code>not_null</code> on a filtered column), and those are the cheap ones to prove. On jaffle_shop with its seeds’ keys and relationships declared, sverify-dbt proves 16 of the 36 declared tests, and <code>dbt build</code> skips their queries, 0.96 of the 2.33 s its tests take on DuckDB (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/dbt-measurements.md#jaffle_shop-with-source-assumptions">jaffle_shop’s measurements</a>).</p>
-<p>Pandera states a dataframe’s schema in Python: column types, nullability and checks on values. It validates a pandas, Polars, PySpark or Ibis dataframe when <code>validate</code> runs or a function decorated with <code>@pa.check_types</code> is called (<a href="https://pandera.readthedocs.io/en/stable/decorators.html">pandera’s decorators</a>), and it can generate data from a schema with Hypothesis (<a href="https://pandera.readthedocs.io/en/stable/data_synthesis_strategies.html">data synthesis</a>). A pandera check on a function’s output is a postcondition checked on each call; sverify proves the same kind of rule once, for every input that meets the preconditions (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md#contracts">contracts theorems</a>).</p>
+<p>A rule sverify proves can be left out of <code>dbt build</code>. <a href="../dbt/dbt-reference.html#how-a-project-becomes-contracts">Sverify-dbt</a> reads a project’s tests as preconditions and postconditions and reports which hold on every run. Many tests hold by construction (<a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> on a <code>GROUP BY</code> key, <code>not_null</code> on a filtered column), and those are the cheap ones to prove. On jaffle_shop with its seeds’ keys and relationships declared, sverify-dbt proves 16 of the 36 declared tests. <code>dbt build</code> then skips their queries, 0.96 of the 2.33 s its tests take on DuckDB (<a href="../dbt/dbt-measurements.html#jaffle_shop-with-source-assumptions">jaffle_shop’s measurements</a>).</p>
+<p>Pandera states a dataframe’s schema in Python: column types, nullability and checks on values. It validates a pandas, Polars, PySpark or Ibis dataframe when <code>validate</code> runs or when a function decorated with <code>@pa.check_types</code> is called (<a href="https://pandera.readthedocs.io/en/stable/decorators.html">pandera’s decorators</a>). It can also generate data from a schema with Hypothesis (<a href="https://pandera.readthedocs.io/en/stable/data_synthesis_strategies.html">data synthesis</a>). A pandera check on a function’s output is a postcondition checked on each call. Sverify proves the same kind of rule once, for every input that meets the preconditions (<a href="../design/proved-theorems.html#contracts">contracts theorems</a>).</p>
 </section>
 <section id="by-bug-class" class="level1">
 <h1>By bug class</h1>
@@ -409,27 +433,27 @@ main section.level2 {
 <tr class="odd">
 <td>Late or reversed rows in an incremental job</td>
 <td>A watermark job misses a late duplicate and keeps a reversed one</td>
-<td>Refreshes from the change feed with delta plans proved equal to a full recompute (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md#incremental-view-maintenance">the incremental-view theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/notebooks/01_duplicate_payments.py">the tour’s first notebook</a>)</td>
+<td>Refreshes from the change feed with delta plans proved equal to a full recompute (<a href="../design/proved-theorems.html#incremental-view-maintenance">the incremental-view theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/notebooks/01_duplicate_payments.py">the tour’s first notebook</a>)</td>
 </tr>
 <tr class="even">
 <td>Integer overflow, division by zero, bad casts</td>
 <td>A test passes until the row that overflows arrives</td>
-<td>The proof fails, and the report names the bound to declare (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md#runtime-errors">runtime-error theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_refresh_overflow.py">test</a>)</td>
+<td>The proof fails, and the report names the bound to declare (<a href="../design/proved-theorems.html#runtime-errors">runtime-error theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_refresh_overflow.py">test</a>)</td>
 </tr>
 <tr class="odd">
 <td>Ties and NaN in windows and sorts</td>
 <td>The result depends on the engine’s tie order, which sample data rarely shows</td>
-<td>The contract is proved <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> or the plan is refused on engines that need it (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md#contracts">window theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ties.py">test</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/notebooks/02_sensor_alerts.py">the tour’s second notebook</a>)</td>
+<td>The contract is proved <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> or the plan is refused on engines that need it (<a href="../design/proved-theorems.html#contracts">window theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ties.py">test</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/notebooks/02_sensor_alerts.py">the tour’s second notebook</a>)</td>
 </tr>
 <tr class="even">
 <td>Left join NULL padding</td>
 <td>A <code>not_null</code> or range test on the right side’s columns breaks on unmatched rows</td>
-<td>The facts a left join keeps and drops are proved (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md#contracts">proved facts</a>)</td>
+<td>The facts a left join keeps and drops are proved (<a href="../design/proved-theorems.html#contracts">proved facts</a>)</td>
 </tr>
 <tr class="odd">
 <td>Keys that fail after a join or a union</td>
 <td><a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> is sampled</td>
-<td>Keys are derived through joins, unions and windows (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proved-theorems.md#contracts">key rules</a>)</td>
+<td>Keys are derived through joins, unions and windows (<a href="../design/proved-theorems.html#contracts">key rules</a>)</td>
 </tr>
 <tr class="even">
 <td>One query, different answers on different engines</td>
@@ -442,17 +466,17 @@ main section.level2 {
 <section id="what-sverify-does-not-do" class="level1">
 <h1>What sverify does not do</h1>
 <ul>
-<li>It does not watch the data’s behaviour over time: freshness, volume, schema drift, upstream duplicates and distribution shifts are not contracts of a transformation (<a href="https://github.com/AlexanderNenninger/sverify/issues/1485">review finding 6</a>). Great Expectations, Soda and Deequ stay the tools for them.</li>
+<li>It does not watch the data’s behaviour over time. Freshness, volume, schema drift, upstream duplicates and distribution shifts are not contracts of a transformation (<a href="https://github.com/AlexanderNenninger/sverify/issues/1485">review finding 6</a>). Great Expectations, Soda and Deequ stay the tools for them.</li>
 <li>Its preconditions are not proved. They are checked on each batch before the run, as dbt’s source tests are (<a href="../examples/tasks.html">Tasks</a>).</li>
 <li>It proves what the model states. Tests that hold by construction gain little from a proof (<a href="https://github.com/AlexanderNenninger/sverify/issues/1485">review finding 6</a>).</li>
 <li>Its proofs and code need a human audit before anyone relies on them (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/README.md">README</a>).</li>
-<li>It reads a subset of SQL and a subset of Ibis; the rest is refused with the construct named (<a href="../semantics/reference-semantics.html">what the SQL lift reads</a>).</li>
-<li>It reads DuckDB projects in dbt; singular and unit tests are listed as not checked (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md#limits">sverify-dbt’s limits</a>).</li>
+<li>It reads a subset of SQL and a subset of Ibis. It refuses the rest and names the construct (<a href="../semantics/reference-semantics.html#what-the-sql-lift-reads">what the SQL lift reads</a>).</li>
+<li>In dbt, it reads DuckDB and Spark projects and lists singular and unit tests as not checked (<a href="../dbt/dbt-reference.html#limits">sverify-dbt’s limits</a>).</li>
 </ul>
 </section>
 <section id="using-them-together" class="level1">
 <h1>Using them together</h1>
-<p>Keep the data checks that watch the data. Add sverify where a transformation’s logic is the risk: a contract the proof covers needs no per-run test of the same rule, and a rule it can’t prove stays a precondition that the run checks.</p>
+<p>Keep the data checks that watch the data. Add sverify where a transformation’s logic is the risk. A contract the proof covers needs no per-run test of the same rule. A rule sverify can’t prove stays a precondition that the run checks.</p>
 
 
 </section>
