@@ -864,8 +864,7 @@ def Rel.laneStep (cat : Catalog) (A : String → List AVal) (F : String → List
   | .join _ _ .left on, la, lb =>
       ⟨la.arity + lb.arity,
         la.facts.filter (·.inRange la.arity) ++
-          (lb.facts.filter Fact.intsOnly).map (·.shift la.arity) ++
-          on.factsOf.filter (·.rightOf la.arity),
+          (lb.facts.filter Fact.intsOnly).map (·.shift la.arity),
         la.env ++ leftJoinRight on lb.least lb.env, [], none, la.least⟩
   | .fetch _ _ cnt, l, _ =>
       ⟨l.arity, l.facts, l.env, [], (match cnt, l.rows with

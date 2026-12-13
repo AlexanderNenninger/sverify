@@ -350,17 +350,15 @@ theorem Rel.facts_sound_allI {t : ProfileTable} (hap : t.Approx) {cat : Catalog}
       split at h
       · simp only [List.mem_singleton] at h
         subst h
-        exact ((hfx.prefix fun i hi => getD_append_left' (hlen ▸ hi)).append
+        exact (hfx.prefix fun i hi => getD_append_left' (hlen ▸ hi)).append
           (FactsHold.shift_nulls fun i => by
             rw [← hlen, getD_append_right']
-            simp [List.getD_eq_getElem?_getD, List.getElem?_replicate]; split <;> rfl)).append
-          (FactsHold.rightOf_nulls fun i hi => getD_pad_null (hlen ▸ hi))
+            simp [List.getD_eq_getElem?_getD, List.getElem?_replicate]; split <;> rfl)
       · simp only [List.mem_filter, List.mem_map] at h
         obtain ⟨⟨v, hv, rfl⟩, ht⟩ := h
-        exact ((hfx.prefix fun i hi => getD_append_left' (hlen ▸ hi)).append
+        exact (hfx.prefix fun i hi => getD_append_left' (hlen ▸ hi)).append
           (((facts_sound_allI hap hcat hF hT hwf.2.1 hy v hv).filter _).shift
-            fun i => hlen ▸ getD_append_right' i)).append
-          fun f hf => on.factsOf_sound ht f (List.mem_filter.mp hf).1
+            fun i => hlen ▸ getD_append_right' i)
   | .fetch r _ cnt, hwf, _, ⟨i, hi, rfl⟩, row, hr => by
       have := facts_sound_allI hap hcat hF hT (r := r) hwf hi
       cases cnt with
