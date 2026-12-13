@@ -375,8 +375,9 @@ def plan_and_differences(
         if isinstance(query, str):
             lifted = lift_sql_plan(query, schemas, semantics)
             return json.dumps(lifted.plan), lifted.differences
-        # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them (D80).
-        query, _ = _context.of_ibis(query, semantics)
+        # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them
+        # (D80); an `ibis.param` stays refused: no report binds it here.
+        query, _, _ = _context.of_ibis(query, semantics, first=None)
         return to_substrait_json(query, semantics), ()
 
 
@@ -1001,7 +1002,8 @@ def run_guard_free(
     from sverify import profiles
 
     plugin = profiles.find(engine)
-    run = plugin.runtime.run_tables if plugin is not None and plugin.runtime else None
+    runtime = plugin.runtime if plugin is not None else None
+    run = runtime.run_tables if runtime is not None else None
     covers = (
         plugin.profile.guard_free_theorem
         if plugin is not None and plugin.profile and run is not None
@@ -1015,9 +1017,24 @@ def run_guard_free(
     plan_json = writer_plan(
         plan_json, plugin.dialect() if plugin is not None and plugin.dialect is not None else None
     )
-    tables = {t: con._arrow[t] for t in read_tables(json.loads(plan_json))}
+    tables = _as_read(con, read_tables(json.loads(plan_json)), runtime)
     extra = {"rows": rows} if rows is not None else {}
     return run(plan_json, tables, guard_free=True, finite=finite, **extra)
+
+
+def _as_read(
+    con: Connection, names: Iterable[str], runtime: Any, session: Any = None
+) -> dict[str, pa.Table | Native]:
+    """Each table `names` names as the engine reads it (`Runtime.read_route`):
+    the connection's `Native` table where it reads that natively, an Arrow
+    table otherwise. `con._arrow` alone would read a native one into Arrow,
+    and hold it so from then on."""
+    read = runtime.read_route if runtime is not None else None
+
+    def native(t: str) -> bool:
+        return read is not None and read(con, t, session)[0] == "native"
+
+    return {t: con.get(t) if native(t) else con._arrow[t] for t in names}
 
 
 def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:

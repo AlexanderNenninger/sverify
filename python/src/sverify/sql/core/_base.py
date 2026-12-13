@@ -136,7 +136,7 @@ class WriterUnsupported(Unsupported):
             message = f"{message}; {hint}"
         elif "engine=" not in message and "#" not in message:
             message = f"{message}; rewrite this step"
-        super().__init__(message)
+        super().__init__(message, hint=hint)
 
 
 # --------------------------------------------------------------------------

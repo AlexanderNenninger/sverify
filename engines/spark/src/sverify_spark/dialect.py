@@ -263,6 +263,10 @@ SPARK_CONF: dict[str, str] = {
     # it (spark-asof-join, ruling 424). A plan without one reads nothing it
     # changes (spark-exec-settings, F287).
     "spark.sql.join.asofJoin.enabled": "true",
+    # A scan read by Parquet field id (Iceberg, Delta's column mapping by id):
+    # only a read whose schema carries `parquet.field.id` changes. Spark reads it
+    # from the session, not from a reader's options (#3684).
+    "spark.sql.parquet.fieldId.read.enabled": "true",
 }
 
 _TYPES: dict[str, str] = {

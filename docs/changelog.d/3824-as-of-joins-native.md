@@ -41,3 +41,7 @@
   `spark.conf.set("spark.sql.join.asofJoin.enabled", "true")`.
 - A report's JSON keeps the key `run_checks.asof_max_pairs`, which is always
   null now.
+- The checker protocol is now 5: `substrait-check` has a new mode,
+  `--asof-sites`, and `--contract`'s `asof_checks` no longer carries the pair
+  count's plan. A `substrait-check` built for an earlier version is refused at
+  startup with a message to rebuild it.
