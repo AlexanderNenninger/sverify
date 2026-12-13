@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">types.DialectDifference</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1518,6 +1524,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
   </div>
@@ -1885,7 +1897,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L226-L511" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L256-L541" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">profiles</span><span class="op">.</span><span class="sig-name">Runtime</span>()</span></code></pre></div>
@@ -1899,7 +1911,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>fallbacks(plan, tables)</code>: the nodes of a plan (Lean’s written form, parsed) the engine runs outside its chosen executor over these tables (Polars’s in-memory nodes of a streaming plan). Each table comes as the engine reads it: the connection’s <a href="engines.Native.html#sverify.engines.Native" class="gdls-link gdls-code">Native</a> table where <code>read_route</code> says <code>"native"</code>, else Arrow. A route records them; <code>streaming="require"</code> refuses a plan with any.</li>
 <li><code>read_route(con, name, session)</code>: how <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> reads table <a href="io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a> of the <a href="engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a> on <code>session</code> (None: the engine’s own), as a <code>sverify.routes.ReadRoute</code> and why: <code>("native", "Parquet files")</code>, <code>("arrow", "a filter the scan doesn't apply")</code>, <code>("refused", …)</code>. <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> reads each table so, and <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> records it (<a href="types.Route.html#sverify.types.Route.read_routes" class="gdls-link gdls-code">Route.read_routes</a>).</li>
 <li><code>session(obj)</code>: whether <code>obj</code> is a session of the engine passed as <code>engine=</code> in place of its name (a Spark session).</li>
-<li><code>version()</code>: the engine version this process runs, where it can tell.</li>
+<li><a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version()</a>: the engine version this process runs, where it can tell.</li>
 <li><code>read_settings(names, session)</code>: the values of the named settings in <code>session</code> (None: the session the next run uses); empty where it cannot tell yet. None: they are read where the engine runs.</li>
 <li><code>restore(setting)</code>: how the user puts a setting back.</li>
 <li><code>refuse_declared_types(backend, table_op)</code> refuses an Ibis base table of the engine’s backend by the types the engine declares for its columns, which Ibis may type as another kind (DuckDB’s ENUM is <code>string</code> to Ibis), raising <code>ValueError</code> with the exit. Called once for each base table of an expression that <a href="Node.to_substrait.html#sverify.Node.to_substrait" class="gdls-link gdls-code">to_substrait</a> compiles.</li>
@@ -2194,7 +2206,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L372-L376" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L402-L406" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">apply</span>(updates)</span></code></pre></div>
@@ -2211,7 +2223,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L458-L461" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L488-L491" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>consolidated(<span class="op">*</span>parts)</span></code></pre></div>
@@ -2228,7 +2240,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L367-L370" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L397-L400" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>copy(z)</span></code></pre></div>
@@ -2245,7 +2257,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L487-L492" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L517-L522" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>duplicate_key_rows(table, cols, among, limit)</span></code></pre></div>
@@ -2262,7 +2274,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L482-L485" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L512-L515" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>duplicate_keys(table, cols, among<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
@@ -2279,7 +2291,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L396-L400" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L426-L430" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>expanded(z)</span></code></pre></div>
@@ -2293,7 +2305,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L421-L425" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L451-L455" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>has_negative(z)</span></code></pre></div>
@@ -2307,7 +2319,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L336-L345" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L366-L375" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>ibis()</span></code></pre></div>
@@ -2324,7 +2336,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L362-L365" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L392-L395" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb10"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>kept(table)</span></code></pre></div>
@@ -2341,7 +2353,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L494-L497" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L524-L527" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb11"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>key_counts(z, cols)</span></code></pre></div>
@@ -2358,7 +2370,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L499-L502" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L529-L532" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb12"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>key_indices(z, cols, keys)</span></code></pre></div>
@@ -2375,7 +2387,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L321-L327" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L351-L357" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb13"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>limits(budget)</span></code></pre></div>
@@ -2392,7 +2404,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L463-L466" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L493-L496" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb14"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>matching(z, rows)</span></code></pre></div>
@@ -2409,7 +2421,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L354-L360" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L384-L390" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb15"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>merge(plan, schema, a, b, <span class="op">*</span>, keep)</span></code></pre></div>
@@ -2426,7 +2438,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L472-L475" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L502-L505" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb16"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>missing(table, change)</span></code></pre></div>
@@ -2443,7 +2455,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L390-L394" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L420-L424" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb17"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>negated(z)</span></code></pre></div>
@@ -2457,7 +2469,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L402-L414" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L432-L444" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb18"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>prune(rows, keep)</span></code></pre></div>
@@ -2474,7 +2486,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L329-L334" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L359-L364" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb19"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>read(scan)</span></code></pre></div>
@@ -2491,7 +2503,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L314-L319" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L344-L349" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb20"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>reads(scan, engine)</span></code></pre></div>
@@ -2508,7 +2520,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L427-L435" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L457-L465" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb21"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a>retire(view, column, cutoff)</span></code></pre></div>
@@ -2525,7 +2537,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L504-L511" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L534-L541" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb22"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>row_count(table)</span></code></pre></div>
@@ -2542,7 +2554,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L347-L352" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L377-L382" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb23"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a>sink_writer()</span></code></pre></div>
@@ -2559,7 +2571,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L468-L470" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L498-L500" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb24"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>split_matching(table, rows)</span></code></pre></div>
@@ -2573,7 +2585,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L383-L388" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L413-L418" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb25"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>weighted(rows, weight<span class="op">=</span><span class="dv">1</span>)</span></code></pre></div>
@@ -2590,7 +2602,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L477-L480" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L507-L510" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb26"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>weights_in(z, rows)</span></code></pre></div>
@@ -2607,7 +2619,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L416-L419" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L446-L449" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb27"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>widen(rows, schema)</span></code></pre></div>
@@ -2624,7 +2636,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L437-L442" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L467-L472" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb28"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>with_keys(z, columns, keys)</span></code></pre></div>
@@ -2641,7 +2653,7 @@ The rows of <code>z</code> whose <a href="types.Counterexample.html#sverify.type
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L444-L449" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L474-L479" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb29"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>without_keys(z, columns, keys)</span></code></pre></div>

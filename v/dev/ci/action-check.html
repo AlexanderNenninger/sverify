@@ -393,7 +393,7 @@ main section.level2 {
 <td>Files to check, one per line or separated by spaces (pipeline .py files, a .sql file or a dbt project’s directory). A target may name a node, as pipelines/orders.py:paid.</td>
 </tr>
 <tr class="even">
-<td><code>version</code></td>
+<td><a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a></td>
 <td></td>
 <td>empty</td>
 <td>The sverify version to install from PyPI, 0.10.0 or later (default, the latest).</td>
@@ -500,8 +500,8 @@ main section.level2 {
 <section id="versions-and-pinning" class="level1">
 <h1>Versions and pinning</h1>
 <p>The action lives in the sverify repository, so each release tag holds the action as released with that version: the tag <code>v&lt;version&gt;</code> holds the action of sverify <code>&lt;version&gt;</code>. The repository has the fixed tags of <a href="https://github.com/AlexanderNenninger/sverify/tags">its releases</a> and no moving tag such as <code>v0</code> or <code>v0.10</code>. A workflow that pins a release tag gets the same action each run. A full commit SHA pins it as tightly as GitHub allows. The action pins its own steps, <code>actions/setup-python</code> and <code>github/codeql-action/upload-sarif</code>, to commit SHAs.</p>
-<p>The <code>version</code> input is separate. Left empty, the action installs the latest sverify from PyPI, whichever tag the workflow names; set it to the tag’s version to freeze both. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release’s own tag.</p>
-<p><a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a> installs something else in place of sverify (a wheel or a checkout, for testing a build) and leaves <code>version</code> and <code>extras</code> unused.</p>
+<p>The <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> input is separate. Left empty, the action installs the latest sverify from PyPI, whichever tag the workflow names; set it to the tag’s version to freeze both. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release’s own tag.</p>
+<p><a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a> installs something else in place of sverify (a wheel or a checkout, for testing a build) and leaves <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> and <code>extras</code> unused.</p>
 </section>
 <section id="permissions-and-forks" class="level1">
 <h1>Permissions and forks</h1>

@@ -428,7 +428,7 @@ main section.level2 {
 </style>
 <p>A package of your own can teach sverify to read another SQL dialect. With the package installed, <code>sverify.sql(query, dialect="&lt;name&gt;")</code> and <code>sverify check query.sql --dialect &lt;name&gt;</code> read the dialect’s SQL into a plan, and the checker verifies that plan. You build such a package here, for a toy dialect, with its tests.</p>
 <p>You need a Python package that depends on sverify, and the rules of your dialect: what each construct you read computes on your engine. <a href="../design/how-to-engine-from-outside.html">Add an engine from outside</a> covers what every plugin shares, such as the entry point and the <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> check.</p>
-<p>The plugin interface can change in a minor release, and each change bumps <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> (<a href="../semantics/stability.html#the-python-api">stability</a>). Pin the sverify release you build against.</p>
+<p>The plugin interface gets one minor release of notice: a part that is to go or to change is deprecated in one minor release and changed in the next, which bumps <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> (<a href="../semantics/stability.html#the-python-api">stability</a>). Check <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> when the plugin loads.</p>
 <p>The examples run in order (<code>python/tests/test_readme.py</code>).</p>
 <section id="choosing-what-the-plugin-brings" class="level1">
 <h1>Choosing what the plugin brings</h1>
@@ -436,10 +436,10 @@ main section.level2 {
 <ul>
 <li><a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">read</a>: the dialect’s name. It is SQLGlot’s <code>read=</code> name for the text and the name users pass as <code>dialect=</code> and <code>--dialect</code>;</li>
 <li><a href="../reference/profiles.SQLFrontEnd.html#sverify.profiles.SQLFrontEnd.lift" class="gdls-link gdls-code">lift</a>: the function that turns the text into a plan, described in <a href="#writing-the-lift">Writing the lift</a>;</li>
-<li><a href="../reference/io.SourceBatch.html#sverify.io.SourceBatch.assumes" class="gdls-link gdls-code">assumes</a>: the engine version and settings the reading assumes, which every report names after the front-end;</li>
+<li><a href="../reference/types.Reading.html#sverify.types.Reading.assumes" class="gdls-link gdls-code">assumes</a>: the engine version and settings the reading assumes, which every report names after the front-end;</li>
 <li><a href="../reference/types.Counterexample.html#sverify.types.Counterexample.types" class="gdls-link gdls-code">types</a>: Ibis’s type mapper of the dialect, which reads the type names of a schema file (<code>sverify check FILE.sql --schema</code>). <code>None</code> reads them as <code>sverify.verify(tables=)</code> does.</li>
 </ul>
-<p>A front-end alone verifies under the reference profile, <code>semantics="portable"</code>. Verifying under the engine’s own semantics also needs a <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.profile" class="gdls-link gdls-code">profile</a>, with a Lean package behind it (<a href="../design/how-to-engine-from-outside.html#add-a-profile">Add a profile</a>). Writing a verified plan back as the dialect’s SQL needs a <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.dialect" class="gdls-link gdls-code">dialect</a> (<a href="#writing-plans-back-as-sql">Writing plans back as SQL</a>).</p>
+<p>A front-end alone verifies under the reference profile, <code>semantics="portable"</code>. Verifying under the engine’s own semantics also needs a <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.profile" class="gdls-link gdls-code">profile</a>, with a Lean package behind it (<a href="../design/how-to-engine-from-outside.html#add-a-profile">Add a profile</a>). Writing a verified plan back as the dialect’s SQL needs a <a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a> (<a href="#writing-plans-back-as-sql">Writing plans back as SQL</a>).</p>
 <p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/README.md"><code>sverify-fabric</code></a> is a front-end with no profile, writer or runtime. Its plugin is three lines of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/__init__.py"><code>sverify_fabric/__init__.py</code></a>.</p>
 </section>
 <section id="naming-the-dialect-in-sqlglot" class="level1">
@@ -459,14 +459,15 @@ main section.level2 {
 </section>
 <section id="writing-the-lift" class="level1">
 <h1>Writing the lift</h1>
-<p><code>lift(query, schemas, semantics)</code> takes the query text, the Ibis schemas of the tables it reads (by table name) and the name of the semantics to read it under. It returns the lifted query, an object with these attributes (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>sverify.sql_lift.Lifted</code></a> is one):</p>
+<p><code>lift(query, schemas, semantics)</code> takes the query text, the Ibis schemas of the tables it reads (by table name) and the name of the semantics to read it under. It returns the lifted query, a <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/profiles.py"><code>sverify.profiles.Lifted</code></a>. <a href="../reference/io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a> and <a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a> are required, and the other fields default to claiming nothing:</p>
 <ul>
 <li><a href="../reference/io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a>: the Substrait plan, as protobuf JSON;</li>
 <li><a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>: the output’s Ibis schema;</li>
-<li><code>differences</code>: where the reading differs from DuckDB’s, empty for none;</li>
-<li><code>context</code>: the types of the context columns the plan reads (<code>CURRENT_TIMESTAMP</code>, <code>CURRENT_DATE</code>), <code>None</code> for none.</li>
+<li><a href="../reference/profiles.Lifted.html#sverify.profiles.Lifted.differences" class="gdls-link gdls-code">differences</a>: where the reading differs from DuckDB’s, empty for none;</li>
+<li><a href="../reference/profiles.Lifted.html#sverify.profiles.Lifted.context" class="gdls-link gdls-code">context</a>: the types of the context columns the plan reads (<code>CURRENT_TIMESTAMP</code>, <code>CURRENT_DATE</code>), <code>None</code> for none;</li>
+<li><a href="../reference/profiles.Lifted.html#sverify.profiles.Lifted.partial_sums" class="gdls-link gdls-code">partial_sums</a>: the partial sums the plan states, which a report names, empty for none.</li>
 </ul>
-<p>The in-tree front-ends build their lift on sverify’s shared lift, <code>sverify.sql_lift.lift</code>, with a <code>Surface</code> that describes the dialect: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/sql.py"><code>sverify_duckdb.sql</code></a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/sql.py"><code>sverify_fabric.sql</code></a> do. The shared lift is internal to sverify, so a package that uses it pins the exact sverify release.</p>
+<p>The in-tree front-ends build their lift on sverify’s shared lift, <code>sverify.sql_lift.lift</code>, with a <code>Surface</code> that describes the dialect: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/sql.py"><code>sverify_duckdb.sql</code></a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/sql.py"><code>sverify_fabric.sql</code></a> do. The shared lift is a toolkit outside the 1.x promise and can change in any minor release, so a package that uses it pins the minor release.</p>
 <p>Toy SQL keeps to public names. It reads a short list of constructs, which mean in Toy SQL what they mean in DuckDB’s SQL, and hands the text to DuckDB’s front-end under the reference. Every construct off the list is refused. <code>/</code> is one of them, since its meaning in Toy SQL differs from DuckDB’s:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> collections.abc <span class="im">import</span> Mapping</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> typing <span class="im">import</span> Any</span>
@@ -474,27 +475,28 @@ main section.level2 {
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot.expressions <span class="im">as</span> exp</span>
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> profiles</span>
 <span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> UnsupportedError</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="co">#: The constructs Toy SQL reads, by SQLGlot node: names, literals, logic,</span></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co">#: comparisons and integer `+`, `-` and `*`, each as DuckDB computes it.</span></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>READS <span class="op">=</span> (</span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    exp.Select, exp.From, exp.Where, exp.Table, exp.TableAlias, exp.Alias,</span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    exp.Identifier, exp.Column, exp.Star, exp.Paren, exp.Literal, exp.Null,</span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    exp.Boolean, exp.And, exp.Or, exp.Not, exp.Is, exp.EQ, exp.NEQ, exp.LT,</span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    exp.LTE, exp.GT, exp.GTE, exp.Add, exp.Sub, exp.Mul, exp.Neg,</span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>)  <span class="co"># fmt: skip</span></span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.profiles <span class="im">import</span> Lifted</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co">#: The constructs Toy SQL reads, by SQLGlot node: names, literals, logic,</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">#: comparisons and integer `+`, `-` and `*`, each as DuckDB computes it.</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>READS <span class="op">=</span> (</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    exp.Select, exp.From, exp.Where, exp.Table, exp.TableAlias, exp.Alias,</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    exp.Identifier, exp.Column, exp.Star, exp.Paren, exp.Literal, exp.Null,</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    exp.Boolean, exp.And, exp.Or, exp.Not, exp.Is, exp.EQ, exp.NEQ, exp.LT,</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    exp.LTE, exp.GT, exp.GTE, exp.Add, exp.Sub, exp.Mul, exp.Neg,</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>)  <span class="co"># fmt: skip</span></span>
 <span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> lift_toysql(query: <span class="bu">str</span>, schemas: Mapping[<span class="bu">str</span>, Any], semantics: <span class="bu">str</span>) <span class="op">-&gt;</span> Any:</span>
-<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Toy SQL `query` lifted to a plan over the Ibis schemas `schemas`."""</span></span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> semantics <span class="op">!=</span> <span class="st">"portable"</span>:</span>
-<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>        <span class="cf">raise</span> <span class="pp">ValueError</span>(<span class="ss">f"Toy SQL reads semantics='portable' only, not </span><span class="sc">{</span>semantics<span class="sc">!r}</span><span class="ss">"</span>)</span>
-<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>    tree <span class="op">=</span> sqlglot.parse_one(query, read<span class="op">=</span><span class="st">"toysql"</span>)</span>
-<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> node <span class="kw">in</span> tree.walk():</span>
-<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="kw">not</span> <span class="bu">isinstance</span>(node, READS):</span>
-<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>            <span class="cf">raise</span> UnsupportedError(<span class="ss">f"Toy SQL does not read </span><span class="sc">{</span>node<span class="sc">.</span>sql(<span class="st">'toysql'</span>)<span class="sc">!r}</span><span class="ss"> yet"</span>)</span>
-<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>    duckdb_sql <span class="op">=</span> profiles.plugins()[<span class="st">"duckdb"</span>].sql</span>
-<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> duckdb_sql.lift(tree.sql(<span class="st">"duckdb"</span>), schemas, semantics)</span></code></pre></div>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> lift_toysql(query: <span class="bu">str</span>, schemas: Mapping[<span class="bu">str</span>, Any], semantics: <span class="bu">str</span>) <span class="op">-&gt;</span> Lifted:</span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Toy SQL `query` lifted to a plan over the Ibis schemas `schemas`."""</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> semantics <span class="op">!=</span> <span class="st">"portable"</span>:</span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>        <span class="cf">raise</span> <span class="pp">ValueError</span>(<span class="ss">f"Toy SQL reads semantics='portable' only, not </span><span class="sc">{</span>semantics<span class="sc">!r}</span><span class="ss">"</span>)</span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>    tree <span class="op">=</span> sqlglot.parse_one(query, read<span class="op">=</span><span class="st">"toysql"</span>)</span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> node <span class="kw">in</span> tree.walk():</span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="kw">not</span> <span class="bu">isinstance</span>(node, READS):</span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>            <span class="cf">raise</span> UnsupportedError(<span class="ss">f"Toy SQL does not read </span><span class="sc">{</span>node<span class="sc">.</span>sql(<span class="st">'toysql'</span>)<span class="sc">!r}</span><span class="ss"> yet"</span>)</span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>    duckdb_sql <span class="op">=</span> profiles.plugins()[<span class="st">"duckdb"</span>].sql</span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> duckdb_sql.lift(tree.sql(<span class="st">"duckdb"</span>), schemas, semantics)</span></code></pre></div>
 <p>Call the lift on its own first:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -510,11 +512,11 @@ main section.level2 {
 </section>
 <section id="registering-the-plugin" class="level1">
 <h1>Registering the plugin</h1>
-<p>Check the interface before anything else, as <a href="../design/how-to-engine-from-outside.html#register-the-plugin">Register the plugin</a> explains, and state the plugin:</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: the value changes with each release; your package names the one it was built for</span></span>
+<p>Check the interface before anything else, as <a href="../design/how-to-engine-from-outside.html#register-the-plugin">Register the plugin</a> explains, and state the plugin. <code>BUILT_FOR</code> is the value of <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">sverify.profiles.PLUGIN_API</a> in the sverify release you build against:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: BUILT_FOR is your package's own constant</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.profiles <span class="im">import</span> PLUGIN_API</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> PLUGIN_API <span class="op">!=</span> <span class="dv">9</span>:</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> PLUGIN_API <span class="op">!=</span> BUILT_FOR:</span>
 <span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">raise</span> <span class="pp">ImportError</span>(<span class="st">"sverify-toysql needs the sverify it was built for"</span>)</span></code></pre></div>
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.profiles <span class="im">import</span> ProfilePlugin, SQLFrontEnd</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -583,22 +585,22 @@ main section.level2 {
 <ul>
 <li>it finds the front-end by its <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">read</a> name, and refuses a dialect no installed plugin reads, naming those that are installed;</li>
 <li>it passes the lift only the schemas of the tables the query reads;</li>
-<li>it accepts only a semantics it can verify under before the lift runs: <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a>, or an engine’s whose plugin brings a profile. <code>semantics="toysql"</code> fails there, saying that Toy SQL’s package brings no profile;</li>
-<li>it names the front-end’s package, version and <a href="../reference/io.SourceBatch.html#sverify.io.SourceBatch.assumes" class="gdls-link gdls-code">assumes</a> in every report;</li>
+<li>it reads your dialect’s text under your engine’s semantics or <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a> only, and refuses any other before the lift runs: <code>semantics="duckdb"</code> never reaches your lift. Of those two it accepts only one it can verify under, so <code>semantics="toysql"</code> fails too, saying that Toy SQL’s package brings no profile;</li>
+<li>it names the front-end’s package, version and <a href="../reference/types.Reading.html#sverify.types.Reading.assumes" class="gdls-link gdls-code">assumes</a> in every report;</li>
 <li>it keeps one record per engine: if two installed packages register <code>toysql</code>, it warns and refuses the name, and if your plugin fails to load, only <code>toysql</code> fails (<a href="../design/how-to-engine-from-outside.html#register-the-plugin">Register the plugin</a>).</li>
 </ul>
 <p>Your lift keeps the rest:</p>
 <ul>
 <li>for every query it lifts, the plan’s value under the reference is what your engine computes for the text. Where the two differ, the lift translates the construct into one whose reference value is the engine’s, or refuses it. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/sql.py"><code>sverify_fabric.sql</code></a> lists each construct it reads with the engine fact behind it;</li>
 <li>it refuses with <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>, naming the construct and what to write instead;</li>
-<li>it refuses a semantics it does not read, with <code>ValueError</code> for a name it does not know. Another engine’s semantics reaches your lift (<code>semantics="duckdb"</code> does here), and the lift raises for it;</li>
-<li><a href="../reference/io.SourceBatch.html#sverify.io.SourceBatch.assumes" class="gdls-link gdls-code">assumes</a> names every engine version and setting the reading depends on;</li>
+<li>it reads the semantics sverify passes or refuses it with <code>ValueError</code>: a lift may refuse <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a>, or its own engine’s. Toy SQL brings no profile, so it reads <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a> only;</li>
+<li><a href="../reference/types.Reading.html#sverify.types.Reading.assumes" class="gdls-link gdls-code">assumes</a> names every engine version and setting the reading depends on;</li>
 <li><a href="../reference/types.Counterexample.html#sverify.types.Counterexample.types" class="gdls-link gdls-code">types</a> maps each type name to the Ibis type your engine gives it. <code>INT8</code> is a <code>BIGINT</code> in DuckDB and a <code>TINYINT</code> in Spark (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/profiles.py"><code>SQLFrontEnd.types</code></a>).</li>
 </ul>
 </section>
 <section id="writing-plans-back-as-sql" class="level1">
 <h1>Writing plans back as SQL</h1>
-<p><a href="../reference/Node.to_sql.html#sverify.Node.to_sql" class="gdls-link gdls-code">Node.to_sql</a> and <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> write a verified plan as SQL through the <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.dialect" class="gdls-link gdls-code">dialect</a> of an installed plugin. Toy SQL brings none, so a verified Toy SQL query is written as another installed dialect’s SQL:</p>
+<p><a href="../reference/Node.to_sql.html#sverify.Node.to_sql" class="gdls-link gdls-code">Node.to_sql</a> and <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> write a verified plan as SQL through the <a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a> of an installed plugin. Toy SQL brings none, so a verified Toy SQL query is written as another installed dialect’s SQL:</p>
 <div class="sourceCode" id="cb11"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> installed():</span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">try</span>:</span>
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>        report.to_sql(<span class="st">"toysql"</span>)</span>
@@ -607,7 +609,7 @@ main section.level2 {
 <span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>    <span class="co"># unknown dialect 'toysql'; expected one of ('duckdb', 'snowflake', 'spark') or a Dialect</span></span>
 <span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(report.to_sql(<span class="st">"duckdb"</span>).startswith(<span class="st">"SELECT"</span>))</span>
 <span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>    <span class="co"># True</span></span></code></pre></div>
-<p>A writer is a subclass of <a href="../reference/engines.Dialect.html#sverify.engines.Dialect" class="gdls-link gdls-code">sverify.engines.Dialect</a>, returned by the plugin’s <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.dialect" class="gdls-link gdls-code">dialect</a> field. Its SQL-writing methods can change in a minor release too (<a href="../semantics/stability.html#the-python-api">stability</a>). Another dialect’s writer is sound for your engine only if your engine computes that dialect’s SQL as its own engine does. Toy SQL’s <code>/</code> rules out DuckDB’s writer. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/dialect.py"><code>sverify_duckdb/dialect.py</code></a> is a complete writer.</p>
+<p>A writer is a subclass of <a href="../reference/engines.Dialect.html#sverify.engines.Dialect" class="gdls-link gdls-code">sverify.engines.Dialect</a>, returned by the plugin’s <a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a> field. Its SQL-writing methods can change in a minor release too (<a href="../semantics/stability.html#the-python-api">stability</a>). Another dialect’s writer is sound for your engine only if your engine computes that dialect’s SQL as its own engine does. Toy SQL’s <code>/</code> rules out DuckDB’s writer. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/dialect.py"><code>sverify_duckdb/dialect.py</code></a> is a complete writer.</p>
 </section>
 <section id="testing-the-plugin" class="level1">
 <h1>Testing the plugin</h1>

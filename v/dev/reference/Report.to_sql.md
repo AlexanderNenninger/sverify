@@ -15,7 +15,7 @@ Report.to_sql(
 ```
 
 
-[dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect).
+[dialect](types.Reading.md#sverify.types.Reading.dialect).
 
 The SQL keeps every run-time check, as [run](Report.run.md#sverify.Report.run) does. Under the default observation (`rows="multiset"`) a window over ties is written with its own sort keys alone for every dialect: which tied row gets which number is open in the reference, so any engine's choice is allowed, and [deterministic](types.Route.md#sverify.types.Route.deterministic) is False. Under `rows="sequence"` the numbering must follow the input's order, which no dialect can write for ties: the window is refused ([RouteError](errors.RouteError.md#sverify.errors.RouteError) on DuckDB and Spark, [UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError) on Snowflake, whose tables have no row order). On Snowflake a [deterministic](types.Route.md#sverify.types.Route.deterministic) report lifts it. A plan verified under an engine's semantics (`semantics="duckdb"`) is written only for an engine its route reaches (`sverify.routes.choose`). Snowflake takes plans verified under the reference. Run the SQL on data that meets the preconditions ([requires](ContractedTransform.md#sverify.ContractedTransform.requires)); [run](Report.run.md#sverify.Report.run) checks them first ([check_inputs](Report.check_inputs.md#sverify.Report.check_inputs)).
 
@@ -43,7 +43,7 @@ verified with.
 
 
 `ValueError`  
-The report has no plan (it was not made by [verify](verify.md#sverify.verify)), [dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect) is unknown, or the plan reads the context where the dialect cannot bind it (no engine fact, a statement count above one, or another type).
+The report has no plan (it was not made by [verify](verify.md#sverify.verify)), [dialect](types.Reading.md#sverify.types.Reading.dialect) is unknown, or the plan reads the context where the dialect cannot bind it (no engine fact, a statement count above one, or another type).
 
 `sverify.errors.UnverifiedRunError`  
 The plan is not proved.

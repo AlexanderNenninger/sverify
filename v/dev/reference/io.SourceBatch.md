@@ -27,7 +27,7 @@ one: what [VersionedSource.changes](io.VersionedSource.md#sverify.io.VersionedSo
 
 Built by keyword: a versioned source of your own returns one.
 
-Either [changes](io.Source.md#sverify.io.Source.changes) from the format's change feed (the net change, with [facts](io.Snapshot.md#sverify.io.Snapshot.facts) about the inserted rows and the assumption it rests on, [assumes](io.SourceBatch.md#sverify.io.SourceBatch.assumes)), or the new [snapshot](io.Source.md#sverify.io.Source.snapshot) alone with the reason the feed is unavailable (`fallback`). Build one with [unchanged](io.SourceBatch.md#sverify.io.SourceBatch.unchanged), [from_changes](io.SourceBatch.md#sverify.io.SourceBatch.from_changes) or [from_snapshot](io.SourceBatch.md#sverify.io.SourceBatch.from_snapshot).
+Either [changes](io.Source.md#sverify.io.Source.changes) from the format's change feed (the net change, with [facts](io.Snapshot.md#sverify.io.Snapshot.facts) about the inserted rows and the assumption it rests on, [assumes](types.Reading.md#sverify.types.Reading.assumes)), or the new [snapshot](io.Source.md#sverify.io.Source.snapshot) alone with the reason the feed is unavailable (`fallback`). Build one with [unchanged](io.SourceBatch.md#sverify.io.SourceBatch.unchanged), [from_changes](io.SourceBatch.md#sverify.io.SourceBatch.from_changes) or [from_snapshot](io.SourceBatch.md#sverify.io.SourceBatch.from_snapshot).
 
 
 ## Attributes
@@ -70,7 +70,7 @@ The table's schema at [end](types.SourceRefresh.md#sverify.types.SourceRefresh.e
 |----|----|
 | [from_changes()](#from_changes) | The change from `since` to `until`, as rows inserted and deleted. |
 | [from_snapshot()](#from_snapshot) | No change is available from `since`: the whole table at `until` |
-| [unchanged()](#unchanged) | No change: the table is still at `version`. |
+| [unchanged()](#unchanged) | No change: the table is still at [version](types.Reading.md#sverify.types.Reading.version). |
 
 ------------------------------------------------------------------------
 
@@ -191,7 +191,7 @@ The batch.
 #### unchanged()
 
 
-No change: the table is still at `version`.
+No change: the table is still at [version](types.Reading.md#sverify.types.Reading.version).
 
 
 Usage
@@ -218,4 +218,4 @@ The table's schema. Default: the one recorded.
 
 
 `SourceBatch`  
-A batch from `version` to `version`.
+A batch from [version](types.Reading.md#sverify.types.Reading.version) to [version](types.Reading.md#sverify.types.Reading.version).

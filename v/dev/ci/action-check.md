@@ -64,7 +64,7 @@ The action imports each target without running it, as `sverify check` does. A ta
 | Input | Required | Default | Description |
 |----|----|----|----|
 | `targets` | yes |  | Files to check, one per line or separated by spaces (pipeline .py files, a .sql file or a dbt project's directory). A target may name a node, as pipelines/orders.py:paid. |
-| `version` |  | empty | The sverify version to install from PyPI, 0.10.0 or later (default, the latest). |
+| [version](../reference/types.Reading.md#sverify.types.Reading.version) |  | empty | The sverify version to install from PyPI, 0.10.0 or later (default, the latest). |
 | [source](../reference/io.Sink.md#sverify.io.Sink.source) |  | empty | What pip installs in place of sverify (version and extras are then unused): arguments such as ./wheel.whl, or -e ./engines/duckdb -e ./python for a checkout. For testing a build. |
 | `extras` |  | empty | Extras of the package, such as delta,iceberg. |
 | `timeout` |  | `30` | Seconds for proof, planning and checking of each target (sverify's default is 30; 0 turns it off). |
@@ -102,8 +102,8 @@ For a dbt project, the findings join the SARIF with their paths from the reposit
 
 The action lives in the sverify repository, so each release tag holds the action as released with that version: the tag `v<version>` holds the action of sverify `<version>`. The repository has the fixed tags of [its releases](https://github.com/AlexanderNenninger/sverify/tags) and no moving tag such as `v0` or `v0.10`. A workflow that pins a release tag gets the same action each run. A full commit SHA pins it as tightly as GitHub allows. The action pins its own steps, `actions/setup-python` and `github/codeql-action/upload-sarif`, to commit SHAs.
 
-The `version` input is separate. Left empty, the action installs the latest sverify from PyPI, whichever tag the workflow names; set it to the tag's version to freeze both. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release's own tag.
-installs something else in place of sverify (a wheel or a checkout, for testing a build) and leaves `version` and `extras` unused.
+The [version](../reference/types.Reading.md#sverify.types.Reading.version) input is separate. Left empty, the action installs the latest sverify from PyPI, whichever tag the workflow names; set it to the tag's version to freeze both. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release's own tag.
+installs something else in place of sverify (a wheel or a checkout, for testing a build) and leaves [version](../reference/types.Reading.md#sverify.types.Reading.version) and `extras` unused.
 
 
 # Permissions and forks

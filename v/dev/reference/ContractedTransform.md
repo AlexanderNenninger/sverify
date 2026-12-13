@@ -298,7 +298,7 @@ without raising and without reading data.
 The inputs, positionally: Ibis tables, `ibis.Schema`s, or mappings from column name to type (`{"id": "int64"}`).
 
 `counterexamples: int | None = None`  
-Inputs tried per unproved postcondition for one that breaks it (`sverify.counterexample`); 0 skips the search. Default: `default_counterexamples()`, as a call uses.
+Inputs tried per unproved postcondition for one that breaks it (`sverify.counterexample`); 0 skips the search. Default: `default_counterexamples()`, as a call uses. A transform with an input of that name takes it as the input, and searches with the default, unless the input is given by position.
 
 `**kwargs: Any`  
 The inputs by parameter name, likewise.

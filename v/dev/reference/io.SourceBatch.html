@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">types.DialectDifference</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1518,6 +1524,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
   </div>
@@ -1877,7 +1889,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="doc-text">
 <p>one: what <a href="io.VersionedSource.html#sverify.io.VersionedSource.changes" class="gdls-link gdls-code">VersionedSource.changes</a> returns.</p>
 <p>Built by keyword: a versioned source of your own returns one.</p>
-<p>Either <a href="io.Source.html#sverify.io.Source.changes" class="gdls-link gdls-code">changes</a> from the format’s change feed (the net change, with <a href="io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a> about the inserted rows and the assumption it rests on, <a href="io.SourceBatch.html#sverify.io.SourceBatch.assumes" class="gdls-link gdls-code">assumes</a>), or the new <a href="io.Source.html#sverify.io.Source.snapshot" class="gdls-link gdls-code">snapshot</a> alone with the reason the feed is unavailable (<code>fallback</code>). Build one with <a href="io.SourceBatch.html#sverify.io.SourceBatch.unchanged" class="gdls-link gdls-code">unchanged</a>, <a href="io.SourceBatch.html#sverify.io.SourceBatch.from_changes" class="gdls-link gdls-code">from_changes</a> or <a href="io.SourceBatch.html#sverify.io.SourceBatch.from_snapshot" class="gdls-link gdls-code">from_snapshot</a>.</p>
+<p>Either <a href="io.Source.html#sverify.io.Source.changes" class="gdls-link gdls-code">changes</a> from the format’s change feed (the net change, with <a href="io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a> about the inserted rows and the assumption it rests on, <a href="types.Reading.html#sverify.types.Reading.assumes" class="gdls-link gdls-code">assumes</a>), or the new <a href="io.Source.html#sverify.io.Source.snapshot" class="gdls-link gdls-code">snapshot</a> alone with the reason the feed is unavailable (<code>fallback</code>). Build one with <a href="io.SourceBatch.html#sverify.io.SourceBatch.unchanged" class="gdls-link gdls-code">unchanged</a>, <a href="io.SourceBatch.html#sverify.io.SourceBatch.from_changes" class="gdls-link gdls-code">from_changes</a> or <a href="io.SourceBatch.html#sverify.io.SourceBatch.from_snapshot" class="gdls-link gdls-code">from_snapshot</a>.</p>
 </div>
 <section id="attributes" class="level2 doc-attributes">
 <h2 class="doc-attributes">Attributes</h2>
@@ -1961,7 +1973,7 @@ No change is available from <code>since</code>: the whole table at <code>until</
 <a href="#unchanged" class="doc-function doc-label doc-label-method">unchanged()</a>
 </td>
 <td>
-No change: the table is still at <code>version</code>.
+No change: the table is still at <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a>.
 </td>
 </tr>
 </tbody>
@@ -2108,7 +2120,7 @@ The batch.
 <section id="unchanged" class="level3">
 <h4 class="anchored" data-anchor-id="unchanged"><span class="doc-object-name doc-function doc-label doc-label-method">unchanged()</span></h4>
 <div class="doc-subject">
-<p>No change: the table is still at <code>version</code>.</p>
+<p>No change: the table is still at <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a>.</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
@@ -2142,7 +2154,7 @@ The table’s schema. Default: the one recorded.
 <dl>
 <dt><code> <span class="doc-parameter-annotation">SourceBatch</span></code></dt>
 <dd>
-A batch from <code>version</code> to <code>version</code>.
+A batch from <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> to <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a>.
 </dd>
 </dl>
 </div>

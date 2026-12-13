@@ -200,6 +200,9 @@ What the checker rewrote in the plan, and whether a run took the rewrite:
 [types.DialectDifference](types.DialectDifference.md#sverify.types.DialectDifference)  
 A construct of the SQL text whose reference reading differs from DuckDB's.
 
+[types.Reading](types.Reading.md#sverify.types.Reading)  
+The SQL front-end that read a dialect's text (`Report.sql_front_ends`).
+
 
 ## Transforms, nodes and refresh
 
@@ -659,6 +662,9 @@ A setting a profile assumes. `affects` and `options` are keyword-only,
 
 [profiles.SQLFrontEnd](profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd)  
 The SQL an engine's package reads (#1362): the dialect's SQLGlot name and
+
+[profiles.Lifted](profiles.Lifted.md#sverify.profiles.Lifted)  
+A query its front-end lifted (`SQLFrontEnd.lift`): its plan and output
 
 [profiles.plugins()](profiles.plugins.md#sverify.profiles.plugins)  
 The installed engines, by name, sverify's own among them. An entry

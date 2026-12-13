@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">types.DialectDifference</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1518,6 +1524,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
   </div>
@@ -1875,7 +1887,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-text">
 <p>the rows a test feeds in.</p>
-<p>Its <code>version</code> is the caller’s (a release number, a batch id), and its <a href="io.Source.html#sverify.io.Source.digest" class="gdls-link gdls-code">digest</a> is recorded next to it, so a sink can write a node reading it exactly once. <a href="io.StaticSource.html#sverify.io.StaticSource.apply" class="gdls-link gdls-code">apply</a> changes some rows (the next refresh gets exactly that change); <a href="sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a> swaps the whole table (the next refresh diffs the two). <a href="io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a> is the table’s name in the plans that read it.</p>
+<p>Its <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> is the caller’s (a release number, a batch id), and its <a href="io.Source.html#sverify.io.Source.digest" class="gdls-link gdls-code">digest</a> is recorded next to it, so a sink can write a node reading it exactly once. <a href="io.StaticSource.html#sverify.io.StaticSource.apply" class="gdls-link gdls-code">apply</a> changes some rows (the next refresh gets exactly that change); <a href="sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a> swaps the whole table (the next refresh diffs the two). <a href="io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a> is the table’s name in the plans that read it.</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
 <h2 class="doc-parameters">Parameters</h2>
@@ -1962,7 +1974,7 @@ The change from version <code>since</code> to the current one, as a refresh
 <a href="#consumed" class="doc-function doc-label doc-label-method">consumed()</a>
 </td>
 <td>
-<code>reader</code> has committed <code>version</code> (<code>ChangeLog.consumed</code>).
+<code>reader</code> has committed <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> (<code>ChangeLog.consumed</code>).
 </td>
 </tr>
 <tr>
@@ -1978,7 +1990,7 @@ The current version.
 <a href="#replace" class="doc-function doc-label doc-label-method">replace()</a>
 </td>
 <td>
-Swap in a new table at <code>version</code>, above the current one. The
+Swap in a new table at <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a>, above the current one. The
 </td>
 </tr>
 <tr>
@@ -2013,7 +2025,7 @@ The current table, as a refresh reads it.
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">apply</span>(changes, version<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>order), as <code>version</code> (default: one above the current one).</p>
+<p>order), as <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> (default: one above the current one).</p>
 <p>The next <a href="Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> of a node reading the source gets exactly this change (several <a href="io.StaticSource.html#sverify.io.StaticSource.apply" class="gdls-link gdls-code">apply</a> calls in between add up), so the node is updated from it rather than recomputed.</p>
 </div>
 <section id="parameters-1" class="level4 doc-parameters">
@@ -2037,7 +2049,7 @@ The new version, above the current one. Default: one above the current one.
 <dl>
 <dt><code> <span class="doc-parameter-annotation">ValueError</span></code></dt>
 <dd>
-<code>version</code> is not above the current version, or a deleted row is not in the table (nothing is changed).
+<a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> is not above the current version, or a deleted row is not in the table (nothing is changed).
 </dd>
 </dl>
 </div>
@@ -2126,7 +2138,7 @@ The current version, or None for it.
 <section id="consumed" class="level3">
 <h4 class="anchored" data-anchor-id="consumed"><span class="doc-object-name doc-function doc-label doc-label-method">consumed()</span></h4>
 <div class="doc-subject">
-<p><code>reader</code> has committed <code>version</code> (<code>ChangeLog.consumed</code>).</p>
+<p><code>reader</code> has committed <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> (<code>ChangeLog.consumed</code>).</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
@@ -2154,7 +2166,7 @@ The current version, or None for it.
 <section id="replace" class="level3">
 <h4 class="anchored" data-anchor-id="replace"><span class="doc-object-name doc-function doc-label doc-label-method">replace()</span></h4>
 <div class="doc-subject">
-<p>Swap in a new table at <code>version</code>, above the current one. The</p>
+<p>Swap in a new table at <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a>, above the current one. The</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
@@ -2188,7 +2200,7 @@ Their version, above the current one.
 <dl>
 <dt><code> <span class="doc-parameter-annotation">ValueError</span></code></dt>
 <dd>
-<code>version</code> is not above the current version.
+<a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> is not above the current version.
 </dd>
 </dl>
 </div>
@@ -2249,7 +2261,7 @@ The version and the rows, with no facts from metadata.
 <dl>
 <dt><code> <span class="doc-parameter-annotation">ValueError</span></code></dt>
 <dd>
-<code>version</code> is not the current one; a static table keeps only its current contents.
+<a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> is not the current one; a static table keeps only its current contents.
 </dd>
 </dl>
 </div>

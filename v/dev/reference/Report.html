@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">types.DialectDifference</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1518,6 +1524,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
   </div>
@@ -1851,7 +1863,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L635-L2961" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L635-L2962" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-name">Report</span>(</span>
@@ -1918,7 +1930,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a>    <span class="va">_conditions</span><span class="op">=</span><span class="bu">dict</span>(),</span>
 <span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a>    <span class="va">_dialect</span><span class="op">=</span><span class="st">"ibis"</span>,</span>
 <span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>    <span class="va">ties</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sql_front_ends</span><span class="op">=</span>(),</span>
+<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>    <span class="va">sql_front_ends</span><span class="op">=</span>(),</span>
 <span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a>    <span class="va">dialect_differences</span><span class="op">=</span>(),</span>
 <span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a>    <span class="va">_no_facts</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a>    <span class="va">_stated_facts</span><span class="op">=</span><span class="cn-none">None</span>,</span>
@@ -2186,9 +2198,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p>For a result not determined up to row order (<a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a>), the <code>sv.unique(...)</code> per input table that would determine it: the partition (or grouping) and order columns of its windows and ordered aggregates.</p>
 </dd>
-<dt><code><span class="doc-parameter-name">_sql_front_ends</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
+<dt><code><span class="doc-parameter-name">sql_front_ends</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[Reading, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>
-<p>The SQL front-ends other than DuckDB’s that read the plan’s SQL (<code>sverify.sql(dialect=)</code>), each as <code>package version (dialect)</code>: what the SQL means is theirs (<code>docs/trusted-base.md</code>).</p>
+<p>The SQL front-ends that read the transformation’s SQL, one per dialect (<code>sverify.sql(dialect=)</code>, DuckDB’s for a SQL string), each with its package, version and what its reading assumes: what the SQL means is theirs (<code>docs/trusted-base.md</code>). Empty for a transformation without SQL.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">dialect_differences</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[DialectDifference, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>

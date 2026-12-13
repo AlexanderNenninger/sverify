@@ -2136,25 +2136,11 @@ main section.level2 {
 <td>an <code>ORDER BY</code> on the keys, which clusters them (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-clustered.json">clustered</a>)</td>
 </tr>
 <tr class="odd">
-<td><code>ntile_spread</code> (sverify’s)</td>
-<td>the SQL standard’s, spread out</td>
-<td>not specified</td>
-<td>the SQL standard’s</td>
-<td>the SQL standard’s (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-ntile.json">ntile</a>)</td>
-</tr>
-<tr class="even">
 <td><code>window_sum_algo</code> (sverify’s: how a windowed double <code>SUM</code> or <code>AVG</code> sums its frame)</td>
 <td><code>RECOMPUTE</code>, <code>TREE</code>, <code>RUNNING_ADD</code>, <code>SLIDING</code></td>
 <td>not specified</td>
 <td><code>RECOMPUTE</code>: each frame summed anew</td>
 <td><code>TREE</code>, a segment tree of fanout 16, within the plan’s bound (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-window-sum-order.json">window-sum-order</a>)</td>
-</tr>
-<tr class="odd">
-<td><code>null_join_keys</code> (sverify’s: a <code>NULL</code> key in a join’s equality)</td>
-<td><code>NO_MATCH</code>, <code>MATCH</code></td>
-<td><a href="../reference/types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> is <code>NULL</code> on <code>NULL</code>: no match</td>
-<td><code>NO_MATCH</code>, SQL’s <code>=</code></td>
-<td><code>NO_MATCH</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-null-keys.json">null-keys</a>)</td>
 </tr>
 <tr class="even">
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a> (casts)</td>

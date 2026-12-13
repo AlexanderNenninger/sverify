@@ -3322,7 +3322,7 @@ Provenance
 </ul></li>
 <li>2026-11-18, probe, by sverify_dev.case_tables (D51 facts, pyspark 4.3.0 on OpenJDK 21, macOS arm64)
 <ul>
-<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/case-tables.json"><code>engines/spark/probes/case-tables.json</code></a> every Unicode scalar value (without surrogates) through <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> and <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> alone: 1580 values for <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> and 1488 for <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a>, the same as Polars; full mappings, and a final sigma; the context strings of <code>CONTEXT</code> are in the file’s <code>context</code></li>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/case-tables.json"><code>engines/spark/probes/case-tables.json</code></a> every Unicode scalar value (without surrogates) through <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> and <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> alone: 1580 values for <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> and 1488 for <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a>, the same as Polars; full mappings, and a final sigma; the context strings of <code>CONTEXT</code> are in the file’s <a href="../reference/profiles.Lifted.html#sverify.profiles.Lifted.context" class="gdls-link gdls-code">context</a></li>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/case-differences.json"><code>engines/case-differences.json</code></a> the values the three tier-1 engines map differently: 157 for <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a>, 56 for <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> (213 in all, none in both); Polars and Spark agree on every one-character string, so each is DuckDB’s simple mapping against their full one, and the final sigma is a context rule apart from them</li>
 </ul></li>
 <li>2026-11-05, source-reading, by Spark characterization session (#738): Read at tag v4.3.0 (commit 98bc0212).
@@ -5136,10 +5136,6 @@ Grouping and <code>DISTINCT</code> put NULLs together; an equi-join’s <code>=<
 <dd>
 <code>null_join_keys</code>
 </dd>
-<dt>Choice rows</dt>
-<dd>
-<code>null_join_keys</code> (any)
-</dd>
 <dt>Constructs</dt>
 <dd>
 <code>JOIN ON =</code>, <code>&lt;=&gt;</code>, <code>IS NOT DISTINCT FROM</code>, <code>GROUP BY</code>
@@ -6608,7 +6604,7 @@ Provenance
 </dd>
 <dt>Choice rows</dt>
 <dd>
-<code>win.rank</code> <code>tie_order</code> (any); <code>win.ntile</code> <code>ntile_spread</code> (any); <code>win.ntile</code> <code>tie_order</code> (any)
+<code>win.rank</code> <code>tie_order</code> (any); <code>win.ntile</code> <code>tie_order</code> (any)
 </dd>
 <dt>Constructs</dt>
 <dd>

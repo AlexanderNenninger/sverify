@@ -35,7 +35,7 @@ The dataset's name.
 The [schema](Node.schema.md#sverify.Node.schema) facet's fields, as the events have them.
 
 `version: str | None`  
-The `version` facet's `datasetVersion`, if any.
+The [version](types.Reading.md#sverify.types.Reading.version) facet's `datasetVersion`, if any.
 
 `producer: dict[str, str]`  
 The job of the last run that wrote it (`namespace/name`), its run id and the `producer` URI.

@@ -35,7 +35,7 @@ The statement the [sql](types.Needed.md#sverify.types.Needed.sql) facet carries.
 The query in it: the statement itself, or the select a `create table as` or `create view as` wraps.
 
 `dialect: str | None`  
-The facet's [dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect), else the scheme of its input datasets' namespace (`duckdb://shop.duckdb` is `duckdb`); None where neither names one.
+The facet's [dialect](types.Reading.md#sverify.types.Reading.dialect), else the scheme of its input datasets' namespace (`duckdb://shop.duckdb` is `duckdb`); None where neither names one.
 
 `inputs: list[Upstream]`  
 The input datasets the query reads, with their [schema](Node.schema.md#sverify.Node.schema) facets.

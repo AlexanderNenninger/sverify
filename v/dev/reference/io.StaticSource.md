@@ -19,7 +19,7 @@ io.StaticSource(
 
 the rows a test feeds in.
 
-Its `version` is the caller's (a release number, a batch id), and its [digest](io.Source.md#sverify.io.Source.digest) is recorded next to it, so a sink can write a node reading it exactly once. [apply](io.StaticSource.md#sverify.io.StaticSource.apply) changes some rows (the next refresh gets exactly that change); [replace](sql.Dialect.md#sverify.sql.Dialect.replace) swaps the whole table (the next refresh diffs the two). [name](io.Secret.md#sverify.io.Secret.name) is the table's name in the plans that read it.
+Its [version](types.Reading.md#sverify.types.Reading.version) is the caller's (a release number, a batch id), and its [digest](io.Source.md#sverify.io.Source.digest) is recorded next to it, so a sink can write a node reading it exactly once. [apply](io.StaticSource.md#sverify.io.StaticSource.apply) changes some rows (the next refresh gets exactly that change); [replace](sql.Dialect.md#sverify.sql.Dialect.replace) swaps the whole table (the next refresh diffs the two). [name](io.Secret.md#sverify.io.Secret.name) is the table's name in the plans that read it.
 
 
 ## Parameters
@@ -63,9 +63,9 @@ What a refresh does with a batch that breaks a precondition, for transforms that
 |----|----|
 | [apply()](#apply) | Insert and delete rows (an Arrow table, or tuples in schema |
 | [changes()](#changes) | The change from version `since` to the current one, as a refresh |
-| [consumed()](#consumed) | `reader` has committed `version` (`ChangeLog.consumed`). |
+| [consumed()](#consumed) | `reader` has committed [version](types.Reading.md#sverify.types.Reading.version) (`ChangeLog.consumed`). |
 | [latest()](#latest) | The current version. |
-| [replace()](#replace) | Swap in a new table at `version`, above the current one. The |
+| [replace()](#replace) | Swap in a new table at [version](types.Reading.md#sverify.types.Reading.version), above the current one. The |
 | [schema()](#schema) | The current table's schema. |
 | [snapshot()](#snapshot) | The current table, as a refresh reads it. |
 
@@ -85,7 +85,7 @@ apply(changes, version=None)
 ```
 
 
-order), as `version` (default: one above the current one).
+order), as [version](types.Reading.md#sverify.types.Reading.version) (default: one above the current one).
 
 The next [refresh](Node.refresh.md#sverify.Node.refresh) of a node reading the source gets exactly this change (several [apply](io.StaticSource.md#sverify.io.StaticSource.apply) calls in between add up), so the node is updated from it rather than recomputed.
 
@@ -104,7 +104,7 @@ The new version, above the current one. Default: one above the current one.
 
 
 `ValueError`  
-`version` is not above the current version, or a deleted row is not in the table (nothing is changed).
+[version](types.Reading.md#sverify.types.Reading.version) is not above the current version, or a deleted row is not in the table (nothing is changed).
 
 
 ##### Examples
@@ -184,7 +184,7 @@ The rows [apply](io.StaticSource.md#sverify.io.StaticSource.apply) inserted and 
 #### consumed()
 
 
-`reader` has committed `version` (`ChangeLog.consumed`).
+`reader` has committed [version](types.Reading.md#sverify.types.Reading.version) (`ChangeLog.consumed`).
 
 
 Usage
@@ -216,7 +216,7 @@ latest()
 #### replace()
 
 
-Swap in a new table at `version`, above the current one. The
+Swap in a new table at [version](types.Reading.md#sverify.types.Reading.version), above the current one. The
 
 
 Usage
@@ -245,7 +245,7 @@ Their version, above the current one.
 
 
 `ValueError`  
-`version` is not above the current version.
+[version](types.Reading.md#sverify.types.Reading.version) is not above the current version.
 
 
 ------------------------------------------------------------------------
@@ -298,4 +298,4 @@ The version and the rows, with no facts from metadata.
 
 
 `ValueError`  
-`version` is not the current one; a static table keeps only its current contents.
+[version](types.Reading.md#sverify.types.Reading.version) is not the current one; a static table keeps only its current contents.

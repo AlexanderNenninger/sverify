@@ -71,7 +71,7 @@ Report(
     _conditions=dict(),
     _dialect="ibis",
     ties=dict(),
-    _sql_front_ends=(),
+    sql_front_ends=(),
     dialect_differences=(),
     _no_facts=None,
     _stated_facts=None,
@@ -279,8 +279,8 @@ The language of the transformation: the report names functions and writes code i
 `ties: dict[str, list[str]] = dict()`  
 For a result not determined up to row order ([deterministic](types.Route.md#sverify.types.Route.deterministic)), the `sv.unique(...)` per input table that would determine it: the partition (or grouping) and order columns of its windows and ordered aggregates.
 
-`_sql_front_ends: tuple[str, …] = ()`  
-The SQL front-ends other than DuckDB's that read the plan's SQL (`sverify.sql(dialect=)`), each as `package version (dialect)`: what the SQL means is theirs (`docs/trusted-base.md`).
+`sql_front_ends: tuple[Reading, …] = ()`  
+The SQL front-ends that read the transformation's SQL, one per dialect (`sverify.sql(dialect=)`, DuckDB's for a SQL string), each with its package, version and what its reading assumes: what the SQL means is theirs (`docs/trusted-base.md`). Empty for a transformation without SQL.
 
 `dialect_differences: tuple[DialectDifference, …] = ()`  
 For SQL, where the reference reads the text differently from DuckDB, as a value it gives and DuckDB does not: a double or decimal cast to an integer (the reference truncates, DuckDB rounds) and `corr` of one pair or a constant side (NULL, NaN). Each entry has the construct, where it is, both readings, an example, and the spellings that mean the same under both semantics. Empty under `semantics="duckdb"` and for an Ibis transformation (`docs/reference-semantics.md`, "DuckDB SQL under the reference"). The verdict is unchanged: the list says what the proof covers.

@@ -4106,7 +4106,7 @@ Reproduction:
 
 How sverify handles it:
 
-- `DeltaSource.contract(version)` reads the latest table's history and keeps the commits up to `version` (`_last_contract`), where it loaded the table at `version` before and so returned the latest contract.
+- `DeltaSource.contract(version)` reads the latest table's history and keeps the commits up to [version](../reference/types.Reading.md#sverify.types.Reading.version) (`_last_contract`), where it loaded the table at [version](../reference/types.Reading.md#sverify.types.Reading.version) before and so returned the latest contract.
 
 Status: Covered by [delta-io/delta-rs#5167](https://github.com/delta-io/delta-rs/issues/5167) (open, filed 2026-11-30): `history()` labels entries with the wrong version when the log has commits newer than the loaded table. Reproduces on deltalake 1.7.0.
 

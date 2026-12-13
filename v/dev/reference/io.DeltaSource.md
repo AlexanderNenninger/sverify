@@ -103,7 +103,7 @@ print(big.refresh())
 | Name | Description |
 |----|----|
 | [changes()](#changes) | The change from version `since` to `until`, as a refresh reads it. |
-| [contract()](#contract) | The contract the last sverify commit up to `version` recorded. |
+| [contract()](#contract) | The contract the last sverify commit up to [version](types.Reading.md#sverify.types.Reading.version) recorded. |
 | [latest()](#latest) | The table's latest version. |
 | [schema()](#schema) | The table's schema at its latest version, as Arrow; the declared |
 | [snapshot()](#snapshot) | The table's rows at a version, with what its metadata says about |
@@ -155,7 +155,7 @@ reason.
 #### contract()
 
 
-The contract the last sverify commit up to `version` recorded.
+The contract the last sverify commit up to [version](types.Reading.md#sverify.types.Reading.version) recorded.
 
 
 Usage

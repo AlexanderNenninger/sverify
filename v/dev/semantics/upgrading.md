@@ -20,7 +20,7 @@ Each breaking change of a release has a migration note below: what to write in i
 
 # After 0.10
 
-Pass input tables to `sv.sql` in a mapping: `sv.sql(query, orders=orders)` becomes `sv.sql(query, tables={"orders": orders})`. Keys such as [name](../reference/io.Secret.md#sverify.io.Secret.name) and [dialect](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect) are then ordinary table names. A step inside [pipe](../reference/Node.pipe.md#sverify.Node.pipe) still takes its inputs from the pipeline.
+Pass input tables to `sv.sql` in a mapping: `sv.sql(query, orders=orders)` becomes `sv.sql(query, tables={"orders": orders})`. Keys such as [name](../reference/io.Secret.md#sverify.io.Secret.name) and [dialect](../reference/types.Reading.md#sverify.types.Reading.dialect) are then ordinary table names. A step inside [pipe](../reference/Node.pipe.md#sverify.Node.pipe) still takes its inputs from the pipeline.
 
 A route and a report's meaning name the profile their proof is under [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics), as `Report.semantics` and the report's JSON already do: `route.profile` becomes `route.semantics`, and `report.meaning.profile` becomes `report.meaning.semantics`.
 

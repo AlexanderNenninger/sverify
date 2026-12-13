@@ -32,7 +32,7 @@ A node with a contract (a transform's result, stored or not).
 The contract's `id`. Default: a UUID derived from the node's name, the same on every export.
 
 `version: str = ``"1.0.0"`  
-The contract's `version`. Default "1.0.0".
+The contract's [version](types.Reading.md#sverify.types.Reading.version). Default "1.0.0".
 
 `status: str = ``"active"`  
 The contract's [status](Node.status.md#sverify.Node.status). Default "active".

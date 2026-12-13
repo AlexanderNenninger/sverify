@@ -79,6 +79,7 @@
 - [types.Meaning](https://alexandernenninger.github.io/sverify/reference/types.Meaning.html)
 - [types.Rewrites](https://alexandernenninger.github.io/sverify/reference/types.Rewrites.html)
 - [types.DialectDifference](https://alexandernenninger.github.io/sverify/reference/types.DialectDifference.html)
+- [types.Reading](https://alexandernenninger.github.io/sverify/reference/types.Reading.html)
 
 #### Transforms, nodes and refresh
 > A source piped into a contracted transform, `orders.pipe(paid)`, builds a node. Nodes compose left to right with `.pipe`, are stored with `.write(sink)`, and are kept up to date by `.refresh()`, with update plans proved equal to a full recompute.
@@ -266,6 +267,7 @@
 - [profiles.Runtime](https://alexandernenninger.github.io/sverify/reference/profiles.Runtime.html)
 - [profiles.Setting](https://alexandernenninger.github.io/sverify/reference/profiles.Setting.html)
 - [profiles.SQLFrontEnd](https://alexandernenninger.github.io/sverify/reference/profiles.SQLFrontEnd.html)
+- [profiles.Lifted](https://alexandernenninger.github.io/sverify/reference/profiles.Lifted.html)
 - [profiles.plugins](https://alexandernenninger.github.io/sverify/reference/profiles.plugins.html)
 - [profiles.PLUGIN_API](https://alexandernenninger.github.io/sverify/reference/profiles.PLUGIN_API.html)
 - [profiles.Finite](https://alexandernenninger.github.io/sverify/reference/profiles.Finite.html)

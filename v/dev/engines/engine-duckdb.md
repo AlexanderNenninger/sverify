@@ -63,7 +63,7 @@ The engine profiles are siblings, and no engine profile refines another or the r
 
 # Shims
 
-DuckDB gives the reference's value natively for 34 options. For the rest, the translation applies 12 shims, each proved to give the reference's value:
+DuckDB gives the reference's value natively for 32 options. For the rest, the translation applies 12 shims, each proved to give the reference's value:
 
 | Shim | What it does | Cost | Options |
 |----|----|----|----|

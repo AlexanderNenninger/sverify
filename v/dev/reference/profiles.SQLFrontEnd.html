@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">types.DialectDifference</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1518,6 +1524,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
   </div>
@@ -1851,7 +1863,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L143-L176" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L154-L184" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">profiles</span><span class="op">.</span><span class="sig-name">SQLFrontEnd</span>(
@@ -1872,9 +1884,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p>The SQLGlot <code>read=</code> name, which is also the dialect’s name in <code>sverify.sql(dialect=)</code> and <code>sverify check --dialect</code>. It names a dialect SQLGlot knows: sverify parses the text with it before the lift, to find the tables a query reads before any schema is known and to split a <code>.sql</code> file into statements. A dialect SQLGlot lacks subclasses the closest one, which SQLGlot registers under its class name in lower case.</p>
 </dd>
-<dt><code><span class="doc-parameter-name">lift</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[str, Mapping[str, Any], str], Any]</span></code></dt>
+<dt><code><span class="doc-parameter-name">lift</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[str, Mapping[str, Any], str], Lifted]</span></code></dt>
 <dd>
-<p><code>lift(query, schemas, semantics)</code>: the plan of <code>query</code> over the Ibis schemas <a href="ContractedTransform.html#sverify.ContractedTransform.schemas" class="gdls-link gdls-code">schemas</a> (by table name), under the profile <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> names, as what <code>sverify.sql_lift.Lifted</code> is. Sverify reads its <code>.plan</code> (protobuf JSON), <code>.schema</code> (Ibis), <code>.differences</code> (where the reading differs from DuckDB’s), <code>.context</code> (the Ibis types of the context columns the plan reads, None for none) and, where it has one, <code>.partial_sums</code> (the partial sums the plan states, which a report names). It reads the semantics its dialect has and refuses any other by name (<a href="sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a>, or <code>ValueError</code> for a name it does not know), never by reading the query as another dialect.</p>
+<p><code>lift(query, schemas, semantics)</code>: the <a href="profiles.Lifted.html#sverify.profiles.Lifted" class="gdls-link gdls-code">Lifted</a> query, its plan over the Ibis schemas <a href="ContractedTransform.html#sverify.ContractedTransform.schemas" class="gdls-link gdls-code">schemas</a> (by table name) under the profile <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> names, with its <a href="io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a>, <a href="Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>, <a href="profiles.Lifted.html#sverify.profiles.Lifted.differences" class="gdls-link gdls-code">differences</a>, <a href="profiles.Lifted.html#sverify.profiles.Lifted.context" class="gdls-link gdls-code">context</a> and <a href="profiles.Lifted.html#sverify.profiles.Lifted.partial_sums" class="gdls-link gdls-code">partial_sums</a>. Sverify calls it with <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> the plugin’s engine or <code>"portable"</code> and refuses any other before the lift; the lift may refuse <code>"portable"</code> (<a href="sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a>), never by reading the query as another dialect.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">assumes</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">""</span></span></code></dt>
 <dd>

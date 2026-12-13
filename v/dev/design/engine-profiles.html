@@ -823,7 +823,7 @@ Integers divided by zero follow <code>error_on_division_by_zero</code> (on by de
 <td>a <a href="../reference/profiles.Profile.html#sverify.profiles.Profile" class="gdls-link gdls-code">Profile</a>: how the checker’s profile of the engine is reached (below)</td>
 </tr>
 <tr class="odd">
-<td><a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.dialect" class="gdls-link gdls-code">dialect</a></td>
+<td><a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a></td>
 <td>makes the <a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">sverify.sql.Dialect</a> that <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> writes</td>
 </tr>
 <tr class="even">
@@ -855,7 +855,7 @@ Integers divided by zero follow <code>error_on_division_by_zero</code> (on by de
 <li><code>run(con, plan_json, session, *, keep, finite, tie_free)</code> runs over a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a>’s tables;</li>
 <li><code>run_tables(plan_json, tables, *, guard_free=False, finite=True)</code> runs over Arrow tables by name;</li>
 <li><a href="../reference/types.Route.html#sverify.types.Route.fallbacks" class="gdls-link gdls-code">fallbacks</a> are the nodes it runs outside its chosen executor, which <code>streaming="require"</code> refuses;</li>
-<li><code>session</code>, <code>version</code>, <code>read_settings</code>, <a href="../reference/io.Source.html#sverify.io.Source.restore" class="gdls-link gdls-code">restore</a> and <code>refuse_declared_types</code>.</li>
+<li><code>session</code>, <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a>, <code>read_settings</code>, <a href="../reference/io.Source.html#sverify.io.Source.restore" class="gdls-link gdls-code">restore</a> and <code>refuse_declared_types</code>.</li>
 </ul>
 <p>Three attributes are values: <code>local</code> (a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a> takes the engine), <code>modules</code> (what a run needs) and <a href="../reference/Node.credentials.html#sverify.Node.credentials" class="gdls-link gdls-code">credentials</a> (the secrets <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> takes). The dialect says what its SQL writes for the rows (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.rows" class="gdls-link gdls-code">Dialect.rows</a>) and the engine’s own context functions (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.context_native" class="gdls-link gdls-code">Dialect.context_native</a>).</p>
 <p>An installed package’s record replaces a built-in record of the same engine whole. Snowflake’s dialect is sverify’s (<code>sverify._builtin.snowflake</code>), and the private package that brings its profile registers the whole engine. If two installed records claim one engine, sverify warns when it reads its plugins. Any use of that engine’s name (<code>semantics=</code>, <code>dialect=</code>, a run, a lookup) then raises a <code>ValueError</code> that names both packages. The same goes for an engine whose record does not load. The reference and the other engines work as before.</p>

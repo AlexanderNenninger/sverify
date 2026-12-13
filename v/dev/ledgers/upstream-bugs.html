@@ -4301,7 +4301,7 @@ Spark 4.3.0: <code>SELECT false = true &lt; false, (false = true) &lt; false, fa
 </ul>
 <p>How sverify handles it:</p>
 <ul>
-<li><code>DeltaSource.contract(version)</code> reads the latest table’s history and keeps the commits up to <code>version</code> (<code>_last_contract</code>), where it loaded the table at <code>version</code> before and so returned the latest contract.</li>
+<li><code>DeltaSource.contract(version)</code> reads the latest table’s history and keeps the commits up to <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> (<code>_last_contract</code>), where it loaded the table at <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> before and so returned the latest contract.</li>
 </ul>
 <p>Status: Covered by <a href="https://github.com/delta-io/delta-rs/issues/5167">delta-io/delta-rs#5167</a> (open, filed 2026-11-30): <code>history()</code> labels entries with the wrong version when the log has commits newer than the loaded table. Reproduces on deltalake 1.7.0.</p>
 <p>See: upstream <a href="https://github.com/delta-io/delta-rs/issues/5167" class="uri">https://github.com/delta-io/delta-rs/issues/5167</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/delta.py"><code>python/src/sverify/io/delta.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_api_1_0_io.py"><code>python/tests/test_api_1_0_io.py</code></a>.</p>

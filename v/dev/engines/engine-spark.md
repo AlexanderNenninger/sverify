@@ -61,7 +61,7 @@ The profile stands beside the others; it refines neither DuckDB's nor Polars's n
 
 # Shims
 
-Spark gives the reference's value natively for 32 options. For the rest, the translation applies 12 shims, each proved to give the reference's value:
+Spark gives the reference's value natively for 31 options. For the rest, the translation applies 12 shims, each proved to give the reference's value:
 
 | Shim | What it does | Cost | Options |
 |----|----|----|----|

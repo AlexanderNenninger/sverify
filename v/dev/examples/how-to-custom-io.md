@@ -282,7 +282,7 @@ for use in stored.credentials():
 
 # Fixing common errors
 
-- [AuditError](../reference/errors.AuditError.md#sverify.errors.AuditError) from `refresh(audit=True)`: the table no longer matches what the batches built, so the source's [assumes](../reference/io.SourceBatch.md#sverify.io.SourceBatch.assumes) broke. Nothing was applied. Read the source again from scratch, or change it to return `"snapshot"` batches, which assume nothing.
+- [AuditError](../reference/errors.AuditError.md#sverify.errors.AuditError) from `refresh(audit=True)`: the table no longer matches what the batches built, so the source's [assumes](../reference/types.Reading.md#sverify.types.Reading.assumes) broke. Nothing was applied. Read the source again from scratch, or change it to return `"snapshot"` batches, which assume nothing.
 - A state written again after every restart: the sink keeps the default [contract()](../reference/io.Sink.md#sverify.io.Sink.contract), which lives only as long as the process. Read the contract back from the sink.
 - A restarted job that recomputes from the whole table: the source has no [restore](../reference/io.Source.md#sverify.io.Source.restore), or [restore](../reference/io.Source.md#sverify.io.Source.restore) returned None for the recorded cursor.
 - [ConcurrentWriteError](../reference/errors.ConcurrentWriteError.md#sverify.errors.ConcurrentWriteError): another process committed to the sink first. The next refresh writes the whole table.

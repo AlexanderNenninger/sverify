@@ -385,11 +385,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#zeros-and-nan" id="toc-zeros-and-nan" class="nav-link" data-scroll-target="#zeros-and-nan">Zeros and NaN</a></li>
   <li><a href="#float-tolerance" id="toc-float-tolerance" class="nav-link" data-scroll-target="#float-tolerance">Float tolerance</a></li>
   <li><a href="#time-truncation" id="toc-time-truncation" class="nav-link" data-scroll-target="#time-truncation">Time truncation</a></li>
-  <li><a href="#the-other-components" id="toc-the-other-components" class="nav-link" data-scroll-target="#the-other-components">The other components</a></li>
+  <li><a href="#other-components" id="toc-other-components" class="nav-link" data-scroll-target="#other-components">Other components</a></li>
   </ul></li>
   <li><a href="#picking-lenses-in-verify" id="toc-picking-lenses-in-verify" class="nav-link" data-scroll-target="#picking-lenses-in-verify">Picking lenses in <code>verify</code></a></li>
-  <li><a href="#common-errors" id="toc-common-errors" class="nav-link" data-scroll-target="#common-errors">Common errors</a></li>
   <li><a href="#choosing-a-lens" id="toc-choosing-a-lens" class="nav-link" data-scroll-target="#choosing-a-lens">Choosing a lens</a></li>
+  <li><a href="#common-errors" id="toc-common-errors" class="nav-link" data-scroll-target="#common-errors">Common errors</a></li>
   <li><a href="#next-steps" id="toc-next-steps" class="nav-link" data-scroll-target="#next-steps">Next steps</a></li>
   </ul>
 </nav>
@@ -435,10 +435,10 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>Sverify’s lenses let you choose what counts as equal when it compares results.</p>
-<p>Two receipts for the same purchase can list the items in another order, or show a total a cent apart after rounding, and you may still count them as the same purchase. A different item never is. A lens is that choice of which differences pass: <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> decides whether the order of the items counts, and <a href="../reference/types.Lenses.html#sverify.types.Lenses.floats" class="gdls-link gdls-code">floats</a> how much rounding passes.</p>
-<p>Each lens relaxes one part of a result, such as the order of the rows or the last bits of a double. An engine’s result is correct when it equals, up to the lenses, a result the reference allows (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a>), so the lenses you pick decide which engine results sverify accepts.</p>
-<p>The examples on this page run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
+<p>A lens names the differences between two results that don’t matter, so sverify still counts the results as equal. Sverify compares results up to the lenses you name.</p>
+<p>Two receipts for the same purchase can list the items in another order, or show a total a cent apart after rounding, and you may still count them as the same purchase. A different item never is. A lens makes that choice for one component of a result: <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> decides whether the order of the rows counts, and <a href="../reference/types.Lenses.html#sverify.types.Lenses.floats" class="gdls-link gdls-code">floats</a> how much rounding passes.</p>
+<p>An engine’s result is correct when it equals, up to the lenses, a result the reference allows (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a>), so the lenses decide which engine results sverify accepts.</p>
+<p>The examples run in order from this setup, and <code>python/tests/test_readme.py</code> checks their output:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> datetime</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
@@ -450,7 +450,7 @@ main section.level2 {
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> con.table(<span class="st">"orders"</span>)</span></code></pre></div>
 <section id="what-each-lens-relaxes" class="level1">
 <h1>What each lens relaxes</h1>
-<p><code>sv.equivalent(...)</code> names the lenses, and its <a href="../reference/types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> compares two tables up to them. Each component you leave out is exact, except <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a>, which is a multiset unless you say otherwise.</p>
+<p><code>sv.equivalent(...)</code> names the lenses, and its <a href="../reference/types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> compares two tables up to them. Inside <code>sv.equivalent</code>, a component you leave out is exact, except <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a>, which defaults to a multiset. With no <code>sv.equivalent</code> in <code>ensures</code>, sverify uses the default lenses (<a href="#picking-lenses-in-verify">Picking lenses in <code>verify</code></a>).</p>
 <section id="row-order" class="level2">
 <h2 class="anchored" data-anchor-id="row-order">Row order</h2>
 <p><code>rows="multiset"</code> ignores the order of the rows, and <code>rows="sequence"</code> keeps it:</p>
@@ -460,7 +460,7 @@ main section.level2 {
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># False</span></span>
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(sv.equivalent(rows<span class="op">=</span><span class="st">"multiset"</span>).equal(a, b))</span>
 <span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co"># True</span></span></code></pre></div>
-<p>Between the two, <code>rows="ties permuted"</code> keeps the order, except among rows that tie in the plan’s sort, which an engine may return in any order from one run to the next.</p>
+<p><code>rows="ties permuted"</code> sits between the two. It keeps the order except among rows that tie in the plan’s sort, which an engine may return in any order from one run to the next.</p>
 </section>
 <section id="zeros-and-nan" class="level2">
 <h2 class="anchored" data-anchor-id="zeros-and-nan">Zeros and NaN</h2>
@@ -492,14 +492,14 @@ main section.level2 {
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(sv.equivalent(timestamps<span class="op">=</span><span class="st">"ms"</span>).equal(s, u))</span>
 <span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="co"># True</span></span></code></pre></div>
 </section>
-<section id="the-other-components" class="level2">
-<h2 class="anchored" data-anchor-id="the-other-components">The other components</h2>
-<p>The rest relax the order of a list’s elements, case and Unicode forms in strings, a decimal’s scale and an error’s message. <a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a> lists them with their levels.</p>
+<section id="other-components" class="level2">
+<h2 class="anchored" data-anchor-id="other-components">Other components</h2>
+<p>The other components relax the order of a list’s elements, case and Unicode forms in strings, a decimal’s scale and an error’s message. <a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a> lists their levels, and <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation">the default lenses</a> give each component’s default and the reason for it.</p>
 </section>
 </section>
 <section id="picking-lenses-in-verify" class="level1">
 <h1>Picking lenses in <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a></h1>
-<p>Put <code>sv.equivalent(...)</code> in <code>ensures</code>. Without it, sverify uses the default lenses: rows and list elements as multisets, one zero and one NaN, doubles within the plan’s bound, and every other value exact (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation">the default lenses</a>). <code>report.lenses</code> prints the lenses a report was proved under:</p>
+<p>Put <code>sv.equivalent(...)</code> in <code>ensures</code>. Without it, sverify uses the default lenses: rows and list elements as multisets, one zero and one NaN, doubles within the plan’s bound, and every other value exact (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation">the default lenses</a>). <code>report.lenses</code> holds the lenses the checker proved the report under:</p>
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>declared <span class="op">=</span> sv.verify(</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    t.select(t.<span class="bu">id</span>, unit<span class="op">=</span>t.total <span class="op">//</span> t.qty),</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.qty <span class="op">!=</span> <span class="dv">0</span>, _.total <span class="op">&gt;=</span> <span class="dv">0</span>]},</span>
@@ -508,7 +508,7 @@ main section.level2 {
 <span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="co"># equivalent(elements='multiset', floats=plan, zeros='canon')</span></span>
 <span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(declared.lenses.equal(a, b))</span>
 <span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="co"># True</span></span></code></pre></div>
-<p>To keep the order of the rows, name <code>rows="sequence"</code>. The checker proves the order only for a result sorted on columns that contain a key of the sort’s input (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation">the <code>rows</code> default</a>), so the plan sorts on <code>id</code> and the preconditions make <code>id</code> unique:</p>
+<p>The checker proves the order of the rows only for a result sorted on columns that contain a key of the sort’s input (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation">the <code>rows</code> default</a>). For such a result, name <code>rows="sequence"</code> to keep the order. Here the plan sorts on <code>id</code>, and the preconditions make <code>id</code> unique:</p>
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>in_order <span class="op">=</span> sv.verify(</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    t.select(t.<span class="bu">id</span>, unit<span class="op">=</span>t.total <span class="op">//</span> t.qty).order_by(<span class="st">"id"</span>),</span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.qty <span class="op">!=</span> <span class="dv">0</span>, _.total <span class="op">&gt;=</span> <span class="dv">0</span>, sv.unique(<span class="st">"id"</span>)]},</span>
@@ -521,24 +521,11 @@ main section.level2 {
 <span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(in_order.lenses.equal(a, b))</span>
 <span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="co"># False</span></span></code></pre></div>
 </section>
-<section id="common-errors" class="level1">
-<h1>Common errors</h1>
-<ul>
-<li><p>A component you leave out of <code>sv.equivalent</code> is exact, doubles included (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation">the default lenses</a>), and an engine that sums in its own order then doesn’t match. Name <code>floats="plan"</code> too.</p></li>
-<li><p>With <code>rows="sequence"</code>, a sort on columns that hold no key leaves its ties open, and a run that needs the order refuses the plan. Sort on a key, or use <code>rows="ties permuted"</code>, which a sort on a non-key meets (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_profiles_e2e.py">test</a>).</p></li>
-<li><p>A level the component doesn’t have raises <code>ValueError</code> and names the levels it has:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    sv.equivalent(rows<span class="op">=</span><span class="st">"sorted"</span>)</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> <span class="pp">ValueError</span> <span class="im">as</span> e:</span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="co"># equivalent's rows must be one of 'sequence', 'ties permuted', 'multiset', not 'sorted'</span></span></code></pre></div></li>
-</ul>
-</section>
 <section id="choosing-a-lens" class="level1">
 <h1>Choosing a lens</h1>
-<p>A finer lens implies every coarser one: two results equal under a lens are equal under every lens above it in the diagram. Each column orders one component, finest at the bottom, and a lens is finer than another when it sits at or below it in every column:</p>
+<p>Pick the coarsest lens the result’s consumer allows. Where an engine differs from the reference only in what the lens ignores, the engine runs the plan. Under a finer lens the same engine needs a shim or is refused (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a>).</p>
+<p>Two results equal under a lens are equal under every coarser lens. In the diagram each column orders one component, finest at the bottom, and a lens is finer than another when it sits at or below it in every column:</p>
 <p><img src="https://raw.githubusercontent.com/AlexanderNenninger/sverify/main/python/assets/lens-order.svg" alt="The lenses ordered by refinement, one column per component, finest at the bottom" width="640"></p>
-<p>Pick the coarsest lens the result’s consumer allows. A coarser lens accepts more engine results: where an engine differs from the reference only in what the lens ignores, it runs the plan. Under a finer lens the same engine needs a shim or is refused (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">getting past a refusal</a>).</p>
 <!--
 Each edge of the diagram (python/assets/lens-order.svg), with what proves it. An edge X to Y
 reads "X refines Y": `Obs.le X Y` (core/Sverify/Core/Observations.lean), and
@@ -572,7 +559,20 @@ to X is equality up to Y. Python's names map to Lean's in `Seen.ofJson?`
   plans up to a lens (ruling U-2026-12-05-same-composes-with-lenses, not yet
   in the API) adds no level.
 -->
-<p><code>Relation.Equiv_mono</code> proves each edge (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/ObsEquiv.lean">ObsEquiv.lean</a>), the strings chain under the hypothesis <code>ObsCtx.WF.str_mono</code>, which <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_observation.py">a test</a> checks and no lemma proves. The diagram leaves out a tolerance against a wider one and the levels of <a href="../reference/Report.errors.html#sverify.Report.errors" class="gdls-link gdls-code">errors</a>, since no lemma proves those. Every column is a chain except floats, where a bound is below only itself (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Observations.lean"><code>FloatObs.le</code></a>), so <a href="../reference/io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a> and a tolerance have no common coarser level.</p>
+<p><code>Relation.Equiv_mono</code> proves each edge (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/ObsEquiv.lean">ObsEquiv.lean</a>). The strings chain rests on the hypothesis <code>ObsCtx.WF.str_mono</code>, which <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_observation.py"><code>test_observation.py</code></a> checks and no lemma proves. The diagram draws no edge from a tolerance to a wider one and leaves out the levels of <a href="../reference/Report.errors.html#sverify.Report.errors" class="gdls-link gdls-code">errors</a>, since no lemma proves those. Every column is a chain except floats, where a bound is below only itself (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Observations.lean"><code>FloatObs.le</code></a>), so <a href="../reference/io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a> and a tolerance have no common coarser level.</p>
+</section>
+<section id="common-errors" class="level1">
+<h1>Common errors</h1>
+<ul>
+<li><p>A component you leave out of <code>sv.equivalent</code> is exact, doubles included (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation">the default lenses</a>). An engine that sums in its own order then doesn’t match. Name <code>floats="plan"</code> too.</p></li>
+<li><p>With <code>rows="sequence"</code>, a sort on columns that hold no key leaves its ties open, and sverify refuses a run that needs the order. Sort on a key, or use <code>rows="ties permuted"</code>, which holds for a sort on any columns (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_profiles_e2e.py">the end-to-end profile tests</a>).</p></li>
+<li><p>A level the component doesn’t have raises <code>ValueError</code> and names the levels it has:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    sv.equivalent(rows<span class="op">=</span><span class="st">"sorted"</span>)</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> <span class="pp">ValueError</span> <span class="im">as</span> e:</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="co"># equivalent's rows must be one of 'sequence', 'ties permuted', 'multiset', not 'sorted'</span></span></code></pre></div></li>
+</ul>
 </section>
 <section id="next-steps" class="level1">
 <h1>Next steps</h1>

@@ -29,6 +29,7 @@ The SQL lift, the Ibis producer, the SQL writer and the Polars translator raise 
 | [construct](#construct) | The construct refused, as `"function md5"` for a function (its lower-case |
 | [hint](#hint) | What to do instead, as the end of the message says it (a rewrite sverify |
 | [issue](#issue) | The open issue whose work would lift the refusal, as its number (`866` for |
+| [reads_clock](#reads_clock) | Whether the refused construct reads the clock, as `CURRENT_TIMESTAMP` |
 | [sql](#sql) | The SQL fragment the SQL lift refused, as the lift writes it (shortened): the |
 
 ------------------------------------------------------------------------
@@ -74,6 +75,21 @@ The open issue whose work would lift the refusal, as its number (`866` for
 
 
 \#866); None where none does. The message may name it too, for the reader.
+
+
+------------------------------------------------------------------------
+
+
+#### reads_clock
+
+
+Whether the refused construct reads the clock, as `CURRENT_TIMESTAMP`
+
+
+`reads_clock: bool`
+
+
+or `NOW()` do: its value differs on every run, and a constant for the run's time, written in its place, is read. `random()` and `uuid()` are refused too, but have no such constant.
 
 
 ------------------------------------------------------------------------

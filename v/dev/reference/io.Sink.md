@@ -199,7 +199,7 @@ the one this process wrote last.
 
 
 `ValueError`  
-A `version` for a sink that keeps no history.
+A [version](types.Reading.md#sverify.types.Reading.version) for a sink that keeps no history.
 
 
 ------------------------------------------------------------------------

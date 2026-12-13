@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">types.DialectDifference</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1518,6 +1524,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
   </div>
@@ -1825,6 +1837,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#construct" id="toc-construct" class="nav-link" data-scroll-target="#construct"><span class="doc-object-name doc-attribute doc-label doc-label-constant">construct</span></a></li>
   <li><a href="#hint" id="toc-hint" class="nav-link" data-scroll-target="#hint"><span class="doc-object-name doc-attribute doc-label doc-label-constant">hint</span></a></li>
   <li><a href="#issue" id="toc-issue" class="nav-link" data-scroll-target="#issue"><span class="doc-object-name doc-attribute doc-label doc-label-constant">issue</span></a></li>
+  <li><a href="#reads_clock" id="toc-reads_clock" class="nav-link" data-scroll-target="#reads_clock"><span class="doc-object-name doc-attribute doc-label doc-label-property">reads_clock</span></a></li>
   <li><a href="#sql" id="toc-sql" class="nav-link" data-scroll-target="#sql"><span class="doc-object-name doc-attribute doc-label doc-label-constant">sql</span></a></li>
   </ul></li>
   </ul>
@@ -1857,7 +1870,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_unsupported.py#L100-L135" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_unsupported.py#L120-L163" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">errors</span><span class="op">.</span><span class="sig-name">UnsupportedError</span>(
@@ -1912,6 +1925,14 @@ The open issue whose work would lift the refusal, as its number (<code>866</code
 </tr>
 <tr>
 <td>
+<a href="#reads_clock" class="doc-attribute doc-label doc-label-property">reads_clock</a>
+</td>
+<td>
+Whether the refused construct reads the clock, as <code>CURRENT_TIMESTAMP</code>
+</td>
+</tr>
+<tr>
+<td>
 <a href="#sql" class="doc-attribute doc-label doc-label-constant">sql</a>
 </td>
 <td>
@@ -1957,6 +1978,19 @@ The SQL fragment the SQL lift refused, as the lift writes it (shortened): the
 </div>
 <div class="doc-text">
 <p>#866); None where none does. The message may name it too, for the reader.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="reads_clock" class="level3">
+<h4 class="anchored" data-anchor-id="reads_clock"><span class="doc-object-name doc-attribute doc-label doc-label-property">reads_clock</span></h4>
+<div class="doc-subject">
+<p>Whether the refused construct reads the clock, as <code>CURRENT_TIMESTAMP</code></p>
+</div>
+<div class="doc-signature doc-attribute">
+<p><code><span class="doc-parameter-name">reads_clock</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span></code></p>
+</div>
+<div class="doc-text">
+<p>or <code>NOW()</code> do: its value differs on every run, and a constant for the run’s time, written in its place, is read. <code>random()</code> and <code>uuid()</code> are refused too, but have no such constant.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
