@@ -227,8 +227,11 @@ def test_params_are_bound_for_verify():
         sv.verify(expr, params={p: 0, q: "x"}, ensures=[ibis._.qty > 5]).verdict
         == sv.Verdict.UNPROVED
     )
-    with pytest.raises(ValueError, match="pass params"):
-        sv.verify(expr, params={p: 5})
+    # A parameter left out is any value of its type (#354, ruling 434).
+    half = sv.verify(expr, params={p: 5}, ensures=[ibis._.qty > 5])
+    assert half.verdict == sv.Verdict.PROVED, str(half)
+    assert half._params == ["param1 (int64) = 5"]
+    assert "param2 (string)" in str(half)
     with pytest.raises(TypeError, match="parameter's type"):
         sv.verify(expr, params={p: "five", q: "x"})
     with pytest.raises(TypeError, match="ibis.param"):
