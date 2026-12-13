@@ -312,6 +312,29 @@ _S3_OPTIONS = {
 }
 
 
+#: FileIO properties that choose how to reach S3 in ways the options above
+#: don't carry: a catalog that signs each request (`s3.signer`), a role, a
+#: named profile, unsigned requests, virtual-host addressing. A table whose
+#: FileIO sets one is read through its FileIO, in the driver, which honours it.
+_S3_UNMAPPED = (
+    "s3.signer",
+    "s3.role-arn",
+    "s3.role-session-name",
+    "client.role-arn",
+    "client.role-session-name",
+    "s3.profile-name",
+    "client.profile-name",
+    "s3.anonymous",
+    "s3.force-virtual-addressing",
+)
+
+
+def _s3_unmapped(properties: Mapping[str, str]) -> list[str]:
+    """The properties of `_S3_UNMAPPED` the FileIO sets (`s3.signer.uri`
+    counts as `s3.signer`)."""
+    return sorted(k for k in properties if k.startswith(_S3_UNMAPPED) and properties[k])
+
+
 def _s3_options(properties: Mapping[str, str]) -> dict[str, str]:
     """The object store options of a FileIO's `properties` (`_S3_OPTIONS`,
     the `s3.` ones over the `client.` ones), with `AWS_ALLOW_HTTP` for an
@@ -556,14 +579,17 @@ class IcebergSource(_TableSource):
         themselves (#173), by field id, with their position and equality
         deletes, and the same facts as `snapshot`. The files are local, or in
         S3 with the options of the table's FileIO (#3760). None where a file
-        is not Parquet or in another store, or `_by_id` is False."""
+        is not Parquet or in another store, the FileIO reaches S3 in a way
+        those options don't carry (`_S3_UNMAPPED`), or `_by_id` is False."""
         t = self.table()
         s = t.current_snapshot() if version is None else _at(t, version)
         if (version is not None and s is None and version != 0) or not _by_id(t):
             return None
         entries = _live_entries(t, s)
         uris = _file_uris(e["data_file"]["file_path"] for e in entries)
-        if uris is None:
+        if uris is None or (
+            any(local_path(u) is None for u in uris.values()) and _s3_unmapped(t.io.properties)
+        ):
             return None
         live = self._keep_entries(t, _data_entries(entries))
         kept = {e["data_file"]["file_path"]: e["sequence_number"] for e in live}

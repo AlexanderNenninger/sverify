@@ -137,7 +137,10 @@ them.
 A Delta table on S3 is read with its `Storage`. An Iceberg table on S3 is
 read with the S3 options of the table's FileIO, as the catalog configures
 them, credentials a REST catalog vends included. sverify reads them each
-time it reads the table and writes them nowhere
+time it reads the table and writes them nowhere. A FileIO that signs each
+request through the catalog (`s3.signer`), or sets a role, a profile,
+anonymous access or virtual-host addressing, keeps the table on the route
+through Arrow
 ([#3760](https://github.com/AlexanderNenninger/sverify/issues/3760)).
 
 DuckDB reads S3 tables through its `httpfs` extension, with a temporary secret made

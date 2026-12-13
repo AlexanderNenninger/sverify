@@ -23,11 +23,9 @@ from sverify._scan import Scan
 from sverify.engines import UnsupportedError
 from sverify.incremental import Pipeline
 from sverify.io import DeltaSink, IcebergSource
-from sverify.io.iceberg import _file_uris, _RowLevel, _s3_options
+from sverify.io.iceberg import _file_uris, _RowLevel, _s3_options, _s3_unmapped
 from test_io_iceberg_equality import delete_where_equal
 from test_io_native import httpfs, native, s3_orders  # noqa: F401  # httpfs is a fixture
-
-pytest.importorskip("moto.server")
 
 SENTINEL = "planted-token-3760"
 
@@ -179,6 +177,21 @@ def test_only_s3_files_are_read_in_place():
     assert _s3_options({"gcs.oauth2.token": "x", "s3.region": "eu-west-1"}) == {
         "AWS_REGION": "eu-west-1"
     }
+
+
+def test_a_remote_signing_catalog_reads_through_its_fileio(tmp_path, lake, monkeypatch):
+    """A FileIO that signs through the catalog, or picks a role, profile or
+    addressing style, reaches S3 in a way the scan's options can't carry: the
+    table keeps the Arrow route, which reads through that FileIO."""
+    src = orders(catalog(tmp_path, lake))
+    t = src.table()
+    t.io.properties["s3.signer.uri"] = "https://catalog.example/v1/sign"
+    monkeypatch.setattr(src, "table", lambda: t)
+    assert src._native() is None
+    assert _s3_unmapped({"s3.signer.uri": "u", "s3.role-arn": "r", "s3.region": "x"}) == [
+        "s3.role-arn",
+        "s3.signer.uri",
+    ]
 
 
 @pytest.mark.backend("duckdb")
