@@ -32,6 +32,26 @@ record predates them. A node whose quarantining condition is a callable computes
 every restart; state the condition as an Ibis deferred (`_.amount >= 0`) or SQL to
 resume it.
 
+`report.rewrites.rules` lists only the rules of the rewrite a run is given,
+and is empty where `report.rewrites.gate` is set. Code that read a rule there
+to learn what the analysis found reads the gate as well.
+
+The report's JSON is format 6: `rewrites` is an object with the fields of
+`report.rewrites`, and the top-level `run_gate` is gone. A reader of the JSON
+takes the gate from `rewrites.gate`, and the rules by id from `rewrites.rules`
+in place of the checker's sentences. `Report.from_json` reads formats 2 to 5 as
+before:
+
+```json
+{"rewrites": ["DISTINCT on a key"], "run_gate": null}
+```
+
+becomes
+
+```json
+{"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
+```
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and
