@@ -80,7 +80,7 @@ The selector holds for the SQL it was checked against, and only in a build that 
 - Check the compile of the same target and vars that `dbt build` uses. `dbt build` compiles again, and `var()`, `env_var()`, `target` and introspecting macros can give other SQL.
 - Build the upstream models and their tests too. In a partial build, select them with `+`: `dbt build --select +orders --exclude selector:sverify_proved`. Without them, a model may run on inputs that fail their tests.
 - Don't commit the `sverify_proved` selector. One written for an earlier compile can name tests that no longer hold.
-- Change a relation's rows during the build only by building it. Sverify-dbt reads the project's hooks and then skips nothing ([materializations](dbt-reference.md#materializations)). It doesn't read a statement a model's Jinja runs (`run_query`), a Python model or materialization that writes to another relation, or another job that loads a source while the build runs. A row loaded after the source's tests reaches the model untested.
+- Make sure that nothing but the build itself changes a relation's rows while it runs, such as a job loading a source. Sverify-dbt reads pre-hooks and post-hooks, but not every other writer ([materializations](dbt-reference.md#materializations)).
 
 [The measurements](dbt-measurements.md) give the saving on two public projects: [jaffle_shop](dbt-measurements.md#jaffle_shop-with-source-assumptions) and Cal-ITP's warehouse.
 
@@ -143,7 +143,7 @@ Sverify-dbt checks each model on its own, the way dbt builds it, under DuckDB's 
 
 The verdicts of a test ([`result.py`](../dbt/src/sverify_dbt/result.py)):
 
-- `proved`: the test holds on every run whose inputs pass their tests, and `dbt build` may skip it. Two exceptions: on an incremental model the table dbt builds is not only the SELECT's rows, and in a project with a pre-hook or post-hook a hook may change a relation after its tests ran. The report lists the test as proved of its SELECT, and `dbt build` still runs it.
+- `proved`: the test holds on every run whose inputs pass their tests, and `dbt build` may skip it. Where the table dbt builds may hold rows the SELECT does not give, the report lists the test as proved of its SELECT, and `dbt build` still runs it: on an incremental model, on a model with another materialization than table, view or ephemeral, and in a project with a pre-hook or post-hook ([materializations](dbt-reference.md#materializations)).
 - `not_proved`: it may fail, or sverify lacks a precondition. The report gives the reason, a counterexample where the search finds one, and the tests on the inputs under which it would hold. `dbt build` still runs it.
 - `not_checked`: sverify-dbt leaves the test to dbt. Examples are a singular test, a unit test, a test of the model as a whole, or a regex test with flags.
 - Refused: sverify-dbt does not read the model at all, and names the construct that stops it. Examples are `WITH RECURSIVE`, a Python model, or a table that is no `ref` or `source`. Its tests are not checked.
