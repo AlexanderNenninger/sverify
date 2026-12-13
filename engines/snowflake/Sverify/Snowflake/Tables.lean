@@ -1,0 +1,200 @@
+import SubstraitLean.Obligations
+
+/-!
+# Snowflake's choice table and observation rows
+
+Snowflake's choices and observation rows, and the proof that the table refines
+the core (`Profile.snowflake_le_core`), hence `Allowed_snowflake ⊆ Allowed_core`.
+`Profile.snowflake` (`Profile.lean`) states the functions.
+
+Ruling 346 Q2: no new core option. Where Snowflake differs from every core
+value, the row is `.any` at that option: `overflow` (integers are
+`NUMBER(38,0)`), `division_type` of integer `/` (a decimal), `avg_int_result`
+(a decimal), `sum_order` and `stat_algo`. The writer's shims and the
+lowering's templates realize the reference's values there; what they refuse
+is `Lowering.snowflake_refuses`.
+-/
+
+namespace Substrait
+
+/-! ## The choices and observation rows -/
+
+/-- The options the table states a row for; the rest are the core's
+(`uncharacterized`). -/
+def Profile.snowflake.stated : List String :=
+  ["overflow", "on_division_by_zero", "on_domain_error", "division_type", "min_mod_neg_one",
+   "rounding", "float_to_int", "nan_creation", "float_overflow", "zero_sign", "round_zero_sign",
+   "pow_one_inf", "nan_kind", "nan_order", "nan_equality", "list_null_order", "sum_order",
+   "window_sum_algo", "stat_algo", "quantile_interp", "avg_int_result", "empty_group_aggregates",
+   "null_order", "clustered", "tie_order", "tie_pick", "negative_start", "case_sensitivity",
+   "string_positions", "decimal_rescale", "null_handling"]
+
+/-- Snowflake's choices, for the SQL `sverify.sql.snowflake` writes, under
+the session parameters `sverify._engine_settings` checks. -/
+def Profile.snowflake.table : ProfileTable where
+  name := "snowflake"
+  version := "10.40.102"
+  alsoProbed := ["10.41.102", "10.42.104"]
+  choices := [
+    (none, "overflow", .any),
+    (none, "on_division_by_zero", .oneOf ["ERROR"]),
+    (some "fp.div", "on_division_by_zero", .oneOf ["ERROR"]),
+    (none, "on_domain_error", .oneOf ["ERROR", "NAN"]),
+    (some "int.div", "on_domain_error", .any),
+    (some "int.pow", "on_domain_error", .any),
+    (none, "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
+    (some "int.div", "division_type", .any),
+    (some "int.mod", "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
+    (none, "min_mod_neg_one", .oneOf ["ZERO"]),
+    (none, "rounding", .asked ["TIE_TO_EVEN"] ["TIE_TO_EVEN"]),
+    (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO"] ["TIE_AWAY_FROM_ZERO"]),
+    (none, "float_to_int", .loose ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"]),
+    (some "cast.num", "float_to_int", .oneOf ["TRUNCATE"]),
+    (none, "nan_creation", .oneOf ["NAN"]),
+    (none, "float_overflow", .oneOf ["INFINITY"]),
+    (none, "zero_sign", .oneOf ["IEEE"]),
+    (none, "round_zero_sign", .oneOf ["POSITIVE"]),
+    (some "fp.floor", "round_zero_sign", .oneOf ["POSITIVE", "IEEE"]),
+    (some "fp.atan2", "round_zero_sign", .oneOf ["IEEE"]),
+    (none, "pow_one_inf", .oneOf ["ONE"]),
+    (none, "nan_kind", .oneOf ["IEEE"]),
+    (none, "nan_order", .oneOf ["GREATEST"]),
+    (none, "nan_equality", .oneOf ["NAN_IS_NAN"]),
+    (none, "list_null_order", .loose ["NULL", "GREATEST", "LEAST"]),
+    (none, "sum_order", .any),
+    (none, "window_sum_algo", .oneOf ["RUNNING_ADD", "RECOMPUTE"]),
+    (none, "stat_algo", .any),
+    (none, "quantile_interp", .oneOf ["LINEAR"]),
+    (none, "avg_int_result", .any),
+    (none, "empty_group_aggregates", .oneOf ["NULL"]),
+    (none, "null_order", .asked ["NULLS_FIRST", "NULLS_LAST"] ["NULLS_LAST"]),
+    (none, "clustered", .oneOf ["ADJACENT"]),
+    (none, "tie_order", .oneOf ["ANY"]),
+    (none, "tie_pick", .oneOf ["ANY_ROW"]),
+    (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
+    (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
+    (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),
+    (none, "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
+    (some "str.concat", "null_handling", .oneOf ["ACCEPT_NULLS"])] ++
+    uncharacterized Profile.snowflake.stated
+
+def Profile.snowflake.obs : ObsTable := [
+  (none, "overflow", (ObsRow.shimmed "int_range_check"
+    "integer results checked against the 64-bit range" ["sf-ev-019", "sf-ev-018"]).tracking 3854),
+  (some "agg.isum", "overflow", ((ObsRow.shimmed "int_sum_exact"
+    "an integer SUM computed exactly and checked against the 64-bit range" ["sf-ev-043", "sf-ev-015"]).proved
+    "Snowflake.int_sum_exact").tracking 3854),
+  (none, "on_division_by_zero", (ObsRow.native ["sf-ev-020", "sf-ev-021"]).tracking 3854),
+  (some "fp.div", "on_division_by_zero", (ObsRow.native ["sf-ev-013"]).tracking 3854),
+  (none, "on_domain_error", (ObsRow.native ["sf-ev-025"]).tracking 3854),
+  (none, "division_type", (ObsRow.native ["sf-ev-021"]).tracking 3854),
+  (some "int.div", "division_type", ((ObsRow.shimmed "int_div_mod"
+    "integer division written through MOD, which truncates" ["sf-ev-020"]).proved
+    "Snowflake.int_div_mod").tracking 3854),
+  (some "int.mod", "division_type", (ObsRow.native ["sf-ev-021"]).tracking 3854),
+  (none, "min_mod_neg_one", (ObsRow.native ["sf-ev-021"]).tracking 3854),
+  (none, "rounding", (ObsRow.native ["sf-ev-012", "sf-ev-017"]).tracking 3854),
+  (some "fp.round", "rounding", (ObsRow.native ["sf-ev-036"]).tracking 3854),
+  (none, "nan_creation", (ObsRow.native ["sf-ev-012", "sf-ev-030"]).tracking 3854),
+  (none, "float_overflow", ((ObsRow.native ["sf-ev-012"]).proved "Shim.makes_infinite").tracking 3854),
+  (none, "zero_sign", ({ ObsRow.upTo { zeros := .canon } ["sf-ev-048", "sf-ev-047"] with
+    shim := some "Dialect.canon", shimText := "a zero written with its sign folded to +0" }).tracking 3854),
+  (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["sf-ev-028"]).tracking 3854),
+  (none, "nan_order", (ObsRow.native ["sf-ev-027"]).tracking 3854),
+  (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).tracking 3854),
+  (none, "sum_order", ({ ObsRow.approxWithin "plan" ["sf-ev-042", "sf-ev-001"] with
+    rerun := some { floats := .within "plan" },
+    rerunEvidence := .tested ["sf-ev-042", "sf-ev-001", "sf-ev-015"] }).tracking 3855),
+  (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["sf-ev-045", "sf-ev-046"] with
+    rerun := some { floats := .within "plan" },
+    rerunEvidence := .tested ["sf-ev-046", "sf-ev-015"],
+    note := "A moving frame's SUM or AVG of doubles is written as ARRAY_AGG and REDUCE over the frame's own values (#1078): Snowflake differs here." }).tracking 3855),
+  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["sf-ev-044", "sf-ev-008", "sf-ev-007"] with
+    rerun := some { floats := .within "plan" },
+    note := "The writer shifts each value by its group's mean (#1023), which keeps the reference's value (momentNum_shift)." }).tracking 3855),
+  (none, "quantile_interp", ({ ObsRow.native ["sf-ev-034"] with
+    cls := .refused,
+    note := "PERCENTILE_CONT's interpolation is not stated, so it is refused." } : ObsRow).tracking 3854),
+  (none, "avg_int_result", ((ObsRow.shimmed "int_avg_mod"
+    "the mean of integers written through MOD, which truncates" ["sf-ev-002"]).proved "Snowflake.int_avg_mod").tracking 3854),
+  (none, "empty_group_aggregates", (ObsRow.native ["sf-ev-043", "sf-ev-042"]).tracking 3855),
+  (none, "null_order", ((ObsRow.shimmed "null_order"
+    "every sort key states its NULL placement" ["sf-ev-032"]).proved "Snowflake.null_order").tracking 3855),
+  (none, "clustered", (ObsRow.shimmed "sort on the keys"
+    "sort on the keys" ["sf-ev-005"]).tracking 3855),
+  (none, "tie_order", ({ ObsRow.native ["sf-ev-038", "sf-ev-035", "sf-ev-046"] with
+    rerun := some { rows := .tiesPermuted, elements := .multiset },
+    rerunEvidence := .probed ["sf-ev-038", "sf-ev-015"] }).tracking 3855),
+  (none, "tie_pick", ({ ObsRow.native ["sf-ev-016"] with
+    rerun := some { rows := .tiesPermuted },
+    rerunEvidence := .probed ["sf-ev-016", "sf-ev-015"] }).tracking 3855),
+  (none, "negative_start", (ObsRow.native ["sf-ev-040"]).tracking 3854),
+  (none, "case_sensitivity", (ObsRow.native ["sf-ev-024"]).tracking 3854),
+  (none, "string_positions", (ObsRow.native ["sf-ev-039", "sf-ev-040"]).tracking 3854),
+  (some "cast.num", "float_to_int", (ObsRow.shimmed "float_to_int"
+    "the double truncated before the cast, which rounds" ["sf-ev-004"]).tracking 3854),
+  (none, "round_zero_sign", (ObsRow.upTo { zeros := .canon } ["sf-ev-037"]).tracking 3854),
+  (none, "pow_one_inf", (ObsRow.native ["sf-ev-033"]).tracking 3854),
+  (none, "decimal_rescale", (ObsRow.native ["sf-ev-011"]).tracking 3854),
+  (some "str.concat", "null_handling", (ObsRow.native ["sf-ev-006"]).tracking 3854)]
+
+/-- What reruns give at the options a plan may read without an observation row here
+(ruling 291; #3274 refuses a rerun at an option without one). Exact where the value
+is a function of the row's values; up to the zero's sign at aggregation orders and
+grouping keys, where a class of equal zeros is shown by one of its members.
+
+Left without a statement, so a rerun reading them is refused: `agg.first` and
+`agg.list` at `agg_nulls`. -/
+def Profile.snowflake.reruns : RerunTable := [
+  rerunOneZeroOn (some "agg.order") "zero_sign" ["sf-ev-047", "sf-ev-015"],
+  rerunOneZeroOn (some "rel.keys") "zero_sign" ["sf-ev-047", "sf-ev-015"],
+  rerunExactOn (some "cmp") "zero_sign" ["sf-ev-047"],
+  rerunExactOn (some "fp.arith") "zero_sign" ["sf-ev-048", "sf-ev-017"],
+  rerunExactOn (some "fp.div") "zero_sign" ["sf-ev-048", "sf-ev-017"],
+  rerunExactOn (some "fp.neg") "zero_sign" ["sf-ev-048"],
+  rerunExactOn (some "fp.elem") "zero_sign" ["sf-ev-037"],
+  rerunExactOn (some "fp.pow") "zero_sign" ["sf-ev-037"],
+  rerunExactOn (some "fp.atan2") "zero_sign" ["sf-ev-025", "sf-ev-037"],
+  rerunExactOn (some "fp.round") "float_to_int" ["sf-ev-037", "sf-ev-036"],
+  rerunExactOn (some "fp.floor") "float_to_int" ["sf-ev-037", "sf-ev-036"],
+  rerunExactOn (some "fp.log") "on_log_zero" ["sf-ev-025"],
+  rerunExactOn (some "int.shift") "shift_range" ["sf-ev-023"],
+  rerunExactOn (some "agg.var") "distribution" ["sf-ev-044"],
+  rerunExactOn (some "agg.var") "stat_degenerate" ["sf-ev-044"],
+  rerunExactOn (some "agg.stat") "stat_degenerate" ["sf-ev-007"],
+  rerunExactOn (some "str.ascii") "non_ascii_text" ["sf-ev-029"],
+  rerunExactOn (some "str.case") "case_mapping" ["sf-ev-003"],
+  rerunExactOn (some "str.case") "char_set" ["sf-ev-003"],
+  rerunExactOn (some "str.sub") "substring_range" ["sf-ev-041"],
+  rerunExactOn (some "time.arith") "date_range" ["sf-ev-010"]]
+
+theorem Profile.snowflake_le_core : Profile.snowflake.table.Le Profile.core.table :=
+  ProfileTable.le_of_leB (by decide +kernel)
+
+/-- The rows as the checker would report them, before the entry: their
+well-formedness, consistency with the table, and `evidenced`. Snowflake's doubles
+are not the reference's `libm`: `elemUlps` bounds the functions it lists, S + R
+in ulps (ruling 132); `sqrt` and `exp` have the core's rule (`elemBounded`, ruling 409). -/
+def Profile.snowflake.rows : EngineProfile :=
+  { table := Profile.snowflake.table, obs := withReruns Profile.snowflake.obs,
+    reruns := Profile.snowflake.reruns,
+    shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
+      ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
+      ("Dialect.canon", .expression), ("null_order", .argument), ("sort on the keys", .sort)],
+    sameLibm := false,
+    elemUlps := [("ln", 0.504 + 1.0), ("log10", 1.98 + 2.0), ("log2", 1.32 + 2.0),
+      ("sin", 0.504 + 1.0), ("cos", 0.504 + 1.0), ("tan", 0.504 + 3.0), ("asin", 0.504 + 1.0),
+      ("acos", 0.5 + 1.0), ("atan", 0.504 + 1.0)] }
+
+theorem Profile.snowflake_rows : Profile.snowflake.rows.rowsWf ∧ Profile.snowflake.rows.consistent ∧
+    Profile.snowflake.rows.evidenced ∧ Profile.snowflake.rows.tracked := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+variable [Boxes.Ambient]
+
+/-- `Allowed_snowflake ⊆ Allowed_core`. -/
+theorem Rel.allowed_snowflake_core {cat : Catalog} {r : Rel} {out : Relation}
+    (h : r.AllowedP Profile.snowflake.table cat out) : r.AllowedP Profile.core.table cat out :=
+  Rel.AllowedP_mono Profile.snowflake_le_core h
+
+end Substrait

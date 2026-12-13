@@ -13,7 +13,8 @@
     "F30"
   ],
   "amended_by": [
-    "F55"
+    "F55",
+    "F80"
   ],
   "source": "fable-ruling-1631-str-ascii-group.md",
   "note": "Amends C4 of the D43 ruling (night log entry 30): only the table carrying D43's option changes, D43's semantics unchanged."

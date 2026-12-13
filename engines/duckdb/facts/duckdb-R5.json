@@ -20,7 +20,7 @@
   },
   "description": [
     "IEEE, under DuckDB's default settings (corrected by the probes, duckdb-R15). `error_on_division_by_zero` is about integers; doubles follow `ieee_floating_point_ops`, on by default, under which `x / 0.0` is `±inf` and `0.0 / 0.0` NaN, whatever `error_on_division_by_zero` says.",
-    "So the reference default (`ERROR`) needs the guard of duckdb-R2, and so does `IEEE` where the dividend is infinite (`inf / inf` is NaN in DuckDB, a domain error in the reference). With `ieee_floating_point_ops` off, a zero divisor raises, which is the reference. `NULL` and `LIMIT` need a `CASE`."
+    "So the reference default (`ERROR`) needs the guard of duckdb-R2, and so does `IEEE` where the dividend is infinite (`inf / inf` is NaN in DuckDB, a domain error in the reference). With `ieee_floating_point_ops` off, a zero divisor raises under `error_on_division_by_zero` (the default), which is the reference, and gives NULL with that setting off too. `NULL` and `LIMIT` need a `CASE`."
   ],
   "reference": [
     "Substrait and the reference: `divide` on `fp32`/`fp64` takes `on_division_by_zero: [IEEE, LIMIT, NULL, ERROR]`. With it omitted, a zero divisor raises, `0.0 / 0.0` included.",

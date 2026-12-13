@@ -34,7 +34,7 @@ from ibis.backends.sql.datatypes import DuckDBType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 10:
+if getattr(_profiles, "PLUGIN_API", None) != 13:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -46,10 +46,11 @@ from sverify import (
     black_box,
 )
 from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
-from sverify._unsupported import MIN_MOD_GUARD, RANGE_GUARD
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.profiles import (
+    MIN_MOD_GUARD,
+    RANGE_GUARD,
     WEIGHT,
     Finite,
     Profile,
@@ -69,9 +70,10 @@ def _refuse_round_digits(plan: Any) -> None:
     states 2.0.0's formula (duckdb-round-digits-3, #2825). Any frontend's plan:
     DuckDB's `Profile.refuse`."""
     from sverify import _plan_read
+    from sverify.engines.plan import function_names
     from sverify.sql.lowering import rendered
 
-    fns = _plan_read.function_names(plan, Unsupported)
+    fns = function_names(plan, Unsupported)
     # The first `round` in plan order names the refusal.
     for node in _plan_read.objects(plan.get("relations", []), ordered=True):
         call = node.get("scalarFunction")
@@ -172,6 +174,26 @@ SETTINGS: tuple[Setting, ...] = (
 )
 
 
+#: Why a table the connection holds as Arrow is read as Arrow: it was given
+#: as one, or sverify's own reader read it, as for an Iceberg table in object
+#: storage until #3760.
+_GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
+
+
+def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
+    """How DuckDB reads table `name` of the connection (`Runtime.read_route`):
+    a `Scan`'s files and a table it holds where they are, an Arrow table as
+    a view of it."""
+    from sverify.engines import Native, Scan
+
+    table = con.get(name)
+    if isinstance(table, Scan):
+        return "native", "Parquet files, with read_parquet"
+    if isinstance(table, Native):
+        return "native", "a table DuckDB holds"
+    return "arrow", _GIVEN_AS_ARROW
+
+
 def _run(
     con: Any,
     plan_json: str,
@@ -180,7 +202,6 @@ def _run(
     keep: bool,
     finite: Finite,
     tie_free: bool,
-    asof: Sequence[dict] = (),
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] = "sequence",
 ) -> Any:
@@ -197,7 +218,6 @@ def _run(
         tables,
         keep=keep,
         finite=finite,
-        asof=asof,
         unchecked=unchecked,
         rows=rows,
         deterministic=tie_free and rows == "multiset",
@@ -449,6 +469,7 @@ class DuckDBRuntime(DuckDBStore):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    read_route = staticmethod(_read_route)
     # The package writes DuckDB SQL without DuckDB; running plans needs it
     # (`pip install sverify[duckdb]`).
     local = find_spec("duckdb") is not None

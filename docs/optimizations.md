@@ -537,11 +537,10 @@ rewritten inputs. `Rel.optimize_sound` proves that on data meeting the
 preconditions, the result is well formed and has the same arity. It also
 gives the same list of rows: the same bag, in the same order.
 `substrait-check --contract` reports the rewritten plan as `optimized`, in
-Lean's written form, with the names of the rewrites applied (`rewrites`).
-`report.rewrites` gives their ids, such as `distinct_key`. Run `optimized`
-in place of the transformation (`to_sql`, `duckdb_engine.run`,
-`sverify_polars.engine.run`) only on data that meets the preconditions, as
-with `guards=False`.
+Lean's written form, with the names of the rules applied (`rewrites`).
+`report.rewrites.rules` gives their ids, such as `distinct_key`. A run takes
+the rewrite only where the gate below lets it
+([When an engine runs a rewrite](#when-an-engine-runs-a-rewrite)).
 - Outer-to-inner join conversion. A filter above a left
   join that is never TRUE on a padded row (`Expr.absD` with the right
   columns NULL) turns it into an inner join; engines do this case too. With a
@@ -569,15 +568,12 @@ with `guards=False`.
   of the others determines and carries it through `MIN`, which is the
   group's one value, NULL included (`Measure.eval_min_const`). The groups
   stay the same (`dedup_parallel`), so the result is the same list of rows.
-  [`bench_optimizations.py`](../python/scripts/bench/bench_optimizations.py)
-  measured it on a laptop under load
-  ([#118](https://github.com/AlexanderNenninger/sverify/pull/118)). It ran
-  10⁶ line items through a TPC-H Q3-style
-  `GROUP BY l_orderkey, o_date, o_prio` after a join on the order key.
-  DuckDB took 57 ms as written and 67 ms by key; Polars took 420 ms and
-  600 ms. Neither engine gains: both hash a few more key columns more
-  cheaply than they compute the `MIN`s. The rewrite may pay off on engines
-  with costly wide hash keys or spilling, which is not measured here.
+  It is off by default. On 10⁶ line items through a TPC-H Q3-style
+  `GROUP BY l_orderkey, o_date, o_prio` after a join on the order key, the
+  rewrite is slower on DuckDB and gains nothing beyond the spread on Polars
+  and Spark (the table below, #3840). The engines hash a few more key columns
+  more cheaply than they compute the `MIN`s. The rewrite may pay off on
+  engines with costly wide hash keys or spilling, which is not measured here.
 - Eager aggregation below joins (for joins on a key). Take a
   `GROUP BY` of left columns over `R ⋈ S`, where the condition determines a
   key of `S` (so each left row has at most one partner,
@@ -588,37 +584,46 @@ with `guards=False`.
   scaling of `COUNT` or `SUM` is needed, since every multiplicity is 0 or 1.
   The general case, without a key, needs measures scaled by match counts
   (`AggFn.combine_apply` in `Partition.lean`) and is not done.
-  [`bench_optimizations.py`](../python/scripts/bench/bench_optimizations.py)
-  measured it on a laptop
-  ([#127](https://github.com/AlexanderNenninger/sverify/pull/127)), with
-  10⁶ line items grouped by order key, 4 rows per group. DuckDB took 10 ms
-  as written and 12 ms aggregated first; Polars took 78 ms and 131 ms. With
-  1000 rows per group, DuckDB
-  is even (4.9 ms and 4.2 ms) and Polars still slower (31 ms and 43 ms). The
-  join to a small keyed table is cheap in both engines, so aggregating first
-  saves little.
+  It is off by default: the gain depends on how many left rows have no
+  partner and how far the grouping shrinks the left side, and no contract
+  states either. Where a foreign key gives every left row a partner, join
+  elimination fires first and removes the join, so eager aggregation runs
+  only where the join may drop left rows. There it aggregates the rows the
+  join would have dropped. On 10⁶ line items without a foreign key
+  ([#3938](https://github.com/AlexanderNenninger/sverify/issues/3938)), it
+  gains where every line item has an order (1.65× on Polars and 1.37× on
+  DuckDB over 2.5 × 10⁵ groups), and loses where one in ten has
+  one: 0.28× on Polars, 0.37× on DuckDB and 0.73× on Spark, far beyond the
+  spread. With no cost model it can't tell the two apart, so it stays off.
+  It also keeps no `Rel.Small` bound on the rows it aggregates
+  (`Rule.keepsSmall`), so the plan to run never takes it.
 
 ### When an engine runs a rewrite
 
-Every rule above is proved for every plan (`Rel.optimize_sound`), and the
-report shows the rewrite (`optimized`, `rewrites`). An engine runs the
-rewrite in place of the plan as written only where its rule is on and every
-check of `Request.runPlanIn` passes (`SubstraitLean/RunPlan.lean`, #1787).
-The checks are:
+Every rule above is proved for every plan (`Rel.optimize_sound`), and
+`report.rewrites.rules` names the rules the checker applied. An engine runs
+the rewrite in place of the plan as written only where its rule is on and
+every check of `Request.runPlanIn` passes (`SubstraitLean/RunPlan.lean`,
+#1787). This is the gate. Its checks, in order, each with the code
+`report.rewrites.gate` names it by where it fails:
 
-- the request is under the reference;
-- the rewrite refines the plan: up to the order of rows for a `multiset`
-  observation, exactly under an `ORDER BY` otherwise;
-- neither plan has an issue;
-- the rewrite stays guard-free;
-- the rewrite reads no option and calls no function that the plan does not;
-- no double occurs where the observation compares doubles within a bound.
+- `profile`: the request is under the reference;
+- `no_rewrite`: a rule that is on fired;
+- `rows`: the rewrite refines the plan, up to the order of rows for a
+  `multiset` observation, exactly under an `ORDER BY` otherwise;
+- `issues`: neither plan has an issue;
+- `guard_free`: the rewrite stays guard-free where the plan is;
+- `near`: no double occurs where the observation compares doubles within a
+  bound;
+- `closed`: the rewrite decomposes no measure the plan keeps whole;
+- `reads` and `functions`: the rewrite reads no option and calls no
+  function that the plan does not.
 
 `Same` equates the reference's results and says nothing of where a plan
 raises. So a rule that drops a part of the plan that may raise keeps the
 plan as written (#2006). An unused join input with an `assumed` overflow is
 such a part. The report names the check that kept the plan as written
-(`run_gate`), and `check_run_plan_sound` proves the rest. On an engine's
+(`rewrites.gate`), and `check_run_plan_sound` proves the rest. On an engine's
 model the statement is `verified_holds_run_plan_duckdb`, `_polars` or
 `_spark`.
 
@@ -626,10 +631,12 @@ model the statement is `verified_holds_run_plan_duckdb`, `_polars` or
 (`routes.RUNS_REWRITE`). On those routes it checked the preconditions on its
 data (`check_requires=True`, the default), and every rewrite rests on them.
 So `run(check_requires=False)` takes the plan as written (ruling 150). So
-does `Report.to_sql`, which cannot see the data its SQL runs on.
+does `Report.to_sql`, which cannot see the data its SQL runs on: a rewrite is
+taken by default exactly where its preconditions are checked on the data
+(ruling 426).
 
 The report says which plan an engine ran. `report.rewrites.gate` names the
-checker's gate (`run_gate` in the report's JSON). `report.rewrites.runs`
+checker's gate (`rewrites.gate` in the report's JSON). `report.rewrites.runs`
 names the engine's own: `"route"`, `"unchecked"`, `"optimize"` or
 `"writer"`. [Proved rewrites](how-to-rewrites.md) shows how to read both
 and how to turn the rewrite off per run. A native route runs the plan as
@@ -638,9 +645,7 @@ written, so that the SQL stays the user's: "No, we want to reproduce the user-wr
 
 A rule is on by default only with a measured gain on one engine, in run time
 or written SQL, and no loss beyond the bench's run-to-run spread on DuckDB,
-Polars and Spark. Snowflake was not measured. Eager aggregation keeps no bound
-on the rows it aggregates (`Rule.keepsSmall`), so the plan to run never uses
-it.
+Polars and Spark. Snowflake was not measured.
 
 `python/scripts/bench/bench_optimizations.py 1000000 rules` measured each rule on
 homelab: 12 cores, 10⁶ rows, the median of 7 runs. Each cell is as written /
@@ -650,21 +655,27 @@ Default column is the `on` field that `substrait-check --rules` prints, and
 `tests/test_run_plan.py` checks the two agree. Ruling 150 turned seven rules
 on. A later bench with a median below 1 beyond the spread on DuckDB, Polars
 or Spark turns a rule off again. The other rules stay reachable through the
-request's `"rules"`.
+request's `"rules"`. The four off rules were measured again for
+[#3840](https://github.com/AlexanderNenninger/sverify/issues/3840), with the
+median of 15 runs; that issue has both sides' spreads. Eager aggregation's row
+is its worst of six cases, one in ten line items matched over 2.5 × 10⁵
+groups, from the 15-run bench of
+[#3938](https://github.com/AlexanderNenninger/sverify/issues/3938), which has
+all six with their interquartile ranges.
 
 | Rule | Default | Polars | DuckDB | Spark | Written SQL | Why |
 |---|---|---|---|---|---|---|
 | filter implied by the contract | on | 2.1× (±77 %) | 1.15× (±21 %) | 1.20× (±23 %) | 244 → 122 | gain |
 | filter the contract rules out | on | 2.3× (±42 %) | 1.9× (±29 %) | 15× (±129 %) | 238 → 175 | gain |
-| left join under a filter rejecting NULLs | off | 1.32× (±26 %) | 0.89× (±44 %) | 0.97× (±24 %) | 505 → 506 | off: no gain beyond the spread |
-| left join on a foreign key | off | 1.14× (±35 %) | 0.87× (±43 %) | 1.04× (±24 %) | 399 → 400 | off: no gain beyond the spread |
+| left join under a filter rejecting NULLs | off | 0.74× (±71 %) | 1.09× (±33 %) | 1.09× (±37 %) | 385 → 386 | off: no gain beyond the spread; the engines already join inner |
+| left join on a foreign key | off | 0.95× (±35 %) | 0.82× (±42 %) | 0.97× (±68 %) | 365 → 366 | off: no gain beyond the spread |
 | DISTINCT on a key | on | 423× (±13 %) | 2.6× (±38 %) | 1.27× (±23 %) | 227 → 122 | gain |
 | GROUP BY a key | on | 12.6× (±26 %) | 2.5× (±16 %) | 1.01× (±31 %) | 276 → 301 | gain |
 | DISTINCT aggregate of a key | on | 8.2× (±19 %) | 3.7× (±48 %) | 1.28× (±39 %) | 244 → 235 | gain |
 | join on a foreign key, no column used | on | 106× (±18 %) | 4.0× (±55 %) | 1.30× (±36 %) | 364 → 172 | gain |
 | left join on a key, no column used | on | 119× (±21 %) | 4.0× (±41 %) | 1.14× (±28 %) | 363 → 172 | gain |
-| GROUP BY columns that others determine | off | slower | slower | not measured | | off: slower above |
-| aggregate below a join on a key | off | slower | slower | not measured | | off: slower above |
+| GROUP BY columns that others determine | off | 1.15× (±111 %) | 0.63× (±31 %) | 0.95× (±87 %) | 843 → 922 | off: slower on DuckDB |
+| aggregate below a join on a key | off | 0.28× (±55 %) | 0.37× (±34 %) | 0.73× (±34 %) | 685 → 772 | off: slower where the join drops most rows |
 
 ## 4. Partition and file pruning
 

@@ -96,6 +96,29 @@ def test_the_plain_mean_is_proved_with_its_band_in_the_report():
     assert band["proved"] and 0 < band["value"] < 1e-1
 
 
+def test_the_mean_adds_polars_division_error_to_its_band(monkeypatch):
+    """`rule_mark` (ruling 432): DuckDB divides exactly, so its entry is the band alone,
+    as before; Polars may divide by the reciprocal (#3690), whose bound adds to it."""
+    import json
+
+    from sverify import contracts
+
+    seen: dict[str, str] = {}
+    run = contracts.run_checker
+
+    def spy(args, stdin):
+        out = run(args, stdin)
+        seen["out"] = out[1]
+        return out
+
+    monkeypatch.setattr(contracts, "run_checker", spy)
+    verified("SELECT k, AVG(x) AS m FROM t GROUP BY k")
+    eps = {e: v["m"] for e, v in json.loads(seen["out"])["epsilon_by_engine"].items()}
+    assert eps["duckdb"]["abs"] == pytest.approx(0.018873791418627696, rel=1e-12)
+    assert eps["polars"]["abs"] > eps["duckdb"]["abs"]
+    assert all(v["proved"] == {"abs": True} for v in eps.values())
+
+
 def test_the_reference_lift_has_no_mark():
     """The reference's mean is the engines' common one (12b-1): no band, no refusal."""
     report = sv.verify(EDGE, tables=T, requires=REQUIRES, semantics="portable", on_inferred="warn")

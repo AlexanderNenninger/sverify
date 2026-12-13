@@ -3,11 +3,16 @@ the inference's bounds and the counterexample search."""
 
 from __future__ import annotations
 
-import ibis
+import json
+from pathlib import Path
 
+import ibis
+import pytest
+
+import sverify as sv
 from sverify import counterexample, proposers
 from sverify.counterexample import Counterexample
-from sverify.proposers import INFER, SEARCH, Obligation, Verdict
+from sverify.proposers import INFER, SEARCH, Confirmation, Kind, Obligation, Proposal, Script, Step
 
 ORDERS = {"orders": ibis.schema({"id": "!int64", "amount": "int64"})}
 
@@ -44,7 +49,228 @@ def test_search_proposals_come_confirmed(monkeypatch):
 
     monkeypatch.setattr(counterexample, "search", search)
     p = SEARCH.propose(Obligation("counterexample", ORDERS, {"ensures": {}, "budget": 3}))
-    assert p is not None and p.value is hit and p.verdict == Verdict(True, "Rel.eval")
+    assert (
+        p is not None and p.value is hit and p.verdict == Confirmation("confirmed", ("Rel.eval",))
+    )
     assert seen == {"ensures": {}, "budget": 3, "schemas": ORDERS}
     monkeypatch.setattr(counterexample, "search", lambda schemas, **kw: None)
     assert SEARCH.propose(Obligation("counterexample", ORDERS, {})) is None
+
+
+# -- rewrites (#2245, rulings 428 and 429) ------------------------------------
+
+T = ibis.table({"id": "int64", "g": "int64", "a": "int64"}, name="t")
+DISTINCT_KEY = "DISTINCT on a key"
+
+
+def _keyed(**kw):
+    import sverify as sv
+
+    return sv.verify(T.distinct(), requires={"t": [sv.unique("id")]}, **kw)
+
+
+def _transform(report) -> dict:
+    """The transformation as the checker reads it."""
+    assert report._contract is not None
+    return report._contract["transform"]
+
+
+def _v(p: Proposal | None) -> Confirmation:
+    """The proposal's verdict, which a rewrite always has."""
+    assert p is not None and p.verdict is not None
+    return p.verdict
+
+
+def _distinct_path(report) -> tuple[int, ...]:
+    """The path of the plan's DISTINCT: the first path at which the checker
+    confirms the rule."""
+    paths: list[tuple[int, ...]] = [()]
+    for _ in range(4):
+        for path in paths:
+            verdict, _plan = proposers.confirm(report, Script((Step(path, DISTINCT_KEY),)))
+            if verdict.ok:
+                return path
+        paths = [p + (i,) for p in paths for i in (0, 1)]
+    raise AssertionError("no DISTINCT found")
+
+
+class _Fixed:
+    """A rewrite proposer that proposes what it is given."""
+
+    name = "fixed"
+    kinds: tuple[Kind, ...] = ("rewrite",)
+
+    def __init__(self, value, seen=None):
+        self.value, self.seen = value, seen
+
+    def propose(self, obligation: Obligation) -> Proposal | None:
+        if self.seen is not None:
+            self.seen.append(obligation)
+        return Proposal(self.name, self.value)
+
+
+def test_a_rule_at_its_node_is_confirmed_by_replay():
+    report = _keyed()
+    path = _distinct_path(report)
+    seen: list[Obligation] = []
+    p = proposers.propose_rewrite(report, _Fixed(Script((Step(path, DISTINCT_KEY),)), seen))
+    assert _v(p) == Confirmation("confirmed", ("replay",))
+    assert p is not None and p.result != _transform(report)
+    # What the proposer got: the plan as written, the rules, the request's keys.
+    (ob,) = seen
+    assert ob.kind == "rewrite" and ob.data["plan"] == _transform(report)
+    assert DISTINCT_KEY in {r["name"] for r in ob.data["rules"]}
+    assert ob.data["keys"]
+    # The plan it gives, proposed with the script, is confirmed too.
+    again = Script((Step(path, DISTINCT_KEY),), p.result)
+    q = proposers.propose_rewrite(report, _Fixed(again))
+    assert q is not None and _v(q).ok
+    # Both are recorded on the report, in call order; the plan to run stays.
+    rules = report.rewrites.rules
+    assert report.rewrites.proposals == (p, q)
+    assert report.rewrites.rules == rules
+    back = sv.Report.from_json(report.to_json()).rewrites.proposals
+    assert [(b.proposer, b.verdict, b.value, b.result) for b in back] == [
+        (x.proposer, x.verdict, None, None) for x in (p, q)
+    ]
+
+
+def test_a_script_that_does_not_apply_is_refused_with_the_plan_as_written():
+    report = _keyed()
+    path = _distinct_path(report)
+    for script, why in [
+        (Script((Step((), "no such rule"),)), "unknown rule"),
+        (Script((Step((7, 7, 7), DISTINCT_KEY),)), "step 1 does not apply"),
+        (Script((Step(path, "GROUP BY a key"),)), "step 1 does not apply"),
+        (Script((Step(path, DISTINCT_KEY),) * 2), "step 2 does not apply"),
+        (Script((Step(path, DISTINCT_KEY),) * 300), "past the limit"),
+        (Script((Step(path, DISTINCT_KEY),), _transform(report)), "another plan"),
+    ]:
+        p = proposers.propose_rewrite(report, _Fixed(script))
+        assert _v(p).code == "refused", script
+        assert why in (_v(p).reason or ""), _v(p).reason
+        assert _v(p).proved_by == ()
+        assert p is not None and p.result is not None
+
+
+def test_without_the_key_the_rule_does_not_apply():
+    import sverify as sv
+
+    report = sv.verify(T.distinct())
+    p = proposers.propose_rewrite(report, _Fixed(Script((Step((), DISTINCT_KEY),))))
+    assert _v(p).code == "refused"
+
+
+def test_a_proposal_that_is_not_a_script_is_refused():
+    report = _keyed()
+    p = proposers.propose_rewrite(report, _Fixed(_transform(report)))
+    assert _v(p).code == "refused" and "Script(steps=()" in (_v(p).reason or "")
+
+
+A = ibis.table({"k": "int64", "x": "int64"}, name="a")
+B = ibis.table({"k": "int64", "y": "int64"}, name="b")
+
+
+def _join(first, second, on):
+    """`first` joined to `second` on `on`, with `a`'s columns first."""
+    import sverify as sv
+
+    return sv.verify(first.join(second, on).select(A.k, A.x, B.y))
+
+
+def test_a_bare_plan_is_confirmed_by_the_normal_form():
+    report = _join(A, B, A.k == B.k)
+    # The same plan: equal, so the replay's.
+    same = proposers.propose_rewrite(report, _Fixed(Script((), _transform(report))))
+    assert _v(same) == Confirmation("confirmed", ("replay",))
+    # The join the other way round, its columns put back: the normal form's.
+    swapped = _transform(_join(B, A, B.k == A.k))
+    p = proposers.propose_rewrite(report, _Fixed(Script((), swapped)))
+    assert _v(p) == Confirmation("confirmed", ("normal-form",))
+    assert p is not None and p.result is not None
+    # Another condition is another plan.
+    other = _transform(_join(B, A, B.y == A.x))
+    q = proposers.propose_rewrite(report, _Fixed(Script((), other)))
+    assert _v(q).code == "refused" and "another plan" in (_v(q).reason or "")
+
+
+def test_a_proposer_that_fails_or_hangs_leaves_nothing():
+    import time
+
+    class Crash(_Fixed):
+        def propose(self, obligation: Obligation) -> Proposal | None:
+            raise RuntimeError("boom")
+
+    class Slow(_Fixed):
+        def propose(self, obligation: Obligation) -> Proposal | None:
+            time.sleep(2)
+            return None
+
+    report = _keyed()
+    assert proposers.propose_rewrite(report, Crash(None)) is None
+    assert proposers.propose_rewrite(report, Slow(None), timeout=0.1) is None
+    assert proposers.propose_rewrite(report, _Fixed(None)) is not None  # a value, refused
+    # Only the proposal with a verdict is recorded.
+    assert [_v(x).code for x in report.rewrites.proposals] == ["refused"]
+
+
+def test_a_proposer_of_another_kind_is_refused():
+    with pytest.raises(ValueError, match="does not propose rewrites"):
+        proposers.propose_rewrite(_keyed(), INFER)
+
+
+def test_an_observation_that_keeps_the_order_refuses_a_script():
+    import warnings
+
+    import sverify as sv
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        report = _keyed(ensures=[sv.equivalent(rows="sequence")])
+    p = proposers.propose_rewrite(report, _Fixed(Script((Step((), DISTINCT_KEY),))))
+    assert _v(p).code == "refused"
+    assert "order of rows" in (_v(p).reason or "")
+
+
+def test_a_report_writes_its_proposals_only_where_it_has_some():
+    """`rewrites.proposals` in the report's JSON: absent without a proposal,
+    so a report writes what it wrote before, and read back with each verdict
+    and neither the script nor the plan (#2245). Needs no checker."""
+    jsonschema = pytest.importorskip("jsonschema")
+    here = Path(__file__).resolve().parent
+    schema = json.loads(
+        (Path(sv.__file__).resolve().parent / "schemas" / "report.schema.json").read_text()
+    )
+    report = sv.Report.from_json(
+        (here / "formats" / "0.10.0" / "report" / "proved.json").read_text()
+    )
+    assert report.rewrites.proposals == ()
+    assert "proposals" not in json.loads(report.to_json())["rewrites"]
+    refused = Confirmation("refused", reason="step 1 does not apply where the script puts it")
+    confirmed = Confirmation("confirmed", ("replay", "normal-form"))
+    # Recorded by hand: `propose_rewrite` needs the checker, this test none.
+    report._proposals += [
+        Proposal("a", Script((Step((0,), DISTINCT_KEY),)), refused, {"plan": 1}),
+        Proposal("b", Script(()), confirmed, {"plan": 2}),
+    ]
+    doc = json.loads(report.to_json())
+    jsonschema.validate(doc, schema)
+    assert doc["rewrites"]["proposals"] == [
+        {
+            "proposer": "a",
+            "code": "refused",
+            "proved_by": [],
+            "reason": refused.reason,
+            "bound": None,
+        },
+        {
+            "proposer": "b",
+            "code": "confirmed",
+            "proved_by": ["replay", "normal-form"],
+            "reason": None,
+            "bound": None,
+        },
+    ]
+    back = sv.Report.from_json(doc)
+    assert back.rewrites.proposals == (Proposal("a", None, refused), Proposal("b", None, confirmed))
+    assert json.loads(back.to_json())["rewrites"] == doc["rewrites"]

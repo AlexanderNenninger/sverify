@@ -76,6 +76,10 @@ if TYPE_CHECKING:
     from sverify.report import Report
 
 RouteKind = Literal["native", "translated", "transfer", "recheck"]
+#: How an engine reads an input table (`Route.read_routes`): `"native"` with its
+#: own reader where the table is (Parquet files, a table it holds),
+#: `"arrow"` as an Arrow table sverify hands it, `"refused"` not at all.
+ReadRoute = Literal["native", "arrow", "refused"]
 #: A route taken, or `"unverified"`: a plan that is not proved, run with
 #: `unverified=True`.
 Taken = Literal["native", "translated", "transfer", "recheck", "unverified"]
@@ -265,6 +269,11 @@ class Route:
     tables and proved, `"tested"` where one rests on a test or an unproved
     bound; None without `reproducible`. An option without a statement
     refuses the route (`rerun_unknown`)."""
+    read_routes: dict[str, tuple[ReadRoute, str]] = field(default_factory=dict)
+    """How the engine reads each input table, by name: its `ReadRoute` and
+    why, recorded by `Report.run` (F53, N11). A table read through Arrow
+    says why it leaves the engine's own reader; a refused one, what refuses
+    it."""
     fallbacks: tuple[str, ...] = ()
     """On Polars, the nodes of the plan's streaming plan that run on the
     in-memory engine (`sverify_polars.engine.fallback_nodes`), recorded by
@@ -332,6 +341,13 @@ class Route:
         if not self.deterministic:
             out += "; the result is not determined up to row order"
         return out
+
+    def read_lines(self) -> list[str]:
+        """Each input table's read route, one line each: "t: native (…)"."""
+        lines = []
+        for table, (route, why) in self.read_routes.items():
+            lines.append(f"{table}: {route} ({why})" if why else f"{table}: {route}")
+        return lines
 
 
 # -- engine versions (D14) ----------------------------------------------------
@@ -908,39 +924,26 @@ def seen_by(report: Report) -> Lenses:
 
 
 def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
-    """Prove the report's contract again under `profile`.
+    """The re-check of the report's contract under `profile`, off for every
+    engine (ruling 418).
+
+    The checker labels a contract checked under an engine's profile with the
+    reference's verdict (ruling 308, V1). The verdict under the profile
+    licenses no run either: the profile keeps the reference's raises where
+    an unguarded run returns a value. For Polars the route returns with
+    native runs (#3811, ruling 419, which amends 418), reading the checker's
+    `meaning`.
 
     Returns:
-        Whether it was proved (None: the checker cannot check under that
-        profile), and why in words.
+        Whether it was proved, None while the route is off, and why in words.
     """
-    from sverify.engine import run_checker
-
     if report._contract is None:
         return None, "the report keeps no contract to check again"
-    try:
-        code, out, err = run_checker(
-            ("--contract",), json.dumps({**report._contract, "profile": profile})
-        )
-    except Exception as e:  # noqa: BLE001
-        return None, f"the checker failed: {e}"
-    if code not in (0, 4):
-        return None, f"the checker failed: {err.strip()}"
-    res = json.loads(out)
-    if res.get("profile") != profile:
-        return None, (
-            f'the checker cannot check under semantics="{profile}" yet (#444); '
-            "verify with semantics='portable' to reach every engine"
-        )
-    unproved = [e["name"] for e in res.get("ensures", []) if not e.get("proved")]
-    unproved += ["a key" for k in res.get("keys", []) if not k.get("proved")]
-    errors = [f"{i['kind']}: {i['expr']}" for i in res.get("issues", []) if i.get("error")]
-    if unproved or errors:
-        return False, 'under semantics="{}": {}'.format(
-            profile,
-            "; ".join([f"not proved: {u}" for u in unproved] + [f"may fail: {e}" for e in errors]),
-        )
-    return True, f'proved again under semantics="{profile}"'
+    return None, (
+        f'a contract checked under semantics="{profile}" carries the reference\'s verdict, '
+        f"which licenses no run on {profile} (ruling 418; native Polars runs: #3811); "
+        "verify with semantics='portable' to reach every engine"
+    )
 
 
 # -- choosing the route (D13) -------------------------------------------------
@@ -1133,7 +1136,7 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
             + ", so no rerun is sure to reproduce it"
         )
     if code == "class_picks":
-        picks = [t for t in report._tie_places if t.kind == "class"]
+        picks = [t for t in report._tie_places if t.kind in ("class", "zero")]
         return (
             f"{required} reads the members of a class of doubles, and the plan picks one at "
             + ("; ".join(map(str, picks)) or "a place the report does not name")

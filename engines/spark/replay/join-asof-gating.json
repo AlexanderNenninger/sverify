@@ -6,17 +6,16 @@
  "summary": {
   "agree": 0,
   "disagree": 0,
-  "refused": 1,
-  "skipped": 0
+  "refused": 0,
+  "skipped": 1
  },
  "agree_ambiguous": 0,
  "results": [
   {
    "line": 2,
    "query": "636f0c5ee4fe8bc3",
-   "cls": "refused",
-   "construct": "SQL SYNTAX (SQLGlot)",
-   "design": "SQL that SQLGlot's Spark dialect does not parse"
+   "cls": "skipped",
+   "reason": "settings: not reproduced by the control"
   }
  ]
 }

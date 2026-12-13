@@ -23,15 +23,15 @@ import re
 import sys
 import weakref
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from sverify._unsupported import DUCKDB_ONLY
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.profiles import Finite
-from sverify.sql import to_sql
-from sverify_spark.dialect import SPARK, SPARK_CONF
+from sverify.sql.core import to_sql
+from sverify_spark.dialect import DUCKDB_ONLY, SPARK, SPARK_CONF
 
 try:
     import pyspark  # noqa: F401
@@ -134,9 +134,7 @@ def spark_type(t: pa.DataType) -> str:
     if pa.types.is_timestamp(t):
         if t.unit == "ns":
             raise TypeError(f"{t}: {NANOS}")
-        if t.tz is not None:
-            raise TypeError(f"{t}: only timestamps without a time zone (TIMESTAMP_NTZ; #1725)")
-        return SPARK.type_name("time")
+        return SPARK.type_name("time" if t.tz is None else "instant")
     if pa.types.is_date(t):
         return SPARK.type_name("date")
     if pa.types.is_time(t):
@@ -165,7 +163,8 @@ def arrow_type(t: pa.DataType) -> pa.DataType:
     if pa.types.is_timestamp(t):
         if t.unit == "ns":
             raise TypeError(f"{t}: {NANOS}")
-        return pa.timestamp("us")
+        # An instant comes back at UTC, sverify's session's zone.
+        return pa.timestamp("us", None if t.tz is None else "UTC")
     if pa.types.is_time(t):
         return pa.time64("us")
     if pa.types.is_string(t) or pa.types.is_large_string(t):
@@ -233,6 +232,7 @@ def run(
     *,
     deterministic: bool = False,
     finite: Finite = True,
+    issue_free: bool = False,
 ) -> pa.Table:
     """Run a Substrait JSON plan on Spark over `tables` (temporary views).
 
@@ -254,6 +254,11 @@ def run(
         finite: Check that no operation on finite doubles gives `±∞`, the
             reference's precondition (#575); False for a plan verified
             under a profile that allows `±∞`, as Spark's does. Default True.
+        issue_free: The plan's report found no runtime error in it, and
+            its preconditions were checked on these tables: an as-of
+            join with a tolerance is then written as `ASOF JOIN` and a
+            condition on the matched pair (`Dialect.issue_free`).
+            Default False.
 
     Returns:
         The plan's result, as an Arrow table.
@@ -264,7 +269,9 @@ def run(
         TypeError: A column has a type Spark cannot hold here, such as a
             timestamp with a time zone.
     """
-    return run_df(plan, tables, spark, deterministic=deterministic, finite=finite).toArrow()
+    return run_df(
+        plan, tables, spark, deterministic=deterministic, finite=finite, issue_free=issue_free
+    ).toArrow()
 
 
 def run_df(
@@ -274,12 +281,14 @@ def run_df(
     *,
     deterministic: bool = False,
     finite: Finite = True,
+    issue_free: bool = False,
 ) -> Any:
     """`run`, but the result stays a Spark `DataFrame`: nothing is collected.
     A table is an Arrow table or a handle on files (`sverify_spark.store`)."""
     spark = spark or session()
     check_time_type(plan, spark)
-    sql = to_sql(plan, SPARK, deterministic=deterministic, finite=finite)
+    dialect = replace(SPARK, issue_free=True) if issue_free else SPARK
+    sql = to_sql(plan, dialect, deterministic=deterministic, finite=finite)
     put_tables(tables, spark)
     return parse_sql(spark, sql)
 
@@ -312,6 +321,10 @@ def check_time_type(plan: str | dict, spark: Any) -> None:
     )
 
 
+#: The setting a plan with an as-of join needs (spark-asof-join, ruling 424).
+ASOF_JOIN = "spark.sql.join.asofJoin.enabled"
+
+
 def _condition(e: BaseException) -> str | None:
     """The error condition of a Spark exception (`getCondition`, `getErrorClass`
     before PySpark 4), None for an exception without one."""
@@ -323,10 +336,20 @@ def parse_sql(spark: Any, sql: str) -> Any:
     """`spark.sql(sql)` for SQL that sverify wrote. Spark's parser refuses a
     deeply nested statement with `FAILED_TO_PARSE_TOO_COMPLEX` (SQLSTATE 54001);
     that is `Unsupported`, with the size of the statement the user never wrote
-    (the fact `spark-exec-parser-depth`). Any other error passes through."""
+    (the fact `spark-exec-parser-depth`). So is an as-of join on a session
+    without `spark.sql.join.asofJoin.enabled`, which Spark 4.3 refuses to
+    parse (`UNSUPPORTED_FEATURE.ASOF_JOIN`, spark-asof-join): sverify's own
+    session sets it (`SPARK_CONF`), and a caller's session is left as it is.
+    Any other error passes through."""
     try:
         return spark.sql(sql)
     except Exception as e:
+        if _condition(e) == "UNSUPPORTED_FEATURE.ASOF_JOIN":
+            raise Unsupported(
+                f"this plan has an as-of join, which Spark {spark.version} reads only with "
+                f"{ASOF_JOIN} on (spark-asof-join): turn it on with "
+                f'`spark.conf.set("{ASOF_JOIN}", "true")`, or {DUCKDB_ONLY}'
+            ) from e
         if _condition(e) != "FAILED_TO_PARSE_TOO_COMPLEX":
             raise
         raise Unsupported(

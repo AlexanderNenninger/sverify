@@ -9,6 +9,7 @@ build directory, after Great Docs writes `_quarto.yml` and before Quarto reads i
 It puts the links `MENUS` names into a menu each, at the place of the first, and adds
 the pages it names by file. A menu needs two entries that exist; otherwise its link
 stays as it is, so a release's tree, with fewer sections, gets the menus it can fill.
+Each entry carries a line under its name (`ABOUT`), which `assets/brand.css` styles.
 `poe docs-navbar` runs it on `great-docs/`, the build directory of `poe docs-build`.
 """
 
@@ -29,6 +30,23 @@ MENUS: tuple[tuple[str, tuple[str | tuple[str, str], ...]], ...] = (
 SHORT = {"Getting started": "Get started"}
 #: Links with another text inside a menu: the menu's title already says it.
 IN_MENU = {"Reference": "API"}
+#: The line under a menu entry, by the entry's text in the menu: what its pages are for.
+ABOUT = {
+    "dbt": "Check a dbt project's tests and contracts",
+    "CI and containers": "Run sverify check in a pipeline",
+    "OpenLineage": "Emit lineage events with the contract",
+    "Semantics": "What a plan means, and what 1.x keeps",
+    "Design": "What sverify proves, and how",
+    "Ledgers": "Engine facts and upstream bugs",
+    "API": "Every public name of sverify",
+    "Packages": "sverify-dbt and the engine packages",
+}
+
+
+def label(text: str) -> str:
+    """A menu entry's text: its name, and the line `ABOUT` has for it."""
+    about = ABOUT.get(text)
+    return text if about is None else f'{text}<span class="nav-about">{about}</span>'
 
 
 def page(root: Path, name: str) -> str | None:
@@ -50,10 +68,10 @@ def group(left: list[Any], root: Path) -> list[Any]:
                 text, name = entry
                 href = page(root, name)
                 if href is not None:
-                    items.append({"text": text, "href": href})
+                    items.append({"text": label(text), "href": href})
             elif entry in by_text:
                 link = by_text[entry]
-                items.append({**link, "text": IN_MENU.get(entry, entry)})
+                items.append({**link, "text": label(IN_MENU.get(entry, entry))})
                 links.append(entry)
         if len(items) > 1 and links:
             taken.update(links)

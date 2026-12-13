@@ -2420,13 +2420,13 @@
                 {"outputType":
                  {"boolean": {"nullability": "NULLABILITY_NULLABLE"}},
                  "options": [],
-                 "functionReference": 33,
+                 "functionReference": 29,
                  "arguments":
                  [{"value":
                    {"selection":
                     {"rootReference": {},
-                     "directReference":
-                     {"structField": {"field": 1}}}}}]}}}]}}}]}}}],
+                     "directReference": {"structField": {"field": 1}}}}},
+                  {"value": {"literal": {"fp64": 0}}}]}}}]}}}]}}}],
      "else":
      {"scalarFunction":
       {"outputType": {"fp64": {"nullability": "NULLABILITY_NULLABLE"}},

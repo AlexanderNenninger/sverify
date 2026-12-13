@@ -1,0 +1,19 @@
+{
+  "id": "F442",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "A wrong report on main, found for #3775: a plan with a left join `ON TRUE` over a filtered one-row right side was proved with no issue where the reference raises. The issue analysis read a row lower bound on the loose plan, where dropping the filter raises it. Under `loose`, a left join's right side now reads as nullable whatever `on` is; the strict analysis keeps F391's rule. The fix is a PR of its own ahead of #3775, which then drops `looseSub` from `Rel.hasIssue_of_raises` on the repaired premise.",
+  "issues": [
+    3775,
+    3255,
+    3993
+  ],
+  "amends": [
+    "F41",
+    "F391"
+  ],
+  "source": "fable-ruling-442-3775-loose-left-join-right-side.md",
+  "note": "Found by the session on #3686 and #3775 with a build of main from 2026-12-11; the mechanism was read in the source on current main, and no run was seen for the ruling. `leftJoinRight` keeps a right side's description where `on` is the literal TRUE and the side has a row; it came with the change for #3255 on 2026-12-11 and is in no release. F41's reading that the report already covered the padded row rested on the right side always being nullable, which F391's rule ended; the advisor gave that rule without rereading F41. Loosening raises a lower bound on rows, so nothing is concluded from one on a loose plan; of the four readers of `Rel.minRows`, the two for aggregates read a plan `loose` keeps whole. The device is one place in `Rel.loose`, a filter by TRUE over the right side, or another with the same reach; a flag per reader or a second analysis is declined, and so is threading the strict bound, which is exact but not carried by the loose plan. The PR is queue-alone with a recheck, tests the counterexample through `verify` and in Lean, and needs no changelog fragment. No release is cut from main before it merges. A second, smaller gap is filed as #3993 and not ruled yet: a left join's loose facts keep `on`'s `ne` and `diff` facts for right columns, which an engine that joins inner under a NULL-rejecting filter can break; it is probed first. No D-number; `Rel.eval` and `Rel.Allowed` do not change."
+}

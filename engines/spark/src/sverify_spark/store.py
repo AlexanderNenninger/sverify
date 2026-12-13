@@ -5,6 +5,12 @@ The parts, their lifetimes, the compaction rule and the exits that add them up
 are `sverify._parts`; this module is what Spark supplies to it (`SparkBackend`).
 Spark writes a frame with `df.write.parquet`, so on a cluster the rows stay on
 the cluster.
+
+A view with no merge plan (an opaque column, `sverify._state.Merger`) is
+added up in the driver's memory on a local session, and refused on a cluster
+or Spark Connect session, where that would pull its whole state through the
+driver (ruling 438). A view with a map column is refused on any session
+(`SparkStore.weighted`): Spark compares no map values.
 """
 
 from __future__ import annotations
@@ -19,7 +25,7 @@ from typing import Any
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import Backend, Lazy, Part, PartsStore
+from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
 from sverify.profiles import MERGE_A, MERGE_B, WEIGHT
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
@@ -36,6 +42,16 @@ class SparkBackend(Backend):
 
     def __init__(self, spark: Any):
         self.spark = spark
+
+    def kept_off_driver(self) -> str | None:
+        from sverify_spark.scan import shares_filesystem
+
+        if shares_filesystem(self.spark):
+            return None
+        return (
+            "a Spark cluster or Spark Connect session keeps the state off the driver: "
+            "run on a local session"
+        )
 
     def remove(self, path: str) -> None:
         if "://" not in path:
@@ -155,6 +171,21 @@ class SparkBackend(Backend):
         gone = frame.filter(F.col(column) <= cutoff).select(column).distinct().count()
         return int(gone), frame.filter(F.col(column) > cutoff)
 
+    def duplicates(
+        self, frame: Any, schema: pa.Schema, cols: Sequence[str], limit: int
+    ) -> tuple[int, pa.Table]:
+        from pyspark.sql import functions as F
+
+        # Spark's grouping makes NULLs one key, every NaN one value and `-0.0`
+        # equal to `0.0` (`NormalizeFloatingNumbers`).
+        repeated = frame.groupBy(*cols).count().filter(F.col("count") > 1)
+        n = repeated.agg(F.sum(F.col("count") - 1)).first()[0]
+        rows = schema.empty_table()
+        if n and limit:
+            dup = self.filtered(frame, schema, cols, repeated.select(*cols), anti=False)
+            rows = self.arrow(dup.limit(limit), schema)
+        return int(n or 0), rows
+
 
 def lazy_plan(df: Any, spark: Any) -> Lazy:
     """The result of a plan, to be written by the merge that adds it to the
@@ -162,13 +193,28 @@ def lazy_plan(df: Any, spark: Any) -> Lazy:
     return Lazy(df, df.limit(0).toArrow().schema, SparkBackend(spark))
 
 
-class SparkStore(WeightedSQL, PartsStore):
+class SparkStore(PartsRows, WeightedSQL, PartsStore):
     """A view's state as parts of Parquet files that Spark writes."""
 
     def default_backend(self) -> Backend:
         from sverify_spark import engine
 
         return SparkBackend(engine.session())
+
+    def weighted(self, rows: Any, weight: int = 1) -> Any:
+        """Refuses a view with a map column: Spark compares no map values
+        (`SET_OPERATION_ON_MAP_TYPE`), and looking a state's rows up (a delete,
+        a sink's merge) compares every column (ruling 438, C2)."""
+        for f in rows.schema:
+            if _holds_map(f.type):
+                from sverify.engines import UnsupportedError
+
+                raise UnsupportedError(
+                    f"column `{f.name}` ({f.type}): a maintained view on Spark can't hold a "
+                    "map column, since Spark compares no map values; drop the column from "
+                    "the view and join it back by key downstream, or run on DuckDB or Polars"
+                )
+        return super().weighted(rows, weight)
 
     def read(self, scan: Scan) -> pa.Table:
         return read_scan(scan)
@@ -180,14 +226,25 @@ class SparkStore(WeightedSQL, PartsStore):
 
     def reads(self, scan: Scan, engine: object) -> bool:
         """The session the view runs on (`engine`, or sverify's own session for
-        the name "spark") reads a `Scan` of local files itself
-        (`sverify_spark.scan`) when it shares the driver's filesystem: a
-        classic session with a local master. Elsewhere, and for files in an
-        object store, the pipeline keeps its store copy."""
+        the name "spark") reads a `Scan` itself (`sverify_spark.scan.reads`):
+        local files when it shares the driver's filesystem, files in an object
+        store when it has a filesystem for them and the scan has no `where`
+        (DuckDB SQL, which reaches Spark only as Arrow from a local scan).
+        Elsewhere the pipeline keeps its store copy."""
         from sverify_spark import _is_session
         from sverify_spark import engine as spark
-        from sverify_spark.scan import shares_filesystem
+        from sverify_spark.scan import reads
 
-        return scan.local() and shares_filesystem(
-            engine if _is_session(engine) else spark.session()
-        )
+        session = engine if _is_session(engine) else spark.session()
+        return (scan.where is None or scan.local()) and reads(session, scan)
+
+
+def _holds_map(t: pa.DataType) -> bool:
+    """Whether the Arrow type `t` holds a map anywhere."""
+    if pa.types.is_map(t):
+        return True
+    if pa.types.is_struct(t):
+        return any(_holds_map(t.field(i).type) for i in range(t.num_fields))
+    if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+        return _holds_map(t.value_type)
+    return False

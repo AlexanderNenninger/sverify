@@ -189,7 +189,9 @@ REFUSED: dict[str, dict[str, str]] = {
 
 
 NO_DUCKDB_SQL = {
-    "epoch_seconds": "DuckDB's epoch keeps the fraction of a second",
-    "date - date": "Ibis's DuckDB SQL compares a day count with an interval",
-    "time truncate": "Ibis's DuckDB SQL is date_trunc of a TIME, which DuckDB lacks (IB-2)",
+    # Ibis's `execute` gives the integer it declares, the frontend's; only the
+    # raw SQL, which the oracle runs, is a double.
+    "epoch_seconds": "test_epoch_seconds_agrees_under_ibis_execute: the raw SQL keeps the fraction",
+    "date - date": "D74 row 6: Ibis's DuckDB SQL compares a day count with an interval",
+    "time truncate": "D74 row 5: Ibis's DuckDB SQL is date_trunc of a TIME, which DuckDB lacks",
 }

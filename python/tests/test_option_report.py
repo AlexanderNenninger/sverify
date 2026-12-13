@@ -167,6 +167,8 @@ def test_options_rows_for_python():
     pinned = {
         ("duckdb", "str.sub", "substring_range"),
         ("duckdb", "agg.var", "distribution"),
+        # The shift keeps the reference's value in ruling 290's form (ruling 414).
+        ("spark", None, "shift_range"),
     }
     for engine in ("duckdb", "polars", "spark"):
         for r in tables["choices"][engine]:
@@ -175,7 +177,11 @@ def test_options_rows_for_python():
                 assert r["choice"] == ref[(None, r["option"])]["choice"], (engine, r)
             elif r["choice"]["kind"] != "loose":
                 assert {"class", "q", "shim", "facts"} <= set(r), (engine, r)
-    assert pinned <= {("duckdb", r["group"], r["option"]) for r in tables["choices"]["duckdb"]}
+    assert pinned <= {
+        (e, r["group"], r["option"])
+        for e in ("duckdb", "polars", "spark")
+        for r in tables["choices"][e]
+    }
     zero = {(r["group"], r["option"]): r for r in tables["choices"]["polars"]}[(None, "zero_sign")]
     # A zero result is a member of the zero class, as the reference's (ruling 301).
     assert (zero["class"], zero["q"]) == ("refines", {})
@@ -395,8 +401,8 @@ def test_epsilon_per_engine(monkeypatch):
         assert eps[engine]["s"]["proved"] == {"abs": True}
         assert eps[engine]["h"]["proved"] == {"abs": True}
     # An elementary function is the platform's `libm`: bounded where probed, not proved.
-    # Polars divides by the reciprocal for every divisor without a column reference, a
-    # constant expression included (polars-scalar-divisor, ruling 157); DuckDB as IEEE does.
+    # Polars divides by the reciprocal for every divisor, the plan not showing its length
+    # (polars-scalar-divisor, #3690); DuckDB as IEEE does.
     sv.verify(t.select(c=t.x / (7.0 * 7.0), d=t.x / 49.0), requires=req)
     eps = json.loads(seen["out"])["epsilon_by_engine"]
     assert eps["duckdb"]["c"]["abs"] == 0

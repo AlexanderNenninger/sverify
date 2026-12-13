@@ -216,12 +216,12 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
 * `*`: `(ma εb + mb εa + εa εb)(1 + u) + 2u (ma mb + t)` (`rule_mul`);
 * `/` by a divisor the same on both sides, `|b| ≥ lb > 0`:
   `(εa / lb)(1 + u) + 2u (ma / lb + t)` (`rule_div`); Polars's `/` by a
-  divisor with no column reference (a literal, a constant expression) multiplies by the
+  length-1 divisor against a longer dividend multiplies by the
   reciprocal (`fl(x · fl(1/y))`, polars-scalar-divisor): `(εa / lb)(1 + u)² +
   (3u + u²)(ma / lb) + (u (1 + u)(ma + εa) + 2u) t` (`rule_div_recip`), stated only where
   `lb ≥ t`, so `1 / y` is finite. It is at least `rule_div`'s term by term
-  (`rule_div_le_recip`), so a plan Polars divides exactly (a frame shorter than its
-  threads) is covered too;
+  (`rule_div_le_recip`). The plan does not show a divisor's length (#3690), so every
+  Polars division takes it, IEEE division too (#3691), and the exact kernel is covered;
 * `abs`, negation: `εa` (`rule_abs`); `FLOOR`, `CEIL`, `ROUND`: `εa + 1`
   (`rule_floor`, `rule_ceil`, `rule_round`); a cast to an integer: `εa + 2`
   (`rule_trunc`); `sqrt` of `a ≥ εa`: `Δ (1 + u) + 2u (√ha + t)`,
@@ -428,15 +428,15 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     if x == 0 then some (0, p) else none
   -- D52: a source mark. The source's construct is within `k · 2⁻⁵³` of the
   -- plan's value, relatively (`DuckAgg.avgBigint_nearRel` for `avg(BIGINT)`):
-  -- that band over the argument's range, exactly, and `2⁻¹⁰⁷⁴` beside it, where
-  -- the argument is exact; no bound otherwise. It does not test `engine`: one
-  -- bound, whoever runs the SQL (ruling 82).
-  -- Proved by the theorem that states the band (ruling 85) where the argument
-  -- is exact with a proof (`exactP`).
+  -- that band over the argument's range, and `2⁻¹⁰⁷⁴` beside it. It does not test
+  -- `engine`: one bound, whoever runs the SQL (ruling 82). An engine that computes the
+  -- argument within `x` of the reference's (Polars's reciprocal, #3690) adds `x`, and the
+  -- band widens to the range plus `x` (`rule_mark`, ruling 432); with `x = 0` it is the
+  -- band alone. Proved by the theorem that states the band (ruling 85) and `rule_mark`,
+  -- where the argument's bound is proved.
   | .un (.approx k) a => (exprEps es engine env cols a).bind fun (x, p) => do
-    guard (x == 0)
     let m ← doubleMag env a
-    return ((k : Rat) * unitRound * m + pow2 (-1074), p)
+    return (x + (k : Rat) * unitRound * (m + x) + pow2 (-1074), p)
   | .bin .lt a b | .bin .eq a b => do
     -- `rule_threshold`: where the ranges, widened by `ε`, do not straddle, the
     -- comparison has one outcome on both sides.
@@ -451,10 +451,12 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let (ea, pa) ← exprEps es engine env cols a
     let (eb, pb) ← exprEps es engine env cols b
     let u := unitRound
-    -- Polars multiplies by the reciprocal for any length-1 divisor, one with no column
-    -- reference included (polars-scalar-divisor); `rule_div_le_recip` says the bound also
-    -- covers the exact kernel it takes for a short frame.
-    let recip := engine == "polars" && f == .fdiv && b.cols.isEmpty
+    -- Polars multiplies by the reciprocal for a length-1 divisor against a longer dividend
+    -- (polars-scalar-divisor), and the plan does not show the divisor's length: a projected
+    -- constant reaches the division as a column (#3690). So every Polars division, IEEE
+    -- division included (#3691), takes the reciprocal's bound, which `rule_div_le_recip`
+    -- says also covers the exact kernel.
+    let recip := engine == "polars" && (f == .fdiv || f == .fdivIeee)
     match f with
     | .fadd | .fsub =>
       if ea == 0 && eb == 0 then return (0, pa && pb)
@@ -469,8 +471,11 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       let d := ma * eb + mb * ea + ea * eb
       guard (fits (ma * mb + d))
       return (d * (1 + u) + 2 * u * (ma * mb + tiny), pa && pb)
-    | .fdiv =>
+    | .fdiv | .fdivIeee =>
       guard (eb == 0)
+      -- IEEE division (D39) keeps a bound only where its dividend is exact, as before;
+      -- on Polars that bound is the reciprocal's (#3691).
+      guard (f == .fdiv || ea == 0)
       if ea == 0 && !recip then return (0, pa && pb)
       let lb ← minAbsOf env b
       -- Below the smallest normal `1 / y` overflows and Polars gives inf or NaN where the
@@ -548,6 +553,45 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     -- A condition that may differ between engines may pick the other branch.
     return (max et.1 ef.1, et.2 && ef.2 && exactP ec)
   | .hof _ _ _ => none
+
+/-- `x / 49` and `x` IEEE-divided by `49`, for `x = 98`, as Polars and DuckDB divide them. -/
+private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : Expr) : Option Rat :=
+  letI := Boxes.Ambient.none
+  (exprEps builtinEngines engine env [some (0, true)]
+    (.bin f (.lit (.float (FloatCode.ofInt 98))) divisor)).map (·.1)
+
+-- Polars divides by a literal through the reciprocal, by IEEE division too (#3691), and by a
+-- projected constant, which reaches the division as a column (#3690), `0.1` included, whose
+-- range the analysis does not know: never exactly; DuckDB divides once.
+#guard letI := Boxes.Ambient.none
+  [BinFn.fdiv, .fdivIeee].all fun f =>
+  let lit : Expr := .lit (.float (FloatCode.ofInt 49))
+  let tenth : Expr := .lit (.float (FloatCode.ofFloat 0.1))
+  let env := [lit.absD [] []]
+  divBy49 "duckdb" f [] lit == some 0 && divBy49 "duckdb" f env (.field 0) == some 0 &&
+    (divBy49 "polars" f [] lit).any (0 < ·) &&
+    divBy49 "polars" f env (.field 0) == divBy49 "polars" f [] lit &&
+    divBy49 "polars" f [tenth.absD [] []] (.field 0) != some 0
+
+/-- A source mark over `x / y`, for `x = 98` and `y = 49` projected, as each engine computes it. -/
+private def markedQuotient (engine : String) : Option (Rat × Bool) :=
+  letI := Boxes.Ambient.none
+  let env := [(Expr.lit (.float (FloatCode.ofInt 98))).absD [] [],
+    (Expr.lit (.float (FloatCode.ofInt 49))).absD [] []]
+  exprEps builtinEngines engine env [some (0, true), some (0, true)]
+    (.un (.approx 17) (.bin .fdiv (.field 0) (.field 1)))
+
+-- `rule_mark` (ruling 432): DuckDB divides exactly, so its bound is the band alone,
+-- `k u m + 2⁻¹⁰⁷⁴`; Polars's reciprocal adds its own, and both stay proved.
+#guard letI := Boxes.Ambient.none
+  let env := [(Expr.lit (.float (FloatCode.ofInt 98))).absD [] [],
+    (Expr.lit (.float (FloatCode.ofInt 49))).absD [] []]
+  let band := (doubleMag env (.bin .fdiv (.field 0) (.field 1))).map fun m =>
+    17 * unitRound * m + pow2 (-1074)
+  markedQuotient "duckdb" == band.map (·, true) &&
+    match markedQuotient "polars", band with
+    | some (e, true), some b => b < e
+    | _, _ => false
 
 /-- `cs` with every flag cleared where `ok` fails: rows or groups that may
 differ between engines. -/
@@ -1064,29 +1108,31 @@ def _root_.Substrait.Rel.jsonPath : Rel → List Nat → List Json
   | .unionAll _ b, 1 :: ps => "inputs" :: toJson 1 :: b.jsonPath ps
   | _, _ => []
 
-/-- `"asof_checks"` of a `--contract` request (#1447, ruling 162 A2 and A7):
-per as-of join of the plan (`Rel.asofSites`), the count of the pairs its
-range join compares (`AsofSite.pairs`), as a plan of its own, and where and
-what the site is for a writer: the path to its node (child indices from the
-root, 0 for an input or a join's left side, 1 for the right; `json_path` the
-same in the written JSON, `Rel.jsonPath`), its shape
-(`AsofForm`), the keys as (left column, right column) pairs, `lon` and
-`ron` (the left columns are the join's left input's, the right ones the
-right input's own), whether it is a LEFT join, whether it has more
-conjuncts (a tolerance) and whether it has the shape that keeps one row per
-left row (`left_exact`, `AsofSite.left_exactly_one`). `Report.run` evaluates the count on the engine
-before the plan and refuses the run above the cap `asof_join` states,
-whatever the rows come from. -/
-def asofChecksJson (P : Parsed) : Except String Json := do
-  let some ⟨_, plan, cat, _, _, _, _, _⟩ := P.I? | return Json.arr #[]
-  let schemaOf := Write.planSchemas plan
-  return Json.arr <| (plan.root.asofSites cat).toArray.map fun (path, s) =>
-    Json.mkObj [("plan", Write.writePlan schemaOf plan.catalog s.pairs ["pairs"]),
-      ("path", toJson path), ("json_path", Json.arr (plan.root.jsonPath path).toArray),
+/-- The as-of join sites `sites` of a plan that a builder writes
+(`AsofSite.written`, rulings 162 A2 and 424), for an engine's writer: per
+site, the path to its node (child indices from the root, 0 for an input or a
+join's left side, 1 for the right; `json_path` the same in the written JSON,
+`Rel.jsonPath`), its shape (`AsofForm`), the
+keys as (left column, right column) pairs, `lon` and `ron` (the left columns
+are the join's left input's, the right ones the right input's own), whether
+it is a LEFT join, whether it has a tolerance (`AsofSite.tolerance`) and
+whether it has the shape that keeps one row per left row (`left_exact`,
+`AsofSite.left_exactly_one`). A writer writes each as its engine's own as-of
+join or refuses it; a site that is not `written` is the user's own range
+join and is not listed. -/
+def asofSitesJson (plan : Plan) (cat : Catalog) (sites : List (List Nat × AsofSite)) : Json :=
+  Json.arr <| (sites.filter (·.2.written cat)).toArray.map fun (path, s) =>
+    Json.mkObj [("path", toJson path), ("json_path", Json.arr (plan.root.jsonPath path).toArray),
       ("form", toJson s.form.name),
       ("keys", toJson (s.keys.map fun (l, r) => [l, r])), ("lon", toJson s.lon),
       ("ron", toJson s.ron), ("outer", toJson (s.type == .left)),
-      ("tolerance", toJson !s.rest.isEmpty), ("left_exact", toJson (s.leftExact cat))]
+      ("tolerance", toJson (s.tolerance cat).isSome), ("left_exact", toJson (s.leftExact cat))]
+
+/-- `"asof_checks"` of a `--contract` request: `asofSitesJson` of its plan's
+as-of joins, one per join, at its outermost node (`Rel.asofSites`). -/
+def asofChecksJson (P : Parsed) : Except String Json := do
+  let some ⟨_, plan, cat, _, _, _, _, _⟩ := P.I? | return Json.arr #[]
+  return asofSitesJson plan cat (plan.root.asofSites cat)
 
 /-- Where an output column comes from, as far as window aggregates of doubles
 go (#1032): a window's double `SUM` or `AVG` over its input `r`, a value that

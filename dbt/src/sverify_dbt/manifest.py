@@ -7,10 +7,12 @@ sources and seeds they read with their column types, and the generic tests.
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 import warnings
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -47,10 +49,18 @@ class Relation:
     unique_key: list[str] | None = None
     """An incremental model's `unique_key`, as a list."""
     incremental_strategy: str | None = None
+    post_hook: list[str] = field(default_factory=list)
+    """The model's post-hooks, as written: SQL dbt runs on the built table
+    before its tests."""
     depends_on: list[str] = field(default_factory=list)
     contract: bool = False
     constraints: list[dict[str, Any]] = field(default_factory=list)
     """Model-level constraints (`constraints:` beside `columns:`)."""
+    version: int | float | str | None = None
+    """A versioned model's version (`ref('dim', v=2)`)."""
+    header: list[str] | None = None
+    """A seed's columns, from its CSV's header; None when the file is not
+    there."""
 
     @property
     def is_model(self) -> bool:
@@ -61,17 +71,30 @@ class Relation:
         """The relation as the user writes it in Jinja."""
         if self.resource_type == "source":
             return f"source('{self.source_name}', '{self.name}')"
+        if self.version is not None:
+            return f"ref('{self.name}', v={self.version!r})"
         return f"ref('{self.name}')"
 
     def declared_types(self) -> dict[str, str] | None:
         """The column types the project states: catalog.json's, else the
         YAML's `data_type`s (a seed's `column_types` among them), if every
-        declared column has one; None otherwise."""
+        column has one; None otherwise. A seed's columns are its CSV's, so
+        types for some of them type no table (#3720)."""
         if self.catalog:
             return dict(self.catalog)
-        if self.columns and all(c.data_type for c in self.columns.values()):
-            return {c.name: c.data_type for c in self.columns.values()}  # type: ignore[misc]
-        return None
+        names = self._names()
+        if not names or self.untyped():
+            return None
+        typed = {c.name.lower(): c.data_type for c in self.columns.values()}
+        return {n: typed[n.lower()] for n in names}  # type: ignore[misc]
+
+    def untyped(self) -> list[str]:
+        """The columns the project gives no type, without catalog.json."""
+        typed = {c.name.lower() for c in self.columns.values() if c.data_type}
+        return [n for n in self._names() if n.lower() not in typed]
+
+    def _names(self) -> list[str]:
+        return self.header if self.header is not None else list(self.columns)
 
 
 @dataclass
@@ -100,6 +123,15 @@ class Test:
     dialect: str = "duckdb"
     """The SQL its arguments are written in (`expression`, `where`): the
     adapter's."""
+    macro: str | None = None
+    """The macro dbt runs for a generic test, from its `depends_on.macros`:
+    `macro.dbt.test_not_null`, or a project's or package's own
+    `test_not_null` that overrides it, or the root project's
+    `default__test_not_null` it dispatches to; `""` where the manifest names
+    none.
+    None for a test built by hand, taken to run the macro its `kind` names."""
+    fqn: list[str] = field(default_factory=list)
+    """Its package, directories and name, as dbt's `fqn` selector reads them."""
 
     @property
     def blocks(self) -> bool:
@@ -155,6 +187,13 @@ class Test:
         return f"{what}({', '.join(cols)})" if cols else what
 
 
+def _dispatched(macro: str, overrides: dict[str, str]) -> str:
+    """The macro dbt runs for a test macro `macro`: the root project's
+    `<adapter>__test_<name>` or `default__test_<name>`, where it has one, else
+    `macro` itself."""
+    return overrides.get(macro.rpartition(".")[2], macro)
+
+
 def _norm(s: str) -> str:
     return re.sub(r"\s+", "", s or "").lower()
 
@@ -190,8 +229,18 @@ class Project:
             visit(uid)
         return out
 
-    def tests_on(self, uid: str) -> list[Test]:
-        return [t for t in self.tests.values() if t.on == uid]
+    def tests_on(self, uid: str | None) -> list[Test]:
+        """The tests on relation `uid`; with None, those on no single one."""
+        return list(self._tests_by_relation.get(uid, ()))
+
+    @cached_property
+    def _tests_by_relation(self) -> dict[str | None, list[Test]]:
+        """The tests by the relation they are on, built once: every model
+        asks for its own tests and its inputs'."""
+        out: dict[str | None, list[Test]] = {}
+        for t in self.tests.values():
+            out.setdefault(t.on, []).append(t)
+        return out
 
 
 class ProjectError(Exception):
@@ -262,10 +311,26 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
                 else None
             ),
             incremental_strategy=config.get("incremental_strategy"),
+            post_hook=[
+                h["sql"] if isinstance(h, dict) else str(h)
+                for h in config.get("post-hook") or []
+                if (h.get("sql") if isinstance(h, dict) else h)
+            ],
             depends_on=list((n.get("depends_on") or {}).get("nodes") or []),
             contract=bool(contract),
             constraints=list(n.get("constraints") or []),
+            version=n.get("version"),
+            header=_header(root, n) if kind == "seed" else None,
         )
+    # A generic test's macro dispatches to `<adapter>__test_<name>` or
+    # `default__test_<name>`, which dbt looks for in the root project first.
+    project = meta.get("project_name")
+    overrides = {
+        name.split("__", 1)[1]: uid
+        for uid in manifest.get("macros") or {}
+        for pkg, _, name in [uid.removeprefix("macro.").partition(".")]
+        if pkg == project and re.fullmatch(rf"(?:default|{adapter})__test_\w+", name)
+    }
     tests = {}
     for uid, n in manifest["nodes"].items():
         if n["resource_type"] != "test":
@@ -278,11 +343,14 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             ns = meta_.get("namespace")
             kind = f"{ns}.{meta_['name']}" if ns else meta_["name"]
         depends = list((n.get("depends_on") or {}).get("nodes") or [])
+        macros = (n.get("depends_on") or {}).get("macros") or []
+        suffix = f".test_{meta_.get('name')}"
         tests[uid] = Test(
             unique_id=uid,
             name=n["name"],
             kind=kind,
             kwargs=kwargs,
+            fqn=list(n.get("fqn") or [n["name"]]),
             on=_tested(n, kwargs, depends, relations),
             column=_unquoted(n.get("column_name") or kwargs.get("column_name")),
             depends_on=depends,
@@ -292,6 +360,9 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             warn_if=config.get("warn_if") or "!= 0",
             fail_calc=config.get("fail_calc") or "count(*)",
             dialect=adapter,
+            macro=_dispatched(next((m for m in macros if m.endswith(suffix)), ""), overrides)
+            if meta_
+            else None,
         )
     return Project(
         root=root,
@@ -331,6 +402,17 @@ def _tested(
     if isinstance(model, str) and (uid := resolve(model, depends, rels)):
         return uid
     return depends[0] if len(depends) == 1 else None
+
+
+def _header(root: Path, n: dict[str, Any]) -> list[str] | None:
+    """A seed's columns, as its CSV's first line names them."""
+    path = root / (n.get("original_file_path") or "")
+    if not path.is_file():
+        return None
+    delimiter = (n.get("config") or {}).get("delimiter") or ","
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        row = next(csv.reader(f, delimiter=delimiter), None)
+    return [c.strip() for c in row] if row else None
 
 
 def _catalog(path: Path) -> dict[str, dict[str, str]]:

@@ -34,11 +34,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ssh-key: ${{ secrets.GENERATED_DEPLOY_KEY }}
-      # Restore only: the editable install's build takes the generated proofs
-      # as given, and main's cache holds them checked (lean-cache.yml).
+      # The editable install's build takes the generated proofs as given, and
+      # main's cache holds them checked (lean-cache.yml).
       - uses: ./.github/actions/setup-lean
-        with:
-          save: "false"
       - uses: ./.github/actions/setup-uv
       # The tables `poe regen-tables` writes (the root pyproject.toml).
       - run: uv run --locked --project python poe regen-tables
