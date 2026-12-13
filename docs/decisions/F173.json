@@ -13,7 +13,9 @@
     "F116"
   ],
   "amended_by": [
-    "F176"
+    "F176",
+    "F328",
+    "F333"
   ],
   "source": "fable-ruling-173-1329-input-copy.md",
   "note": "Closes ruling 116's conditional reduction (not required). Ruling 105 and D54 stand. One sentence ('a table the user's own source object holds is the user's input') corrected by ruling 176. C1/C2 user-visible notice points."

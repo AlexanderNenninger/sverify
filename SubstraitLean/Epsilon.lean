@@ -1,7 +1,7 @@
 import SubstraitLean.ShardCheck
 import SubstraitLean.EngineTables
 import Sverify.Core.MarginCheck
-import Sverify.Analysis.AsofExact
+import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
 import Sverify.Core.ExactBound
 
@@ -1108,29 +1108,36 @@ def _root_.Substrait.Rel.jsonPath : Rel → List Nat → List Json
   | .unionAll _ b, 1 :: ps => "inputs" :: toJson 1 :: b.jsonPath ps
   | _, _ => []
 
-/-- `"asof_checks"` of a `--contract` request (#1447, ruling 162 A2 and A7):
-per as-of join of the plan (`Rel.asofSites`), the count of the pairs its
-range join compares (`AsofSite.pairs`), as a plan of its own, and where and
-what the site is for a writer: the path to its node (child indices from the
-root, 0 for an input or a join's left side, 1 for the right; `json_path` the
-same in the written JSON, `Rel.jsonPath`), its shape
-(`AsofForm`), the keys as (left column, right column) pairs, `lon` and
-`ron` (the left columns are the join's left input's, the right ones the
-right input's own), whether it is a LEFT join, whether it has more
-conjuncts (a tolerance) and whether it has the shape that keeps one row per
-left row (`left_exact`, `AsofSite.left_exactly_one`). `Report.run` evaluates the count on the engine
-before the plan and refuses the run above the cap `asof_join` states,
-whatever the rows come from. -/
-def asofChecksJson (P : Parsed) : Except String Json := do
-  let some ⟨_, plan, cat, _, _, _, _, _⟩ := P.I? | return Json.arr #[]
-  let schemaOf := Write.planSchemas plan
-  return Json.arr <| (plan.root.asofSites cat).toArray.map fun (path, s) =>
-    Json.mkObj [("plan", Write.writePlan schemaOf plan.catalog s.pairs ["pairs"]),
-      ("path", toJson path), ("json_path", Json.arr (plan.root.jsonPath path).toArray),
+/-- The as-of join sites `sites` of a plan that a builder writes
+(`AsofSite.written`, rulings 162 A2 and 424), for an engine's writer: per
+site, the path to its node (child indices from the root, 0 for an input or a
+join's left side, 1 for the right; `json_path` the same in the written JSON,
+`Rel.jsonPath`), its shape (`AsofForm`), the
+keys as (left column, right column) pairs, `lon` and `ron` (the left columns
+are the join's left input's, the right ones the right input's own), whether
+it is a LEFT join, whether it has a tolerance (`AsofSite.tolerance`) and
+whether it has the shape that keeps one row per left row (`left_exact`,
+`AsofSite.left_exactly_one`), and whether a tolerance's native form is
+proved for it (#3833): the builder's ranking (`ranked`, `AsofSite.ranked`)
+with the bound and the `on` column numbers of one kind (`tolerance_kinded`,
+`AsofSite.toleranceKinded`), which `Rel.tolerateSites_refines` covers. A writer writes each as its engine's own as-of
+join or refuses it; a site that is not `written` is the user's own range
+join and is not listed. -/
+def asofSitesJson (plan : Plan) (cat : Catalog) (sites : List (List Nat × AsofSite)) : Json :=
+  Json.arr <| (sites.filter (·.2.written cat)).toArray.map fun (path, s) =>
+    Json.mkObj [("path", toJson path), ("json_path", Json.arr (plan.root.jsonPath path).toArray),
       ("form", toJson s.form.name),
       ("keys", toJson (s.keys.map fun (l, r) => [l, r])), ("lon", toJson s.lon),
       ("ron", toJson s.ron), ("outer", toJson (s.type == .left)),
-      ("tolerance", toJson !s.rest.isEmpty), ("left_exact", toJson (s.leftExact cat))]
+      ("tolerance", toJson (s.tolerance cat).isSome), ("left_exact", toJson (s.leftExact cat)),
+      ("ranked", toJson (s.ranked cat)),
+      ("tolerance_kinded", toJson (s.toleranceKinded cat plan.tableKinds))]
+
+/-- `"asof_checks"` of a `--contract` request: `asofSitesJson` of its plan's
+as-of joins, one per join, at its outermost node (`Rel.asofSites`). -/
+def asofChecksJson (P : Parsed) : Except String Json := do
+  let some ⟨_, plan, cat, _, _, _, _, _⟩ := P.I? | return Json.arr #[]
+  return asofSitesJson plan cat (plan.root.asofSites cat)
 
 /-- Where an output column comes from, as far as window aggregates of doubles
 go (#1032): a window's double `SUM` or `AVG` over its input `r`, a value that

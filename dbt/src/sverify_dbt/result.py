@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from sverify.cli import ExitCode
 
-from sverify_dbt.manifest import Relation, Test
+from sverify_dbt.manifest import Hook, Relation, Test
 
 #: A test's or constraint's state: `pending` while the check runs.
 Status = Literal["pending", "proved", "not_proved", "not_checked"]
@@ -37,7 +37,9 @@ class TestResult:
     """Inputs meeting every test upstream on which the model breaks it."""
     skippable: bool = True
     """Whether `dbt build` may skip the test once it is proved: False for a
-    test of an incremental model whose runs the proof does not cover."""
+    test of a model whose built table is not its SELECT's rows alone (an
+    incremental model, or another materialization than a table or view),
+    and for every test of a project with a pre-hook or post-hook."""
     would_hold: dict[str, list[tuple[str | None, str]]] = field(default_factory=dict)
     """Tests on the inputs under which it would be proved: per input, the
     column and the test's YAML."""
@@ -143,6 +145,9 @@ class CheckResult:
     adapter: str = "unknown"
     dbt_version: str = "unknown"
     """The dbt-core version that compiled the project."""
+    _hooks: list[Hook] = field(default_factory=list, repr=False)
+    """The project's pre-hooks and post-hooks: with any, no proved test is
+    skippable, since a hook may change a relation after its tests ran."""
 
     def suggestions(self) -> list[Suggestion]:
         """The tests sverify suggests adding, so that it proves more: what
@@ -257,6 +262,17 @@ class CheckResult:
                 f"{len(self.unit_tests)} unit test(s) not checked: sverify-dbt reads "
                 "data tests only"
             )
+        if self._hooks:
+            lines.append(
+                "hooks, which may change a relation after its tests ran, so dbt build keeps "
+                "every proved test:"
+            )
+            nodes: dict[tuple[str, str], list[str]] = {}
+            for h in self._hooks:
+                nodes.setdefault((h.when, _short(h.sql)), []).append(h.node)
+            for (when, sql), on in nodes.items():
+                where = on[0] if len(on) == 1 else f"{len(on)} nodes, such as {on[0]}"
+                lines.append(f"    {where}: {when} `{sql}`")
         lines.append(self.summary())
         return "\n".join(lines)
 
@@ -293,6 +309,7 @@ class CheckResult:
             "dbt_version": self.dbt_version,
             "summary": self.summary(),
             "unit_tests": self.unit_tests,
+            "hooks": [asdict(h) for h in self._hooks],
             "project_tests": [
                 {k: v for k, v in asdict(t).items() if k != "conditions"}
                 for t in self.project_tests
@@ -385,7 +402,7 @@ def _model_lines(m: ModelResult) -> list[str]:
         out += [f"    {t.label}" for t in proved]
     kept = [t for t in m.tests if t.status == "proved" and not t.skippable]
     if kept:
-        out.append("  proved for the full refresh (dbt build still runs them):")
+        out.append("  proved of its SELECT, not of the built table (dbt build still runs them):")
         out += [f"    {t.label}" for t in kept]
     unproved = [t for t in m.tests if t.status == "not_proved"]
     if unproved:
@@ -423,6 +440,12 @@ def _model_lines(m: ModelResult) -> list[str]:
     for n in m.notes:
         out.append(f"  note: {n}")
     return out
+
+
+def _short(sql: str, width: int = 60) -> str:
+    """`sql` on one line, cut to `width` characters."""
+    one = " ".join(sql.split())
+    return one if len(one) <= width else one[: width - 3] + "..."
 
 
 def _unproved(t: TestResult, status: str = "") -> list[str]:

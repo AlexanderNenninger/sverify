@@ -1,0 +1,14 @@
+{
+  "id": "F444",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4020: the theorem for the assumed-issue check lands in 1.0 for expression sites, as a lemma on `assumedFlag` and a plan-level corollary for filter, projection, join-condition and aggregate-argument sites, with windows and non-expression issues excluded by hypotheses in its statement. The SUM widths, `infCheck` and windows stay in the trusted base, After 1.0. For windows the run's own guards stop an overflow the check did not see.",
+  "issues": [
+    4020,
+    2018
+  ],
+  "source": "fable-ruling-444-4020-assumed-check-scope.md",
+  "note": "From lane L3's sizing: the whole theorem is over 1,000 lines, and as posed it is false for windows, since `Rel.HasIssue`'s window clauses range over any rows of the input while the check computes the plan's frames. `HasIssue` is the analysis's specification, so narrowing it later needs no D-number. Asked whether the run stays correct when the check and the run break a ROWS frame's ties differently, L3 found, as the coordinator relayed, that the run keeps its `sumWraps` guard: Polars sums integers as Int128 prefix-sum differences and raises, DuckDB's cast raises, and Spark runs with ANSI on; so the result is a refusal, never a wrong value. A partition-wide bound that would move that refusal into the check is declined. If the corollary grows well past 250 lines, the lemma lands first."
+}

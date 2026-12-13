@@ -120,6 +120,13 @@ class Test:
     dialect: str = "duckdb"
     """The SQL its arguments are written in (`expression`, `where`): the
     adapter's."""
+    macro: str | None = None
+    """The macro dbt runs for a generic test, from its `depends_on.macros`:
+    `macro.dbt.test_not_null`, or a project's or package's own
+    `test_not_null` that overrides it, or the root project's
+    `default__test_not_null` it dispatches to; `""` where the manifest names
+    none.
+    None for a test built by hand, taken to run the macro its `kind` names."""
     fqn: list[str] = field(default_factory=list)
     """Its package, directories and name, as dbt's `fqn` selector reads them."""
 
@@ -177,8 +184,28 @@ class Test:
         return f"{what}({', '.join(cols)})" if cols else what
 
 
+def _dispatched(macro: str, overrides: dict[str, str]) -> str:
+    """The macro dbt runs for a test macro `macro`: the root project's
+    `<adapter>__test_<name>` or `default__test_<name>`, where it has one, else
+    `macro` itself."""
+    return overrides.get(macro.rpartition(".")[2], macro)
+
+
 def _norm(s: str) -> str:
     return re.sub(r"\s+", "", s or "").lower()
+
+
+@dataclass(frozen=True)
+class Hook:
+    """A pre-hook or post-hook of a node: SQL dbt runs right before or after
+    the node, which may write to any relation (ruling 437)."""
+
+    node: str
+    """The unique id of the node it is configured on."""
+    when: str
+    """`pre-hook` or `post-hook`."""
+    sql: str
+    """As written, its Jinja unrendered."""
 
 
 @dataclass
@@ -192,6 +219,10 @@ class Project:
     unit_tests: list[str]
     adapter: str
     dbt_version: str
+    hooks: list[Hook] = field(default_factory=list)
+    """The non-empty hooks of every node, whatever its kind or package, but
+    an `operation`: that is an `on-run-start` or `on-run-end` hook itself,
+    and dbt runs no hook of its config."""
 
     @property
     def models(self) -> list[Relation]:
@@ -300,6 +331,15 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             version=n.get("version"),
             header=_header(root, n) if kind == "seed" else None,
         )
+    # A generic test's macro dispatches to `<adapter>__test_<name>` or
+    # `default__test_<name>`, which dbt looks for in the root project first.
+    project = meta.get("project_name")
+    overrides = {
+        name.split("__", 1)[1]: uid
+        for uid in manifest.get("macros") or {}
+        for pkg, _, name in [uid.removeprefix("macro.").partition(".")]
+        if pkg == project and re.fullmatch(rf"(?:default|{adapter})__test_\w+", name)
+    }
     tests = {}
     for uid, n in manifest["nodes"].items():
         if n["resource_type"] != "test":
@@ -312,6 +352,8 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             ns = meta_.get("namespace")
             kind = f"{ns}.{meta_['name']}" if ns else meta_["name"]
         depends = list((n.get("depends_on") or {}).get("nodes") or [])
+        macros = (n.get("depends_on") or {}).get("macros") or []
+        suffix = f".test_{meta_.get('name')}"
         tests[uid] = Test(
             unique_id=uid,
             name=n["name"],
@@ -327,6 +369,9 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             warn_if=config.get("warn_if") or "!= 0",
             fail_calc=config.get("fail_calc") or "count(*)",
             dialect=adapter,
+            macro=_dispatched(next((m for m in macros if m.endswith(suffix)), ""), overrides)
+            if meta_
+            else None,
         )
     return Project(
         root=root,
@@ -336,6 +381,19 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         unit_tests=sorted(manifest.get("unit_tests") or {}),
         adapter=adapter,
         dbt_version=meta.get("dbt_version") or "unknown",
+        hooks=[
+            Hook(uid, when, sql)
+            for uid, n in manifest["nodes"].items()
+            # An operation is an on-run-start or on-run-end hook. dbt-core 1.12.6
+            # runs it in RunTask.safe_run_hooks (dbt/task/run.py), as its own
+            # compiled_code (get_hook_sql), and never through a materialization,
+            # where a config's hooks run: BuildTask.RUNNER_MAP (dbt/task/build.py)
+            # has no runner for it (ruling 437, H3 amended).
+            if n["resource_type"] != "operation"
+            for when in ("pre-hook", "post-hook")
+            for h in (n.get("config") or {}).get(when) or []
+            if (sql := (h.get("sql") if isinstance(h, dict) else str(h)) or "").strip()
+        ],
     )
 
 

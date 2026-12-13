@@ -66,7 +66,7 @@ SECONDS = [1699109238.5, 2.5e-6, 1.5e-6, -1.5e-6, 0.1234567, -0.0, None]
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 @pytest.mark.parametrize("to", ["timestamp", "timestamp(6)"])
 def test_a_double_cast_to_a_timestamp_rounds_its_microseconds_half_to_even(engine, to) -> None:
-    """To `timestamp(3)` the frontend floors, D74's listed exception: in
+    """To `timestamp(3)` the frontend floors, D74 row 4: in
     `test_timestamp_precisions.py`, with Ibis on DuckDB's value."""
     con = sv.connect()
     con.put("t", pa.table({"x": pa.array(SECONDS, pa.float64())}))

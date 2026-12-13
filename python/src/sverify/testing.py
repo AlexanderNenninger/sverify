@@ -54,6 +54,7 @@ import pyarrow as pa
 
 from sverify import _engines, counterexample
 from sverify._engines import MODULES
+from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
 from sverify.engine import (
@@ -140,7 +141,9 @@ def duckdb_rows(plan_json: str, tables: Mapping[str, pa.Table] | None = None) ->
     plugin = profiles.find("duckdb")
     run = plugin.runtime.run_tables if plugin is not None and plugin.runtime else None
     if plugin is None or run is None:
-        raise ImportError("DuckDB is not installed: pip install sverify")
+        raise profiles.not_installed("duckdb") or EngineMissingError(
+            "engine 'duckdb' is not installed: pip install 'sverify[duckdb]'"
+        )
     dialect = plugin.dialect() if plugin.dialect is not None else None
     return arrow_rows(run(writer_plan(plan_json, dialect), tables or {}))
 
@@ -170,8 +173,9 @@ schema's column order."""
 
 
 def installed_engines() -> tuple[str, ...]:
-    """The engines of `sverify.engines.ENGINES` that can run here: DuckDB
-    always, Polars when its extra is installed.
+    """The engines of `sverify.engines.ENGINES` that can run here: the
+    installed plugins' local engines whose modules import, such as DuckDB
+    with the `duckdb` extra and Polars with `polars`.
 
     Returns:
         Engine names, in the order of `ENGINES`.
@@ -355,7 +359,7 @@ def _violations(
     out = []
     for i, c in enumerate(conds):
         if isinstance(c, TableCondition):
-            bad = c.violating(rows, _key, lambda t: con._arrow[t].to_pylist())
+            bad = c._violating(rows, _key, lambda t: con._arrow[t].to_pylist())
         elif isinstance(c, str):
             sql = f"SELECT * FROM {quote(name)} WHERE NOT coalesce(({c}), FALSE)"
             cur = con._ibis.raw_sql(sql)
@@ -726,10 +730,10 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
     }
     for t, cs in whole.items():
         for c in cs:
-            if type(c).violating is TableCondition.violating:
+            if type(c)._violating is TableCondition._violating:
                 raise TypeError(f"cases() cannot meet {label(c)} on {t}")
     foreign: list[tuple[str, list[int], str, list[int]]] = [
-        (t, *c.plan_entry(t, lambda n: schemas[n].names))
+        (t, *c._plan_entry(t, lambda n: schemas[n].names))
         for t, cs in requirements.items()
         for c in cs
         if isinstance(c, References)
@@ -765,7 +769,7 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         kept: list[dict] = []
         for r in rows:
             row = dict(zip(names, r, strict=True))
-            if not any(c.violating([*kept, row], _key, lambda _: []) for c in whole[t]):
+            if not any(c._violating([*kept, row], _key, lambda _: []) for c in whole[t]):
                 kept.append(row)
         return [tuple(r.values()) for r in kept]
 

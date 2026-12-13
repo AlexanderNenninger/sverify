@@ -20,13 +20,6 @@
     },
     {
       "group": "win.ntile",
-      "option": "ntile_spread",
-      "types": [
-        "any"
-      ]
-    },
-    {
-      "group": "win.ntile",
       "option": "tie_order",
       "types": [
         "any"

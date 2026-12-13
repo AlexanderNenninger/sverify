@@ -69,6 +69,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from sverify._engines import translations
+from sverify._lean_tables import checker_engines
 from sverify._unsupported import SverifyError, SverifyWarning
 from sverify.observation import Lenses, Within
 
@@ -860,11 +861,18 @@ def plan_bound(epsilon: Mapping[str, Mapping[str, Any]] | None) -> Within | None
 
 def floats_on(report: Report) -> dict[str, list[str]]:
     """For an observation that states its doubles (`floats="exact"` or a
-    tolerance), per engine the reference translates to and has a choices
-    table for, the problems that observation meets on the engine's doubles
-    and the plan's bound (`epsilon`) does not: empty where the engine meets
-    it (the checker's `"floats_added"`). Empty under any profile but the
-    reference's (a native route is exact), and for a plan without doubles.
+    tolerance), per engine the checker's own tables profile
+    (`checker_engines`), the problems that observation meets on the
+    engine's doubles and the plan's bound (`epsilon`) does not: empty where
+    the engine meets it (the checker's `"floats_added"`). Empty under any
+    profile but the reference's (a native route is exact), and for a plan
+    without doubles.
+
+    The engines are the checker's, never the installed ones: a portable
+    verdict is a function of the plan, its observation and the checker's
+    answer, and installing an engine package changes where a plan runs, not
+    whether it is verified (#3652, ruling 409). An out-of-tree engine's
+    doubles are judged on its own route.
 
     Fails closed (#3099): an engine the request named that the checker's
     answer has no verdict for (a pass that failed leaves the section empty)
@@ -875,7 +883,7 @@ def floats_on(report: Report) -> dict[str, list[str]]:
     if not any(getattr(t, "is_floating", bool)() for t in report.output.values()):
         return {}
     out: dict[str, list[str]] = {}
-    for e in translations():
+    for e in checker_engines():
         if (v := verdict(report, e)) is None:
             out[e] = [f"the checker gave no verdict on {e}"]
         elif v.get("profile") is not False:
@@ -924,39 +932,26 @@ def seen_by(report: Report) -> Lenses:
 
 
 def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
-    """Prove the report's contract again under `profile`.
+    """The re-check of the report's contract under `profile`, off for every
+    engine (ruling 418).
+
+    The checker labels a contract checked under an engine's profile with the
+    reference's verdict (ruling 308, V1). The verdict under the profile
+    licenses no run either: the profile keeps the reference's raises where
+    an unguarded run returns a value. For Polars the route returns with
+    native runs (#3811, ruling 419, which amends 418), reading the checker's
+    `meaning`.
 
     Returns:
-        Whether it was proved (None: the checker cannot check under that
-        profile), and why in words.
+        Whether it was proved, None while the route is off, and why in words.
     """
-    from sverify.engine import run_checker
-
     if report._contract is None:
         return None, "the report keeps no contract to check again"
-    try:
-        code, out, err = run_checker(
-            ("--contract",), json.dumps({**report._contract, "profile": profile})
-        )
-    except Exception as e:  # noqa: BLE001
-        return None, f"the checker failed: {e}"
-    if code not in (0, 4):
-        return None, f"the checker failed: {err.strip()}"
-    res = json.loads(out)
-    if res.get("profile") != profile:
-        return None, (
-            f'the checker cannot check under semantics="{profile}" yet (#444); '
-            "verify with semantics='portable' to reach every engine"
-        )
-    unproved = [e["name"] for e in res.get("ensures", []) if not e.get("proved")]
-    unproved += ["a key" for k in res.get("keys", []) if not k.get("proved")]
-    errors = [f"{i['kind']}: {i['expr']}" for i in res.get("issues", []) if i.get("error")]
-    if unproved or errors:
-        return False, 'under semantics="{}": {}'.format(
-            profile,
-            "; ".join([f"not proved: {u}" for u in unproved] + [f"may fail: {e}" for e in errors]),
-        )
-    return True, f'proved again under semantics="{profile}"'
+    return None, (
+        f'a contract checked under semantics="{profile}" carries the reference\'s verdict, '
+        f"which licenses no run on {profile} (ruling 418; native Polars runs: #3811); "
+        "verify with semantics='portable' to reach every engine"
+    )
 
 
 # -- choosing the route (D13) -------------------------------------------------

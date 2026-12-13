@@ -36,20 +36,32 @@ namespace Substrait
 def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
   name := "duckdb"
   version := "2.0.0"
-  alsoProbed := ["2.0.1"]
   choices := [
     (none, "overflow", .asked ["ERROR"] ["ERROR"]),
     (none, "on_division_by_zero", .oneOf [if s.errorOnDivZero then "ERROR" else "NULL"]),
-    (some "fp.div", "on_division_by_zero", .oneOf [if s.ieeeOps then "IEEE" else "ERROR"]),
+    -- `/` and `%` of doubles by a zero: IEEE's `±∞` or NaN with `ieee_floating_point_ops`
+    -- on; without it the integers' error, or NULL with `error_on_division_by_zero` off
+    -- too (`duckZero`; duckdb-R5, duckdb-R15-double-arith, duckdb-R15-double-modulus).
+    (some "fp.div", "on_division_by_zero",
+      .oneOf [if s.ieeeOps then "IEEE" else if s.errorOnDivZero then "ERROR" else "NULL"]),
+    (some "fp.mod", "on_division_by_zero",
+      .oneOf [if s.ieeeOps then "IEEE" else if s.errorOnDivZero then "ERROR" else "NULL"]),
     (none, "on_domain_error", .oneOf [if s.ieeeOps then "NAN" else "ERROR"]),
+    -- `atan2(0, 0)` is 0 and `atan2(±0, x < 0)` is `±π` (duckdb-R15-atan2), a finite
+    -- value no behaviour of the option names: uncharacterized.
+    (some "fp.atan2", "on_domain_error", .loose ["NAN", "NULL", "ERROR"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
     (some "int.div", "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
     (some "int.mod", "division_type", .asked ["TRUNCATE"] ["TRUNCATE"]),
-    (none, "min_mod_neg_one", .oneOf ["ERROR"]),
+    -- `MIN % -1` raised at 2.0.0 and is 0 at 2.0.1 (duckdb-int-modulus-min-neg-one): the
+    -- table holds at both versions.
+    (none, "min_mod_neg_one", .oneOf ["ERROR", "ZERO"]),
     (none, "rounding", .asked ["TIE_TO_EVEN"] ["TIE_TO_EVEN"]),
-    (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO"] ["TIE_AWAY_FROM_ZERO"]),
+    -- `round` rounds half away from zero and `round_even` half to even, the form the
+    -- writer gives `TIE_TO_EVEN` (duckdb-round-even).
+    (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"] ["TIE_AWAY_FROM_ZERO"]),
     -- `float_to_int` (ruling 273): a cast's conversion is the engine's own;
     -- elsewhere (`fp.round`, `fp.floor`) it stays uncharacterized.
     (none, "float_to_int", .loose ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"]),
@@ -73,20 +85,21 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- Sequential at one thread; partials merged in finishing order at more, or
     -- spilled; a constant vector as one `fl(k · x)` (#633).
     (none, "sum_order", .oneOf ["ANY", "SCALED_CONSTANT"]),
-    (none, "avg_int_result", .oneOf ["EXACT_TRUNCATE"]),
+    -- DuckDB's `avg` of integers is a `DOUBLE` (duckdb-avg-int); the writer's `int_avg`
+    -- shim gives the reference's mean (the observation row).
+    (none, "avg_int_result", .oneOf ["FP64"]),
     (none, "empty_group_aggregates", .oneOf ["NULL"]),
     (none, "null_order", .asked ["NULLS_FIRST", "NULLS_LAST"] ["NULLS_LAST"]),
     (none, "clustered", .oneOf ["ADJACENT"]),
     (none, "tie_order", .oneOf ["ANY"]),
     (none, "tie_pick", .oneOf ["FIRST_READ"]),
-    -- `first` and `last` keep a NULL (duckdb-list-functions-nulls, D78).
+    -- `first` and `last` keep a NULL (duckdb-agg-keeps-nulls, D78).
     (some "agg.first", "agg_nulls", .oneOf ["KEEP"]),
-    -- `list` keeps a NULL too (duckdb-list-functions-nulls, ruling 330).
+    -- `list` keeps a NULL too (duckdb-agg-keeps-nulls, ruling 330).
     (some "agg.list", "agg_nulls", .oneOf ["KEEP"]),
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),
-    (none, "null_join_keys", .oneOf ["NO_MATCH"]),
     -- A segment tree of fanout 16 for framed windows, per-thread partials
     -- for a whole-partition frame, a running sum for a streaming running
     -- total, each frame anew without the optimizer (duckdb-window-sum-order).
@@ -106,7 +119,6 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- standard's buckets (duckdb-ntile).
     (some "str.sub", "substring_range", .oneOf ["ERROR"]),
     (some "agg.var", "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
-    (some "win.ntile", "ntile_spread", .oneOf ["STANDARD"]),
     -- `||` is NULL where an input is (duckdb-null-concat), the form every writer
     -- emits for `str_concat`; DuckDB's `concat` skips NULLs, and no plan writes it
     -- (ruling 282).
@@ -176,7 +188,7 @@ def Profile.duckdb.obs : ObsTable := [
     rerun := some Obs.exact,
     rerunEvidence := .probed ["duckdb-minmax-zero-sign", "duckdb-R14", "duckdb-float-signs"] }).tracking 1985),
   -- `round` and `ceil` emit IEEE's `-0.0`, the reference's (D75).
-  (none, "round_zero_sign", (ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-2", "duckdb-R15-atan2", "duckdb-float-round-floor-fp32"]).proved
+  (none, "round_zero_sign", (ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-3", "duckdb-R15-atan2", "duckdb-float-round-floor-fp32"]).proved
     "Lowering.duckdb_exact"),
   (none, "pow_one_inf", (ObsRow.native ["duckdb-pow-one-inf", "duckdb-float-round-floor-fp32"]).proved "Lowering.duckdb_exact"),
   (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["duckdb-signbit", "duckdb-float-signs"]).tracking 1985),
@@ -228,9 +240,10 @@ def Profile.duckdb.obs : ObsTable := [
   -- writer renders as `FIRST_VALUE(v IGNORE NULLS)`, and only from it.
   (some "agg.first", "agg_nulls",
     (ObsRow.shimmed "agg_nulls"
-        "FIRST and LAST written to skip NULLs" ["duckdb-list-functions-nulls",
+        "FIRST and LAST written to skip NULLs" [
       "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
-      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls", "duckdb-first-last-rendering"]).proved
+      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls", "duckdb-first-last-rendering",
+      "duckdb-agg-keeps-nulls"]).proved
       "Rel.AllowedI.aggShims"),
   -- `array_agg` without its NULLs and NULL for none (`AggShimKind.collect`, ruling 330),
   -- through the SQL path `list(…) FILTER (WHERE …)`: the writer writes the plan's
@@ -239,8 +252,9 @@ def Profile.duckdb.obs : ObsTable := [
   -- `test_no_plan_reaches_a_window_list`).
   (some "agg.list", "agg_nulls",
     (ObsRow.shimmed "collect_nulls_empty"
-        "an array_agg written without NULLs, and NULL for no values" ["duckdb-list-functions-nulls",
-      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls", "duckdb-collect-empty"]).proved
+        "an array_agg written without NULLs, and NULL for no values" [
+      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls", "duckdb-collect-empty",
+      "duckdb-agg-keeps-nulls"]).proved
       "Rel.AllowedI.aggShims"),
   (none, "tie_pick", ({ ObsRow.native ["duckdb-mode-ties", "duckdb-arg-min-nulls"] with
     rerun := some { rows := .tiesPermuted },
@@ -249,7 +263,8 @@ def Profile.duckdb.obs : ObsTable := [
   -- exact product decides a midpoint (duckdb-round-digits-3, #2825), which the profile
   -- does not state yet: the writer writes the formula there (a rendering,
   -- `Lowering.duckdbRenderings`), and `semantics="duckdb"` refuses those digits.
-  (some "fp.round", "rounding", ({ ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-3", "duckdb-float-math-double", "duckdb-ulp-round"] with
+  (some "fp.round", "rounding", ({ ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-3", "duckdb-float-math-double", "duckdb-ulp-round",
+      "duckdb-round-even"] with
     note := "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the reference (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825)." }).proved "Lowering.duckdb_exact"),
   -- A double or decimal to integer cast: DuckDB's `CAST` rounds, so the
   -- lowering writes `trunc` first (duckdb-R9, ruling 273).
@@ -259,6 +274,11 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "float_overflow", (ObsRow.native ["duckdb-R15-double-arith", "duckdb-double-overflow"]).tracking 1985),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (duckdb-double-overflow, #1601).
+  -- A finite partial sum that overflows beside an infinity is NaN (ruling 417, #3802); the
+  -- written plan raises where the inputs do not explain the value (`Shim.sum_unexplained`).
+  (some "agg.fsum", "float_overflow",
+    (ObsRow.native ["duckdb-sum-partial-overflow", "duckdb-double-overflow"]).proved
+      "Shim.sum_unexplained"),
   (some "agg.var", "float_overflow", (ObsRow.native ["duckdb-double-overflow"]).tracking 1985),
   (some "agg.stat", "float_overflow", (ObsRow.native ["duckdb-double-overflow"]).tracking 1985),
   -- The string functions are the reference's in `Profile.duckdb`, as the facts
@@ -268,7 +288,6 @@ def Profile.duckdb.obs : ObsTable := [
     "Lowering.duckdb_exact"),
   (none, "string_positions", (ObsRow.native ["duckdb-string-match-case", "duckdb-R13"]).proved
     "Lowering.duckdb_exact"),
-  (none, "null_join_keys", (ObsRow.native ["duckdb-null-keys"]).tracking 1985),
   -- A whole-partition frame adds per-thread partials, so two runs add in other orders:
   -- within the plan's bound of each other (ruling 291).
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["duckdb-window-sum-order"] with

@@ -174,7 +174,7 @@ inductive Cls
 tracks its proof (#1131, #1166); `EngineProfile.tracked` requires it of every
 engine's rows, and the engine's version is its table's (`ProfileTable.version`). Each
 fact of the engine was checked at a version its table was probed at, `version` or
-one of `alsoProbed` (`python -m sverify_dev.facts`). -/
+one of the engine's `EngineProfile.alsoProbed` (`python -m sverify_dev.facts`). -/
 inductive Evidence
   /-- A Lean theorem, by name, with the facts its trusted model rests on. -/
   | proved (thm : String) (facts : List String := [])
@@ -328,7 +328,6 @@ def Profile.reference.tools : List ToolRow := [
   { option := "tie_order", tool := .leaveOpen, q := some { rows := .multiset, elements := .multiset } },
   { option := "null_order", tool := .choose },
   { option := "clustered", tool := .leaveOpen, q := some { rows := .multiset } },
-  { option := "ntile_spread", tool := .choose },
   { option := "float_to_int", tool := .choose },
   { option := "cast_failure", tool := .raise,
     precondition := "every value a cast with UNSPECIFIED failure behaviour converts" },
@@ -337,7 +336,6 @@ def Profile.reference.tools : List ToolRow := [
   { option := "agg_nulls", tool := .choose },
   { option := "float_overflow", tool := .raise,
     precondition := "no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)" },
-  { option := "null_join_keys", tool := .choose },
   { option := "string_positions", tool := .choose }]
 
 /-! ## Checks -/

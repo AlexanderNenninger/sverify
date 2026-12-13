@@ -127,8 +127,10 @@ def checker_record() -> dict[str, Any]:
     """Which checker gives this process's verdicts, as a report records it
     (#3705): `generated_proofs`, the binary's `sha256`, and its `source`:
     `"env"` (`SVERIFY_CHECKER`), the package (`name==version`) of the
-    installed engine profile that names it, or `"bundled"`, in that order of precedence. No path: a
-    report reads the same on every machine that ran the same checker."""
+    installed engine profile that names it, or `"bundled"`, in that order of
+    precedence; and the host it runs on (#3794): its `platform` and `libm`
+    (`_proof_cache.host_record`). No path: a report reads the same on every machine that
+    ran the same checker on the same platform and libm."""
     path, source = _checker_source()
     if source not in ("env", "bundled"):  # an engine's name: its package names it
         from sverify import profiles
@@ -138,7 +140,12 @@ def checker_record() -> dict[str, Any]:
         sha256: str | None = _proof_cache.binary_hash(str(path))
     except OSError:
         sha256 = None
-    return {"generated_proofs": generated_proofs(), "sha256": sha256, "source": source}
+    return {
+        "generated_proofs": generated_proofs(),
+        "sha256": sha256,
+        "source": source,
+        **_proof_cache.host_record(),
+    }
 
 
 def checker_path() -> Path:
@@ -508,6 +515,28 @@ def keeps_nulls(engine: str, fn: str) -> bool:
         r.get("group") == group and "KEEP" in ((r.get("choice") or {}).get("behaviours") or [])
         for r in nulls
     )
+
+
+def asof_sites(plan_json: str) -> list[dict]:
+    """The as-of joins of a plan in its written form that a writer writes as
+    its engine's own (`substrait-check --asof-sites`: `Rel.asofSites`,
+    `AsofSite.written`; #3824, ruling 424), each with the path to its node in
+    the plan's JSON. A writer asks for the plan it takes, so
+    every run of a plan gets the engine's join. A plan without a join under a
+    window function has none, and takes no checker call.
+
+    Raises:
+        UnsupportedError: The checker cannot read the plan.
+    """
+    if '"join"' not in plan_json or '"windowFunction"' not in plan_json:
+        return []
+    code, out, err = run_checker(("--asof-sites",), plan_json)
+    if code != 0:
+        raise UnsupportedError(
+            f"the checker cannot read the plan's as-of joins: {(err or out).strip()}; pass a "
+            "plan in sverify's written form (`sverify.engines.plan.written_plan`)"
+        )
+    return json.loads(out)
 
 
 def decode_double(code: int) -> float:

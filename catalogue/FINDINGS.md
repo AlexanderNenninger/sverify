@@ -47,11 +47,11 @@ How to read the tables:
 | modelling | 14 | 13 | 0 | 1 | 0 | 14 | 12 | 13 | 12 |
 | product | 13 | 13 | 0 | 0 | 0 | 13 | 13 | 13 | 10 |
 | ssb | 4 | 4 | 0 | 0 | 0 | 4 | 4 | 4 | 4 |
-| timeseries | 15 | 14 | 0 | 1 | 0 | 15 | 14 | 14 | 14 |
+| timeseries | 15 | 14 | 0 | 1 | 0 | 15 | 13 | 14 | 12 |
 | tpcds | 8 | 8 | 0 | 0 | 0 | 8 | 8 | 8 | 0 |
 | tpch | 22 | 22 | 0 | 0 | 0 | 22 | 22 | 22 | 6 |
 | windows | 13 | 13 | 0 | 0 | 0 | 13 | 13 | 13 | 10 |
-| **all** | 139 | 137 | 0 | 2 | 0 | 137 | 134 | 137 | 89 |
+| **all** | 139 | 137 | 0 | 2 | 0 | 137 | 133 | 137 | 87 |
 
 ### Feature frequency
 
@@ -166,6 +166,7 @@ Over the 137 queries that verify (some only as DOUBLE):
 | snowflake: refused: MAX of doubles is not yet supported on snowflake: run it with engine='duckdb' (Snowflake is out of tr | 2 |
 | snowflake: refused: Snowflake's LN is not documented to be C's libm, which the Lean model uses; rewrite this step | 2 |
 | snowflake: refused: median() or quantile() (SQL median, quantile_cont) runs on duckdb, polars and spark only: run it with | 2 |
+| snowflake: refused: the snowflake writer does not write an as-of join (`sverify.asof_join`, `ASOF JOIN`) yet: run it with | 2 |
 | snowflake: refused: re_replace() (SQL regexp_replace) runs on duckdb, polars and spark only: run it with engine='duckdb'  | 1 |
 | polars: refused: std_samp of doubles beside a list in one Polars grouping, which Polars runs on the in-memory engine ( | 1 |
 | snowflake: refused: corr runs on duckdb, polars and spark only: run it with engine='duckdb' (snowflake does not run it ye | 1 |
@@ -173,6 +174,7 @@ Over the 137 queries that verify (some only as DOUBLE):
 | polars: refused: hexdigest('md5') (SQL md5): Polars has no md5 (polars-string-functions-missing); run it with engine=' | 1 |
 | snowflake: refused: hexdigest('md5') (SQL md5) runs on duckdb and spark only: run it with engine='duckdb' (snowflake does | 1 |
 | snowflake: refused: group_concat() (SQL string_agg) runs on duckdb, polars and spark only: run it with engine='duckdb' (s | 1 |
+| polars: refused: asof_join with a tolerance runs on Polars only for a plan the checker found free of runtime errors, s | 1 |
 | snowflake: refused: Snowflake window functions need an ORDER BY: run it with engine='duckdb' (Snowflake is out of tree (p | 1 |
 | snowflake: refused: Snowflake has no interval type, so an interval result column is refused: run it with engine='duckdb'  | 1 |
 

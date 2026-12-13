@@ -26,6 +26,15 @@ def export(flag: str) -> Any:
     return json.loads(text)
 
 
+@functools.cache
+def checker_engines() -> tuple[str, ...]:
+    """The engines the checker's own tables profile at this version (`--options`'s
+    `profiles`): DuckDB, Polars and Spark. What the checker judges whatever engine
+    packages are installed, so a portable verdict reads these (#3652, ruling 409)."""
+    profiles = export("options")["profiles"]
+    return tuple(sorted({p["engine"] for p in profiles.values() if p.get("engine")}))
+
+
 def issue_name(ctor: str) -> str:
     """The kind of Lean's issue `ctor` (`Issue.name` of `Issue.<ctor>`), as a
     report names it: `issue_name("sumWraps")` is `"SUM overflow"`."""

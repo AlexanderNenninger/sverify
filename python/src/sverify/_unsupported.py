@@ -29,6 +29,11 @@ def not_yet(engine: str) -> str:
 
 #: Where #1725 is: an engine that has no map for a UTC-zoned timestamp (an instant) yet.
 ISSUE_1725 = "see #1725, https://github.com/AlexanderNenninger/sverify/issues/1725"
+#: An as-of join with a tolerance, on an engine whose own as-of join takes none,
+#: in a run that carries checks: the checker's run plan writes the tolerance
+#: as a condition on the matched pair once that step is proved (ruling 424,
+#: amendment E).
+ISSUE_3833 = "see #3833, https://github.com/AlexanderNenninger/sverify/issues/3833"
 #: Why a quantile of a DECIMAL is refused (by design, ruling 191, #1921): both
 #: frontends say it, each adding its own way out (`CAST(x AS DOUBLE)`,
 #: `x.cast('float64')`).
@@ -92,6 +97,26 @@ class SverifyError(Exception):
     code: ClassVar[str] = "error"
 
 
+#: The constructs of the functions that read the clock (`CURRENT_TIMESTAMP`,
+#: `NOW()`): each run gives another value, so the SQL lift refuses them, and a
+#: caller with the run's time as a constant can offer it instead
+#: (`UnsupportedError.reads_clock`).
+CLOCKS = frozenset(
+    f"function {name}"
+    for name in (
+        "current_timestamp",
+        "current_date",
+        "current_time",
+        "current_datetime",
+        "now",
+        "today",
+        "get_current_timestamp",
+        "get_current_time",
+        "transaction_timestamp",
+    )
+)
+
+
 class UnsupportedError(SverifyError, ValueError):
     """Sverify refuses the input: the SQL lift or the Ibis producer cannot
     read it, Lean's model does not cover it, or an engine or SQL dialect
@@ -128,6 +153,14 @@ class UnsupportedError(SverifyError, ValueError):
         """What to do instead, as the end of the message says it (a rewrite sverify
         reads, or the reason a construct stays refused); None where the refusal
         gives none."""
+
+    @property
+    def reads_clock(self) -> bool:
+        """Whether the refused construct reads the clock, as `CURRENT_TIMESTAMP`
+        or `NOW()` do: its value differs on every run, and a constant for the
+        run's time, written in its place, is read. `random()` and `uuid()` are
+        refused too, but have no such constant."""
+        return self.construct in CLOCKS
 
 
 Unsupported = UnsupportedError
@@ -186,6 +219,15 @@ class EngineMissingError(SverifyError, ImportError):
     An `ImportError`."""
 
     code = "engine_missing"
+
+
+class PluginConflictError(SverifyError, ValueError):
+    """The installed engine packages disagree: two register one engine or
+    one SQL dialect, an engine's record did not load, or two profiles name
+    different checkers. The message names the packages and what to
+    uninstall or set. A `ValueError`."""
+
+    code = "plugin_conflict"
 
 
 class SverifyWarning(UserWarning):

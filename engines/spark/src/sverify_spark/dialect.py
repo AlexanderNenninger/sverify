@@ -270,6 +270,10 @@ SPARK_CONF: dict[str, str] = {
     # TIME arithmetic (spark-time-type). A plan without one reads nothing it
     # changes (spark-exec-settings, F287).
     "spark.sql.timeType.enabled": "true",
+    # The as-of join: off by default at 4.3, Spark refuses `ASOF JOIN` without
+    # it (spark-asof-join, ruling 424). A plan without one reads nothing it
+    # changes (spark-exec-settings, F287).
+    "spark.sql.join.asofJoin.enabled": "true",
     # A scan read by Parquet field id (Iceberg, Delta's column mapping by id):
     # only a read whose schema carries `parquet.field.id` changes. Spark reads it
     # from the session, not from a reader's options (#3684).
@@ -303,12 +307,36 @@ def _digits(k: Kind) -> tuple[int, int]:
 
 @dataclass(frozen=True)
 class SparkDialect(Dialect):
+    # The functions Spark spells its own way (`sverify._functions`). Upper and
+    # lower case map by Unicode's rules under the UNICODE collation, as the other
+    # engines do (D51).
+    spellings: ClassVar[Mapping[str, str]] = {
+        "bitwise_and": "({0} & {1})",
+        "bitwise_or": "({0} | {1})",
+        "bitwise_xor": "({0} ^ {1})",
+        "bitwise_shift_left": "shiftleft({0}, CAST({1} AS INT))",
+        "bitwise_shift_right": "shiftright({0}, CAST({1} AS INT))",
+        "upper": "collate(upper(collate({0}, 'UNICODE')), 'UTF8_BINARY')",
+        "lower": "collate(lower(collate({0}, 'UNICODE')), 'UTF8_BINARY')",
+        "character_length": "length({0})",
+        "strpos": "locate({1}, {0})",
+        "starts_with": "startswith({0}, {1})",
+        "ends_with": "endswith({0}, {1})",
+        "sha256": "sha2({0}, 256)",
+    }
+    # Spark adds 0.0 to ATAN2's arguments, so -0.0 is 0.0 and atan2(-0.0, -1) is π,
+    # where the reference gives -π (spark-zero-sign).
+    refusals: ClassVar[Mapping[str, str]] = {
+        "atan2": "Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)",
+    }
     # Decimals (#27), as the module's docstring says.
     decimals: bool = True
     # Strings by code point, `false < true` (spark-string-order).
     orders_text: bool = True
     # NaN equals NaN and sorts above `+inf` (spark-nan-order, spark-nan-equality).
     nan_orders: ClassVar[bool] = True
+    # `ASOF JOIN`, a sort-merge join of its own (spark-asof-join).
+    native_asof: ClassVar[bool] = True
     # Spark orders a NULL element of a list lowest (spark-list-order).
     list_sort_keys: ClassVar[bool] = False
     list_constructor: ClassVar[bool] = True
@@ -330,6 +358,20 @@ class SparkDialect(Dialect):
     # is a balanced tree of parenthesised unions, as deep as the logarithm of
     # its inputs, with the same rows in the same order.
     union_width: ClassVar[int] = 32
+
+    def asof_join(
+        self,
+        left: str,
+        right: str,
+        eqs: Sequence[tuple[str, str]],
+        on: tuple[str, str],
+        outer: bool,
+    ) -> str:
+        # The keys go into `ON`, and nothing else: a further conjunct there
+        # makes the join look back past the latest row (spark-asof-join).
+        cond = f" ON {' AND '.join(f'{a} = {b}' for a, b in eqs)}" if eqs else ""
+        kind = "LEFT ASOF JOIN" if outer else "ASOF JOIN"
+        return f"{left} {kind} {right} MATCH_CONDITION ({on[0]} >= {on[1]}){cond}"
 
     def union_all(self, *branches: str) -> str:
         if len(branches) <= self.union_width:

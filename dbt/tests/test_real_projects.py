@@ -88,3 +88,30 @@ def test_a_second_synthesis_widens_the_tables_it_made(monkeypatch, tmp_path) -> 
     names = [r[0] for r in con.execute("describe raw.events").fetchall()]
     assert names == ["id", "label"]
     assert con.execute("select count(label) from raw.events").fetchone() == (20,)
+
+
+def test_the_check_it_runs_takes_its_arguments(monkeypatch, tmp_path, capsys) -> None:
+    """The harness calls `sverify-dbt check` as a subprocess, so a flag the
+    command drops fails every chunk, quietly (#3387 renamed `--json`)."""
+    import pytest
+
+    from sverify_dbt import cli
+
+    rp = _script(monkeypatch)
+    seen: list[list[str]] = []
+
+    def popen(cmd, **kw):
+        seen.append(cmd)
+        raise OSError("not run")
+
+    monkeypatch.setattr(rp.subprocess, "Popen", popen)
+    with pytest.raises(OSError):
+        rp._check_chunk(tmp_path, ["m"], {"seconds": 0.0, "peak_bytes": 0})
+    [cmd] = seen
+    assert cmd[1] == "check"
+    try:
+        cli.main(cmd[1:])
+    except SystemExit as e:
+        assert e.code != 2, capsys.readouterr().err  # 2: argparse refused an argument
+    except Exception:  # noqa: BLE001 - past the parser: there is no project at tmp_path
+        pass

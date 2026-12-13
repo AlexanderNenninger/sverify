@@ -126,6 +126,17 @@ def _decimal_text_38(node: Any) -> bool:
 
 @dataclass(frozen=True)
 class DuckDBDialect(Dialect):
+    # The functions DuckDB spells its own way (`sverify._functions`). Its `<<` is
+    # its lowering's (`Dialect.lowered`): it raises where bits are shifted out.
+    spellings: ClassVar[Mapping[str, str]] = {
+        "bitwise_and": "({0} & {1})",
+        "bitwise_or": "({0} | {1})",
+        "bitwise_xor": "xor({0}, {1})",
+        "bitwise_shift_right": "({0} >> {1})",
+        "character_length": "length({0})",
+        "strpos": "strpos({0}, {1})",
+        "ends_with": "suffix({0}, {1})",
+    }
     # DuckDB computes decimals exactly (#27): `+`, `-` and `×` at the types the
     # reference gives them, casts rounding half away from zero.
     decimals: bool = True
@@ -148,6 +159,8 @@ class DuckDBDialect(Dialect):
         return "DOUBLE" if kind == "float" else super().type_name(kind)
 
     def cte_hint(self, materialized: bool) -> str:
+        # DuckDB materializes a CTE once by default, and evaluates a NOT MATERIALIZED
+        # one per reference (duckdb-exec-cte-shared): the writer says which.
         return "MATERIALIZED " if materialized else "NOT MATERIALIZED "
 
     def interval_lit(self, micros: int) -> str:
@@ -157,6 +170,8 @@ class DuckDBDialect(Dialect):
         return f"epoch_us({iv})"
 
     native_asof: ClassVar[bool] = True
+    # A tolerance keeps the plan's range join, which skips most pairs (#1463).
+    asof_range: ClassVar[bool] = True
     # The checker's engine plan, its aggregate shims written (#2902).
     engine_plan: ClassVar[bool] = True
 
@@ -403,7 +418,7 @@ class DuckDBDialect(Dialect):
         return f"{fn}({v}) {over}" if over else f"{fn}({v})"
 
     def pick(self, fn: str, v: str, order: Sequence[str], keep: str | None = None) -> str:
-        # DuckDB's own `first`/`last`, which keep NULLs (duckdb-list-functions-nulls):
+        # DuckDB's own `first`/`last`, which keep NULLs (duckdb-agg-keeps-nulls):
         # the plan's filter skips them (ruling 347). The group's values are not
         # gathered into a list (4x faster on 5M rows, #810).
         return f"{fn}({v}{_order_by(order)}){self.agg_filter(keep)}"

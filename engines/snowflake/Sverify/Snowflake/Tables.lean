@@ -27,14 +27,13 @@ def Profile.snowflake.stated : List String :=
    "pow_one_inf", "nan_kind", "nan_order", "nan_equality", "list_null_order", "sum_order",
    "window_sum_algo", "stat_algo", "quantile_interp", "avg_int_result", "empty_group_aggregates",
    "null_order", "clustered", "tie_order", "tie_pick", "negative_start", "case_sensitivity",
-   "string_positions", "null_join_keys", "decimal_rescale", "null_handling"]
+   "string_positions", "decimal_rescale", "null_handling"]
 
 /-- Snowflake's choices, for the SQL `sverify.sql.snowflake` writes, under
 the session parameters `sverify._engine_settings` checks. -/
 def Profile.snowflake.table : ProfileTable where
   name := "snowflake"
   version := "10.40.102"
-  alsoProbed := ["10.41.102", "10.42.104"]
   choices := [
     (none, "overflow", .any),
     (none, "on_division_by_zero", .oneOf ["ERROR"]),
@@ -74,7 +73,6 @@ def Profile.snowflake.table : ProfileTable where
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),
-    (none, "null_join_keys", .oneOf ["NO_MATCH"]),
     (none, "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     (some "str.concat", "null_handling", .oneOf ["ACCEPT_NULLS"])] ++
     uncharacterized Profile.snowflake.stated
@@ -132,7 +130,6 @@ def Profile.snowflake.obs : ObsTable := [
   (none, "negative_start", (ObsRow.native ["sf-ev-040"]).tracking 3854),
   (none, "case_sensitivity", (ObsRow.native ["sf-ev-024"]).tracking 3854),
   (none, "string_positions", (ObsRow.native ["sf-ev-039", "sf-ev-040"]).tracking 3854),
-  (none, "null_join_keys", (ObsRow.native ["sf-ev-031"]).tracking 3855),
   (some "cast.num", "float_to_int", (ObsRow.shimmed "float_to_int"
     "the double truncated before the cast, which rounds" ["sf-ev-004"]).tracking 3854),
   (none, "round_zero_sign", (ObsRow.upTo { zeros := .canon } ["sf-ev-037"]).tracking 3854),
@@ -179,7 +176,8 @@ are not the reference's `libm`: `elemUlps` bounds the functions it lists, S + R
 in ulps (ruling 132); `sqrt` and `exp` have the core's rule (`elemBounded`, ruling 409). -/
 def Profile.snowflake.rows : EngineProfile :=
   { table := Profile.snowflake.table, obs := withReruns Profile.snowflake.obs,
-    reruns := Profile.snowflake.reruns,
+    reruns := Profile.snowflake.reruns, alsoProbed := ["10.41.102", "10.42.104"],
+    recheckRoute := false,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
       ("Dialect.canon", .expression), ("null_order", .argument), ("sort on the keys", .sort)],

@@ -13,7 +13,7 @@ from sverify.engine import checker_path
 # The flags `sverify` and its tools call the checker with: their names stay.
 CALLED = [
     "--assumed", "--build", "--contract", "--delta", "--dependencies", "--eval-choices",
-    "--functions", "--lift-table", "--lowering-table", "--options", "--outcomes",
+    "--functions", "--lift-table", "--lowering-table", "--may-raise", "--options", "--outcomes",
     "--outcomes-duckdb-stopgap", "--profile-diff", "--raises", "--realizability", "--rows",
     "--serve", "--shard", "--transfer", "--version", "--write", "--write-sorts",
 ]  # fmt: skip
@@ -60,3 +60,22 @@ def test_a_missing_file_names_it(tmp_path: Path, args: tuple[str, ...]) -> None:
     assert done.returncode == 2 and done.stdout == ""
     [line] = done.stderr.splitlines()
     assert line.startswith(f"substrait-check: cannot read {missing}: ")
+
+
+def test_a_checker_without_may_raise_fails_loudly(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--may-raise` is read only by `sverify_dev` (the replay's and the fuzz's
+    oracle), so it carries no protocol bump: a checker older than the mode
+    answers with its usage error, and `lean_may_raise` raises it, naming the
+    mode, rather than returning no issue."""
+    from sverify import _lean_eval
+
+    def old_checker(flags: tuple[str, ...], plan_json: str) -> tuple[int, str, str]:
+        return 2, "", f"substrait-check: unknown option {flags[0]}\n"
+
+    monkeypatch.setattr(_lean_eval, "run_checker", old_checker)
+    with pytest.raises(subprocess.CalledProcessError) as raised:
+        _lean_eval.lean_may_raise("{}")
+    assert raised.value.returncode == 2
+    assert "unknown option --may-raise" in raised.value.stderr
+    # The checker itself answers an unknown mode so (`--nope` above).
+    assert run("--may-raise-nope", "plan.json").returncode == 2
