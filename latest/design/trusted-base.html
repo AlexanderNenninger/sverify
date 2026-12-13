@@ -85,10 +85,10 @@ ul.task-list li input[type="checkbox"] {
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -112,8 +112,8 @@ ul.task-list li input[type="checkbox"] {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify</span>
@@ -128,6 +128,29 @@ ul.task-list li input[type="checkbox"] {
     <a class="nav-link" href="../examples/examples.html"> 
 <span class="menu-text">Get started</span></a>
   </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item dropdown ">
     <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
  <span class="menu-text">Concepts</span>
@@ -135,22 +158,33 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="../reference/index.html"> 
-<span class="menu-text">Reference</span></a>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item">
     <a class="nav-link" href="../changelog.html"> 
 <span class="menu-text">Changelog</span></a>
@@ -188,6 +222,12 @@ ul.task-list li input[type="checkbox"] {
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../design/what-sverify-proves.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What sverify proves</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../design/core-and-profiles.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">The core and the profiles</span></a>
   </div>
@@ -207,7 +247,7 @@ ul.task-list li input[type="checkbox"] {
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../design/rejections.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">The rejection set</span></a>
+ <span class="menu-text">The raise set</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -220,6 +260,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../design/how-it-works.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">How it works</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/proved-theorems.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved theorems</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -264,6 +310,24 @@ ul.task-list li input[type="checkbox"] {
  <span class="menu-text">Prior work</span></a>
   </div>
 </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-this-is-built.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How this project is built</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add an engine from outside</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add a SQL dialect</span></a>
+  </div>
+</li>
     </ul>
     </div>
 </nav>
@@ -274,7 +338,8 @@ ul.task-list li input[type="checkbox"] {
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#the-path-from-verify-to-the-theorem" id="toc-the-path-from-verify-to-the-theorem" class="nav-link active" data-scroll-target="#the-path-from-verify-to-the-theorem">The path from <code>verify()</code> to the theorem</a></li>
+  <li><a href="#from-verify-to-the-theorem" id="toc-from-verify-to-the-theorem" class="nav-link active" data-scroll-target="#from-verify-to-the-theorem">From <code>verify()</code> to the theorem</a></li>
+  <li><a href="#what-a-proved-engine-run-covers" id="toc-what-a-proved-engine-run-covers" class="nav-link" data-scroll-target="#what-a-proved-engine-run-covers">What a proved engine run covers</a></li>
   <li><a href="#kernel-checked" id="toc-kernel-checked" class="nav-link" data-scroll-target="#kernel-checked">Kernel-checked</a></li>
   <li><a href="#tested" id="toc-tested" class="nav-link" data-scroll-target="#tested">Tested</a>
   <ul class="collapse">
@@ -329,25 +394,33 @@ main section.level2 {
   border-top: 1px solid var(--bs-border-color, #dee2e6);
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
-main .ledger-meta {
-  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
-}
-main .ledger-meta p { margin-bottom: 0.75rem; }
 </style>
-<p>Sverify’s guarantee reaches from <code>sv.verify</code> to a theorem through the hops below. Each hop rests on what the Lean kernel checks, what a test checks, or what nothing checks, one table each. <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/tests/test_trusted_base.py"><code>python/tests/test_trusted_base.py</code></a> fails when a new <code>axiom</code>, <code>opaque</code>, <code>implemented_by</code>, <code>extern</code>, <code>unsafe def</code>, <code>sorry</code> or <code>native_decide</code> appears in the Lean sources without a row here, and when a row names one that is gone. The axioms column is generated (<code>poe regen-trusted-base</code>, from <code>#print axioms</code> in <code>SubstraitLean/Examples.lean</code> built with the generated proofs checked), and CI’s <code>lean</code> job fails when it drifts.</p>
-<section id="the-path-from-verify-to-the-theorem" class="level1">
-<h1>The path from <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify()</a> to the theorem</h1>
+<p>Sverify’s guarantee reaches from <code>sv.verify</code> to a theorem in a few hops. Each hop rests on one of three things, with a table each: what the Lean kernel checks, what a test checks, or what nothing checks.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_trusted_base.py"><code>python/tests/test_trusted_base.py</code></a> keeps the trusted table complete. It fails when one of these constructs appears in the Lean sources without a row, and when a row names one that is gone:</p>
+<ul>
+<li><code>axiom</code>, <code>opaque</code> and <code>unsafe def</code>;</li>
+<li><code>implemented_by</code> and <code>extern</code>;</li>
+<li><code>sorry</code> and <code>native_decide</code>.</li>
+</ul>
+<p>The axioms column is generated by <code>poe regen-trusted-base</code>. It reads <code>#print axioms</code> in <code>SubstraitLean/Examples.lean</code>, built with the generated proofs checked. CI’s <code>lean</code> job fails when the column drifts.</p>
+<section id="from-verify-to-the-theorem" class="level1">
+<h1>From <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify()</a> to the theorem</h1>
 <ol type="1">
-<li><code>sv.verify</code> builds the request: the plan from the frontend (the Ibis producer, <code>python/src/sverify/ibis_substrait/</code>, or the SQLGlot lift, <code>python/src/sverify/sql_lift/</code>) and the conditions as plans (<code>python/src/sverify/contracts.py</code>).</li>
-<li><code>substrait-check --contract</code> reads it (<code>ContractCheck.parse</code>) and analyses it (<code>ContractCheck.Request.check</code>).</li>
-<li><code>ContractCheck.check_proved_sound</code> takes a postcondition the answer marks proved to <code>Knowledge.contract_sound_all</code> on the data. The postcondition’s plan is built by <code>parse</code> over the request’s transformation (<code>Post.plan</code>): a plan in <code>ensures</code> that selects from anything else is refused (#1484). <code>ContractCheck.check_proved_on</code> carries it to the rows each engine’s model computes, with the engine’s side condition taken from the report (<code>check_proved_on_duckdb</code>, <code>check_proved_on_polars</code>, <code>check_proved_on_spark</code>).</li>
-<li>The checker’s answer becomes a report in one place (<code>python/src/sverify/_verdict.py</code>, <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>).</li>
+<li><code>sv.verify</code> builds the request. The plan comes from a frontend: the Ibis producer (<code>python/src/sverify/ibis_substrait/</code>) or the SQLGlot lift (<code>python/src/sverify/sql_lift/</code>). The conditions become plans too (<code>python/src/sverify/contracts.py</code>).</li>
+<li><code>substrait-check --contract</code> reads the request (<code>ContractCheck.parse</code>) and analyses it (<code>ContractCheck.Request.check</code>).</li>
+<li><code>ContractCheck.check_proved_sound</code> carries a postcondition the answer marks proved to <code>Knowledge.contract_sound_all</code> on the data. <code>parse</code> builds the postcondition’s plan over the request’s transformation (<code>Post.plan</code>). A plan in <code>ensures</code> that selects from anything else is refused (#1484). <code>ContractCheck.check_proved_on</code> carries the postcondition to the rows each engine’s model computes. The engine’s side condition comes from the report (<code>check_proved_on_duckdb</code>, <code>check_proved_on_polars</code>, <code>check_proved_on_spark</code>).</li>
+<li>The checker’s answer becomes a report in one place (<code>python/src/sverify/_verdict.py</code>, <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>). <code>underProfile</code> adds the verdict under the engine’s own profile (<code>profileMeaning</code>). <code>contract_sound_profile</code> and <code>keys_sound_profile</code> cover that verdict. Their <code>_assumed</code> variants cover a decision that checks assumed issues on the data. Their <code>_reset</code> variants cover one that resets options without a basis. Under <code>semantics="duckdb"</code>, <code>contracts._own_verdict</code> puts this verdict in place of the reference’s.</li>
 <li><a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> writes the plan for an engine (<code>python/src/sverify/sql/</code>, the Polars translator) and checks the preconditions on the data.</li>
 </ol>
 </section>
+<section id="what-a-proved-engine-run-covers" class="level1">
+<h1>What a proved engine run covers</h1>
+<p>A proved run covers the expression lowering. The engine theorems are <code>Rel.duckdb_sound</code>, <code>Rel.polars_sound</code> and <code>Rel.spark_sound</code>. Each expression of the lowered plan is a template. On the model of the engine’s functions, the template’s value is the reference’s value. Lean’s evaluator over the lowered plan gives the reference’s rows. A route’s <a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a> of <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> means that every option the plan reads on that engine rests on such a theorem.</p>
+<p>The writer is trusted code. It turns the lowered plan into DuckDB or Spark SQL, or into Polars calls. Its joins, windows, row numbering and reuse of one input by several reads (a CTE, a frame read twice) are tested on every route. No theorem covers them (<a href="#tested">the writers’ row under Tested</a>). A bug there gives wrong rows under a proved verdict. In 0.10.0 the Polars translation numbered a left join’s input and read it twice, and the two reads could number the rows differently (<a href="https://github.com/AlexanderNenninger/sverify/issues/3072">#3072</a>).</p>
+</section>
 <section id="kernel-checked" class="level1">
 <h1>Kernel-checked</h1>
-<p>The top-level theorems and what each rests on beyond Lean’s three standard axioms (<code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code>). <code>FloatCode.exp_fin</code> is the project’s one axiom (the trusted table below).</p>
+<p>This table lists the top-level theorems and what each rests on beyond Lean’s three standard axioms (<code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code>). The project’s one axiom is <code>FloatCode.exp_fin</code> (the trusted table below).</p>
 <!-- axioms:start -->
 <table class="caption-top table">
 <thead>
@@ -391,7 +464,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 <tr class="even">
 <td><code>ContractCheck.check_proved_on_duckdb</code></td>
-<td>… on DuckDB’s model (default route: verified under the reference, lowered by <code>Lowering.duckdb</code>), its side condition from a guard-free report without issues under the reference</td>
+<td>… on DuckDB’s model (default route: verified under the reference, lowered by <code>Lowering.duckdb</code>), its side condition from a guard-free report without issues under the reference, on data with the rows per key the request states (<a href="../reference/types.RowsPer.html#sverify.types.RowsPer" class="gdls-link gdls-code">RowsPer</a>)</td>
 <td><code>ProvedOn.lean</code></td>
 <td>propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin</td>
 </tr>
@@ -403,7 +476,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 <tr class="even">
 <td><code>ContractCheck.check_proved_on_spark</code></td>
-<td>… on Spark’s model, its side condition from a guard-free report</td>
+<td>… on Spark’s model, for a catalog whose double values are doubles’ codes (<code>Catalog.Dbl</code>), a plan whose constants are doubles and that Spark’s table lowers exactly (no IEEE division), its side condition from a guard-free report</td>
 <td><code>ProvedOn.lean</code></td>
 <td>propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin</td>
 </tr>
@@ -434,13 +507,13 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <tr class="odd">
 <td><code>Lowering.duckdb_exact</code></td>
 <td>Each generated lowering entry is exact</td>
-<td><code>DuckDB/LoweringOn.lean</code></td>
+<td><code>DuckDB/Lowering.lean</code></td>
 <td>propext, Classical.choice, Quot.sound</td>
 </tr>
 <tr class="even">
 <td><code>liftDuckDB.total</code></td>
 <td>The lift of DuckDB’s SQL covers every generated entry</td>
-<td><code>DuckDB/Lift/Duckdb.lean</code></td>
+<td><code>DuckDB/Lift/Duckdb/Table.lean</code></td>
 <td>propext, Classical.choice, Quot.sound</td>
 </tr>
 <tr class="odd">
@@ -457,13 +530,13 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 <tr class="odd">
 <td><code>Engine.spark_sound</code></td>
-<td>… on the model of Spark, given <code>SparkSide</code>: a catalog of doubles, a plan whose constants are doubles (the checker’s check), and either <code>GuardFreeSide</code> for a plan without IEEE division, whose plan part the checker decides (<code>Engine.GuardFreePlan</code>) and whose data part is assumed of the data (<code>Engine.GuardFreeData</code>), or <code>NoRaiseSide</code>, every guard kept (scalar functions; the model’s relational behaviour is the reference’s, and that the engine runs it is <code>Engine.Runs</code>)</td>
+<td>… on the model of Spark, given <code>SparkSide</code>: a catalog whose double values are doubles’ codes (<code>Catalog.Dbl</code>), a plan whose constants are doubles (the checker’s check), and either <code>GuardFreeSide</code> for a plan without IEEE division, whose plan part the checker decides (<code>Engine.GuardFreePlan</code>) and whose data part is assumed of the data (<code>Engine.GuardFreeData</code>), or <code>NoRaiseSide</code>, every guard kept (scalar functions; the model’s relational behaviour is the reference’s, and that the engine runs it is <code>Engine.Runs</code>)</td>
 <td><code>Spark/Engine.lean</code></td>
 <td>propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin</td>
 </tr>
 <tr class="even">
 <td><code>Engine.contract_sound_runs</code></td>
-<td>… on an engine’s run, given the engine runs its model (<code>Engine.Runs</code>)</td>
+<td>… on an engine’s run, given the engine runs its model (<code>Engine.Runs</code>) and that the engine’s choices are the reference’s at every option the plan reads (<code>transferB</code>, which fails for a double <code>SUM</code>)</td>
 <td><code>Sound.lean</code></td>
 <td>propext, Classical.choice, Quot.sound</td>
 </tr>
@@ -475,53 +548,59 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 <tr class="even">
 <td><code>Engine.polars_soundRuns</code></td>
-<td>D77’s branch (i) for Polars: a result Polars runs for the plan the checker writes, lowered (<code>Engine.RunsWritten</code>), is one its approximate table allows (<code>ProfileTable.approx</code>), where the plan clause the checker decides holds (<code>Engine.loweredPlanB</code>) and the lowered expressions reach only entries exact under Lean’s functions (<code>Rel.leanB</code>); joined with <code>Engine.polars_sound</code> by <code>Engine.polars_sound_join</code>. Used by no verdict until the per-plan decision lands (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2987">#2987</a>)</td>
+<td>D77’s branch (i) for Polars: a result Polars runs for the plan the checker writes, lowered (<code>Engine.RunsWritten</code>), is one its approximate table allows (<code>ProfileTable.approx</code>), where the plan clause the checker decides holds (<code>Engine.loweredPlanB</code>) and the lowered expressions reach only entries exact under Lean’s functions (<code>Rel.leanB</code>); joined with <code>Engine.polars_sound</code> by <code>Engine.polars_sound_join</code>; the checker decides a plan’s branch on request (<code>Engine.branchB</code>, <code>d77_branch</code>, ruling 366), and a default verdict rests on branch (ii)</td>
 <td><code>Polars/Runs.lean</code></td>
 <td>propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin</td>
 </tr>
 <tr class="odd">
-<td><code>Engine.duckdb_soundRuns</code></td>
-<td>… for DuckDB (default settings), joined with <code>Engine.duckdb_sound</code> by <code>Engine.duckdb_sound_join</code>. Used by no verdict until the per-plan decision lands (#2987)</td>
-<td><code>DuckDB/Runs.lean</code></td>
+<td><code>Engine.spark_soundRuns</code></td>
+<td>… for Spark, joined with <code>Engine.spark_sound</code> by <code>Engine.spark_sound_join</code>; its ordered <code>first</code>, <code>last</code> and <code>array_agg</code> rest on the writer’s sort (<a href="#trusted">trusted</a>)</td>
+<td><code>Spark/Runs.lean</code></td>
 <td>propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin</td>
 </tr>
 <tr class="even">
+<td><code>Engine.duckdb_soundRuns</code></td>
+<td>… for DuckDB (default settings), joined with <code>Engine.duckdb_sound</code> by <code>Engine.duckdb_sound_join</code>; its branch, too, is decided on request</td>
+<td><code>DuckDB/Runs.lean</code></td>
+<td>propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin</td>
+</tr>
+<tr class="odd">
 <td><code>Engine.contract_sound_runsWritten</code></td>
-<td>A proved contract holds on an engine’s run on branch (i), given <code>Engine.RunsWritten</code>, with no transfer check and the float side condition over the approximate table. Used by no verdict until the per-plan decision lands (#2987)</td>
+<td>A proved contract holds on an engine’s run on branch (i), given <code>Engine.RunsWritten</code>, with no transfer check and the float side condition over the approximate table; the census (<code>sverify_dev.d77_census</code>) reports which catalogue plans branch (i) covers</td>
 <td><code>LoweredRuns.lean</code></td>
 <td>propext, Classical.choice, Quot.sound</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>Rel.transfer_of_noDouble</code></td>
 <td>A result a table allows for a plan without doubles, the reference allows, where the table with the reference’s choices at the options only doubles read (<code>floatOnlyOptions</code>) transfers (<code>transferB</code>)</td>
 <td><code>NoDouble.lean</code></td>
 <td>propext, Classical.choice, Quot.sound</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>Rel.floatOpenSafeP_of_noDouble</code></td>
 <td>… and such a plan without open measures is <code>Rel.FloatOpenSafeP</code> over the table</td>
 <td><code>NoDouble.lean</code></td>
 <td>propext, Classical.choice, Quot.sound</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>Rel.eval_sharded</code></td>
 <td>A linear plan runs shard by shard</td>
 <td><code>Partition.lean</code></td>
 <td>propext, Classical.choice, Quot.sound</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>Rel.incremental_sound</code></td>
 <td>A delta plan computes the change of the view</td>
 <td><code>Incremental.lean</code></td>
 <td>propext, Classical.choice, Quot.sound</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>Rel.zeval_prune</code></td>
 <td>… and over a store pruned to the columns the view reads, every row keeps its weight</td>
 <td><code>Incremental.lean</code></td>
 <td>propext, Classical.choice, Quot.sound</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>Refresh.no_corruption</code></td>
 <td>A sink’s refreshes never apply a change to a table it was not computed from</td>
 <td><code>Refresh.lean</code></td>
@@ -530,7 +609,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tbody>
 </table>
 <!-- axioms:end -->
-<p><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/proofs.md">The proof map</a> maps every module to its theorems.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md">The proof map</a> maps every module to its theorems.</p>
 </section>
 <section id="tested" class="level1">
 <h1>Tested</h1>
@@ -545,7 +624,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <tbody>
 <tr class="odd">
 <td>The writer loses nothing: every plan the checker writes parses back to the same <code>Rel</code> (<code>parse (write r) = r</code>)</td>
-<td>The CLI’s own round trip (<code>Write.roundtrips</code>), and the golden tests, <code>tests/run.sh</code> (<code>tests/fixtures/</code>)</td>
+<td>The CLI’s own round trip (<code>Write.roundtrips</code>), and the golden tests, <code>python/tests/test_golden.py</code> (<code>tests/fixtures/</code>)</td>
 </tr>
 <tr class="even">
 <td>The parser reads an option’s values apart: for a call of each function that reads options (33 of 36), the values of each option the checker accepts are written as different plans, at most one of them as the plan without the option. It does not see an option with one accepted value (44 of 65 cases), or a value read as another that the written plan does not show</td>
@@ -553,7 +632,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 <tr class="odd">
 <td>The checker’s answers to <code>--contract</code> requests</td>
-<td><code>tests/contracts/</code> (<code>tests/run.sh</code>)</td>
+<td><code>tests/contracts/</code> (<code>python/tests/test_golden.py</code>)</td>
 </tr>
 <tr class="even">
 <td>The Python mirror of the function tables (<code>sverify._functions</code>)</td>
@@ -569,14 +648,14 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 <tr class="odd">
 <td>DuckDB’s black-box catalogue (<code>sverify.black_box</code>, <code>Boxes.duckdb</code> in <code>engines/duckdb/Sverify/DuckDB/Boxes.lean</code>), and its evaluators against DuckDB’s values (<code>evaluated</code>)</td>
-<td><code>python/tests/test_black_box.py</code> against <code>substrait-check --black-boxes</code>, and the samples’ <code>#guard</code></td>
+<td>Python reads <code>substrait-check --black-boxes</code> from the committed snapshot, which <code>tests/test_functions.py</code> checks is current; the samples’ <code>#guard</code></td>
 </tr>
 <tr class="even">
 <td>DuckDB’s black boxes keep their declared laws where the function does not raise (<code>Boxes.Lawful</code>; under it the model’s value is the function’s, <code>Boxes.Lawful.call</code>). Where one did not, the model’s value is the row’s sample, the checker panics and refuses the rows (<code>BlackBox.Scalar.call</code>, <code>runOn</code>), and D16’s claim (<code>Engine.Runs</code>) fails for that call (#1484)</td>
 <td><code>python/tests/test_black_box.py</code>: the laws on random data, and <code>test_a_law_break_is_refused</code> through the compiled checker</td>
 </tr>
 <tr class="odd">
-<td>The writers’ SQL and the Polars translation compute what the lowered plan states. A measure’s filter is written as a NULL mask on its argument where the engine’s function skips NULLs, and as the aggregate’s <code>FILTER (WHERE …)</code> where its <code>agg_nulls</code> row says it keeps them (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.keeps_nulls" class="gdls-link gdls-code">Dialect.keeps_nulls</a>, ruling 347)</td>
+<td>The writers’ SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure’s filter is written as a NULL mask on its argument where the engine’s function skips NULLs, and as the aggregate’s <code>FILTER (WHERE …)</code> where its <code>agg_nulls</code> row says it keeps them (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.keeps_nulls" class="gdls-link gdls-code">Dialect.keeps_nulls</a>, ruling 347)</td>
 <td>Golden, round-trip and differential tests (<a href="../design/engine-profiles.html#the-translations-today">the translations</a>); the <code>FILTER</code> in <code>engines/duckdb/tests/test_duckdb_first_nulls.py</code> and <code>engines/spark/tests/test_spark_first_nulls.py</code>, the mask in <code>python/tests/test_backends.py</code></td>
 </tr>
 <tr class="even">
@@ -587,7 +666,9 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </table>
 <section id="renderings" class="level2">
 <h2 class="anchored" data-anchor-id="renderings">Renderings</h2>
-<p>Some entries of a lowering table are native, while the writer (or Polars’s translation) composes several of the engine’s functions for that one model function. Each such rendering reads only the call’s own arguments, and a differential test runs it on the engine against the reference over the function’s edge classes. The lowering coverage labels these entries <code>rendered</code> (<code>Lowering.duckdbRenderings</code>, <code>Lowering.polarsRenderings</code>, <code>Lowering.sparkRenderings</code>), and each one’s fact describes the rendering as written (#2824). A rendering of a family names the values it covers: DuckDB’s <code>round(x, d)</code> at 1 to 22 digits is <code>round(x · 10^d) / 10^d</code>, the formula Spark’s writer writes at every <code>d</code>, since DuckDB 2.0.1’s own call lets the exact product decide a midpoint there; elsewhere the entry is DuckDB’s own call. Its step to <code>FloatCode.roundTo</code>, native <code>Float</code> arithmetic, is tested, not proved, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> under <code>semantics="duckdb"</code> refuses those digits, whatever the frontend (<code>contracts._refuse_round_digits</code>).</p>
+<p>A rendering is a lowering entry that composes several of the engine’s functions for one model function. The entry is native, and the writer (or Polars’s translation) does the composing. Each rendering reads only the call’s own arguments. A differential test runs it on the engine against the reference over the function’s edge classes.</p>
+<p>The lowering coverage labels these entries <code>rendered</code>. The lists are <code>Lowering.duckdbRenderings</code>, <code>Lowering.polarsRenderings</code> and <code>Lowering.sparkRenderings</code>. Each entry’s fact describes the rendering as written (#2824).</p>
+<p>A rendering of a family names the values it covers. DuckDB’s <code>round(x, d)</code> at 1 to 22 digits is <code>round(x · 10^d) / 10^d</code>. Spark’s writer writes the same formula at every <code>d</code>. DuckDB’s writer uses it because DuckDB 2.0.1’s own call lets the exact product decide a midpoint at those digits. Elsewhere the entry is DuckDB’s own call. The formula’s step to <code>FloatCode.roundTo</code> is native <code>Float</code> arithmetic, which is tested and unproved. So <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> under <code>semantics="duckdb"</code> refuses those digits, whatever the frontend (DuckDB’s <a href="../reference/profiles.Profile.html#sverify.profiles.Profile.refuse" class="gdls-link gdls-code">Profile.refuse</a>, in <code>sverify_duckdb</code>).</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -603,266 +684,273 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <td>DuckDB</td>
 <td><code>BinFn.ddiv</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_div" class="gdls-link gdls-code">decimal_div</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-decimal-div-rendering.json">duckdb-decimal-div-rendering</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-decimal-div-rendering.json">duckdb-decimal-div-rendering</a></td>
 <td><code>engines/duckdb/tests/test_duckdb_decimal_div.py</code></td>
 </tr>
 <tr class="even">
 <td>DuckDB</td>
 <td><code>UnFn.froundTo</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_round_to" class="gdls-link gdls-code">float_round_to</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-round-digits-3.json">duckdb-round-digits-3</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-round-digits-3.json">duckdb-round-digits-3</a></td>
 <td><code>python/tests/test_round_midpoints.py</code>, at 1 to 22 digits</td>
 </tr>
 <tr class="odd">
 <td>DuckDB</td>
 <td><code>BinFn.listFn</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.list_fn" class="gdls-link gdls-code">list_fn</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-list-contains-null.json">duckdb-list-contains-null</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-list-contains-null.json">duckdb-list-contains-null</a></td>
 <td><code>engines/duckdb/tests/test_duckdb_renderings.py</code></td>
 </tr>
 <tr class="even">
 <td>DuckDB</td>
 <td><code>BinFn.pair</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.pair" class="gdls-link gdls-code">pair</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-list-functions-nulls.json">duckdb-list-functions-nulls</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-list-functions-nulls.json">duckdb-list-functions-nulls</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
 <td>DuckDB</td>
 <td><code>BinFn.substr</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R13.json">duckdb-R13</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-R13.json">duckdb-R13</a></td>
 <td>the same</td>
 </tr>
 <tr class="even">
 <td>DuckDB</td>
 <td><code>BinFn.eq</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_compare" class="gdls-link gdls-code">decimal_compare</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-decimal-compare-scale.json">duckdb-decimal-compare-scale</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-decimal-compare-scale.json">duckdb-decimal-compare-scale</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
 <td>DuckDB</td>
 <td><code>BinFn.lt</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_compare" class="gdls-link gdls-code">decimal_compare</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-decimal-compare-scale.json">duckdb-decimal-compare-scale</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-decimal-compare-scale.json">duckdb-decimal-compare-scale</a></td>
 <td>the same</td>
 </tr>
 <tr class="even">
 <td>DuckDB</td>
 <td><code>BinFn.dmul</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_arith" class="gdls-link gdls-code">decimal_arith</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-decimal-arith.json">duckdb-decimal-arith</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-decimal-arith.json">duckdb-decimal-arith</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
 <td>DuckDB</td>
 <td><code>BinFn.like</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.like_pattern" class="gdls-link gdls-code">like_pattern</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-string-match-case.json">duckdb-string-match-case</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-string-match-case.json">duckdb-string-match-case</a></td>
 <td>the same</td>
 </tr>
 <tr class="even">
 <td>DuckDB</td>
 <td><code>UnFn.dtof</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_to_float" class="gdls-link gdls-code">decimal_to_float</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-decimal-to-double.json">duckdb-decimal-to-double</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-decimal-to-double.json">duckdb-decimal-to-double</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
 <td>DuckDB</td>
 <td><code>UnFn.bucket</code></td>
 <td><code>date_bin</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-temporal-renderings.json">duckdb-temporal-renderings</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-temporal-renderings.json">duckdb-temporal-renderings</a></td>
 <td>the same</td>
 </tr>
 <tr class="even">
 <td>DuckDB</td>
 <td><code>UnFn.strftime</code></td>
 <td><code>strftime</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-temporal-renderings.json">duckdb-temporal-renderings</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-temporal-renderings.json">duckdb-temporal-renderings</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
 <td>Polars</td>
 <td><code>BinFn.greatest</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.pick" class="gdls-link gdls-code">pick</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-min-max-nan.json">polars-min-max-nan</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-min-max-nan.json">polars-min-max-nan</a></td>
 <td><code>engines/polars/tests/test_polars_renderings.py</code></td>
 </tr>
 <tr class="even">
 <td>Polars</td>
 <td><code>BinFn.least</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.pick" class="gdls-link gdls-code">pick</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-min-max-nan.json">polars-min-max-nan</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-min-max-nan.json">polars-min-max-nan</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
 <td>Polars</td>
 <td><code>BinFn.ipow</code></td>
 <td><code>_ipow</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-pow-exponent.json">polars-int-pow-exponent</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-int-pow-exponent.json">polars-int-pow-exponent</a></td>
 <td>the same</td>
 </tr>
 <tr class="even">
 <td>Polars</td>
 <td><code>UnFn.regexExtract</code></td>
 <td><code>regex_rewrite</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-regex.json">polars-regex</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-regex.json">polars-regex</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
 <td>Polars</td>
 <td><code>UnFn.regexReplace</code></td>
 <td><code>regex_rewrite</code>, <code>rust_replacement</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-regex.json">polars-regex</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-regex.json">polars-regex</a></td>
 <td>the same</td>
 </tr>
 <tr class="even">
 <td>Polars</td>
 <td><code>UnFn.replace</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-string-natives.json">polars-string-natives</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-string-natives.json">polars-string-natives</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
 <td>Polars</td>
 <td><code>BinFn.trim</code></td>
 <td><code>string</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-trim.json">polars-trim</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-trim.json">polars-trim</a></td>
 <td>the same</td>
 </tr>
 <tr class="even">
 <td>Polars</td>
 <td><code>UnFn.reverse</code></td>
 <td><code>reverse_chars</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-reverse.json">polars-reverse</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-reverse.json">polars-reverse</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
 <td>Polars</td>
 <td><code>UnFn.ascii</code></td>
 <td><code>first_code_point</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-string-functions-missing.json">polars-string-functions-missing</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-string-functions-missing.json">polars-string-functions-missing</a></td>
 <td>the same</td>
 </tr>
 <tr class="even">
 <td>Polars</td>
 <td><code>BinFn.strRepeat</code></td>
 <td><code>string</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-string-functions-missing.json">polars-string-functions-missing</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-string-functions-missing.json">polars-string-functions-missing</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
 <td>Polars</td>
 <td><code>UnFn.bucket</code></td>
 <td><code>date_bin</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-date-parts.json">polars-date-parts</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-date-parts.json">polars-date-parts</a></td>
 <td><code>engines/polars/tests/test_polars_renderings.py</code></td>
 </tr>
 <tr class="even">
+<td>Polars</td>
+<td><code>UnFn.ftod</code></td>
+<td><code>double_to_decimal</code></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-decimal-casts.json">polars-decimal-casts</a></td>
+<td><code>engines/polars/tests/test_polars_decimal.py</code></td>
+</tr>
+<tr class="odd">
 <td>Spark</td>
 <td><code>BinFn.ddiv</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_div" class="gdls-link gdls-code">decimal_div</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-decimal-div-rendering.json">spark-decimal-div-rendering</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-decimal-div-rendering.json">spark-decimal-div-rendering</a></td>
 <td><code>engines/spark/tests/test_spark_renderings.py</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Spark</td>
 <td><code>UnFn.datePart</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.time_part" class="gdls-link gdls-code">time_part</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-temporal-renderings.json">spark-temporal-renderings</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-temporal-renderings.json">spark-temporal-renderings</a></td>
 <td>the same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Spark</td>
 <td><code>UnFn.dateTrunc</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-temporal-renderings.json">spark-temporal-renderings</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-temporal-renderings.json">spark-temporal-renderings</a></td>
 <td>the same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Spark</td>
 <td><code>UnFn.addMonths</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.add_months" class="gdls-link gdls-code">add_months</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-temporal-renderings.json">spark-temporal-renderings</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-temporal-renderings.json">spark-temporal-renderings</a></td>
 <td>the same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Spark</td>
 <td><code>UnFn.timeOfDay</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.time_add" class="gdls-link gdls-code">time_add</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-time-type.json">spark-time-type</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-time-type.json">spark-time-type</a></td>
 <td>the same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Spark</td>
 <td><code>BinFn.ipow</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.int_pow" class="gdls-link gdls-code">int_pow</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.int_pow_var" class="gdls-link gdls-code">int_pow_var</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.int_product" class="gdls-link gdls-code">int_product</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-pow.json">spark-int-pow</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-int-pow.json">spark-int-pow</a></td>
 <td><code>engines/spark/tests/test_spark_renderings.py</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Spark</td>
 <td><code>UnFn.froundTo</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_round_to" class="gdls-link gdls-code">float_round_to</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-round.json">spark-round</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-round.json">spark-round</a></td>
 <td><code>engines/spark/tests/test_spark_renderings.py</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Spark</td>
 <td><code>UnFn.upper</code></td>
 <td><code>collated</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-case-collated.json">spark-case-collated</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-case-collated.json">spark-case-collated</a></td>
 <td><code>engines/spark/tests/test_spark_renderings.py</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Spark</td>
 <td><code>UnFn.lower</code></td>
 <td><code>collated</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-case-collated.json">spark-case-collated</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-case-collated.json">spark-case-collated</a></td>
 <td><code>engines/spark/tests/test_spark_renderings.py</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Spark</td>
 <td><code>UnFn.listElement</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.list_element" class="gdls-link gdls-code">list_element</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-list-index.json">spark-list-index</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-list-index.json">spark-list-index</a></td>
 <td><code>engines/spark/tests/test_spark_renderings.py</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Spark</td>
 <td><code>BinFn.pair</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.pair" class="gdls-link gdls-code">pair</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-covar.json">spark-covar</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-covar.json">spark-covar</a></td>
 <td><code>engines/spark/tests/test_spark_renderings.py</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Spark</td>
 <td><code>BinFn.like</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.like_pattern" class="gdls-link gdls-code">like_pattern</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-match-functions.json">spark-match-functions</a></td>
-<td><code>engines/spark/tests/test_spark_renderings.py</code></td>
-</tr>
-<tr class="even">
-<td>Spark</td>
-<td><code>BinFn.substr</code></td>
-<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-substring.json">spark-substring</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-match-functions.json">spark-match-functions</a></td>
 <td><code>engines/spark/tests/test_spark_renderings.py</code></td>
 </tr>
 <tr class="odd">
 <td>Spark</td>
-<td><code>UnFn.bucket</code></td>
-<td><code>date_bin</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-temporal-renderings.json">spark-temporal-renderings</a></td>
+<td><code>BinFn.substr</code></td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-substring.json">spark-substring</a></td>
 <td><code>engines/spark/tests/test_spark_renderings.py</code></td>
 </tr>
 <tr class="even">
 <td>Spark</td>
+<td><code>UnFn.bucket</code></td>
+<td><code>date_bin</code></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-temporal-renderings.json">spark-temporal-renderings</a></td>
+<td><code>engines/spark/tests/test_spark_renderings.py</code></td>
+</tr>
+<tr class="odd">
+<td>Spark</td>
 <td><code>UnFn.strftime</code></td>
 <td><code>strftime</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-temporal-renderings.json">spark-temporal-renderings</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-temporal-renderings.json">spark-temporal-renderings</a></td>
 <td><code>engines/spark/tests/test_spark_renderings.py</code></td>
 </tr>
 </tbody>
@@ -870,7 +958,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </section>
 <section id="named-renderings-with-no-lowering-row" class="level2">
 <h2 class="anchored" data-anchor-id="named-renderings-with-no-lowering-row">Named renderings with no lowering row</h2>
-<p>Two of Polars’s renderings compose its expressions for one model function the same way, but the lowering table has no row for their function, so the coverage cannot label them. Each is tested like the ones above. They become rendered rows once the table has one (#2824).</p>
+<p>Two of Polars’s renderings compose its expressions for one model function the same way. The lowering table has no row for their function, so the coverage cannot label them. Each is tested like the ones above. Each becomes a rendered row once the table has a row for its function.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -886,14 +974,14 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <td>Polars</td>
 <td><code>HoFn.anyMatch</code>, <code>HoFn.allMatch</code></td>
 <td><code>higher_order</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-list-any-null.json">polars-list-any-null</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-list-any-null.json">polars-list-any-null</a></td>
 <td><code>engines/polars/tests/test_polars_renderings.py</code></td>
 </tr>
 <tr class="even">
 <td>Polars</td>
-<td><code>UnFn.fabs</code></td>
-<td><a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> of a double</td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-abs-zero.json">polars-abs-zero</a></td>
+<td>none (the table has no row)</td>
+<td><a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> of a double (<code>if x &lt; 0 then -x else x</code>)</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-abs-zero.json">polars-abs-zero</a></td>
 <td>the same</td>
 </tr>
 </tbody>
@@ -901,7 +989,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </section>
 <section id="aggregates-written-as-other-aggregates" class="level2">
 <h2 class="anchored" data-anchor-id="aggregates-written-as-other-aggregates">Aggregates written as other aggregates</h2>
-<p>An aggregate can also be rendered as a fixed composition of other aggregates over the same measure’s values: the same argument, <code>FILTER</code> and group, with no rank or order read (ruling 329). The integer <code>AVG</code> is the exact sum truncated toward zero by the count, as <code>AggFn.iavg</code> defines it, so each engine writes that sum and count. Each is tested like the renderings above, with sums past 2⁶³.</p>
+<p>An aggregate can also be rendered as a fixed composition of other aggregates over the same measure’s values. They share the argument, <code>FILTER</code> and group, and read no rank or order (ruling 329). <code>AggFn.iavg</code> defines the integer <code>AVG</code> as the exact sum truncated toward zero by the count. So each engine writes that sum and count. Each rendering is tested like the ones above, with sums past 2⁶³.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -917,14 +1005,14 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <td>DuckDB</td>
 <td><code>AggFn.iavg</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.int_avg" class="gdls-link gdls-code">int_avg</a></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-avg-int-rendering.json">duckdb-avg-int-rendering</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-avg-int-rendering.json">duckdb-avg-int-rendering</a></td>
 <td><code>engines/duckdb/tests/test_duckdb_int_avg.py</code></td>
 </tr>
 <tr class="even">
 <td>Polars</td>
 <td><code>AggFn.iavg</code></td>
 <td><code>avg_int_declared</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-avg-int-rendering.json">polars-avg-int-rendering</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-avg-int-rendering.json">polars-avg-int-rendering</a></td>
 <td><code>engines/polars/tests/test_polars_shims.py</code></td>
 </tr>
 </tbody>
@@ -932,28 +1020,13 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </section>
 <section id="aggregates-whose-nulls-the-writer-drops" class="level2">
 <h2 class="anchored" data-anchor-id="aggregates-whose-nulls-the-writer-drops">Aggregates whose NULLs the writer drops</h2>
-<p>DuckDB’s <code>first</code>, <code>last</code> and <code>list</code>, and Spark’s <code>first</code> and <code>last</code>, keep a NULL among a group’s values, where the reference skips it (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/decisions.md#d78-a-null-among-an-aggregates-values-agg_nulls">D78</a>). The writers take the checker’s engine plan, whose <code>nulls</code> shim (<code>AggShimKind.nulls</code>) writes the reference’s value into the plan as a measure filter. A grouped measure renders that filter as <code>FILTER (WHERE …)</code> (ruling 347), tested for <code>first</code>, <code>last</code> and <code>list</code> by <code>engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls</code> and <code>engines/spark/tests/test_spark_first_nulls.py::test_filtered_first_and_last_skip_nulls</code>. One compensation stays outside every proof (ruling 352):</p>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th>Engine</th>
-<th>Model function</th>
-<th>Writer hook</th>
-<th>Fact</th>
-<th>Test</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>DuckDB</td>
-<td><code>AggFn.pick</code>, windowed</td>
-<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.window_pick" class="gdls-link gdls-code">window_pick</a>, <code>IGNORE NULLS</code></td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-first-last-rendering.json">duckdb-first-last-rendering</a></td>
-<td><code>python/tests/test_sql_lift_windows.py::test_eval_and_round_trip</code> (the <code>IGNORE NULLS</code> queries)</td>
-</tr>
-</tbody>
-</table>
-<p>DuckDB window first/last: the writer adds IGNORE NULLS. It stands for the nulls helper’s filter, which the written plan cannot carry (writeWindow writes no window filter). It is correct while every DuckDB window first/last in a written plan is the reference’s (shimmed); tracked in <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2902">#2902</a>.</p>
+<p>Some engine aggregates keep a NULL among a group’s values, where the reference skips it (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d78-a-null-among-an-aggregates-values-agg_nulls">D78</a>). On DuckDB these are <code>first</code>, <code>last</code> and <code>list</code>; on Spark, <code>first</code> and <code>last</code>. The writers take the checker’s engine plan. Its <code>nulls</code> shim (<code>AggShimKind.nulls</code>) writes the reference’s value into the plan as a measure filter.</p>
+<p>A grouped measure renders that filter as <code>FILTER (WHERE …)</code> (ruling 347). Two tests check it for <code>first</code>, <code>last</code> and <code>list</code>:</p>
+<ul>
+<li><code>engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls</code></li>
+<li><code>engines/spark/tests/test_spark_first_nulls.py::test_filtered_first_and_last_skip_nulls</code></li>
+</ul>
+<p>Over a window, the written plan states the same filter as the window function’s own <code>null_handling: IGNORE_NULLS</code> option (<code>Write.windowSkip?</code>, ruling 353). DuckDB’s writer renders that option as <code>FIRST_VALUE</code>/<code>LAST_VALUE(v IGNORE NULLS)</code>, only where the plan states it. This is a named rendering (ruling 350’s equivalence, row by row). <code>engines/duckdb/tests/test_duckdb_window_first_nulls.py</code> tests it on NULLs at a frame’s start and end, a frame of only NULLs, <code>LAST_VALUE</code>’s default frame, and ties in the window’s order.</p>
 </section>
 </section>
 <section id="trusted" class="level1">
@@ -1016,7 +1089,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <td>opaque</td>
 <td><code>Spark.doubleToDecimal</code></td>
 <td><code>engines/spark/Sverify/Spark/Profile.lean</code></td>
-<td>Spark’s native cast of a double to a decimal, an engine fact (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-double-to-decimal.json">spark-double-to-decimal</a>); the proofs see only its <code>defined</code> and <code>near</code> fields, which the reference’s cast inhabits, so it adds no axiom</td>
+<td>Spark’s native cast of a double to a decimal, an engine fact (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-double-to-decimal.json">spark-double-to-decimal</a>); no property of it is stated (ruling 414), and a function type is inhabited, so it adds no axiom</td>
 <td></td>
 </tr>
 <tr class="even">
@@ -1072,8 +1145,8 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <td>CLI glue</td>
 <td><code>parse</code>, <code>schemaEnv</code>, <code>Report.json</code>, <code>runOn</code>, <code>serve</code>, <code>underProfile</code></td>
 <td><code>SubstraitLean/ContractCheck.lean</code>, <code>SubstraitCheck.lean</code></td>
-<td>Reading the request and writing the answer; <code>underProfile</code> marks a request under an engine’s profile pending (the reference’s report, labelled <a href="../reference/io.Resolver.html#sverify.io.Resolver.reference" class="gdls-link gdls-code">reference</a>)</td>
-<td>Engine profiles of their own (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2545">issue #2545</a>)</td>
+<td>Reading the request and writing the answer; <code>underProfile</code> keeps the reference’s report, labelled <a href="../reference/io.Resolver.html#sverify.io.Resolver.reference" class="gdls-link gdls-code">reference</a>, and adds <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>, the verdict under the engine’s own profile (<code>profileMeaning</code>)</td>
+<td></td>
 </tr>
 <tr class="even">
 <td>CLI glue</td>
@@ -1084,45 +1157,59 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 <tr class="odd">
 <td>ε path</td>
+<td><code>sameLibm</code>, <code>opExtra</code></td>
+<td><code>engines/Sverify/Engines/Tables.lean</code>, <code>SubstraitLean/Epsilon.lean</code></td>
+<td>An elementary function without an <code>elemUlps</code> entry on an engine with <code>sameLibm</code> (DuckDB and Polars) gets no error beyond the reference’s, whose value is the checker’s host libm. That holds when the engine calls the same libm on the host that checked the plan. A verdict checked on one host says nothing about this for a run on a host with another libm: CI on Linux and production on macOS, a report read back with <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a>, or a proof from the cache (<a href="https://github.com/AlexanderNenninger/sverify/issues/3718">#3718</a>). The report records that host as <code>checker.platform</code> and <code>checker.libm</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/3794">#3794</a>)</td>
+<td>No zero bound on another host (<a href="https://github.com/AlexanderNenninger/sverify/issues/3654">#3654</a>)</td>
+</tr>
+<tr class="even">
+<td>ε path</td>
 <td><code>"epsilon"</code>, <code>"rows_exact"</code>, <code>"margin_checks"</code></td>
 <td><code>SubstraitLean/Epsilon.lean</code>, <code>core/Sverify/Core/MarginCheck.lean</code></td>
 <td>The <a href="../design/float-bounds.html">float bounds</a> and the threshold rule feed the per-engine verdict and the run-time checks; <code>check_proved_sound</code> covers the analysis without them</td>
 <td>A second lemma that covers them</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>dependency report</td>
 <td><code>"depends"</code>, <code>liveReads</code>, <code>dependsReads</code></td>
 <td><code>SubstraitLean/Epsilon.lean</code></td>
 <td>The options that can reach the output or decide the rows kept. The transfer to an engine (<code>--transfer</code>) and the rerun check (<code>Realize.lean</code>) read only these, so a read it leaves out is trusted not to change the output up to its observation: a column nothing reads, and a class pick’s <code>zero_sign</code> (<code>agg.order</code>) above a tie-down (ruling 301)</td>
 <td>A lemma that a read outside <code>liveReads</code> can’t change the output up to its observation</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Python glue</td>
 <td><a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>, <code>_proof_cache</code>, <code>SVERIFY_CHECKER</code>, <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a></td>
 <td><code>python/src/sverify/</code></td>
-<td>The one report of an answer; a cached answer for the same request and checker binary; a checker named by the environment or a plugin; a report read back from a file</td>
+<td>The one report of an answer; a cached answer for the same request and checker binary, read only from files the user alone can write, so the cache’s writers are trusted as the checker is (<a href="../examples/how-to-command-line.html">how-to-command-line.md</a>); a checker named by the environment or a plugin; a report read back from a file</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Python glue</td>
 <td><a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">Report.verdict</a>, <code>Report._proved</code>, <code>Report._verified</code>, <code>Report._unproved_reasons</code></td>
 <td><code>python/src/sverify/report.py</code></td>
 <td>The one place that decides proved from the report’s fields: every postcondition <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a> (or <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.checked" class="gdls-link gdls-code">checked</a>, for <code>_verified</code>), and no <a href="../reference/Report.errors.html#sverify.Report.errors" class="gdls-link gdls-code">errors</a>, <code>_transfer</code>, <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> or <a href="../reference/Report.floats_unmet.html#sverify.Report.floats_unmet" class="gdls-link gdls-code">floats_unmet</a>. <code>python/tests/test_trusted_base.py</code> fails where another module reads <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a></td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Python glue</td>
 <td><code>routes.verified</code>, <code>routes.not_verified</code>, <code>cli/_discover.py</code>, <code>substrait_export._refuse_unverified</code>; sverify-dbt’s per-test status (<code>dbt/src/sverify_dbt/check.py</code>)</td>
 <td><code>python/src/sverify/</code>, <code>dbt/src/sverify_dbt/</code></td>
-<td>The reads after the decision: a run, a discovered transform’s status and an export call <a href="../reference/Report.html#sverify.Report" class="gdls-link gdls-code">Report</a>’s functions. A dbt test is proved when its own condition is <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a> and it needs no source test, whether or not the model may raise, since dbt runs the model</td>
+<td>The reads after the decision: a run, a discovered transform’s status and an export call <a href="../reference/Report.html#sverify.Report" class="gdls-link gdls-code">Report</a>’s functions. A dbt test is proved when its own condition is <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a> and it needs no source test, whether or not the model may raise, since dbt runs the model. The <code>sverify_proved</code> selector assumes a build of the same compile that runs the upstream tests first, in which a relation’s rows change only when dbt builds it (<a href="../dbt/how-to-dbt.html#skip-the-proved-tests">skip the proved tests</a>)</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Python glue</td>
 <td><a href="../reference/types.Lenses.html#sverify.types.Lenses.reads_members" class="gdls-link gdls-code">Lenses.reads_members</a>, <code>routes.reproducibility</code></td>
 <td><code>python/src/sverify/observation.py</code>, <code>python/src/sverify/routes.py</code></td>
 <td>The step from an observation to a level of determinism (D48): an observation that reads one zero and one NaN (<code>zeros="canon"</code>, <code>floats="plan"</code> or a tolerance) is met by <code>Report.deterministic</code>, the class level (<code>check_class_determined_sound</code>, and <code>check_class_determined_determined</code> for <code>Rel.DeterminedUpTo</code> at <code>Obs.classes</code>); one that reads the members asks for the exact level (<code>check_deterministic_sound</code>, <code>check_deterministic_determined</code>). The bridge from <code>Row.canon</code> to <code>Relation.Equiv</code> is proved (<code>Relation.Equiv_classes_of_canon_perm</code>); what stays trusted is that the kinds the Python side passes read every column that may hold a double as a double (<code>Relation.DoublesKinded</code>)</td>
-<td><code>Rel.kinds_sound</code> (<code>core/Sverify/Core/Kinds.lean</code>) gives a result’s kinds; the lemma that they meet <code>DoublesKinded</code>, and <code>data.HasKinds</code> beside <code>DataMeets</code>, are P1c (#1285)</td>
+<td><code>Rel.kinds_sound</code> (<code>core/Sverify/Core/Kinds.lean</code>) gives a result’s kinds; the lemma that they meet <code>DoublesKinded</code>, and <code>data.HasKinds</code> beside <code>DataMeets</code>, are not yet proved</td>
+</tr>
+<tr class="even">
+<td>Python glue</td>
+<td>Polars’s window translation (<code>Windows.frame</code>, <code>Windows.fold</code>, <code>Windows.framewise</code>)</td>
+<td><code>engines/polars/src/sverify_polars/engine.py</code></td>
+<td>The frames of every Polars window aggregate. The writer forms each row’s frame (<code>Windows.frame</code>) and aggregates its values, by block folds (<code>SUM</code>, <code>AVG</code>, <code>MIN</code>, <code>MAX</code>, <code>COUNT</code>; <code>MIN</code> and <code>MAX</code> of doubles through <code>shims.min_ignore_nan</code> and <code>shims.max_nan_greatest</code>) or by regrouping each frame’s values (<code>framewise</code>: <code>VAR</code>, <code>STDDEV</code> and <code>STRING_AGG</code>). What is proved is the aggregate of a frame’s values (<code>FloatBounds.StdModel.core_var_polars</code> for the variances over every partition into blocks and every order, <code>Polars.min_ignore_nan</code> and <code>Polars.max_nan_greatest</code> for the extremes). That the writer’s frames are the reference’s frames is trusted. Polars’s own rolling and <code>over</code> aggregates are other algorithms (polars-window-agg, polars-rolling-var, polars-var-over, polars-rolling-sum-float) and are not used. Run in Polars’s CI job (<code>engines/polars/tests/test_polars_windows.py</code>, <code>test_polars_window_framewise.py</code>)</td>
+<td>A proof of the frames (<a href="https://github.com/AlexanderNenninger/sverify/issues/2544">#2544</a>)</td>
 </tr>
 <tr class="odd">
 <td>Python glue</td>
@@ -1135,8 +1222,92 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <td>Python glue</td>
 <td><code>SparkDialect.quantile</code> and Polars’s <code>qcont</code> (<code>Measure.neighbours</code>, <code>Measure.result</code>)</td>
 <td><code>engines/spark/src/sverify_spark/dialect.py</code>, <code>engines/polars/src/sverify_polars/engine.py</code></td>
-<td>The <code>quantile_guard</code> shim of <code>quantile_interp</code> on Spark and Polars, an aggregate compensation written in Python: the writers take the neighbours of the exact position <code>(n − 1)·q</code> from the group’s sorted values (<code>contNeighbours</code>) and write <code>quantDiffCorrect</code> of <code>lo + (hi − lo)·w</code>. <code>Shim.quant_diff_guard</code> proves the corrected value lies between the neighbours (<code>contAllowedOf</code>); that the writers compute these neighbours and this correction is trusted</td>
-<td>Its <code>Rel.aggShims</code> form with an <code>AllowedI</code> lemma (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2824">#2824</a>, R1)</td>
+<td>The <code>quantile_guard</code> shim of <code>quantile_interp</code> on Spark and Polars, an aggregate compensation written in Python, for continuous quantiles. Per group of <code>n</code> non-NULL values, the writers take as neighbours the values at the 0-based ranks <code>⌊(n−1)q⌋</code> and <code>⌈(n−1)q⌉</code> in the reference’s order (<code>Value.le</code>: <code>-0.0</code> and <code>0.0</code> tie, NaN sorts greatest), and write <code>quantDiffCorrect</code> of <code>lo + (hi − lo)·w</code>. Proved: given those neighbours, the corrected value lies between them (<code>Shim.quant_diff_guard</code>, <code>contAllowedOf</code>). That the writers compute these neighbours and this correction is trusted, and the rows are tested, not proved</td>
+<td>A named exception; <code>python/tests/test_aggregate.py</code> runs both engines over the edge classes</td>
+</tr>
+<tr class="odd">
+<td>Python glue</td>
+<td><code>SparkDialect.pick</code> and <code>SparkDialect.collect</code> (<code>_sorted</code>)</td>
+<td><code>engines/spark/src/sverify_spark/dialect.py</code></td>
+<td>The <code>writer_sort</code> shim of <code>tie_pick</code> and <code>tie_order</code> on Spark: an ordered <code>first</code>, <code>last</code> and <code>array_agg</code>, which no lowering entry covers. Per group, Spark’s <code>array_sort</code> with the written comparator returns the group’s <code>(v, k…)</code> structs as a permutation sorted by the plan’s keys in the reference’s order, for keys without lists (the writers refuse list-typed keys, <a href="https://github.com/AlexanderNenninger/sverify/issues/3004">#3004</a>): each key’s direction and NULL placement, NaN where the reference places it, <code>-0.0</code> and <code>0.0</code> tied, strings in the reference’s order. <code>try_element_at(…, 1)</code> and <code>(…, -1)</code> take its ends, and <code>transform(…, s -&gt; s.v)</code> keeps its order. Stability is not trusted: ties are open, so any sorted permutation is allowed. Given such a permutation, the result is one the table allows (<code>Measure.AllowedP</code>’s pick and ordered collect). Probed (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-sorted-pick-rendering.json">spark-sorted-pick-rendering</a>) and run in Spark’s CI job (<code>engines/spark/tests/test_spark_ordered_picks.py</code>)</td>
+<td>A sort in the core’s ordered collect, with its own lowering entry</td>
+</tr>
+<tr class="even">
+<td>Python glue</td>
+<td><code>QUANTILE_DISC</code> on Polars (<code>Measure.result</code>, <code>qdisc</code>) and Spark (<code>SparkDialect.quantile</code>)</td>
+<td><code>engines/polars/src/sverify_polars/engine.py</code>, <code>engines/spark/src/sverify_spark/dialect.py</code></td>
+<td>A named exception (ruling 369, R2; <code>quantile_disc</code> in <code>Lowering.polarsRenderings</code> and <code>Lowering.sparkRenderings</code>), which a report on a plan that calls it names. Per group of <code>n</code> non-NULL values, the writer sorts them in the reference’s order (<code>Value.le</code>: NaN greatest, <code>-0.0</code> and <code>0.0</code> tied, either kept where the reference allows) and takes the value at the 1-based rank <code>max(⌈n·q⌉, 1)</code>, with <code>q</code> the plan’s decimal read exactly; NULL for no values. What is trusted is this composition: nothing beyond the reference’s own definition is proved, and no fact records it as written (unprobed; <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-quantile.json">polars-quantile</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-nan-order.json">polars-nan-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-quantile.json">spark-quantile</a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-nan-order.json">spark-nan-order</a> record the engines’ own). Tested in each engine’s job by <code>python/tests/test_quantile_mode.py</code></td>
+<td>A core rank term (after 1.0, and only if wanted)</td>
+</tr>
+<tr class="odd">
+<td>Python glue</td>
+<td><code>MODE</code> on Polars (<code>Measure.result</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.mode" class="gdls-link gdls-code">mode</a>)</td>
+<td><code>engines/polars/src/sverify_polars/engine.py</code></td>
+<td>A named exception (ruling 369, R2; <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.mode" class="gdls-link gdls-code">mode</a> in <code>Lowering.polarsRenderings</code>). Per group, the writer counts the values with one zero and one NaN (<code>_float_key</code>) and takes the least, in the reference’s order, of the most frequent classes; NULL for no values. Its <code>min</code> skips NaN unless every mode is NaN (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-min-max-nan.json">polars-min-max-nan</a>). What is trusted is this composition over Polars’s list <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.mode" class="gdls-link gdls-code">mode</a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-mode.json">polars-mode</a>, which records the engine’s own, not the composition: unprobed); nothing beyond the reference’s own definition is proved. Spark’s <code>MODE</code> is its own <code>mode(v, true)</code> and no exception. Tested by <code>python/tests/test_quantile_mode.py</code></td>
+<td>A core rank term (after 1.0, and only if wanted)</td>
+</tr>
+<tr class="even">
+<td>Python glue</td>
+<td>Polars’s as-of join (<code>Translator.asof_join</code>)</td>
+<td><code>engines/polars/src/sverify_polars/engine.py</code></td>
+<td>An as-of join runs as Polars’s <code>join_asof</code> over both sides sorted by the <code>on</code> column in the reference’s order (<code>ordered</code>: one zero, one NaN), right rows with a NULL <code>on</code> filtered first. With <code>by</code> columns Polars checks no sortedness (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-join-asof.json">polars-join-asof</a>), so the result rests on this sort (ruling 424 G8). The tests run the join against <code>Rel.eval</code> on unsorted rows with NULL and repeated <code>on</code> values, under streaming (<code>python/tests/test_asof.py</code>)</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Python glue</td>
+<td>A tolerance’s written form on Polars and Spark (<code>NativeAsof.bound</code>, <code>Translator.asof_join</code>)</td>
+<td><code>python/src/sverify/sql/core/_base.py</code>, <code>engines/polars/src/sverify_polars/engine.py</code></td>
+<td>An as-of join with a tolerance runs as the engine’s own as-of join of the plain site, then the tolerance’s conjunct on each matched pair, the match tested first. The rule is per site: the form runs where the conjunct’s own bound carries no check in the run (ruling 424, amendment F). Until the checker reports that per site, Polars reads it off the run’s checks, and Spark takes the form only for a plan in whose report no runtime issue is left (amendment G), which is stricter; Spark writes its checks as on every run. What is proved is the order argument over one left row’s candidates (<code>latest_notBelow</code>, <code>notBelow_nil</code> in <code>analysis/Sverify/Analysis/AsofExact.lean</code>): the latest candidates within the bound are the latest candidates when one of those is within it, and none are otherwise, ties included. What is trusted is the step from there to the two plans: that the written form returns a result the tolerance site allows. Python checks the ranking window and that the bound and the <code>on</code> column are numbers of one kind (<code>_Parser.asof_shape</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.native_asof" class="gdls-link gdls-code">native_asof</a>) until the checker reports them</td>
+<td><code>AsofSite.tolerated_refines</code>, a theorem over the two plans (<a href="https://github.com/AlexanderNenninger/sverify/issues/3833">#3833</a>)</td>
+</tr>
+<tr class="even">
+<td>parser</td>
+<td><code>parse</code>, <a href="../reference/Node.write.html#sverify.Node.write" class="gdls-link gdls-code">write</a></td>
+<td><code>frontend/Sverify/Frontend/Parse.lean</code>, <code>frontend/Sverify/Frontend/Write.lean</code></td>
+<td>That <code>parse</code> gives the input JSON the meaning Substrait gives it; only the round trip <code>parse (write r) = r</code> is checked, at run time (<a href="#the-parser">the parser</a>)</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/issues/2528">#2528</a></td>
+</tr>
+<tr class="odd">
+<td>Python glue</td>
+<td><code>contracts._own_verdict</code></td>
+<td><code>python/src/sverify/contracts.py</code></td>
+<td>Under <code>semantics="duckdb"</code>, puts the verdict under DuckDB’s profile (<a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>, covered by <code>contract_sound_profile</code> and <code>keys_sound_profile</code> and their <code>_assumed</code> and <code>_reset</code> variants) in place of the reference’s</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Python glue</td>
+<td><code>_context.of_sql</code>, <code>of_ibis</code>, <code>bind</code></td>
+<td><code>python/src/sverify/_context.py</code>, <code>python/src/sverify/sql_lift/_base.py</code></td>
+<td>The context source (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d80-environment-values-are-inputs-the-context-source">D80</a>): the frontends read <code>CURRENT_TIMESTAMP</code> and <code>CURRENT_DATE</code> as the columns of <code>sverify_context</code>, a one-row input, and a run binds it once as literals. Every theorem holds for every binding; what is trusted is the rewrite, and that the engine gives one value per statement (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-current-timestamp-per-statement.json">duckdb-current-timestamp-per-statement</a>)</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Python glue</td>
+<td><code>Report._bind_context</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.context_native" class="gdls-link gdls-code">Dialect.context_native</a></td>
+<td><code>python/src/sverify/report.py</code>, <code>python/src/sverify/sql/core/_base.py</code></td>
+<td>The context source in written SQL (ruling 395): <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> adds a first CTE, <code>sverify_context</code>, that binds <code>now</code> and <code>today</code> to the engine’s own <code>CURRENT_TIMESTAMP</code> and <code>CURRENT_DATE</code> at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-current-timestamp-per-statement.json">duckdb-current-timestamp-per-statement</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-current-timestamp-per-query.json">spark-current-timestamp-per-query</a>), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn’t the function’s and SQL of more than one statement are refused. Tested by <code>python/tests/test_context.py</code> and <code>engines/spark/tests/test_spark_context.py</code></td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Python glue</td>
+<td><code>lean_rows</code>, <code>lean_values</code></td>
+<td><code>python/src/sverify/_lean_eval.py</code></td>
+<td>The oracle of the differential tests and the counterexamples: prints <code>Rel.eval</code>’s rows and parses them back. <code>--raises</code> reports the reference’s raises, except a raise inside a window, and one on a join pair that the key index skips</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>plugins</td>
+<td><a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> (<a href="../reference/profiles.Profile.html#sverify.profiles.Profile.checker" class="gdls-link gdls-code">Profile.checker</a>, <code>Runtime.run</code>, <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.dialect" class="gdls-link gdls-code">dialect</a>, <a href="../reference/profiles.Profile.html#sverify.profiles.Profile.settings" class="gdls-link gdls-code">Profile.settings</a>, <a href="../reference/types.Needed.html#sverify.types.Needed.sql" class="gdls-link gdls-code">sql</a>)</td>
+<td><code>python/src/sverify/profiles.py</code></td>
+<td>An engine package’s checker, runner, dialect and settings, trusted as sverify’s own are; each plugin checks <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> against the version it was built for</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>engines</td>
+<td>DuckDB 2.0, Polars 2.2, Spark 4.3</td>
+<td></td>
+<td>That the engine returns a result its table allows for the plan it is given (<code>Engine.Runs</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states">D77</a>)</td>
+<td>Each engine’s facts and replays test it</td>
 </tr>
 <tr class="odd">
 <td>frontends</td>
@@ -1171,43 +1342,106 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </section>
 <section id="stated-limits" class="level1">
 <h1>Stated limits</h1>
-<p>Each limit below names the theorem that is missing and where it is tracked. Sverify’s words claim no more than these theorems give (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/1484">#1484</a>).</p>
+<p>Each limit below names the theorem that is missing and where it is tracked. Sverify’s words claim no more than these theorems give (<a href="https://github.com/AlexanderNenninger/sverify/issues/1484">#1484</a>).</p>
 <ul>
-<li>The engine models are the reference’s relational evaluator with each engine’s scalar functions. A proof on an engine is a proof on that model: DuckDB’s, Polars’s and Spark’s lowerings are generated and proved against it (<code>Lowering.duckdb_exact</code>, <code>Lowering.polars_exact</code>, and Spark’s every entry but IEEE division, <code>Lowering.spark_exact_except</code>), and the translations’ relational operators and remaining shims are tested. Engine profiles that evaluate their own relational operators (joins, sorts, an empty <code>SUM</code>, <code>NULL</code> order), with no shared <code>Rel.eval</code>, are <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2539">#2539</a>. On Polars, <code>round(x, d)</code> is refused for <code>d &lt; 0</code>, which Polars’s API rejects, and for <code>d &gt; 22</code>. Up to 22, <code>10^d</code> is exact, so Polars’s multiplier <code>10.0.powi(d)</code> and the reference’s <code>pow(10, d)</code> are the same double. Past it, they can differ and move the rounding, and how depends on the platform: they agree up to 32 on macOS arm64, and at 23 already differ on Linux x86-64 (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-round-digits.json">polars-round-digits</a>). The generated entry covers <code>0 ≤ d ≤ 22</code> (<code>Polars.froundToEntry</code>). On DuckDB, <code>round(x, d)</code> with <code>1 ≤ d ≤ 22</code> is written as the formula, not by the proved entry, and refused under <code>semantics="duckdb"</code>: <code>Profile.duckdb</code> states it at 2.0.0 only (duckdb-round-digits-3).</li>
-<li>The report’s <code>ε</code> (<code>SubstraitLean/Epsilon.lean</code>, <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.robust" class="gdls-link gdls-code">robust</a>, <a href="../reference/engines.Sharded.html#sverify.engines.Sharded.rows_exact" class="gdls-link gdls-code">rows_exact</a>, <code>margin_checks</code>) has no theorem that it bounds an engine’s doubles. The bounds hold over the reals in <code>float-bounds/</code>, which <code>StdModel</code> links to the core’s codes (#1196). The missing theorem is <code>epsilon_sound</code>: each column’s <code>ε</code> is at most the bound the theorems prove for it. It and <code>contract_sound_runs</code> for double aggregates beyond a root <code>SUM</code> or <code>AVG</code> are <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/929">#929</a>.</li>
-<li>Under <code>semantics="portable"</code>, the default for SQL, the lift from SQL is tested Python. The generated <code>liftReference</code> entries are unused, and no theorem states that the reference’s reading is DuckDB’s value wherever the reference gives one (<code>DuckFn.reference_refines_duckdb</code>, <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2008">#2008</a>).</li>
-<li>Dropping the <a href="../reference/types.Lenses.html#sverify.types.Lenses.floats" class="gdls-link gdls-code">floats</a> component under <code>floats="plan"</code> (<code>floatsOk</code>) rests on <code>routes.observed</code> refusing a route for a double postcondition that is not robust, which is Python. <a href="../reference/types.Lenses.html#sverify.types.Lenses.difference" class="gdls-link gdls-code">Lenses.difference</a> has no proof that it matches <code>Value.Equiv</code>; its pairwise comparison with a tolerance gives false alarms only.</li>
-<li><a href="../reference/references.html#sverify.references" class="gdls-link gdls-code">references</a> is checked on the data with SQL <code>=</code>, and <code>ForeignKeys.Hold</code> uses <code>Value</code> equality. The two differ at <code>-0.0</code>, <code>0.0</code> and NaN, and no theorem relates them.</li>
-<li>The generated aggregate lift entries have no <code>#guard</code> that ties their JSON to the proved measure, and none states that every argument is evaluated on every path. A script over the JSON checks both.</li>
-<li>The exact limbs of a maintained double sum: <code>limbs_grouped</code> is integer arithmetic, and nothing in Lean ties the split an engine computes to <code>exactOf</code> (<code>limbSplit_sound</code>). A run-time check tests each limb’s normal form.</li>
-<li><code>Rel.evalChoices</code> has no theorem for ordering measures.</li>
-<li><code>UnFn.dkind</code> is a decimal kind without the overflow check. A parsed plan builds it only where its precision holds the value (<code>Parse.Rel.settleDivs</code>) or where nothing reads the precision (a comparison’s side, <code>UnFn.apply_dkind_precision</code>).</li>
-<li>DuckDB’s implicit coercions are its facts and the lift’s tests.</li>
-<li>Spark’s SQL (<code>sverify_spark.sql</code>, #866) is read as DuckDB’s is, by the same hand-written rules: tested Python, with no generated entry yet. SQLGlot reads the text (<code>read="spark"</code>), and each construct the lift reads names the Spark fact that states what Spark computes (<code>RULES</code>). The lift’s results are compared with Spark 4.3’s own on a local session (<code>engines/spark/tests/test_sql_lift_spark.py</code>), and the replay of Spark’s golden files (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2615">#2615</a>) is their outside evidence, as the DuckDB replay is DuckDB’s.</li>
-<li><code>Report.output</code> is Ibis’s schema, and integer widths live in the parser.</li>
-<li>A generated lift or lowering entry proves that its template agrees with the engine’s model (<code>DuckFn.eval .duckdb f</code>, the profiles), written from the same facts. A wrong fact gives a proof of a wrong entry. What ties an entry to the engine is the fact’s evidence and the replays; a check that every entry has a probe for each branch of its template is <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2527">#2527</a>.</li>
-<li>The frontends (the Ibis producer, <code>sql_lift/</code>, the request builder) are trusted to give the plan the user meant, and nothing validates their plan at verify time. A translation validation that runs the source on DuckDB and the plan through the checker’s evaluator, or <code>substrait-validator</code> on the input, is <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2528">#2528</a>.</li>
-<li>The parser is trusted for meaning. What is proved is its round trip with the writer, <code>parse (write r) = r</code> (<code>Write.roundtrips</code>). Reading a plan, it rewrites: a comparison is swapped to <code>&lt;</code> (<code>tests/fixtures/filter_project.expected</code>), <code>not_equal</code> becomes <code>NOT (=)</code> (<code>df_float_timestamp.expected</code>), a boolean <code>CASE</code> evaluates its branches eagerly (<code>case_eager.expected</code>), decimals of two scales meet at the larger one (<code>python/tests/test_decimal.py</code>’s comparisons across scales), and defaults such as <code>common.direct</code> are dropped. So <code>write (parse j)</code> matched <code>j</code> on none of the 22 fixtures the parser reads, of the 23 then (2026-11-23), even after names were resolved, and a syntactic round trip on input says nothing about meaning (ruling 280). The bridge is semantic, running <code>j</code> and <code>parse j</code> side by side or validating <code>j</code>: <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2528">#2528</a>.</li>
-<li><code>Engine.contract_sound</code> and <code>Engine.contract_sound_runs</code> take 15 and 13 hypotheses, some of them the checker’s own Booleans (<code>robustB</code>, <code>narrow sh</code>). <code>Statements.lean</code> states them over named predicates, and no <a href="../reference/types.DialectDifference.html#sverify.types.DialectDifference.example" class="gdls-link gdls-code">example</a> instantiates every hypothesis of each theorem: <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2530">#2530</a>.</li>
-<li>The plans that maintain an incremental view (below, the Python glue) are built in Python and not derived or checked by the checker, so <code>touched_sound</code> holds of the plans its statement names, and nothing checks that Python built those: <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2531">#2531</a>.</li>
-<li>A black box’s laws hold of the model by the clamp (<code>Scalar.call</code> keeps the sample where a law breaks), and of DuckDB by tests (<code>python/tests/test_black_box.py</code>); the checker refuses the rows where the clamp applies. A theorem that the clamp never fires on accepted rows is <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2532">#2532</a>.</li>
+<li><p>The engine models are the reference’s relational evaluator with each engine’s scalar functions. A proof on an engine is a proof on that model. DuckDB’s, Polars’s and Spark’s lowerings are generated and proved against the model: <code>Lowering.duckdb_exact</code>, <code>Lowering.polars_exact</code>, and for Spark every entry but IEEE division (<code>Lowering.spark_exact_except</code>). The translations’ relational operators and remaining shims are tested.</p>
+<p>Branch (i) of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states">D77</a> evaluates the lowered plan, shims written into it, with each engine’s own relational choices (<code>Engine.duckdb_soundRuns</code>, <code>Engine.polars_soundRuns</code>, <code>Engine.spark_soundRuns</code>). The checker decides branch (i) only on request, and a default verdict rests on the model. Deciding branch (i) in every check is <a href="https://github.com/AlexanderNenninger/sverify/issues/3037">#3037</a>.</p>
+<p>On Polars, <code>round(x, d)</code> is refused for <code>d &lt; 0</code>, which Polars’s API rejects, and for <code>d &gt; 22</code>. Up to 22, <code>10^d</code> is exact. So Polars’s multiplier <code>10.0.powi(d)</code> and the reference’s <code>pow(10, d)</code> are the same double. Past 22 the two can differ and move the rounding, and how depends on the platform. They agree up to 32 on macOS arm64, and at 23 already differ on Linux x86-64 (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-round-digits.json">polars-round-digits</a>). The generated entry covers <code>0 ≤ d ≤ 22</code> (<code>Polars.froundToEntry</code>).</p>
+<p>On DuckDB, <code>round(x, d)</code> with <code>1 ≤ d ≤ 22</code> is written as the formula, not by the proved entry. It is refused under <code>semantics="duckdb"</code>, because <code>Profile.duckdb</code> states it at 2.0.0 only (duckdb-round-digits-3).</p></li>
+<li><p>The report’s <code>ε</code> has no theorem that it bounds an engine’s doubles. The <code>ε</code> comes from <code>SubstraitLean/Epsilon.lean</code> (<a href="../reference/types.Postcondition.html#sverify.types.Postcondition.robust" class="gdls-link gdls-code">robust</a>, <a href="../reference/engines.Sharded.html#sverify.engines.Sharded.rows_exact" class="gdls-link gdls-code">rows_exact</a>, <code>margin_checks</code>). The bounds hold over the reals in <code>float-bounds/</code>, which <code>StdModel</code> links to the core’s codes (#1196). The missing theorem is <code>epsilon_sound</code>: each column’s <code>ε</code> is at most the bound the theorems prove for it. <a href="https://github.com/AlexanderNenninger/sverify/issues/929">#929</a> tracks <code>epsilon_sound</code>. It also tracks <code>contract_sound_runs</code> for double aggregates beyond a root <code>SUM</code> or <code>AVG</code>.</p></li>
+<li><p>Under <code>semantics="portable"</code>, the default for SQL, the lift from SQL is tested Python. <code>DuckFn.reference_refines_duckdb</code> proves that where the reference gives a value, the value is DuckDB’s. <code>liftReference_refines_duckdb</code> proves the same of each generated entry. The Python lift is not tied to those entries.</p></li>
+<li><p>Under <code>floats="plan"</code>, dropping the <a href="../reference/types.Lenses.html#sverify.types.Lenses.floats" class="gdls-link gdls-code">floats</a> component (<code>floatsOk</code>) rests on Python. <code>routes.observed</code> must refuse a route for a double postcondition that is not robust. <a href="../reference/types.Lenses.html#sverify.types.Lenses.difference" class="gdls-link gdls-code">Lenses.difference</a> has no proof that it matches <code>Value.Equiv</code>. Its pairwise comparison with a tolerance gives false alarms only.</p></li>
+<li><p><a href="../reference/references.html#sverify.references" class="gdls-link gdls-code">references</a> is checked on the data with SQL <code>=</code>, and <code>ForeignKeys.Hold</code> uses <code>Value</code> equality. The two differ at <code>-0.0</code>, <code>0.0</code> and NaN, and no theorem relates them.</p></li>
+<li><p>The generated aggregate lift entries have no <code>#guard</code> that ties their JSON to the proved measure. None states that every argument is evaluated on every path. A script over the JSON checks both.</p></li>
+<li><p>In the exact limbs of a maintained double sum, <code>limbs_grouped</code> is integer arithmetic. Nothing in Lean ties the split an engine computes to <code>exactOf</code> (<code>limbSplit_sound</code>). A run-time check tests each limb’s normal form.</p></li>
+<li><p><code>Rel.evalChoices</code> has no theorem for ordering measures.</p></li>
+<li><p>The check of the assumed issues (<code>assumedCheck</code>) has no theorem that it passes only where no assumed issue occurs (<a href="https://github.com/AlexanderNenninger/sverify/issues/2018">#2018</a>). Its <code>SUM</code> sites sum in 38 digits at the argument’s scale (<code>Measure.wide</code>).</p>
+<ul>
+<li>For integers, 38 digits hold every partial sum within the size hypothesis’s 2⁶³ rows.</li>
+<li>A <code>DECIMAL(p, s)</code> widens only for p ≤ 27. There 38 digits hold the partial sums of fewer than 10^(38 − p) values, at least 10¹¹.</li>
+</ul>
+<p>Past that count each engine’s decimal <code>SUM</code> raises (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-decimal-arith.json">DuckDB</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-decimal-arith.json">Polars</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-decimal-arith.json">Spark</a> under ANSI). So the check stops the run.</p></li>
+<li><p><code>UnFn.dkind</code> is a decimal kind without the overflow check. A parsed plan builds it only where its precision holds the value (<code>Parse.Rel.settleDivs</code>). It also builds it where nothing reads the precision: a comparison’s side (<code>UnFn.apply_dkind_precision</code>).</p></li>
+<li><p>DuckDB’s implicit coercions rest on its facts and tests, and no theorem models them. They occur in the SQL the lift reads, and in the SQL the writer leaves DuckDB to coerce (a date compared with a timestamp).</p></li>
+<li><p>Spark’s SQL (<code>sverify_spark.sql</code>, #866) is read by the same hand-written rules as DuckDB’s. It is tested Python, with no generated entry yet. SQLGlot reads the text (<code>read="spark"</code>). Each construct the lift reads names the Spark fact that states what Spark computes (<code>RULES</code>). The lift’s results are compared with Spark 4.3’s own on a local session (<code>engines/spark/tests/test_sql_lift_spark.py</code>). The replay of Spark’s golden files (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>) is their outside evidence, as the DuckDB replay is DuckDB’s.</p></li>
+<li><p><code>Report.output</code> takes decimal columns’ types from the checker (<code>outputKinds</code>), and every other column’s from Ibis’s schema. Integer widths live in the parser.</p></li>
+<li><p>A generated lift or lowering entry proves that its template agrees with the engine’s model (<code>DuckFn.eval .duckdb f</code>, the profiles). The template and the model are written from the same facts, so a wrong fact gives a proof of a wrong entry. The fact’s evidence and the replays tie an entry to the engine. A check that every entry has a probe for each branch of its template is <a href="https://github.com/AlexanderNenninger/sverify/issues/2527">#2527</a>.</p></li>
+<li><p>The frontends are trusted to give the plan the user meant. They are the Ibis producer, <code>sql_lift/</code> and the request builder. Nothing validates their plan at verify time. <a href="https://github.com/AlexanderNenninger/sverify/issues/2528">#2528</a> tracks a translation validation. It would run the source on DuckDB and the plan through the checker’s evaluator, or run <code>substrait-validator</code> on the input.</p></li>
+<li><p><a id="the-parser"></a>The parser is trusted for meaning. The CLI and the golden tests check only its round trip with the writer, <code>parse (write r) = r</code> (<code>Write.roundtrips</code>, a run-time check). Reading a plan, the parser rewrites it:</p>
+<ul>
+<li>a comparison is swapped to <code>&lt;</code> (<code>tests/fixtures/filter_project.expected</code>);</li>
+<li><code>not_equal</code> becomes <code>NOT (=)</code> (<code>df_float_timestamp.expected</code>);</li>
+<li>a boolean <code>CASE</code> evaluates its branches eagerly (<code>case_eager.expected</code>);</li>
+<li>decimals of two scales meet at the larger one (<code>python/tests/test_decimal.py</code>’s comparisons across scales);</li>
+<li>defaults such as <code>common.direct</code> are dropped.</li>
+</ul>
+<p>So <code>write (parse j)</code> matched <code>j</code> on none of the 22 fixtures the parser reads, of the 23 then (2026-11-23), even after names were resolved. A syntactic round trip on input says nothing about meaning (ruling 280). The bridge is semantic: running <code>j</code> and <code>parse j</code> side by side, or validating <code>j</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/2528">#2528</a>).</p></li>
+<li><p><code>Engine.contract_sound</code> and <code>Engine.contract_sound_runs</code> take 14 and 13 hypotheses. Some are the checker’s own Booleans (<code>robustB</code>, <code>narrow sh</code>). <code>Statements.lean</code> states them over named predicates. No <a href="../reference/types.DialectDifference.html#sverify.types.DialectDifference.example" class="gdls-link gdls-code">example</a> instantiates every hypothesis of each theorem (<a href="https://github.com/AlexanderNenninger/sverify/issues/2530">#2530</a>).</p></li>
+<li><p>Python builds the plans that maintain an incremental view (below, the Python glue). The checker neither derives nor checks them. So <code>touched_sound</code> holds of the plans its statement names, and nothing checks that Python built those (<a href="https://github.com/AlexanderNenninger/sverify/issues/2531">#2531</a>). The run-time audit that would catch a mismatch is off by default (<code>refresh(audit=False)</code>).</p></li>
+<li><p>A black box’s laws hold of the model by the clamp: <code>Scalar.call</code> keeps the sample where a law breaks. They hold of DuckDB by tests (<code>python/tests/test_black_box.py</code>). The checker refuses the rows where the clamp applies. A theorem that the clamp never fires on accepted rows is <a href="https://github.com/AlexanderNenninger/sverify/issues/2532">#2532</a>.</p></li>
 </ul>
 </section>
 <section id="the-trusted-parts-in-detail" class="level1">
 <h1>The trusted parts in detail</h1>
 <ul>
-<li><p>The <code>evalChoices</code> oracle. <code>Rel.evalChoices</code> (<code>lean_choices</code>) and the Python matching of rows to its choices (<code>allows_rows</code>) check engine results against the rows the reference allows. <code>Rel.evalChoices_allowed</code> proves that what it accepts is allowed by the reference, for the plans <code>Rel.ChoicesSupported</code> holds of: those without an <code>aggregate</code> with a measure that sorts its rows (<code>FIRST</code>, <code>LAST</code>, <code>STRING_AGG</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a>, <code>MODE</code>). For the others the oracle rests on tests. The converse is false (an allowed result can be rejected where a class pick reaches a sign-sensitive expression, or an <code>ORDER BY</code> has a clustered key), so a rejection is a false alarm at worst.</p></li>
-<li><p>An engine’s sort. <code>Shim.sortWith</code> models Polars’s and Spark’s comparator with <code>Value.le</code>, which is theirs for sort keys without lists. Both order a NULL element of a list lowest (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-list-order-2.json">Polars</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-list-order.json">Spark</a>), the reference greatest, so their writers refuse a sort key that holds a list, in an <code>ORDER BY</code>, a window’s order or an ordered aggregate (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/3004">#3004</a>). Under <code>semantics="polars"</code>, <code>"spark"</code> or <code>"substrait"</code>, whose order of lists is not the reference’s, the checker proves nothing of such a plan (<code>Epsilon.listSortKey</code>).</p></li>
-<li><p>The size hypothesis. Every string has fewer than 2³² characters (<code>Text.sizeCap</code>, as DuckDB’s strings hold fewer than 2³² bytes), every relation a window reads fewer than 2⁶² rows (<code>Rel.Small</code>), and every relation an aggregate reads fewer than 2⁶³, as <code>COUNT(*)</code> is a 64-bit integer (<code>Rel.sumRows</code>). <code>Rel.SmallAll</code> asks the same of every order of the ties the reference allows, for <code>Rel.mayIssues_sound_all</code> and <code>check_issues_sound_all</code>; the engine’s input is one of those orders. <code>DataAssumed</code> in <code>Statements.lean</code> takes <code>Rel.SmallAll</code>, which gives <code>Rel.Small</code> (<code>DataAssumed.small</code>). No machine’s memory holds more. The theorems that need it take <code>Rel.Small</code> (<code>Rel.mayIssues_sound</code>, <code>Rel.guardFree_sound</code>, <code>Rel.duckdb_sound</code>, <code>Rel.polars_sound</code>, <code>Rel.spark_sound</code>, and the engine side conditions built on them, <code>Engine.GuardFreeData</code> in <code>engines/Sverify/Engines/Sound.lean</code>); nothing checks it on the data, so it is assumed of every run. With it, <code>ROW_NUMBER() - 1</code> and Ibis’s <code>find</code> (<code>strpos - 1</code>) are proved not to overflow without a precondition, while <code>amount * 2</code> needs one, which sverify infers. It overrides Substrait (<a href="../semantics/reference-semantics.html#overrides">the size hypothesis</a>).</p></li>
-<li><p>The frontends produce the plan the user meant: the Ibis producer (<code>python/src/sverify/ibis_substrait/</code>) and the SQLGlot lift for DuckDB’s SQL (<code>python/src/sverify/sql_lift/</code>), which writes each function’s options explicitly from the source dialect. A plugin’s SQL front-end (<code>ProfilePlugin.sql</code>, a dialect’s parse name and its lift) decides what that dialect’s SQL means, so it is in the trusted base as DuckDB’s is, and a report of SQL it read names its package and version (<a href="../reference/Report.notes.html#sverify.Report.notes" class="gdls-link gdls-code">Report.notes</a>).</p></li>
-<li><p>The parser and the writer, <code>Parse.lean</code> and <code>Write.lean</code>. The CLI checks that every plan it writes parses back to the same <code>Rel</code>, and the golden tests (<code>tests/run.sh</code>) run that round trip on every fixture. That shows the writer loses nothing and says nothing about whether the parser reads the input faithfully. The other direction, that <code>write (parse j)</code> agrees with <code>j</code>, has no test that compares whole plans: the writer rewrites calls (<code>gt</code> to <code>lt</code>, <code>is_not_null</code> to <code>not (is_null)</code>, <code>between</code> to <code>not</code> and <code>lt</code>), so a comparison of a plan with its written form by names is noise. What it checks is each option: <code>test_parse_options.py</code> states every option value on a call of every function that reads options, and fails where the parser refuses nothing and reads two values alike. The parser’s choice of function by kind is checked: <code>checkPlan</code> refuses a plan <code>Rel.inferKinds</code> does not type (<code>Rel.kinds_sound</code>), and each kind has its own constructor of <code>Value</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/decisions.md#d29-a-value-has-its-kind">a value has its kind</a>).</p></li>
-<li><p>The code that writes a checked plan for an engine: the SQL printers (<code>Pretty.lean</code>, <code>python/src/sverify/sql/</code>), a shimmed plan’s <code>isNum</code> as <code>IS NOT NULL</code> included, and the Polars translator. The interpreters of the generated lowering tables are among them: <code>sverify/sql/lowering.py</code> writes a DuckDB template as SQL, and <code>sverify_polars/lowering.py</code> a Polars template as a <code>pl.Expr</code> (#271). Polars’s writes rest on two claims about Int128, where <code>Profile.polars</code> takes the reference’s exact integers: <code>dadd</code> and <code>dsub</code> are exact on 64-bit operands, and <code>dmul</code> is exact below <code>2¹²⁷</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-arith.json">polars-int-arith</a>). Every template calls <code>dmul</code> within a proved bound (<code>Polars.dmul_bound</code>, and a <code>#guard</code> that no other template calls it, <code>Polars/Engine.lean</code>; ruling 282). Golden, round-trip and differential tests cover them (<a href="../design/engine-profiles.html#the-translations-today">the translations</a>).</p></li>
-<li><p>The CLI’s glue, <code>Main.lean</code>, <code>SubstraitCheck.lean</code>, <code>ContractCheck.lean</code> and <code>ShardCheck.lean</code>: they call the checkers and print JSON. <code>ContractCheck.check_proved_sound</code> takes a postcondition <code>check</code> reports proved to <code>contract_sound_all</code> on the data, for any data with the request’s tables that meets its schemas, preconditions, keys and row caps; what it leaves trusted is the step before and after: <code>parse</code> (JSON to plans, and <code>schemaEnv</code>, the declared types as abstract values; a decimal column’s declared precision is among them, and Polars’s guard-free decimal products rest on it, <code>Polars.dmulSafe</code>), <code>Report.json</code>, the <code>--serve</code> loop and <code>runOn</code> that call <code>check</code> and print its report, and <code>underProfile</code>, which marks a request under an engine’s profile pending and returns the reference’s report (an engine’s own report waits for <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2545">#2545</a>). On the Python side, the glue of incremental views (change tables, consolidation, merge, and the finish that turns the state back into the view’s rows). The checker parses and writes each maintenance plan (<code>init</code>, <code>contrib</code>, <code>merge</code>, <code>regroup</code>, the finish and those of <code>_semi.py</code> and <code>_touched.py</code>) and does not contract-check them. A view’s report is its batch query’s, so a refresh can raise where the report lists no issue (<code>contrib</code>’s product at the edge of a type, <code>merge</code>’s partial sums); the refresh then applies nothing.</p></li>
-<li><p>The exact state of a maintained <code>SUM</code> or <code>AVG</code> of doubles (<code>python/src/sverify/_exact_sum.py</code>). Lean theorems prove that the state, an integer per group, finishes to <code>floatSumCR</code> of the current rows after any sequence of batches (<code>LinearAgg.fsum_no_drift</code>), and the same of the moments of <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> (<code>LinearAgg.no_drift</code>, <code>varState_sound</code>, <code>covState_sound</code>, <code>corrState_sound</code>); finishing them ports Lean’s <code>sqrtMag</code> (<code>sqrt_mag</code>). The engine holds that integer in limbs, rows of the group state that its <code>SUM</code> adds up per group with the checked plans (#1447). Trusted are: that a value’s split into a mantissa and a grid position gives back the value, since its binary steps are comparisons with and products by power-of-two literals, exact in IEEE arithmetic (each row checks only the result’s normal form, an integer mantissa below <code>2⁵³</code> and at least <code>2⁵²</code> for a normal value, and the finish refuses a row that fails; <code>test_the_split_is_frexp</code> compares the split with <code>frexp</code> at every power of two and its predecessor on DuckDB, Polars and Spark); that the limbs, read back for the touched groups, are the integer (<code>Σ v · 2^(32 j)</code>, which holds while a group has fewer than <code>2⁴¹</code> values, where the finish raises; a limb’s <code>SUM</code> past 38 digits raises on DuckDB, on Polars’ streaming engine and on Spark under ANSI, which a refresh there requires, and the finish refuses a NULL limb); and rounding it once with CPython’s <code>int / int</code> (correctly rounded, ties to even). <code>tests/test_exact_sum.py</code> checks the limbs against the exact moments on DuckDB, Polars and Spark, the largest double, subnormals and <code>2^k - ulp</code> among the values, and the finish against the checker’s <code>floatSumCR</code>, <code>floatAvgCR</code>, <code>varOf</code>, <code>covOf</code> and <code>corrOf</code>, NaN, <code>±∞</code>, <code>-0.0</code> and subnormals among the values.</p></li>
-<li><p>Where an engine evaluates an expression. Lean theorems prove which rows an expression may raise on under <code>Rel.eval</code>; which expressions an engine evaluates, on which rows, is trusted. <code>Rel.loose</code> models an engine that evaluates an expression on more rows than the plan says (merged filters, eager <code>AND</code> and <code>OR</code>), <code>Rel.ViewAllowed</code> one that evaluates part of a condition on one input of a join before any pair exists (a pushed-down filter, a hash join’s key), and the facts record what each engine does (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-exec-filter-pushdown.json">duckdb-exec-filter-pushdown</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-raising-constant.json">polars-raising-constant</a>, and <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/DD-7.json">DD-7</a> at DuckDB 2.0.0; <code>Safety.lean</code>’s header).</p></li>
-<li><p>Doubles. Lean’s <code>Float</code> is an opaque <code>extern</code> to C <code>double</code>, trusted to be IEEE binary64 where the model still calls it: <code>pow</code>, <code>log</code> and the other libm functions. The conversions between integers, decimals and doubles are computed exactly (<code>Conversions.lean</code>), behind <code>opaque</code> constants with their proved properties, and <code>#guard</code>s compare them with the native ones; an integer or decimal that IEEE would round to <code>±∞</code> (from 2¹⁰²⁴ on, never for 64-bit integers or 38-digit decimals) becomes the largest finite double. The one axiom left is <code>FloatCode.exp_fin</code> (<code>Safety.lean</code>, libm’s <code>exp</code>). <code>+ − × ÷</code> need none: they are the exact result rounded once (<code>FloatArith.lean</code>), and their bounds (<code>FloatCode.add_scaled</code> …) are theorems; <code>FloatArithCheck.lean</code> checks those operations against native doubles on every build, and each engine’s fact states that its own are IEEE 754’s. A <code>SUM</code> or <code>AVG</code> of doubles needs none: <code>floatSumCR</code>’s bounds are theorems (<code>FloatExact.lean</code>). <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> need none: the reference’s values are the exact moments rounded once (<code>FloatMoments.lean</code>), and the properties an engine’s algorithm keeps (<code>StatProps.lean</code>) are definitions. <code>float-bounds/</code> proves the bounds over the reals for the standard model of rounding (<code>Arith.lean</code>, <code>CoreStats.lean</code>), and there only <code>NativeLink</code> (<code>Link.lean</code>) stays trusted: Lean’s <code>Float</code> rounds as IEEE 754 binary64 does, and <code>exp</code> is the platform’s <code>libm</code> within one ulp.</p></li>
-<li><p>The models of the engines’ own functions, and that each engine matches its profile: <code>Impl.Faithful</code> (<code>Guards.lean</code>) for the functions the SQL calls unguarded, <code>Profile.duckdb</code> (<code>DuckDB/Profile.lean</code>, <code>EngineTables.lean</code>), <code>Profile.polars</code> and <code>Polars.*</code> (<code>Polars/Profile.lean</code>, <code>Polars/Shims.lean</code>), <code>Profile.spark</code> and <code>Spark.*</code> (<code>Spark/Profile.lean</code>, <code>Spark/Shims.lean</code>), and the shared shims’ models <code>Shim.*</code> for each engine that writes them (<code>Shims.lean</code>), each from the engine’s characterization facts (<code>engines/&lt;engine&gt;/facts/</code>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/README.md">how they are judged</a>). DuckDB’s own tests are replayed and fuzzed against the model; the profiles are tested on the engines and trusted.</p></li>
-<li><p>Where a profile keeps the reference’s value though the engine computes another (“true where reached”, ruling 290). The lowering never reaches those inputs, which a lemma proves, and a <code>#guard</code> fails if an entry calls the engine’s function without it:</p>
+<li><p>The <code>evalChoices</code> oracle. <code>Rel.evalChoices</code> (<code>lean_choices</code>) checks engine results against the rows the reference allows, with the Python matching of rows to its choices (<code>allows_rows</code>). <code>Rel.evalChoices_allowed</code> proves that what the oracle accepts, the reference allows. It holds for the plans <code>Rel.ChoicesSupported</code> holds of. Those are the plans without an <code>aggregate</code> with a measure that sorts its rows (<code>FIRST</code>, <code>LAST</code>, <code>STRING_AGG</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a>, <code>MODE</code>). For the others the oracle rests on tests.</p>
+<p>The converse is false, so a rejection is a false alarm at worst. An allowed result can be rejected where a class pick reaches a sign-sensitive expression, or where an <code>ORDER BY</code> has a clustered key.</p></li>
+<li><p>An engine’s sort. <code>Shim.sortWith</code> models Polars’s and Spark’s comparator with <code>Value.le</code>, which is theirs for sort keys without lists. Both engines order a NULL element of a list lowest (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-list-order-2.json">Polars</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-list-order.json">Spark</a>); the reference orders it greatest. So their writers refuse a sort key that holds a list: in an <code>ORDER BY</code>, a window’s order or an ordered aggregate (<a href="https://github.com/AlexanderNenninger/sverify/issues/3004">#3004</a>). Under <code>semantics="polars"</code>, <code>"spark"</code> or <code>"substrait"</code>, the order of lists is not the reference’s. There the checker proves nothing of such a plan (<code>Epsilon.listSortKey</code>).</p></li>
+<li><p>The size hypothesis. It bounds three sizes:</p>
+<ul>
+<li>Every string has fewer than 2³² characters (<code>Text.sizeCap</code>), as DuckDB’s strings hold fewer than 2³² bytes.</li>
+<li>Every relation a window reads has fewer than 2⁶² rows (<code>Rel.Small</code>).</li>
+<li>Every relation an aggregate reads has fewer than 2⁶³ rows, as <code>COUNT(*)</code> is a 64-bit integer (<code>Rel.sumRows</code>).</li>
+</ul>
+<p>No machine’s memory holds more. <code>Rel.SmallAll</code> asks the same of every order of the ties the reference allows, for <code>Rel.mayIssues_sound_all</code> and <code>check_issues_sound_all</code>. The engine’s input is one of those orders. <code>DataAssumed</code> in <code>Statements.lean</code> takes <code>Rel.SmallAll</code>, which gives <code>Rel.Small</code> (<code>DataAssumed.small</code>).</p>
+<p>The theorems that need the hypothesis take <code>Rel.Small</code>: <code>Rel.mayIssues_sound</code>, <code>Rel.guardFree_sound</code>, <code>Rel.duckdb_sound</code>, <code>Rel.polars_sound</code>, <code>Rel.spark_sound</code>, and the engine side conditions built on them (<code>Engine.GuardFreeData</code> in <code>engines/Sverify/Engines/Sound.lean</code>). Nothing checks the hypothesis on the data, so it is assumed of every run. With it, <code>ROW_NUMBER() - 1</code> and Ibis’s <code>find</code> (<code>strpos - 1</code>) are proved not to overflow without a precondition. <code>amount * 2</code> needs one, which sverify infers. The hypothesis overrides Substrait (<a href="../semantics/reference-semantics.html#overrides">the size hypothesis</a>).</p></li>
+<li><p>The frontends produce the plan the user meant. They are the Ibis producer (<code>python/src/sverify/ibis_substrait/</code>) and the SQLGlot lift for DuckDB’s SQL (<code>python/src/sverify/sql_lift/</code>). The lift writes each function’s options explicitly from the source dialect. A plugin’s SQL front-end (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.sql" class="gdls-link gdls-code">ProfilePlugin.sql</a>, a dialect’s parse name and its lift) decides what that dialect’s SQL means. So the front-end is in the trusted base as DuckDB’s is. A report of SQL it read names its package and version (<a href="../reference/Report.notes.html#sverify.Report.notes" class="gdls-link gdls-code">Report.notes</a>).</p></li>
+<li><p>The parser and the writer, <code>Parse.lean</code> and <code>Write.lean</code>. The CLI checks that every plan it writes parses back to the same <code>Rel</code>. The golden tests (<code>python/tests/test_golden.py</code>) run that round trip on every fixture. The round trip shows the writer loses nothing. It says nothing about whether the parser reads the input faithfully.</p>
+<p>The other direction, that <code>write (parse j)</code> agrees with <code>j</code>, has no test that compares whole plans. The writer rewrites calls: <code>gt</code> to <code>lt</code>, <code>is_not_null</code> to <code>not (is_null)</code>, <code>between</code> to <code>not</code> and <code>lt</code>. So a comparison of a plan with its written form by names is noise. What the tests check is each option. <code>test_parse_options.py</code> states every option value on a call of every function that reads options. It fails where the parser refuses nothing and reads two values alike.</p>
+<p>The parser’s choice of function by kind is checked. <code>checkPlan</code> refuses a plan <code>Rel.inferKinds</code> does not type (<code>Rel.kinds_sound</code>). Each kind has its own constructor of <code>Value</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d29-a-value-has-its-kind">a value has its kind</a>).</p></li>
+<li><p>The code that writes a checked plan for an engine. This is the SQL printers (<code>Pretty.lean</code>, <code>python/src/sverify/sql/</code>) and the Polars translator. A shimmed plan’s <code>isNum</code>, written as <code>IS NOT NULL</code>, is included. The interpreters of the generated lowering tables are among them. <code>sverify/sql/lowering.py</code> writes a DuckDB template as SQL. <code>sverify_polars/lowering.py</code> writes a Polars template as a <code>pl.Expr</code> (#271).</p>
+<p>Polars’s writes rest on two claims about Int128, where <code>Profile.polars</code> takes the reference’s exact integers. <code>dadd</code> and <code>dsub</code> are exact on 64-bit operands, and <code>dmul</code> is exact below <code>2¹²⁷</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-int-arith.json">polars-int-arith</a>). Every template calls <code>dmul</code> within a proved bound (<code>Polars.dmul_bound</code>; ruling 282). A <code>#guard</code> in <code>Polars/Engine.lean</code> checks that no other template calls it. Golden, round-trip and differential tests cover this code (<a href="../design/engine-profiles.html#the-translations-today">the translations</a>).</p></li>
+<li><p>The CLI’s glue: <code>Main.lean</code>, <code>SubstraitCheck.lean</code>, <code>ContractCheck.lean</code> and <code>ShardCheck.lean</code>. They call the checkers and print JSON. <code>ContractCheck.check_proved_sound</code> carries a postcondition <code>check</code> reports proved to <code>contract_sound_all</code> on the data. It holds for any data with the request’s tables that meets its schemas, preconditions, keys and row caps. It leaves the steps before and after trusted:</p>
+<ul>
+<li><code>parse</code>, from JSON to plans. It includes <code>schemaEnv</code>, the declared types as abstract values. A decimal column’s declared precision is among them, and Polars’s guard-free decimal products rest on it (<code>Polars.dmulSafe</code>).</li>
+<li><code>Report.json</code>, and the <code>--serve</code> loop and <code>runOn</code>, which call <code>check</code> and print its report.</li>
+<li><code>underProfile</code>, which keeps the reference’s report and adds <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>, the verdict under the engine’s own profile (<code>profileMeaning</code>). Under <code>semantics="duckdb"</code> that verdict replaces the reference’s (<code>contracts._own_verdict</code>).</li>
+</ul>
+<p>A guard-free run takes the column ranges of <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> on the tables it reads as given in the same way (<code>Request.know</code>). <a href="../reference/Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">check_inputs</a> checks them in the same run (ruling 320). The report’s details name them under the route (ruling 368).</p>
+<p>On the Python side, the glue of incremental views is trusted too: change tables, consolidation, merge, and the finish that turns the state back into the view’s rows. The checker parses and writes each maintenance plan, and does not contract-check them. The plans are <code>init</code>, <code>contrib</code>, <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.merge" class="gdls-link gdls-code">merge</a>, <code>regroup</code>, the finish and those of <code>_semi.py</code> and <code>_touched.py</code>. A view’s report is its batch query’s. So a refresh can raise where the report lists no issue (<code>contrib</code>’s product at the edge of a type, <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.merge" class="gdls-link gdls-code">merge</a>’s partial sums). The refresh then applies nothing.</p></li>
+<li><p>The exact state of a maintained <code>SUM</code> or <code>AVG</code> of doubles (<code>python/src/sverify/_exact_sum.py</code>). The state is an integer per group. Lean theorems prove that it finishes to <code>floatSumCR</code> of the current rows after any sequence of batches (<code>LinearAgg.fsum_no_drift</code>). They prove the same of the moments of <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> (<code>LinearAgg.no_drift</code>, <code>varState_sound</code>, <code>covState_sound</code>, <code>corrState_sound</code>). Finishing the moments ports Lean’s <code>sqrtMag</code> (<code>sqrt_mag</code>). The engine holds the integer in limbs: rows of the group state that its <code>SUM</code> adds up per group with the checked plans (#1447).</p>
+<p>Three steps are trusted:</p>
+<ol type="1">
+<li>A value’s split into a mantissa and a grid position gives back the value. Its binary steps are comparisons with, and products by, power-of-two literals, which are exact in IEEE arithmetic. Each row checks only the result’s normal form: for a normal value, an integer mantissa below <code>2⁵³</code> and at least <code>2⁵²</code>. The finish refuses a row that fails. <code>test_the_split_is_frexp</code> compares the split with <code>frexp</code> at every power of two and its predecessor on DuckDB, Polars and Spark.</li>
+<li>The limbs, read back for the touched groups, are the integer (<code>Σ v · 2^(32 j)</code>). This holds while a group has fewer than <code>2⁴¹</code> values; past that the finish raises. A limb’s <code>SUM</code> past 38 digits raises on DuckDB, on Polars’ streaming engine and on Spark under ANSI, which a refresh there requires. The finish refuses a NULL limb.</li>
+<li>Rounding the integer once with CPython’s <code>int / int</code> (correctly rounded, ties to even).</li>
+</ol>
+<p><code>python/tests/test_exact_sum.py</code> checks the limbs against the exact moments on DuckDB, Polars and Spark. The largest double, subnormals and <code>2^k - ulp</code> are among the values. It checks the finish against the checker’s <code>floatSumCR</code>, <code>floatAvgCR</code>, <code>varOf</code>, <code>covOf</code> and <code>corrOf</code>, with NaN, <code>±∞</code>, <code>-0.0</code> and subnormals among the values.</p></li>
+<li><p>Where an engine evaluates an expression. Lean theorems prove which rows an expression may raise on under <code>Rel.eval</code>. Which expressions an engine evaluates, on which rows, is trusted. Two models cover what engines do:</p>
+<ul>
+<li><code>Rel.loose</code> models an engine that evaluates an expression on more rows than the plan says (merged filters, eager <code>AND</code> and <code>OR</code>).</li>
+<li><code>Rel.ViewAllowed</code> models one that evaluates part of a condition on one input of a join before any pair exists (a pushed-down filter, a hash join’s key).</li>
+</ul>
+<p>The facts record what each engine does (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-exec-filter-pushdown.json">duckdb-exec-filter-pushdown</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-raising-constant.json">polars-raising-constant</a>, and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/DD-7.json">DD-7</a> at DuckDB 2.0.0; <code>Safety.lean</code>’s header).</p></li>
+<li><p>Doubles. Lean’s <code>Float</code> is an opaque <code>extern</code> to C <code>double</code>. Where the model still calls it, for <code>pow</code>, <code>log</code>, <code>sin</code> and the other elementary functions (<code>FMath.apply</code>, <code>core/Sverify/Core/Numeric.lean</code>), the value is whatever the libm of the host that runs the checker returns. IEEE 754 doesn’t fix those results, so they can differ between hosts. An engine with <code>sameLibm</code> is trusted to return the same values, which holds when it calls that libm on that host (the <code>sameLibm</code> row under <a href="#trusted">Trusted</a>).</p>
+<p>The conversions between integers, decimals and doubles are computed exactly (<code>Conversions.lean</code>). They sit behind <code>opaque</code> constants with their proved properties, and <code>#guard</code>s compare them with the native ones. An integer or decimal that IEEE would round to <code>±∞</code> becomes the largest finite double. That happens from 2¹⁰²⁴ on, never for 64-bit integers or 38-digit decimals.</p>
+<p>The one axiom left is <code>FloatCode.exp_fin</code> (<code>Safety.lean</code>, libm’s <code>exp</code>). The rest need none:</p>
+<ul>
+<li><code>+ − × ÷</code> are the exact result rounded once (<code>FloatArith.lean</code>), and their bounds (<code>FloatCode.add_scaled</code> …) are theorems. <code>FloatArithCheck.lean</code> checks those operations against native doubles on every build. Each engine’s fact states that its own are IEEE 754’s.</li>
+<li>A <code>SUM</code> or <code>AVG</code> of doubles: <code>floatSumCR</code>’s bounds are theorems (<code>FloatExact.lean</code>).</li>
+<li><code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code>: the reference’s values are the exact moments rounded once (<code>FloatMoments.lean</code>). The properties an engine’s algorithm keeps (<code>StatProps.lean</code>) are definitions.</li>
+</ul>
+<p><code>float-bounds/</code> proves the bounds over the reals for the standard model of rounding (<code>Arith.lean</code>, <code>CoreStats.lean</code>). There only <code>NativeLink</code> (<code>Link.lean</code>) stays trusted. It states that Lean’s <code>Float</code> rounds as IEEE 754 binary64 does, and that <code>exp</code> is the platform’s <code>libm</code> within one ulp.</p></li>
+<li><p>The models of the engines’ own functions, and that each engine matches its profile. Each model comes from the engine’s characterization facts (<code>engines/&lt;engine&gt;/facts/</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/README.md">how they are judged</a>):</p>
+<ul>
+<li><code>Impl.Faithful</code> (<code>Guards.lean</code>), for the functions the SQL calls unguarded;</li>
+<li><code>Profile.duckdb</code> (<code>DuckDB/Profile.lean</code>, <code>EngineTables.lean</code>);</li>
+<li><code>Profile.polars</code> and <code>Polars.*</code> (<code>Polars/Profile.lean</code>, <code>Polars/Shims.lean</code>);</li>
+<li><code>Profile.spark</code> and <code>Spark.*</code> (<code>Spark/Profile.lean</code>, <code>Spark/Shims.lean</code>);</li>
+<li>the shared shims’ models <code>Shim.*</code>, for each engine that writes them (<code>Shims.lean</code>).</li>
+</ul>
+<p>DuckDB’s own tests are replayed and fuzzed against the model. The profiles are tested on the engines and trusted.</p></li>
+<li><p>Where a profile keeps the reference’s value though the engine computes another (“true where reached”, ruling 290). A lemma proves that the lowering never reaches those inputs. A <code>#guard</code> fails if an entry calls the engine’s function without it:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -1285,6 +1519,14 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <td>—</td>
 </tr>
 <tr class="odd">
+<td>Spark’s <code>&lt;&lt;</code> and <code>&gt;&gt;</code> of a <code>BIGINT</code></td>
+<td>a count outside <code>0</code>–<code>63</code> (<code>Spark.shiftExcepted</code>)</td>
+<td>takes the count modulo 64 (<code>Spark.shiftOwn</code>), where the reference raises</td>
+<td>spark-int-shift</td>
+<td><code>Spark.shift_native_not_excepted</code> (the template raises first)</td>
+<td>none: <code>shift_range</code> has no masking behaviour (ruling 414)</td>
+</tr>
+<tr class="even">
 <td>DuckDB’s <code>CAST</code> of a decimal to an integer (<code>dtrunc k</code>)</td>
 <td>a decimal that is not an integer at scale <code>k</code> (<code>DuckDB.dtruncExcepted</code>)</td>
 <td>rounds half away from zero, where the reference truncates</td>
@@ -1294,8 +1536,9 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p>The <code>dtrunc</code> entry’s <code>x − x % 10ᵏ</code> is written <code>trunc(x)</code>, which duckdb-decimal-trunc shows is that value at every one of the 779 decimal types.</p></li>
-<li><p>Where a profile keeps the reference’s member of a class the reference leaves open, though the engine gives another member (“within an open class”, ruling 298). The engine’s own function is written as data beside the profile and proved equal to the profile’s after <code>canon</code> on every input. The class is only for an option whose tool is <code>leaveOpen</code>, observed up to <code>canon</code>, whose scope covers the inputs; a <code>#guard</code> checks both (<code>Spark/Engine.lean</code>). What is trusted: <code>Engine.Sound</code> for Spark speaks of the model, whose member is the reference’s, and real Spark gives the other member of the class at these calls, within the class (D47 rule 1, as amended). A later call that reads the member (IEEE division’s divisor and <code>atan2</code>’s first argument: the reference’s readers, which a <code>#guard</code> computes over the function table, modulo the reference’s issues, and pins) gives the result for the member picked, and such a plan is not class-determined (D48):</p>
+<p>The <code>dtrunc</code> entry’s <code>x − x % 10ᵏ</code> is written <code>trunc(x)</code>. duckdb-decimal-trunc shows that this is the same value at every one of the 779 decimal types.</p></li>
+<li><p>Where a profile keeps the reference’s member of a class the reference leaves open, though the engine gives another member (“within an open class”, ruling 298). The engine’s own function is written as data beside the profile. It is proved equal to the profile’s after <code>canon</code> on every input. The class applies only to an option whose tool is <code>leaveOpen</code>, observed up to <code>canon</code>, and whose scope covers the inputs. A <code>#guard</code> checks both (<code>Spark/Engine.lean</code>).</p>
+<p>What is trusted: <code>Engine.Sound</code> for Spark speaks of the model, whose member is the reference’s. Real Spark gives the other member of the class at these calls, within the class (D47 rule 1, as amended). A later call that reads the member gives the result for the member picked, and such a plan is not class-determined (D48). The calls that read it are IEEE division’s divisor and <code>atan2</code>’s first argument. They are the reference’s readers, which a <code>#guard</code> computes over the function table, modulo the reference’s issues, and pins:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -1310,7 +1553,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <tbody>
 <tr class="odd">
 <td>Spark’s <code>ROUND</code>, <code>BROUND</code>, <code>CEIL</code> and <code>ROUND(x, d)</code> (<code>fround</code>, <code>froundEven</code>, <code>fceil</code>, <code>froundTo d</code>)</td>
-<td>where the reference gives <code>-0.0</code>: the input <code>-0.0</code> and a negative value that rounds to zero (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/decisions.md#d75-the-reference-keeps-ieees-zero-under-rounding">D75</a>), for <code>d ≥ -308</code> (<code>Spark.roundOwnExcepted</code>)</td>
+<td>where the reference gives <code>-0.0</code>: the input <code>-0.0</code> and a negative value that rounds to zero (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d75-the-reference-keeps-ieees-zero-under-rounding">D75</a>), for <code>d ≥ -308</code> (<code>Spark.roundOwnExcepted</code>)</td>
 <td><code>+0.0</code>, the class’s other member (<code>Spark.roundOwn</code>)</td>
 <td>spark-round, spark-floor-ceil-bigint</td>
 <td><code>Spark.roundOwn_canon</code></td>
@@ -1318,7 +1561,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p>Where the engine’s member is no function of the inputs, the row is a relation (ruling 300): the engine’s result is in the class of its profile’s. The reference’s zero is that class, so the profile’s rows for the option are native, with no shim, which a <code>#guard</code> checks (<code>Polars/Engine.lean</code>). Where the member may change from run to run (<code>+</code> and <code>-</code>, whose literal kernels depend on the morsel), the row is rerun up to <code>canon</code> too, so a rerun compared at <code>zeros="exact"</code> is refused there (ruling 301):</p>
+<p>Where the engine’s member is no function of the inputs, the row is a relation (ruling 300): the engine’s result is in the class of its profile’s. The reference’s zero is that class. So the profile’s rows for the option are native, with no shim, which a <code>#guard</code> checks (<code>Polars/Engine.lean</code>). The member may change from run to run for <code>+</code> and <code>-</code>, whose literal kernels depend on the morsel. There the row is rerun up to <code>canon</code> too, so a rerun compared at <code>zeros="exact"</code> is refused (ruling 301):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -1341,18 +1584,46 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table></li>
-<li><p>The table formats’ change feeds (<code>ChangeFeed</code>, <code>TableFormat.lean</code>), a hypothesis of <code>Rel.cdf_sound</code> wherever sverify reads a Delta change data feed; it is proved when the change is computed from two snapshots.</p></li>
-<li><p>An engine’s run of a proved plan. <code>Engine.contract_sound</code> proves the contract on the rows the engine’s model computes for the translated plan (<code>r'.eval cat E.impl</code>), under the engine’s side condition (<code>Engine.NoRaiseSide</code> for DuckDB, <code>Engine.GuardFreeSide</code> for Polars, <code>Engine.SparkSide</code> for Spark, none for the reference). The chain from there to the engine’s actual result, in order:</p>
+<li><p>A stored node’s resumed state. A restarted job resumes a stored node from the rows its sink holds, under the sink’s record, instead of computing it again (<a href="../reference/io.Stored.html#sverify.io.Stored" class="gdls-link gdls-code">Stored</a>). <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> and <a href="../reference/io.IcebergSink.html#sverify.io.IcebergSink" class="gdls-link gdls-code">IcebergSink</a> write rows and record in one commit, and their sources check that the last commit is the sink’s. A custom sink that sets <a href="../reference/io.Sink.html#sverify.io.Sink.writes_atomically" class="gdls-link gdls-code">writes_atomically</a> is trusted for the two properties it asserts: each write commits its rows and its record together, and nothing else writes its table (ruling 430). Sverify reads the record before and after the rows and resumes only if they agree.</p></li>
+<li><p>The table formats’ change feeds (<code>ChangeFeed</code>, <code>TableFormat.lean</code>). A change feed is a hypothesis of <code>Rel.cdf_sound</code> wherever sverify reads a Delta change data feed. The hypothesis is proved when the change is computed from two snapshots.</p></li>
+<li><p>The table formats’ metadata: Delta’s schema nullability, CHECK constraints and add-action statistics, and Iceberg’s required fields and manifest statistics, and the column types of the table’s data files. Sverify trusts that every writer of the table followed the format’s protocol. For the statistics this is <code>ColStats.Correct</code> (<code>TableFormat.lean</code>). It is a hypothesis of <code>stats_table</code>, from which <code>stats_facts</code> reads its facts. For the column types it is <a href="../reference/engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a>’s precondition, that each file stores each column at the table’s type or one the format lets it widen from (<a href="../reference/engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">sverify._scan.Scan</a>). Spark’s read rests on it: Spark reads the files at the table’s types without comparing each file’s own, and reads a narrower or other type as other values without raising (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-parquet-read-widths.json">spark-parquet-read-widths</a>).</p>
+<p>The schema and CHECK facts are taken as written. They become preconditions of <code>contract_sound</code> (<code>Contracts/Sound.lean</code>) on the table. <code>discharge</code> asks the checker to prove a <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> from them. Delta’s protocol says a CHECK expression “must return <code>true</code> for each row” (<a href="https://github.com/delta-io/delta/blob/master/PROTOCOL.md#check-constraints">Delta’s protocol</a>). So sverify reads a CHECK as NOT NULL of the columns whose NULL makes one of its top-level conjuncts NULL. A refresh report marks a precondition proved from this metadata <a href="../reference/io.Fact.html#sverify.io.Fact.trusted" class="gdls-link gdls-code">trusted</a>.</p>
+<p>Metadata that contradicts itself discharges nothing. Take a column the schema or a constraint makes NOT NULL, whose files count a NULL. It drops every fact of the table, the source’s own <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> and its row count too, and each precondition is checked on the data. <code>refresh(audit=True)</code> also checks on the data every precondition the metadata discharged. It fails the audit naming the precondition and its source (ruling 380, <a href="https://github.com/AlexanderNenninger/sverify/issues/3121">#3121</a>).</p></li>
+<li><p>An engine’s run of a proved plan. <code>Engine.contract_sound</code> proves the contract on the rows the engine’s model computes for the translated plan (<code>r'.eval cat E.impl</code>). It holds under the engine’s side condition: <code>Engine.NoRaiseSide</code> for DuckDB, <code>Engine.PolarsSide</code> for Polars, <code>Engine.SparkSide</code> for Spark, and none for the reference. The chain from there to the engine’s actual result has four links, in order:</p>
 <ol type="1">
-<li>the Lean theorem, <code>Engine.contract_sound</code> with the engine’s <code>Engine.Sound</code> (<code>Sound.lean</code>); <code>Engine.polars_sound</code> and <code>Engine.spark_sound</code> also take <code>Engine.GuardFreeData</code>, preconditions on the catalog and the size hypothesis. From the checker’s report it is <code>ContractCheck.check_proved_on</code> and its corollaries (<code>check_proved_on_duckdb</code>, <code>check_proved_on_polars</code>, <code>check_proved_on_spark</code>), each side condition taken from report fields;</li>
-<li>the round trip: the SQL or Polars code written for the plan is <code>E.lower</code> of it;</li>
-<li>the runtime checks: the schema read against <code>E.table</code>, the session pinned to the profile, the engine’s version against the tested rows;</li>
-<li>the claim that the engine runs its model (<code>Engine.Runs</code>, branch (ii) of <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states">D77</a>): the engine’s actual result is one its table allows. On branch (i) the claim is <code>Engine.RunsWritten</code>: the result is one the table allows for the plan the checker writes, lowered, with the engine’s own functions. <code>Engine.RunsWritten</code> is used by no verdict until the per-plan decision lands (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2987">#2987</a>); from then on, the report’s branch says which claim a verdict rests on. Its evidence is the engine facts and replays behind each tested row of <code>Engine.Refines</code>, which the theorem does not carry. <code>Engine.contract_sound_runs</code> carries the contract to that result where <code>transferB T Profile.reference.table E.table</code> holds; it fails at <code>sum_order</code>, <code>stat_algo</code>, <code>quantile_interp</code> and <code>zero_sign</code> on every engine, <code>null_order</code> without a preference on Polars and Spark, and integer overflow on Polars. There <code>Engine.contract_sound_runs_near</code> takes <code>Rel.FloatOpenSafeP</code> over the engine’s table instead: every result the table allows is, up to the plan’s observation, one of the reference’s orders. For an aggregate at the root, <code>Rel.floatOpenSafeP_aggregate</code> discharges it from <code>Rel.SumsNear</code> (each double <code>SUM</code> and <code>AVG</code> the table allows is near the correctly rounded one over the groups it reads), and <code>Engine.polars_sum_example</code> applies the theorem to a double <code>SUM</code> on Polars with only <code>Engine.Runs</code> open. For a <code>SUM</code>, the checker’s own tolerance covers D35’s bound where <code>SumTolCovers</code> holds (<code>Measure.sumNear_of_tol</code>); for an <code>AVG</code>, <code>Rel.SumsNear</code> stays a hypothesis until track A’s follow-up (rulings 135 (b) and 146). Other shapes (a double <code>SUM</code> read by a filter, a join or a key) are the tolerance bound of <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/929">issue #929</a>. For a plan in which no double occurs (<code>Rel.mayDouble</code>) and no measure is open (<code>Rel.closedB</code>), <code>Rel.floatOpenSafeP_of_noDouble</code> discharges it where the table, with the reference’s choices at the options only doubles read (<code>floatOnlyOptions</code>), transfers (<code>transferB</code>); the run plan’s <code>near</code> gate checks both at each built-in engine (ruling 154). The rows are taken to have the request’s kinds (<code>Catalog.HasKinds</code>), which the gate reads as <code>Request.tableKinds</code> and does not check of the data, and a plugin’s table stays open. It stays open for plans with a double, and for plans without one that read an option where the table leaves the reference outside that list (an integer <code>MIN</code>, <code>MAX</code> or <code>AVG</code> at every built-in engine, through <code>list_null_order</code> and <code>avg_int_result</code>).</li>
+<li><p>The Lean theorem: <code>Engine.contract_sound</code> with the engine’s <code>Engine.Sound</code> (<code>Sound.lean</code>). On their guard-free branch, <code>Engine.PolarsSide</code> and <code>Engine.SparkSide</code> take <code>Engine.GuardFreeData</code>: preconditions on the catalog, and the size hypothesis. On the other branch (<code>NoRaiseSide</code>), the lowered plan does not raise. From the checker’s report the theorem is <code>ContractCheck.check_proved_on</code> and its corollaries (<code>check_proved_on_duckdb</code>, <code>check_proved_on_polars</code>, <code>check_proved_on_spark</code>). Each takes its side condition from report fields.</p></li>
+<li><p>The round trip: the SQL or Polars code written for the plan is <code>E.lower</code> of it.</p></li>
+<li><p>The runtime checks: the schema read against <code>E.table</code>, the session pinned to the profile, and the engine’s version against the tested rows.</p></li>
+<li><p>The claim that the engine runs its model (<code>Engine.Runs</code>, branch (ii) of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states">D77</a>). The engine’s actual result is one its table allows, except at the renderings this page names. Its evidence is the engine facts and replays behind each tested row of <code>Engine.Refines</code>, which the theorem does not carry.</p>
+<p>On branch (i) the claim is <code>Engine.RunsWritten</code>. The result is one the table allows for the plan the checker writes, lowered, with the engine’s own functions. The checker decides a plan’s branch per engine on request (<code>Engine.branchB</code>, the request’s <code>"d77_branch": true</code>, ruling 366). A default verdict rests on branch (ii)’s claim, <code>Engine.Runs</code>, as before. The census (<code>sverify_dev.d77_census</code>) reports which catalogue plans branch (i) covers.</p>
+<p><code>Engine.contract_sound_runs</code> carries the contract to that result where <code>transferB T Profile.reference.table E.table</code> holds. The transfer fails in these places:</p>
+<ul>
+<li>at <code>sum_order</code>, <code>stat_algo</code>, <code>quantile_interp</code> and <code>zero_sign</code> on every engine;</li>
+<li>at <code>null_order</code> without a preference on Polars and Spark;</li>
+<li>at integer overflow on Polars.</li>
+</ul>
+<p>There <code>Engine.contract_sound_runs_near</code> takes <code>Rel.FloatOpenSafeP</code> over the engine’s table. <code>Rel.FloatOpenSafeP</code> says that every result the table allows is, up to the plan’s observation, one of the reference’s orders. Three cases discharge it or leave it open:</p>
+<ul>
+<li>For an aggregate at the root, <code>Rel.floatOpenSafeP_aggregate</code> discharges it from <code>Rel.SumsNear</code>. <code>Rel.SumsNear</code> says each double <code>SUM</code> and <code>AVG</code> the table allows is near the correctly rounded one over the groups it reads. <code>Engine.polars_sum_example</code> applies the theorem to a double <code>SUM</code> on Polars with only <code>Engine.Runs</code> open. For a <code>SUM</code>, the checker’s own tolerance covers D35’s bound where <code>SumTolCovers</code> holds (<code>Measure.sumNear_of_tol</code>). For an <code>AVG</code>, <code>Rel.SumsNear</code> stays a hypothesis until track A’s follow-up (rulings 135 (b) and 146).</li>
+<li>Other shapes (a double <code>SUM</code> read by a filter, a join or a key) are the tolerance bound of <a href="https://github.com/AlexanderNenninger/sverify/issues/929">issue #929</a>.</li>
+<li>Take a plan in which no double occurs (<code>Rel.mayDouble</code>) and no measure is open (<code>Rel.closedB</code>). <code>Rel.floatOpenSafeP_of_noDouble</code> discharges it where the table transfers (<code>transferB</code>) with the reference’s choices at the options only doubles read (<code>floatOnlyOptions</code>). The run plan’s <code>near</code> gate checks both at each built-in engine (ruling 154). The rows are taken to have the request’s kinds (<code>Catalog.HasKinds</code>). The gate reads them as <code>Request.tableKinds</code> and does not check them of the data.</li>
+</ul>
+<p><code>Rel.FloatOpenSafeP</code> stays open for a plugin’s table. It stays open for plans with a double too. It also stays open for plans without one that read an option where the table leaves the reference outside that list. An integer <code>MIN</code>, <code>MAX</code> or <code>AVG</code> does so at every built-in engine, through <code>list_null_order</code> and <code>avg_int_result</code>.</p></li>
 </ol>
-<p>An engine that raises commits nothing: a runtime obligation of the sink, beside <code>Engine.Runs</code>, tested for the Delta, Iceberg and custom sinks, on an engine error and on a check that fires (<code>python/tests/test_raise_commits_nothing.py</code>). The Spark session sverify starts is read back against <code>SPARK_CONF</code> before it runs anything (<code>sverify_spark.engine.check_pinned</code>). Raising only where the reference may is a separate claim (<code>Rel.duckdb_refines</code>’ second part), outside this chain.</p>
-<p>Beside <code>Engine.Runs</code>, the margin check of a threshold filter on a double <code>SUM</code> or <code>AVG</code> (<code>Rel.marginCheck</code>): that the check’s aggregate and the plan’s read the same rows per group, from one snapshot, and that each group’s <code>Σ|xᵢ| + n · 2⁻¹⁰²²</code> stays below a quarter of the largest double (<code>margin_sum</code>, <code>margin_avg</code>). The check’s arithmetic and constants are proved in codes (<code>margin_row</code>, <code>check_sum</code>, <code>check_avg</code>); <code>float-bounds</code>’ <code>StdModel.margin_check</code> is the same argument over the reals. <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> makes the snapshot a condition of the run (<code>Report._check_margins</code>): every input the check reads is an Arrow table, a table DuckDB holds (<code>Resident</code>), or a Delta or Iceberg table pinned to one version (<code>Scan</code>, <code>name@vN</code>). An input of another kind, which may change between the two reads, warns, and refuses the run under the deterministic profile (<code>reproducible=</code>). <code>tests/test_margin.py</code> runs the check against its formula in Python’s doubles.</p>
-<p>Beside <code>Engine.Runs</code>, the bound on <a href="../design/float-bounds.html">summation orders</a>: <code>Rel.AllowedP</code> takes <code>SumBound</code> (a double <code>SUM</code> within <code>(γₙ + u) · Σ(|xᵢ| + 2⁻¹⁰²²)</code> of the exact sum) for every non-<code>EXACT</code> <code>sum_order</code>, of the codes as they are and of the canonical codes (<code>-0.0</code> read as <code>+0.0</code>; D35, amended 2026-11-21 by ruling 242). For the orders with a shape (<code>ANY</code>, <code>PAIRWISE</code>, <code>SEQUENTIAL</code>: <code>FloatSums</code>) both clauses are proved from the shape under the core’s rounding (<code>FloatBridge.FloatSums.sumBound</code>, <code>float-bounds/FloatBridge/Sums.lean</code>; the canonical one by <code>FloatSums.canonV</code>, since IEEE addition treats the two zeros alike but for the sign of a zero result). Kahan’s sum (<code>COMPENSATED</code>) and a constant run’s product (<code>SCALED_CONSTANT</code>) are written on the core’s codes (<code>kahanSum</code>, <code>FloatSumsK</code>, <code>core/Sverify/Core/SumBound.lean</code>), and each meets <code>SumOrder</code> for values that are doubles’ codes (<code>FloatBridge.KahanSums.sumOrder</code>, <code>FloatBridge.FloatSumsK.sumOrder</code>, <code>float-bounds/FloatBridge/Orders.lean</code>, #1196, ruling 268). What stays trusted is that the engine runs the algorithm its fact names, in some order.</p></li>
-<li><p>Black boxes are DuckDB’s functions: each black box means the function DuckDB computes under its name, and keeps its row’s laws, tested by <code>python/tests/test_black_box.py</code> (DuckDB on the SQL against DuckDB on the plan the checker writes back, and the laws on random data). The evaluators behind black boxes and regular expressions (<code>implemented_by</code> in <code>BlackBox.lean</code>, <code>Regex.lean</code> and <code>Digest.lean</code>, and <code>Text.lean</code>’s six: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>, <code>regexMatch</code>, <code>regexExtract</code>, <code>regexReplace</code>, <code>md5</code>, <code>sha256</code>) are read by no proof; the proofs use only each black box’s declared laws, which hold of the model by the clamp (<code>Scalar.call</code> keeps the sample where a law breaks) and of DuckDB by the tests; the checker refuses rows where the clamp applies. The search evaluators (<code>implemented_by</code> in <code>LoweringSearch.lean</code>, <code>DuckDB/LiftSearch.lean</code> and <code>Obligations.lean</code>) read profiles, functions and hints while a generator or a table check elaborates; no theorem reads them.</p></li>
+<p>An engine that raises commits nothing. This is a runtime obligation of the sink, beside <code>Engine.Runs</code>. It is tested for the Delta, Iceberg and custom sinks, on an engine error and on a check that fires (<code>python/tests/test_raise_commits_nothing.py</code>). The Spark session sverify starts is read back against <code>SPARK_CONF</code> before it runs anything (<code>sverify_spark.engine.check_pinned</code>). Raising only where the reference may is a separate claim (<code>Rel.duckdb_refines</code>’ second part), outside this chain.</p>
+<p>The margin check of a threshold filter on a double <code>SUM</code> or <code>AVG</code> (<code>Rel.marginCheck</code>) adds two claims beside <code>Engine.Runs</code>. The check’s aggregate and the plan’s read the same rows per group, from one snapshot. Each group’s <code>Σ|xᵢ| + n · 2⁻¹⁰²²</code> stays below a quarter of the largest double (<code>margin_sum</code>, <code>margin_avg</code>). The check’s arithmetic and constants are proved in codes (<code>margin_row</code>, <code>check_sum</code>, <code>check_avg</code>). <code>float-bounds</code>’ <code>StdModel.margin_check</code> is the same argument over the reals.</p>
+<p><a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> makes the snapshot a condition of the run (<code>Report._check_margins</code>). Every input the check reads must be one of these:</p>
+<ul>
+<li>an Arrow table;</li>
+<li>a table DuckDB holds (<code>Resident</code>);</li>
+<li>a Delta or Iceberg table pinned to one version (<a href="../reference/engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a>, <code>name@vN</code>).</li>
+</ul>
+<p>An input of another kind may change between the two reads. It warns, and refuses the run under the deterministic profile (<code>reproducible=</code>). <code>python/tests/test_margin.py</code> runs the check against its formula in Python’s doubles.</p>
+<p>The bound on <a href="../design/float-bounds.html">summation orders</a> is another claim beside <code>Engine.Runs</code>. <code>Rel.AllowedP</code> takes <code>SumBound</code> for every non-<code>EXACT</code> <code>sum_order</code>. <code>SumBound</code> puts a double <code>SUM</code> within <code>(γₙ + u) · Σ(|xᵢ| + 2⁻¹⁰²²)</code> of the exact sum. It applies to the codes as they are and to the canonical codes (<code>-0.0</code> read as <code>+0.0</code>; D35, amended 2026-11-21 by ruling 242).</p>
+<p>For the orders with a shape (<code>ANY</code>, <code>PAIRWISE</code>, <code>SEQUENTIAL</code>: <code>FloatSums</code>), both clauses are proved from the shape under the core’s rounding (<code>FloatBridge.FloatSums.sumBound</code>, <code>float-bounds/FloatBridge/Sums.lean</code>). <code>FloatSums.canonV</code> proves the canonical clause, since IEEE addition treats the two zeros alike but for the sign of a zero result. Kahan’s sum (<code>COMPENSATED</code>) and a constant run’s product (<code>SCALED_CONSTANT</code>) are written on the core’s codes (<code>kahanSum</code>, <code>FloatSumsK</code>, <code>core/Sverify/Core/SumBound.lean</code>). Each meets <code>SumOrder</code> for values that are doubles’ codes (<code>FloatBridge.KahanSums.sumOrder</code>, <code>FloatBridge.FloatSumsK.sumOrder</code>, <code>float-bounds/FloatBridge/Orders.lean</code>, #1196, ruling 268). What stays trusted is that the engine runs the algorithm its fact names, in some order.</p></li>
+<li><p>Black boxes are DuckDB’s functions. Each black box means the function DuckDB computes under its name, and keeps its row’s laws. <code>python/tests/test_black_box.py</code> tests both: DuckDB on the SQL against DuckDB on the plan the checker writes back, and the laws on random data.</p>
+<p>No proof reads the evaluators behind black boxes and regular expressions. These are the <code>implemented_by</code> in <code>DuckDB/Boxes.lean</code>, and <code>Text.lean</code>’s six, implemented in <code>Regex.lean</code> and <code>Digest.lean</code>: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>, <code>regexMatch</code>, <code>regexExtract</code>, <code>regexReplace</code>, <code>md5</code>, <code>sha256</code>. The proofs use only each black box’s declared laws. The laws hold of the model by the clamp (<code>Scalar.call</code> keeps the sample where a law breaks), and of DuckDB by the tests. The checker refuses rows where the clamp applies.</p>
+<p>The search evaluators read profiles, functions and hints while a generator or a table check elaborates, and no theorem reads them. They are the <code>implemented_by</code> in <code>LoweringSearch.lean</code>, the engines-common, DuckDB and Spark <code>LiftSearch.lean</code>, and <code>Obligations.lean</code>.</p></li>
 </ul>
 
 

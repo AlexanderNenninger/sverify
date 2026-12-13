@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -428,7 +428,7 @@ main section.level2 {
 </style>
 <p>A package of your own can teach sverify to read another SQL dialect. With the package installed, <code>sverify.sql(query, dialect="&lt;name&gt;")</code> and <code>sverify check query.sql --dialect &lt;name&gt;</code> read the dialect’s SQL into a plan, and the checker verifies that plan. You build such a package here, for a toy dialect, with its tests.</p>
 <p>You need a Python package that depends on sverify, and the rules of your dialect: what each construct you read computes on your engine. <a href="../design/how-to-engine-from-outside.html">Add an engine from outside</a> covers what every plugin shares, such as the entry point and the <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> check.</p>
-<p>The plugin interface gets one minor release of notice: a part that is to go or to change is deprecated in one minor release and changed in the next, which bumps <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> (<a href="../semantics/stability.html#the-python-api">stability</a>). Check <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> when the plugin loads.</p>
+<p>The plugin interface gets one minor release of notice: a part that is to go or to change incompatibly is deprecated in one minor release and changed in the next, which bumps <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>. A new optional part needs neither (<a href="../semantics/stability.html#the-python-api">stability</a>). Check <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> when the plugin loads.</p>
 <p>The examples run in order (<code>python/tests/test_readme.py</code>).</p>
 <section id="choosing-what-the-plugin-brings" class="level1">
 <h1>Choosing what the plugin brings</h1>
@@ -649,6 +649,7 @@ main section.level2 {
 <section id="next" class="level1">
 <h1>Next</h1>
 <p>You have a plugin that reads Toy SQL and a test that compares its plans with the engine. To verify under your engine’s own semantics, or to write and run plans on it, add a profile, a writer or a runtime to the same plugin (<a href="../design/how-to-engine-from-outside.html">Add an engine from outside</a>).</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/tree/main/docs/templates/engine/toysql"><code>docs/templates/engine/toysql/</code></a> is this plugin with a profile and a runtime, for an engine that runs on DuckDB (<a href="../design/engine-profiles.html#an-engine-that-runs-on-another-engine">An engine that runs on another engine</a>).</p>
 
 
 </section>

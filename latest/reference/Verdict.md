@@ -34,7 +34,7 @@ Every postcondition holds on every result the reference allows for the
 `PROVED=``"proved"`
 
 
-transformation, and no run raises (`verdict_proved_sound`). On an engine they hold by its evidence line: that the model matches the engine rests on tests (`docs/trusted-base.md`).
+transformation, and no run raises (`verdict_proved_sound`). On an engine they hold by its evidence line: that the model matches the engine, and that the writer computes the lowered plan, rest on tests (`docs/trusted-base.md`).
 
 
 ------------------------------------------------------------------------

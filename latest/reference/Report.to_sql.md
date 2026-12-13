@@ -8,14 +8,14 @@ Usage
 
 ``` python
 Report.to_sql(
-    dialect="duckdb",
+    dialect=None,
     *,
     optimize=False,
 )
 ```
 
 
-[dialect](types.DialectDifference.md#sverify.types.DialectDifference.dialect).
+[dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect).
 
 The SQL keeps every run-time check, as [run](Report.run.md#sverify.Report.run) does. Under the default observation (`rows="multiset"`) a window over ties is written with its own sort keys alone for every dialect: which tied row gets which number is open in the reference, so any engine's choice is allowed, and [deterministic](types.Route.md#sverify.types.Route.deterministic) is False. Under `rows="sequence"` the numbering must follow the input's order, which no dialect can write for ties: the window is refused ([RouteError](errors.RouteError.md#sverify.errors.RouteError) on DuckDB and Spark, [UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError) on Snowflake, whose tables have no row order). On Snowflake a [deterministic](types.Route.md#sverify.types.Route.deterministic) report lifts it. A plan verified under an engine's semantics (`semantics="duckdb"`) is written only for an engine its route reaches (`sverify.routes.choose`). Snowflake takes plans verified under the reference. Run the SQL on data that meets the preconditions ([requires](ContractedTransform.md#sverify.ContractedTransform.requires)); [run](Report.run.md#sverify.Report.run) checks them first ([check_inputs](Report.check_inputs.md#sverify.Report.check_inputs)).
 
@@ -23,11 +23,11 @@ The SQL keeps every run-time check, as [run](Report.run.md#sverify.Report.run) d
 ## Parameters
 
 
-`dialect: Any = ``"duckdb"`  
-`"duckdb"` (the default), `"snowflake"` or `"spark"`, or a [Dialect](sql.Dialect.md#sverify.sql.Dialect) ([sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of)).
+`dialect: Any = None`  
+`"duckdb"`, `"snowflake"` or `"spark"`, or a [Dialect](sql.Dialect.md#sverify.sql.Dialect) ([sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of)). Default: the default engine's (DuckDB's where it is installed).
 
 `optimize: bool = ``False`  
-Write the plan the checker rewrote with the facts of the preconditions (`docs/optimizations.md`, "The gate"), where it gave one. It gives the plan's rows only on data that meets the preconditions it reads, which nothing checks for this SQL, so pass it only for data you know meets them. The SQL then starts with a comment naming each of them in the terms of [requires](ContractedTransform.md#sverify.ContractedTransform.requires), and has none where the rewrite reads none. Default False: the plan as written. The name is provisional (#1787).
+Write the plan the checker rewrote with the facts of the preconditions (`docs/optimizations.md`, "When an engine runs a rewrite"), where it gave one. A rewrite is taken by default exactly where its preconditions are checked on the data, and nothing checks the data this SQL runs on: it gives the plan's rows only on data that meets the preconditions it reads, so pass it only for data you know meets them. The SQL then starts with a comment naming each of them in the terms of [requires](ContractedTransform.md#sverify.ContractedTransform.requires), and has none where the rewrite reads none. Default False: the plan as written.
 
 
 ## Returns
@@ -43,7 +43,7 @@ verified with.
 
 
 `ValueError`  
-The report has no plan (it was not made by [verify](verify.md#sverify.verify)), or [dialect](types.DialectDifference.md#sverify.types.DialectDifference.dialect) is unknown.
+The report has no plan (it was not made by [verify](verify.md#sverify.verify)), [dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect) is unknown, or the plan reads the context where the dialect cannot bind it (no engine fact, a statement count above one, or another type).
 
 `sverify.errors.UnverifiedRunError`  
 The plan is not proved.

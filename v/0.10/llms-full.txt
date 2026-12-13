@@ -1,0 +1,3994 @@
+----------------------------------------------------------------------
+This is the API documentation for the sverify library.
+----------------------------------------------------------------------
+
+
+## Contracts
+
+State what a transformation assumes and promises, and have it proved before any data runs.
+
+
+
+transform(requires: 'Mapping[str, Sequence[Condition]] | Sequence[Condition] | None' = None, ensures: 'Sequence[Condition]' = (), *, on_unproved: 'OnUnproved' = 'error', check_requires: 'bool' = True, check_engine: 'Engine | None' = None, semantics: 'Semantics' = 'portable', on_inferred: 'OnInferred' = 'error', on_violation: 'Policy | None' = None, schemas: 'Mapping[str, Any] | None' = None) -> 'Callable[[Callable[..., ir.Table]], ContractedTransform]'
+
+Decorate a function from Ibis tables to an Ibis table with a contract.
+
+`requires` maps parameter names to conditions on that input. On each call
+the postconditions are proved (cached per input schema and expression) and
+the report is kept in `.report`; see the module docstring. With
+`on_unproved="check"`, unproved postconditions are checked on the output
+data instead: on inputs bound to a connection, when the transform is
+called; on a node, at every refresh, on the rows the batch inserts, before
+its sink commits. The report marks them `checked`. `check_engine` says
+where those checks on data run (see the module docstring).
+
+Piped from a source (`sverify.io`) or a node, `orders.pipe(doubled)`, or
+called on one, `doubled(orders)`, the transform builds a `sverify.Node`
+instead of an Ibis expression: transforms compose over sources,
+`.write(sink)` stores a result, and `refresh` keeps it up to date (see
+`sverify.Node`). `Node.pipe` also takes a plain function, which is a
+transform with no contract.
+
+Args:
+    requires: Preconditions, as a mapping from parameter name to
+        conditions on that input (or, for a function of one table, a
+        list of its conditions): Ibis expressions (`_.amount >= 0`),
+        functions of the table, SQL snippets (`"amount >= 0"`), `unique`
+        or `references`. Default: none.
+    ensures: Postconditions on the result, in the same forms (but not
+        `references`). Default: none, which still rules out runtime
+        errors.
+    on_unproved: What happens when a postcondition, or a precondition on
+        another contracted transformation's result, is not proved:
+        `"error"` (the default) raises; `"check"` checks a postcondition
+        on the output data instead (bound inputs, or a node at every
+        refresh) and a precondition on a bound input's data; `"warn"`
+        emits a warning and returns the result, and a node's refreshes
+        run it unverified, each with an `UnverifiedRunWarning`
+        (`refresh(unverified=True)`).
+    check_requires: Whether to check preconditions on the data of bound
+        inputs at call time. Default True. False with an
+        `on_violation` other than `"error"` raises `ValueError`: that
+        setting acts on those checks.
+    check_engine: Where checks on data run, each condition's plan as
+        Lean wrote it: `"duckdb"`, `"polars"` or `"spark"`, or None (the
+        default) for the engine of the inputs' `sverify.connect()`
+        connection. A table of another Ibis backend is checked by Ibis
+        there. `refresh(engine=)` says where a node's plan runs.
+    semantics: What the contract's SQL conditions mean in its proofs,
+        as `verify`'s: `"portable"` (the default) or `"duckdb"`.
+    on_inferred: What a precondition sverify infers does, as
+        `verify`'s. sverify infers the bounds it needs (`amount * 2` on
+        BIGINT needs `_.amount < 2**62`). `"error"` (the default): the
+        contract is not proved until `requires` states it or the
+        transformation no longer needs it (`Report.needs`). `"warn"`:
+        it is assumed and checked on the data or proved from table
+        metadata, with an `sverify.errors.InferredWarning`. `"ignore"`:
+        the same without the warning. `"off"`: nothing is inferred or
+        assumed, so an integer `SUM` that may leave 64 bits is an error
+        too, which the other values check on the data while the job
+        runs (`Report.assumed`).
+    on_violation: What a refresh does with a batch of a source that
+        breaks one of these preconditions, inferred ones included:
+        `"error"` raises `PreconditionError`; `"quarantine"`
+        sets the offending rows aside with the reason, in the node's
+        quarantine table, and the rest flows (of a key on two different
+        rows, both go; rows identical in every column count once, so a
+        redelivered duplicate is set aside and the kept row stays);
+        `"hold"` commits nothing
+        for the batch and holds the node at its versions until a later
+        version of the source meets the preconditions. Default None:
+        the source's `on_violation`, else `"error"`. Where two
+        transforms state the same condition, the stricter holds.
+    schemas: The schema of each input, by parameter name, as an
+        `ibis.Schema` or a mapping from column name to type
+        (`{"orders": {"id": "int64", "total": "int64"}}`). They let
+        `sverify check file.py` prove the contract of a transform the
+        file never applies, which is `fn.verify(**schemas)`. Calls ignore them. Default: none.
+
+Returns:
+    A decorator that turns the function into a `ContractedTransform`.
+
+Raises:
+    TypeError: When decorating, if `requires` names a parameter the
+        function does not have. Calls raise `PreconditionError`,
+        `CompositionError`, `VerificationError` or `PostconditionError`
+        from `sverify.errors` (see `ContractedTransform.__call__`).
+
+Examples:
+    A contract that holds, on a source, and what the checker worked out about
+    the output:
+
+    ```python
+    import pyarrow as pa
+    import sverify as sv
+    from ibis import _
+    from sverify.io import StaticSource
+
+    orders = StaticSource(
+        pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders"
+    )
+
+    @sv.transform(
+        requires={"orders": [_.amount >= 0, _.id.notnull()]},
+        ensures=[_.doubled >= 0, _.doubled.notnull(), "id IS NOT NULL"],
+    )
+    def doubled(orders):
+        return orders.filter(orders.amount > 10).select(orders.id, doubled=orders.amount * 2)
+
+    big = orders.pipe(doubled)  # a Node, proved here (as doubled(orders))
+    doubled.report.verdict  # Verdict.PROVED
+    str(doubled.report.facts["doubled"])  # 'an integer ≥ 22'
+    big.refresh()
+    big.to_arrow().to_pylist()  # [{'id': 1, 'doubled': 60}]
+    ```
+
+    Transforms compose: the downstream precondition is proved from the
+    upstream guarantee, and a link that does not hold is refused:
+
+    ```python
+    from sverify.errors import CompositionError
+
+    @sv.transform(requires={"t": [_.doubled >= 0]}, ensures=[_.plus >= 1])
+    def plus_one(t):
+        return t.select(t.id, plus=t.doubled + 1)
+
+    big.pipe(plus_one)  # proved from what doubled guarantees
+
+    @sv.transform(requires={"t": [_.doubled >= 100]})
+    def huge(t):
+        return t
+
+    try:
+        big.pipe(huge)
+    except CompositionError as e:
+        print(str(e).split(";")[0])
+    # huge needs (_.doubled >= 100) (it may be FALSE on some rows) on 't'
+    ```
+
+    A postcondition that does not follow is refused:
+
+    ```python
+    from sverify.errors import VerificationError
+
+    @sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.total > 5])
+    def total(orders):
+        return orders.select(orders.id, total=orders.amount + 1)
+
+    try:
+        orders.pipe(total)
+    except VerificationError as e:
+        print(str(e).splitlines()[0])
+    # could not prove: (_.total > 5) (it may be FALSE on some rows)
+    ```
+
+verify(query: 'Transform', /, *, requires: 'Mapping[str, Sequence[Condition]] | Sequence[Condition] | None' = None, ensures: 'Sequence[Condition]' = (), tables: 'Mapping[str, ibis.Schema | ir.Table] | None' = None, counterexamples: 'int | None' = None, params: 'Mapping[ir.Scalar, Any] | None' = None, semantics: 'Semantics | None' = None, on_inferred: 'OnInferred' = 'error') -> 'Report'
+
+Try to prove `ensures` about `query` (an Ibis table expression or a
+SQL query) from `requires`, a mapping from table name to conditions.
+
+`tables` gives the input schemas; it is only needed for SQL transforms.
+For each unproved postcondition, up to `counterexamples` small inputs are
+tried for one that breaks it (`sverify.counterexample`); 0 skips that.
+
+A proof is about the plan `transform` compiles to, under `Rel.eval`. An
+Ibis expression compiles with sverify's own producer, so it means what
+`docs/reference-semantics.md` ("The Ibis frontend") says, whichever Ibis
+backend it came from; where
+Ibis backends disagree (`%` on Polars, `-0.0 == 0.0` on some backends, …),
+no backend's `execute` is guaranteed to match. `sverify.engines.run`
+runs the verified plan with that meaning (or fails) on DuckDB and
+Polars. A SQL string, and a SQL condition, is DuckDB's SQL, lifted by
+`sverify.sql_lift` with `semantics`: the reference semantics by default,
+or what DuckDB computes with `semantics="duckdb"`. The report says
+which (`Report.semantics`).
+Where the reference reads the SQL differently from DuckDB on a value, the
+lift refuses it with a hint (`CAST(x AS BIGINT)` of a double: write
+`CAST(round(x) AS BIGINT)`) or the report lists it
+(`Report.dialect_differences`).
+
+Unlike `transform`, `verify` checks nothing on data and raises nothing
+when a postcondition is unproved: it returns the report.
+
+Args:
+    transform: The transformation, as an Ibis table expression or a SQL
+        query.
+    requires: Preconditions, as a mapping from input table name to its
+        conditions (Ibis expressions, SQL snippets, `unique` or
+        `references`), or, for a transformation with one input, a list
+        of its conditions. They are assumed, not checked. Default: none.
+    ensures: Postconditions on the output to prove, including `unique`
+        keys. Default: none, which still reports the facts and possible
+        runtime errors.
+    tables: Input schemas by table name, as Ibis schemas, anything
+        `ibis.schema` accepts, Ibis tables, or mappings of column names
+        to DuckDB's type names (`{"id": "BIGINT", "name": "VARCHAR NOT
+        NULL"}`, `input_schema`). Needed for SQL transforms; an Ibis
+        expression's own tables are found from it.
+    counterexamples: How many small inputs to try per unproved
+        postcondition when searching for one that breaks it; 0 skips the
+        search. Default: the `SVERIFY_COUNTEREXAMPLES` environment
+        variable, else 200 (`default_counterexamples`).
+    params: Values for the `ibis.param`s of an Ibis transform, as Ibis's
+        `execute(params=...)` takes them. The report is about the
+        transform with these values (`bind_params`); an unbound parameter
+        is refused.
+    semantics: What the SQL `verify` lifts means, the transformation
+        if it is a SQL string and every SQL condition: `"portable"`
+        (the default), sverify's portable semantics (the reference profile), where an
+        operation that would create a NaN raises; or `"duckdb"`, what
+        DuckDB computes, NaN and ±inf included. An `sv.sql` expression
+        inside an Ibis transformation keeps its own `semantics`. Unstated
+        (None), it is `"duckdb"` for a transformation whose SQL is all
+        `sv.sql(..., semantics="duckdb")`, else `"portable"`.
+        `"polars"` and `"spark"` name the engine's own profile: the
+        report's `meaning` is the verdict under it, and the rest of the
+        report is the portable route's, which runs rest on
+        (`Report.semantics` is `"portable"`).
+        `"substrait"` checks an Ibis transformation under Substrait's
+        own semantics (`Profile.substrait`): the proof under the
+        reference holds there where Substrait allows nothing more at
+        the options the plan meets, and the report lists the options
+        where it allows more.
+    on_inferred: What a precondition sverify infers does. sverify
+        infers the bounds on input columns that rule out integer
+        overflow (`infer_bounds`: `amount * 2` on BIGINT needs
+        `_.amount < 2**62`) and the `IS NOT NULL`s a postcondition
+        needs (`Report.needs`). `"error"` (the default): the plan is
+        not proved without it, and the report says where it came from
+        and how to state it (`Report.needs`). `"warn"`: it is assumed,
+        checked on the data before each run, and a warning names it
+        (`sverify.errors.InferredWarning`). `"ignore"`: it is assumed and
+        checked without a warning. `"off"`: nothing is inferred or
+        assumed, so an integer `SUM` that may leave 64 bits, or a double
+        operation that may overflow to ±inf, is an error too, which the
+        other values check on the data while the job runs
+        (`Report.assumed`); each `Issue.hint` suggests a bound.
+
+Returns:
+    A `Report` with the status of each postcondition, the possible
+    runtime errors, and what is known about each output column.
+
+Raises:
+    ValueError: `requires` names an unknown table, `unique` or
+        `references` names an unknown column or table, or the checker
+        fails on the request (for example on a plan outside the Lean
+        model).
+
+Examples:
+    A SQL query (DuckDB's SQL), with its input schema:
+
+    ```python
+    import ibis
+    import sverify as sv
+    from ibis import _
+
+    orders = ibis.table({"id": "int64", "amount": "int64"}, name="orders")
+
+    report = sv.verify(
+        "select id, amount from orders where amount > 0",
+        tables={"orders": orders},
+        ensures=["amount > 0"],
+    )
+    report.verdict  # Verdict.PROVED
+    ```
+
+    An Ibis expression, with preconditions:
+
+    ```python
+    report = sv.verify(
+        orders.select(orders.id, total=orders.amount + 1),
+        requires={"orders": [_.amount >= 0]},
+        ensures=[_.total >= 1],
+    )
+    str(report.facts["total"])  # 'an integer ≥ 1'
+    ```
+
+ContractedTransform(fn: 'Callable[..., ir.Table]', *, requires: 'Mapping[str, Sequence[Condition]] | Sequence[Condition] | None' = None, ensures: 'Sequence[Condition]' = (), on_unproved: 'OnUnproved' = 'error', check_requires: 'bool' = True, check_engine: 'Engine | None' = None, semantics: 'Semantics' = 'portable', on_inferred: 'OnInferred' = 'error', on_violation: 'Policy | None' = None, schemas: 'Mapping[str, Any] | None' = None)
+
+A transformation with a contract; see `transform`.
+
+Call it like the function it wraps. Called on Ibis tables, it returns the
+same Ibis expression, after proving the contract. Called on sources
+(`sverify.io`) or nodes, it returns a `sverify.Node`, whose contract is
+checked when it is built. It keeps the wrapped function's name and
+docstring.
+
+Attributes:
+    name: The wrapped function's name; also the name of the nodes it
+        builds.
+
+Report(*, requires: 'dict[str, list[str]]', ensures: 'list[Postcondition]', facts: 'dict[str, ColumnFacts]' = <factory>, deterministic: 'bool' = True, _exact: 'bool' = True, _class_places: 'list[TiePlace]' = <factory>, _windows_total: 'bool' = True, _table_ignores: 'list[tuple[list[str], list[str]]]' = <factory>, _tie_places: 'list[TiePlace]' = <factory>, issues: 'list[Issue]' = <factory>, _guard_free: 'bool' = False, _unchecked: 'dict | None' = None, _optimized: 'dict | None' = None, _rewrites: 'list[str]' = <factory>, _fk_joins: 'list[tuple[str, str, str, str, bool]]' = <factory>, _run_plan: 'dict | None' = None, _run_gate: 'str | None' = None, _run_unchecked: 'dict | None' = None, _exact_lowering: 'dict[str, bool] | None' = None, _run_exact_lowering: 'dict[str, bool] | None' = None, _assumed_check: 'tuple[dict, list[tuple[str, str]]] | None' = None, _run_gates: 'dict[str, str]' = <factory>, _inferred: 'dict[str, list[Condition]]' = <factory>, _implied: 'dict[str, str]' = <factory>, assumed: 'list[Issue]' = <factory>, _table_params: 'dict[str, str]' = <factory>, _params: 'list[str]' = <factory>, _hints: 'list[str]' = <factory>, _bounds: 'dict[str, tuple[int | None, int | None]]' = <factory>, rows: 'int | None' = None, _relations: 'list[RelationRows]' = <factory>, meaning: 'Meaning | None' = None, semantics: 'Semantics' = 'portable', engine_version: 'str | None' = None, internal_plan: 'str | None' = None, lenses: 'Lenses' = <factory>, _stated: 'bool' = False, _floats_on: 'dict[str, list[str]]' = <factory>, _depends: 'list[dict] | None' = None, routes: 'dict[str, Route]' = <factory>, _contract: 'dict | None' = None, _transfer: 'list[dict] | None' = None, output: 'dict[str, Any]' = <factory>, _epsilon: 'dict[str, dict[str, Any]] | None' = None, _asof_checks: 'list[dict[str, Any]]' = <factory>, _asof_max_pairs: 'int | None' = None, _margin_checks: 'list[dict[str, Any]]' = <factory>, black_boxes: 'Mapping[str, tuple[Law, ...]]' = <factory>, _margin_flags: 'dict[str, int]' = <factory>, _rows_exact: 'dict[str, bool] | None' = None, _engines: 'dict[str, dict[str, Any]] | None' = None, _generated_proofs: 'bool | None' = None, _sorted: 'bool | None' = None, _sequence_determined: 'bool' = False, _conditions: 'dict[str, list[Condition]]' = <factory>, _dialect: "Literal['ibis', 'sql']" = 'ibis', ties: 'dict[str, list[str]]' = <factory>, _sql_front_ends: 'tuple[str, ...]' = (), dialect_differences: 'tuple[DialectDifference, ...]' = (), _stated_facts: 'dict[str, ColumnFacts] | None' = None, _on_inferred: 'OnInferred' = 'error', _inferred_from: 'dict[str, Issue]' = <factory>, _postconditions: 'list[Condition]' = <factory>, inputs: 'dict[str, ibis.Schema]' = <factory>, preconditions: 'list[Discharged]' = <factory>) -> None
+
+What the checker proved about a transformation, returned by `verify` and kept
+in `ContractedTransform.report`.
+
+`str(report)` lists each postcondition with its status, the possible
+runtime errors and warnings, and what is known about each output column;
+in a notebook the report renders as tables.
+
+sverify builds it; user code reads it and does not construct one
+(`Report.from_json` reads one back). Its fields are keyword-only.
+
+Verdict(*values)
+
+What the checker proved about a transformation: `Report.verdict`.
+
+A verdict is not a boolean: `bool(verdict)` raises `TypeError`, so that
+`assert report.verdict` cannot pass on `UNPROVED`. Compare with the value
+you expect.
+
+unique(*cols: 'str') -> 'Unique'
+
+A key: at most one row per combination of `cols`.
+
+In `requires` it is an assumption about an input (checked on the data when
+the input is bound to a backend); in `ensures` it is proved by
+`Rel.keys_sound` from the input keys and the transformation.
+
+Args:
+    *cols: The names of the key's columns.
+
+Returns:
+    A `Unique` condition, for `requires` or `ensures`.
+
+key(*cols: 'str') -> 'Key'
+
+A primary key: at most one row per combination of `cols`, and no NULL
+in any of them. `sv.key("id")` is `sv.unique("id")` and `'"id" IS NOT
+NULL'`, which it stands for in the contract and the report.
+
+Args:
+    *cols: The names of the key's columns.
+
+Returns:
+    A `Key`, for `requires` or `ensures`.
+
+references(*cols: 'str', to: 'ir.Column | Sequence[ir.Column] | tuple[str, str | Sequence[str]] | None' = None) -> 'References'
+
+A foreign key: every row whose `cols` are all non-NULL has a row of the
+referenced table whose columns `to` equal them, part by part (SQL's MATCH
+SIMPLE: a row with a NULL part is exempt).
+
+Only for `requires`, where it is checked on the data like `unique` (the
+referenced table must be bound to the same backend). With a key on the
+referenced column it lets `Rel.optimize` turn a left join on it into an
+inner join (one column only; the report keeps it internally). Not
+supported by incremental views.
+
+Args:
+    *cols: The referencing columns of the input the condition is on.
+    to: The referenced columns, keyword-only, in the order of `cols`: an
+        Ibis column of a named table (`customers.id`) or a list of them
+        from one table, or a `(table, column)` pair of names as `verify`
+        and the backend know them, with a list of columns for several.
+
+Returns:
+    A `References` condition, for `requires`.
+
+Raises:
+    TypeError: `to` is missing, or is not columns of one named table.
+    ValueError: no columns, a column repeated, or `to` naming another
+        number of columns.
+
+Examples:
+    ```python
+    sv.references("customer_id", to=customers.id)
+    sv.references("customer_id", to=("customers", "id"))
+    sv.references("street", "zip", to=[addresses.street, addresses.zip])
+    sv.references("street", "zip", to=("addresses", ["street", "zip"]))
+    ```
+
+max_rows(n: 'int') -> 'MaxRows'
+
+A cap on an input's row count: at most `n` rows.
+
+In `requires` it is checked on the data (`COUNT(*) <= n`) like `unique`,
+or proved from the record counts of a Delta or Iceberg table's files; an
+incremental view checks it on every batch. Lean carries the caps through
+the plan (`Rel.maxRows`, and a join on a `unique` key of its right side
+keeps the left side's rows, `Rel.capJoins`), and `Report.rows` bounds
+the output. In `ensures` it is proved from them.
+
+With a cap, an integer `SUM` of values in `[-m, m]` over at most `n`
+rows, with `n · m < 2⁶³`, is proved to fit 64 bits, and needs no
+check on the data, and a `COUNT` is at most `n`, so `x * COUNT(y)`
+with `x` in `[-m, m]` fits as well. Error bounds of floating-point aggregates grow with
+the number of rows, so `SUM` and `AVG` of doubles get their bounds only
+from inputs with a cap: a sum of at most `n` values in `[lo, hi]` lies
+within the proved tolerance of `[min(lo, n·lo), max(hi, n·hi)]`, and
+their mean within it of `[lo, hi]` (`docs/float-bounds.md`). Caps of
+up to `2³²` rows give bounds.
+
+Args:
+    n: The largest number of rows the input may have.
+
+Returns:
+    A `MaxRows` condition, for `requires` or `ensures`.
+
+Raises:
+    ValueError: `n` is negative.
+
+rows_per(*cols: 'str', at_most: 'int | None' = None) -> 'RowsPer'
+
+A bound on the rows per key: at most `at_most` rows agree on `cols`,
+`rows_per("customer", "day", at_most=3)`.
+
+In `requires` it is checked on the data like `unique` (a `GROUP BY` of
+`cols`, with NULLs in one group), or proved from a row-count fact of a
+Delta or Iceberg table with at most `at_most` rows. `unique(*cols)` is
+`rows_per(*cols, at_most=1)`.
+
+Lean carries the bounds through the plan (`Rel.perKey`): filters, sorts,
+`DISTINCT`, semi-joins, projections and unions keep them, and so does a
+join on a `unique` key of its right side, which gives each left row at
+most one partner. An aggregate grouping by all of `cols` then has groups
+of at most `at_most` rows (`Rel.groupRows_sound`). So an integer or
+decimal `SUM` of values in `[-m, m]` per group is proved to fit its type
+when `at_most · m` does, where a cap on the whole table
+(`max_rows`) would have to bound every group at once. The report keeps
+the bounds per relation internally (`RelationRows`).
+
+Incremental views do not check it on batches yet, and refuse it.
+
+Args:
+    cols: The names of the key's columns.
+    at_most: The most rows that may agree on them.
+
+Returns:
+    A `RowsPer` condition, for `requires`.
+
+Raises:
+    ValueError: A column is not a name, or `at_most` is missing or
+        negative.
+
+non_overlapping(lo: 'str', hi: 'str', *, by: 'str | Sequence[str]' = ()) -> 'NonOverlapping'
+
+The validity ranges `[lo, hi)` of a table do not overlap per combination
+of `by`, as in a type-2 dimension: `non_overlapping("valid_from", "valid_to",
+by="customer_id")`. This is what `dbt_utils.mutually_exclusive_ranges` tests.
+
+Every row has a `lo`; `hi` is NULL (an open end, at most one per `by`) or at
+least `lo`; and two rows with the same `by` values (NULLs equal) have ranges
+that end where or before the other begins. In `requires` it is checked on
+the data (one query over the ranges ordered by start; the count is the rows
+that break it). Lean uses it where a join on `by` and `lo <= x < hi` (or
+`hi IS NULL OR x < hi`) gives each left row at most one partner: the left
+side's keys stay keys of the join (`Rel.keys`, `rangedKeys`), so
+`unique(order_id)` of a point-in-time join proves from `unique(order_id)`
+of the facts. The columns are integers, dates, timestamps, times or
+decimals; ends written `x <= hi` get no rule.
+
+Args:
+    lo: The name of the column the range starts at.
+    hi: The name of the column the range ends before (NULL: no end).
+    by: The name or names of the columns the ranges are kept apart by.
+
+Returns:
+    A `NonOverlapping` condition, for `requires`.
+
+Raises:
+    ValueError: A column is not a name.
+
+arrives_within(col: 'str', within: 'Duration') -> 'ArrivesWithin'
+
+A bound on lateness: every row a batch inserts or deletes has `col` at
+most this far behind the largest `col` seen before the batch.
+
+Only for `requires` on a source. The first refresh checks that `col` has
+no NULLs, and every later batch is checked against the watermark, the
+largest `col` seen minus the lateness: a row before it, or a NULL, breaks
+the precondition and the batch is rejected (`PreconditionError`), so
+nothing is applied. An incremental node that aggregates by a time bucket
+of `col` (`ts.truncate("h")`, `ts.bucket(...)`) then drops the buckets
+that end at or before the watermark from its state, since no admissible
+batch changes them (`Retention.final_unchanged` in
+`analysis/Sverify/Analysis/Retention.lean`), and keeps at most
+`⌈lateness / width⌉ + 1` buckets (`Retention.open_buckets_le`).
+
+Args:
+    col: The time column of the input, a timestamp.
+    within: The lateness, a `timedelta` or an ISO 8601 duration:
+        `arrives_within("ts", "PT15M")`.
+
+Returns:
+    An `ArrivesWithin` condition, for `requires`.
+
+Raises:
+    ValueError: The lateness is negative.
+
+approx(cond: 'Any', rel: 'float | None' = None, *, abs: 'float | None' = None, ulps: 'int | None' = None) -> 'Approx'
+
+A postcondition that holds up to rounding: every comparison of a column
+with a number `k` in `cond` is relaxed by the tolerance, with the
+keywords of `within`: the largest of `abs`, `rel · max(1, |k|)` and
+`ulps` units in the last place of `k`. With none of them, `rel=1e-6`.
+
+`_.avg <= 100` may fail by the last bits after `AVG` of doubles rounds;
+`approx(_.avg <= 100)` is `_.avg <= 100.0001`, which the checker proves
+from the error bounds of `docs/float-bounds.md` when the inputs have a row cap
+(`max_rows`), and which runs as that condition at run time. The default
+`rel = 1e-6` covers the error of a `SUM` or `AVG` over any cap up to
+`2³²` rows, about `n · 2⁻⁵³` relative to the values' bound. Comparisons
+combine with AND and OR; `BETWEEN` and `=` widen on both sides.
+
+Args:
+    cond: An Ibis condition (`_.avg <= 100`) or a function of the table.
+    rel: The relative tolerance, `1e-6` when no tolerance is given.
+    abs: The absolute tolerance.
+    ulps: The tolerance in units in the last place of `k`.
+
+Returns:
+    A condition for `ensures` (or `requires`).
+
+Raises:
+    TypeError: `cond` is a SQL snippet.
+    ValueError: A tolerance is negative.
+
+within(abs: 'float | None' = None, rel: 'float | None' = None, ulps: 'int | None' = None) -> 'Within'
+
+A tolerance for `equivalent(floats=...)`: two doubles are equal when
+they are at most `abs` apart, at most `rel · max(|x|, |y|)` apart, or at
+most `ulps` units in the last place apart (any one suffices).
+
+A tolerance with smaller bounds refines one with larger bounds;
+tolerances on different bounds (`abs` and `rel`) are incomparable.
+
+equivalent(rows: 'Rows' = 'multiset', floats: 'Floats' = 'exact', *, zeros: 'Exactness' = 'exact', timestamps: 'Precision' = 'ns', strings: 'Strings' = 'exact', decimals: 'Decimals' = 'exact', errors: 'Errors' = 'exact', elements: 'Elements' = 'sequence') -> 'Lenses'
+
+A postcondition naming what the result's consumer observes.
+
+Put it in a transformation's `ensures` (or `sv.verify`'s). An engine's
+result is then correct when it equals, up to this observation, a result
+the reference allows. Without it, rows are a multiset, doubles are
+within the plan's bound (`floats="plan"`) and every other value is
+exact. With it, each component you leave out is exact: `floats="exact"`
+asks for the same bits, which `verify` says which engines give.
+
+Args:
+    rows: `"multiset"` (the default) ignores the order of the rows;
+        `"sequence"` observes it, and needs a plan whose result is
+        sorted on a total order.
+    floats: `"exact"` (the default here), the same bits; a tolerance,
+        `sv.within(abs=…, rel=…, ulps=…)`, which `verify` checks
+        against the plan's bound; or `"plan"`: within the bound the
+        checker computes for the plan (the bound `report.lenses` prints), what
+        `ensures` observes without `equivalent`, and the default of a
+        sink's `reproducible`.
+    zeros: `"canon"` makes `-0.0` equal `0.0` and every NaN equal.
+    timestamps: The finest precision observed: `"ms"` ignores
+        microseconds and nanoseconds. Default `"ns"`, every digit.
+    strings: `"nfc"` compares strings after Unicode normalisation,
+        `"casefold"` also after case folding, `"ascii"` also ignoring
+        every code point above U+007F (`string_key`).
+    decimals: `"value"` ignores a decimal's scale (`1.50` equals `1.5`).
+    errors: `"kind"` ignores an error's message.
+    elements: `"multiset"` ignores the order of a list's elements, as a
+        `collect` without an order leaves it.
+
+Returns:
+    A `Lenses`, for `ensures`.
+
+Raises:
+    ValueError: A component's level is unknown.
+
+Examples:
+    ```python
+    @sv.transform(ensures=[sv.equivalent(floats=sv.within(rel=1e-9)), _.avg >= 0])
+    def stats(t):
+        return t.group_by("k").aggregate(avg=t.x.mean())
+    ```
+
+Unique(cols: 'tuple[str, ...]') -> None
+
+No two rows agree on these columns (see `unique`).
+
+Attributes:
+    cols: The key's column names, in the order given to `unique`.
+
+Key(cols: 'tuple[str, ...]') -> None
+
+A key whose columns are never NULL (see `key`): `unique(*cols)` and
+`"col" IS NOT NULL` for each column, which it stands for in `requires`
+and `ensures`.
+
+Attributes:
+    cols: The key's column names, in the order given to `key`.
+
+References(cols: 'tuple[str, ...]', table: 'str', others: 'tuple[str, ...]') -> None
+
+A foreign key: every row whose `cols` are all non-NULL has a row of
+`table` whose `others` equal them, part by part (see `references`).
+
+Attributes:
+    cols: The referencing columns, in the table the condition is on.
+    table: The name of the referenced table.
+    others: The referenced columns of `table`; part i of `cols` refers to
+        part i of `others`.
+
+MaxRows(n: 'int') -> None
+
+At most `n` rows (see `max_rows`).
+
+Attributes:
+    n: The cap.
+
+RowsPer(cols: 'tuple[str, ...]', n: 'int') -> None
+
+At most `n` rows per combination of `cols` (see `rows_per`).
+
+Attributes:
+    cols: The key's column names, in the order given to `rows_per`.
+    n: The bound.
+
+NonOverlapping(lo: 'str', hi: 'str', by: 'tuple[str, ...]' = ()) -> None
+
+The ranges `[lo, hi)` do not overlap per combination of `by` (see
+`non_overlapping`).
+
+Attributes:
+    lo: The column the range starts at.
+    hi: The column the range ends before.
+    by: The columns the ranges are kept apart by.
+
+ArrivesWithin(col: 'str', lateness: 'timedelta') -> None
+
+Rows arrive at most `lateness` late on `col` (see `arrives_within`).
+
+Attributes:
+    col: The time column, a timestamp.
+    lateness: How far behind the latest `col` seen a changed row may be.
+
+Approx(cond: 'Any', rel: 'float | None' = 1e-06, abs: 'float | None' = None, ulps: 'int | None' = None) -> None
+
+A condition relaxed by a tolerance (see `approx`).
+
+Attributes:
+    cond: The condition, an Ibis expression or a function of the table.
+    rel: The relative tolerance, or None.
+    abs: The absolute tolerance, or None.
+    ulps: The tolerance in units in the last place, or None.
+
+PlannedCondition(text: 'str', plan: 'str') -> None
+
+A row condition read from a Substrait export (`Report.from_substrait`):
+its label, and the plan the checker wrote for it, a column that is TRUE
+where a row meets it. A run checks it by running that plan on its engine
+(`Report.check_inputs`).
+
+
+## Report Methods
+
+Methods for the Report class
+
+
+to_json(self, indent: 'int | None' = None) -> 'str'
+
+The report as a versioned JSON document, for CI jobs and tools,
+in the format of `sverify/schemas/report.schema.json`:
+`format` (1), the verdict, each postcondition with its status and
+`reason`, the runtime errors and assumptions, `needs`, the facts on
+each output column, the routes engines ran the plan by, and the rest
+`str(report)` says. Conditions appear as their labels. Within 1.x
+the format only gains keys (`docs/stability.md`).
+
+Args:
+    indent: Indent the JSON by this many spaces; None writes one line.
+
+Returns:
+    The JSON document, keys sorted.
+
+from_json(data: 'str | Mapping[str, Any]') -> 'Report'
+
+A report from what `to_json` wrote, by this version of sverify or
+an earlier one. Keys this version does not know are left out.
+
+The report has the same verdict, postconditions, issues, needs,
+facts and routes. It holds no plan, and its conditions are their
+labels, so it does not `run`, `check_inputs` or `to_substrait`.
+
+Args:
+    data: The JSON, as text or parsed.
+
+Returns:
+    The report.
+
+Raises:
+    ValueError: The document's `format` is newer than this version
+        reads.
+
+from_substrait(data: 'str | bytes | Mapping[str, Any]') -> 'Report'
+
+Read a plan `to_substrait` exported, and prove its contract again
+with the checker.
+
+The plan goes to the checker as it was exported, pinned options,
+shims and all, with the preconditions and postconditions it
+carries; the report says what the checker proves of it now. For an
+export of a verified plan, the verdict is `PROVED` again, with the same
+postconditions.
+
+Args:
+    data: The export: protobuf JSON (a string or its dict) or bytes.
+
+Returns:
+    A `Report` of the plan: its postconditions with their status,
+    the runtime errors the checker cannot rule out, the facts on
+    each output column and the options the proof depends on. Facts
+    are in Lean's notation, and nothing is known of the Ibis types.
+
+Raises:
+    ValueError: The plan carries no sverify contract, or the
+        checker rejects the plan.
+
+to_substrait(self, format: "Literal['json', 'binary']" = 'json', *, shims: "Literal['apply', 'annotate', 'refuse']" = 'apply') -> 'str | bytes'
+
+The verified plan for any conforming Substrait consumer, with its
+contract as metadata.
+
+Every function call names its YAML's URN, its compound name and its
+output type (Substrait 0.106). Every option the proof depends on
+(`depends`) is pinned in the call's options at the reference's
+behaviour. Where Substrait has no option for a choice the proof uses
+(a spec gap, `docs/upstream/bugs/ST-*.json`), `shims` decides: `"apply"`
+rewrites the plan into well-specified Substrait, `"annotate"` keeps
+it and records the choice in the metadata as an assumption the
+consumer must honour, and `"refuse"` refuses the export. A gap where
+the reference raises needs no shim in any mode: the preconditions,
+which travel with the plan, rule those inputs out.
+
+The contract travels in the plan's `advanced_extensions` as an
+`io.sverify.substrait.v1.Contract`: `requires` (declared, inferred
+and assumed) and `ensures`, each in your terms and as a Substrait
+plan, and a manifest (the profile, the pinned options, the shims and
+assumptions, the observation the result holds up to, the Substrait
+version and extension URNs, sverify's version). `sv.Report.from_substrait`
+reads it back and proves the contract again.
+
+Args:
+    format: `"json"` (protobuf JSON, a string) or `"binary"` (the
+        serialized `substrait.Plan`).
+    shims: What to do at a spec gap the proof depends on.
+
+Returns:
+    The plan, as protobuf JSON or bytes.
+
+Raises:
+    sverify.errors.ExportError: The report is not proved,
+        or the plan has no conforming Substrait form that keeps the
+        proof; the message names the reason and the gap.
+
+substrait_contract(self, *, shims: "Literal['apply', 'annotate', 'refuse']" = 'apply') -> 'dict'
+
+The contract `to_substrait` embeds, as JSON, for a sidecar file.
+
+to_sql(self, dialect: 'Any' = 'duckdb', *, optimize: 'bool' = False) -> 'str'
+
+The verified plan as SQL whose meaning is the proof's, in
+`dialect`.
+
+The SQL keeps every run-time check, as `run` does. Under the default
+observation (`rows="multiset"`) a window over ties is written with its
+own sort keys alone for every dialect: which tied row gets which number
+is open in the reference, so any engine's choice is allowed, and
+`deterministic` is False. Under `rows="sequence"` the numbering must
+follow the input's order, which no dialect can write for ties: the
+window is refused (`RouteError` on DuckDB and Spark, `UnsupportedError`
+on Snowflake, whose tables have no row order). On Snowflake a
+`deterministic` report lifts it.
+A plan verified under an engine's semantics
+(`semantics="duckdb"`) is written only for an engine its route
+reaches (`sverify.routes.choose`). Snowflake takes plans verified
+under the reference. Run the SQL on data that meets the
+preconditions (`requires`); `run` checks them first
+(`check_inputs`).
+
+Args:
+    dialect: `"duckdb"` (the default), `"snowflake"` or `"spark"`,
+        or a `Dialect` (`sverify.sql.dialect_of`).
+    optimize: Write the plan the checker rewrote with the facts of
+        the preconditions (`docs/optimizations.md`, "The gate"), where
+        it gave one. It gives the plan's rows only on data that meets
+        the preconditions it reads, which nothing checks for this SQL,
+        so pass it only for data you know meets them. The SQL then
+        starts with a comment naming each of them in the terms of
+        `requires`, and has none where the rewrite reads none. Default
+        False: the plan as written. The name is provisional (#1787).
+
+Returns:
+    One SQL query, reading the plan's tables by the names it was
+    verified with.
+
+Raises:
+    ValueError: The report has no plan (it was not made by
+        `verify`), or `dialect` is unknown.
+    sverify.errors.UnverifiedRunError: The plan is not proved.
+    sverify.errors.RouteError: No route takes the plan to the
+        dialect's engine.
+    sverify.errors.UnsupportedError: The dialect cannot express the plan.
+
+Examples:
+    ```python
+    report = sv.verify(
+        "SELECT host, max(cpu) AS m FROM t GROUP BY host",
+        tables={"t": t},
+        ensures=[sv.unique("host")],
+    )
+    print(report.to_sql("snowflake"))
+    ```
+
+check_inputs(self, con: 'Connection', engine: 'str | None' = None) -> 'None'
+
+Check the tables of `con` against the schema the plan was verified
+for (`_check_schema`), the preconditions (`requires`, the inferred
+bounds among them) and the issues assumed not to occur (`assumed`),
+before anything runs: a batch that breaks one is refused before the
+run, with the schema difference or the precondition as the message.
+
+With an `engine`, each table's conditions run there, as one plan the
+checker wrote (`condition_query`): a result that is not TRUE, or a
+plan that raises, is a violation, and a condition the engine's writer
+refuses refuses the check. Without one, Ibis counts on the table's own
+backend. The assumed issues are checked by a plan of their own
+(`_check_assumed`), on `engine` or the connection's.
+
+Args:
+    con: The connection holding the tables.
+    engine: The engine to check the conditions on.
+
+Raises:
+    PreconditionError: A precondition or an assumed `SUM` does not
+        hold on the data.
+
+run(self, con: 'Connection', engine: 'Engine | Any' = None, *, route: "RouteKind | Literal['auto']" = 'auto', unverified: 'bool' = False, reproducible: 'Lenses | None' = None, check_requires: 'bool' = True, streaming: "Literal['allow', 'require']" = 'allow', optimize: 'bool' = True) -> 'pa.Table'
+
+Run the plan this report checked (`plan`) over the tables of
+`con`, so the result is the one the report is about.
+
+The plan reads the tables by the names it was verified with, and
+runs on `engine` as `sverify.engines.run` runs a plan, with the
+meaning `Rel.eval` gives it.
+
+A plan whose verdict is not `PROVED` is refused
+(`UnverifiedRunError`), with what was not proved in the message;
+`unverified=True` runs it anyway, and
+says so: a warning (`UnverifiedRunWarning`), the route `"unverified"`
+in `routes`, and `sverify.verified: false` in the result's schema
+metadata.
+
+The run first chooses how the proof reaches the engine
+(`sverify.routes.choose`): `"auto"` takes the plan natively
+where it was verified under the engine's profile, through the
+reference's translation where it was verified under the reference,
+by the option-wise transfer check, or by a re-check under the
+engine's profile, and refuses it otherwise. The route goes into
+`routes`. Where `ensures` names no observation (`sv.equivalent`),
+the engine's doubles may differ from the reference's within the
+plan's bound (`epsilon`), except in the columns a postcondition
+reads.
+
+Args:
+    con: The connection whose tables the plan reads (`sv.connect()`).
+    engine: `"duckdb"`, `"polars"`, `"spark"`, or a
+        Spark session. Default: the connection's engine.
+    route: `"auto"` (the default) chooses a route; `"native"`,
+        `"translated"`, `"transfer"` or `"recheck"` takes that one or
+        refuses.
+    unverified: Run a plan that is not proved, or an engine version
+        outside its profile's range (D70), without a route. Default
+        False: such a run is refused.
+    reproducible: What a rerun must reproduce: the
+        engine's run-to-run variation must refine it, as a sink's
+        `reproducible=` states it; `sv.equivalent()` asks for the
+        same rows and bits. Default None: determinism is only
+        reported (`deterministic`).
+    check_requires: Check the preconditions (`requires`, the
+        inferred bounds among them) and the assumed `SUM`s on the
+        tables of `con` before the run, and refuse a batch that
+        breaks one (`check_inputs`), as
+        `transform(check_requires=)` does on bound inputs. Default
+        True. False skips the check, for a caller that has made it
+        already (the tables are still checked against the schema the
+        plan was verified for: types, NULLs, integer widths). The
+        report's guarantee then holds only on data that meets the
+        preconditions, and a batch that does not may raise on the
+        engine. With the check, a guard-free plan on the reference's
+        route runs without the per-row checks the checker discharged
+        on data that meets them, on an engine whose writer a theorem
+        covers without them (`guard_free`; Polars, `Rel.polars_sound`);
+        the checks of the assumed `SUM`s and `±∞` stay. Without it,
+        and on the other engines, every check stays.
+    streaming: On Polars, `"require"` refuses a plan any of whose
+        nodes runs on the in-memory engine
+        (`sverify_polars.engine.fallback_nodes`); `"allow"` (the default)
+        runs it. Either way a chosen route records the nodes in
+        `Route.fallbacks`.
+    optimize: Run the plan the checker rewrote with the facts of the
+        preconditions (`docs/optimizations.md`, "The gate"), where it
+        gave one and this run checks the preconditions on the data
+        (`check_requires`). Default True; False runs the plan as
+        written. The name is provisional (#1787).
+
+Returns:
+    The result as an Arrow table, with the transformation's output
+    names.
+
+Raises:
+    ValueError: The report has no plan (it was not made by
+        `verify`), or `engine` is unknown.
+    sverify.errors.UnverifiedRunError: The plan is not proved, and
+        `unverified` is False. It is a `VerificationError` and a
+        `RouteError`.
+    sverify.errors.RouteError: No route takes the plan to `engine`,
+        or, with `streaming="require"`, a node of its Polars plan
+        runs on the in-memory engine.
+    sverify.routes.EngineVersionError: The engine's version is
+        outside its profile's range (D70), and `unverified` is False.
+    sverify.errors.PreconditionError: With `check_inputs`, a
+        precondition does not hold on the data: nothing ran.
+
+Examples:
+    Verify a query, then run what was verified:
+
+    ```python
+    con = sv.connect()
+    con.put("t", pa.table({"host": ["a", "a", "b"], "cpu": [1, 5, 7]}))
+    report = sv.verify(
+        "SELECT host, max(cpu) AS m FROM t WHERE cpu > 3 GROUP BY host",
+        tables={"t": con.table("t")},
+        ensures=[sv.unique("host")],
+    )
+    result = report.run(con)  # refused if report.verdict is unproved
+    ```
+
+Report.verdict
+
+What the checker proved: `PROVED` (every postcondition holds and no
+run raises), `PROVED_WITH_CHECKS` (the same, but a run stops where a
+check of `assumed` fails on the data) or `UNPROVED`. With an
+observation (`sv.equivalent`), proved also means that no postcondition
+depends on what it ignores and that some engine's doubles meet it
+(`floats_unmet`). Under `semantics="substrait"`, the reference's proof
+also carries over (`transfer` is empty).
+
+Report.floats_unmet
+
+Why no engine's doubles meet the observation's `floats` (exact
+doubles, or a tolerance below the plan's bound), in words; None
+where one does (`floats_on`).
+
+Report.needs
+
+The preconditions the proof needs that `requires` does not state,
+one `Needed` each: the table, the column, the comparison and the
+bound, the SQL, the condition ready for `requires=`, the runtime
+error it rules out and the fixes in words. These are the bounds
+sverify inferred (`infer_bounds`) and does not assume, so the list
+is empty unless `on_inferred="error"`. `suggested_requires` adds
+them to the stated preconditions.
+
+    report = sv.verify(expr)
+    if report.needs:
+        report = sv.verify(expr, requires=report.suggested_requires)
+
+Report.suggested_requires
+
+The `requires=` mapping that states every precondition the proof
+uses: the stated ones and those sverify inferred (`needs`, and the
+bounds `on_inferred="warn"` or `"ignore"` assumes), per input table,
+ready to pass to `verify` or to paste into a contract.
+
+Report.errors
+
+The `issues` an engine fails on at run time (`Issue.error` is true).
+
+Report.unproved
+
+The postconditions in `ensures` that were not proved.
+
+Report.notes
+
+What the report notes about the result as a whole, as `str(report)`
+prints them after "note: ": that rows may tie in an `ORDER BY`
+(`deterministic` is False, `ties` says which keys would help), that
+the proof holds for the `params` given only, and where the reference
+reads the SQL differently from DuckDB (`dialect_differences`).
+
+route(self, engine: 'Any', route: "RouteKind | Literal['auto']" = 'auto', *, reproducible: 'Lenses | None' = None) -> 'Route'
+
+The route by which `run` would take the plan to `engine`, and the
+plan's class there, without running it: the route `report.routes`
+records after a run.
+
+Args:
+    engine: The engine's name (`"duckdb"`, `"polars"`, …) or a Spark
+        session.
+    route: `"auto"` (the default) tries the routes in turn; a route
+        by name (`"native"`, `"translated"`, `"transfer"`,
+        `"recheck"`) is taken or refused.
+    reproducible: What a rerun must reproduce, as `run` takes it.
+
+Returns:
+    The `Route`: its `kind`, `cls` (`"exact"`, `"observed"`, `"shim"`
+    or `"refused"`), `observation` and `reason`. A plan that is not
+    proved is refused, with `reason` saying so.
+
+Raises:
+    EngineVersionError: The engine's version is outside its
+        profile's range (D70).
+    EngineSettingsError: A setting the engine's profile depends on
+        differs from its facts'.
+
+__str__(self) -> 'str'
+
+details(self) -> 'str'
+
+The full text of the report: the preconditions and `needs`, each
+postcondition with its status, the semantics, the evidence for each engine
+and the routes, as an auditor reads it. `str(report)` is the contract in
+plain words.
+
+
+## What a report holds
+
+The types a `Report` holds: its issues and the preconditions that would settle them, each postcondition and how it was established, the observation, and the routes to each engine (`sverify.types`).
+
+
+
+Issue(kind: 'str', expr: 'str', error: 'bool', hint: 'str | None' = None, column: 'str | None' = None, constant: 'bool' = False, under_and_or: 'bool' = False, _labels: 'tuple[str, ...]' = (), shown: 'str | None' = None, needs: 'list[Needed]' = <factory>, suggested_requires: 'dict[str, list[Condition]]' = <factory>, unconfirmed: 'str | None' = None, assumed: 'bool' = False) -> None
+
+Something that may go wrong when the transformation runs
+(`Rel.mayIssues_sound` in `analysis/Sverify/Analysis/Safety.lean`).
+
+Needed(table: 'str', column: 'str | None', op: 'str | None', value: 'str | None', sql: 'str', label: 'str', code: 'str', issue: 'Issue | None', condition: 'Condition | None' = None, text: 'str' = '') -> None
+
+A precondition a proof needs that `requires` does not state: a bound
+on one input column. `Report.needs` lists those the proof needs
+(`on_inferred="error"` does not assume them), `Issue.needs` those that
+rule out one runtime error, and `Postcondition.needs` those under
+which an unproved postcondition is proved.
+
+Postcondition(label: 'str', proved: 'bool', value: 'str', counterexample: 'Counterexample | None' = None, checked: 'bool' = False, needs: 'tuple[Needed, ...]' = (), ignores: 'tuple[str, ...]' = (), reads: 'tuple[str, ...] | None' = None, robust: 'bool' = False, _checker_ignores: 'tuple[str, ...] | None' = None, robust_on: 'tuple[str, ...]' = (), allowed: 'bool' = False, depends: 'tuple[str, ...] | None' = None, approx: 'bool' = False, nullable: 'tuple[str, ...] | None' = None, condition: 'Any' = None, _inferred_used: 'bool' = False, detail: 'str | None' = None, ties: 'bool' = False) -> None
+
+One postcondition in a `Report`, and what became of its proof.
+
+Discharged(table: 'str', condition: 'str', source: 'str', inferred: 'bool' = False) -> None
+
+How a precondition on a table was established: proved from its
+`SCHEMA`, proved from facts of one metadata source, or `ON_DATA`.
+
+Counterexample(tables: 'dict[str, list[tuple]]', output: 'list[tuple]', columns: 'dict[str, list[str]]') -> None
+
+Input tables that meet the preconditions, and the transformation's
+output on them (`Rel.eval`), which violates the postcondition.
+
+ColumnFacts(nullable: 'bool', lower: 'Any' = None, upper: 'Any' = None, _text: 'str' = '') -> None
+
+What the checker proved about one output column (`Report.facts`), as
+data. `str()` gives it in words: "an integer ≥ 1".
+
+Lenses(rows: 'Rows' = 'multiset', floats: 'Floats' = 'exact', zeros: 'Exactness' = 'exact', timestamps: 'Precision' = 'ns', strings: 'Strings' = 'exact', decimals: 'Decimals' = 'exact', errors: 'Errors' = 'exact', elements: 'Elements' = 'sequence', bound: 'Within | None' = None) -> None
+
+What a consumer of a result observes (`equivalent`), as a product of
+components, each from exact to coarse. Use it in `ensures`.
+
+Within(abs: 'float | None' = None, rel: 'float | None' = None, ulps: 'int | None' = None) -> None
+
+A tolerance on doubles (`within`): two values are equal when they
+are within any one of the bounds given.
+
+Route(engine: 'str', taken: 'Taken | None', profile: 'str', why: 'str', deterministic: 'bool' = True, warnings: 'tuple[str, ...]' = (), failures: 'tuple[dict, ...]' = (), cls: 'Class | None' = None, evidence: 'Evidence | None' = None, shims: 'tuple[str, ...]' = (), reproducible: 'Lenses | None' = None, rerun_evidence: 'Evidence | None' = None, fallbacks: 'tuple[str, ...]' = (), lenses: 'Lenses | None' = None, bound_proved: 'bool | None' = None, suggested: 'dict[str, list[str]]' = <factory>, engine_facts: 'tuple[str, ...]' = (), theorems: 'tuple[str, ...]' = (), probed_version: 'str | None' = None, unprobed_version: 'str | None' = None, issues: 'tuple[int, ...]' = (), theorem_facts: 'tuple[str, ...]' = (), settings: 'tuple[tuple[str, Any], ...]' = ()) -> None
+
+How a plan reaches an engine (`choose`), or why it does not.
+
+Meaning(profile: 'str', proved: 'bool', with_checks: 'bool', bases: 'dict[str, str]', open: 'tuple[str, ...]', _any_value: 'tuple[str, ...]' = (), _any_value_label: 'str' = '') -> None
+
+The verdict on the plan's meaning under an engine's own profile
+(`verify(semantics="polars")`). The proof under the portable semantics
+carries over where every option the plan reads is within it on that
+engine, or is one where the engine's value never matters for this plan
+(`bases`). The report's other verdicts, and every run, rest on the
+portable route ([engine profiles](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/engine-profiles.md)).
+
+DialectDifference(key: 'str', construct: 'str', sql: 'str', where: 'str', here: 'str', dialect: 'str', example: 'str', spellings: 'str') -> None
+
+A construct of the SQL text whose reference reading differs from DuckDB's.
+
+
+## Transforms, nodes and refresh
+
+A source piped into a contracted transform, `orders.pipe(paid)`, builds a node. Nodes compose left to right with `.pipe`, are stored with `.write(sink)`, and are kept up to date by `.refresh()`, with update plans proved equal to a full recompute.
+
+
+
+Node(name: 'str', expr: 'ir.Table', inputs: 'Sequence[Node]')
+
+The result of a contracted transform over sources or other nodes.
+
+    r = orders.pipe(paid).pipe(revenue)              # one fused plan
+    r = orders.pipe(paid).write(sink).pipe(revenue)  # paid is stored, revenue reads it
+    r.refresh(engine="polars")
+    r.to_pandas()
+
+Built by piping a source (`sverify.io`) or a node into a step (`pipe`),
+or by calling a transform (`sverify.transform`) on it, which is the same:
+`orders.pipe(paid)` is `paid(orders)`. Its contract is checked then. `write(sink)`
+stores the node and returns the stored node, which downstream transforms
+read as a versioned source. `refresh` brings the node and every node it
+reads up to date; the results come from the last refresh, through
+`to_arrow`, `to_polars`, `to_pandas` and `table` (an Ibis table).
+
+The node keeps its state while the process runs; a stored node's table
+is its durable state, so a restarted job resumes from it.
+
+Attributes:
+    name: The node's name: the transform's, or for a stored node the
+        sink's `name`. It names the node in `Refresh` and `Status`, and
+        a stored node's table in the plans that read it.
+
+Examples:
+    Two contracted transforms over an in-memory source, first fused into
+    one plan, then with the first one stored in a Delta table:
+
+    ```python
+    import tempfile
+
+    import pyarrow as pa
+    import sverify as sv
+    from ibis import _
+    from sverify.io import Changes, DeltaSink, StaticSource
+
+    orders = StaticSource(
+        pa.table({"id": [1, 2], "customer": ["ada", "bob"], "amount": [30, 5]}),
+        name="orders",
+    )
+
+    @sv.transform(
+        requires={"orders": [_.amount >= 0, _.amount < 1_000_000_000, sv.unique("id")]},
+        ensures=[_.amount > 10, _.amount < 1_000_000_000, sv.unique("id")],
+    )
+    def paid(orders):
+        return orders.filter(orders.amount > 10)
+
+    @sv.transform(
+        requires={"t": [_.amount > 10, _.amount < 1_000_000_000]},
+        ensures=[_.doubled > 20],
+    )
+    def doubled(t):
+        return t.select(t.id, doubled=t.amount * 2)
+
+    r = orders.pipe(paid).pipe(doubled)  # one fused plan, proved here
+    r.refresh()  # computed, on DuckDB by default
+    r.to_arrow().to_pylist()  # [{'id': 1, 'doubled': 60}]
+
+    lake = tempfile.mkdtemp()
+    p = orders.pipe(paid).write(DeltaSink(f"{lake}/paid"))  # stored: a source
+    r = p.pipe(doubled).write(DeltaSink(f"{lake}/doubled"))
+    r.refresh()  # paid first, then doubled; each written once
+
+    orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))
+    r.refresh(engine="polars")  # updated from the changes alone
+    r.to_arrow().to_pylist()  # [{'id': 3, 'doubled': 100}]
+    r.to_polars(); r.to_pandas(); r.table  # the same rows, other forms
+    ```
+
+SQLStep(query: 'str', as_: 'str | None' = None, dialect: 'str' = 'duckdb', semantics: 'str' = 'portable')
+
+`sv.sql(query)`: SQL as a step of `Node.pipe`, a transform with no
+contract whose inputs are the tables the query reads (`tables`).
+
+In `node.pipe(step, **inputs)`, the keyword inputs bind their own table
+names and the chained node binds to the one table left over; `as_`, if
+given, must be that table. Called directly, it takes every table by
+keyword: `step(orders=orders, customers=customers)`.
+
+Attributes:
+    query: The SQL query.
+    tables: The tables the query reads, in the order it names them.
+    as_: The table the chained node is (`sql(name=)`), or None.
+    dialect: The query's dialect (`"duckdb"`), as `sql`'s.
+    semantics: `"duckdb"` or `"portable"`, as `sql`'s.
+
+group(*nodes: 'Node') -> 'Group'
+
+Several nodes to refresh together, against the same source versions:
+`sv.group(a, b).refresh()`. A stored node they share is refreshed and
+written once; `.status()` reports on each.
+
+Args:
+    *nodes: The nodes to refresh together: results of transforms, stored
+        or not (not sources).
+
+Returns:
+    A `Group`, with `refresh` and `status`.
+
+Raises:
+    TypeError: No nodes are given, or one is not a node (a source, or an
+        Ibis table).
+
+Examples:
+    Two outputs that read the same stored node, with `p` and `r` from
+    the `Node` example:
+
+    ```python
+    @sv.transform()
+    def customers(t):
+        return t.select(t.customer)
+
+    g = sv.group(r, p.pipe(customers))  # fan-out: p is piped twice
+    result = g.refresh()  # paid is refreshed and written once
+    [s.node for s in result.nodes]  # ['paid', 'doubled', 'customers']
+    print(g.status())  # one line per node
+    ```
+
+Changes(inserts: 'pa.Table | Sequence[Row]' = <factory>, deletes: 'pa.Table | Sequence[Row]' = <factory>) -> None
+
+Rows to insert into and delete from one table (bag semantics: each
+deleted row removes one occurrence).
+
+Rows are an Arrow table with the table's columns, or tuples in the
+table's column order. An update is a delete of the old row plus an insert
+of the new one. `StaticSource.apply` takes one.
+
+Attributes:
+    inserts: Rows to add. Default: none.
+    deletes: Rows to remove, one occurrence each; every one must be in
+        the table, or `StaticSource.apply` raises `ValueError`.
+        Default: none.
+
+Group(nodes: 'Sequence[Node]')
+
+Nodes refreshed together; see `group`.
+
+Attributes:
+    nodes: The nodes, in the order given.
+
+Refresh(nodes: 'list[StageRefresh]') -> None
+
+What a refresh did, node by node, upstream first: returned by
+`Node.refresh` and `Group.refresh`. `str()` shows each node's entry;
+`summary()` one line per node, for a job that refreshes often;
+`refresh["paid"]` is the entry of the node named "paid".
+
+Attributes:
+    nodes: One `StageRefresh` per node refreshed: the nodes asked for and
+        the stored nodes they read, each once, upstream first.
+
+StageRefresh(node: 'str', report: 'BatchRefresh | None', started: 'str | None' = None, record_changes: 'dict[str, list[str | None]]' = <factory>, write: 'SinkWrite | None' = None, preconditions: 'list[Discharged]' = <factory>, retention: 'list[RetentionReport]' = <factory>, postconditions: 'list[Discharged]' = <factory>, route: 'Route | None' = None, transform: 'str | None' = None, quarantine: 'list[QuarantineReport]' = <factory>, quarantined: 'int' = 0, quarantine_table: 'str | None' = None, held: 'str | None' = None, held_error: 'Exception | None' = None, credentials: 'list[CredentialUse]' = <factory>) -> None
+
+What one refresh did to one node: how its state started (on the first
+refresh), what the batch was, and what its sink wrote. `str()` shows
+them in that order; `summary()` gives one line, unless the refresh did
+something `notable`.
+
+BatchRefresh(sources: 'list[SourceRefresh]', preconditions: 'list[Discharged]', versions: 'dict[str, dict[str, int]]', audited: 'bool' = False, retention: 'list[RetentionReport]' = <factory>, postconditions: 'list[Discharged]' = <factory>, touched: 'dict[str, int]' = <factory>, framed: 'dict[str, int]' = <factory>, diffed: 'dict[str, str]' = <factory>, quarantine: 'list[QuarantineReport]' = <factory>) -> None
+
+What one refresh did to a node's state: what it read from each
+source, how the preconditions on the batch were established, and how
+each view was brought up to date. `str()` gives one line per fact;
+`notable` lists what a log should show in full.
+
+SourceRefresh(table: 'str', start: 'int', end: 'int', mode: "Literal['unchanged', 'change_feed', 'snapshot_diff', 'recomputed']", detail: 'str' = '', inserts: 'int' = 0, deletes: 'int' = 0, schema: 'str' = '', held: 'str' = '') -> None
+
+What one refresh read from one source: the versions it went from
+and to, how it got the change, and how many rows it inserts and
+deletes. `str()` gives one line.
+
+QuarantineReport(source: 'str', quarantined: 'int', by_condition: 'dict[str, int]', released: 'int', deleted: 'int', total: 'int', examples: 'pa.Table | None' = None, table: 'str | None' = None, retracted: 'int' = 0) -> None
+
+What one refresh did to the rows of one source set aside (#184).
+`str()` gives one line.
+
+Attributes:
+    source: The source's name in the node.
+    quarantined: Rows this refresh quarantined: new rows that break a
+        condition, or kept rows a new duplicate key took out.
+    by_condition: Of those, how many break each condition, by its label
+        as `requires` states it.
+    retracted: Of the rows quarantined, how many the node had published:
+        a new row repeated their key with other values, so the copies
+        left the node (the sink deletes them).
+    released: Rows set aside before that went to the node: the key they
+        repeated is now on one row.
+    deleted: Rows set aside before that the source deleted.
+    total: Rows quarantined after the refresh, in all.
+    examples: Up to 10 of the rows set aside, with `_conditions`,
+        `_reason` and `_source_version` columns.
+    table: Where the rows set aside are stored: the quarantine table's
+        location, or None if only this process holds them
+        (`Node.quarantined`).
+
+RetentionReport(node: 'str', column: 'str', open: 'int', retired: 'int', bound: 'int', watermark: 'Any', rows: 'int' = 0, waiting: 'str | None' = None, off: 'str | None' = None) -> None
+
+What retention did to one node in a refresh: `str()` gives one line.
+
+Status(nodes: 'list[NodeStatus]' = <factory>) -> None
+
+Where each node of a group stands: returned by `Node.status` and
+`Group.status`. `str()` gives one line per node.
+
+Attributes:
+    nodes: One `NodeStatus` per node, in the order they were given.
+
+NodeStatus(node: 'str', versions: 'dict[str, int] | None', stored: 'str | None' = None, recomputed: 'str | None' = None, touched: 'str | None' = None, framed: 'bool' = False, mode: 'str | None' = None) -> None
+
+Where one node stands; see `Node.status`. `str()` gives one line,
+such as "doubled: paid@v3; stored in lake/doubled".
+
+
+## Node Methods
+
+Methods for the Node class
+
+
+__repr__(self) -> 'str'
+
+Node.schema
+
+The node's columns and their types, known when the node is built.
+
+Node.internal_plan
+
+The Substrait plan (JSON) of the node's stage, as Lean checked and
+wrote it: what every engine runs. It uses sverify's own extension
+URNs, so only sverify reads it (`sverify.engines.plan.to_sql`, `run`,
+`delta_plans`); `Report.to_substrait()` is the portable plan.
+`sverify.engines.plan.delta_plans(plan)` are the plans that maintain it
+from changes.
+
+The stage reads the sources and stored nodes upstream under their
+names, so a stored node's plan is that of the node it stores.
+
+Node.report
+
+The `Report` of the contract that made the node's result: the
+last transform's proof over its inputs, where a contracted node
+upstream is a placeholder table under that transform's name, assumed
+to meet what it guarantees. None for a source, or a node of a
+transform without a contract.
+
+to_substrait(self, format: "Literal['json', 'binary']" = 'json', *, shims: "Literal['apply', 'annotate', 'refuse']" = 'apply') -> 'str | bytes'
+
+The node's verified plan for any conforming Substrait consumer,
+with its contract as metadata: `Report.to_substrait` of `report`.
+
+The plan is the last transform's: it reads a contracted node
+upstream as a table under that transform's name, and the contract's
+`requires` on it are what that node guarantees. Export each node of a
+pipeline for the whole of it. `internal_plan` is the fused stage in
+sverify's internal form.
+
+Args:
+    format: `"json"` (protobuf JSON, a string) or `"binary"` (the
+        serialized `substrait.Plan`).
+    shims: What to do at a spec gap the proof depends on (see
+        `Report.to_substrait`).
+
+Returns:
+    The plan, as protobuf JSON or bytes.
+
+Raises:
+    sverify.errors.ExportError: The node has no contract (a source,
+        or a plain function's node), its report is not proved, or
+        the plan has no conforming Substrait form that keeps the
+        proof.
+
+to_sql(self, dialect: 'Any' = 'duckdb') -> 'str'
+
+The node's stage as SQL, in `dialect`: what `refresh` runs for a
+full recompute, with every run-time check, and the meaning the
+proof gives it. Windows of a `deterministic` report need no
+row-order tiebreak (`Report.to_sql`).
+
+The SQL reads the sources and stored nodes upstream by their names
+(`internal_plan`). A node whose contract is not proved is refused, as
+`refresh` refuses it; a node without a contract (a source, or a
+plain function's result) has no proof to check.
+
+Args:
+    dialect: `"duckdb"` (the default), `"snowflake"` or `"spark"`,
+        or a `Dialect` (`sverify.sql.dialect_of`).
+
+Returns:
+    One SQL query.
+
+Raises:
+    ValueError: `dialect` is unknown.
+    sverify.errors.UnverifiedRunError: The node's contract is not
+        proved.
+    sverify.errors.RouteError: No route takes the plan to the
+        dialect's engine.
+    sverify.errors.UnsupportedError: The dialect cannot express the plan.
+
+Examples:
+    ```python
+    node = orders.pipe(paid)
+    print(node.to_sql("snowflake"))
+    ```
+
+pipe(self, step: 'Step', /, **inputs: 'Any') -> 'Node'
+
+Apply `step` to this node, left to right: `orders.pipe(paid)` is
+`paid(orders)`, and a job reads in the order its data flows.
+
+The chained node fills the step's first table parameter, and the
+step's other inputs come by keyword. The contract is checked as when
+the transform is called: `orders.pipe(paid)` builds the same node,
+and the same plan, as `paid(orders)`.
+
+Args:
+    step: What to apply: a contracted transform (`sverify.transform`);
+        a SQL step, `sverify.sql(query)`, whose inputs are the tables
+        the query reads; or a plain function from Ibis tables to an
+        Ibis table, which is a transform with no contract.
+    **inputs: The step's other inputs, by parameter name: sources,
+        nodes, or plain values. For a SQL step, the keywords are
+        table names in the query, and the chained node is the one
+        table left over.
+
+Returns:
+    The node `step` builds.
+
+Raises:
+    TypeError: `step` is not a step, or an input is missing, given
+        twice (as the chained node and by keyword) or unknown; the
+        message names the step's parameters. For a SQL step, a table
+        of the query has no input, the chained node is left unused,
+        or `as_` is not the table left over.
+    sverify.errors.CompositionError: A precondition on another
+        node's result does not follow from what that node guarantees.
+    sverify.errors.VerificationError: A postcondition could not be
+        proved.
+
+Examples:
+    With `orders`, `paid` and `doubled` from the `Node` example, and
+    a lookup table of customers:
+
+    ```python
+    customers = StaticSource(
+        pa.table({"customer": ["ada", "cy"], "region": ["eu", "us"]}),
+        name="customers",
+    )
+
+    r = orders.pipe(paid).pipe(doubled)  # the same node as doubled(paid(orders))
+    regional = orders.pipe(paid).pipe(  # SQL, with the chained node as orders
+        sv.sql(
+            "SELECT o.id, c.region FROM orders o "
+            "JOIN customers c ON o.customer = c.customer"
+        ),
+        customers=customers,
+    )
+    big = orders.pipe(lambda t: t.filter(t.amount > 20))  # no contract
+    sv.group(r, regional, big).refresh()
+    regional.to_arrow().to_pylist()  # [{'id': 3, 'region': 'us'}]
+    ```
+
+write(self, sink: 'Sink', *, quarantine: 'Sink | Literal[False] | None' = None) -> 'Node'
+
+Store this node in `sink` (`sverify.io.DeltaSink`, `IcebergSink`),
+as a cache in the middle of a job or as its output. Each refresh
+writes it once, upstream first, exactly once per state. Returns the
+stored node, which transforms read as a versioned source.
+
+Nothing is written until a refresh. Downstream transforms may assume
+about the stored node what this node's stage proved: the
+preconditions on its sources are checked there, not again by the
+stages that read it. Without a `write`, transforms fuse into one plan
+and the intermediate rows are never stored.
+
+Args:
+    sink: Where to store the node, such as `DeltaSink(uri)` or
+        `IcebergSink(catalog, identifier)`. A sink stores one node.
+    quarantine: Where the rows this node's stage sets aside go
+        (`on_violation="quarantine"`): a `DeltaSink` or
+        `IcebergSink` whose table holds them, False for no
+        quarantine table (`Node.quarantined` still returns them), or
+        None (the default): a
+        table next to the sink's, its URI or identifier with
+        `_quarantine` appended. Written only when a precondition
+        sets rows aside.
+
+Returns:
+    The stored node, named by the sink's `name`. Refreshing it (or
+    any node that reads it) writes the sink.
+
+Raises:
+    ValueError: `sink` already stores a node.
+
+Examples:
+    With `orders`, `paid` and `doubled` from the `Node` example, in
+    a new directory:
+
+    ```python
+    lake = tempfile.mkdtemp()
+    p = orders.pipe(paid).write(DeltaSink(f"{lake}/paid"))
+    r = p.pipe(doubled).write(DeltaSink(f"{lake}/doubled"))
+    [w.mode for w in r.refresh().writes]  # ['created', 'created']
+    ```
+
+refresh(self, *, engine: 'Any' = None, audit: 'bool' = False, route: "RouteKind | Literal['auto']" = 'auto', unverified: 'bool' = False, reproducible: 'Lenses | None' = None, lineage: 'Any' = None) -> 'Refresh'
+
+Bring this node and every node it reads up to date, and write the
+stored ones. `engine` runs the plans: `"duckdb"` (in memory, the
+default), `"polars"`, `"spark"` or a Spark session. With
+`audit`, every batch is compared with recomputation before it is
+applied (`AuditError`).
+
+A stored node's sink commits each state once, by its epoch, so a
+rerun must reproduce its rows up to the sink's `reproducible` (rows
+as a multiset, doubles within the plan's bound and other values
+exact by default): a node whose result is
+not determined up to row order, or whose engine varies between runs
+more than that, is refused before anything runs.
+Each node with a contract is refused unless its report is proved,
+or `unverified=True` (`Report.run`), or its transform says
+`on_unproved="warn"`; its proof is taken to `engine`
+by a route (`sverify.routes.choose`), or the refresh is
+refused. `StageRefresh.route` records it.
+
+Each node is refreshed once per call, upstream first, against each
+source's latest version when the call starts, and every stored node
+is written once. The first refresh computes a node in full, or
+resumes a stored node from its table; later ones apply the changes to
+the sources with the delta plans Lean derives, or recompute and diff
+a node that has none (`status` says which).
+
+Args:
+    engine: What runs the plans: `"duckdb"`, `"polars"`, `"spark"`
+        or a Spark session. It may differ
+        from one refresh to the next. Default None: DuckDB, in
+        memory, the engine of the nodes' state (as `Report.run`'s
+        None is its connection's).
+    audit: Whether to compare every batch with recomputation before
+        applying it. Default False.
+    route: `"auto"` (the default) chooses a route for each node
+        with a contract; `"native"`, `"translated"`, `"transfer"` or
+        `"recheck"` takes that one or refuses.
+    unverified: Refresh nodes whose contract is not proved anyway;
+        their route is `"unverified"`, with what was not proved, and
+        an `UnverifiedRunWarning` says so. Default False: such a
+        node refuses the refresh, unless its transform says
+        `on_unproved="warn"`.
+    reproducible: What a rerun must reproduce for every node
+        (`sv.equivalent(...)`), over each sink's own. Default
+        None: a stored node needs its sink's, another node nothing.
+    lineage: Where to send OpenLineage run events, one run per node
+        (`sverify.openlineage.Lineage`): a `Lineage`, or what
+        `Lineage(...)` takes (a file, `"console"`, a URL), or True
+        for the OpenLineage client's own configuration. Default
+        None: no events, and no connection.
+
+Returns:
+    A `Refresh`: what was done to each node, upstream first.
+    `print` it for the full report, or log `summary()` for one line
+    per node.
+
+Raises:
+    sverify.errors.PreconditionError: A precondition on a source does
+        not hold on its rows (checked in full on the first refresh,
+        then on each batch).
+    sverify.errors.SchemaError: A source's schema changed in a way the
+        contract, proved against the old schema, cannot follow.
+    sverify.errors.AuditError: With `audit`, a batch disagrees with
+        recomputation; nothing was applied.
+    sverify.errors.UnverifiedRunError: A node's contract is not
+        proved (a `VerificationError` and a `RouteError`); nothing
+        was refreshed.
+    sverify.errors.RouteError: A stored node's result is not
+        determined up to row order, or no route takes a node's proof
+        to `engine`; nothing was refreshed.
+
+Examples:
+    With `r` from the `Node` example:
+
+    ```python
+    result = r.refresh(engine="polars")
+    print(result)  # one entry per node, upstream first
+    r.to_arrow().to_pylist()  # [{'id': 3, 'doubled': 100}]
+    ```
+
+status(self) -> 'Status'
+
+Where the node stands: the source versions of its state, where it
+is stored, and whether it is recomputed rather than maintained.
+
+Returns:
+    A `Status` with one `NodeStatus`, for this node.
+
+Node.table
+
+The node's state as an Ibis table, to query further.
+
+Raises:
+    RuntimeError: The node has not been refreshed yet.
+
+Node.versions
+
+The version of every source the node's state reflects, by name,
+such as `{"paid": 3}`. A stage reads the sources and stored nodes
+directly upstream, so these are their versions.
+
+Raises:
+    RuntimeError: The node has not been refreshed yet.
+
+to_arrow(self) -> 'pa.Table'
+
+The node's state as an Arrow table.
+
+Returns:
+    The node's rows as of the last refresh.
+
+Raises:
+    RuntimeError: The node has not been refreshed yet.
+
+quarantined(self, source: 'str | None' = None) -> 'pa.Table'
+
+The rows of the node's sources set aside by `on_violation=
+"quarantine"`, as of the last refresh: each copy once, with
+the source's columns and `_conditions` (the labels of the
+preconditions it breaks), `_reason` and `_source_version` (the
+version that set it aside).
+
+Args:
+    source: The source whose rows to return. Default None: the only
+        source with rows set aside, or an empty table.
+
+Raises:
+    RuntimeError: The node has not been refreshed yet.
+    ValueError: `source` is None and several sources have rows set
+        aside.
+
+to_polars(self) -> 'polars.DataFrame'
+
+The node's state as a Polars DataFrame (needs `polars`).
+
+Returns:
+    The node's rows as of the last refresh.
+
+Raises:
+    RuntimeError: The node has not been refreshed yet.
+
+to_pandas(self) -> 'pandas.DataFrame'
+
+The node's state as a pandas DataFrame (needs `pandas`).
+
+Returns:
+    The node's rows as of the last refresh.
+
+Raises:
+    RuntimeError: The node has not been refreshed yet.
+
+credentials(self) -> 'list[CredentialUse]'
+
+The credentials a refresh of this node uses, by name, never a
+value: for each table it reads or writes, which credential, for
+reading or writing, and whether the table lies inside what the
+credential may touch where that is known (`Storage(reads=,
+writes=)`). Upstream stored nodes' stages first.
+
+Returns:
+    One `sverify.io.CredentialUse` per table and credential.
+
+Examples:
+    ```python
+    for use in node.credentials():
+        print(use)   # reads orders (s3://lake/orders) with lake
+    ```
+
+
+## Sources and sinks
+
+Delta Lake and Iceberg tables as versioned sources, sources of preconditions, and sinks that carry the contract (`sverify.io`).
+
+
+
+DeltaSource(uri: 'str', *, storage_options: 'Options' = None, where: 'str | None' = None, name: 'str | None' = None, on_violation: 'Policy | None' = None, schema: 'pa.Schema | None' = None)
+
+A Delta table read by version, as the input of transforms.
+
+With `where` (a SQL condition on the columns), the source is the rows on
+which it is TRUE: snapshots read only the files whose statistics do not
+rule it out, and changes are filtered. `name` is the table's name in the
+plans that read it (default: the last part of `uri`).
+
+A `uri` of the form `uc://catalog.schema.table` reads the table through
+Unity Catalog, which delta-rs asks for the table's location and
+temporary keys. Its options in `storage_options` are lowercase
+(`unity_workspace_url`, `unity_access_token`, `unity_allow_http_url`):
+delta-rs refuses the uppercase spellings with "Failed to get a
+credential from UnityCatalog client configuration". The keys the
+catalog vends carry no endpoint, so a MinIO or other S3-compatible
+endpoint goes in the same options (`aws_endpoint_url`, `aws_region`,
+`aws_allow_http`).
+
+A refresh reads the Change Data Feed (`delta.enableChangeDataFeed`)
+between the version a node's state was computed from and the latest;
+where the feed is off or its files are gone, the new snapshot is diffed
+instead. Its metadata gives facts about every row, which can establish
+a transform's preconditions without reading the data: NOT NULL columns,
+CHECK constraints and file statistics.
+
+Args:
+    uri: The table's location: a path, or a URI such as `s3://...` or
+        `uc://catalog.schema.table`.
+    storage_options: Options for delta-rs's object store (credentials,
+        region): a `Storage` shared with other tables, a mapping, or a
+        function returning one, called whenever the table is opened.
+        Default: None, delta-rs's default chain (environment, profiles,
+        roles).
+    where: A SQL condition on the columns. The source is the rows on
+        which it is TRUE; files are skipped only where Lean proves from
+        their statistics that it is TRUE on none of their rows. Default:
+        None, every row.
+    name: The table's name in the plans that read it. Default: the last
+        part of `uri`, with dots replaced by underscores (`a.b` →
+        `a_b`), or the table's name for `uc://catalog.schema.table`.
+    on_violation: What a refresh does with a batch that breaks a
+        precondition on this source, for transforms that set no
+        `on_violation` of their own: `"error"`, `"quarantine"` or
+        `"hold"` (see `sverify.transform`). Default: None,
+        `"error"`.
+    schema: The table's schema. With it, building a node and `sverify
+        check` prove the transform without opening the table (no
+        credentials, no network); every refresh reads the table's schema
+        and raises `SchemaError` if it is not this one. Default: the
+        table's.
+
+Attributes:
+    uri: The table's location.
+    name: The table's name in the plans that read it.
+    where: The SQL condition, or None.
+    on_violation: What a refresh does with a batch that breaks a
+        precondition, for transforms that set none: `"error"`,
+        `"quarantine"`, `"hold"`, or None (`"error"`).
+
+Examples:
+    A node over a Delta table, updated from its Change Data Feed:
+
+    ```python
+    import tempfile
+    from pathlib import Path
+
+    import pyarrow as pa
+    import sverify as sv
+    from deltalake import write_deltalake
+    from sverify.io import DeltaSource
+
+    lake = Path(tempfile.mkdtemp())
+    write_deltalake(lake / "orders", pa.table({"id": [1, 2], "amount": [30, 5]}),
+                    configuration={"delta.enableChangeDataFeed": "true"})
+
+
+    @sv.transform()
+    def big_orders(orders):
+        return orders.filter(orders.amount > 10)
+
+
+    big = big_orders(DeltaSource(str(lake / "orders")))
+    big.refresh()
+    write_deltalake(lake / "orders", pa.table({"id": [3], "amount": [50]}), mode="append")
+    print(big.refresh())
+    # big_orders:
+    #   orders@v0→v1: 1 insert(s), 0 delete(s); Δ trusted as coming from Delta CDF v0→v1;
+    #     orders read as its v1 files; deletes valid by the change log of orders, v0→v1
+    #   view big_orders: orders@v1
+    ```
+
+DeltaSink(uri: 'str', *, app_id: 'str | None' = None, storage_options: 'Options' = None, name: 'str | None' = None, checkpoint_interval: 'int | None' = None, log_retention: 'Duration | None' = None, compact_every: 'int | None' = None, vacuum_retention: 'Duration | None' = None, reproducible: 'Lenses | None' = None)
+
+Stores a node in a Delta table, exactly once per state:
+`node.write(DeltaSink(uri))`, written by every `refresh`.
+
+Each commit carries the transaction `(app_id, epoch)`, where the epoch is
+the sum of the node's source versions; a state whose epoch the table has
+already committed is skipped, unless another plan committed it, or it
+was computed from a source table that has since been dropped and created
+again (`Contract.table_ids`): then the table is overwritten, schema and
+constraints included. The first write creates the table with
+Change Data Feed enabled, NOT NULL columns and CHECK constraints for the
+node's proved guarantees; later writes MERGE the change (each changed row
+deleted and re-inserted with its new multiplicity) in one commit. A new
+sink on an existing table first overwrites it, unless it resumes from it.
+`name` is the table's name in the plans that read the stored node
+(default: the last part of `uri`); `app_id` defaults to
+`sverify:<name>`.
+
+A `uri` of the form `uc://catalog.schema.table` writes a table Unity
+Catalog has registered, with the options described in `DeltaSource`.
+The sink cannot create one: delta-rs writes files and registers no
+table, so register it in the catalog first, and write its first version
+at its storage location (`write_deltalake` with the catalog's READ_WRITE
+keys), or write to its storage location.
+
+The node `write` returns reads the table as a `DeltaSource`, through its
+Change Data Feed, and builds on the contract the stored node proved. A
+restarted job that builds the same nodes resumes from the table on its
+first refresh. The refresh's report includes what each write did
+(`SinkWrite`). It raises `ValueError` if the table has CHECK constraints
+the node does not guarantee, or holds this state's epoch from other
+contents of a `StaticSource`.
+
+Every write adds a commit and small files, which readers replay and
+open. `checkpoint_interval` and `log_retention` set the table's
+checkpoint interval and how long its log is kept; `compact_every`
+compacts the table (`maintain`) after every so many writes, and
+`vacuum_retention` then removes the files it replaced. Maintenance
+commits carry the contract, and a restarted job resumes past them, as it
+does past another writer's `OPTIMIZE` or `VACUUM`.
+
+Args:
+    uri: The sink table's location: a path, or a URI such as `s3://...`
+        or `uc://catalog.schema.table` for a registered table.
+    app_id: The transaction's application id. Default:
+        `"sverify:<name>"`.
+    storage_options: Options for delta-rs's object store, as for
+        `DeltaSource`. Default: None.
+    name: The table's name in the plans that read the stored node.
+        Default: the last part of `uri`, as for `DeltaSource`.
+    checkpoint_interval: Commits between checkpoints
+        (`delta.checkpointInterval`). Default: None, the table's
+        setting (delta-rs: 100).
+    log_retention: How long the log keeps a commit
+        (`delta.logRetentionDuration`); older commits go when a
+        checkpoint is written. Keep it longer than the gap between two
+        writes of the sink, since the contract is read from the log.
+        Default: None, the table's setting (30 days).
+    compact_every: Compact the table after every this many writes of
+        this process (`maintain`). Default: None, never.
+    vacuum_retention: With `compact_every`, then remove the files that
+        no version newer than this needs (`maintain(vacuum_retention=...)`).
+        Nodes reading the stored node that fell further behind read the
+        whole table. Default: None, no vacuum.
+    reproducible: What a rerun of a state must reproduce
+        (`sv.equivalent(...)`). Default: rows as a multiset,
+        doubles within the plan's bound (`sv.equivalent(floats="plan")`),
+        other values exact; `sv.equivalent()` asks for the same bits.
+
+Attributes:
+    uri: The sink table's location.
+    name: The table's name in the plans that read the stored node.
+    compact_every: Writes between compactions, or None.
+    vacuum_retention: The vacuum's retention after a compaction, or None.
+
+Examples:
+    A node written to a Delta table and refreshed:
+
+    ```python
+    import tempfile
+    from pathlib import Path
+
+    import pyarrow as pa
+    import sverify as sv
+    from deltalake import write_deltalake
+    from ibis import _
+    from sverify.io import DeltaSink, DeltaSource
+
+    lake = Path(tempfile.mkdtemp())
+    write_deltalake(lake / "orders", pa.table({"id": [1, 2], "amount": [30, 5]}),
+                    configuration={"delta.enableChangeDataFeed": "true"})
+
+
+    @sv.transform(ensures=[_.amount > 10])
+    def big_orders(orders):
+        return orders.filter(orders.amount > 10)
+
+
+    orders = DeltaSource(str(lake / "orders"))
+    big = big_orders(orders).write(DeltaSink(str(lake / "big_orders")))
+    big.refresh()  # creates the table, with a CHECK constraint for `amount > 10`
+
+    write_deltalake(lake / "orders", pa.table({"id": [3], "amount": [50]}), mode="append")
+    print(big.refresh())  # reads the Change Data Feed, writes one MERGE commit
+    # big_orders:
+    #   orders@v0→v1: 1 insert(s), 0 delete(s); Δ trusted as coming from Delta CDF v0→v1;
+    #     orders read as its v1 files; deletes valid by the change log of orders, v0→v1
+    #   view big_orders: orders@v1
+    #   wrote big_orders from orders@v1: merge v3, 1 row(s) written, 0 deleted
+    print(DeltaSource(str(lake / "big_orders")).contract().checks)
+    # {'sverify_1': 'amount > 10'}
+    ```
+
+IcebergSource(catalog: 'Catalog', identifier: 'str', *, where: 'str | None' = None, name: 'str | None' = None, on_violation: '_quarantine.Policy | None' = None, schema: 'pa.Schema | None' = None)
+
+An Iceberg table of a catalog, read by snapshot sequence number, as
+the input of transforms. `name` is the table's name in the plans that
+read it (default: the last part of `identifier`).
+
+A refresh reads the files that appends added since the version a node's
+state was computed from; after row-level deletes or overwrites it diffs
+the data files that changed. A table dropped and created again under
+`identifier` (a new table UUID) is read in full. Equality deletes are read
+on local Parquet files of tables without partition fields.
+
+With `where` (a SQL condition on the columns), the source is the rows on
+which it is TRUE: snapshots read only the data files whose statistics do
+not rule it out, and changes are filtered.
+
+Args:
+    catalog: A pyiceberg catalog.
+    identifier: The table's identifier in it, e.g. `"db.readings"`.
+    where: A SQL condition on the columns. The source is the rows on
+        which it is TRUE; data files are skipped only where Lean proves
+        from their statistics that it is TRUE on none of their rows
+        (`Rel.eval_pruned` in `analysis/Sverify/Analysis/Pruning.lean`). Default:
+        None, every row.
+    name: The table's name in the plans that read it. Default: the last
+        part of `identifier`.
+    on_violation: What a refresh does with a batch that breaks a
+        precondition on this source, for transforms that set no
+        `on_violation` of their own: `"error"`, `"quarantine"` or
+        `"hold"` (see `sverify.transform`). Default: None,
+        `"error"`.
+    schema: The table's schema. With it, building a node and `sverify
+        check` prove the transform without loading the table (no
+        credentials, no network); every refresh reads the table's schema
+        and raises `SchemaError` if it is not this one. Default: the
+        table's.
+
+Attributes:
+    catalog: The catalog.
+    identifier: The table's identifier.
+    where: The SQL condition, or None.
+    name: The table's name in the plans that read it.
+    skipped: The data files the last snapshot did not read.
+    on_violation: What a refresh does with a batch that breaks a
+        precondition, for transforms that set none: `"error"`,
+        `"quarantine"`, `"hold"`, or None (`"error"`).
+
+IcebergSink(catalog: 'Catalog', identifier: 'str', *, app_id: 'str | None' = None, name: 'str | None' = None, location: 'str | None' = None, partition_by: 'Sequence[PartitionField] | None' = None, properties: 'Mapping[str, str] | None' = None, compact_every: 'int | None' = None, snapshot_retention: 'Duration | None' = None, min_snapshots: 'int' = 1, reproducible: 'Lenses | None' = None)
+
+Stores a node in an Iceberg table, exactly once per state:
+`node.write(IcebergSink(catalog, identifier))`, written by every
+`refresh`.
+
+After the first write, each state is one snapshot the size of the change:
+position delete files for the rows that went (one copy each, so
+duplicates are exact) and a data file of the rows that came. In a
+partitioned table, the deletes and the new rows go to the partitions
+the change touches, and the other partitions keep their files. A new sink
+on an existing table, or a table that does not hold the rows the sink
+wrote, is overwritten. Every snapshot carries the contract's plan hash,
+the epoch (sum of source versions) and the app id; a state whose epoch
+the last snapshot of this app already has is skipped, unless another
+plan wrote it: then the table is overwritten, schema included. The
+contract is also the table property `sverify.contract`, and columns the
+view proves NOT NULL are `required`. `name` is the table's name in the
+plans that read the stored node (default: the last part of
+`identifier`); `app_id` defaults to `sverify:<name>`.
+
+The node `write` returns reads the table as an `IcebergSource` and builds
+on the contract the stored node proved. A restarted job that builds the
+same nodes resumes from the table on its first refresh. The refresh's
+report includes what each write did (`SinkWrite`). It raises
+`ValueError` if the table holds this state's epoch from other contents
+of a `StaticSource`.
+
+The first write creates the table with `location`, the partition fields
+of `partition_by` and the table `properties` beside the sink's own, in
+one commit. A catalog without a default location, such as Unity
+Catalog's Iceberg REST catalog on a schema without a managed storage
+root, needs `location`. They only apply to a table the sink creates: an
+overwrite keeps the table's location, spec and properties, and a sink on
+an existing table that differs from them warns once
+(`IcebergSink._create_options_ignored`).
+
+Every write adds a snapshot and small files: a refresh that deletes rows
+adds a position delete file and a data file, which readers open and the
+sink's next write searches. `compact_every` compacts the table
+(`maintain`) after every so many writes: in each partition, it rewrites
+the data files with position deletes, and the small files where there
+are two or more, as data files of their live rows, and drops the delete
+files no remaining data file reads, in one `replace` snapshot. With
+`snapshot_retention`, it then expires the snapshots older than that
+(keeping the `min_snapshots` newest and the sink's own last snapshot)
+and deletes the files only they referenced. A compaction snapshot
+carries the contract, and a restarted job resumes past it, as it does
+past another writer's compaction. pyiceberg rewrites the table's
+metadata file on every commit; the table properties
+`write.metadata.delete-after-commit.enabled` and
+`write.metadata.previous-versions-max` (`properties`) bound those.
+
+Args:
+    catalog: A pyiceberg catalog.
+    identifier: The sink table's identifier; the first write creates it.
+    app_id: The application id recorded in each snapshot. Default:
+        `"sverify:<name>"`.
+    name: The table's name in the plans that read the stored node.
+        Default: the last part of `identifier`.
+    location: The location of the table the first write creates.
+        Default: None, the catalog's default.
+    partition_by: The partition fields of the table the first write
+        creates, each `(column, transform)` or `(column, transform,
+        name)`; a transform is `"identity"`, `"year"`, `"month"`,
+        `"day"`, `"hour"`, `"bucket[N]"`, `"truncate[W]"` or a pyiceberg
+        `Transform`. Default: None, unpartitioned.
+    properties: Table properties of the table the first write creates,
+        such as `"write.target-file-size-bytes"`, besides the sink's own
+        (`sverify.*`). Default: None.
+    compact_every: Compact the table after every this many writes of
+        this process (`maintain`). Default: None, never.
+    snapshot_retention: With `compact_every`, then expire the snapshots
+        older than this and delete the files only they referenced
+        (`maintain(snapshot_retention=...)`). Nodes reading the stored node from an
+        expired snapshot read the whole table, so keep it longer than
+        the gap between their refreshes. Default: None, no expiry.
+    min_snapshots: The newest snapshots of the table's history an
+        expiry keeps, however old. Default: 1.
+    reproducible: What a rerun of a state must reproduce
+        (`sv.equivalent(...)`). Default: rows as a multiset,
+        doubles within the plan's bound (`sv.equivalent(floats="plan")`),
+        other values exact; `sv.equivalent()` asks for the same bits.
+
+Raises:
+    ValueError: A transform of `partition_by` is unknown, or
+        `properties` sets a `sverify.*` property, or `compact_every` or
+        `min_snapshots` is below 1.
+
+Attributes:
+    catalog: The catalog.
+    identifier: The sink table's identifier.
+    name: The table's name in the plans that read the stored node.
+    table_location: `location`, or None.
+    partition_by: The partition fields, as `(column, Transform, name or
+        None)`.
+    properties: `properties`, or an empty dict.
+    compact_every: Writes between compactions, or None.
+    snapshot_retention: The expiry's retention after a compaction, or
+        None.
+    min_snapshots: The newest snapshots an expiry keeps.
+
+Examples:
+    A sink partitioned by day, at a location of its own:
+
+    ```python
+    IcebergSink(
+        catalog,
+        "lake.daily",
+        location="s3://lake/daily",
+        partition_by=[("day", "day"), ("host", "identity")],
+        properties={"write.target-file-size-bytes": str(64 << 20)},
+    )
+    ```
+
+StaticSource(table: 'pa.Table', *, name: 'str', version: 'int' = 0, on_violation: 'Policy | None' = None) -> 'None'
+
+An in-memory Arrow table as a source, such as a small lookup table or
+the rows a test feeds in.
+
+Its `version` is the caller's (a release number, a batch id), and its
+`digest` is recorded next to it, so a sink can write a node reading it
+exactly once. `apply` changes some rows (the next refresh gets exactly
+that change); `replace` swaps the whole table (the next refresh diffs the
+two). `name` is the table's name in the plans that read it.
+
+Args:
+    table: The table's contents.
+    name: The table's name in the plans that read it. Required: two
+        sources of one name in a pipeline would collide.
+    version: The version of these contents. Default: 0.
+    on_violation: What a refresh does with a batch that breaks a
+        precondition on this source, for transforms that set no
+        `on_violation` of their own: `"error"`, `"quarantine"` or
+        `"hold"` (see `sverify.transform`). Default: None,
+        `"error"`.
+
+Attributes:
+    table: The current contents.
+    version: Their version.
+    digest: sha256 of their schema and bag of rows.
+    name: The table's name in the plans that read it.
+    on_violation: What a refresh does with a batch that breaks a
+        precondition, for transforms that set none: `"error"`,
+        `"quarantine"`, `"hold"`, or None (`"error"`).
+
+FlightSource(location: 'str', table: 'str', *, name: 'str | None' = None, schema: 'pa.Schema | None' = None, credentials: 'str | Secret | None' = None, timeout: 'float' = 30.0)
+
+A table of a numbered batch log on an Arrow Flight server, such as
+`FlightLog` (the module's docstring has the protocol).
+
+The cursor is `{"seq": n, "floor": f}`, the number of the last batch
+read, the server's floor at that read and, where the server names its
+log, the log's identity. Each refresh streams the
+batches after `n` (`do_get`) and appends them; the batches below the
+server's floor, dropped past its retention, come back as deletes. A
+restarted job resumes at a cursor its sink recorded (`restore`) unless
+the server dropped batches since: their rows can't be read as deletes
+any more, so the job reads the whole log again. The refresh report
+states what this rests on: the server numbers batches in order of
+arrival, never changes one, drops only whole batches below its
+floor, and names a new log when it numbers batches from 1 again.
+`refresh(audit=True)` reads the batches up to the cursor again and
+compares.
+
+Args:
+    location: The server, such as `"grpc://pi3:8815"`.
+    table: The table's name on the server.
+    name: The table's name in the plans that read it. Default: `table`.
+    schema: The table's schema. With it, contracts are proved without
+        asking the server, and a log that starts empty works. Default:
+        the first batch's.
+    credentials: The bearer token, by name or reference
+        (`sverify.io.Secret`, such as `"env:FLIGHT_TOKEN"`), read at each
+        connection and sent as the `authorization` header, and named in
+        the refresh's `credentials` as every source's are. Default: None.
+    timeout: Seconds a call may take. Default: 30.
+
+Examples:
+    ```python
+    import pyarrow as pa
+    import pyarrow.flight as fl
+    import sverify as sv
+    from sverify.io.flight import FlightLog, FlightSource
+
+    server = FlightLog()
+    client = fl.connect(f"grpc://127.0.0.1:{server.port}")
+    writer, _ = client.do_put(
+        fl.FlightDescriptor.for_path("samples"),
+        pa.schema([("host", pa.string()), ("cpu", pa.float64())]),
+    )
+    writer.write_table(pa.table({"host": ["a"], "cpu": [0.5]}))
+    writer.close()
+
+
+    @sv.transform()
+    def busy(samples):
+        return samples.filter(samples.cpu > 0.25)
+
+
+    node = busy(FlightSource(f"grpc://127.0.0.1:{server.port}", "samples"))
+    node.refresh()
+    ```
+
+SinkWrite(*, mode: "Literal['created', 'overwrite', 'merge', 'append', 'row_level', 'update', 'skipped']", version: 'int | None', contract: 'Contract', inserts: 'int' = 0, deletes: 'int' = 0, constraints: 'dict[str, str]' = <factory>) -> None
+
+What storing a node's state did, in any sink.
+
+Built by keyword: a sink of your own may return one from `write`.
+
+`mode` is how: `created` the table, `overwrite` it, `merge` the change
+(Delta), `append` the new rows or write the change `row_level` (Iceberg),
+`update` it with the change (a sink of your own), or `skipped` a state
+the table already holds. `version` is the table's version afterwards;
+`constraints` are the CHECK constraints the table has for the node's
+guarantees (Delta). `print` it for a one-line summary. A refresh's
+report lists the writes it made.
+
+Attributes:
+    mode: `"created"` (the first write made the table), `"overwrite"`
+        (the table's rows were replaced), `"merge"` (the change in one
+        MERGE commit, Delta), `"append"` (the change only added rows,
+        Iceberg), `"row_level"` (position deletes and new rows in one
+        snapshot, Iceberg), `"update"` (the change, written by a sink of
+        your own) or `"skipped"` (the table already has this state's
+        epoch).
+    version: The table's version afterwards (Delta), its snapshot
+        sequence number (Iceberg), or None if the sink has no versions.
+    contract: What the commit recorded.
+    inserts: Rows written.
+    deletes: Rows deleted.
+    constraints: The table's CHECK constraints from the node's
+        guarantees, by name (Delta; empty for Iceberg).
+
+Contract(*, node: 'str', plan: 'str', sources: 'dict[str, int]', epoch: 'int', not_null: 'list[str]', checks: 'dict[str, str]', unique: 'list[list[str]]', digests: 'dict[str, str]' = <factory>, cursors: 'dict[str, Any]' = <factory>, table_ids: 'dict[str, str]' = <factory>, fingerprints: 'dict[str, str]' = <factory>, engine: 'str | None' = None, engine_version: 'str | None' = None, sverify: 'str | None' = None, semantics: 'str | None' = None, package: 'str | None' = None, format: 'int' = 3) -> None
+
+What a sink records with each commit: which plan produced the data,
+from which source versions, and what it proved about every row.
+
+`DeltaSource.contract()` and `IcebergSource.contract()` read it back.
+sverify builds it, and a sink of your own stores `to_json()` and reads it
+back with `from_json`: user code does not construct one. Its fields are
+keyword-only.
+
+Attributes:
+    node: The stored node's name.
+    sources: The version of every source table the state was computed
+        from.
+    not_null: Columns the node proves NOT NULL: stated in `ensures`
+        (`_.col.notnull()`), or shown never NULL by its proved report
+        (not nullable in `Report.output`).
+    unique: Column sets the node proves unique.
+    cursors: The cursor of every source that can restore its table from
+        one (`Source.restore`), at its version in `sources`.
+    table_ids: The id of every source table that has one (a Delta
+        table's `metaData.id`), at its version in `sources`.
+    fingerprints: What identifies every source that names its place
+        where it has no table id (a Flight server and table), by name.
+
+Storage(options: 'Mapping[str, Any] | Callable[[], Mapping[str, str]] | None' = None, *, credentials: 'str | Secret | None' = None, reads: 'Sequence[str] | None' = None, writes: 'Sequence[str] | None' = None, name: 'str | None' = None)
+
+Options for the object store tables live in (credentials, region,
+endpoint), given once and passed to every source and sink that needs
+them: `DeltaSource(uri, storage_options=s3)`.
+
+Credentials go by name: `credentials="lake"` (or a reference
+such as `"bao:kv/pipelines/lake"`) is a `Secret` whose fields are
+options, read when a table is opened; an option's value can be a
+`Secret` too. Without credentials the store's default chain applies
+(environment variables, `~/.aws` profiles, instance or pod roles, the
+OIDC login of a CI job), which is what a pipeline should prefer.
+`options` can also be a function returning a fresh mapping, called
+every time a table is opened, so a long-running job can renew an
+expiring token. sverify keeps no value, and `repr` shows option and
+credential names only.
+
+`reads` and `writes` declare what the credential may touch, as URI
+prefixes; a named credential's configuration can declare them
+instead (`Resolver`). `sverify check` warns about a sink outside
+`writes` and a source outside `reads` and `writes`.
+
+The options are delta-rs's (`deltalake`'s `storage_options`), such as
+`AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+`AWS_SESSION_TOKEN`, `GOOGLE_SERVICE_ACCOUNT` or `AZURE_STORAGE_ACCOUNT_NAME`.
+A source or sink of your own can take a `Storage` too and call
+`options()`, and so can an Iceberg catalog:
+`load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`.
+
+Args:
+    options: The options, values or `Secret`s, or a function returning
+        them. Default: none.
+    credentials: A secret whose fields are options, by name or
+        reference. Default: none, the store's default chain.
+    reads: URI prefixes the credentials may read. Default: the
+        configuration's for a named credential, else unknown.
+    writes: URI prefixes the credentials may write. Default: likewise.
+    name: The credential's name in reports when `credentials` is not
+        given, such as the CI role's. Default: "default chain".
+
+Attributes:
+    credentials: The secret whose fields are options, or None.
+
+Examples:
+    ```python
+    from sverify.io import DeltaSink, DeltaSource, Secret, Storage
+
+    s3 = Storage(
+        {"AWS_REGION": "eu-central-1", "AWS_SECRET_ACCESS_KEY": Secret("env:LAKE_KEY")},
+        writes=["s3://lake/marts/"],
+    )
+    lake = Storage(credentials="lake")   # [tool.sverify.secrets.names] lake = ...
+    orders = DeltaSource("s3://lake/orders", storage_options=lake)
+    sink = DeltaSink("s3://lake/marts/paid", storage_options=s3)
+    ```
+
+
+## Credentials
+
+Credentials by reference: a `Secret` names where a value lives and is read through the `Resolver` that `set_resolver` installs, and a node lists the credentials it uses per table (`CredentialUse`; `sverify.io`).
+
+
+
+Secret(ref: 'str | Secret')
+
+A secret, by reference: where its value lives, never the value.
+
+A reference is `scheme:path`, with `#field` to pick one field of a
+secret that holds several:
+
+| Reference | Where |
+|---|---|
+| `env:NAME` | the variable `NAME`; `env:PREFIX_*`: those with the prefix, as fields |
+| `file:/run/secrets/token` | a file's text; a JSON object or `KEY=value` lines give fields |
+| `bao:kv/pipelines/lake#token` | OpenBao's KV store (`vault:` for Vault, the same API) |
+| `aws-sm:prod/lake#secret_key` | AWS Secrets Manager (`sverify[secrets-aws]`) |
+| `gcp-sm:projects/p/secrets/lake` | Google Secret Manager (`sverify[secrets-gcp]`) |
+| `azure-kv:my-vault/lake` | Azure Key Vault (`sverify[secrets-azure]`) |
+| `keychain:service/account` | the OS keychain (`sverify[secrets-keychain]`) |
+
+A bare name such as `"lake"` is looked up in the configuration
+(`Resolver`): its `names` table maps it to a reference, else the
+default backend reads it (by default the environment, `lake` as
+`LAKE`, `flight-token` as `FLIGHT_TOKEN`).
+
+`repr` and `str` show the reference. The value is read when asked for,
+each time (`value`, `fields`), through the resolver `set_resolver`
+installed, by default the one the configuration describes.
+
+Args:
+    ref: A name or a reference.
+
+Raises:
+    SecretError: `ref` is neither a name nor a reference. The message
+        does not repeat it, in case it is a value given by mistake.
+
+Examples:
+    ```python
+    import os
+    from sverify.io import Secret
+
+    os.environ["EXAMPLE_TOKEN"] = "test-value"
+    token = Secret("env:EXAMPLE_TOKEN")
+    print(token)          # env:EXAMPLE_TOKEN
+    assert token.value() == "test-value"
+    ```
+
+Resolver(names: 'Mapping[str, Any] | None' = None, *, default: 'str' = 'env', backends: 'Mapping[str, Any] | None' = None, cache_seconds: 'float' = 60.0)
+
+Looks secrets up: which backend reads each scheme, what each bare
+name stands for, and the scope of each credential.
+
+The default resolver comes from configuration: the TOML file
+`SVERIFY_SECRETS` names, else the `[tool.sverify.secrets]` table of the
+nearest `pyproject.toml` (from the working directory up), else none.
+
+```toml
+[tool.sverify.secrets]
+default = "env"            # the backend that reads bare names
+
+[tool.sverify.secrets.bao]  # options of a backend, by scheme
+address = "https://bao.example.ts.net:8200"
+auth = "jwt"
+role = "pipelines-production"
+
+[tool.sverify.secrets.names]
+eurostat = "env:EUROSTAT_TOKEN"
+lake = { ref = "bao:kv/pipelines/production", writes = ["s3://lake/production/"] }
+```
+
+A name's `reads` and `writes` are the URI prefixes its credential may
+read and write; `Storage(credentials=name)` takes them, and `sverify
+check` warns about a source or sink outside them.
+
+Remote backends' answers are kept for `cache_seconds` (default 60), so
+a refresh that opens many tables asks once; environment variables and
+files are read every time.
+
+Args:
+    names: Bare names, mapped to references or to tables with `ref`,
+        `reads` and `writes`.
+    default: The scheme that reads bare names not in `names`. Default
+        "env".
+    backends: Backends by scheme: options for a built-in one, or an
+        object with `get(path)`. An object under a scheme of its own
+        serves the bare names, as the `default`; references name the
+        built-in schemes only.
+    cache_seconds: How long remote answers are kept. 0 keeps none.
+
+set_resolver(resolver: 'Resolver | None') -> 'None'
+
+Install the resolver every `Secret` reads through; None goes back to
+the configuration's (read again on next use).
+
+Args:
+    resolver: The resolver, or None.
+
+CredentialUse(table: 'str', credential: 'str', access: 'Access', location: 'str | None' = None, in_scope: 'bool | None' = None) -> None
+
+One credential a node uses: its name, never a value.
+
+Attributes:
+    table: The source's or sink's name.
+    credential: The credential's name or reference (`sverify.io.Secret`),
+        "default chain" for what the store finds itself, or "inline
+        values" for options given as values.
+    access: "read" or "write".
+    location: Where: the table's URI, a catalog identifier or a server.
+    in_scope: Whether `location` lies inside what the credential may
+        read or write (`Storage(reads=, writes=)`), or None when that
+        is not known.
+
+
+## Your own sources and sinks
+
+Read from an API, a database or a folder of files with one `read` method, and write anywhere with one `write` method; sverify keeps the versions, the changes, the contract and the exactly-once writes. Table formats with metadata implement the full `VersionedSource` protocol.
+
+
+
+Source(name: 'str', *, schema: 'pa.Schema | None' = None, assumes: 'str | None' = None, on_violation: "Literal['error', 'quarantine', 'hold'] | None" = None, credentials: 'str | Secret | Sequence[str | Secret] | None' = None)
+
+A table you read yourself: subclass it and implement `read`.
+
+`read(since)` returns what is new since the cursor of the last read (a
+`Batch`), or None if nothing is. The first read gets `since=None` and
+returns the whole table. Each batch that changes something is a new
+version of the source (1, 2, ...), and a refresh hands the nodes reading
+it exactly the change between their version and the latest:
+
+- `kind="append"` batches are the rows added. That rests on an
+  assumption, such as "rows are only ever appended, in order of `ts`":
+  state it as `assumes`, and the refresh report repeats it.
+  `refresh(audit=True)` reads the whole table again (`reread`) and
+  raises `AuditError` where the assumption broke.
+- `kind="snapshot"` batches are the whole table. The source diffs each
+  against the last, so the change is exact and nothing is assumed.
+- `kind="changes"` batches are rows added and removed, trusted as read.
+
+The source keeps the whole table (all columns) as of its latest version
+in memory, in the Python process. It needs it for `snapshot`, to diff
+`kind="snapshot"` batches and to digest what a restarted job reads; the
+views' joins and keys read the pipeline's own copy in the engine's
+store. That table is state sverify holds, of the size of the input, and
+the 1.0 size bar of #1329 does not cover it. It has no metadata:
+preconditions on it are checked on the rows. Versions count reads, and a
+sink records the version of each source next to its cursor. A restarted
+job reads the whole table again, unless the source implements `restore`:
+then it starts from the table as of the cursor its sink recorded, and
+the first refresh reads only what is new since (`read(cursor)`). A
+source that cannot restore has its sink record a digest of its contents:
+a restarted job whose first read has the recorded digest resumes there,
+and writes nothing. Otherwise its stored nodes are recomputed and
+written again in full, with versions above the ones their sink recorded,
+so the sink still writes exactly once; a sink that holds other contents
+at a version this process also reached is written over.
+
+Args:
+    name: The table's name in the plans that read it.
+    schema: The table's schema. With it, building a node proves the
+        transform's contract without reading the source, so the first
+        read happens at the first refresh; it is needed when the first
+        read may return nothing. Default: the first batch's.
+    assumes: What the batches rest on, such as `"rows are only
+        appended, in order of ts"`. Default: None.
+    on_violation: What a refresh does with a batch that breaks a
+        precondition on this source, for transforms that set no
+        `on_violation` of their own: `"error"`, `"quarantine"` or
+        `"hold"` (see `sverify.transform`). Default: None,
+        `"error"`.
+
+Attributes:
+    name: The table's name in the plans that read it.
+    assumes: What the batches rest on, or None.
+    on_violation: What a refresh does with a batch that breaks a
+        precondition, for transforms that set none: `"error"`,
+        `"quarantine"`, `"hold"`, or None (`"error"`).
+
+Examples:
+    A source reading new rows from a list, by an increasing id:
+
+    ```python
+    import pyarrow as pa
+    import sverify as sv
+    from sverify.io import Batch, Source
+
+    rows = [{"id": 1, "amount": 30}, {"id": 2, "amount": 5}]
+
+
+    class Orders(Source):
+        def read(self, since):
+            new = [r for r in rows if since is None or r["id"] > since]
+            if not new:
+                return None
+            return Batch(table=pa.Table.from_pylist(new), cursor=new[-1]["id"])
+
+
+    @sv.transform()
+    def big_orders(orders):
+        return orders.filter(orders.amount > 10)
+
+
+    big = big_orders(Orders("orders", assumes="ids only grow"))
+    big.refresh()
+    rows.append({"id": 3, "amount": 50})
+    print(big.refresh())
+    # big_orders:
+    #   orders@v1→v2: 1 insert(s), 0 delete(s); Δ trusted as rows appended
+    #   to orders v1→v2, assuming ids only grow; reads orders in place at v2,
+    #   its deletes found against the table it holds
+    #   view big_orders: orders@v2
+    ```
+
+Batch(*, table: 'Any', cursor: 'Any' = None, kind: 'Kind' = 'append', deletes: 'Any' = None) -> None
+
+What a `Source` read: new rows and the cursor to read from next time.
+
+Built by keyword: a source of your own returns one.
+
+Attributes:
+    table: The rows, as an Arrow table, a Polars or pandas DataFrame, a
+        Polars LazyFrame, or anything else `pyarrow.table` accepts. What
+        they are depends on `kind`.
+    cursor: Where the next read starts: `read(since=cursor)`. Any value,
+        such as the greatest timestamp read or the files read so far.
+        Default: None.
+    kind: `"append"`: `table` is rows added since the last read (the
+        default). `"snapshot"`: `table` is the whole table; the source
+        diffs it against the last read. `"changes"`: `table` is rows
+        added and `deletes` rows removed (one copy each).
+    deletes: With `kind="changes"`, the rows removed, in the same forms
+        as `table`. Default: None.
+
+from_query(fn: 'Callable[[Any], Any]', *, cursor_on: 'str', name: 'str', schema: 'pa.Schema | None' = None, credentials: 'str | Secret | Sequence[str | Secret] | None' = None) -> 'Source'
+
+A source that reads new rows by a high-water mark: `fn(since)`
+returns the rows whose `cursor_on` column is greater than `since` (all
+rows when `since` is None), and the next read starts from the greatest
+value it returned.
+
+This assumes rows only arrive with a greater `cursor_on` than any read
+before; a late or corrected row is missed. The refresh report says so,
+and `refresh(audit=True)` catches it: it reads `fn(None)` up to the
+cursor and compares.
+
+Args:
+    fn: Called with the last cursor, or None; returns the new rows (an
+        Arrow table, a Polars or pandas DataFrame, ...) or None.
+    cursor_on: The column whose greatest value is the cursor.
+    name: The table's name in the plans that read it.
+    schema: The table's schema, if `fn(None)` may return nothing.
+        Default: that of the first rows.
+
+    credentials: The secrets `fn` reads, by name or reference
+        (`sverify.io.Secret`), so reports list them. Read one
+        inside `fn` with `Secret(name).value()`. Default: none.
+Returns:
+    The source.
+
+Examples:
+    ```python
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import sverify as sv
+    from sverify.io import from_query
+
+    payments = pa.table({"id": [1, 2], "ts": [10, 20], "amount": [30, 5]})
+
+
+    def new_payments(since):
+        if since is None:
+            return payments
+        return payments.filter(pc.greater(payments["ts"], since))
+
+
+    @sv.transform()
+    def big(payments):
+        return payments.filter(payments.amount > 10)
+
+
+    node = big(from_query(new_payments, cursor_on="ts", name="payments"))
+    node.refresh()
+    ```
+
+from_frame(fn: 'Callable[[], Any]', *, name: 'str', schema: 'pa.Schema | None' = None, credentials: 'str | Secret | Sequence[str | Secret] | None' = None) -> 'Source'
+
+A source that reads the whole table on every refresh: `fn()` returns
+it. Each read is diffed against the last, so the nodes reading it get
+the exact change and nothing is assumed; a read that changes nothing is
+no new version.
+
+Args:
+    fn: Returns the table (an Arrow table, a Polars or pandas DataFrame,
+        ...), or None if it is not there.
+    name: The table's name in the plans that read it.
+    schema: The table's schema, if `fn()` may return None. Default:
+        that of the first read.
+
+    credentials: The secrets `fn` reads, by name or reference
+        (`sverify.io.Secret`), so reports list them. Read one
+        inside `fn` with `Secret(name).value()`. Default: none.
+Returns:
+    The source.
+
+Examples:
+    ```python
+    import pyarrow as pa
+    from sverify.io import from_frame
+
+    regions = from_frame(
+        lambda: pa.table({"customer": ["ada"], "region": ["eu"]}), name="regions"
+    )
+    ```
+
+from_files(path: 'str', *, format: 'str' = 'parquet', name: 'str', schema: 'pa.Schema | None' = None, filesystem: 'Any' = None, credentials: 'str | Secret | Sequence[str | Secret] | None' = None) -> 'Source'
+
+A source that reads the files dropped in a directory: each refresh
+reads the files that are new since the last, and appends their rows.
+The cursor is the list of files read.
+
+This assumes files are only added: a file changed or removed after it
+was read is not noticed, except by `refresh(audit=True)`, which reads
+the files read so far again and compares.
+
+Args:
+    path: The directory, as a path or a URI such as `s3://bucket/drop`.
+    format: The files' format and suffix, as `pyarrow.dataset` names it:
+        `"parquet"` (the default), `"csv"`, `"feather"`, `"json"`.
+    name: The table's name in the plans that read it.
+    schema: The table's schema, if the directory may start empty.
+        Default: that of the first files.
+    filesystem: A `pyarrow.fs.FileSystem` to read `path` with, such as
+        one with credentials. Default: the one `path`'s URI names, with
+        its default credentials (environment, profile, role).
+
+    credentials: The secrets `filesystem` was built with, by name or
+        reference (`sverify.io.Secret`), so reports list them.
+        Default: none.
+Returns:
+    The source.
+
+Sink(name: 'str', *, app_id: 'str | None' = None, location: 'str | None' = None, reproducible: 'Lenses | None' = None)
+
+Where `node.write(sink)` stores a node: subclass it and implement
+`write`.
+
+Every refresh hands `write` the node's new state as a `SinkChange`: the
+rows added and removed since the last write, or the whole table, with
+the contract to record. sverify writes each state exactly once: it skips
+a state whose `contract.epoch` the sink has already committed
+(`contract`), unless another plan (`contract.plan`) committed it, or
+the committed state was computed from other tables (a source with
+another table id, `contract.table_ids`, or at a lower version: dropped
+and created again): then the whole table replaces those rows. By default that record is
+kept in memory; override `contract` to read it back from the sink, so
+a restarted job does not write a state again. The nodes reading the stored node read what this
+process wrote, with its exact changes, unless `source` returns a source
+that reads the sink. A restarted job writes its first state in full.
+
+When two processes refresh the same sink, `write` must fail for the one
+that commits second: raise `sverify.errors.ConcurrentWriteError` if the
+sink no longer holds what `contract` returned. If the sink then holds the
+state this refresh was writing, the refresh reports it as already
+committed; otherwise the error reaches the caller, and the next refresh
+writes the whole table.
+
+Args:
+    name: The stored table's name in the plans that read it.
+    app_id: Identifies the writer in what the sink records. Default:
+        `"sverify:<name>"`.
+    location: Where the table is, for reports and errors. Default:
+        `name`.
+    reproducible: What a rerun of a state must reproduce
+        (`sv.equivalent(...)`): the sink commits each epoch
+        once, so a rerun has to give the same rows up to this. Default:
+        rows as a multiset, doubles within the bound the checker proves
+        for the plan (the bound `report.lenses` prints, `sv.equivalent(floats="plan")`),
+        other values exact. A sink whose consumers need the same bits
+        on a rerun states `sv.equivalent()`; one with a fixed tolerance
+        states it, for example `sv.equivalent(floats=sv.within(rel=1e-12))`.
+
+Attributes:
+    name: The stored table's name in the plans that read it.
+    app_id: Identifies the writer.
+    location: Where the table is.
+    reproducible: What a rerun must reproduce.
+
+Examples:
+    A sink that writes each state as a Parquet file, and keeps the
+    contract next to it:
+
+    ```python
+    import tempfile
+    from pathlib import Path
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import sverify as sv
+    from sverify.io import Contract, Sink, StaticSource
+
+
+    class ParquetSink(Sink):
+        def __init__(self, path):
+            super().__init__(Path(path).stem, location=str(path))
+            self.path = Path(path)
+            self.record = self.path.with_suffix(".contract.json")
+
+        def contract(self, version=None):
+            if not self.record.exists():
+                return None
+            return Contract.from_json(self.record.read_text(encoding="utf-8"))
+
+        def write(self, change):
+            pq.write_table(change.table, self.path)
+            self.record.write_text(change.contract.to_json(), encoding="utf-8")
+
+
+    @sv.transform()
+    def big_orders(orders):
+        return orders.filter(orders.amount > 10)
+
+
+    orders = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
+    out = Path(tempfile.mkdtemp()) / "big_orders.parquet"
+    big = big_orders(orders).write(ParquetSink(out))
+    print(big.refresh().writes[0])  # big_orders from orders@v0: overwrite, 1 row(s) ...
+    print(big.refresh().writes[0])  # big_orders from orders@v0: already committed
+    ```
+
+SinkChange(*, view: 'IncrementalView', contract: 'Contract', schema: 'pa.Schema', change: 'pa.Table | None')
+
+What a sink writes for one state of its node: the change since the
+state it wrote last, or the whole table.
+
+The tables are built when first used, so a sink that reads only
+`inserts` and `deletes` does not build `table`.
+
+Attributes:
+    contract: What to record with the write (`Contract`): the node, the
+        plan, the source versions and what the node proved about every
+        row. `contract.epoch` grows with every state; a sink that stores
+        it can tell the state it holds (`Sink.contract`).
+    schema: The table's schema: the node's columns, NOT NULL where the
+        node proves it.
+    replace: True if the sink's contents must be replaced by `table`:
+        the first write, contents this process did not write, or
+        contents another plan wrote. Then `inserts` is `table` and
+        `deletes` is empty.
+
+sink_from(fn: 'Callable[[pa.Table], Any]', *, name: 'str', credentials: 'str | Secret | Sequence[str | Secret] | None' = None) -> 'Sink'
+
+A sink that hands the node's whole table to `fn` whenever it
+changes: `node.write(sink_from(save, name="paid"))`.
+
+Each state is written once per process: a refresh that changes nothing
+does not call `fn`. A restarted job calls it again with the table it
+computes.
+
+Args:
+    fn: Called with the table (an Arrow table) to store; what it returns
+        is ignored.
+    name: The stored table's name in the plans that read it.
+    credentials: The secrets `fn` writes with, by name or reference
+        (`sverify.io.Secret`), so reports list them. Read one
+        inside `fn` with `Secret(name).value()`. Default: none.
+
+Returns:
+    The sink.
+
+Examples:
+    ```python
+    import pyarrow as pa
+    import sverify as sv
+    from sverify.io import StaticSource, sink_from
+
+    orders = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
+
+
+    @sv.transform()
+    def big_orders(orders):
+        return orders.filter(orders.amount > 10)
+
+
+    big = big_orders(orders).write(
+        sink_from(lambda t: t.to_pandas().to_csv("big.csv"), name="big")
+    )
+    ```
+
+VersionedSource(*args, **kwargs)
+
+What a pipeline needs of a source: a table with integer versions that
+hands out its snapshot and its change between two versions. Delta and
+Iceberg tables implement it (`sverify.io`).
+
+Sources you write yourself usually subclass `sverify.io.Source`
+instead, which implements this protocol on top of one `read` method.
+Implement it directly for a table format with metadata facts and a
+change feed; `SourceBatch.from_changes` and `from_snapshot` build what
+`changes` returns.
+
+Attributes:
+    name: The table's name in the plans that read it.
+
+Snapshot(*, version: 'int', table: 'pa.Table', facts: 'list[Fact]') -> None
+
+A table at one version, as a source hands it to a pipeline: what
+`VersionedSource.snapshot` returns.
+
+Built by keyword: a versioned source of your own returns one.
+
+Attributes:
+    version: The version.
+    table: The rows at that version.
+    facts: What the metadata says about every row (`sverify.contracts.Fact`),
+        such as file statistics; empty if nothing is known.
+
+SourceBatch(*, start: 'int', end: 'int', snapshot_facts: 'list[Fact]', changes: 'Changes | None' = None, facts: 'list[Fact]' = <factory>, assumes: 'str' = '', mode: "Literal['change_feed', 'snapshot_diff']" = 'change_feed', snapshot: 'pa.Table | None' = None, fallback: 'str | None' = None, schema: 'pa.Schema | None' = None) -> None
+
+What a versioned source has between a recorded version and its latest
+one: what `VersionedSource.changes` returns.
+
+Built by keyword: a versioned source of your own returns one.
+
+Either `changes` from the format's change feed (the net change, with
+`facts` about the inserted rows and the assumption it rests
+on, `assumes`), or the new `snapshot` alone with the reason the feed is unavailable
+(`fallback`). Build one with `unchanged`, `from_changes` or
+`from_snapshot`.
+
+Attributes:
+    start: The version the batch starts from (`since`).
+    end: The version it reaches.
+    snapshot_facts: What the metadata says about every row at `end`.
+    changes: The change, or None with `snapshot`.
+    facts: What the metadata says about the inserted rows.
+    assumes: What the change rests on, for the refresh report.
+    mode: `"change_feed"` (trusted) or `"snapshot_diff"` (exact), as `SourceRefresh.mode`.
+    snapshot: The table at `end`, when there is no change.
+    fallback: Why there is no change, with `snapshot`.
+    schema: The table's schema at `end`; None: the one recorded.
+
+Fact(condition: 'str', source: 'str', rows: 'int | None' = None) -> None
+
+What table metadata says about every row of a table, as a SQL
+condition, and where it comes from ("Delta constraint", "file stats @v3").
+The metadata is trusted; facts only discharge preconditions through Lean
+(`contract_sound` on the table itself), never by name.
+
+Stored(location: 'str', location_key: 'str', plan: 'str', sources: 'dict[str, int]', digests: 'dict[str, str]', table: 'pa.Table', table_ids: 'dict[str, str] | None' = None, engine: 'str | None' = None, engine_version: 'str | None' = None, sverify: 'str | None' = None, semantics: 'str | None' = None, package: 'str | None' = None) -> None
+
+A node's state as a sink stored it, which a restarted job's first
+refresh resumes from (`DeltaSource.stored`, `IcebergSource.stored`).
+Trusted: the sink's table holds exactly the node's rows at `sources`; it
+does while the sink is the only writer, and the sources check that the
+last commit is the sink's.
+
+
+## Engines and SQL
+
+Run a checked plan on DuckDB, Polars or Spark, or write it as DuckDB, Snowflake or Spark SQL (`Node.to_sql`, `Report.to_sql`; `sverify.engines`). `Dialect`'s SQL-writing methods change as functions land, so they are left out; subclassing it is outside the 1.x promise. So are `Native`'s members, while the native scans move into the engine packages.
+
+
+
+connect(engine: 'Engine | None' = None) -> 'Connection'
+
+A new, empty connection whose plans run on `engine`.
+
+Args:
+    engine: `"duckdb"` or `"polars"` (see
+        `sverify.engines.ENGINES`). Default: the installed default
+        engine (`ProfilePlugin.default`: DuckDB).
+
+Returns:
+    A connection with no tables. Add them with
+    `Connection.create` or `Connection.put`.
+
+Raises:
+    ValueError: `engine` is unknown.
+
+run_plan(con: 'Connection', plan: 'str', engine: 'Engine | Any' = None, *, keep: 'bool' = False, finite: 'Finite' = True, tie_free: 'bool' = False, asof: 'Sequence[dict]' = (), credentials: 'Mapping[str, Any] | None' = None) -> 'pa.Table | Resident'
+
+Run a plan in Lean's written form on `engine` (default: the
+connection's), over the tables of `con`. `"spark"` runs it
+on the local Spark session (`sverify_spark.engine.session`), and a Spark
+session as `engine` runs it there. Any other engine an installed package
+registers (`sverify.profiles`, `ProfilePlugin.runner`) runs by its name,
+or on a session of it, through that package's runner.
+
+DuckDB runs the SQL `sverify.engines.plan.to_sql` writes for the plan, Polars
+a translation to a lazy frame, Spark the Spark SQL
+`sverify.engines.plan.to_sql` writes in Spark's dialect
+(`sverify_spark.dialect.SPARK`); each gives the result `Rel.eval` gives.
+A plugin engine runs what its package's runner writes.
+This is `sverify.engines.run`.
+
+Args:
+    con: The connection whose tables the plan reads.
+    plan: A plan in Lean's written form (a node's `plan`, or
+        `sverify.engines.plan.written_plan`'s output).
+    engine: `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or
+        the name or a session of an engine a plugin package registers.
+        Default: the connection's engine.
+    keep: On DuckDB, leave the result in DuckDB, as a `Resident` table.
+        Other engines ignore it. Default: False.
+    finite: On DuckDB, Polars and Spark, check that no operation on finite
+        doubles gives `±∞` (`Issue.infinite`), the reference's
+        precondition. Default: True; `Report.run` passes `"aggregates"` for
+        a plan verified with `semantics="duckdb"`, which allows an
+        operation's `±∞` but not an aggregate's (ruling 200 A4(2)); False
+        writes no check.
+    tie_free: On Spark, the plan's windows have no ties on data that
+        meets its preconditions (a proved report's `deterministic`), so
+        they run with the sort keys alone (`to_sql`'s `deterministic`).
+        Default: False; `Report.run` and a stored node's refresh pass
+        the report's fact.
+    asof: The plan's as-of join sites, as the checker reports them
+        (`asof_checks`): on DuckDB, the plan's as-of joins run as its
+        ASOF JOIN where the writer can (`to_sql`'s `asof`). Other
+        engines are not given any. Default: none.
+    credentials: For an engine whose runner takes secrets
+        (`ProfilePlugin.credentials`): a secret's name or reference
+        (`sverify.io.Secret`) by keyword, in place of the plugin's
+        default name. The runner gets each as a `Secret`, never a
+        value. Default: the plugin's names, which `Report.run` and a
+        refresh always use.
+
+Returns:
+    The result as an Arrow table, with the plan's output names; with
+    `keep` on DuckDB, a `Resident` table.
+
+Raises:
+    ValueError: `engine` is unknown, the checker rejects the plan, or
+        `credentials` names a secret the engine's runner does not take.
+    ImportError: The engine is an extra that is not installed.
+    sverify.engines.UnsupportedError: The plan uses something the engine's
+        SQL dialect cannot express (DuckDB, Spark). Polars refuses what
+        its translation does not cover with a `ValueError` of its own.
+
+Examples:
+    The plan of a transform, on every engine:
+
+    ```python
+    import ibis
+    import pyarrow as pa
+    import sverify as sv
+    from sverify.engines import ENGINES, run
+    from sverify.io import StaticSource
+
+    orders = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
+
+
+    @sv.transform()
+    def big_orders(orders):
+        return orders.filter(orders.amount > 10)
+
+
+    plan = big_orders(orders).internal_plan  # the plan the checker proved
+
+    con = sv.connect()
+    con.create("orders", ibis.schema({"id": "int64", "amount": "int64"}), [(1, 30), (2, 5)])
+    for engine in ENGINES:
+        assert run(con, plan, engine).to_pylist() == [{"id": 1, "amount": 30}]
+    ```
+
+engines.ENGINES
+
+Built-in immutable sequence.
+
+If no argument is given, the constructor returns an empty tuple.
+If iterable is specified the tuple is initialized from iterable's items.
+
+If the argument is a tuple, the return value is the same object.
+
+Connection(engine: 'Engine | None' = None)
+
+Named Arrow tables, and the engine that runs plans over them.
+
+`sverify.connect()` makes one; the class is for type hints.
+
+* `create(name, schema, rows)` and `put(name, table)` add a table;
+  `get(name)` is the table as given, the input of every engine, and
+  `rows(name)` its rows. A table may instead be one DuckDB reads where
+  it is: a table format's files (`Scan`), or a table DuckDB holds, such
+  as a view's state (`Resident`).
+* `table(name)` is an Ibis table bound to it, through an Ibis DuckDB
+  backend that views the Arrow tables. Contracts find a table's data
+  and metadata through it, and Ibis's own `execute` works on it;
+  `con.table(name).get_backend()` is the backend, for SQL of your own.
+* `engine` runs plans (`sverify.engines.run`) unless a call names
+  another.
+
+Args:
+    engine: `"duckdb"` or `"polars"`. Default: the installed default engine
+        (`ProfilePlugin.default`: DuckDB).
+
+Attributes:
+    engine: The engine that runs plans unless a call names another.
+
+Raises:
+    ValueError: `engine` is unknown.
+
+Native()
+
+A table DuckDB reads where it is, with its Arrow `schema`.
+
+Dialect(name: 'str', guards: 'bool' = True, finite: 'Finite' = True, orders_text: 'bool' = False, decimals: 'bool' = False) -> None
+
+SQL syntax and semantics of one engine.
+
+Every hook takes SQL text for its operands (each already self-contained,
+e.g. parenthesised) and returns SQL text. The defaults are ANSI SQL;
+subclasses override what their engine writes differently and raise
+`Unsupported` for what it cannot do.
+
+Name a dialect where SQL is written (`"duckdb"`, `"snowflake"`,
+`"spark"`); `sverify.sql.dialect_of` gives its object, as each engine's
+plugin provides it (`ProfilePlugin.dialect`). This is
+`sverify.engines.Dialect`. Its fields (`name`, `guards`, `finite`,
+`decimals`) are public; its SQL-writing methods change whenever a
+function lands, so they and subclassing are outside the 1.x promise
+(`docs/stability.md`).
+
+Attributes:
+    name: The engine's name, used in `Unsupported` messages.
+
+UnsupportedError(*args: object, construct: str | None = None, sql: str | None = None)
+
+Sverify refuses the input: the SQL lift or the Ibis producer cannot
+read it, Lean's model does not cover it, or an engine or SQL dialect
+cannot run it. The message says which construct, and why.
+
+The SQL lift, the Ibis producer, the SQL writer and the Polars
+translator raise subclasses of it, so `except sverify.errors.UnsupportedError`
+catches every refusal, whichever step made it. It is a `ValueError`.
+
+run_sharded(plan: 'str | dict', shards: 'Sequence[Mapping[str, pa.Table]]', *, sharded: 'Sequence[str]', broadcast: 'Mapping[str, pa.Table] | None' = None, keys: 'Mapping[str, Sequence[str]] | None' = None, unique: 'Mapping[str, Sequence[Sequence[str]]] | None' = None, reproducible: 'Lenses | None' = None, max_workers: 'int | None' = None, tolerance: 'bool' = False) -> 'pa.Table | Sharded'
+
+The plan's result on all the data, computed shard by shard on Polars.
+This is `sverify.engines.run_sharded`.
+
+Each shard maps every table of `sharded` to its rows on that shard;
+`broadcast` holds the other tables. The result equals the plan's on the
+concatenated shards, as a bag (row order is not kept). `SUM` and `AVG`
+of doubles round as the split makes them, so they are split only where
+`reproducible` accepts doubles within a tolerance: within the proved
+bound τ, which `tolerance=True` reports, or within a stated tolerance
+that every row's τ meets.
+
+Before running, the split keys and `unique` column sets are checked on
+the data.
+
+Args:
+    plan: A Substrait JSON plan, as a string or parsed.
+    shards: One mapping per shard, from each table of `sharded` to its
+        rows on that shard.
+    sharded: The names of the tables split across shards.
+    broadcast: The other tables the plan reads, each the same on every
+        shard. Default: none.
+    keys: Split keys, as a mapping from sharded table name to columns:
+        rows with equal values on them are always on the same shard.
+        Default: none.
+    unique: Keys of whole tables, as a mapping from table name to a list
+        of column sets. They let windows run on each shard. Default:
+        none.
+    reproducible: What the result must match, as `sv.equivalent(...)`
+        states it, the type `Report.run` and the sinks take. Its
+        `floats` decides the doubles: `"exact"` refuses `SUM` and `AVG`
+        of doubles; `"plan"` splits them within the proved bound τ;
+        `sv.within(...)` splits them and raises where a row's τ exceeds
+        the tolerance. Default None: exact.
+    max_workers: The number of threads running shards in parallel.
+        Default: `ThreadPoolExecutor`'s default.
+    tolerance: Return a `Sharded`: the result, with the tolerance τ of
+        each split double per row (see the module docstring). Default:
+        False.
+
+Returns:
+    The plan's result, as an Arrow table, or with `tolerance=True` a
+    `Sharded` holding it.
+
+Raises:
+    ValueError: The plan's result would depend on how the rows are
+        split (`sverify.partition.NotShardable`, a `ValueError`, saying
+        why); there are no shards; a shard's tables are not exactly
+        `sharded`; rows with equal split keys are on two shards; a
+        `unique` column set has two equal rows; `keys` or `unique`
+        name unknown columns; or a row's τ exceeds the tolerance
+        `reproducible` states; a table differs from the schema the plan
+        was verified for (a NULL in a non-null column, a changed type,
+        an integer outside its declared width).
+
+Sharded(table: 'pa.Table', tolerance: 'dict[str, list[float]]' = <factory>, rows_exact: 'bool' = True) -> None
+
+`run_sharded(..., tolerance=True)`: the result, and how far its split
+doubles may be from Lean's values.
+
+
+## ASOF joins
+
+Align two time series, each row with the latest earlier row of the other.
+
+
+asof_join(left: ibis.expr.types.relations.Table, right: ibis.expr.types.relations.Table, on: str, by: str | collections.abc.Sequence[str] = (), tolerance: Any = None, *, how: Literal['left', 'inner'] = 'left', max_pairs: int | None = 100000000) -> ibis.expr.types.relations.Table
+
+Match each left row with the latest right row at or before it.
+
+`on` is the time column of both tables; rows match only when their `by`
+columns are equal and `left.on - tolerance <= right.on <= left.on`.
+The output has one row per left row, whatever its `by` and `on` values
+(an inner join drops the rows without a match). With `how="left"`, left
+rows without a match are kept with NULLs. A key of `left` that `requires`
+states is proved a key of the output. The output has the left columns,
+then the right ones except `by`, with clashing names suffixed `_right`
+(so `on_right` is the time of the match).
+
+Args:
+    left: The table whose rows are matched; one output row per left row.
+    right: The table to take the latest earlier row from. For the result
+        to be determined, `requires` must give it a key on `(*by, on)`.
+    on: The time column, of the same name in both tables.
+    by: Columns that must be equal for rows to match, as one name or a
+        sequence. Default: none.
+    tolerance: How much earlier than the left row a match may be (an
+        Ibis interval, or a number for numeric time columns). Default
+        None: no limit. The join computes `on - tolerance`, which
+        overflows at the type's smallest value; a contract infers the
+        lower bound on the left `on` column that rules it out.
+    how: `"left"` (the default) keeps left rows without a match, with
+        NULLs; `"inner"` drops them.
+    max_pairs: The most pairs of rows (each left row with every right
+        row of its `by` group) the join may compare, counted on the
+        engine before each run (`Report.run`), whatever the tables are;
+        the join is a range join, so its cost is that count, quadratic
+        in the rows (an engine's range join with a `tolerance` may skip
+        most of them: DuckDB's does). DuckDB's `ASOF JOIN`, which runs a
+        join without a `tolerance`, takes no count. Above it, the run raises
+        `UnsupportedError`. `None`: no cap. Default `MAX_PAIRS`, 10⁸,
+        which keeps DuckDB's join under about 7 seconds.
+
+Returns:
+    An Ibis table expression, built from a range join and `ROW_NUMBER`.
+
+
+## Plans
+
+The low-level layer: Substrait plans, Lean's written form of them, the SQL of a plan, and the update plans of incremental maintenance (`sverify.engines.plan`). They take sverify's internal plan, so the module is outside the 1.x promise and may change in a minor release; `Node.to_sql`, `Report.to_sql` and `Report.to_substrait` are the stable way to a plan.
+
+
+
+to_sql(plan: 'dict | str', dialect: 'Any', *, deterministic: 'bool' = False, finite: 'bool' = True, rows: "Literal['sequence', 'multiset'] | None" = None, asof: 'Sequence[dict]' = ()) -> 'str'
+
+SQL for a plan in sverify's internal form, with the semantics
+`Rel.eval` gives it, every run-time check written.
+
+The SQL leaves no check out: a plan runs without its checks only inside
+`Report.run`, which checks the preconditions on the same data first
+(ruling 322).
+
+Args:
+    plan: A Substrait JSON plan, as a string or parsed (`json.loads`),
+        such as a node's `internal_plan` or `written_plan`'s output.
+    dialect: The engine to write SQL for, by name (`"duckdb"`,
+        `"snowflake"`, `"spark"`), or its `Dialect`.
+    deterministic: Promise that windows have no ties on their PARTITION
+        BY and ORDER BY columns (`Report.deterministic`). Default: False.
+    finite: Write the check that finite doubles do not overflow to
+        `±∞`, the reference's precondition (#575). Default: True; False
+        for a plan verified with `semantics="duckdb"`.
+    rows: `"multiset"` leaves the order of rows open where the reference
+        does; `"sequence"` writes the reference's order. Default: what the
+        engine's runner writes.
+    asof: The plan's as-of join sites, as a contract report gives them.
+        Default: none.
+
+Returns:
+    One SQL query in the dialect, reading the plan's tables by their
+    names.
+
+Raises:
+    sverify.errors.UnsupportedError: The plan is outside the model, or
+        the dialect cannot express it.
+
+substrait_json(con: 'Connection', sql: 'str', semantics: 'str' = 'portable') -> 'str'
+
+Compile DuckDB's SQL to a Substrait plan with sverify's lift
+(`sverify.sql_lift`, SQLGlot), as protobuf JSON.
+
+The plan reads the connection's tables by name, and states every choice
+DuckDB's SQL leaves implicit: casts, output types, function options and
+sort directions.
+
+Args:
+    con: The connection whose tables the SQL reads.
+    sql: A query in DuckDB's SQL dialect.
+    semantics: `"portable"` (the default, as for `sv.verify` and
+        `sv.sql`): what sverify's reference model computes; or
+        `"duckdb"`: what DuckDB computes where the two differ. Before
+        0.6 the default was `"duckdb"`.
+
+Returns:
+    The Substrait plan as protobuf JSON.
+
+Raises:
+    Unsupported: The query is outside what the lift reads (a
+        `ValueError`), saying what.
+
+written_plan(plan_json: 'str') -> 'str'
+
+The plan as Lean parsed it, written back out from its `Rel`
+(`substrait-check --write`; the golden tests check this round trip), once
+the checker has found it well-formed.
+
+This is the form `sverify.engines.run` and `sverify.engines.plan.to_sql`
+take, and what a node's `plan` holds.
+
+Args:
+    plan_json: A Substrait plan as protobuf JSON.
+
+Returns:
+    The plan in Lean's written form, as protobuf JSON.
+
+Raises:
+    UnsupportedError: The checker rejects the plan (an operator, function
+        or type outside the Lean model, or an ill-formed plan).
+
+delta_plans(plan_json: 'str') -> 'list[str]'
+
+Ask Lean for the weighted delta plan of a Substrait JSON plan; its
+output is the change to the view.
+
+The delta plan reads the view's input tables `t` at their old contents
+and their changes as tables `t$delta`, which have the columns of `t` and
+an extra `__weight` column (+1 for an inserted row, -1 for a deleted
+one). Its output has the view's columns and a weight column likewise.
+
+Args:
+    plan_json: A Substrait plan as protobuf JSON, as
+        `sverify.engines.plan.substrait_json` or a node's `plan` write it.
+
+Returns:
+    The delta plan, a Substrait JSON plan in Lean's written form, as a
+    one-item list. A checker older than 0.8 printed several plans whose
+    outputs add up to the change; callers concatenate the outputs.
+
+Raises:
+    sverify.errors.NotIncrementalError: The plan has an operator without a
+        verified delta rule.
+    ValueError: The checker rejects the plan.
+
+
+## Testing
+
+Test transforms and their contracts with pytest (`sverify.testing`). Installing sverify registers a pytest plugin with the fixtures `sv_source` (in-memory sources) and `sv_engine` (a test per installed engine).
+
+
+
+assert_contract(node: 'Node | ir.Table', data: 'Mapping[str, Rows] | None' = None, *, expected: 'Rows | None' = None, engine: 'str' = 'duckdb') -> 'pa.Table | None'
+
+Assert that a node's contract is proved, and that it holds on `data`.
+
+Every contracted transform the node is built from must have its
+postconditions proved and every precondition on another node's result
+proved from that node's guarantees. A transform with
+`on_unproved="error"` (the default) already raises when the node is
+built; this catches `"warn"` and `"check"`, which let an unproved
+contract through.
+
+With `data`, the node runs on those rows: they must meet the
+preconditions (a violation is a mistake in the test data, and is
+reported with the offending rows), and the output must meet the
+postconditions on `engine`. With `expected`, the output must also be
+those rows, compared as bags (doubles to 12 significant digits), with
+the missing and unexpected rows listed when it is not.
+
+Args:
+    node: A node: a source or node piped into contracted transforms
+        (`source(...).pipe(paid)`); or the Ibis table a contracted
+        transform returned on Ibis tables (`paid(orders)`), whose
+        `data` is the rows of the tables it reads.
+    data: The rows of each table the node reads, by name: its sources,
+        and the stored nodes it reads (`Node.write`). Each is an Arrow
+        table, dicts by column name or tuples in column order. Default:
+        none, which only checks the proof.
+    expected: The rows the node should give on `data`: dicts by column
+        name, tuples in column order, or an Arrow table.
+    engine: Where to run the node: `"duckdb"` (the default),
+        `"polars"` or `"spark"`.
+
+Returns:
+    The node's output on `data`, or None without `data`.
+
+Raises:
+    AssertionError: The contract is not proved, the data violates a
+        precondition, or the output violates a postcondition or differs
+        from `expected`.
+    ValueError: `data` misses a table the node reads, or has one it
+        does not read.
+    TypeError: `node` is neither a node nor an Ibis table a contracted
+        transform returned, or `expected` is given without `data`.
+
+Examples:
+    ```python
+    import sverify as sv
+    from ibis import _
+    from sverify.testing import assert_contract, source
+
+    @sv.transform(
+        requires={"orders": [_.amount >= 0]},
+        ensures=[_.doubled >= 0],
+    )
+    def doubled(orders):
+        return orders.select(orders.id, doubled=orders.amount * 2)
+
+    orders = source([], {"id": "int64", "amount": "int64"}, name="orders")
+    assert_contract(orders.pipe(doubled))
+    assert_contract(
+        orders.pipe(doubled),
+        data={"orders": [(1, 30), (2, 0)]},
+        expected=[(1, 60), (2, 0)],
+    )
+    ```
+
+assert_engines_agree(node: 'Node | ir.Table', data: 'Mapping[str, Rows]', *, engines: 'Sequence[str] | None' = None) -> 'pa.Table'
+
+Assert that every engine gives the same rows for a node on `data`.
+
+The rows are compared as bags (doubles to 12 significant digits). The
+data must meet the node's preconditions: outside them the engines may
+rightly disagree. Each output is also checked against the node's
+postconditions.
+
+Args:
+    node: A node, or an Ibis table a contracted transform returned (see
+        `assert_contract`).
+    data: The rows of each table the node reads, by name (see
+        `assert_contract`).
+    engines: The engines to compare. Default: `installed_engines()`.
+
+Returns:
+    The first engine's output.
+
+Raises:
+    AssertionError: The data violates a precondition, an engine fails or
+        violates a postcondition, or two engines give different rows
+        (the message lists the rows that differ from the first engine's).
+    ValueError: Fewer than two engines, or `data` does not match the
+        tables the node reads.
+
+Examples:
+    With `doubled` and `orders` from `assert_contract`'s example:
+
+    ```python
+    from sverify.testing import assert_engines_agree
+
+    assert_engines_agree(orders.pipe(doubled), {"orders": [(1, 30), (2, 7)]})
+    ```
+
+cases(node: 'Node', *, max_rows: 'int' = 5) -> 'SearchStrategy[dict[str, pa.Table]]'
+
+A Hypothesis strategy of input tables that meet a node's preconditions.
+
+Each example maps the name of each table the node reads (as in
+`assert_contract`'s `data`) to an Arrow table of at most `max_rows` rows.
+Values are drawn from small ranges, the boundaries of the constants in
+the node's plans (`sverify.counterexample`) and NULL for nullable
+columns; then the rows that violate a precondition (evaluated by Lean,
+`Rel.eval`) are dropped, repeated keys keep their first row, and a
+foreign key that matches nothing takes a value of the referenced column
+(or its row goes). So every example meets the
+preconditions, and the node's guarantees hold on its output.
+
+Needs Hypothesis (`pip install 'sverify[testing]'`). Integers, doubles,
+strings, booleans, dates and timestamps without a time zone are
+supported.
+
+Args:
+    node: A node: a source or node piped into contracted transforms.
+    max_rows: The most rows per table. Default: 5.
+
+Returns:
+    A strategy of `{table name: pyarrow.Table}`.
+
+Raises:
+    TypeError: A column has a type `cases` cannot generate.
+    ImportError: Hypothesis is not installed.
+
+Examples:
+    With `doubled` and `orders` from `assert_contract`'s example:
+
+    ```python
+    from hypothesis import given, settings
+    from sverify.testing import cases
+
+    node = orders.pipe(doubled)
+
+    @settings(max_examples=10, deadline=None)
+    @given(cases(node))
+    def test_doubled(data):
+        out = assert_contract(node, data=data)
+        assert out.num_rows == data["orders"].num_rows
+
+    test_doubled()
+    ```
+
+source(rows: 'Rows', schema: 'Any' = None, *, name: 'str', version: 'int' = 0) -> 'StaticSource'
+
+An in-memory source (`sverify.io.StaticSource`) holding `rows`.
+
+The `sv_source` fixture of sverify's pytest plugin is this function.
+
+Args:
+    rows: The rows: an Arrow table, dicts by column name, or tuples in
+        the schema's column order.
+    schema: The columns, as anything `ibis.schema` accepts (such as
+        `{"id": "!int64", "amount": "int64"}`, where `!` is NOT NULL),
+        an Ibis schema or an Arrow schema. Optional for an Arrow table.
+    name: The table's name in the plans that read it. Required.
+    version: The source's version. Default: 0.
+
+Returns:
+    A `StaticSource`.
+
+Raises:
+    TypeError: No schema is given for rows that are not an Arrow table.
+
+installed_engines() -> 'tuple[str, ...]'
+
+The engines of `sverify.engines.ENGINES` that can run here: DuckDB
+always, Polars when its extra is installed.
+
+Returns:
+    Engine names, in the order of `ENGINES`.
+
+FlightLog(location: 'str' = 'grpc://127.0.0.1:0', *, keep: 'int | None' = None, **kwargs)
+
+A Flight server that keeps tables as numbered batch logs in memory,
+the server `FlightSource` reads (the module's docstring has the
+protocol). It starts serving when created.
+
+Args:
+    location: Where to listen. Default: `"grpc://127.0.0.1:0"`, a free
+        port (`port` says which).
+    keep: The batches each table keeps; older ones are dropped after a
+        `do_put`. Default: None, all of them.
+    **kwargs: Passed to `pyarrow.flight.FlightServerBase`, such as
+        `middleware` for authentication.
+
+Attributes:
+    port: The port it listens on.
+    id: The identity of this log, chosen when it starts: a server that
+        numbers its batches from 1 again is another log. None for a log
+        that names none, as a server of another make.
+    keep: The batches each table keeps, or None for all of them.
+    seq: The number of the last batch stored, over every table.
+    tables: Each table's schema and its numbered batches, oldest first.
+
+LeanRaised
+
+The reference raises on a row of the plan (`Expr.evalP`), where `Rel.eval`
+goes on with a value (`NULL`, or an integer outside the type).
+
+
+## Command line
+
+The `sverify` command (`sverify.cli`): `check` (with `--diff` and `--fix`) and `refresh` a pipeline's file, `explain` a finding's code, and `contract export`, from a shell, a CI job or an agent.
+
+
+
+main(argv: 'Sequence[str] | None' = None) -> 'int'
+
+Run the `sverify` command with `argv` (default: `sys.argv[1:]`) and
+return its exit code: 0 proved (a refresh committed every row), 1 not
+proved, 2 usage error, 3 unsupported, 4 time or memory budget exceeded,
+5 a refresh quarantined rows, 6 error, 7 refused (no route to the
+engine), 8 a refresh held a node (a condition failed or a run-time check
+fired).
+
+discover(path: 'str | Path') -> 'Discovery'
+
+Import the Python file at `path` without running its pipelines, and
+prove every contracted transform it applies, as `sverify check` does.
+
+A transform applied to sources or nodes is proved on their schemas; one
+that is not proved, or whose precondition does not follow from the
+transform feeding it, is recorded instead of raising. A `refresh()`
+that runs at import raises (put it under `if __name__ == "__main__":`).
+
+Args:
+    path: The file.
+
+Returns:
+    A `Discovery`: the applications (`checked`), with their reports and
+    the file's variables that hold their nodes; the transforms it
+    never applies (`unchecked`); and what stopped the import, if
+    anything (`error`).
+
+Raises:
+    FileNotFoundError: There is no file at `path`.
+
+summary(report: 'Report', sources: 'Collection[str] | None' = None) -> 'dict[str, list[str]]'
+
+The plain-language contract of a report, as `check` prints it: its
+`guarantees`, what each run `checks` on the data, and what is `not_proved`.
+With `sources`, the checks cover those tables only.
+
+Discovery(path: 'Path', checked: 'list[Checked]' = <factory>, unchecked: 'list[str]' = <factory>, nodes: 'dict[str, Node]' = <factory>, transforms: 'dict[str, ContractedTransform]' = <factory>, error: 'BaseException | None' = None, module: 'ModuleType | None' = None, _collected: 'list[Collected]' = <factory>) -> None
+
+What `discover` found in a file.
+
+Attributes:
+    path: The file.
+    checked: Each application of a contracted transform, in the order
+        the file made them.
+    unchecked: Contracted transforms the file defines but never
+        applies and declares no input schemas for
+        (`sverify.transform(schemas=)`): they have nothing to be
+        proved on.
+    nodes: The file's nodes, by variable name.
+    transforms: The file's contracted transforms, by variable name.
+    error: What stopped the import, if anything (a refusal,
+        `sverify.errors.UnsupportedError`; an error of the file's own).
+    module: The imported module, if the import finished.
+
+Checked(name: 'str', nodes: 'list[str]', report: 'Report | None', links: 'list[str]', params: 'dict[str, str]', transform: 'ContractedTransform') -> None
+
+One application of a contracted transform in the file, and its proof.
+
+Attributes:
+    name: The transform's name.
+    nodes: The file's variables that hold the node this application
+        built (empty when no variable does, or it built an Ibis table).
+    report: The `sverify.Report` of its postconditions; None when the
+        budget ran out before it was proved.
+    links: Why a precondition on another transform's result does not
+        follow from that transform's guarantees, one message each.
+    params: For each input table the report names, the parameter of
+        the transform that reads it.
+    transform: The `sverify.ContractedTransform`.
+
+ExitCode(*values)
+
+The exit code of `sverify check`, `refresh` and `explain`, and the
+`exit` of their JSON, from the best to the worst: the worst of several
+runs is their `max` (#2458).
+
+Attributes:
+    PROVED: 0, every node proved; a refresh committed every row.
+    NOT_PROVED: 1, a node is not proved.
+    USAGE: 2, a flag, a missing file or a node the file lacks.
+    UNSUPPORTED: 3, a construct outside sverify's model.
+    REFUSED: 4, no route takes the proved node to the engine.
+    BUDGET: 5, the time or memory budget was exceeded.
+    QUARANTINED: 6, a refresh committed with rows quarantined.
+    HELD: 7, a refresh held a node.
+    ERROR: 8, the file raised outside a run-time check, I/O or a crash.
+
+
+## Standards
+
+Contracts in the Open Data Contract Standard (`sverify.odcs`): a node's contract written as ODCS, and ODCS contracts read as conditions.
+
+
+
+export(node: 'Node', *, id: 'str | None' = None, version: 'str' = '1.0.0', status: 'str' = 'active', description: 'str | None' = None, descriptions: 'Mapping[str, str] | None' = None) -> 'dict[str, Any]'
+
+The contract of `node` as an ODCS document (`ODCS_VERSION`).
+
+One schema object, named after the node, with a property per column:
+its logical and physical (DuckDB) type, `required` where the node proves
+the column NOT NULL, and `primaryKey` or `unique` for its keys. Value
+sets become `invalidValues` rules, row caps `rowCount` rules, keys over
+several columns `duplicateValues` rules, and other row conditions `sql`
+rules (`SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(<condition>,
+FALSE)`, which must be 0). Every flag and rule carries the custom
+property `sverify` with its `status`: `proved`, `checked` (on the data,
+`on_unproved="check"`) or `declared`. The document's own `sverify`
+property names the node, the plan's sha256 (as the sink's contract
+record has it) and whether the whole contract is proved.
+
+Args:
+    node: A node with a contract (a transform's result, stored or not).
+    id: The contract's `id`. Default: a UUID derived from the node's name,
+        the same on every export.
+    version: The contract's `version`. Default "1.0.0".
+    status: The contract's `status`. Default "active".
+    description: The dataset's purpose (`description.purpose` and the
+        schema object's `description`). Default: the first paragraph of
+        the transform's docstring, if any.
+    descriptions: A description per column, by name.
+
+Returns:
+    The document as a dict, ready for `json.dump` or `yaml.safe_dump`.
+
+Raises:
+    ValueError: `node` has no contract (a source, or a transform without
+        one).
+
+write(node: 'Node', path: 'str | Path', **kwargs: 'Any') -> 'dict[str, Any]'
+
+Write `export(node, **kwargs)` to `path`: JSON for a `.json` file,
+YAML otherwise (which needs PyYAML: `pip install sverify[odcs]`).
+
+Args:
+    node: The node, as for `export`.
+    path: The file to write.
+    **kwargs: `export`'s keyword arguments.
+
+Returns:
+    The document written.
+
+read(source: 'str | Path | Mapping[str, Any]', *, strict: 'bool' = False) -> 'ODCSContract'
+
+Read an ODCS contract as conditions.
+
+Each schema object gives a list of conditions (`ODCSContract.conditions`):
+`required` columns NOT NULL, the `primaryKey` columns `sv.key`,
+`unique` columns and `duplicateValues` rules `sv.unique`, value sets
+(`enum`, `invalidValues` with `validValues`) `IN` lists, the bounds in
+`logicalTypeOptions` comparisons, `rowCount` caps `sv.max_rows`, foreign
+keys `sv.references`, and `sql` rules of the form `SELECT COUNT(*) FROM
+{object} WHERE <rows that break it>` that must be 0 the condition that
+no row is counted. ODCS leaves NULLs to `required`, so on a column that
+may be NULL a rule on values lets NULL through.
+
+Every other rule (free text, a custom engine's, a pattern, a threshold
+other than 0, a share of rows) is listed in `unread`, with the reason,
+and `read` warns.
+
+Args:
+    source: A file (YAML, or JSON by its `.json` suffix), the document's
+        text, or the document as a dict.
+    strict: Raise if any rule is unread. Default False: warn.
+
+Returns:
+    An `ODCSContract`.
+
+Raises:
+    ValueError: The document is no ODCS 3.x contract, or with `strict`,
+        some rule is unread.
+
+ODCSContract(document: 'dict[str, Any]', tables: 'dict[str, list[Condition]]' = <factory>, unread: 'list[Unread]' = <factory>) -> None
+
+An ODCS contract as `read` gives it.
+
+Attributes:
+    document: The document as read.
+    tables: The conditions sverify reads, per schema object, in the
+        document's order.
+    unread: The rules sverify cannot read, with the reason.
+
+Unread(table: 'str', column: 'str | None', rule: 'Any', why: 'str') -> None
+
+A rule of an ODCS contract that `read` could not read as a condition.
+
+Attributes:
+    table: The schema object it is on.
+    column: The property it is on, or None for a rule on the object.
+    rule: The rule (or the property's field) as the document has it.
+    why: Why sverify cannot read it.
+
+UnreadRuleWarning
+
+`read` met rules it cannot read as conditions; `ODCSContract.unread`
+lists them with the reason.
+
+
+## Lineage
+
+OpenLineage run events from `refresh`, and upstream events read back (`sverify.openlineage`).
+
+
+
+Lineage(target: 'Any' = None, *, namespace: 'str | None' = None, api_key: 'str | Secret | None' = None, timeout: 'float' = 5.0, plan: 'bool' = True, trace: 'bool' = False)
+
+Where a refresh sends its OpenLineage events: `node.refresh(lineage=
+Lineage(...))`.
+
+Args:
+    target: Where events go. None (the default) uses the OpenLineage
+        client's own configuration (`openlineage.yml`, `OPENLINEAGE_URL`,
+        `OPENLINEAGE__TRANSPORT__*`), which needs
+        `sverify[openlineage]`; `"console"` prints one JSON line per
+        event; an `http://` or `https://` URL posts to its
+        `/api/v1/lineage` (Marquez, DataHub's OpenLineage endpoint); any
+        other string or path appends JSON lines to that file. An object
+        with an `emit(event: dict)` method (an OpenLineage client
+        transport) is used as it is.
+    namespace: The jobs' namespace. Default: `OPENLINEAGE_NAMESPACE`,
+        else "default", the client's default.
+    api_key: The bearer token for an HTTP target, by name or reference
+        (`sverify.io.Secret`, such as `"env:LINEAGE_TOKEN"`), read at
+        each event; a plain string is the token itself. Default:
+        `OPENLINEAGE_API_KEY`.
+    timeout: Seconds an HTTP target may take per event. Default 5.
+    plan: Whether the `sverify_contract` facet carries the verified plan
+        exported to Substrait, which a downstream job needs to prove the
+        contract again. Default True.
+    trace: Whether the FAIL event of a refresh that raised carries the
+        Python stack trace, with the paths and source lines of your
+        machine. Default False: the message names the exception's type,
+        and gives its text only for sverify's own errors, since another
+        library's text may name a bucket, an endpoint or a catalog
+        URI.
+
+`OPENLINEAGE_DISABLED=true` turns every target off. A target that fails
+warns (`LineageWarning`) and the refresh goes on.
+
+Attributes:
+    target: Where events go, as given.
+    namespace: The jobs' namespace.
+    disabled: Whether `OPENLINEAGE_DISABLED` turned every target off.
+
+read(source: 'str | Path | Iterable[Mapping[str, Any]]') -> 'Events'
+
+Read OpenLineage events: a JSON lines file (one event per line, as
+the file transport and `Lineage(path)` write them), a JSON file holding
+one event or a list, or the events themselves.
+
+Args:
+    source: The file, or the events as dicts.
+
+Returns:
+    The `Events`.
+
+marquez(url: 'str', namespace: 'str', name: 'str', *, api_key: 'str | Secret | None' = None, timeout: 'float' = 10.0) -> 'Upstream'
+
+A dataset as a Marquez server (or another server with Marquez's
+API) has it: its fields, its facets as of its current version, and the
+run that wrote that version.
+
+Args:
+    url: The server, such as `http://localhost:5000`.
+    namespace: The dataset's namespace.
+    name: The dataset's name.
+    api_key: The bearer token, or a `sverify.io.Secret` naming it.
+        Default: `OPENLINEAGE_API_KEY`.
+    timeout: Seconds per request. Default 10.
+
+Returns:
+    An `Upstream`, verified on demand like one from events.
+
+Events(events: 'Iterable[Mapping[str, Any]]')
+
+OpenLineage events, as `read` gives them.
+
+Attributes:
+    events: The run events, in the order read.
+
+Upstream(namespace: 'str', name: 'str', fields: 'list[dict[str, Any]]' = <factory>, version: 'str | None' = None, producer: 'dict[str, str]' = <factory>, contract: 'dict[str, Any] | None' = None, assertions: 'list[Assertion]' = <factory>, _requires: 'list[Condition] | None' = None, _report: 'Report | None' = None, _why: 'str | None' = None) -> None
+
+A dataset as upstream jobs' events describe it (`Events.dataset`).
+
+Attributes:
+    namespace: The dataset's namespace.
+    name: The dataset's name.
+    fields: The `schema` facet's fields, as the events have them.
+    version: The `version` facet's `datasetVersion`, if any.
+    producer: The job of the last run that wrote it (`namespace/name`),
+        its run id and the `producer` URI.
+    contract: Its `sverify_contract` facet, if a sverify job wrote it.
+    assertions: Checks other jobs ran on it (`dataQualityAssertions`), and
+        the claims of a `sverify_contract` facet that sverify did not
+        prove again: checked evidence, never proof.
+
+Assertion(assertion: 'str', success: 'bool', column: 'str | None', producer: 'str', job: 'str') -> None
+
+A check another job ran on a dataset: checked evidence, never proof.
+
+Attributes:
+    assertion: What was checked (`not_null`, a condition's text, ...).
+    success: Whether it passed.
+    column: The column it is on, or None for the whole dataset.
+    producer: The `producer` of the event that reported it.
+    job: The job that ran it, as `namespace/name`.
+
+LineageWarning
+
+An event could not be sent (the server is down, the file is not
+writable): the refresh goes on, and the warning says why.
+
+
+## Errors
+
+What sverify raises, and when (`sverify.errors`). Every exception is a `SverifyError` with a `code`; every warning a `SverifyWarning`.
+
+
+
+SverifyError
+
+The base of every exception sverify raises on purpose: a refusal
+(`Unsupported`), a proof that fails (`VerificationError`), data that
+breaks a condition (`PreconditionError`), a route, a sink, an export.
+`except sverify.errors.SverifyError` catches them all; each also keeps
+the built-in base it had (`ValueError`, `RuntimeError`), so existing
+handlers still catch it. Misuse of the API (a wrong argument) raises
+`TypeError` or `ValueError` as usual.
+
+Attributes:
+    code: What failed, as a snake_case code that stays the same across
+        1.x (`"not_proved"`, `"unsupported"`, `"precondition_failed"`,
+        …): the code the CLI, SARIF and OpenTelemetry report. Each
+        subclass sets its own.
+
+VerificationError(report: 'Report')
+
+A postcondition, or the absence of runtime errors, could not be proved.
+
+Import it from `sverify.errors`. The message's first line counts what
+is missing; then one line per finding: each needed precondition, each
+unproved postcondition with what the checker established about it, and
+each possible runtime error with its hint. `report` holds the rest.
+
+Attributes:
+    report: The `Report` of the failed proof.
+
+CompositionError(report: 'Report', consumer: 'str', param: 'str', producer: 'str', guarantees)
+
+A contracted transformation's precondition on an input is not implied
+by what the contracted transformation producing that input guarantees.
+
+Import it from `sverify.errors`. It is raised when the link is built:
+when a transform is called on another contracted transformation's result,
+or on a node (`sverify.Node`) built from one, stored or not. The message
+names both sides, for example "doubled needs (_.amount >= 0) (it may be
+FALSE on some rows) on 't'; not_null only guarantees _.amount.notnull()". With
+`on_unproved="check"` and a bound input, the precondition is checked on
+the data instead; with `on_unproved="warn"` it is a warning.
+
+Attributes:
+    report: The `Report` of the failed proof of the link.
+    consumer: The name of the transformation whose precondition failed.
+    param: The parameter of `consumer` that received the input.
+    producer: The name of the contracted transformation that produced it.
+
+UnverifiedRunError(report: 'Report', route: 'Route')
+
+A run or refresh of a plan that is not proved, refused.
+
+Import it from `sverify.errors`. It is a `VerificationError`, so
+`except VerificationError` catches every "not proved", and a
+`RouteError`, as the refusal was before 0.6. `run(..., unverified=True)`
+or `refresh(unverified=True)` runs the plan anyway, and
+`transform(on_unproved="warn")` makes a node's refreshes do so.
+
+Attributes:
+    report: The `Report` that is not proved.
+    route: The refused `Route`, whose `reason` says what was not proved.
+
+PreconditionError(message: 'str', *, source: 'str | None' = None, condition: 'Condition | None' = None, rows: 'pa.Table | None' = None)
+
+Input data violates a precondition.
+
+Import it from `sverify.errors`. Raised when a contracted transformation
+is called on inputs bound to a backend, or a node is refreshed (on the
+full source tables the first time, then on each batch of changes), and a
+precondition does not hold on the rows. The message says how many rows
+violate which condition, for example
+"2 row(s) of orders violate (_.amount >= 0)".
+
+Attributes:
+    source: The input or source table the condition is on (None when
+        the error is about several, an assumed `SUM` among them).
+    condition: The condition as stated in `requires` (an Ibis deferred,
+        a SQL string, a `unique` key, ...) or as inferred, an `Inferred`
+        whose text is its SQL; None as for `source`.
+    rows: Up to `ROWS_SHOWN` (10) of the rows that break it, as an Arrow
+        table with the input's columns; None where the condition is on
+        the table as a whole (`max_rows`, `rows_per`) or the rows could
+        not be fetched.
+
+PostconditionError
+
+Output data violates a postcondition (only raised by runtime checks).
+
+Import it from `sverify.errors`. Raised with `on_unproved="check"`,
+when a postcondition the checker could not prove fails on the output rows. The
+message says how many output rows violate which condition.
+
+ConditionError(errors: collections.abc.Mapping[str, sverify._unsupported.UnsupportedError])
+
+Conditions of `requires` or `ensures` that sverify cannot read: a
+column the table or the result does not have, SQL outside what the lift
+reads, a construct outside the model, an Ibis condition that does not
+type-check or names a column the table lacks. `verify` reads every condition
+before it proves anything and raises once, naming all of them; the query
+itself is not refused. Fix or drop those conditions.
+`sverify.errors.ConditionError`.
+
+Attributes:
+    errors: Each unreadable condition, by its label, with its own
+        refusal (an `UnsupportedError`; its message says why).
+
+SchemaError
+
+A source's new schema cannot be read in the old one, and a node
+reading it has a contract that was proved against the old one.
+
+Raised by `refresh`. A source whose data fits its old schema (added
+columns, widened types) is read in the old schema; otherwise the nodes
+reading it are planned again and recomputed, which a contracted node
+cannot be. Build its nodes again on the new schema, so the contract is
+proved against it. Nothing was applied.
+
+AuditError
+
+In audit mode, the change feed or a view disagrees with recomputation.
+
+Raised by `refresh(audit=True)`, which compares each batch with the new
+snapshots and every node with its recomputation before committing
+anything: when this is raised, nothing was applied.
+
+RouteError(route: 'Route')
+
+No route takes the plan to the engine; `route` says why.
+
+Attributes:
+    route: The refused route, with its `reason`.
+
+NotIncrementalError
+
+The plan is outside the fragment with verified delta rules.
+
+Raised by `sverify.engines.plan.delta_plans` for a plan with an operator
+without a delta rule (a left join, aggregate, window, `DISTINCT` or
+`LIMIT`). A node over such a plan is recomputed and diffed instead, so
+refreshing it does not raise this. (A view that ends in `COUNT` and `SUM`
+per group, or in `DISTINCT`, is maintained from a state per group,
+`sverify._linear`.) The message is the checker's reason.
+
+ConcurrentWriteError
+
+Another writer committed to a sink between the moment this refresh
+read what the sink holds (`Sink.committed`) and its own commit: two
+processes refreshing the same sink. This refresh's write was not
+committed, and the sink keeps the other writer's state; the next refresh
+replaces it with this process's state, or skips if the sink already holds
+it.
+
+UnsupportedError(*args: object, construct: str | None = None, sql: str | None = None)
+
+Sverify refuses the input: the SQL lift or the Ibis producer cannot
+read it, Lean's model does not cover it, or an engine or SQL dialect
+cannot run it. The message says which construct, and why.
+
+The SQL lift, the Ibis producer, the SQL writer and the Polars
+translator raise subclasses of it, so `except sverify.errors.UnsupportedError`
+catches every refusal, whichever step made it. It is a `ValueError`.
+
+SQLError
+
+A SQL producer refused a query.
+
+ExportError(message: 'str', hint: 'str | None' = None)
+
+The plan has no conforming Substrait form that keeps its proof: the
+message names the reason, the spec gap where there is one, and the exit.
+
+MemoryLimitError(message: str, *, stage: str, limit: str, setting: str)
+
+A step ran out of the memory sverify or the engine allows it (#783):
+the checker past its cap during a proof, or DuckDB past its
+`memory_limit` during a run or a refresh. A refresh that raises it
+commits nothing. The engine's own exception is the `__cause__`.
+A `MemoryError`.
+
+CheckerVersionError
+
+The `substrait-check` binary speaks another protocol than this sverify:
+a stale build of the checker, or a checker newer than the package.
+
+EngineVersionError
+
+The engine's version is outside its profile's range, the minor
+releases its facts were probed at (D70): install a version in the range,
+re-run the probes (`engines/<engine>/facts/`) first, or run with
+`unverified=True`.
+
+EngineSettingsError
+
+An engine setting a profile's choices depend on differs from the
+value its facts were probed under, and the plan relies on it: restore it
+(the message says how), or re-run the probes under it.
+
+SecretError
+
+A secret could not be resolved: its name is not configured, its
+backend is not installed or refused, or it has no such field. The
+message names the reference, never a value.
+
+
+## Warnings
+
+What sverify warns about (`sverify.errors`).
+
+
+SverifyWarning
+
+The base of every warning sverify issues. In a CI job,
+`warnings.filterwarnings("error", category=SverifyWarning)` (or pytest's
+`-W error::sverify.errors.SverifyWarning`) turns each into a failure, and
+nothing else.
+
+UnverifiedRunWarning
+
+A plan runs unverified, because the caller passed `unverified=True`
+for a plan that is not proved or an engine version outside its
+profile's range, or the transform says `on_unproved="warn"`: nothing
+the report says holds of its result.
+
+UnprovedWarning(message: 'str', report: 'Report | None' = None)
+
+A transform with `on_unproved="warn"` is built although its contract
+is not proved; its refreshes run unverified (`UnverifiedRunWarning`).
+
+Attributes:
+    report: The `Report` that is not proved.
+
+InferredWarning(message: 'str', report: 'Report | None' = None)
+
+A precondition sverify inferred is assumed (`on_inferred="warn"`), or a
+margin check flagged groups a run kept.
+
+Attributes:
+    report: The `Report` whose `inferred` preconditions are assumed.
+
+EngineVersionWarning
+
+The engine's version is not one its profile's facts were probed at,
+but in the profile's range (D70): the run assumes it computes what the
+probed version does.
+
+EngineSettingsWarning
+
+An engine setting differs from its profile's, where only behaviour
+sverify does not rely on changes.
+
+ProfilePluginWarning
+
+An entry point of `sverify.profiles` did not load.

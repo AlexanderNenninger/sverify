@@ -33,7 +33,7 @@ and `sverify-pipelines` for sources, sinks and refresh.
 
 ## The recipe
 
-1. Write the rule as an Ibis expression (or `sv.sql("...", t=table)`).
+1. Write the rule as an Ibis expression (or `sv.sql("...", tables={"t": table})`).
 2. State what the inputs guarantee in `requires` (keys, NOT NULL, ranges, a
    row cap). Take only what the source keeps.
 3. State what consumers rely on in `ensures`: a key, NOT NULL, a range.

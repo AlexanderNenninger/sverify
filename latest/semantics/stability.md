@@ -13,13 +13,15 @@ main section.level2 {
   border-top: 1px solid var(--bs-border-color, #dee2e6);
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
-main .ledger-meta {
-  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
-}
-main .ledger-meta p { margin-bottom: 0.75rem; }
 </style>
 
-A pipeline that runs sverify 1.0 keeps running on every 1.x release. Sverify keeps three promises to it: the formats a running pipeline reads don't break, a contract proved in 1.x stays proved, and a break of the Python API is loud and comes with a migration note. Each rule below names the test that holds sverify to it.
+What a pipeline uses in sverify 1.0 keeps working on every 1.x release. A Python name or command-line form that is to go is deprecated first, at least two minor releases and six months before it goes. Sverify makes a pipeline three promises:
+
+- The formats a running pipeline reads don't break.
+- A contract proved in 1.x stays proved.
+- A name or form of the Python API or a command line goes only after a deprecation, which warns and comes with a migration note ([Deprecations](#deprecations)).
+
+Each rule names the test that holds sverify to it.
 
 
 # The formats
@@ -28,35 +30,59 @@ Jobs and tools read these formats that sverify writes:
 
 | Format | Where it lives | Version | Schema |
 |----|----|----|----|
-| The sink's contract record | the key `sverify.contract` in a Delta commit's `commitInfo` and in an Iceberg table's properties, and the snapshot summary keys `sverify.plan`, `sverify.epoch` and `sverify.app`; wherever a [Sink](../reference/io.Sink.md#sverify.io.Sink) of your own stores [Contract.to_json()](../reference/io.Contract.md#sverify.io.Contract.to_json) | [format](../reference/io.Contract.md#sverify.io.Contract.format) 3 in the record | [`sink-contract.schema.json`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/schemas/sink-contract.schema.json) |
-| The Substrait contract metadata | the message `io.sverify.substrait.v1.Contract` in an exported plan's `advanced_extensions`, from [Report.to_substrait](../reference/Report.to_substrait.md#sverify.Report.to_substrait), and [Report.substrait_contract()](../reference/Report.substrait_contract.md#sverify.Report.substrait_contract) | [format](../reference/io.Contract.md#sverify.io.Contract.format) 3 in the manifest | [`substrait_contract.proto`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/substrait_contract.proto) and [`substrait-manifest.schema.json`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/schemas/substrait-manifest.schema.json) |
-| The report's JSON | [Report.to_json()](../reference/Report.to_json.md#sverify.Report.to_json), read back by [Report.from_json()](../reference/Report.from_json.md#sverify.Report.from_json) | [format](../reference/io.Contract.md#sverify.io.Contract.format) 5 in the document | [`report.schema.json`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/schemas/report.schema.json) |
-| The command line's JSON | what `sverify check`, [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and `explain` print with `--format json`, with each node's report as [Report.to_json()](../reference/Report.to_json.md#sverify.Report.to_json) writes it; the exit codes are part of it | [format](../reference/io.Contract.md#sverify.io.Contract.format) 2 in the document | [`cli.schema.json`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/schemas/cli.schema.json) |
-| The quarantine table | a Delta or Iceberg table next to a node's sink; each write's record in a Delta commit's `commitInfo`, or an Iceberg snapshot's summary, under the key `sverify.quarantine` | [format](../reference/io.Contract.md#sverify.io.Contract.format) 1 in the record | [`quarantine.schema.json`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/schemas/quarantine.schema.json) |
-| The refresh report's JSON | [Refresh.to_json()](../reference/types.Refresh.md#sverify.types.Refresh.to_json) | [format](../reference/io.Contract.md#sverify.io.Contract.format) 2 in the document | [`refresh.schema.json`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/schemas/refresh.schema.json) |
-| The OpenLineage facet | the dataset facet `sverify_contract` of each refreshed node's OpenLineage events (`sverify.openlineage`) | [format](../reference/io.Contract.md#sverify.io.Contract.format) 3 in the facet | [`openlineage-contract-facet.schema.json`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/schemas/openlineage-contract-facet.schema.json) |
+| The sink's contract record | the key `sverify.contract` in a Delta commit's `commitInfo` and in an Iceberg table's properties, and the snapshot summary keys `sverify.plan`, `sverify.epoch` and `sverify.app`; wherever a [Sink](../reference/io.Sink.md#sverify.io.Sink) of your own stores [Contract.to_json()](../reference/io.Contract.md#sverify.io.Contract.to_json) | [format](../reference/io.Contract.md#sverify.io.Contract.format) 3 in the record | [`sink-contract.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/sink-contract.schema.json) |
+| The Substrait contract metadata | the message `io.sverify.substrait.v1.Contract` in an exported plan's `advanced_extensions`, from [Report.to_substrait](../reference/Report.to_substrait.md#sverify.Report.to_substrait), and [Report.substrait_contract()](../reference/Report.substrait_contract.md#sverify.Report.substrait_contract) | [format](../reference/io.Contract.md#sverify.io.Contract.format) 3 in the manifest | [`substrait_contract.proto`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/substrait_contract.proto) and [`substrait-manifest.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/substrait-manifest.schema.json) |
+| The report's JSON | [Report.to_json()](../reference/Report.to_json.md#sverify.Report.to_json), read back by [Report.from_json()](../reference/Report.from_json.md#sverify.Report.from_json) | [format](../reference/io.Contract.md#sverify.io.Contract.format) 6 in the document | [`report.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/report.schema.json) |
+| The command line's JSON | what `sverify check`, [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and `explain` print with `--format json`, with each node's report as [Report.to_json()](../reference/Report.to_json.md#sverify.Report.to_json) writes it; the exit codes are part of it | [format](../reference/io.Contract.md#sverify.io.Contract.format) 2 in the document | [`cli.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/cli.schema.json) |
+| The quarantine table | a Delta or Iceberg table next to a node's sink; each write's record in a Delta commit's `commitInfo`, or an Iceberg snapshot's summary, under the key `sverify.quarantine` | [format](../reference/io.Contract.md#sverify.io.Contract.format) 1 in the record | [`quarantine.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/quarantine.schema.json) |
+| The refresh report's JSON | [Refresh.to_json()](../reference/types.Refresh.md#sverify.types.Refresh.to_json) | [format](../reference/io.Contract.md#sverify.io.Contract.format) 2 in the document | [`refresh.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/refresh.schema.json) |
+| The OpenLineage facet | the dataset facet `sverify_contract` of each refreshed node's OpenLineage events (`sverify.openlineage`) | [format](../reference/io.Contract.md#sverify.io.Contract.format) 3 in the facet | [`openlineage-contract-facet.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/openlineage-contract-facet.schema.json) |
+
+`sverify contract export` writes an ODCS v3.2.0 contract. That contract follows the ODCS schema, which is outside sverify's formats ([outside oracles](#outside-oracles)).
 
 Within 1.x each format follows these rules:
 
 - A format only gains optional keys or fields. A key keeps its name, its type and its meaning, and stays as long as 1.x lasts.
-- A reader ignores keys it does not know. A job on an older 1.x release reads what a newer one wrote, and sees what it knows of it.
+- A reader ignores keys it does not know. A job on an older 1.x release reads what a newer one wrote, and sees the part it knows.
 - Every 1.x release reads what every earlier 1.x release wrote, and the records of the releases before 1.0 that the fixtures hold, from 0.4.0 on.
-- Each format keeps the version the table gives throughout 1.x: 3 for the sink's contract record, which 1.0 renamed twice; 3 for the Substrait metadata, which 1.0 renamed twice; 5 for the report's JSON, which 1.0 renamed, gave a verdict, gave its lenses and facts their 1.0 shape, and then renamed a route's keys; 2 for the command line's JSON and the refresh report, which 1.0 renamed a write's counts in; 3 for the OpenLineage facet, which 1.0 renamed twice; and 1 for the quarantine record, which has had one shape since it was added. A reader refuses a format newer than it knows, with an error that says to upgrade sverify.
+- Each format keeps the version the table gives throughout 1.x. A reader refuses a format newer than it knows, with an error that says to upgrade sverify. The versions, and how 1.0 reached them:
+  - 3 for the sink's contract record, which 1.0 renamed twice;
+  - 3 for the Substrait metadata, which 1.0 renamed twice;
+  - 5 for the report's JSON, which 1.0 renamed, gave a verdict, gave its lenses and facts their 1.0 shape, and then renamed a route's keys;
+  - 2 for the command line's JSON and the refresh report, in which 1.0 renamed a write's counts;
+  - 3 for the OpenLineage facet, which 1.0 renamed twice;
+  - 1 for the quarantine record, which has had one shape since it was added.
 - A value from a fixed set, such as the manifest's `class` or a condition's [kind](../reference/types.Issue.md#sverify.types.Issue.kind), may gain new values. A reader that meets one it does not know says so in its error.
 
-For the first three, format 1 is the shape before 1.0, and 1.0 renamed their keys so that each concept has one name: [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics), [lenses](../reference/types.Route.md#sverify.types.Route.lenses) and [node](../reference/types.NodeStatus.md#sverify.types.NodeStatus.node). A reader maps the earlier formats:
+For the first three formats, format 1 is the shape before 1.0. Then 1.0 renamed their keys so that each concept has one name: [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics), [lenses](../reference/types.Route.md#sverify.types.Route.lenses) and [node](../reference/types.NodeStatus.md#sverify.types.NodeStatus.node). A reader maps the earlier formats:
 
-- the sink's record of format 1 names the node `view`, and Delta keeps it under the key [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify); a record written before 0.5 has no [format](../reference/io.Contract.md#sverify.io.Contract.format); records of formats 1 and 2 say [profile](../reference/types.Route.md#sverify.types.Route.profile) for [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics);
-- the manifest of format 1 says [profile](../reference/types.Route.md#sverify.types.Route.profile), `observation` and `observation_components`, and of format 2 `equivalence` and `equivalence_components` (in an `up_to` entry too), for [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics), [lenses](../reference/types.Route.md#sverify.types.Route.lenses) and `lenses_components`;
-- the report's JSON of formats 2 and 3 says `equivalence` (in a route too) for [lenses](../reference/types.Route.md#sverify.types.Route.lenses), writes each column's [facts](../reference/io.Snapshot.md#sverify.io.Snapshot.facts) as its text alone, with `not_null` listing the columns proved never NULL, and a postcondition's [needs](../reference/Report.needs.md#sverify.Report.needs) as their tables and labels; format 4 writes [facts](../reference/io.Snapshot.md#sverify.io.Snapshot.facts) as objects (text, nullability, bounds) and [needs](../reference/Report.needs.md#sverify.Report.needs) as whole `needed` objects. A route of formats 2 to 4 says [kind](../reference/types.Issue.md#sverify.types.Issue.kind), [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason), [facts](../reference/io.Snapshot.md#sverify.io.Snapshot.facts), `version` and `proved_facts` for [taken](../reference/types.Route.md#sverify.types.Route.taken), [why](../reference/types.Route.md#sverify.types.Route.why), [engine_facts](../reference/types.Route.md#sverify.types.Route.engine_facts), [probed_version](../reference/types.Route.md#sverify.types.Route.probed_version) and [theorem_facts](../reference/types.Route.md#sverify.types.Route.theorem_facts).
+- the sink's record of format 1 names the node [view](../reference/engines.parts.PartsState.md#sverify.engines.parts.PartsState.view), and Delta keeps it under the key [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify); a record written before 0.5 has no [format](../reference/io.Contract.md#sverify.io.Contract.format); records of formats 1 and 2 say [profile](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.profile) for [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics);
+- the manifest of format 1 says [profile](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.profile), `observation` and `observation_components`, and of format 2 `equivalence` and `equivalence_components` (in an `up_to` entry too), for [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics), [lenses](../reference/types.Route.md#sverify.types.Route.lenses) and `lenses_components`;
+- the report's JSON of formats 2 and 3 says `equivalence` (in a route too) for [lenses](../reference/types.Route.md#sverify.types.Route.lenses). It writes each column's [facts](../reference/io.Snapshot.md#sverify.io.Snapshot.facts) as its text alone, with `not_null` listing the columns proved never NULL. It writes a postcondition's [needs](../reference/Report.needs.md#sverify.Report.needs) as their tables and labels. Format 4 writes [facts](../reference/io.Snapshot.md#sverify.io.Snapshot.facts) as objects (text, nullability, bounds) and [needs](../reference/Report.needs.md#sverify.Report.needs) as whole `needed` objects. A route of formats 2 to 4 says [kind](../reference/types.Issue.md#sverify.types.Issue.kind), [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason), [facts](../reference/io.Snapshot.md#sverify.io.Snapshot.facts), `version` and `proved_facts` for [taken](../reference/types.Route.md#sverify.types.Route.taken), [why](../reference/types.Route.md#sverify.types.Route.why), [engine_facts](../reference/types.Route.md#sverify.types.Route.engine_facts), [probed_version](../reference/types.Route.md#sverify.types.Route.probed_version) and [theorem_facts](../reference/types.Route.md#sverify.types.Route.theorem_facts), in that order.
 - the command line's JSON and the refresh report of format 1 say a write's `inserted` and `deleted` for [inserts](../reference/io.SinkChange.md#sverify.io.SinkChange.inserts) and [deletes](../reference/io.SinkChange.md#sverify.io.SinkChange.deletes).
 - a report of format 2 or 3 and a manifest of format 1 or 2 say `"reference"` for the semantics 1.0 calls `"portable"` ([semantics](../reference/io.Stored.md#sverify.io.Stored.semantics), and a route's [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics)), and a reader maps it.
 
+The report's format 6 writes [rewrites](../reference/Report.rewrites.md#sverify.Report.rewrites) as `report.rewrites` gives it, an object of the rules by id, the gate and each run's reason; format 5 wrote the checker's rule sentences, with the gate in a top-level `run_gate`, and a reader maps them.
+
 The OpenLineage facet `sverify_contract` follows the same names: its format 2 says [lenses](../reference/types.Route.md#sverify.types.Route.lenses) where format 1 said `equivalence`, and its format 3 says a route's [taken](../reference/types.Route.md#sverify.types.Route.taken) where format 2 said [kind](../reference/types.Issue.md#sverify.types.Issue.kind).
 
-The report's JSON of format 1 was in no release, and [Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) refuses it. Format 3 replaced `Report.proved` with [Report.verdict](../reference/Report.verdict.md#sverify.Report.verdict): [verdict](../reference/Report.verdict.md#sverify.Report.verdict) holds [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), `proved_with_checks` or [unproved](../reference/Report.unproved.md#sverify.Report.unproved), where format 2 held the report's first line, which [summary](../reference/cli.summary.md#sverify.cli.summary) holds now; [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) stays, derived from [verdict](../reference/Report.verdict.md#sverify.Report.verdict), until 2.0. [Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) reads format 2 as well. In format 2 its postconditions, issues and assumptions take the shape of a SARIF 2.1.0 result, so that `sverify check --format sarif` only wraps them in a run: `ruleId`, the code in snake_case (`may_be_false`, `division_by_zero`); `level`, SARIF's [error](../reference/types.Issue.md#sverify.types.Issue.error), `warning`, `note` or `none`; [kind](../reference/types.Issue.md#sverify.types.Issue.kind), `pass` or `fail`; `message.text`; and sverify's own fields under `properties`.
+The report's JSON of format 1 was in no release, and [Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) refuses it. Format 3 replaced the key [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) with [verdict](../reference/Report.verdict.md#sverify.Report.verdict). The key [verdict](../reference/Report.verdict.md#sverify.Report.verdict) holds [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), `proved_with_checks` or [unproved](../reference/Report.unproved.md#sverify.Report.unproved). In format 2 the key held the report's first line, which [summary](../reference/cli.summary.md#sverify.cli.summary) holds now. The JSON key [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) stays until 2.0, derived from [verdict](../reference/Report.verdict.md#sverify.Report.verdict). The Python attribute `Report.proved` is gone ([Upgrading](upgrading.md#reportverdict-replaces-reportproved)).
 
-Each release writes fixtures of the formats it writes into [`python/tests/formats/<version>/`](https://github.com/AlexanderNenninger/substrait-lean/tree/main/python/tests/formats), with `python -m sverify_dev.formats`. [`tests/test_formats.py`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/tests/test_formats.py) reads every fixture, checks it against its schema, and reads it with the API a job uses: a sink resumes from the Delta table and reads its contract, `sv.Report.from_substrait` reads each export and proves its contract again, and [Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) reads each report back to the same document. The fixtures of 0.4.0 were written by the release on PyPI.
+[Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) reads format 2 as well. In format 2, a report's postconditions, issues and assumptions take the shape of a SARIF 2.1.0 result, so `sverify check --format sarif` only wraps them in a run. Each result has these fields:
+
+- `ruleId`, the code in snake_case (`may_be_false`, `division_by_zero`);
+- `level`, SARIF's [error](../reference/types.Issue.md#sverify.types.Issue.error), `warning`, `note` or `none`;
+- [kind](../reference/types.Issue.md#sverify.types.Issue.kind), `pass` or `fail`;
+- `message.text`;
+- sverify's own fields under `properties`.
+
+Each release writes fixtures of the formats it writes into [`python/tests/formats/<version>/`](https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/python/tests/formats), with `python -m sverify_dev.formats`. [`tests/test_formats.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_formats.py) reads every fixture and checks it against its schema. Then it reads the fixture with the API a job uses:
+
+- a sink resumes from the Delta table and reads its contract;
+- `sv.Report.from_substrait` reads each export and proves its contract again;
+- [Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) reads each report back to the same document.
+
+The release on PyPI wrote the fixtures of 0.4.0.
 
 
 ## The Substrait contract message
@@ -65,91 +91,191 @@ The protobuf message follows [protobuf's rules for updating a message](https://p
 
 - The package `io.sverify.substrait.v1` and the type URL `type.googleapis.com/io.sverify.substrait.v1.Contract` stay. A message that breaks these rules goes in a new package, `v2`, in sverify 2.0.
 - A field keeps its number and its type. A new field takes a new number. A field no longer written is marked `reserved`, by number and name, so that neither is used again.
-- The manifest, a `google.protobuf.Struct`, follows the rules of the JSON formats above. Its keys are in [the guide](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-export.md#exporting-to-substrait).
-- `sv.Report.from_substrait` reads every earlier 1.x export and proves its contract again; for an export of a proved plan the report is proved. It proves each postcondition over the exported plan, shims included (#1484). An export whose postcondition's plan reads another relation, such as one written before \#1484 from a transformation that ends in a join's [select](../reference/cli.Discovery.md#sverify.cli.Discovery.select), is refused with an error that says to verify and export again.
+- The manifest, a `google.protobuf.Struct`, follows the rules of the JSON formats above. Its keys are in [the guide](../examples/how-to-export.md#exporting-to-substrait).
+- `sv.Report.from_substrait` reads every earlier 1.x export and proves its contract again. For an export of a proved plan, the report is proved. It proves each postcondition over the exported plan, shims included (#1484). Some exports have a postcondition whose plan reads another relation, such as one written before \#1484 from a transformation that ends in a join's [select](../reference/cli.Discovery.md#sverify.cli.Discovery.select). `sv.Report.from_substrait` refuses such an export, with an error that says to verify and export again.
 
-The exported plan is Substrait, at the version the export names (`version` in the plan, `substrait` in the manifest: 0.106.0 today). A minor release may move to a newer Substrait version, and its changelog says so.
+The exported plan is Substrait, at the version the export names: 0.106.0 today. The plan names it in `version`, and the manifest in `substrait`. A minor release may move to a newer Substrait version, and its changelog says so.
 
 
 # Proofs
 
 A contract proved in 1.x stays proved in every later 1.x release: the same transformation, [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires), `ensures` and [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics) give a proved report.
 
-The exception is a soundness fix. Where a proof turns out to rest on a mistake, such as a Lean model of an engine that differs from the engine, a shim that does not hold, or a misread SQL construct, the fix may refuse a contract that was proved. Each such fix comes with:
+The exception is a soundness fix. A proof may turn out to rest on a mistake, such as a Lean model of an engine that differs from the engine, a shim that does not hold, or a misread SQL construct. The fix may then refuse a contract that was proved. Each such fix comes with:
 
 - a changelog entry that names what is refused, why, and what to write instead;
-- an engine fact under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/substrait-lean/tree/main/engines) or an upstream record under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/substrait-lean/tree/main/docs/upstream), with the evidence.
+- an engine fact under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines) or an upstream record under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/docs/upstream), with the evidence.
 
-Tightening the reference semantics waits for 2.0: a change to [the reference](reference-semantics.md) that refuses a proof the current reference allows, such as making it raise where it returns a value. Engine profiles follow their engine's facts, and a fact that changes a profile is a soundness fix. The [catalogue](https://github.com/AlexanderNenninger/substrait-lean/blob/main/catalogue/INDEX.md)'s expected results (`catalogue/status.json`, checked by `tests/test_catalogue.py`) and the golden tests pin what is proved, so a change to a proof shows in a pull request's diff.
+Tightening the reference semantics waits for 2.0. A tightening is a change to [the reference](reference-semantics.md) that refuses a proof the current reference allows, such as making it raise where it returns a value. Engine profiles follow their engine's facts, and a fact that changes a profile is a soundness fix.
 
-Reference changes made before 1.0, so that 1.0 starts from the tighter reference:
+The golden tests and the [catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md)'s expected results pin what is proved, so a change to a proof shows in a pull request's diff. The expected results are in `catalogue/status.json`, which `tests/test_catalogue.py` checks.
+
+Sverify made these reference changes before 1.0, so that 1.0 starts from the tighter reference:
 
 - [Correctly rounded float aggregates](reference-semantics.md#of-doubles): a `SUM`, `AVG` or statistical aggregate of doubles is the correctly rounded value of the exact sum or moments. A postcondition at a rounding boundary can move by one ulp, which `sv.approx` absorbs.
 
 
 # The Python API
 
-The public API is the names in the `__all__` of nine modules, [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify), `sverify.io`, `sverify.engines`, `sverify.types`, `sverify.testing`, `sverify.errors`, `sverify.cli`, `sverify.odcs` and `sverify.openlineage`, and the members without a leading underscore of the classes among them. Every type a public name returns, holds or takes is public too, so `sverify.types` names the types a report and a refresh hold. The [API reference](https://alexandernenninger.github.io/substrait-lean/) documents each public name, and `tests/test_public_api.py` holds the reference, the `__all__`s and that closure equal. `sv.connect()` returns a [sverify.engines.Connection](../reference/engines.Connection.md#sverify.engines.Connection), public there. In the Python API "verify" proves (`sv.verify`, [ContractedTransform.verify](../reference/ContractedTransform.md#sverify.ContractedTransform.verify)) and "check" reads data (`check_requires`, [Report.check_inputs](../reference/Report.check_inputs.md#sverify.Report.check_inputs), `proved_with_checks`); the commands named `check` (`sverify check`, `sverify-dbt check`) verify a project. A [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) is a code and [why](../reference/types.Route.md#sverify.types.Route.why) is words, in the Python API and the JSON sverify writes per run ([Postcondition.reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) and [Postcondition.why](../reference/types.Postcondition.md#sverify.types.Postcondition.why), [Route.why](../reference/types.Route.md#sverify.types.Route.why)); a stored table's columns and record keys keep their names (the quarantine table's `_reason`). A check on data of a table of `sv.connect()` runs the plan the checker wrote for the condition. A check through Ibis, on a table of the caller's own Ibis backend, reads the condition as that backend does, and which rows it flags where backends differ is outside the 1.x promise (F219). Every other module is internal, whether or not its name starts with an underscore, and so are the maintainer tooling `sverify_dev` and the printed text of a report (`str(report)`); tools read the report through its attributes or its JSON. Three parts of `sverify.engines` are documented but outside the promise, and may change in a minor release: the plan layer, the module `sverify.engines.plan`, which takes sverify's internal plan; [Dialect](../reference/sql.Dialect.md#sverify.sql.Dialect)'s SQL-writing methods and subclasses of it; and the members of [Native](../reference/engines.Native.md#sverify.engines.Native), while the native scans move into the engine packages. [run](../reference/Report.run.md#sverify.Report.run) and [run_sharded](../reference/engines.run_sharded.md#sverify.engines.run_sharded) take a plan as a value a node or report holds (`node.internal_plan`), and its content is outside the promise. [Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql), [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) and [Report.to_substrait](../reference/Report.to_substrait.md#sverify.Report.to_substrait) are the stable way to a plan's SQL and Substrait.
+The public API is the names in the `__all__` of nine modules:
 
-The engine extension point is documented and outside the promise as well: the entry-point group `sverify.profiles`, `ProfilePlugin`, `SQLFrontEnd` (the SQL a plugin reads, which `sverify-snowflake` builds on out of tree) and the checker's engine list (`EngineEntry`, `builtinEntries`, [engine profiles from outside](../design/engine-profiles.md#engine-profiles-from-outside)) may change in a minor release. A plugin checks `PLUGIN_API`, and an engine package pins the sverify version it was built for. Custom sources and sinks are the stable extension points.
+- [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify)
+- `sverify.io`
+- `sverify.engines`
+- `sverify.types`
+- `sverify.testing`
+- `sverify.errors`
+- `sverify.cli`
+- `sverify.odcs`
+- `sverify.openlineage`
 
-The checker, `substrait-check`, ships in the wheel as part of the package. Its flags and its JSON protocol belong to one release of sverify, and [CheckerVersionError](../reference/errors.CheckerVersionError.md#sverify.errors.CheckerVersionError) is the whole promise about a binary of another release.
+It also holds the members without a leading underscore of the classes among them. Every type a public name returns, holds or takes is public too, so `sverify.types` names the types a report and a refresh hold. The [API reference](../index.md) documents each public name. `tests/test_public_api.py` holds the reference, the `__all__`s and that closure equal. `sv.connect()` returns a [sverify.engines.Connection](../reference/engines.Connection.md#sverify.engines.Connection), public there.
+
+Two words have one meaning each in the Python API. "Verify" proves (`sv.verify`, [ContractedTransform.verify](../reference/ContractedTransform.md#sverify.ContractedTransform.verify)), and "check" reads data (`check_requires`, [Report.check_inputs](../reference/Report.check_inputs.md#sverify.Report.check_inputs), `proved_with_checks`). The commands named `check` (`sverify check`, `sverify-dbt check`) verify a project. A [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) is a code and [why](../reference/types.Route.md#sverify.types.Route.why) is words, in the Python API and in the JSON sverify writes per run ([Postcondition.reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) and [Postcondition.why](../reference/types.Postcondition.md#sverify.types.Postcondition.why), [Route.why](../reference/types.Route.md#sverify.types.Route.why)). A stored table's columns and record keys keep their names (the quarantine table's `_reason`).
+
+A check on data of a table of `sv.connect()` runs the plan the checker wrote for the condition. A check through Ibis, on a table of the caller's own Ibis backend, reads the condition as that backend does. Which rows it flags where backends differ is outside the 1.x promise (F219).
+
+Every other module is internal, whether or not its name starts with an underscore. So are the maintainer tooling `sverify_dev` and the printed text of a report (`str(report)`). Tools read the report through its attributes or its JSON.
+
+Some parts are documented but outside the promise, and may change in a minor release. Four of them are in `sverify.engines`:
+
+- the plan layer, the module `sverify.engines.plan`, which takes sverify's internal plan;
+- the parts store an engine's runtime builds on, `sverify.engines.parts`;
+- [Dialect](../reference/sql.Dialect.md#sverify.sql.Dialect)'s SQL-writing methods and subclasses of it;
+- the members of [Native](../reference/engines.Native.md#sverify.engines.Native), [Scan](../reference/engines.Scan.md#sverify.engines.Scan) and [EqualityDelete](../reference/engines.EqualityDelete.md#sverify.engines.EqualityDelete), while the native scans move into the engine packages.
+
+[run](../reference/Report.run.md#sverify.Report.run) and [run_sharded](../reference/engines.run_sharded.md#sverify.engines.run_sharded) take a plan as a value a node or report holds (`node.internal_plan`), and that plan's content is outside the promise. [Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql), [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) and [Report.to_substrait](../reference/Report.to_substrait.md#sverify.Report.to_substrait) are the stable way to a plan's SQL and Substrait. The pytest plugin (`sverify.pytest_plugin`: the fixtures `sv_engine` and `sv_source`, the flag `--sv-engines`) is documented and outside the promise as well.
+
+The engine extension point is documented and follows a rule of its own: a minor release may change it after one minor release of notice. It has two parts:
+
+- the entry-point group `sverify.profiles`, and [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin) and its parts: [Profile](../reference/profiles.Profile.md#sverify.profiles.Profile), [SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd) (the SQL a plugin reads, which `sverify-snowflake` builds on out of tree) and [Runtime](../reference/profiles.Runtime.md#sverify.profiles.Runtime);
+- the checker's engine list (`EngineEntry`, `builtinEntries`, [engine profiles from outside](../design/engine-profiles.md#engine-profiles-from-outside)).
+
+The proposer extension point, `sverify.proposers`, is documented and outside the promise as well ([\#2245](https://github.com/AlexanderNenninger/sverify/issues/2245), ruling 428): the entry-point group `sverify.proposers`, `Proposer`, `Obligation`, `Proposal`, `Confirmation`, `Script` and `Step`, the checker's `--confirm`, and the record of proposals on a report: `Report.rewrites.proposals` and the report JSON's `rewrites.proposals`.
+
+A plugin checks [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API), and an engine package pins the sverify version it was built for. What [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API) versions, [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin), [Runtime](../reference/profiles.Runtime.md#sverify.profiles.Runtime) and their parts, gets one minor release of notice: a member that is to go or to change incompatibly is deprecated in one minor release, and the next one changes it and bumps [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API). The release that deprecates it supports both forms. A new optional member needs neither notice nor a bump; a new member every plugin must provide is an incompatible change. The toolkits beside it (`sverify.engines.plan`, `sverify.engines.parts`, [Dialect](../reference/sql.Dialect.md#sverify.sql.Dialect)'s methods) stay outside the promise. Custom sources and sinks are the stable extension points.
+
+The checker, `substrait-check`, ships in the wheel as part of the package. Its flags and its JSON protocol belong to one release of sverify. For a binary of another release, the whole promise is [CheckerVersionError](../reference/errors.CheckerVersionError.md#sverify.errors.CheckerVersionError).
 
 The engines in the promise are those [Engines](#engines) lists.
 
-A minor release may break the public API only when the break is:
+[Deprecations](#deprecations) says how a public name goes.
 
-- loud: a call that used the old form raises, and the changelog names the replacement;
-- caught by a unit test that uses the old form;
-- listed under "Breaking changes" in the changelog;
-- given a migration note in that entry: what to write instead, with an example.
+The 1.x promise covers sverify-dbt's command line, exit codes and JSON, which are sverify's own ([the package's README](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/dbt/README.md)). Sverify-dbt reads dbt-duckdb projects, and the other adapters are outside the 1.x promise. Its Python names are documented and outside the promise.
 
-A renamed or removed name is gone in that release: sverify keeps no deprecated alias. The old form raises, and the changelog entry names the replacement. A release with breaking changes lists them first in its section of [the changelog](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/CHANGELOG.md).
 
-The 1.x promise covers sverify-dbt's command line, exit codes and JSON, which are sverify's own ([the package's README](https://github.com/AlexanderNenninger/substrait-lean/blob/main/dbt/README.md)). Its Python names are documented and outside the promise.
+# Deprecations
+
+A 1.x release adds to the public API. It may add a name, an optional parameter whose default keeps today's behaviour, a command-line flag or an optional key in a format. A release removes or renames a name, a parameter or a flag, changes a default, changes what a value means, or refuses an input it read before, only through a deprecation.
+
+The rules cover:
+
+- the Python API, as the section [The Python API](#the-python-api) defines it;
+- the command lines of [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) and `sverify-dbt`: their commands, flags, exit codes and JSON. An exit code keeps its meaning throughout 1.x;
+- the meaning of the SQL sverify writes. The SQL a release writes for a verified plan computes that plan's result on the engines in [the promise](#engines). Its text may differ from one release to the next.
+
+The engine extension point gets one minor release of notice ([The Python API](#the-python-api)). [The formats](#the-formats) keep their own rule: a key keeps its name, its type and its meaning as long as 1.x lasts, since a stored record outlives the release that wrote it.
+
+
+## Deprecating a form
+
+From the release that deprecates a name or form:
+
+- it keeps working as before;
+- using it warns and names the replacement: a [sverify.errors.SverifyDeprecationWarning](../reference/errors.SverifyDeprecationWarning.md#sverify.errors.SverifyDeprecationWarning) in Python, one line on standard error from a command line;
+- the changelog lists it under "Deprecated", and [Upgrading](upgrading.md) gives its migration note with an example;
+- a test uses the old form and asserts that it warns and still works.
+
+[SverifyDeprecationWarning](../reference/errors.SverifyDeprecationWarning.md#sverify.errors.SverifyDeprecationWarning) is a `DeprecationWarning`. Python shows one in tests and in code run as `__main__`, and hides it from a library call in a scheduled job. It is a [SverifyWarning](../reference/errors.SverifyWarning.md#sverify.errors.SverifyWarning) too, so pytest's `-W error::sverify.errors.SverifyWarning` fails a test run on it.
+
+
+## Removing a deprecated form
+
+A deprecated form keeps working for at least two minor releases and six months. The earliest release that may remove it is the second minor release after the one that deprecated it, and only if it comes at least six months after that release: a form deprecated in 1.3 may go in 1.5. The warning names that release. The release that removes it does so loudly:
+
+- a call or command that uses the old form raises, and the error names the replacement;
+- a test uses the old form and asserts that it raises;
+- the changelog lists it under "Removed", with the release that deprecated it and the migration note.
+
+A 1.x release changes behaviour without a deprecation in two cases, each listed first in its section of [the changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/CHANGELOG.md): a soundness fix, as [Proofs](#proofs) describes, and a security fix.
 
 
 # Engines
 
-This section is the one statement of which engines sverify supports; other pages link here. The reference is the reference profile, written in Lean ([reference semantics](reference-semantics.md)), one of the profiles that narrow the core ([core, profiles and engines](../design/core-and-profiles.md)), and an engine runs a plan by a route that the checker justifies against it ([routes, classes and profiles](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-engines-and-sql.md#routes-classes-and-profiles)).
+Sverify states here, and only here, which engines it supports. The reference is the reference profile, written in Lean ([reference semantics](reference-semantics.md)). It is one of the profiles that narrow the core ([core, profiles and engines](../design/core-and-profiles.md)). An engine runs a plan by a route that the checker justifies against that engine ([routes, classes and profiles](../examples/how-to-engines-and-sql.md#routes-classes-and-profiles)).
 
-| Engine | Runs plans | Writes its SQL | Profile (`semantics=`) | Run proved sound | In the 1.x promise |
-|----|----|----|----|----|----|
-| DuckDB | `engine="duckdb"`, the default | `dialect="duckdb"` | `"duckdb"` | for plans proved never to raise | yes |
-| Polars, streaming | `engine="polars"` |  | `"polars"` | for plans without guards | yes |
-| Spark 4.3 | `engine="spark"` | `dialect="spark"` | `"spark"` | for plans without guards | yes |
-| Snowflake | in your account, from the written SQL | `dialect="snowflake"` | none yet |  | the written SQL |
+| Engine | Runs plans | Writes its SQL | Profile (`semantics=`) | Run proved sound | In the 1.x promise | Installed by |
+|----|----|----|----|----|----|----|
+| DuckDB 2.0 | `engine="duckdb"`, the default | `dialect="duckdb"` | `"duckdb"` | for plans proved never to raise | yes | `sverify[duckdb]`; its SQL, [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) |
+| Polars 2.2, streaming | `engine="polars"` |  | `"polars"` | for plans without guards | yes | `sverify[polars]` |
+| Spark 4.3 | `engine="spark"`, or a Spark session | `dialect="spark"` | `"spark"` | for plans without guards | yes | `sverify[spark]` |
+| Snowflake | in your account, from the written SQL | `dialect="snowflake"` | none: a plugin out of tree, after 1.0 |  | the written SQL | [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) |
 
-The theorems are named in [Engine profiles](../design/engine-profiles.md#engines). The two conditions come from the same check: a plan with no guards meets both. [sverify.engines.ENGINES](../reference/engines.ENGINES.md#sverify.engines.ENGINES) names the engines in the promise that run plans on a [Connection](../reference/engines.Connection.md#sverify.engines.Connection)'s tables. The engine versions each profile describes, the class of every option on each engine and its shims are in the [realizability table](../ledgers/realizability.md). The other engines refuse the functions that only DuckDB runs so far ([`SUPPORT` and `WINDOW_SUPPORT`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/_support.py)), with a message that points to [the issue tracking them](https://github.com/AlexanderNenninger/substrait-lean/issues/2540). DuckDB, Polars, Spark and Snowflake are the engines of 1.0. Sverify has no Snowflake profile or route yet: Snowflake runs the SQL sverify writes. The `all` extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle; Lean's model stays the reference.
+`semantics="portable"`, the default, verifies under the reference profile. Each engine is fixed to the one minor version its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)), and the [realizability table](../ledgers/realizability.md) names the patch release.
+
+[Engine profiles](../design/engine-profiles.md#engines) names the theorems behind the "Run proved sound" column. Its two conditions come from the same check: a plan with no guards meets both. The theorems cover the lowered expressions. The writer that turns them into SQL or Polars calls is tested ([what a proved engine run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)).
+
+[sverify.engines.ENGINES](../reference/engines.ENGINES.md#sverify.engines.ENGINES) names the engines in the promise that run plans on a [Connection](../reference/engines.Connection.md#sverify.engines.Connection)'s tables. The [realizability table](../ledgers/realizability.md) gives, for each engine, the versions its profile describes, the class of every option and its shims.
+
+Some functions only DuckDB runs so far. The other engines refuse them, as each engine's plugin lists them ([ProfilePlugin.functions](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.functions) and [window_functions](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.window_functions), read by [`_support.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/_support.py)). The refusal names the reason or points to [the open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
+
+DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify writes. Its profile and its SQL as input come after 1.0, in a plugin out of tree ([\#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). The Fabric Warehouse (`engines/fabric/`, [\#3016](https://github.com/AlexanderNenninger/sverify/issues/3016)) is outside the 1.x promise: its T-SQL input is unreleased and it has no profile. The `all` extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle, and Lean's model stays the reference.
+
+
+## What inputs and runs rest on
+
+Sverify's inputs rest on the same evidence whichever engine runs the plan:
+
+- Ibis expressions: the producer that turns them into a plan is trusted and tested; Ibis's own backend tests replay through it ([\#860](https://github.com/AlexanderNenninger/sverify/issues/860)).
+- DuckDB's SQL: each function the lift reads is proved to mean what DuckDB computes (`liftReference_refines_duckdb`, [the proof map](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md)). SQLGlot's parse and the lift's walk are tested by DuckDB's sqllogictests.
+- Spark's SQL: each function the lift reads is proved the same way (`liftSparkReference_refines_spark`), and Spark's golden files test the rest ([\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615)).
+- Snowflake's SQL and T-SQL as input are outside the 1.x promise.
+- Substrait: [Report.from_substrait](../reference/Report.from_substrait.md#sverify.Report.from_substrait) reads the plans [to_substrait](../reference/Node.to_substrait.md#sverify.Node.to_substrait) exports and proves them again with the checker. A plan from another producer is out of scope.
+
+The verdict itself is engine-independent. A theorem proves a report's postconditions from the plan the checker read ([the theorems and what each rests on](../design/trusted-base.md#kernel-checked)). A run on an engine then rests on these parts:
+
+| Part of a run | DuckDB | Polars | Spark |
+|----|----|----|----|
+| The lowered expressions | proved for plans proved never to raise ([conditions](../design/trusted-base.md#kernel-checked)) | proved for plans without guards ([conditions](../design/trusted-base.md#kernel-checked)) | proved for plans without guards ([conditions](../design/trusted-base.md#kernel-checked)) |
+| The engine computes its model ([trusted](../design/trusted-base.md#trusted)) | tested by DuckDB's facts and replays | tested by Polars's | tested by Spark's |
+| The tolerance for doubles (ε) | tested ([\#929](https://github.com/AlexanderNenninger/sverify/issues/929)) | tested (#929) | tested (#929) |
+| The writer (joins, windows, row numbers) | tested | tested, and Polars's unit tests replay | tested, and Spark runs the plans of its golden files ([\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615)) |
+| The refresh protocol of the Delta and Iceberg sinks | the protocol's model proved safe for a durable source; the sinks' code that follows it tested; delta-rs, pyiceberg and DuckDB read the tables ([\#861](https://github.com/AlexanderNenninger/sverify/issues/861)) | the same as DuckDB | the same as DuckDB; Spark's readers are out of scope ([\#2140](https://github.com/AlexanderNenninger/sverify/issues/2140)) |
+| Incremental maintenance | proved for selection, projection, inner join and union, and for aggregates by touched-group recompute ([the theorems](../design/trusted-base.md#kernel-checked)); Python builds its three plans, which tests check and no proof ties to the statement ([\#2531](https://github.com/AlexanderNenninger/sverify/issues/2531)) | the same | the same |
+| sverify-dbt | tested on dbt's test projects ([\#859](https://github.com/AlexanderNenninger/sverify/issues/859)) | out of scope | out of scope |
+
+[What a result rests on](../design/trusted-base.md) lists each trusted part. [The proof map](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md) lists each theorem.
 
 
 # Outside oracles
 
-Each surface the 1.x promise covers has a check written by someone other than sverify, or says that its own schema is the only one. A proof that contradicts an outside source is a soundness bug ([\#867](https://github.com/AlexanderNenninger/substrait-lean/issues/867)).
+Each surface the 1.x promise covers has a check written by someone other than sverify, or the table says that sverify's own schema is the only one. A proof that contradicts an outside source is a soundness bug ([\#867](https://github.com/AlexanderNenninger/sverify/issues/867)).
 
 | Surface | Outside oracle | Where it runs |
 |----|----|----|
-| The sink's contract record | The tables that carry it are read by delta-rs, pyiceberg and DuckDB's `delta` and `iceberg` extensions, after the sink's merges, compaction and vacuum, and the Delta source reads every version of the Delta Acceptance Testing suite ([\#861](https://github.com/AlexanderNenninger/substrait-lean/issues/861)). The record's JSON has only `sink-contract.schema.json`: sverify's own schema is the oracle. Spark's readers are left out ([\#2140](https://github.com/AlexanderNenninger/substrait-lean/issues/2140)). | `tests/test_io_sink_readers.py`, `tests/test_delta_dat.py`, `tests/test_formats.py` |
-| The Substrait contract metadata | Every plan [to_substrait](../reference/Node.to_substrait.md#sverify.Node.to_substrait) exports is validated by `substrait-validator`, pinned at a commit, and its outcomes are a ledger ([\#862](https://github.com/AlexanderNenninger/substrait-lean/issues/862)). The manifest and the protobuf message have only sverify's schemas: sverify's own schema is the oracle. | the [evidence](../reference/types.Route.md#sverify.types.Route.evidence) job of CI, `python/tests/substrait_validator.json`, `tests/test_formats.py` |
+| The sink's contract record | The tables that carry it are read by delta-rs, pyiceberg and DuckDB's `delta` and `iceberg` extensions, after the sink's merges, compaction and vacuum, and the Delta source reads every version of the Delta Acceptance Testing suite ([\#861](https://github.com/AlexanderNenninger/sverify/issues/861)). The record's JSON has only `sink-contract.schema.json`: sverify's own schema is the oracle. Spark's readers are left out ([\#2140](https://github.com/AlexanderNenninger/sverify/issues/2140)). | `tests/test_io_sink_readers.py`, `tests/test_delta_dat.py`, `tests/test_formats.py` |
+| The Substrait contract metadata | Every plan [to_substrait](../reference/Node.to_substrait.md#sverify.Node.to_substrait) exports is validated by `substrait-validator`, pinned at a commit, and its outcomes are a ledger ([\#862](https://github.com/AlexanderNenninger/sverify/issues/862)). The manifest and the protobuf message have only sverify's schemas: sverify's own schema is the oracle. | the [evidence](../reference/types.Route.md#sverify.types.Route.evidence) job of CI, `python/tests/substrait_validator.json`, `tests/test_formats.py` |
 | The report's JSON | A report's postconditions have the shape of a SARIF 2.1.0 result, which `sverify check --format sarif` wraps and the published schema validates (the row below). The rest of the document has only `report.schema.json`: sverify's own schema is the oracle. | `tests/test_cli.py` |
-| The command line's JSON | `--format sarif` is validated against the SARIF 2.1.0 schema, vendored at `tests/standards/` ([\#863](https://github.com/AlexanderNenninger/substrait-lean/issues/863), [\#793](https://github.com/AlexanderNenninger/substrait-lean/issues/793)). `--format json` and the exit codes have only `cli.schema.json`: sverify's own schema is the oracle. | `tests/test_cli.py`, `tests/test_cli_sql.py` |
-| The quarantine table | The table is read by delta-rs, pyiceberg and DuckDB's `delta_scan` and `iceberg_scan`, also after maintenance ([\#2423](https://github.com/AlexanderNenninger/substrait-lean/issues/2423)). The record has only `quarantine.schema.json`: sverify's own schema is the oracle. | `tests/test_io_sink_readers.py`, `tests/test_formats.py` |
+| The command line's JSON | `--format sarif` is validated against the SARIF 2.1.0 schema, vendored at `tests/standards/` ([\#863](https://github.com/AlexanderNenninger/sverify/issues/863), [\#793](https://github.com/AlexanderNenninger/sverify/issues/793)). `--format json` and the exit codes have only `cli.schema.json`: sverify's own schema is the oracle. | `tests/test_cli.py`, `tests/test_cli_sql.py` |
+| The quarantine table | The table is read by delta-rs, pyiceberg and DuckDB's `delta_scan` and `iceberg_scan`, also after maintenance ([\#2423](https://github.com/AlexanderNenninger/sverify/issues/2423)). The record has only `quarantine.schema.json`: sverify's own schema is the oracle. | `tests/test_io_sink_readers.py`, `tests/test_formats.py` |
 | The refresh report's JSON | `refresh.schema.json` only: sverify's own schema is the oracle. No outside standard describes a refresh. | `tests/test_formats.py` |
-| The OpenLineage facet | The events validate against the OpenLineage 1.55.0 schemas, and Marquez, a consumer written by others, reads a refresh's events ([\#865](https://github.com/AlexanderNenninger/substrait-lean/issues/865)). | `tests/test_openlineage.py`, the [marquez](../reference/openlineage.marquez.md#sverify.openlineage.marquez) job of CI |
-| The ODCS contracts (`sverify.odcs`) | The ODCS v3.2.0 JSON Schema, and the standard's published examples read through `sverify.odcs` ([\#864](https://github.com/AlexanderNenninger/substrait-lean/issues/864)). | `tests/test_odcs.py`, `sverify_dev.odcs_examples` |
-| The Python API | The API has no outside test of its names: `tests/test_public_api.py` holds them, and sverify's own tests are the oracle. The programs written against it do have one. Ibis's own backend tests replay through the Ibis frontend ([\#860](https://github.com/AlexanderNenninger/substrait-lean/issues/860)), and dbt's test projects through sverify-dbt ([\#859](https://github.com/AlexanderNenninger/substrait-lean/issues/859)). | the [evidence](../reference/types.Route.md#sverify.types.Route.evidence) and `dbt` jobs of CI |
-| DuckDB's SQL through the lift | DuckDB's sqllogictests replay through the lift. | the `duckdb-replay` jobs of CI |
-| Spark's and Snowflake's SQL through the lift | None yet, and none in 1.0: [\#866](https://github.com/AlexanderNenninger/substrait-lean/issues/866) is after 1.0. |  |
-| The engines' behaviour | Each profile rests on engine facts with their evidence: DuckDB's, Polars's and Spark's own tests, fuzzing against the engines and the Snowflake recordings. | [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/substrait-lean/tree/main/engines) |
+| The OpenLineage facet | The events validate against the OpenLineage 1.55.0 schemas, and Marquez, a consumer written by others, reads a refresh's events ([\#865](https://github.com/AlexanderNenninger/sverify/issues/865)). | `tests/test_openlineage.py`, the [marquez](../reference/openlineage.marquez.md#sverify.openlineage.marquez) job of CI |
+| The ODCS contracts (`sverify.odcs`) | The ODCS v3.2.0 JSON Schema, and the standard's published examples read through `sverify.odcs` ([\#864](https://github.com/AlexanderNenninger/sverify/issues/864)). | `tests/test_odcs.py`, `sverify_dev.odcs_examples` |
+| The Python API | The API has no outside test of its names: `tests/test_public_api.py` holds them, and sverify's own tests are the oracle. The programs written against it do have one. Ibis's own backend tests replay through the Ibis frontend ([\#860](https://github.com/AlexanderNenninger/sverify/issues/860)), and dbt's test projects through sverify-dbt ([\#859](https://github.com/AlexanderNenninger/sverify/issues/859)). | the [evidence](../reference/types.Route.md#sverify.types.Route.evidence) and `dbt` jobs of CI |
+| DuckDB's SQL through the lift | DuckDB's sqllogictests replay through the lift, and DuckDB runs each plan sverify writes for them ([the summary](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/README.md)). | the `duckdb-replay` jobs of CI |
+| Polars's translation | Polars's own unit tests replay through the translation, a ledger per module ([the summary](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/README.md#polarss-own-tests)). | the `polars-replay` job of CI |
+| Spark's SQL through the lift | Spark's own SQL tests replay through the lift: each query of their golden files at the pinned Spark release is lifted, its model result compared with the golden output, and, for each agreement, the plan sverify lowers is run on Spark ([\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615)). A ledger per file records each outcome, and each refusal names the issue it waits on; the lift reads a small share of the queries so far ([the summary](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/README.md#sparks-tests)). | the [evidence](../reference/types.Route.md#sverify.types.Route.evidence) job and `test (spark 1/2)` of CI, [`engines/spark/replay/`](https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/spark/replay) |
+| Snowflake's SQL through the lift | None in 1.0: its replay comes after 1.0, out of tree ([\#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). |  |
+| The engines' behaviour | Each profile rests on engine facts with their evidence: DuckDB's, Polars's and Spark's own tests, fuzzing against the engines and the Snowflake recordings. | [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines) |
 
 
 # Releases
 
-Each release is checked against these rules: the format fixtures, the "Breaking changes" section and its migration notes, and the facts or upstream records of each soundness fix.
+Each release is checked against these rules. The check reads the format fixtures, the "Deprecated" and "Removed" sections with their migration notes, and the facts or upstream records of each soundness fix.
 
-[Upgrading](upgrading.md) gives each release's breaking changes, from 0.9.0 on, their migration notes with examples, and names the fact or upstream record behind each of its soundness fixes.
+[Upgrading](upgrading.md) gives each release's breaking changes from 0.9.0 on, and each deprecation from 1.0 on, with their migration notes and examples. It names the fact or upstream record behind each of the release's soundness fixes.
 
 
 # Status
 
-Sverify is a working prototype of a pipeline tool: it proves contracts and runs the checked plan. Production shouldn't depend on it yet, as the API will change (sometimes drastically) between minor releases. A name that goes is gone in that release, with no alias, and [the changelog](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/CHANGELOG.md) lists each move and what replaces it ([\#1288](https://github.com/AlexanderNenninger/substrait-lean/issues/1288)). It describes each engine as observed at pinned versions, without certifying or ranking it, and isn't affiliated with any engine's project or vendor.
+Sverify is a working prototype of a pipeline tool: it proves contracts and runs the checked plan. Production shouldn't depend on it yet, as the API will change (sometimes drastically) between minor releases. A name that goes is gone in that release, with no alias. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/CHANGELOG.md) lists each move and what replaces it ([\#1288](https://github.com/AlexanderNenninger/sverify/issues/1288)). Until 1.0 a name may go without notice. [Deprecations](#deprecations) applies from 1.0 on. Sverify describes each engine as observed at pinned versions, without certifying or ranking it. It isn't affiliated with any engine's project or vendor.

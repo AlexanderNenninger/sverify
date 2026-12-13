@@ -1,0 +1,312 @@
+/* sverify brand: Ink & Cobalt. Fonts are self-hosted (OFL), so the site makes no request to Google.
+   Great Docs copies this file to the site's root and `python/assets/` to `assets/`, so the font
+   URLs are relative to the root. The mono face has a family name of its own: Great Docs'
+   `termshow.css` declares a "JetBrains Mono" subset after this file, which would otherwise take
+   the code text and load beside this one. */
+@font-face { font-family: "Inter"; src: url("assets/fonts/Inter-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Space Grotesk"; src: url("assets/fonts/SpaceGrotesk-Variable.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "sverify Mono"; src: url("assets/fonts/JetBrainsMono-Variable.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+
+:root {
+  --sv-ink: #16181D;
+  --sv-cobalt: #1D4ED8;
+  --sv-cobalt-dark: #60A5FA;
+  --sv-amber: #F59E0B;
+  --sv-ground: #F6F6F2;
+  --sv-ink-dark: #F1F1EC;
+  --sv-ground-dark: #16181D;
+  --bs-font-monospace: "sverify Mono", ui-monospace, monospace;
+}
+
+body { font-family: "Inter", system-ui, sans-serif; }
+h1, h2, h3, h4, .navbar-title, .quarto-title .title {
+  font-family: "Space Grotesk", "Inter", sans-serif;
+  letter-spacing: -0.01em;
+}
+code, pre, kbd, .sourceCode { font-family: "sverify Mono", ui-monospace, monospace; }
+
+/* The page in Ground and Ink in both modes: Great Docs paints its own grounds (#FCFEFF, #1A1A1A)
+   and text (#212529, #E0E0E0), and the navbar's title and links in pure black or white. Inline
+   code is Ink on a ground a step from the page's, where Great Docs makes it pink in dark mode. */
+:root {
+  --gd-bg-primary: var(--sv-ground);
+  --gd-bg-secondary: var(--sv-ground);
+  --gd-sidebar-bg: var(--sv-ground);
+  --bs-body-bg: var(--sv-ground);
+  --quarto-body-bg: var(--sv-ground);
+  --gd-text-primary: var(--sv-ink);
+  --gd-navbar-text: var(--sv-ink);
+  --bs-body-color: var(--sv-ink);
+  --quarto-body-color: var(--sv-ink);
+  --gd-code-color: var(--sv-ink);
+  --gd-code-bg: #EAEAE3;
+}
+html.quarto-dark, body.quarto-dark {
+  --gd-bg-primary: var(--sv-ground-dark);
+  --gd-bg-secondary: var(--sv-ground-dark);
+  --gd-sidebar-bg: var(--sv-ground-dark);
+  --bs-body-bg: var(--sv-ground-dark);
+  --quarto-body-bg: var(--sv-ground-dark);
+  --gd-text-primary: var(--sv-ink-dark);
+  --gd-navbar-text: var(--sv-ink-dark);
+  --bs-body-color: var(--sv-ink-dark);
+  --quarto-body-color: var(--sv-ink-dark);
+  --gd-code-color: var(--sv-ink-dark);
+  --gd-code-bg: #252831;
+}
+body { background-color: var(--gd-bg-primary); color: var(--gd-text-primary); }
+body :not(pre) > code:not(.sourceCode) {
+  color: var(--gd-code-color);
+  background-color: var(--gd-code-bg);
+}
+body a > code:not(.sourceCode) { color: var(--gd-link-color); }
+/* Great Docs sets the navbar's colours in a `<style>` after this file, so these go a step deeper.
+   They include the items of the navbar's menus (`scripts/ci/docs_navbar.py`). */
+html.quarto-light body .navbar :is(.navbar-title, .nav-link, .dropdown-item),
+:root[data-bs-theme="light"] body .navbar :is(.navbar-title, .nav-link, .dropdown-item) {
+  color: var(--sv-ink) !important;
+}
+html.quarto-dark body .navbar :is(.navbar-title, .nav-link, .dropdown-item),
+:root[data-bs-theme="dark"] body .navbar :is(.navbar-title, .nav-link, .dropdown-item) {
+  color: var(--sv-ink-dark) !important;
+}
+
+/* Links and the current page in the accent: Great Docs colours them with variables of its own,
+   which `accent_color` doesn't set, and in light mode with fixed colours (black links, an
+   orange current page). Amber stays for counterexamples. */
+:root {
+  --gd-link-color: var(--sv-cobalt);
+  --gd-active-link: var(--sv-cobalt);
+  --gd-citation-color: var(--sv-cobalt);
+  --bs-link-color: var(--sv-cobalt);
+  --bs-link-color-rgb: 29, 78, 216; /* --sv-cobalt in decimal: keep the two equal */
+}
+html.quarto-dark, body.quarto-dark {
+  --gd-link-color: var(--sv-cobalt-dark);
+  --gd-active-link: var(--sv-cobalt-dark);
+  --gd-citation-color: var(--sv-cobalt-dark);
+  --bs-link-color: var(--sv-cobalt-dark);
+  --bs-link-color-rgb: 96, 165, 250; /* --sv-cobalt-dark in decimal: keep the two equal */
+}
+p a, li a { color: var(--gd-link-color); }
+#quarto-sidebar a.sidebar-item-text.sidebar-link.active { color: var(--gd-active-link); }
+/* Quarto writes the theme's link colour (Flatly's green) into the table of contents' current entry. */
+.sidebar nav[role="doc-toc"] ul > li > a.active,
+.sidebar nav[role="doc-toc"] ul > li > ul > li > a.active {
+  color: var(--gd-active-link) !important;
+  border-left-color: var(--gd-active-link) !important;
+}
+
+/* The mark in the navbar: Great Docs sets it 24px high with `width: auto`, and the navbar's flex
+   layout then squeezes its width to about 13px. A fixed square keeps it legible beside the
+   wordmark, in both modes (`.light-content` and `.dark-content`), and within the navbar's height. */
+.navbar-brand .navbar-logo {
+  height: 40px;
+  width: 40px;
+  max-height: none;
+  max-width: none;
+  flex-shrink: 0;
+}
+
+/* The navbar between Bootstrap's `lg` breakpoint (992px), below which it collapses into the menu
+   button, and 1400px: the brand, the links and the tools don't fit in a row there, and the brand
+   collapsed to nothing under the links. The brand keeps its width, a link stays on one line
+   (Great Docs' sidebar script also puts `<wbr>` into "Getting started"), the GitHub widget drops
+   its counts (its menu still shows them) and the links sit closer; up to 1280px the mark stands
+   without the wordmark, and below 1200px the links are a little smaller and the keyboard-shortcuts
+   button goes (its `?` key still works). If a section is added and they still don't fit, at any width from
+   992px, the tools wrap to a second row rather than spill off the page. */
+.navbar-brand-container { flex-shrink: 0; }
+.navbar wbr { display: none; }
+.navbar-nav .nav-link { white-space: nowrap; }
+@media (min-width: 992px) {
+  .navbar > .navbar-container { flex-wrap: wrap !important; }
+  .navbar .quarto-navbar-tools { margin-left: auto; }
+  /* Great Docs lets the links scroll sideways instead, and that scroll box clipped the menus. */
+  .navbar #navbarCollapse > ul.navbar-nav.navbar-nav-scroll.me-auto { overflow: visible !important; }
+}
+/* The navbar's links and menus in the accent. Great Docs paints a link under the pointer orange
+   (white on grey in dark mode), Bootstrap rings a focused link in a heavy dark box, and a menu
+   was a grey-bordered box on the page's ground. Here a link or entry under the pointer, and an
+   open menu's title, are in the accent on its tint, the title underlined; the focus ring is the
+   accent's; and a menu is a card on the landing page's panel fill (`landing.css`), rounded as its
+   boxes are, each entry with a line under its name (`scripts/ci/docs_navbar.py`). */
+:root {
+  --sv-surface: #FFFFFF;
+  --sv-muted: #555A64;
+  --sv-shadow: 0 10px 28px rgba(22, 24, 29, 0.14);
+}
+html.quarto-dark, body.quarto-dark {
+  --sv-surface: #1C1F25;
+  --sv-muted: #A3A9B4;
+  --sv-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+:root { --sv-tint: color-mix(in srgb, var(--gd-link-color) 13%, transparent); }
+html body .navbar .navbar-nav .nav-item .nav-link:is(:hover, .show) {
+  color: var(--gd-link-color) !important;
+  background-color: var(--sv-tint) !important;
+  border-radius: 6px;
+}
+.navbar .navbar-nav .nav-link.show { box-shadow: inset 0 -2px 0 var(--gd-link-color); }
+.navbar :is(.nav-link, .navbar-brand, .dropdown-item):focus-visible {
+  outline: 2px solid var(--gd-link-color);
+  outline-offset: 2px;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.navbar .dropdown-menu {
+  --bs-dropdown-bg: var(--sv-surface);
+  --bs-dropdown-border-color: color-mix(in srgb, var(--gd-text-primary) 16%, transparent);
+  --bs-dropdown-border-radius: 0.5rem;
+  --bs-dropdown-link-hover-bg: var(--sv-tint);
+  --bs-dropdown-link-active-bg: var(--sv-tint);
+  min-width: 17rem;
+  padding: 6px;
+  box-shadow: var(--sv-shadow);
+}
+.navbar .dropdown-menu .dropdown-item {
+  padding: 0.45rem 0.75rem;
+  border-radius: 6px;
+  white-space: normal;
+}
+html body .navbar .dropdown-menu .dropdown-item:is(:hover, :focus-visible, .active) {
+  color: var(--gd-link-color) !important;
+}
+.navbar .dropdown-item .nav-about {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.8125rem;
+  color: var(--sv-muted);
+}
+@media (min-width: 992px) and (max-width: 1399.98px) {
+  #github-widget .gh-stats { display: none; }
+  .navbar-nav .nav-link { padding-left: 0.4rem !important; padding-right: 0.4rem !important; }
+}
+@media (min-width: 992px) and (max-width: 1280.98px) {
+  .navbar-brand-container .navbar-title { display: none; }
+}
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  #gd-navbar-widgets > #gd-keyboard-btn-container { display: none; }
+  .navbar-nav .nav-link {
+    padding-left: 0.3rem !important;
+    padding-right: 0.3rem !important;
+    font-size: 0.9rem;
+  }
+}
+
+/* Body text in Inter: Great Docs names "Open Sans", which it doesn't load, on paragraphs, the
+   navbar's links, tables and the sidebar's entries, so they fell back to the system font; its
+   script also writes it into the API sidebar's index link. The API sidebar's names are in the
+   site's mono, where Great Docs names the system's. */
+p, .nav-link, .table, .doc-reference section.doc-group > dl, #toc-title, #toc-function-reference,
+table.gd-summary-table td:last-child, #quarto-sidebar .sidebar-item-text,
+a.sidebar-item-text.sidebar-link.text-start > span {
+  font-family: "Inter", system-ui, sans-serif;
+}
+.gd-ref-sidebar #quarto-sidebar .sidebar-item-text { font-family: var(--bs-font-monospace); }
+.gd-ref-sidebar #quarto-sidebar a.sidebar-item-text[href$="/"] {
+  font-family: "Inter", system-ui, sans-serif !important;
+}
+
+/* The site's name beside the mark, without the box Great Docs draws round it. */
+.navbar .navbar-title { border: 0; padding: 0; font-size: 1.4rem; }
+/* Tables in a thin rounded frame on the fill of the landing page's boxes (`--sv-surface`),
+   with a bold header over a heavier rule and faint rules between rows. Great Docs extends every table with
+   Bootstrap's `.table-bordered`, a border on every cell, and in dark mode paints the header in the
+   page's ground. The rules mix from the text colour, so they serve both modes. Links keep Great
+   Docs' style, and its API listings (`.gd-summary-table`) and Great Tables keep their own look. */
+#quarto-content .table:not(.gd-summary-table, .gt_table) {
+  --bs-table-bg: var(--sv-surface);
+  background-color: var(--sv-surface);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 0.5rem;
+  overflow: clip;
+  /* Great Docs fixes the layout, which gives every column the same width: a one-digit
+     column as wide as a sentence, and long names broken mid-word. Auto sizes each column
+     to its content, and cells break between words only (below); a table wider than the
+     page scrolls in Great Docs' `.gd-table-scroll`. */
+  table-layout: auto;
+}
+#quarto-content .table:not(.gd-summary-table, .gt_table) > :not(caption) > * > * {
+  border-width: 0 0 1px;
+  border-color: color-mix(in srgb, currentColor 12%, transparent);
+  padding: 0.45rem 0.85rem;
+  overflow-wrap: normal;
+}
+#quarto-content .table:not(.gd-summary-table, .gt_table) > thead > tr > th {
+  background-color: var(--sv-surface);
+  border-bottom: 2px solid color-mix(in srgb, currentColor 32%, transparent);
+  font-weight: 600;
+  vertical-align: bottom;
+}
+#quarto-content .table:not(.gd-summary-table, .gt_table) > :is(thead, tbody) { border-top: 0; }
+#quarto-content .table:not(.gd-summary-table, .gt_table) > tbody > tr:last-child > * { border-bottom: 0; }
+/* On a narrow screen a wide table scrolls inside its frame instead of widening the page. */
+@media (max-width: 767.98px) {
+  #quarto-content .table:not(.gd-summary-table, .gt_table) {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+/* The narrow layout's breadcrumb bar on the page's ground, where Quarto paints it white. */
+nav.quarto-secondary-nav { background-color: var(--gd-bg-primary); }
+
+/* The API reference's kind labels ("function", "class", "method"…) in the link colour, where
+   Great Docs gives each kind a colour of its own, amber and orange among them. */
+.content span[class*="doc-label-"]::after {
+  color: var(--gd-link-color);
+  border-color: currentColor;
+  background-color: transparent;
+}
+
+/* Code blocks from the palette: Ink for names and operators, the accent for keywords, functions
+   and literals, and the mark's slate for strings and comments (comments in italics). Amber stays
+   for counterexamples, so no token is orange. Great Docs colours tokens in dark mode through its
+   `--gd-syn-*` variables, and a signature's with `!important` rules three classes deep, so the
+   variables take the palette too and these rules start from `:root` and two `.sourceCode`s. */
+:root, html.quarto-dark, body.quarto-dark {
+  --gd-syn-class: var(--sv-syn-accent);
+  --gd-syn-name: var(--sv-syn-accent);
+  --gd-syn-none: var(--sv-syn-accent);
+  --gd-syn-bool: var(--sv-syn-accent);
+  --gd-syn-keyword: var(--sv-syn-accent);
+  --gd-syn-function: var(--sv-syn-accent);
+  --gd-syn-number: var(--sv-syn-accent);
+  --gd-syn-operator: var(--sv-syn-text);
+  --gd-syn-builtin: var(--sv-syn-text);
+  --gd-syn-string: var(--sv-syn-quiet);
+  --gd-syn-comment: var(--sv-syn-quiet);
+}
+:root {
+  --sv-syn-text: var(--sv-ink);
+  --sv-syn-accent: var(--sv-cobalt);
+  --sv-syn-quiet: #5B606B;
+}
+html.quarto-dark, body.quarto-dark {
+  --sv-syn-text: var(--sv-ink-dark);
+  --sv-syn-accent: var(--sv-cobalt-dark);
+  --sv-syn-quiet: #C9CBD1;
+}
+:root div.sourceCode, :root .doc-signature > div:first-child {
+  background-color: var(--gd-code-bg) !important;
+}
+:root div.sourceCode pre.sourceCode code,
+:root div.sourceCode pre.sourceCode code span {
+  color: var(--sv-syn-text) !important;
+}
+:root div.sourceCode pre.sourceCode code span:is(.kw, .cf) {
+  color: var(--sv-syn-accent) !important;
+  font-weight: 600;
+}
+:root div.sourceCode pre.sourceCode code span:is(
+  .fu, .im, .at, .dv, .bn, .fl, .cn, .dt, .pp, .ex, .cn-none, .cn-bool, .sig-name, .sig-class
+) {
+  color: var(--sv-syn-accent) !important;
+}
+:root div.sourceCode pre.sourceCode code span:is(.st, .ch, .ss, .vs, .sc, .co, .cv, .do, .an, .in) {
+  color: var(--sv-syn-quiet) !important;
+}
+:root div.sourceCode pre.sourceCode code span:is(.co, .cv, .do) { font-style: italic; }

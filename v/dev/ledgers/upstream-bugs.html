@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -3554,7 +3554,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <li>The lift refuses a number with an underscore not between two digits (<code>_check_numbers</code>).</li>
 </ul>
 <p>Status: fixed upstream in 30.30.0 (<a href="https://github.com/tobymao/sqlglot/issues/8889">#8889</a>, PR <a href="https://github.com/tobymao/sqlglot/pull/8892">#8892</a>); the repro matches DuckDB on 30.30.0.</p>
-<p>See: upstream <a href="https://github.com/tobymao/sqlglot/issues/8889" class="uri">https://github.com/tobymao/sqlglot/issues/8889</a>, <a href="https://github.com/tobymao/sqlglot/pull/8892" class="uri">https://github.com/tobymao/sqlglot/pull/8892</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>python/src/sverify/sql_lift/_base.py</code></a>.</p>
+<p>See: upstream <a href="https://github.com/tobymao/sqlglot/issues/8889" class="uri">https://github.com/tobymao/sqlglot/issues/8889</a>, <a href="https://github.com/tobymao/sqlglot/pull/8892" class="uri">https://github.com/tobymao/sqlglot/pull/8892</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/sql.py"><code>engines/duckdb/src/sverify_duckdb/sql.py</code></a>.</p>
 <p>Found by sqllogictest replay through the lift, <code>parser/digit_separators.test</code>, <code>parser/unquoted_underscore_digit_identifiers.test</code>.</p>
 <ul>
 <li>Checked 2026-11-03 against sqlglot 30.29.0: against the latest releases</li>
@@ -3574,10 +3574,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </ul>
 <p>How sverify handles it:</p>
 <ul>
-<li>The lift refuses <code>t.*</code> with <code>USING</code> (<code>_check_using_stars</code>).</li>
+<li>The lift refuses <code>t.*</code> in a SELECT with a USING or NATURAL join, where <code>qualify</code> leaves the keys out of the right table’s columns (<code>_check_using</code>).</li>
 </ul>
 <p>Status: fixed upstream in 30.30.0 (<a href="https://github.com/tobymao/sqlglot/issues/8890">#8890</a>, PR <a href="https://github.com/tobymao/sqlglot/pull/8893">#8893</a>); the repro keeps the <code>USING</code> columns in <code>t.*</code> on 30.30.0.</p>
-<p>See: upstream <a href="https://github.com/tobymao/sqlglot/issues/8890" class="uri">https://github.com/tobymao/sqlglot/issues/8890</a>, <a href="https://github.com/tobymao/sqlglot/pull/8893" class="uri">https://github.com/tobymao/sqlglot/pull/8893</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>python/src/sverify/sql_lift/_base.py</code></a>.</p>
+<p>See: upstream <a href="https://github.com/tobymao/sqlglot/issues/8890" class="uri">https://github.com/tobymao/sqlglot/issues/8890</a>, <a href="https://github.com/tobymao/sqlglot/pull/8893" class="uri">https://github.com/tobymao/sqlglot/pull/8893</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py"><code>python/src/sverify/sql_lift/parse.py</code></a>.</p>
 <p>Found by replay, <code>join/empty_joins.test</code>.</p>
 <ul>
 <li>Checked 2026-11-03 against sqlglot 30.29.0: against the latest releases</li>
@@ -3600,7 +3600,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <li>The lift and the replay write it out as <code>(SELECT * FROM t)</code> on SQLGlot’s own tokens before parsing (<code>sql_lift.expand_table_shorthand</code>, #344).</li>
 </ul>
 <p>Status: fixed upstream in 30.30.0 (<a href="https://github.com/tobymao/sqlglot/issues/8891">#8891</a>, PR <a href="https://github.com/tobymao/sqlglot/pull/8897">#8897</a>); <code>TABLE t</code> parses as <code>SELECT * FROM t</code> on 30.30.0.</p>
-<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/344">#344</a>; upstream <a href="https://github.com/tobymao/sqlglot/issues/8891" class="uri">https://github.com/tobymao/sqlglot/issues/8891</a>, <a href="https://github.com/tobymao/sqlglot/pull/8897" class="uri">https://github.com/tobymao/sqlglot/pull/8897</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>python/src/sverify/sql_lift/_base.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py"><code>python/tests/test_sql_lift_relations.py</code></a>.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/344">#344</a>; upstream <a href="https://github.com/tobymao/sqlglot/issues/8891" class="uri">https://github.com/tobymao/sqlglot/issues/8891</a>, <a href="https://github.com/tobymao/sqlglot/pull/8897" class="uri">https://github.com/tobymao/sqlglot/pull/8897</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py"><code>python/src/sverify/sql_lift/parse.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py"><code>python/tests/test_sql_lift_relations.py</code></a>.</p>
 <p>Found by sqllogictest replay through the lift (#344), <code>setops/</code>.</p>
 <ul>
 <li>Checked 2026-11-03 against sqlglot 30.29.0: against the latest releases</li>
@@ -3650,7 +3650,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <li>The SQL lift refuses an INTERVAL string with <code>ago</code>, from the tokens, before parsing (<code>_check_intervals</code>, #626)</li>
 </ul>
 <p>Status: Filed as <a href="https://github.com/tobymao/sqlglot/issues/9429">tobymao/sqlglot#9429</a> on 2026-11-30: <code>INTERVAL '1 day ago'</code> becomes <code>INTERVAL '1' DAY</code> (Postgres read too); the report includes a one-line fix in <code>_parse_interval_span</code>, checked on the repro only. Reproduces on 30.35.0 and main (cce8bd3bf7).</p>
-<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/626">#626</a>; upstream <a href="https://github.com/tobymao/sqlglot/issues/9429" class="uri">https://github.com/tobymao/sqlglot/issues/9429</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>python/src/sverify/sql_lift/_base.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_temporal.py"><code>python/tests/test_sql_lift_temporal.py</code></a>.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/626">#626</a>; upstream <a href="https://github.com/tobymao/sqlglot/issues/9429" class="uri">https://github.com/tobymao/sqlglot/issues/9429</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/sql.py"><code>engines/duckdb/src/sverify_duckdb/sql.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_temporal.py"><code>python/tests/test_sql_lift_temporal.py</code></a>.</p>
 <p>Found by the characterization pipeline’s round 3 (DuckDB’s <code>test_interval.test</code> L93 replayed through <code>sverify_dev.slt</code>).</p>
 <ul>
 <li>Checked 2026-11-04 against sqlglot 30.29.0, duckdb 2.0.0: also 30.17.0 and 30.22.0</li>
@@ -3671,10 +3671,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </ul>
 <p>How sverify handles it:</p>
 <ul>
-<li>The lift refuses an unquoted alias named EXPORT_STATE (<code>sql_lift._base._check_export_state</code>).</li>
+<li>The lift refuses an unquoted alias named EXPORT_STATE (<code>sql_lift.parse._check_export_state</code>).</li>
 </ul>
 <p>Status: Reproduces on 30.30.0, the latest release; main (b99f5d58b1, 2026-11-07) has no <code>EXPORT_STATE</code> in the DuckDB dialect or the parser, read in the source. No upstream issue found.</p>
-<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/810">#810</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>python/src/sverify/sql_lift/_base.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_aggregates.py"><code>python/tests/test_sql_lift_aggregates.py</code></a>.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/810">#810</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py"><code>python/src/sverify/sql_lift/parse.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_aggregates.py"><code>python/tests/test_sql_lift_aggregates.py</code></a>.</p>
 <p>Found by sqllogictest replay through the lift (#810), <code>aggregate/aggregate_state_export/ordered_aggregate_export_state.test</code>.</p>
 <ul>
 <li>Checked 2026-11-06 against sqlglot 30.22.0, duckdb 2.0.0: repro on the pinned release</li>
@@ -3699,7 +3699,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <li>The SQL lift refuses <code>~</code> and <code>!~</code> between two operands, from the tokens, before parsing (<code>_check_regex_operators</code>); <code>regexp_matches</code> and <code>regexp_full_match</code> written as functions lift (#808).</li>
 </ul>
 <p>Status: fixed upstream in 30.30.0 by PR <a href="https://github.com/tobymao/sqlglot/pull/8840">#8840</a> (“parse ~ as a partial regex match from DuckDB 2.0”): <code>'abc' ~ 'b'</code> reads as <code>REGEXP_MATCHES</code> on 30.30.0.</p>
-<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/808">#808</a>; upstream <a href="https://github.com/tobymao/sqlglot/pull/8840" class="uri">https://github.com/tobymao/sqlglot/pull/8840</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>python/src/sverify/sql_lift/_base.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_strings.py"><code>python/tests/test_sql_lift_strings.py</code></a>.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/808">#808</a>; upstream <a href="https://github.com/tobymao/sqlglot/pull/8840" class="uri">https://github.com/tobymao/sqlglot/pull/8840</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/sql.py"><code>engines/duckdb/src/sverify_duckdb/sql.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_strings.py"><code>python/tests/test_sql_lift_strings.py</code></a>.</p>
 <p>Found by the replay of DuckDB’s sqllogictests (<code>function/string/regex_operators.test</code> L11, <code>test_similar_to.test</code> L87) through <code>sverify_dev.slt</code>, on #894.</p>
 <ul>
 <li>Checked 2026-11-06 against sqlglot 30.22.0, duckdb 2.0.0</li>
@@ -3721,10 +3721,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </ul>
 <p>How sverify handles it:</p>
 <ul>
-<li>The SQL lift refuses an INTERSECT whose left operand is an unparenthesised UNION or EXCEPT, naming the parentheses that keep the meaning (<code>_check_set_precedence</code>); a parenthesised operand is a subquery to SQLGlot and lifts as written.</li>
+<li>No workaround since #3578: the floor, 30.35.0, is past the fix, so the lift reads <code>a UNION b INTERSECT c</code> as DuckDB and Spark do and the refusal is gone. <code>test_intersect_after_union_binds_first</code> lifts it.</li>
 </ul>
-<p>Status: Fixed in 30.26.0 by <a href="https://github.com/tobymao/sqlglot/pull/8704">tobymao/sqlglot#8704</a> (respect dialect <code>INTERSECT</code> precedence): on 30.35.0 and main, <code>a UNION ALL b INTERSECT ALL c</code> parses as <code>a UNION ALL (b INTERSECT ALL c)</code> for DuckDB and Spark. sverify’s runtime range (<code>&lt;30.18</code>) and the development pin (30.22.0) predate it, so the lift’s refusal stays until the cap is lifted.</p>
-<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>; upstream <a href="https://github.com/tobymao/sqlglot/pull/8704" class="uri">https://github.com/tobymao/sqlglot/pull/8704</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>python/src/sverify/sql_lift/_base.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py"><code>python/tests/test_sql_lift_relations.py</code></a>.</p>
+<p>Status: Fixed in 30.26.0 by <a href="https://github.com/tobymao/sqlglot/pull/8704">tobymao/sqlglot#8704</a> (respect dialect <code>INTERSECT</code> precedence): on 30.35.0 and main, <code>a UNION ALL b INTERSECT ALL c</code> parses as <code>a UNION ALL (b INTERSECT ALL c)</code> for DuckDB and Spark. sverify requires <code>sqlglot&gt;=30.35.0</code> (#3578), past the fix.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>; upstream <a href="https://github.com/tobymao/sqlglot/pull/8704" class="uri">https://github.com/tobymao/sqlglot/pull/8704</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py"><code>python/src/sverify/sql_lift/parse.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py"><code>python/tests/test_sql_lift_relations.py</code></a>.</p>
 <p>Found by the replay of Spark’s golden files through the Spark SQL lift (<code>results/intersect-all.sql.out</code> L162 and L181, #2615), then checked on DuckDB.</p>
 <ul>
 <li>Checked 2026-11-28 against sqlglot 30.22.0, duckdb 2.0.0</li>
@@ -3747,7 +3747,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <ul>
 <li>The Spark SQL lift refuses a unary plus in the text before parsing (<code>_check_unary_plus</code>).</li>
 </ul>
-<p>Status: Reproduces on SQLGlot 30.22.0 (the development pin), on 30.35.0, the latest release, and on main (cce8bd3bf7, 2026-11-30). No upstream issue found (searched 2026-11-30).</p>
+<p>Status: Reproduces on SQLGlot 30.22.0 (then the development pin; the lock is on 30.35.0 since #2955), on 30.35.0, the latest release, and on main (cce8bd3bf7, 2026-11-30). No upstream issue found (searched 2026-11-30).</p>
 <p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/sql.py"><code>engines/spark/src/sverify_spark/sql.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_sql_lift_spark.py"><code>engines/spark/tests/test_sql_lift_spark.py</code></a>.</p>
 <p>Found by the replay of Spark’s golden files through the Spark SQL lift (<code>results/typeCoercion/native/promoteStrings.sql.out</code> L3838, #2615).</p>
 <ul>
@@ -3771,10 +3771,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </ul>
 <p>How sverify handles it:</p>
 <ul>
-<li>The SQL lift turns <code>qualify</code>’s ValueError on a semi or anti join with USING into a refusal naming the ON form (<code>parse</code>). <code>SELECT *</code>, a qualified <code>a.k</code> and the other columns resolve and lift.</li>
+<li>No workaround since #3578: the floor, 30.35.0, is past the fix, so <code>qualify</code> resolves the unqualified key and the refusal is gone. <code>test_a_semi_join_with_using_lifts</code> lifts it.</li>
 </ul>
-<p>Status: Fixed in 30.23.0 by <a href="https://github.com/tobymao/sqlglot/pull/8592">tobymao/sqlglot#8592</a> (qualify bare USING columns after SEMI/ANTI JOIN, closing #8590): on 30.35.0 and main, <code>qualify</code> resolves <code>SELECT k FROM a LEFT SEMI JOIN b USING (k)</code> to <code>a.k</code>. sverify’s runtime range (<code>&lt;30.18</code>) and the development pin (30.22.0) predate it.</p>
-<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>; upstream <a href="https://github.com/tobymao/sqlglot/pull/8592" class="uri">https://github.com/tobymao/sqlglot/pull/8592</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>python/src/sverify/sql_lift/_base.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py"><code>python/tests/test_sql_lift_relations.py</code></a>.</p>
+<p>Status: Fixed in 30.23.0 by <a href="https://github.com/tobymao/sqlglot/pull/8592">tobymao/sqlglot#8592</a> (qualify bare USING columns after SEMI/ANTI JOIN, closing #8590): on 30.35.0 and main, <code>qualify</code> resolves <code>SELECT k FROM a LEFT SEMI JOIN b USING (k)</code> to <code>a.k</code>. sverify requires <code>sqlglot&gt;=30.35.0</code> (#3578), past the fix.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>; upstream <a href="https://github.com/tobymao/sqlglot/pull/8592" class="uri">https://github.com/tobymao/sqlglot/pull/8592</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py"><code>python/src/sverify/sql_lift/parse.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py"><code>python/tests/test_sql_lift_relations.py</code></a>.</p>
 <p>Found by the replay of Spark’s golden files through the Spark SQL lift (<code>results/using-join.sql.out</code> L135 and L162, #2615).</p>
 <ul>
 <li>Checked 2026-11-28 against sqlglot 30.22.0, spark 4.3.0</li>
@@ -3799,7 +3799,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <li>The SQL lift refuses a predicate of the dialect’s <code>Surface.loose</code> (DuckDB: the IS predicates; Spark: those and IN, BETWEEN, LIKE, ILIKE, RLIKE) written without parentheses as the operand of a comparison or a range predicate (<code>_check_predicate_precedence</code>), naming the parentheses that say which operand is meant. A parenthesised operand is a <code>Paren</code> node to SQLGlot and lifts as written, and a left operand that ends its text (<code>a IS NULL = c</code>) reads alike both ways and is kept.</li>
 </ul>
 <p>Status: Filed as <a href="https://github.com/tobymao/sqlglot/issues/9428">tobymao/sqlglot#9428</a> on 2026-11-30: Spark half filed with SG-18 as one report; the DuckDB half is fixed in 30.24.0 (#8676). Reproduces on 30.35.0 and main (cce8bd3bf7).</p>
-<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2663">#2663</a>; upstream <a href="https://github.com/tobymao/sqlglot/issues/9428" class="uri">https://github.com/tobymao/sqlglot/issues/9428</a>, <a href="https://github.com/tobymao/sqlglot/pull/8676" class="uri">https://github.com/tobymao/sqlglot/pull/8676</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>python/src/sverify/sql_lift/_base.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/sql.py"><code>engines/spark/src/sverify_spark/sql.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_core.py"><code>python/tests/test_sql_lift_core.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_sql_lift_spark.py"><code>engines/spark/tests/test_sql_lift_spark.py</code></a>.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2663">#2663</a>; upstream <a href="https://github.com/tobymao/sqlglot/issues/9428" class="uri">https://github.com/tobymao/sqlglot/issues/9428</a>, <a href="https://github.com/tobymao/sqlglot/pull/8676" class="uri">https://github.com/tobymao/sqlglot/pull/8676</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py"><code>python/src/sverify/sql_lift/parse.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/sql.py"><code>engines/spark/src/sverify_spark/sql.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_core.py"><code>python/tests/test_sql_lift_core.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_sql_lift_spark.py"><code>engines/spark/tests/test_sql_lift_spark.py</code></a>.</p>
 <p>Found by an audit of the lift’s operator precedence: every pair of DuckDB operators, parsed by SQLGlot, fully parenthesised and compared with DuckDB on constants, then oracle A (<code>sverify_dev.lift.check</code>) on <code>c = c IS NULL</code> and <code>a IS DISTINCT FROM b = false</code>, and the Spark lift against Spark 4.3.</p>
 <ul>
 <li>Checked 2026-11-28 against sqlglot 30.22.0, duckdb 2.0.0, spark 4.3.0</li>
@@ -3825,10 +3825,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </ul>
 <p>How sverify handles it:</p>
 <ul>
-<li>The SQL lift refuses <code>t.*</code> in a SELECT with a USING or NATURAL join, and <code>*</code> where such a SELECT has more than one join (<code>_check_using_stars</code>), naming the column list.</li>
+<li>The SQL lift refuses <code>t.*</code> in a SELECT with a USING or NATURAL join, and <code>*</code> over a chain of joins that <code>qualify</code> expands to fewer columns than the engines (<code>_check_using</code>, <code>_star_chain_kept</code>), naming the column list.</li>
 </ul>
 <p>Status: Filed as <a href="https://github.com/tobymao/sqlglot/issues/9426">tobymao/sqlglot#9426</a> on 2026-11-30: <code>qualify</code> drops <code>c.k</code> from <code>SELECT * FROM a NATURAL JOIN b JOIN c ON a.k = c.k</code> (and the USING form); the report includes a one-line fix in <code>_expand_stars</code>, checked on the repro only. Reproduces on 30.35.0 and main (cce8bd3bf7).</p>
-<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2679">#2679</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>; upstream <a href="https://github.com/tobymao/sqlglot/issues/9426" class="uri">https://github.com/tobymao/sqlglot/issues/9426</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/_base.py"><code>python/src/sverify/sql_lift/_base.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py"><code>python/tests/test_sql_lift_relations.py</code></a>.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2679">#2679</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>; upstream <a href="https://github.com/tobymao/sqlglot/issues/9426" class="uri">https://github.com/tobymao/sqlglot/issues/9426</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py"><code>python/src/sverify/sql_lift/parse.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py"><code>python/tests/test_sql_lift_relations.py</code></a>.</p>
 <p>Found by the replay of Spark’s golden files through the Spark SQL lift, once it compared the golden schema (<code>results/natural-join.sql.out</code> L157, L281–L329, #2615), then checked on DuckDB (#2679).</p>
 <ul>
 <li>Checked 2026-11-28 against sqlglot 30.22.0, duckdb 2.0.0, spark 4.3.0</li>
@@ -3877,7 +3877,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <ul>
 <li>The Spark replay refuses a statement whose text does not parse back to the same tree (<code>spark_replay.py</code>).</li>
 </ul>
-<p>Status: Reproduces on SQLGlot 30.22.0 (the development pin), on 30.35.0, the latest release, and on main (cce8bd3bf7, 2026-11-30). No upstream issue found (searched 2026-11-30).</p>
+<p>Status: Reproduces on SQLGlot 30.22.0 (then the development pin; the lock is on 30.35.0 since #2955), on 30.35.0, the latest release, and on main (cce8bd3bf7, 2026-11-30). No upstream issue found (searched 2026-11-30).</p>
 <p>See: files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tools/sverify_dev/spark_replay.py"><code>python/tools/sverify_dev/spark_replay.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_spark_replay.py"><code>python/tests/test_spark_replay.py</code></a>.</p>
 <p>Found by the upstream-bug sweep of 2026-11-29: python/tools/sverify_dev/spark_replay.py.</p>
 <ul>

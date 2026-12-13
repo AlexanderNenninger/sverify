@@ -19,7 +19,7 @@ A package of your own can teach sverify to read another SQL dialect. With the pa
 
 You need a Python package that depends on sverify, and the rules of your dialect: what each construct you read computes on your engine. [Add an engine from outside](how-to-engine-from-outside.md) covers what every plugin shares, such as the entry point and the [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API) check.
 
-The plugin interface gets one minor release of notice: a part that is to go or to change is deprecated in one minor release and changed in the next, which bumps [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API) ([stability](../semantics/stability.md#the-python-api)). Check [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API) when the plugin loads.
+The plugin interface gets one minor release of notice: a part that is to go or to change incompatibly is deprecated in one minor release and changed in the next, which bumps [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API). A new optional part needs neither ([stability](../semantics/stability.md#the-python-api)). Check [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API) when the plugin loads.
 
 The examples run in order (`python/tests/test_readme.py`).
 
@@ -297,3 +297,5 @@ Write the other tests in the same way:
 # Next
 
 You have a plugin that reads Toy SQL and a test that compares its plans with the engine. To verify under your engine's own semantics, or to write and run plans on it, add a profile, a writer or a runtime to the same plugin ([Add an engine from outside](how-to-engine-from-outside.md)).
+
+[`docs/templates/engine/toysql/`](https://github.com/AlexanderNenninger/sverify/tree/main/docs/templates/engine/toysql) is this plugin with a profile and a runtime, for an engine that runs on DuckDB ([An engine that runs on another engine](engine-profiles.md#an-engine-that-runs-on-another-engine)).

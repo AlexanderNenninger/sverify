@@ -35,7 +35,9 @@ requires = {"m": [_.v.notnull(), _.v.between(-1e6, 1e6), sv.max_rows(10**6)]}
 ensures = [_.n >= 0, sv.approx((_.total >= -1e12) & (_.total <= 1e12))]
 assert sv.verify(totals, requires=requires, ensures=ensures).verdict == sv.Verdict.PROVED
 
-sql = sv.sql("SELECT sensor, sum(v) AS total, count(v) AS n FROM m GROUP BY sensor", m=m)
+sql = sv.sql(
+    "SELECT sensor, sum(v) AS total, count(v) AS n FROM m GROUP BY sensor", tables={"m": m}
+)
 assert sv.verify(sql, requires=requires, ensures=ensures).verdict == sv.Verdict.PROVED
 ```
 

@@ -8,24 +8,25 @@ Usage
 
 ``` python
 types.Meaning(
-    profile,
+    semantics,
     proved,
     with_checks,
     bases,
     open,
     _any_value=(),
-    _any_value_label=""
+    _any_value_label="",
+    _portable=None
 )
 ```
 
 
-(`verify(semantics="polars")`). The proof under the portable semantics carries over where every option the plan reads is within it on that engine, or is one where the engine's value never matters for this plan ([bases](types.Meaning.md#sverify.types.Meaning.bases)). The report's other verdicts, and every run, rest on the portable route ([engine profiles](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/engine-profiles.md)).
+(`verify(semantics="polars")`). The proof under the portable semantics carries over where every option the plan reads is within it on that engine, or is one where the engine's value never matters for this plan ([bases](types.Meaning.md#sverify.types.Meaning.bases)). Under `semantics="polars"` or `"spark"` the report's other verdicts, and every run, rest on the portable route. Under `semantics="duckdb"` this is the report's verdict, the one its native run on DuckDB cites, and the portable route's is shown beside it ([engine profiles](https://github.com/AlexanderNenninger/sverify/blob/main/docs/engine-profiles.md)).
 
 
 ## Parameter Attributes
 
 
-`profile: str`  
+`semantics: str`  
 The engine whose profile the plan's meaning is under.
 
 `proved: bool`  
@@ -44,6 +45,9 @@ The options where the profile allows more and no reason applies: each leaves the
 The open options whose every call is any value under the profile (ruling 295 W).
 
 `_any_value_label: str = ``""`  
+
+`_portable: bool | None = None`  
+The reference's verdict, where the report's verdict is this one (`semantics="duckdb"`, ruling 375 S1): shown beside it, read by nothing that runs. None where the report's verdict is the reference's.
 
 
 ## Methods

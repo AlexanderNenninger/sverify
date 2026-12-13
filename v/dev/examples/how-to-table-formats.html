@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -534,20 +534,22 @@ main section.level2 {
 <h2 class="anchored" data-anchor-id="reading-a-table-as-a-change-source">Reading a table as a change source</h2>
 <p>A transform reads <code>DeltaSource(uri)</code> or <code>IcebergSource(catalog, identifier)</code> directly. The first <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> loads a snapshot and records its version. Each later refresh reads the changes from that version to the latest, applies them, and records the new version. For Delta the changes come from the Change Data Feed, and for Iceberg from the files that appends added. A failed refresh changes nothing, so a retry never applies a batch twice.</p>
 <p>Where the history is gone (CDF off, files vacuumed, row-level deletes in Iceberg), sverify diffs the data files that changed, and the report says so. <code>refresh(audit=True)</code> also compares the batch with the new snapshot and every node with a recompute, before committing anything (<a href="../reference/errors.AuditError.html#sverify.errors.AuditError" class="gdls-link gdls-code">AuditError</a>).</p>
-<p>A Delta table, local or on S3, and a local Iceberg table are never loaded into Python. The pipeline holds the Parquet files of its version, with the rows that deletion vectors or position delete files remove. Each engine reads the files itself:</p>
+<p>A Delta or Iceberg table, local or on S3, is never loaded into Python. The pipeline holds the Parquet files of its version, with the rows that deletion vectors or position delete files remove. Each engine reads the files itself:</p>
 <ul>
 <li>DuckDB with <code>read_parquet</code>;</li>
 <li>Polars with <code>scan_parquet</code> on the streaming engine;</li>
 <li>Spark with its Parquet reader.</li>
 </ul>
 <p>A Delta table’s partition values come from its log. Its column mapping by name or by id is followed, so a renamed column is found. Iceberg files are read by field id, and equality deletes apply to the files written before them.</p>
-<p>DuckDB reads S3 tables through its <code>httpfs</code> extension, with a temporary secret made from the <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a>, kept out of SQL text and logs. With no explicit key, DuckDB’s <code>aws</code> extension is needed. Without that extension the table reads through Arrow (sverify installs nothing). A table the scan cannot describe also reads through Arrow:</p>
+<p>A Delta table on S3 is read with its <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a>. An Iceberg table on S3 is read with the S3 options of the table’s FileIO, as the catalog configures them, credentials a REST catalog vends included. sverify reads them each time it reads the table and writes them nowhere. A FileIO that signs each request through the catalog (<code>s3.signer</code>), or sets a role, a profile, anonymous access or virtual-host addressing, keeps the table on the route through Arrow (<a href="https://github.com/AlexanderNenninger/sverify/issues/3760">#3760</a>).</p>
+<p>DuckDB reads S3 tables through its <code>httpfs</code> extension, with a temporary secret made from those options, kept out of SQL text and logs and dropped with the read. With no explicit key, DuckDB’s <code>aws</code> extension is needed. Without that extension the table reads through Arrow (sverify installs nothing). A table the scan cannot describe also reads through Arrow:</p>
 <ul>
 <li>a Delta table with other reader features, column mapping over nested columns, partition columns whose type the log’s values do not give exactly, or deletion vectors on S3;</li>
-<li>a store other than S3;</li>
-<li>an Iceberg table whose files are not local Parquet or have no field ids.</li>
+<li>a store other than S3, or an Iceberg file under <code>s3a://</code> or <code>s3n://</code>;</li>
+<li>an Iceberg table whose files are not Parquet or have no field ids.</li>
 </ul>
-<p>Spark reads S3 files with its own settings and credentials, never the <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a>, and needs Hadoop’s S3A for <code>s3://</code> (<a href="../engines/engine-spark.html#reading-tables-in-object-stores">Reading tables in object stores</a>).</p>
+<p>Polars reads S3 files with the same options. It finds an Iceberg file’s columns by field id from the file’s footer, which it reads in its own process: one read of the file’s tail per file and refresh.</p>
+<p>Spark reads S3 files with its own settings and credentials, never the <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a> or the FileIO’s options, and needs Hadoop’s S3A for <code>s3://</code> (<a href="../engines/engine-spark.html#reading-tables-in-object-stores">Reading tables in object stores</a>). A credential an Iceberg catalog vends doesn’t reach Spark, so the session needs its own access to the bucket. On a Spark cluster or Spark Connect, the deleted positions go into the query plan, up to 10,000 in a file and 100,000 in all. A table with more is refused, since sverify reads the positions in the driver. Read it on a local session, or compact the table.</p>
 </section>
 <section id="proving-preconditions-from-table-metadata" class="level2">
 <h2 class="anchored" data-anchor-id="proving-preconditions-from-table-metadata">Proving preconditions from table metadata</h2>

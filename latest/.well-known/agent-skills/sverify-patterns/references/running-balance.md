@@ -48,7 +48,7 @@ assert sv.verify(balance, requires=requires, ensures=ensures).verdict == sv.Verd
 sql = sv.sql(
     "SELECT *, sum(amt) OVER (PARTITION BY acct ORDER BY seq "
     "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance FROM tx",
-    tx=tx,
+    tables={"tx": tx},
 )
 assert sv.verify(sql, requires=requires, ensures=ensures).verdict == sv.Verdict.PROVED
 ```

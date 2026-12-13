@@ -1,0 +1,45 @@
+{
+  "skills": [
+    {
+      "name": "sverify",
+      "description": "Write data transformations with proved contracts using the sverify Python package. Use when a user wants to state what an Ibis or SQL transformation assumes about its inputs and guarantees about its output (not NULL, unique keys, value ranges, no division by zero), check those guarantees before the pipeline runs, read a sverify Report, fix a postcondition sverify could not prove, or test transforms and their contracts with pytest.",
+      "files": [
+        "SKILL.md",
+        "references/contracts.md"
+      ]
+    },
+    {
+      "name": "sverify-pipelines",
+      "description": "Build incrementally maintained, contract-carrying data jobs over Delta Lake or Iceberg tables with sverify. Use when a user wants to keep a query result up to date from a table's change feed with no recomputation, replace a watermark (\"rows newer than\u2026\") job, store results in a Delta or Iceberg table exactly once, chain jobs through stored tables, resume a restarted job, prove preconditions from table metadata, read from an API or a folder of files, write to a sink of their own, or set up credentials.",
+      "files": [
+        "SKILL.md",
+        "references/table-formats.md",
+        "references/custom-io.md"
+      ]
+    },
+    {
+      "name": "sverify-engines",
+      "description": "Run sverify-checked transforms on DuckDB, Polars or Spark, or write their plans as DuckDB, Snowflake or Spark SQL with the same semantics. Use when a user wants the same result on several engines, moves a job between engines or to a warehouse, gets `sverify.engines.UnsupportedError` and wants to know why, or aligns two time series with `asof_join`.",
+      "files": [
+        "SKILL.md",
+        "references/semantics.md"
+      ]
+    },
+    {
+      "name": "sverify-patterns",
+      "description": "Write common data engineering patterns with sverify and the contract that makes each worth proving: deduplicate or keep the latest row per key, sessionize events (gaps and islands), double-entry bookkeeping and ledger reconciliation (full outer join), funnels, cohorts and retention, floating point aggregates across engines, SCD type 1, 2 and 4 over a change feed, running balance and FIFO profit and loss, time-weighted averages and counter resets, gap filling (last observation carried forward). Use when a user names one of these patterns or asks how to write it so the guarantees are proved.",
+      "files": [
+        "SKILL.md",
+        "references/scd.md",
+        "references/gap-filling.md",
+        "references/float-aggregates.md",
+        "references/running-balance.md",
+        "references/counters.md",
+        "references/funnel.md",
+        "references/sessionize.md",
+        "references/reconcile.md",
+        "references/dedup.md"
+      ]
+    }
+  ]
+}

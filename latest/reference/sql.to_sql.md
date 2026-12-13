@@ -15,17 +15,16 @@ sql.to_sql(
     guards=True,
     unchecked=None,
     finite=True,
-    rows=None,
-    asof=()
+    rows=None
 )
 ```
 
 
 The result has the plan's output names (`RelRoot.names`, else `c0`, …), and is ordered as Lean orders it when the plan has a FETCH or a window. Raises [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) for plans outside the Lean model. [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql) is its public form, which always writes every check (ruling 322).
 
-`deterministic=True` promises that no two rows tie on any window's PARTITION BY and ORDER BY columns (what a contract report's [deterministic](types.Route.md#sverify.types.Route.deterministic) says, and what `Report.run(deterministic=True)` requires). Then windows need no ordinal tiebreak, so engines without a stable scan order can run them; FETCH still needs one.
+`deterministic=True` promises that no two rows tie on any window's PARTITION BY and ORDER BY columns (what a contract report's [deterministic](types.Route.md#sverify.types.Route.deterministic) says). Then windows need no ordinal tiebreak, so engines without a stable scan order can run them; FETCH still needs one.
 
-[rows](io.Fact.md#sverify.io.Fact.rows) says what the SQL promises about the order of rows. `"multiset"` leaves it open where `Rel.Allowed` does (the observation's [rows](io.Fact.md#sverify.io.Fact.rows) of anything but `"sequence"`): ties in a sort and the rows a LIMIT keeps among them are the engine's choice, and the result is ordered only where the plan's last sort orders it. `"sequence"` writes Lean's order, ties by the input's row order, which needs a scan order the engine may not have. The default is what the engine's runner writes (`ProfilePlugin.rows`): `"multiset"` for Spark and Snowflake, `"sequence"` for DuckDB and for a dialect no engine provides.
+[rows](io.Fact.md#sverify.io.Fact.rows) says what the SQL promises about the order of rows. `"multiset"` leaves it open where `Rel.Allowed` does (the observation's [rows](io.Fact.md#sverify.io.Fact.rows) of anything but `"sequence"`): ties in a sort and the rows a LIMIT keeps among them are the engine's choice, and the result is ordered only where the plan's last sort orders it. `"sequence"` writes Lean's order, ties by the input's row order, which needs a scan order the engine may not have. The default is the dialect's ([Dialect.rows](sql.Dialect.md#sverify.sql.Dialect.rows)): `"multiset"` for Spark and Snowflake, `"sequence"` for DuckDB and any other.
 
 `guards=False` leaves out the run-time checks ([Dialect.guards](sql.Dialect.md#sverify.sql.Dialect.guards)). Only pass it for a plan whose contract report is `guard_free`, and run the SQL on data that meets the contract's preconditions.
 
@@ -52,9 +51,6 @@ The expressions to write without checks, as a contract report's `unchecked` (`sv
 
 `finite: Finite = ``True`  
 Write the check that finite doubles do not overflow to `±∞` ([Dialect.finite](sql.Dialect.md#sverify.sql.Dialect.finite)), the reference's precondition (#575). Default: True; False for a plan verified with `semantics="duckdb"`.
-
-`asof: Sequence[dict] = ()`  
-The plan's as-of join sites as the checker reports them (`asof_checks`, [Report](Report.md#sverify.Report)'s `_asof_checks`). A dialect with [native_asof](sql.Dialect.md#sverify.sql.Dialect.native_asof) writes those it can as its ASOF JOIN, with no pair count to take (#1447). Default: none.
 
 
 ## Returns

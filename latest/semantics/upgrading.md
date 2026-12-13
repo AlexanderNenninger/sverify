@@ -13,18 +13,45 @@ main section.level2 {
   border-top: 1px solid var(--bs-border-color, #dee2e6);
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
-main .ledger-meta {
-  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
-}
-main .ledger-meta p { margin-bottom: 0.75rem; }
 </style>
 
-Each breaking change of a release has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/CHANGELOG.md) lists the changes, and [Stability in 1.x](stability.md#the-python-api) states the rule each break follows. Each release's last section names the engine fact or upstream record behind its soundness fixes.
+Each breaking change of a release has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/CHANGELOG.md) lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it ([Deprecations](stability.md#deprecations)). Each release's last section names the engine fact or upstream record behind its soundness fixes.
+
+
+# After 0.10
+
+Pass input tables to `sv.sql` in a mapping: `sv.sql(query, orders=orders)` becomes `sv.sql(query, tables={"orders": orders})`. Keys such as [name](../reference/io.Secret.md#sverify.io.Secret.name) and [dialect](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect) are then ordinary table names. A step inside [pipe](../reference/Node.pipe.md#sverify.Node.pipe) still takes its inputs from the pipeline.
+
+A route and a report's meaning name the profile their proof is under [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics), as `Report.semantics` and the report's JSON already do: `route.profile` becomes `route.semantics`, and `report.meaning.profile` becomes `report.meaning.semantics`.
+
+`sv.transform` infers its semantics as `sv.verify` does: a body whose SQL is all `sv.sql(..., semantics="duckdb")` is verified under DuckDB's semantics. To keep the portable semantics there, say so: `@sv.transform(..., semantics="portable")`.
+
+With several engines installed and none marked the default, name the engine a plan runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify took whichever it found first.
+
+`sv.asof_join` has no `max_pairs`: remove the argument. Every engine runs the join as its own sorted as-of join ([\#3824](https://github.com/AlexanderNenninger/sverify/issues/3824)). No run counts pairs or refuses a join for their number. `sv.asof_join(left, right, on="ts", by="device", max_pairs=None)` becomes `sv.asof_join(left, right, on="ts", by="device")`. A run on your own Spark session needs `spark.conf.set("spark.sql.join.asofJoin.enabled", "true")`.
+
+A join with a [tolerance](../reference/engines.Sharded.md#sverify.engines.Sharded.tolerance) runs on DuckDB as before. On Polars and Spark it runs under a bound on its `on` column, which keeps `on - tolerance` from overflowing. [verify](../reference/verify.md#sverify.verify) names the bound; state it in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires), as in `sv.verify(joined, requires={"trades": [_.ts >= datetime(2000, 1, 1)]})`. A run that keeps the check of `on - tolerance`, such as one with `unverified=True`, is refused there. On Spark the plan must also have no other runtime check left, until [\#3833](https://github.com/AlexanderNenninger/sverify/issues/3833).
+
+The first refresh after the upgrade computes every node stored in a sink once, and writes its table in full: a sink's record now names the conditions that set rows aside, and a record from 0.10 or earlier doesn't. The node's [started](../reference/types.StageRefresh.md#sverify.types.StageRefresh.started) says the record predates them. A node whose quarantining condition is a callable computes at every restart; state the condition as an Ibis deferred (`_.amount >= 0`) or SQL to resume it.
+
+`report.rewrites.rules` lists only the rules of the rewrite a run is given, and is empty where `report.rewrites.gate` is set. Code that read a rule there to learn what the analysis found reads the gate as well.
+
+The report's JSON is format 6: [rewrites](../reference/Report.rewrites.md#sverify.Report.rewrites) is an object with the fields of `report.rewrites`, and the top-level `run_gate` is gone. A reader of the JSON takes the gate from `rewrites.gate`, and the rules by id from `rewrites.rules` in place of the checker's sentences. [Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) reads formats 2 to 5 as before:
+
+``` json
+{"rewrites": ["DISTINCT on a key"], "run_gate": null}
+```
+
+becomes
+
+``` json
+{"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
+```
 
 
 # From 0.9 to 0.10
 
-0.10.0 keeps no deprecated alias: an old spelling raises, and [`tests/test_breaking_0_10.py`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/tests/test_breaking_0_10.py) runs each one.
+0.10.0 keeps no deprecated alias: an old spelling raises, and [`tests/test_breaking_0_10.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_breaking_0_10.py) runs each one.
 
 
 ## `ProfilePendingWarning` is gone
@@ -117,11 +144,11 @@ Each soundness fix of 0.10.0 that refuses or changes a proof, with the engine fa
 
 | Changelog entry (0.10.0) | Evidence |
 |----|----|
-| `round(x, d)` on DuckDB 2.0.1 gives the reference's value at a midpoint (#2825) | [`duckdb-round-digits-3`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-round-digits-3.json) |
-| `atan2` of a zero and a non-positive `x` raises (#2787) | [`polars-atan2`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-atan2.json), [D76](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result) |
+| `round(x, d)` on DuckDB 2.0.1 gives the reference's value at a midpoint (#2825) | [`duckdb-round-digits-3`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-round-digits-3.json) |
+| `atan2` of a zero and a non-positive `x` raises (#2787) | [`polars-atan2`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-atan2.json), [D76](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result) |
 | Each engine states what a rerun gives (#2628) | each statement's facts, for example `duckdb-window-sum-order`, `polars-corr-degenerate-ungrouped`, `spark-zero-sign` |
 | A zero result is the engine's own member of the class (#2510) | `polars-zero-add`, `polars-min-max-zero`, `polars-zero-order`, `polars-zero-sign-streaming` |
-| A double `SUM` or `AVG` of zeros on Polars is the reference's `+0.0` (#3029) | [`polars-sum-negative-zero`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-literal-sign.json), ruling 367 |
+| A double `SUM` or `AVG` of zeros on Polars is the reference's `+0.0` (#3029) | [`polars-sum-negative-zero`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-literal-sign.json), ruling 367 |
 | Polars raises on non-ASCII text where engines differ (#2857) | the R3 probes in \#2857 |
 
 These rest on sverify's own reading of a plan, so no engine fact applies:
@@ -134,9 +161,9 @@ These rest on sverify's own reading of a plan, so no engine fact applies:
 
 # From 0.8 to 0.9
 
-Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/CHANGELOG.md)'s 0.9.0 section lists the changes, and [Stability in 1.x](stability.md#the-python-api) states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.
+Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/CHANGELOG.md)'s 0.9.0 section lists the changes, and [Stability in 1.x](stability.md#the-python-api) states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.
 
-0.9.0 keeps no deprecated alias. An old spelling raises. A renamed name of a public module read as an attribute (`sverify.types.Observation`), a removed flag, `sv.sql(as_=)`, `SVERIFY_PREBUILT_CHECK` and a sink's `_keeps_retired` say what replaced them. `from sverify.types import Observation` fails with Python's own `ImportError`, which names the old name alone, and [`tests/test_breaking_0_9.py`](https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/tests/test_breaking_0_9.py) runs each old spelling.
+0.9.0 keeps no deprecated alias. An old spelling raises. Through 0.10, a renamed name of a public module read as an attribute (`sverify.types.Observation`) and a removed flag also said what replaced them. After 0.10 they raise Python's own `AttributeError`, `ImportError` or argument error, and the notes below name the replacement ([\#3390](https://github.com/AlexanderNenninger/sverify/issues/3390)). A sink that sets `_keeps_retired` still raises a `TypeError` naming [keeps_retired](../reference/io.Sink.md#sverify.io.Sink.keeps_retired). [`tests/test_breaking_0_9.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_breaking_0_9.py) runs each old spelling.
 
 
 ## Install
@@ -459,7 +486,7 @@ sverify-dbt check . --format json
 
 ## Soundness fixes and their evidence
 
-Each soundness fix of 0.9.0 that refuses or changes a proof, with the engine fact or upstream record that holds its evidence. Facts are under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/substrait-lean/tree/main/engines), upstream records under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/substrait-lean/tree/main/docs/upstream/bugs).
+Each soundness fix of 0.9.0 that refuses or changes a proof, with the engine fact or upstream record that holds its evidence. Facts are under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines), upstream records under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/docs/upstream/bugs).
 
 | Changelog entry (0.9.0) | Evidence |
 |----|----|

@@ -117,21 +117,21 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="brand.css">
   <link rel="canonical" href="https://alexandernenninger.github.io/sverify/">
-  <meta name="description" content="Contracts and incremental views, proven in Lean, on DuckDB, Polars, Spark and Snowflake">
+  <meta name="description" content="Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareSourceCode",
   "name": "sverify",
-  "description": "Contracts and incremental views, proven in Lean, on DuckDB, Polars, Spark and Snowflake",
+  "description": "Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark",
   "license": "MPL-2.0 AND Apache-2.0",
   "url": "https://alexandernenninger.github.io/sverify",
   "documentation": "https://alexandernenninger.github.io/sverify",
@@ -143,12 +143,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </script>
   <meta property="og:type" content="website">
   <meta property="og:title" content="sverify">
-  <meta property="og:description" content="Contracts and incremental views, proven in Lean, on DuckDB, Polars, Spark and Snowflake">
+  <meta property="og:description" content="Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify">
   <meta property="og:site_name" content="sverify">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="sverify">
-  <meta name="twitter:description" content="Contracts and incremental views, proven in Lean, on DuckDB, Polars, Spark and Snowflake">
+  <meta name="twitter:description" content="Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark">
 </head>
 
 <body class="nav-fixed gd-homepage quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
@@ -159,8 +159,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="./index.html" class="navbar-brand navbar-brand-logo">
-    <img src="./logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="./logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="./logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="./logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="./index.html">
     <span class="navbar-title">sverify</span>
@@ -175,6 +175,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <a class="nav-link" href="./examples/examples.html"> 
 <span class="menu-text">Get started</span></a>
   </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="./dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item dropdown ">
     <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
  <span class="menu-text">Concepts</span>
@@ -182,22 +205,33 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="./semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="./design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="./design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="./reference/index.html"> 
-<span class="menu-text">Reference</span></a>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="./reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="./packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item">
     <a class="nav-link" href="./changelog.html"> 
 <span class="menu-text">Changelog</span></a>
@@ -224,7 +258,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
     </div>
 <!-- main -->
-<main class="content page-columns page-full" id="quarto-document-content" tabindex="-1"><header id="title-block-header" class="quarto-title-block"></header>
+<main class="content page-columns page-full" id="quarto-document-content" tabindex="-1"><header id="title-block-header" class="quarto-title-block"><h1 class="svl-title title display-7">Prove a data pipeline’s contracts before it runs.</h1></header>
 
 
 
@@ -237,14 +271,14 @@ section.level2:first-of-type > h2:first-child,
   margin-top: 4px !important;
 }
 </style>
-<div class="gd-hero">
-<img src="assets/logo.svg" alt="Logo" class="gd-hero-logo gd-only-light" style="max-height:200px">
-<img src="assets/logo-dark.svg" alt="Logo" class="gd-hero-logo gd-only-dark" style="max-height:200px">
-<p class="gd-hero-name">sverify</p>
-<p class="gd-hero-tagline">Contracts and incremental views, proven in Lean, on DuckDB, Polars, Spark and Snowflake</p>
-</div>
 
-
+<!-- The docs site's landing page. Its copy and layout are here: Quarto divs with
+the classes of python/assets/landing.css. python/scripts/ci/docs_pages.py fills
+the HTML comments named "sverify:" plus a name (the contract, what the checker
+derives, the verdict and the ledgers' counts) from
+docs/landing_example.py and the ledgers. It points each link
+at the site's page where the site has one (upstream/bugs/ at its ledgers), else
+at GitHub. -->
 <div class="no-row-height column-margin column-container"><div class="">
 <section id="links" class="level3">
 <h3 class="anchored" data-anchor-id="links">Links</h3>
@@ -261,7 +295,7 @@ section.level2:first-of-type > h2:first-child,
 <p>
 <strong style="padding-bottom: 4px;">Alexander Nenninger</strong>
 </p>
-</span><span style="margin-top: -0.15em; display: block;"><a href="mailto:alexander.nenninger@live.de" title="Email"><i class="bi bi-envelope-fill"></i></a></span>
+</span>
 </div>
 </section>
 <section id="community" class="level3">
@@ -272,79 +306,201 @@ section.level2:first-of-type > h2:first-child,
 <h3 class="anchored" data-anchor-id="meta">Meta</h3>
 <p><strong>Requires:</strong> Python <code>&gt;=3.12</code><br> <strong>Provides-Extra:</strong> <code>duckdb</code>, <code>polars</code>, <code>spark</code>, <code>delta</code>, <code>iceberg</code>, <code>flight</code>, <code>testing</code>, <code>openlineage</code>, <code>odcs</code>, <code>secrets-aws</code>, <code>secrets-gcp</code>, <code>secrets-azure</code>, <code>secrets-keychain</code>, <code>all</code><br> <a href="package-info.html">Package Info</a></p>
 </section>
-</div></div><blockquote class="blockquote">
-<p>Sverify is a working prototype. Its Lean proofs, its checker and its Python code still need a human audit before anyone relies on their results.</p>
-<p><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-this-is-built.md">How this project is built</a> says who writes it and what you can check yourself.</p>
-</blockquote>
-<p>Sverify proves a data pipeline’s contracts in Lean before it runs, keeps the result up to date from Delta and Iceberg changes, and runs the checked plan on DuckDB, Polars and Spark.</p>
-<p>It finds the bugs that tests on sample data miss:</p>
-<ul>
-<li>A duplicate that arrives late, or a payment that is reversed, in an incremental job (<a href="https://molab.marimo.io/github/AlexanderNenninger/substrait-lean/blob/published/notebooks/01_duplicate_payments.py">the tour’s first notebook</a>).</li>
-<li>Ties and NaN readings that change a window’s result, and SQL that only runs alike on some engines (<a href="https://molab.marimo.io/github/AlexanderNenninger/substrait-lean/blob/published/notebooks/02_sensor_alerts.py">the tour’s second notebook</a>).</li>
-<li>A dbt test on a point-in-time join to a type-2 dimension, proved as a contract, and the promises a left join’s NULL padding breaks (<a href="https://molab.marimo.io/github/AlexanderNenninger/substrait-lean/blob/published/notebooks/03_orders_mart.py">the tour’s third notebook</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/proved-theorems.md#contracts">what a left join keeps</a>).</li>
-<li>Division by zero, integer overflow and bad casts (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/proved-theorems.md#runtime-errors">the runtime-error theorems</a>).</li>
-</ul>
-<p><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/comparison.md">How sverify compares</a> with dbt tests, Great Expectations, Soda, pandera and data contracts says what it does not do.</p>
-<section id="in-thirty-lines" class="level2">
-<h2 class="anchored" data-anchor-id="in-thirty-lines">In thirty lines</h2>
-<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ibis <span class="im">import</span> _</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> Changes, StaticSource</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>orders <span class="op">=</span> StaticSource(  <span class="co"># in memory; DeltaSource and IcebergSource work the same way</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>], <span class="st">"customer"</span>: [<span class="st">"ada"</span>, <span class="st">"bob"</span>], <span class="st">"amount"</span>: [<span class="dv">30</span>, <span class="dv">5</span>]}), name<span class="op">=</span><span class="st">"orders"</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="co"># The upper bound on amount keeps `amount * 2` within 64 bits. Leave it out and</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="co"># the report names the bound to declare.</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>, _.amount <span class="op">&lt;</span> <span class="dv">1_000_000_000</span>, sv.unique(<span class="st">"id"</span>)]},</span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[_.doubled <span class="op">&gt;=</span> <span class="dv">22</span>, _.doubled.notnull(), sv.unique(<span class="st">"id"</span>)],</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> big_orders(orders):</span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> orders.<span class="bu">filter</span>(orders.amount <span class="op">&gt;</span> <span class="dv">10</span>).select(orders.<span class="bu">id</span>, doubled<span class="op">=</span>orders.amount <span class="op">*</span> <span class="dv">2</span>)</span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>big <span class="op">=</span> orders.pipe(big_orders)  <span class="co"># proved here, before any data runs</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>big.refresh()  <span class="co"># computed, on DuckDB by default</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>orders.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="dv">3</span>, <span class="st">"cy"</span>, <span class="dv">50</span>)], deletes<span class="op">=</span>[(<span class="dv">1</span>, <span class="st">"ada"</span>, <span class="dv">30</span>)]))</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>big.refresh(engine<span class="op">=</span><span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)  <span class="co"># updated from the changes alone, on Polars</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> big.to_arrow().to_pylist() <span class="op">==</span> [{<span class="st">"id"</span>: <span class="dv">3</span>, <span class="st">"doubled"</span>: <span class="dv">100</span>}]</span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(big_orders.report)</span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co"># proved</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co"># The output guarantees:</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">#   doubled ≥ 22</span></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">#   doubled is never NULL</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co">#   no two rows share id</span></span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span></code></pre></div>
-<p><code>print(big_orders.report.details())</code> goes on with the evidence for each engine, and <code>sverify check</code> prints the same contract. A postcondition that does not follow is refused before anything runs, with the precondition that would make it hold (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-contracts.md">Contracts</a>).</p>
+</div></div><link rel="stylesheet" href="assets/landing.css">
+<div class="column-screen-inset svl">
+<section id="prove-a-data-pipelines-contracts-before-it-runs." class="level1 svl-title svl-hero">
+
+<div class="svl-lede">
+<p>Write what a transform requires of its inputs and promises of its output. Sverify proves the promise for every input, or says why it can’t, with a row that breaks it where its search finds one. Then it runs the checked plan on DuckDB, Polars or Spark.</p>
+</div>
+<div class="svl-actions">
+<p><a href="./examples/examples.html" class="svl-button">Get started</a> <a href="#install" class="svl-install-link"><code>pip install 'sverify[duckdb]'</code></a></p>
+</div>
+<div class="svl-small">
+<p>Sverify is a working prototype: its proofs, checker and code still need a human audit. <a href="./design/how-this-is-built.html">How this project is built</a></p>
+</div>
 </section>
-<section id="install" class="level2">
-<h2 class="anchored" data-anchor-id="install">Install</h2>
-<div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs software on the reader's machine</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[duckdb]'</span>      <span class="co"># or: uv add 'sverify[duckdb]'; verifies and runs plans on DuckDB, the default engine</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install sverify                <span class="co"># verifies only, runs nothing</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[all]'</span>         <span class="co"># with every engine in the 1.x promise and both table formats</span></span></code></pre></div>
-<p>Linux and macOS (Python 3.12 and later); Windows through WSL2. <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-install.md">Install</a> has the extras, the wheels and the nightly builds.</p>
-<p>In CI, <code>sverify check pipelines/orders.py</code> proves every transform and node in the file and exits 0 when all are proved, 1 when one is not, and 3 when a construct is outside sverify’s model; <code>--format sarif</code> writes a report for GitHub’s code scanning (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/how-to-command-line.md#the-command-line">the command line</a>).</p>
+<section id="one-transform-checked-before-any-data-runs" class="level2 svl-eyebrow svl-example">
+<h2 class="svl-eyebrow anchored" data-anchor-id="one-transform-checked-before-any-data-runs">One transform, checked before any data runs</h2>
+<div class="svl-panels">
+<div class="svl-panel">
+<p><span class="svl-step">1</span> The contract</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"orders"</span>: [</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>            _.amount <span class="op">&gt;=</span> <span class="dv">0</span>,</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>            _.amount <span class="op">&lt;</span> <span class="dv">1_000_000_000</span>,</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>            sv.unique(<span class="st">"id"</span>),</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        ]</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    },</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>        _.doubled <span class="op">&gt;=</span> <span class="dv">22</span>,</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>        _.doubled <span class="op">&gt;</span> <span class="dv">25</span>,</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>        sv.unique(<span class="st">"id"</span>),</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    ],</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> big_orders(orders):</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    big <span class="op">=</span> orders.<span class="bu">filter</span>(</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>        orders.amount <span class="op">&gt;</span> <span class="dv">10</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    doubled <span class="op">=</span> big.amount <span class="op">*</span> <span class="dv">2</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> big.select(</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>        big.<span class="bu">id</span>, doubled<span class="op">=</span>doubled</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    )</span></code></pre></div>
+</div>
+<div class="svl-panel">
+<p><span class="svl-step">2</span> The plan, with what the checker derives</p>
+<div class="svl-plan">
+<div class="svl-node">
+<p><span class="svl-op">read</span> orders(id, customer, amount)</p>
+<small>(_.amount &gt;= 0) · (_.amount &lt; 1000000000) · unique(id)</small>
+</div>
+<div class="svl-node">
+<p><span class="svl-op">filter</span> amount &gt; 10</p>
+</div>
+<div class="svl-node">
+<p><span class="svl-op">project</span> id, doubled = amount * 2</p>
+</div>
+<div class="svl-node svl-out">
+<p><span class="svl-op">known about the output</span></p>
+<div class="svl-known"><span>id: any integer or NULL</span><span>doubled: an integer in [22, 1999999998]</span></div>
+</div>
+</div>
+</div>
+<div class="svl-panel">
+<p><span class="svl-step">3</span> The verdict</p>
+<div class="svl-verdict"><div class="svl-head">NOT proved: 1 of 3 postconditions not proved</div><div class="svl-post svl-post-proved"><span class="svl-dot"></span><span>ensures (_.doubled &gt;= 22): <span class="svl-proved">proved</span></span></div><div class="svl-post svl-post-open"><span class="svl-dot"></span><span>ensures (_.doubled &gt; 25): NOT proved: it may be FALSE on some rows</span></div><div class="svl-counter"><span class="svl-counter-label">Counterexample</span><span>orders(id, customer, amount) = [(0, '', 11)]</span><span>gives (id, doubled) = [(0, 22)]</span></div><div class="svl-note">would hold with `(_.amount &gt;= 13)` in the requires of 'orders'</div><div class="svl-post svl-post-proved"><span class="svl-dot"></span><span>ensures unique(id): <span class="svl-proved">proved</span></span></div></div>
+</div>
+</div>
+<div class="svl-small">
+<p>The verdict is <code>big_orders.report.details()</code>, after <code>orders.pipe(big_orders)</code> refused the transform. A test checks it against the checker. <a href="./examples/how-to-contracts.html">Contracts</a></p>
+</div>
 </section>
-<section id="go-on-from-here" class="level2">
-<h2 class="anchored" data-anchor-id="go-on-from-here">Go on from here</h2>
-<ul>
-<li><a href="https://alexandernenninger.github.io/substrait-lean/examples/examples.html">Getting started</a>, ten steps from a first contract to Substrait’s own semantics, and <a href="https://github.com/AlexanderNenninger/substrait-lean/tree/v0.10.1/docs/notebooks">the tour</a>, eight guides that run locally with <code>uvx marimo edit --sandbox docs/notebooks</code>.</li>
-<li><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/tasks.md">The how-to pages</a>, one task each, and <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/what-sverify-proves.md">what sverify proves</a>.</li>
-<li><a href="https://alexandernenninger.github.io/substrait-lean/">The site</a>: the API reference of the released version, the <a href="https://alexandernenninger.github.io/substrait-lean/ledgers/">ledgers</a> of upstream bugs and engine facts, and <a href="https://alexandernenninger.github.io/substrait-lean/skills.html">skills</a> for coding agents.</li>
-<li><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/docs/stability.md#status">Status</a> and the <a href="https://github.com/AlexanderNenninger/substrait-lean">repository</a>, to work on sverify.</li>
-</ul>
+<section id="three-ways-in" class="level2 svl-h svl-section">
+<h2 class="svl-h anchored" data-anchor-id="three-ways-in">Three ways in</h2>
+<div class="svl-intro">
+<p>One proof behind each: in Python while you write a pipeline, on the command line in CI, or over a dbt project’s tests.</p>
+</div>
+<div class="svl-grid">
+<section id="python-sverify" class="level3 svl-card-title svl-card">
+<h3 class="svl-card-title anchored" data-anchor-id="python-sverify">Python <span class="svl-pkg">sverify</span></h3>
+<p>Decorate a transform with its contract. Applying it proves it, and a refresh runs it, in full or from the changes alone.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>node <span class="op">=</span> source.pipe(transform)</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># proved here, before any data runs,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># or refused with a report as above</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>node.refresh()</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>node.refresh(engine<span class="op">=</span><span class="st">"polars"</span>)</span></code></pre></div>
+<p><a href="./examples/examples.html" class="svl-more">Getting started →</a></p>
 </section>
-<section id="license" class="level2">
-<h2 class="anchored" data-anchor-id="license">License</h2>
-<p>Sverify is licensed under the <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/LICENSE">Mozilla Public License 2.0</a> (MPL-2.0), file by file: your own code stays yours, and a modified version of sverify’s own files stays under the MPL with its source shared. <code>python/src/sverify/ibis_substrait/</code> is derived from <a href="https://github.com/ibis-project/ibis-substrait">ibis-substrait</a> and stays under the <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/v0.10.1/python/src/sverify/ibis_substrait/LICENSE">Apache License 2.0</a>.</p>
+<section id="command-line-sverify-check" class="level3 svl-card-title svl-card">
+<h3 class="svl-card-title anchored" data-anchor-id="command-line-sverify-check">Command line <span class="svl-pkg">sverify check</span></h3>
+<p>Prove every transform and node in a file without running it. The exit code tells CI what happened.</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipelines/orders.py</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co"># 0: proved, 1: not proved,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 3: outside sverify's model</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipelines/orders.py <span class="dt">\</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">--format</span> sarif</span></code></pre></div>
+<p><a href="./examples/how-to-command-line.html#command-line" class="svl-more">The command line →</a></p>
+</section>
+<section id="dbt-sverify-dbt" class="level3 svl-card-title svl-card">
+<h3 class="svl-card-title anchored" data-anchor-id="dbt-sverify-dbt">dbt <span class="svl-pkg">sverify-dbt</span></h3>
+<p>Check a compiled dbt project. A test proved before the models run can leave dbt build.</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> compile <span class="at">--full-refresh</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check . <span class="at">--selectors</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> build <span class="dt">\</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--exclude</span> selector:sverify_proved</span></code></pre></div>
+<p><a href="./dbt/how-to-dbt.html" class="svl-more">Checking a dbt project →</a></p>
+</section>
+</div>
+</section>
+<section id="where-it-runs" class="level2 svl-h svl-section">
+<h2 class="svl-h anchored" data-anchor-id="where-it-runs">Where it runs</h2>
+<div class="svl-grid svl-grid-3">
+<section id="duckdb" class="level3 svl-name svl-engine">
+<h3 class="svl-name anchored" data-anchor-id="duckdb"><a href="./engines/engine-duckdb.html">DuckDB</a></h3>
+<p>The default engine. Sverify also writes the plan as DuckDB SQL.</p>
+<p><code>engine="duckdb"</code></p>
+</section>
+<section id="polars" class="level3 svl-name svl-engine">
+<h3 class="svl-name anchored" data-anchor-id="polars"><a href="./engines/engine-polars.html">Polars</a></h3>
+<p>On its streaming engine.</p>
+<p><code>engine="polars"</code></p>
+</section>
+<section id="spark" class="level3 svl-name svl-engine">
+<h3 class="svl-name anchored" data-anchor-id="spark"><a href="./engines/engine-spark.html">Spark</a></h3>
+<p>Spark 4, or a Spark session you pass. Sverify also writes Spark SQL.</p>
+<p><code>engine="spark"</code></p>
+</section>
+</div>
+<div class="svl-grid svl-grid-3 svl-coming-row">
+<section id="snowflake" class="level3 svl-name svl-engine svl-coming">
+<h3 class="svl-name anchored" data-anchor-id="snowflake">Snowflake</h3>
+<p>Runs the SQL sverify writes (<a href="./design/engines.html">engines</a>). Private plugins use the same API.</p>
+</section>
+<section id="fabric-warehouse-after-1.0" class="level3 svl-name svl-engine svl-coming">
+<h3 class="svl-name anchored" data-anchor-id="fabric-warehouse-after-1.0">Fabric Warehouse <span class="svl-tag">After 1.0</span></h3>
+<p>Reading T-SQL as the Fabric Warehouse computes it (<a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>).</p>
+</section>
+</div>
+<section id="fits-into" class="level3 svl-eyebrow">
+<h3 class="svl-eyebrow anchored" data-anchor-id="fits-into">Fits into</h3>
+<div class="svl-grid svl-grid-4">
+<div class="svl-row">
+<p><a href="./dbt/how-to-dbt.html" class="svl-row-name">dbt</a></p>
+<p>sverify-dbt checks a dbt-duckdb or dbt-spark project’s data tests and model contracts.</p>
+</div>
+<div class="svl-row">
+<p><a href="./ci/action-check.html" class="svl-row-name">GitHub Action</a></p>
+<p>Runs sverify check and uploads its findings to code scanning as SARIF.</p>
+</div>
+<div class="svl-row">
+<p><a href="./ci/image.html" class="svl-row-name">Docker</a></p>
+<p>An image with sverify and its checker, built from <code>distribution/docker</code>.</p>
+</div>
+<div class="svl-row">
+<p><a href="./examples/how-to-openlineage.html" class="svl-row-name">OpenLineage</a></p>
+<p>A run event for each refreshed node, and the events upstream jobs emitted.</p>
+</div>
+</div>
+</section>
+</section>
+<div class="svl-section svl-evidence">
+<section id="what-proved-means" class="level2 svl-h svl-evidence-text">
+<h2 class="svl-h anchored" data-anchor-id="what-proved-means">What proved means</h2>
+<p>A proved promise holds on every input that meets the requires. It rests on a machine-checked theorem about the plan, under the profile of the engine that runs it.</p>
+<p>The trusted base follows each hop from <a href="reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify()</a> to that theorem and says what checks it: the proof kernel, a test, or nothing yet. Where an engine differs from the model, the ledgers record what it does and how that is known.</p>
+</section>
+<div class="svl-evidence-links">
+<div class="svl-row">
+<p><a href="./design/proved-theorems.html" class="svl-row-name svl-arrow">Proved theorems</a></p>
+<p>Contracts, composition, runtime errors, incremental views and table formats.</p>
+</div>
+<div class="svl-row">
+<p><a href="./design/trusted-base.html" class="svl-row-name svl-arrow">The trusted base</a></p>
+<p>Each hop from <a href="reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify()</a> to the theorem, and what checks it.</p>
+</div>
+<div class="svl-row">
+<p><a href="ledgers/" class="svl-row-name svl-arrow">The ledgers</a></p>
+<p>148 upstream bugs and spec gaps, and 477 engine facts, each with its evidence.</p>
+</div>
+</div>
+</div>
+<section id="install" class="level2 svl-h svl-section">
+<h2 class="svl-h anchored" data-anchor-id="install">Install</h2>
+<div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[duckdb]'</span></span></code></pre></div>
+<p>Or <code>uv add 'sverify[duckdb]'</code>; <code>'sverify[all]'</code> brings every engine. Linux and macOS, Python 3.12 and later; Windows through WSL2. <a href="./examples/how-to-install.html">Install</a> has the extras.</p>
+<p><a href="./examples/examples.html" class="svl-button">Get started</a></p>
+</section>
+<footer class="svl-footer">
+<a href="license.html">MPL-2.0</a>
+<a href="https://github.com/AlexanderNenninger/sverify">GitHub</a>
+<a href="https://pypi.org/project/sverify/">PyPI</a>
+<a href="skills.html">Skills for coding agents</a>
+<a href="llms.txt">llms.txt</a>
+</footer>
+</div>
 
 
-</section>
 
 </main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">

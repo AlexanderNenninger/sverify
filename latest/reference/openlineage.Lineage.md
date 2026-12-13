@@ -32,7 +32,7 @@ Where events go. None (the default) uses the OpenLineage client's own configurat
 The jobs' namespace. Default: `OPENLINEAGE_NAMESPACE`, else "default", the client's default.
 
 `api_key: str | Secret | None = None`  
-The bearer token for an HTTP target, by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret), such as `"env:LINEAGE_TOKEN"`), read at each event; a plain string is the token itself. Default: `OPENLINEAGE_API_KEY`.
+The bearer token for an HTTP target, by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret), such as `"env:LINEAGE_TOKEN"`), read at each event; a plain string is the token itself. It goes over `https://`, or over `http://` to this machine only: plain `http://` to another host is refused, unless `SVERIFY_ALLOW_CLEARTEXT=1` says the network is private. Default: `OPENLINEAGE_API_KEY`.
 
 `timeout: float = ``5.0`  
 Seconds an HTTP target may take per event. Default 5.

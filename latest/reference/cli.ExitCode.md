@@ -18,7 +18,7 @@ cli.ExitCode
 
 
 `PROVED`  
-0, every node proved; a refresh committed every row.
+0, every node proved, or its unproved postconditions checked on the data (`on_unproved="check"`, unless `--require-proved`); a refresh committed every row.
 
 `NOT_PROVED`  
 1, a node is not proved.

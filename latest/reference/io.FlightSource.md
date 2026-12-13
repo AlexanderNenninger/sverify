@@ -34,7 +34,7 @@ The table's name in the plans that read it. Default: [table](Node.table.md#sveri
 The table's schema. With it, contracts are proved without asking the server, and a log that starts empty works. Default: the first batch's.
 
 `credentials: str | Secret | None = None`  
-The bearer token, by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret), such as `"env:FLIGHT_TOKEN"`), read at each connection and sent as the `authorization` header, and named in the refresh's [credentials](Node.credentials.md#sverify.Node.credentials) as every source's are. Default: None.
+The bearer token, by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret), such as `"env:FLIGHT_TOKEN"`), read at each connection and sent as the `authorization` header, and named in the refresh's [credentials](Node.credentials.md#sverify.Node.credentials) as every source's are. A token goes over `grpc+tls://`, or over `grpc://` to this machine only: plain `grpc://` to another host is refused, unless `SVERIFY_ALLOW_CLEARTEXT=1` says the network is private. Default: None.
 
 `timeout: float = ``30.0`  
 Seconds a call may take. Default: 30.

@@ -33,7 +33,10 @@ requires = {"events": [_.user.notnull(), _.step.notnull(), sv.max_rows(10**9)]}
 ensures = [_.users >= 0, sv.unique("step")]
 assert sv.verify(funnel, requires=requires, ensures=ensures).verdict == sv.Verdict.PROVED
 
-sql = sv.sql("SELECT step, count(DISTINCT user) AS users FROM events GROUP BY step", events=events)
+sql = sv.sql(
+    "SELECT step, count(DISTINCT user) AS users FROM events GROUP BY step",
+    tables={"events": events},
+)
 assert sv.verify(sql, requires=requires, ensures=ensures).verdict == sv.Verdict.PROVED
 ```
 

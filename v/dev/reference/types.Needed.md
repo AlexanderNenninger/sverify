@@ -20,7 +20,7 @@ on one input column. [Report.needs](Report.needs.md#sverify.Report.needs) lists 
 
 
 `table: str`  
-The input table.
+The input table, or `sverify_context` for a bound on an unbound parameter or the clock.
 
 `column: str | None`  
 The input column it is on.

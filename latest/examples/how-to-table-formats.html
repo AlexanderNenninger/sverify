@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="A complete job in outline, and Delta and Iceberg sources and sinks">
+
+<title>Delta Lake and Iceberg – sverify</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../examples/how-to-custom-io.html" rel="next">
+<link href="../examples/how-to-quarantine.html" rel="prev">
+<link href="../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="../theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+
+
+<link rel="stylesheet" href="../brand.css">
+  <link rel="alternate" type="text/markdown" href="how-to-table-formats.md">
+  <link rel="canonical" href="https://alexandernenninger.github.io/sverify/examples/how-to-table-formats.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Delta Lake and Iceberg – sverify">
+  <meta property="og:description" content="A complete job in outline, and Delta and Iceberg sources and sinks">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/examples/how-to-table-formats.html">
+  <meta property="og:site_name" content="sverify">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Delta Lake and Iceberg – sverify">
+  <meta name="twitter:description" content="A complete job in outline, and Delta and Iceberg sources and sinks">
+</head>
+
+<body class="nav-sidebar floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">sverify</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link active" href="../examples/examples.html" aria-current="page"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs">Delta Lake and Iceberg</h1>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/examples.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Getting started</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/tasks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How to</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-install.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Install</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-contracts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Contracts</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-guards.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Runtime errors and guards</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-command-line.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Checking without running, and the command line</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-nodes.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nodes and composing contracts</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-quarantine.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Bad rows: quarantine and hold</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-table-formats.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Delta Lake and Iceberg</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-credentials.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Credentials</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-openlineage.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">OpenLineage</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-time-buckets.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Time buckets: bounded state</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-engines-and-sql.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Engines, SQL and routes</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-export.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exporting to Substrait and ODCS</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-production.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Reproducible sinks, engine settings, sharding and pytest</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#setting-up-a-complete-job" id="toc-setting-up-a-complete-job" class="nav-link active" data-scroll-target="#setting-up-a-complete-job">Setting up a complete job</a></li>
+  <li><a href="#using-delta-lake-and-iceberg-tables" id="toc-using-delta-lake-and-iceberg-tables" class="nav-link" data-scroll-target="#using-delta-lake-and-iceberg-tables">Using Delta Lake and Iceberg tables</a>
+  <ul class="collapse">
+  <li><a href="#reading-a-table-as-a-change-source" id="toc-reading-a-table-as-a-change-source" class="nav-link" data-scroll-target="#reading-a-table-as-a-change-source">Reading a table as a change source</a></li>
+  <li><a href="#proving-preconditions-from-table-metadata" id="toc-proving-preconditions-from-table-metadata" class="nav-link" data-scroll-target="#proving-preconditions-from-table-metadata">Proving preconditions from table metadata</a></li>
+  <li><a href="#pruning-delta-files-with-a-proof" id="toc-pruning-delta-files-with-a-proof" class="nav-link" data-scroll-target="#pruning-delta-files-with-a-proof">Pruning Delta files with a proof</a></li>
+  <li><a href="#writing-a-sink-that-carries-the-contract" id="toc-writing-a-sink-that-carries-the-contract" class="nav-link" data-scroll-target="#writing-a-sink-that-carries-the-contract">Writing a sink that carries the contract</a></li>
+  </ul></li>
+  <li><a href="#handling-schema-changes" id="toc-handling-schema-changes" class="nav-link" data-scroll-target="#handling-schema-changes">Handling schema changes</a></li>
+  <li><a href="#using-tables-outside-a-table-format" id="toc-using-tables-outside-a-table-format" class="nav-link" data-scroll-target="#using-tables-outside-a-table-format">Using tables outside a table format</a></li>
+  <li><a href="#writing-your-own-sources-and-sinks" id="toc-writing-your-own-sources-and-sinks" class="nav-link" data-scroll-target="#writing-your-own-sources-and-sinks">Writing your own sources and sinks</a></li>
+  <li><a href="#reading-from-arrow-flight" id="toc-reading-from-arrow-flight" class="nav-link" data-scroll-target="#reading-from-arrow-flight">Reading from Arrow Flight</a></li>
+  <li><a href="#restarting-a-job" id="toc-restarting-a-job" class="nav-link" data-scroll-target="#restarting-a-job">Restarting a job</a></li>
+  <li><a href="#keeping-a-delta-sink-small" id="toc-keeping-a-delta-sink-small" class="nav-link" data-scroll-target="#keeping-a-delta-sink-small">Keeping a Delta sink small</a></li>
+  <li><a href="#what-a-refresh-trusts-and-proves" id="toc-what-a-refresh-trusts-and-proves" class="nav-link" data-scroll-target="#what-a-refresh-trusts-and-proves">What a refresh trusts and proves</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title d-none d-lg-block">Delta Lake and Iceberg</h1>
+</div>
+
+<div>
+  <div class="description">
+    A complete job in outline, and Delta and Iceberg sources and sinks
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<style>
+main table, main .gd-table-scroll > table {
+  table-layout: fixed; width: 100% !important; min-width: 0; font-size: 0.85rem;
+}
+main table th, main table td {
+  overflow-wrap: anywhere; white-space: normal; vertical-align: top;
+}
+main table code { white-space: normal; }
+main :not(pre) > code { font-size: 0.875em !important; line-height: inherit; }
+main section.level2 {
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  margin-top: 2.25rem; padding-top: 0.75rem;
+}
+</style>
+<p>The examples run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ibis <span class="im">import</span> _</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> Changes, StaticSource</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>orders <span class="op">=</span> StaticSource(</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>], <span class="st">"customer"</span>: [<span class="st">"ada"</span>, <span class="st">"bob"</span>], <span class="st">"amount"</span>: [<span class="dv">30</span>, <span class="dv">5</span>]}), name<span class="op">=</span><span class="st">"orders"</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>orders.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="dv">3</span>, <span class="st">"cy"</span>, <span class="dv">50</span>)], deletes<span class="op">=</span>[(<span class="dv">1</span>, <span class="st">"ada"</span>, <span class="dv">30</span>)]))  <span class="co"># now orders holds bob and cy</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink, DeltaSource</span></code></pre></div>
+<section id="setting-up-a-complete-job" class="level1">
+<h1>Setting up a complete job</h1>
+<p>The sections below build on this job, the first notebook of the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/README.md#the-tour">tour</a> in outline. It has a Delta table of card payments, a contract that finds double charges, a sink, and a refresh from the Change Data Feed.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> datetime <span class="im">as</span> dt</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tempfile <span class="im">import</span> mkdtemp</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> deltalake <span class="im">import</span> DeltaTable, write_deltalake</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines <span class="im">import</span> ENGINES</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink, DeltaSource</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>lake <span class="op">=</span> Path(mkdtemp())</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>TXN <span class="op">=</span> pa.schema([</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    pa.field(<span class="st">"txn_id"</span>, pa.int64(), nullable<span class="op">=</span><span class="va">False</span>),</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    pa.field(<span class="st">"card_id"</span>, pa.int64(), nullable<span class="op">=</span><span class="va">False</span>),</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    pa.field(<span class="st">"merchant"</span>, pa.string()),</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    pa.field(<span class="st">"amount_cents"</span>, pa.int64(), nullable<span class="op">=</span><span class="va">False</span>),</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    pa.field(<span class="st">"ts"</span>, pa.timestamp(<span class="st">"us"</span>), nullable<span class="op">=</span><span class="va">False</span>),</span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>])</span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> txns(<span class="op">*</span>rows):</span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> pa.Table.from_pylist([<span class="bu">dict</span>(<span class="bu">zip</span>(TXN.names, r)) <span class="cf">for</span> r <span class="kw">in</span> rows], schema<span class="op">=</span>TXN)</span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> at(minute):</span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> dt.datetime(<span class="dv">2026</span>, <span class="dv">3</span>, <span class="dv">2</span>, <span class="dv">9</span>, minute)</span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>write_deltalake(lake <span class="op">/</span> <span class="st">"transactions"</span>,</span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>                txns((<span class="dv">1</span>, <span class="dv">10</span>, <span class="st">"coffee"</span>, <span class="dv">450</span>, at(<span class="dv">0</span>)), (<span class="dv">2</span>, <span class="dv">10</span>, <span class="st">"coffee"</span>, <span class="dv">450</span>, at(<span class="dv">2</span>)),</span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>                     (<span class="dv">3</span>, <span class="dv">11</span>, <span class="st">"books"</span>, <span class="dv">2599</span>, at(<span class="dv">10</span>))),</span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>                configuration<span class="op">=</span>{<span class="st">"delta.enableChangeDataFeed"</span>: <span class="st">"true"</span>})</span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>DeltaTable(lake <span class="op">/</span> <span class="st">"transactions"</span>).alter.add_constraint({<span class="st">"non_negative"</span>: <span class="st">"amount_cents &gt;= 0"</span>})</span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"transactions"</span>: [sv.unique(<span class="st">"txn_id"</span>), _.amount_cents <span class="op">&gt;=</span> <span class="dv">0</span>,</span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>                               _.ts <span class="op">&lt;</span> dt.datetime(<span class="dv">2100</span>, <span class="dv">1</span>, <span class="dv">1</span>)]},</span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[sv.unique(<span class="st">"first_txn"</span>, <span class="st">"duplicate_txn"</span>), _.first_txn <span class="op">&lt;</span> _.duplicate_txn,</span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>             _.merchant.notnull(), _.amount_cents <span class="op">&gt;=</span> <span class="dv">0</span>],</span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> duplicate_payments(transactions):</span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a>    a, b <span class="op">=</span> transactions, transactions.view()</span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> a.join(</span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a>        b,</span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>        (a.card_id <span class="op">==</span> b.card_id) <span class="op">&amp;</span> (a.merchant <span class="op">==</span> b.merchant)</span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;</span> (a.amount_cents <span class="op">==</span> b.amount_cents) <span class="op">&amp;</span> (a.txn_id <span class="op">&lt;</span> b.txn_id)</span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;</span> (b.ts <span class="op">&gt;=</span> a.ts) <span class="op">&amp;</span> (b.ts <span class="op">&lt;=</span> a.ts <span class="op">+</span> ibis.interval(minutes<span class="op">=</span><span class="dv">5</span>)),</span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>    ).select(first_txn<span class="op">=</span>a.txn_id, duplicate_txn<span class="op">=</span>b.txn_id, merchant<span class="op">=</span>a.merchant,</span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a>             amount_cents<span class="op">=</span>a.amount_cents)</span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a>transactions <span class="op">=</span> DeltaSource(<span class="bu">str</span>(lake <span class="op">/</span> <span class="st">"transactions"</span>))</span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a>dups <span class="op">=</span> transactions.pipe(duplicate_payments)  <span class="co"># proves the contract</span></span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a>sink <span class="op">=</span> DeltaSink(<span class="bu">str</span>(lake <span class="op">/</span> <span class="st">"duplicate_payments"</span>))</span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a>stored <span class="op">=</span> dups.write(sink)  <span class="co"># NOT NULL and CHECK constraints from `ensures`, the contract in the commit</span></span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a>first <span class="op">=</span> stored.refresh()   <span class="co"># checks the preconditions, computes, writes</span></span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> p <span class="kw">in</span> first[<span class="st">"duplicate_payments"</span>].preconditions:</span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(p)</span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a><span class="co"># transactions: unique(txn_id) (checked on data)</span></span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a><span class="co"># transactions: (_.amount_cents &gt;= 0) (Delta constraint, trusted)</span></span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="co"># transactions: (_.ts &lt; datetime(2100, 1, 1)) (file stats @v1, trusted)</span></span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a><span class="co"># A late duplicate of transaction 3 arrives, and transaction 2 is reversed.</span></span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> DeltaTable(lake <span class="op">/</span> <span class="st">"transactions"</span>)</span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a>write_deltalake(t, txns((<span class="dv">4</span>, <span class="dv">11</span>, <span class="st">"books"</span>, <span class="dv">2599</span>, at(<span class="dv">13</span>))), mode<span class="op">=</span><span class="st">"append"</span>)</span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a>t.delete(<span class="st">"txn_id = 2"</span>)</span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(stored.refresh())  <span class="co"># the Change Data Feed v1→v3, the proved delta plans, one MERGE commit</span></span>
+<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="co"># duplicate_payments:</span></span>
+<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a><span class="co">#   transactions@v1→v3: 1 insert(s), 1 delete(s); Δ trusted as coming from Delta CDF v1→v3; transactions read as its v3 files; deletes valid by the change log of transactions, v1→v3</span></span>
+<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span>
+<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a><span class="co">#   wrote duplicate_payments from transactions@v3: merge v3, 1 row(s) written, 1 deleted</span></span>
+<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> stored.to_arrow().to_pylist() <span class="op">==</span> [</span>
+<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"first_txn"</span>: <span class="dv">3</span>, <span class="st">"duplicate_txn"</span>: <span class="dv">4</span>, <span class="st">"merchant"</span>: <span class="st">"books"</span>, <span class="st">"amount_cents"</span>: <span class="dv">2599</span>}]</span>
+<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> engine <span class="kw">in</span> ENGINES:  <span class="co"># the same rows on DuckDB and Polars</span></span>
+<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a>    again <span class="op">=</span> duplicate_payments(transactions)</span>
+<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a>    again.refresh(engine<span class="op">=</span>engine)</span>
+<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> again.to_arrow().to_pylist() <span class="op">==</span> stored.to_arrow().to_pylist()</span></code></pre></div>
+</section>
+<section id="using-delta-lake-and-iceberg-tables" class="level1">
+<h1>Using Delta Lake and Iceberg tables</h1>
+<p><code>sverify.io</code> reads and writes Delta Lake (delta-rs) and Iceberg (pyiceberg) tables. A table format plays four roles: a change source, a source of preconditions, proved file pruning (Delta only), and a sink that carries the contract.</p>
+<section id="reading-a-table-as-a-change-source" class="level2">
+<h2 class="anchored" data-anchor-id="reading-a-table-as-a-change-source">Reading a table as a change source</h2>
+<p>A transform reads <code>DeltaSource(uri)</code> or <code>IcebergSource(catalog, identifier)</code> directly. The first <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> loads a snapshot and records its version. Each later refresh reads the changes from that version to the latest, applies them, and records the new version. For Delta the changes come from the Change Data Feed, and for Iceberg from the files that appends added. A failed refresh changes nothing, so a retry never applies a batch twice.</p>
+<p>Where the history is gone (CDF off, files vacuumed, row-level deletes in Iceberg), sverify diffs the data files that changed, and the report says so. <code>refresh(audit=True)</code> also compares the batch with the new snapshot and every node with a recompute, before committing anything (<a href="../reference/errors.AuditError.html#sverify.errors.AuditError" class="gdls-link gdls-code">AuditError</a>).</p>
+<p>A Delta table, local or on S3, and a local Iceberg table are never loaded into Python. The pipeline holds the Parquet files of its version, with the rows that deletion vectors or position delete files remove. Each engine reads the files itself:</p>
+<ul>
+<li>DuckDB with <code>read_parquet</code>;</li>
+<li>Polars with <code>scan_parquet</code> on the streaming engine;</li>
+<li>Spark with its Parquet reader.</li>
+</ul>
+<p>A Delta table’s partition values come from its log. Its column mapping by name or by id is followed, so a renamed column is found. Iceberg files are read by field id, and equality deletes apply to the files written before them.</p>
+<p>DuckDB reads S3 tables through its <code>httpfs</code> extension, with a temporary secret made from the <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a>, kept out of SQL text and logs. With no explicit key, DuckDB’s <code>aws</code> extension is needed. Without that extension the table reads through Arrow (sverify installs nothing). A table the scan cannot describe also reads through Arrow:</p>
+<ul>
+<li>a Delta table with other reader features, column mapping over nested columns, partition columns whose type the log’s values do not give exactly, or deletion vectors on S3;</li>
+<li>a store other than S3;</li>
+<li>an Iceberg table whose files are not local Parquet or have no field ids.</li>
+</ul>
+<p>Spark reads S3 files with its own settings and credentials, never the <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a>, and needs Hadoop’s S3A for <code>s3://</code> (<a href="../engines/engine-spark.html#reading-tables-in-object-stores">Reading tables in object stores</a>).</p>
+</section>
+<section id="proving-preconditions-from-table-metadata" class="level2">
+<h2 class="anchored" data-anchor-id="proving-preconditions-from-table-metadata">Proving preconditions from table metadata</h2>
+<p><a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> conditions are proved from schema nullability, Delta CHECK constraints and per-file statistics. The statistics are min/max of integers, doubles (only where the files count no NaN), dates and timestamps, and NULL counts. So a nullable column still proves <code>amount &gt;= 0 OR amount IS NULL</code>. A batch only uses the statistics of the files it added.</p>
+<p>Strings, decimals and zoned timestamps get no bounds. Keys are always checked on the data, since neither format enforces them. A CHECK constraint the checker can’t read, such as a regular expression, proves nothing and leaves the others in use. A precondition then checked on the data names it, as in <code>checked on data; unread: card_last4 ~ '^[0-9]{4}$' (Delta constraint)</code>.</p>
+</section>
+<section id="pruning-delta-files-with-a-proof" class="level2">
+<h2 class="anchored" data-anchor-id="pruning-delta-files-with-a-proof">Pruning Delta files with a proof</h2>
+<p><code>DeltaSource(uri, where="amount * 2 &gt; 100")</code> reads only the rows on which the condition is TRUE. It skips a file only if the checker proves from the file’s statistics that the condition is TRUE on none of its rows. That covers conditions the readers’ own statistics pushdown doesn’t, such as arithmetic on a column. Changes are filtered the same way, and the condition becomes a fact about every row for the contracts.</p>
+</section>
+<section id="writing-a-sink-that-carries-the-contract" class="level2">
+<h2 class="anchored" data-anchor-id="writing-a-sink-that-carries-the-contract">Writing a sink that carries the contract</h2>
+<p><code>node.write(DeltaSink(uri))</code> and <code>node.write(IcebergSink(catalog, identifier))</code> store a node in one commit per state, exactly once (keyed by the source versions). A Delta source dropped and created again at the same path has a new table id, which the contract records. Its sinks are then rewritten from the new table.</p>
+<p>When two processes refresh the same <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a>, the second to commit an epoch writes nothing. If the first wrote the same state, the second’s refresh reports “already committed”. Otherwise the second raises <a href="../reference/errors.ConcurrentWriteError.html#sverify.errors.ConcurrentWriteError" class="gdls-link gdls-code">ConcurrentWriteError</a>, and its next refresh recovers.</p>
+<p>The proved guarantees become NOT NULL columns and CHECK constraints (Delta) or table properties (Iceberg). The NOT NULL columns are those <code>ensures</code> states (<code>_.id.notnull()</code>) and those the proved report shows are never NULL (not nullable in <code>report.output</code>).</p>
+<p>The commit records the plan hash, the source versions and the contract. The contract is a <a href="../reference/io.Contract.html#sverify.io.Contract" class="gdls-link gdls-code">sverify.io.Contract</a>, under the key <code>sverify.contract</code>, in the format of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/sink-contract.schema.json"><code>sink-contract.schema.json</code></a>, which every 1.x release reads (<a href="../semantics/stability.html#the-formats">the formats</a>). A job that reads the table gets its preconditions from these records. After the first write, <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> MERGEs each change in one commit. <a href="../reference/io.IcebergSink.html#sverify.io.IcebergSink" class="gdls-link gdls-code">IcebergSink</a> writes each change as one snapshot of position delete files and a data file of the new rows.</p>
+<p><code>IcebergSink(catalog, identifier, location=..., partition_by=[("ts", "day")], properties={...})</code> creates its table at that location, partitioned and with those properties. A catalog without a default location, such as Unity Catalog’s, needs them.</p>
+<p>A streaming sink adds a snapshot and small files on every refresh. <code>DeltaSink(uri, compact_every=..., vacuum_retention=...)</code> and <code>IcebergSink(catalog, identifier, compact_every=..., snapshot_retention=...)</code> compact the table after every so many writes. They then remove what only older versions used. <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink.maintain" class="gdls-link gdls-code">maintain()</a> does the same on demand.</p>
+</section>
+</section>
+<section id="handling-schema-changes" class="level1">
+<h1>Handling schema changes</h1>
+<p>A batch whose data fits the old schema is read in that schema, and the report names the change. The data fits when the change adds columns or widens types whose values still fit. Otherwise the nodes reading the source are planned again and recomputed. A node with a contract is the exception, since its proof was for the old schema: <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> then raises <a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="gdls-link gdls-code">SchemaError</a> and changes nothing.</p>
+</section>
+<section id="using-tables-outside-a-table-format" class="level1">
+<h1>Using tables outside a table format</h1>
+<p>Wrap a table outside a table format, such as a small lookup table, in <code>StaticSource(table, version=1, name="regions")</code>. Sinks then still have a version for every input. <code>regions.apply(Changes(...))</code> changes some rows. <code>regions.replace(new_table, version=2)</code> swaps the table, which recomputes the nodes that read it.</p>
+</section>
+<section id="writing-your-own-sources-and-sinks" class="level1">
+<h1>Writing your own sources and sinks</h1>
+<p>A table outside Delta, Iceberg and Arrow Flight is read by a source of your own, which implements <code>read(since)</code>, and written by a sink of your own, which implements <code>write(change)</code> and <a href="../reference/io.Sink.html#sverify.io.Sink.contract" class="gdls-link gdls-code">contract()</a>. The helpers <a href="../reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a>, <a href="../reference/io.from_frame.html#sverify.io.from_frame" class="gdls-link gdls-code">from_frame</a>, <a href="../reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> and <a href="../reference/io.sink_from.html#sverify.io.sink_from" class="gdls-link gdls-code">sink_from</a> cover the common cases. <a href="../examples/how-to-custom-io.html">Writing your own sources and sinks</a> shows both in a job that runs, with what the report assumes, the exactly-once writes, resuming after a restart and credentials.</p>
+</section>
+<section id="reading-from-arrow-flight" class="level1">
+<h1>Reading from Arrow Flight</h1>
+<p><code>sverify.io.flight.FlightSource(location, table)</code> reads a table of a numbered batch log on an Arrow Flight server (<code>pip install 'sverify[flight]'</code>). The server keeps the log this way:</p>
+<ul>
+<li>It numbers each batch it receives with <a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog.do_put" class="gdls-link gdls-code">do_put</a>, one counter across tables, and keeps the batches in order.</li>
+<li><a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog.do_get" class="gdls-link gdls-code">do_get</a> with the ticket <code>{"table": t, "after": n}</code> streams the batches numbered above <code>n</code>, each with <code>{"seq": s}</code> as app metadata. An optional <code>"until": m</code> stops at <code>m</code>.</li>
+<li>The stream’s schema metadata names the <code>floor</code>, the lowest number the server still holds. It optionally names the <code>log</code>, an identity the server chose when it started.</li>
+</ul>
+<p>The source’s cursor is <code>{"seq": n, "floor": f}</code>, with <code>"log": id</code> where the server names one. These are the number of the last batch read, the floor at that read and the log it was read from. A server that restarts and numbers its batches from 1 again names a new log. A source whose cursor names another log raises, since the batch numbers mean other batches. Reading the log again is a choice, made by starting the node on a new sink.</p>
+<p>A refresh appends the new batches, as they arrived and without a copy. The batches below the floor, which the server dropped past its retention, come back as deletes. So the source holds the server’s window of rows. A restarted job resumes at the cursor its sink recorded. If the server dropped batches since, the job reads the whole log again.</p>
+<p>The report states what the source assumes: the server numbers batches in order of arrival, never changes one, drops only whole batches below its floor, and names a new log when it numbers batches from 1 again. <a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog" class="gdls-link gdls-code">sverify.testing.FlightLog()</a> is a small in-memory server that keeps such a log (<code>keep=</code> batches per table, or <code>drop(table, below=n)</code>). <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_io_flight.py">The tests</a> run against it. With <code>schema=</code>, a <a href="../reference/io.FlightSource.html#sverify.io.FlightSource" class="gdls-link gdls-code">FlightSource</a> proves contracts without asking the server. <code>credentials=</code> names a bearer token (<a href="../examples/how-to-credentials.html#credentials">Credentials</a>):</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow.flight <span class="im">as</span> fl</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io.flight <span class="im">import</span> FlightSource</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> FlightLog</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>log <span class="op">=</span> FlightLog(keep<span class="op">=</span><span class="dv">10_000</span>)  <span class="co"># on 127.0.0.1, at a free port</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>location <span class="op">=</span> <span class="ss">f"grpc://127.0.0.1:</span><span class="sc">{</span>log<span class="sc">.</span>port<span class="sc">}</span><span class="ss">"</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> send(rows):</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    batch <span class="op">=</span> pa.table(rows)</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    writer, _ <span class="op">=</span> fl.<span class="ex">connect</span>(location).do_put(fl.FlightDescriptor.for_path(<span class="st">"samples"</span>), batch.schema)</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    writer.write_table(batch)</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    writer.close()</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>()</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> busy(samples):</span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> samples.<span class="bu">filter</span>(samples.cpu <span class="op">&gt;</span> <span class="fl">0.5</span>)</span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>send({<span class="st">"host"</span>: [<span class="st">"pi3"</span>], <span class="st">"cpu"</span>: [<span class="fl">0.75</span>]})</span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>node <span class="op">=</span> busy(FlightSource(location, <span class="st">"samples"</span>))</span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>node.refresh()</span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>send({<span class="st">"host"</span>: [<span class="st">"nas"</span>], <span class="st">"cpu"</span>: [<span class="fl">0.9</span>]})</span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(node.refresh())</span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a><span class="co"># busy:</span></span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a><span class="co">#   samples@v1→v2: 1 insert(s), 0 delete(s); Δ trusted as rows appended to samples v1→v2, assuming the Flight server numbers batches in order of arrival, ...</span></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>log.shutdown()</span></code></pre></div>
+</section>
+<section id="restarting-a-job" class="level1">
+<h1>Restarting a job</h1>
+<p>A restarted job resumes from its sink and skips the recompute. To restart, build the same nodes again and refresh. A stored node takes the stored rows only if its plan, its source versions and each source’s <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> match what the sink recorded. Otherwise the node is computed, and the report says why. A node that reads the current time (<code>ibis.now()</code>) is computed on every refresh, and its sink takes the new rows.</p>
+<p>A source of your own resumes too if it implements <code>restore(cursor)</code> (<a href="../examples/how-to-custom-io.html#resuming-after-a-restart">Resuming after a restart</a>). A Delta source resumes from its version:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>restarted <span class="op">=</span> DeltaSource(<span class="bu">str</span>(lake <span class="op">/</span> <span class="st">"transactions"</span>)).pipe(duplicate_payments).write(</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    DeltaSink(<span class="bu">str</span>(lake <span class="op">/</span> <span class="st">"duplicate_payments"</span>)))</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(restarted.refresh())</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="co"># duplicate_payments:</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="co">#   resumed from .../duplicate_payments@v3</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="co">#   wrote duplicate_payments from transactions@v3: already committed (v3)</span></span></code></pre></div>
+</section>
+<section id="keeping-a-delta-sink-small" class="level1">
+<h1>Keeping a Delta sink small</h1>
+<p>A <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> that writes every minute gathers commits and small files, which readers replay and open. Its options keep the table small:</p>
+<ul>
+<li><code>checkpoint_interval</code> and <code>log_retention</code> set the table’s checkpoint interval and log retention;</li>
+<li><code>compact_every=n</code> compacts the table after every <code>n</code> writes;</li>
+<li><code>vacuum_retention</code> then removes the files older versions needed.</li>
+</ul>
+<p><code>sink.maintain(vacuum_retention=...)</code> does the same by hand. These commits carry the contract. A restarted job resumes past them, as it does past another writer’s <code>OPTIMIZE</code>, <code>VACUUM</code>, property or constraint change. A commit that changes rows, by anyone else, makes the job compute the node again. Keep the log retention longer than the gap between two writes, since the contract is read from the log.</p>
+</section>
+<section id="what-a-refresh-trusts-and-proves" class="level1">
+<h1>What a refresh trusts and proves</h1>
+<p>Each refresh report names what it trusted: that the change feed turns the old snapshot into the new one, and that the table’s writers kept its metadata true. That metadata is Delta’s schema nullability, CHECK constraints and file statistics, and Iceberg’s required fields and manifest statistics. Delta’s millisecond timestamp maxima are widened by 999 µs. With deletion vectors the statistics cover deleted rows too, which still bounds the live ones. A precondition proved from the metadata reads, for example, <code>requires amount_cents &gt;= 0 (Delta constraint, trusted)</code>.</p>
+<p>Where the metadata contradicts itself, such as a NOT NULL column whose files count a NULL, it proves nothing, and every precondition is checked on the data. With <code>refresh(audit=True)</code>, the preconditions the metadata proved are checked on the data too, and a violation fails the audit (<a href="../design/trusted-base.html#the-trusted-parts-in-detail">the trusted base</a>).</p>
+<p>Iceberg tables with equality deletes are read on DuckDB from local Parquet files without partition fields, and otherwise can’t be read. What is proved is listed under <a href="../design/proved-theorems.html#table-formats">Table formats</a>.</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../examples/how-to-quarantine.html" class="pagination-link" aria-label="Bad rows: quarantine and hold">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Bad rows: quarantine and hold</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../examples/how-to-custom-io.html" class="pagination-link" aria-label="Writing your own sources and sinks">
+        <span class="nav-page-text">Writing your own sources and sinks</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="../github-widget.js"></script>
+<script src="../copy-page.js"></script>
+<script src="../sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="../sidebar-filter.js"></script>
+<script src="../dark-mode-toggle.js"></script>
+<script src="../back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="../keyboard-nav.js"></script>
+<script src="../copy-code.js"></script>
+<script src="../details.js"></script>
+<script src="../mermaid-renderer.js"></script>
+<script src="../tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="../responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="../version-selector.js"></script>
+<script src="../navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

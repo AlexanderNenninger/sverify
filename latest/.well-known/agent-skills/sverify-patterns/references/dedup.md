@@ -40,7 +40,7 @@ assert report.verdict == sv.Verdict.PROVED
 sql = sv.sql(
     "SELECT id, ts, v FROM (SELECT *, row_number() OVER (PARTITION BY id "
     "ORDER BY ts DESC, v DESC) AS rn FROM events) WHERE rn = 1",
-    events=events,
+    tables={"events": events},
 )
 assert sv.verify(sql, requires=requires, ensures=[sv.unique("id")]).verdict == sv.Verdict.PROVED
 ```

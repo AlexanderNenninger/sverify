@@ -1,0 +1,283 @@
+## Report
+
+
+What the checker proved about a transformation, returned by [verify](verify.md#sverify.verify) and kept
+
+
+Usage
+
+``` python
+Report(
+    *,
+    requires,
+    ensures,
+    facts=dict(),
+    deterministic=True,
+    _exact=True,
+    _class_places=list(),
+    _windows_total=True,
+    _table_ignores=list(),
+    _tie_places=list(),
+    issues=list(),
+    _guard_free=False,
+    _unchecked=None,
+    _optimized=None,
+    _rewrites=list(),
+    _fk_joins=list(),
+    _run_plan=None,
+    _run_gate=None,
+    _run_unchecked=None,
+    _exact_lowering=None,
+    _run_exact_lowering=None,
+    _assumed_check=None,
+    _run_gates=dict(),
+    _inferred=dict(),
+    _implied=dict(),
+    assumed=list(),
+    _table_params=dict(),
+    _params=list(),
+    _hints=list(),
+    _bounds=dict(),
+    rows=None,
+    _relations=list(),
+    meaning=None,
+    semantics="portable",
+    engine_version=None,
+    internal_plan=None,
+    lenses=(lambda: _observation.PLAN_BOUND)(),
+    _stated=False,
+    _floats_on=dict(),
+    _depends=None,
+    routes=dict(),
+    _contract=None,
+    _transfer=None,
+    output=dict(),
+    _epsilon=None,
+    _asof_checks=list(),
+    _asof_max_pairs=None,
+    _margin_checks=list(),
+    black_boxes=dict(),
+    _margin_flags=dict(),
+    _rows_exact=None,
+    _engines=None,
+    _generated_proofs=None,
+    _sorted=None,
+    _sequence_determined=False,
+    _conditions=dict(),
+    _dialect="ibis",
+    ties=dict(),
+    _sql_front_ends=(),
+    dialect_differences=(),
+    _stated_facts=None,
+    _on_inferred="error",
+    _inferred_from=dict(),
+    _postconditions=list(),
+    inputs=dict(),
+    preconditions=list()
+)
+```
+
+
+in [ContractedTransform.report](ContractedTransform.md#sverify.ContractedTransform.report).
+
+`str(report)` lists each postcondition with its status, the possible runtime errors and warnings, and what is known about each output column; in a notebook the report renders as tables.
+
+sverify builds it; user code reads it and does not construct one ([Report.from_json](Report.from_json.md#sverify.Report.from_json) reads one back). Its fields are keyword-only.
+
+
+## Parameter Attributes
+
+
+`requires: dict[str, list[str]]`  
+The preconditions that were assumed, as labels, per input table.
+
+`ensures: list[Postcondition]`  
+Each postcondition, in the order given: its label, whether it was proved, what the checker established about it, and a counterexample if one was found.
+
+`facts: dict[str, ColumnFacts] = dict()`  
+What the checker established about each output column, as data ([ColumnFacts](types.ColumnFacts.md#sverify.types.ColumnFacts): whether it may be NULL, and bounds on its values) and in words (`str(report.facts["c"])`). Under `on_inferred="error"`, where the proof needs a precondition [requires](ContractedTransform.md#sverify.ContractedTransform.requires) does not state, they rest on the stated preconditions alone (#701).
+
+`deterministic: bool = ``True`  
+True when every result the reference allows is one up to row order and up to the member of each class of doubles (`-0.0` and `0.0`; every NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of a class, which leaves the result determined. False when rows may tie in the ORDER BY of a window or of an ordered aggregate (`first`, `last`, `group_concat`; without an `order_by` every row ties), when a `LIMIT` takes rows that tie in its `ORDER BY` or has none, when an expression reads a picked double and can tell the members apart (`atan2`), when the reference leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The postconditions are proved for every choice. A rerun that must reproduce the result (`run(reproducible=sv.equivalent())`, a refresh, a sink's `reproducible=`) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).
+
+`_exact: bool = ``True`  
+Every result the reference allows is one up to row order, members of a class included (`check_deterministic_sound`): [deterministic](types.Route.md#sverify.types.Route.deterministic) with no class pick. The SQL writers' tie-free windows read this level.
+
+`_class_places: list[TiePlace] = list()`  
+What the class level leaves open, one entry per place; empty exactly when [deterministic](types.Route.md#sverify.types.Route.deterministic) (`Request.classDeterminedIn_eq`).
+
+`_windows_total: bool = ``True`  
+False only for the window and ordered-aggregate ties of [deterministic](types.Route.md#sverify.types.Route.deterministic).
+
+`_table_ignores: list[tuple[list[str], list[str]]] = list()`  
+For each table condition of the postconditions, the open aggregate columns it reads and the components the observation ignores that it depends on, as the checker reports them (#1071).
+
+`_tie_places: list[TiePlace] = list()`  
+Where the plan leaves its result open, one entry per window, ordered aggregate, `LIMIT` or value the reference leaves open, class picks included (kind `"class"`); empty exactly when `_exact` (`Request.deterministicIn_eq`).
+
+`issues: list[Issue] = list()`  
+Runtime errors, SUM overflows among them, the checker could not rule out; when empty, the transformation provably runs without them.
+
+`_guard_free: bool = ``False`  
+The only issues are assumed ones (`SUM`s that may overflow, double operations that may give `±∞`, which keep their checks): on data that meets the preconditions, the transformation's SQL ([sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql)) and Polars plan give the same result with `guards=False`, without per-row checks (`Rel.guardFree_sound`).
+
+`_unchecked: dict | None = None`  
+The expressions that run correctly without their checks, on data that meets the preconditions (`Rel.evalG_marks`), as a tree parallel to the plan the checker writes; pass it to `sverify.engines.plan.to_sql(..., unchecked=...)` with [written_plan](engines.plan.written_plan.md#sverify.engines.plan.written_plan)'s output, and only the other expressions keep their checks (ruling 228). None when Lean found none (a left join with a filter on its right side, for one).
+
+`_optimized: dict | None = None`  
+The transformation as a Substrait JSON plan, rewritten with the facts and keys of the preconditions (`Rel.optimize` in `analysis/Sverify/Analysis/Semantic.lean`): for example a `DISTINCT` over a key is gone. On data that meets the preconditions it gives the same rows (`Rel.optimize_sound`); pass it to [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql), or as JSON to [sverify.engines.run](engines.run.md#sverify.engines.run), instead of the transformation. None if Lean did not return one.
+
+`_rewrites: list[str] = list()`  
+The rewrites in `optimized`, such as "DISTINCT on a key".
+
+`_fk_joins: list[tuple[str, str, str, str, bool]] = list()`  
+The transformation's left joins on a foreign key, as (table, column, referenced table, column, declared): the proofs read the declared ones as inner joins, since every left row has a match (`contract_sound_all_fk`); for the others, [references](references.md#sverify.references) would be what the join needs.
+
+`_run_plan: dict | None = None`  
+The plan an engine runs on a route that rests on this report (`_plan_to_run`): the transformation rewritten by the rules the gate turns on, where every gate passes (`Request.runPlanIn` in `SubstraitLean/RunPlan.lean`, `check_run_plan_sound`). None where a gate keeps the plan as written (`_run_gate`).
+
+`_run_gate: str | None = None`  
+The gate that kept the plan as written (`"no_rewrite"`, `"profile"`, `"rows"`, `"issues"`, `"guard_free"`, `"near"`, `"closed"`, `"reads"`, `"functions"`, or `"writer"` where an engine's writer refused the rewrite), or None where the plan to run is the rewrite.
+
+`_run_unchecked: dict | None = None`  
+`_unchecked` for `_run_plan`, as the checker writes it: the marks of its expressions (ruling 226).
+
+`_exact_lowering: dict[str, bool] | None = None`  
+Per engine whose generated table has a one-sided entry, whether the plan as written is lowered by exact entries (`Rel.ExactOnB`): Polars runs it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None where the checker wrote none (an older one).
+
+`_run_exact_lowering: dict[str, bool] | None = None`  
+`_exact_lowering` for `_run_plan`.
+
+`_assumed_check: tuple[dict, list[tuple[str, str]]] | None = None`  
+The check of the assumed issues (#2018, ruling 195): a plan of one row whose columns say where an issue of [assumed](types.Issue.md#sverify.types.Issue.assumed) occurs on the data, on the plan as written (`assumedCheck`, `Sverify/Analysis/AssumedCheck.lean`), and the issue each column checks, by the checker's kind and expression. None without assumed issues.
+
+`_run_gates: dict[str, str] = dict()`  
+Per engine (or `"to_sql"`), why its last run took the plan as written where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route that does not rest on this report), `"unchecked"` (the run did not check the preconditions on its data, or [to_sql](sql.to_sql.md#sverify.sql.to_sql) without `optimize=True`), `"optimize"` (`run(optimize=False)`) or `"writer"` (the engine's writer refused the rewrite). A run's own gate, apart from the checker's (ruling 150, C2).
+
+`_inferred: dict[str, list[Condition]] = dict()`  
+The bounds inferred to rule out overflow (`infer_bounds`), per input table: also in [requires](ContractedTransform.md#sverify.ContractedTransform.requires), and assumed like the rest of it.
+
+`_implied: dict[str, str] = dict()`  
+A SQL condition per input table that every row reaching the result passes, given [requires](ContractedTransform.md#sverify.ContractedTransform.requires) (#81, `Rel.need_eval` in `analysis/Sverify/Analysis/Implied.lean`): the transformation gives the same result on the table's rows that pass it. `sverify.io` sources read only those, and skip the files whose statistics rule it out.
+
+`assumed: list[Issue] = list()`  
+The `SUM`s assumed to fit their type in every group (64 bits for integers, the result's precision for decimals), and the operations on finite doubles assumed to stay finite: those the inputs' row caps ([max_rows](max_rows.md#sverify.max_rows)) and the values' range do not prove to fit. The job checks each at run time, on the data, and raises where one fails. The proof holds under these assumptions (`Rel.noIssue_of_assumedHold`). With `on_inferred="off"` they are errors instead.
+
+`_table_params: dict[str, str] = dict()`  
+For an input table the proof names (a base table, or the placeholder of a contracted upstream result), the transform's parameter it is bound to: the text says `requires orders`, the name in the transform's own [requires](ContractedTransform.md#sverify.ContractedTransform.requires), not the upstream node that feeds it (#1485).
+
+`_params: list[str] = list()`  
+The `ibis.param` values the transformation was verified with (`verify(..., params=...)`), as `param1 (int64) = 5`: every proof is for these values only.
+
+`_hints: list[str] = list()`  
+What to add to the contract for the [issues](types.Route.md#sverify.types.Route.issues) it names (#379): bounds on a truncated timestamp column, or on the column an integer `SUM` adds up, with the largest group the bound lets fit.
+
+`_bounds: dict[str, tuple[int | None, int | None]] = dict()`  
+The integer bounds Lean found on each integer output column, lowest and highest (None: unbounded), for hints.
+
+`rows: int | None = None`  
+At most this many output rows, from the inputs' row caps ([max_rows](max_rows.md#sverify.max_rows) in [requires](ContractedTransform.md#sverify.ContractedTransform.requires), `Rel.maxRows`); None if nothing bounds them.
+
+`_relations: list[RelationRows] = list()`  
+Each relation of the plan, from the result down in pre-order, with the bounds Lean proves on its rows and, for an aggregate, on the rows of a group (#219).
+
+`meaning: Meaning | None = None`  
+Under an engine's own profile (`verify(semantics="polars")`), the verdict on the plan's meaning there. None under every other semantics, and in a report read back from its JSON form (`sverify.report_json`), which does not keep it.
+
+`semantics: Semantics = ``"portable"`  
+The profile the report is under (`verify(semantics=...)`): `"portable"`, sverify's portable semantics (the reference profile); `"duckdb"`, what DuckDB computes; `"polars"`; `"spark"`; or `"substrait"`, Substrait's own.
+
+`engine_version: str | None = None`  
+The engine version the profile of [semantics](io.Stored.md#sverify.io.Stored.semantics) describes: the version its facts were probed at (the first, where they were probed at several). None under the reference and `"substrait"`, which describe no engine. A tool that runs the plan's SQL on its own engine (dbt) compares it with the installed version; [run](Report.run.md#sverify.Report.run) checks it itself ([EngineVersionError](errors.EngineVersionError.md#sverify.errors.EngineVersionError)).
+
+`internal_plan: str | None = None`  
+The plan the report is about, as Substrait protobuf JSON: the transformation as [verify](verify.md#sverify.verify) compiled it and Lean checked it, with the `params` bound and the SQL lifted with [semantics](io.Stored.md#sverify.io.Stored.semantics). [run](Report.run.md#sverify.Report.run) runs it.
+
+`lenses: Lenses = (lambda: _observation.PLAN_BOUND)()`  
+What the result's consumer observes (`sv.equivalent` in `ensures`). When `ensures` names none: rows and list elements as multisets, one zero and one NaN (`zeros="canon"`), doubles within the plan's bound (`floats="plan"`, printed with the bound, `epsilon`) and other values exact (`sverify.observation.PLAN_BOUND`). Under the plan's bound a run holds the double columns a postcondition reads to their exact value (`sverify.routes.observed`).
+
+`_stated: bool = ``False`  
+Whether `ensures` names the observation (`sv.equivalent`).
+
+`_floats_on: dict[str, list[str]] = dict()`  
+Where the observation asks for exact doubles or a tolerance: per engine the reference translates to, why that engine's doubles may not meet it (empty where they do), checked against the plan's bound (`epsilon`) at [verify](verify.md#sverify.verify). Empty under `floats="plan"`, which every engine meets. Where no engine meets it, the plan is not proved ([floats_unmet](Report.floats_unmet.md#sverify.Report.floats_unmet)).
+
+`_depends: list[dict] | None = None`  
+The options of the profile the proof depends on (`docs/core-semantics.md`, step 3c), as the checker reports them: `{"group", "option", "behaviours"}` rows. None when the checker does not report them; the option-wise transfer check then takes every option of every group the plan calls.
+
+`routes: dict[str, Route] = dict()`  
+The route each engine ran the plan by (`run(..., route=...)`), by engine name.
+
+`_contract: dict | None = None`  
+The request the checker proved, for a check under another profile.
+
+`_transfer: list[dict] | None = None`  
+Under `semantics="substrait"`, the options where Substrait allows more than the reference, so that the reference's proof does not carry over: `{"group", "option", "preferences", "substrait", "reference"}` rows, each with the behaviours the profile allows. Empty when it carries over; None under every other profile.
+
+`output: dict[str, Any] = dict()`  
+The output's columns with their Ibis types, a decimal's precision and scale as the reference types them (`docs/reference-semantics.md`, Decimals): the checker's, which a run returns, not Ibis's. A column is not nullable where the checker proves it never NULL (`count(*)`, a key, a column of a NOT NULL input), from what it established about it ([facts](io.Snapshot.md#sverify.io.Snapshot.facts)); a stored node of a proved report writes those as NOT NULL columns. These are the plan's types, which [run](Report.run.md#sverify.Report.run) and [to_sql](sql.to_sql.md#sverify.sql.to_sql) give. Under `semantics="duckdb"`, DuckDB running the SQL as written may type a column wider: a `SUM` of integers is a `HUGEINT` there, and `BIGINT` here (#703).
+
+`_epsilon: dict[str, dict[str, Any]] | None = None`  
+How far each double output column may be from a result the reference allows on an engine whose summation order differs (`{"abs", "rel"}` per column, \#568), as the checker computes it for this plan; None where it does not.
+
+`_asof_checks: list[dict[str, Any]] = list()`  
+Per as-of join of the plan (#1447, `Rel.asofSite`), a plan that counts the pairs its range join compares (`AsofSite.pairs`). [run](Report.run.md#sverify.Report.run) runs each on the engine first and refuses the run above `_asof_max_pairs` (`_check_asof_pairs`).
+
+`_asof_max_pairs: int | None = None`  
+The smallest `max_pairs` of the transform's [asof_join](asof_join.md#sverify.asof_join) calls; None: no cap (a SQL query's `ASOF JOIN`, or `max_pairs=None`).
+
+`_margin_checks: list[dict[str, Any]] = list()`  
+The margin checks of the plan's threshold filters on double sums (#929): per filter, a plan that counts the groups whose sum lies within its bound's margin of the threshold (`Rel.marginCheck`). [run](Report.run.md#sverify.Report.run) runs each on the engine before the plan (`_check_margins`); [rows_exact](engines.Sharded.md#sverify.engines.Sharded.rows_exact) holds given them.
+
+`black_boxes: Mapping[str, tuple[Law, …]] = dict()`  
+The black boxes the transformation calls, in the order of first call, each with the laws its row declares, as `sverify.black_box.Law` tuples (`("non_null",)`, `("at_least", 0)`), from the checker (#1484). The proofs trust a black box for these laws, its signature and its strictness, and `test_black_box.py` tests them (D16); no run checks them on the data. The verdict does not read this field.
+
+`_margin_flags: dict[str, int] = dict()`  
+After a run with `on_inferred="warn"`, per engine, the groups the margin checks flagged (#929): for those, the contract holds up to the sum's bound.
+
+`_rows_exact: dict[str, bool] | None = None`  
+Per engine, whether every filter, key and sort of the plan keeps the same rows and groups under the columns' `ε` (#568's threshold rule): a comparison on a double whose threshold lies within `ε` of its range may flip. None where the checker does not say.
+
+`_engines: dict[str, dict[str, Any]] | None = None`  
+Per engine, the checker's verdict on the plan's translation from the reference (`SubstraitLean/Realize.lean`, \#1166): its class and evidence over the options the proof depends on, the theorems and facts, the shims, the options realized only up to an observation, what refuses it, and the transfer check from each other profile. None from a checker without it.
+
+`_generated_proofs: bool | None = None`  
+Whether the checker that made this report had checked its generated lift and lowering proofs (`substrait-check --build`); None where it does not say. A checker without them proves with `sorry` in their place.
+
+`_sorted: bool | None = None`  
+Whether the plan's result comes out of a sort, as the checker reads it.
+
+`_sequence_determined: bool = ``False`  
+Every result the reference allows is its result row by row (`check_sequence_determined_sound`): `_exact`, and the result comes out of a sort whose columns contain a key of its input, so no rows tie. What a `rows="sequence"` observation needs.
+
+`_conditions: dict[str, list[Condition]] = dict()`  
+
+`_dialect: Literal[``"ibis", `<span class="st">`"sql"``]`</span>` = ``"ibis"`  
+The language of the transformation: the report names functions and writes code in it.
+
+`ties: dict[str, list[str]] = dict()`  
+For a result not determined up to row order ([deterministic](types.Route.md#sverify.types.Route.deterministic)), the `sv.unique(...)` per input table that would determine it: the partition (or grouping) and order columns of its windows and ordered aggregates.
+
+`_sql_front_ends: tuple[str, …] = ()`  
+The SQL front-ends other than DuckDB's that read the plan's SQL (`sverify.sql(dialect=)`), each as `package version (dialect)`: what the SQL means is theirs (`docs/trusted-base.md`).
+
+`dialect_differences: tuple[DialectDifference, …] = ()`  
+For SQL, where the reference reads the text differently from DuckDB, as a value it gives and DuckDB does not: a double or decimal cast to an integer (the reference truncates, DuckDB rounds) and `corr` of one pair or a constant side (NULL, NaN). Each entry has the construct, where it is, both readings, an example, and the spellings that mean the same under both semantics. Empty under `semantics="duckdb"` and for an Ibis transformation (`docs/reference-semantics.md`, "DuckDB SQL under the reference"). The verdict is unchanged: the list says what the proof covers.
+
+`_stated_facts: dict[str, ColumnFacts] | None = None`  
+[facts](io.Snapshot.md#sverify.io.Snapshot.facts) under the stated preconditions alone, before sverify inferred any (#701); None where it inferred none.
+
+`_on_inferred: OnInferred = ``"error"`  
+What the inferred preconditions ([inferred](types.Discharged.md#sverify.types.Discharged.inferred)) do to the proof (`verify(on_inferred=...)`): with `"error"`, a plan that needs one is not proved (`needed`).
+
+`_inferred_from: dict[str, Issue] = dict()`  
+For each inferred precondition (by label), the runtime error it rules out: where it came from.
+
+`_postconditions: list[Condition] = list()`  
+The postconditions, as conditions, in the order of `ensures` ([to_substrait](Node.to_substrait.md#sverify.Node.to_substrait) ships them).
+
+`inputs: dict[str, ibis.Schema] = dict()`  
+The schema of each input table the plan reads, by table name: the columns [requires](ContractedTransform.md#sverify.ContractedTransform.requires) may name, per table, as [output](types.Counterexample.md#sverify.types.Counterexample.output) holds those `ensures` may name.
+
+`preconditions: list[Discharged] = list()`  
+How each precondition on a bound input was established in the call that made this report: from its schema, from metadata (`sverify.io` tables) or on the data. Empty for a report of unbound tables; a refresh reports its own ([StageRefresh.preconditions](types.StageRefresh.md#sverify.types.StageRefresh.preconditions)).

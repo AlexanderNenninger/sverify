@@ -146,7 +146,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.10.1
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.11.0
     with:
       targets: pipelines/orders.py pipelines/revenue.py
       require-proved: "true"
@@ -155,7 +155,7 @@ steps:
 [The check action](../ci/action-check.md) lists the inputs and outputs, the versions to pin and the permissions. A target that is a dbt project's directory is compiled and checked by [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md), and the job summary lists the proved tests that `dbt build --exclude selector:sverify_proved` skips.
 
 ``` yaml
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.10.1
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.11.0
     with:
       targets: .
       dbt-adapter: dbt-duckdb

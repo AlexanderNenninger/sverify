@@ -8,11 +8,7 @@ Usage
 
 ``` python
 io.Sink(
-    name,
-    *,
-    app_id=None,
-    location=None,
-    reproducible=None,
+    name, *, app_id=None, location=None, reproducible=None, credentials=None
 )
 ```
 
@@ -37,7 +33,10 @@ Identifies the writer in what the sink records. Default: `"sverify:<name>"`.
 Where the table is, for reports and errors. Default: [name](io.Secret.md#sverify.io.Secret.name).
 
 `reproducible: Lenses | None = None`  
-What a rerun of a state must reproduce (`sv.equivalent(...)`): the sink commits each epoch once, so a rerun has to give the same rows up to this. Default: rows as a multiset, doubles within the bound the checker proves for the plan (the bound `report.lenses` prints, `sv.equivalent(floats="plan")`), other values exact. A sink whose consumers need the same bits on a rerun states `sv.equivalent()`; one with a fixed tolerance states it, for example `sv.equivalent(floats=sv.within(rel=1e-12))`.
+What a rerun of a state must reproduce (`sv.equivalent(...)`): the sink commits each epoch once, so a rerun has to give the same rows up to this. Default: rows and list elements as multisets, one zero and one NaN (`zeros="canon"`), doubles within the bound the checker proves for the plan (the bound `report.lenses` prints) and other values exact (`sverify.observation.PLAN_BOUND`). A sink whose consumers need the same bits on a rerun states `sv.equivalent()`; one with a fixed tolerance states it, for example `sv.equivalent(floats=sv.within(rel=1e-12))`.
+
+`credentials: Credentials = None`  
+The credentials [write](Node.write.md#sverify.Node.write) uses, so reports list them: secrets by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret)), or a [Storage](io.Storage.md#sverify.io.Storage), whose scope says whether [location](io.Stored.md#sverify.io.Stored.location) is inside. sverify never opens anything with them. Default: none.
 
 
 ## Attributes
@@ -54,6 +53,9 @@ Where the table is.
 
 `reproducible: Lenses`  
 What a rerun must reproduce.
+
+`credentials: tuple[Secret | Storage, …]`  
+The credentials declared, as secrets and [Storage](io.Storage.md#sverify.io.Storage)s.
 
 
 ## Examples
@@ -103,7 +105,21 @@ print(big.refresh().writes[0])  # big_orders from orders@v0: already committed
 
 | Name | Description |
 |----|----|
+| [credentials](#credentials) | The credentials the sink writes with, by name (#778). |
 | [keeps_retired](#keeps_retired) | Whether the sink keeps the rows a view drops from its state |
+| [writes_atomically](#writes_atomically) | Whether every write commits its rows and its contract together, so |
+
+------------------------------------------------------------------------
+
+
+#### credentials
+
+
+The credentials the sink writes with, by name (#778).
+
+
+`credentials: tuple[Secret | Storage, …] = declared(credentials)`
+
 
 ------------------------------------------------------------------------
 
@@ -118,6 +134,21 @@ Whether the sink keeps the rows a view drops from its state
 
 
 ([sverify.arrives_within](arrives_within.md#sverify.arrives_within)): it writes each change, and the whole table only when `SinkChange.replace`. A view with a sink that does not retires nothing.
+
+
+------------------------------------------------------------------------
+
+
+#### writes_atomically
+
+
+Whether every write commits its rows and its contract together, so
+
+
+`writes_atomically: bool = ``False`
+
+
+the table never holds one state's rows beside another's record. A sink that sets it also promises what every sink is trusted for: nothing else writes its table. Then a restarted job resumes the stored node from the rows [source()](io.Sink.md#sverify.io.Sink.source) reads, under the record [contract()](io.Sink.md#sverify.io.Sink.contract) reads, instead of computing it again. If either promise is false, the node's state is wrong and no error says so. Default False: a restarted job computes the node again, and the sink's record only decides whether a write is skipped.
 
 
 ## Methods

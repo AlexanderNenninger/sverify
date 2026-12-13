@@ -12,6 +12,7 @@ odcs.Unread(
     column,
     rule,
     why,
+    kind=None,
 )
 ```
 
@@ -30,3 +31,6 @@ The rule (or the property's field) as the document has it.
 
 `why: str`  
 Why sverify cannot read it.
+
+`kind: str | None`  
+The code of its kind in [sverify.DATASET_KINDS](DATASET_KINDS.md#sverify.DATASET_KINDS) when it is a check on the object as a whole, which sverify refuses; None otherwise.

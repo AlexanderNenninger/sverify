@@ -7,15 +7,15 @@ Run a plan in Lean's written form on [engine](io.Stored.md#sverify.io.Stored.eng
 Usage
 
 ``` python
-engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: Literal[False] = False, finite: Finite = True, tie_free: bool = False, asof: Sequence[dict] = (), credentials: Mapping[str, Any] | None = None) -> pa.Table
+engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: Literal[False] = False, finite: Finite = True, tie_free: bool = False, credentials: Mapping[str, Any] | None = None) -> pa.Table
  
-engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: bool, finite: Finite = True, tie_free: bool = False, asof: Sequence[dict] = (), credentials: Mapping[str, Any] | None = None) -> pa.Table | Resident
+engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: bool, finite: Finite = True, tie_free: bool = False, credentials: Mapping[str, Any] | None = None) -> pa.Table | Resident
 ```
 
 
-connection's), over the tables of `con`. `"spark"` runs it on the local Spark session (`sverify_spark.engine.session`), and a Spark session as [engine](io.Stored.md#sverify.io.Stored.engine) runs it there. Any other engine an installed package registers (`sverify.profiles`, `ProfilePlugin.runner`) runs by its name, or on a session of it, through that package's runner.
+connection's), over the tables of `con`. `"spark"` runs it on the local Spark session (`sverify_spark.engine.session`), and a Spark session as [engine](io.Stored.md#sverify.io.Stored.engine) runs it there. Any other engine an installed package registers (`sverify.profiles`, `Runtime.run`) runs by its name, or on a session of it, through that package's runner.
 
-DuckDB runs the SQL [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql) writes for the plan, Polars a translation to a lazy frame, Spark the Spark SQL [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql) writes in Spark's dialect (`sverify_spark.dialect.SPARK`); each gives the result `Rel.eval` gives. A plugin engine runs what its package's runner writes. This is [sverify.engines.run](engines.run.md#sverify.engines.run).
+DuckDB runs the SQL [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql) writes for the plan, Polars a translation to a lazy frame, Spark the Spark SQL [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql) writes in Spark's dialect (`sverify_spark.dialect.SPARK`); each is written to give the result `Rel.eval` gives. The lowering of the plan's expressions is proved against a model of the engine's functions; the writers are tested against the engines (`docs/trusted-base.md`, "What a proved engine run covers"). A plugin engine runs what its package's runner writes. This is [sverify.engines.run](engines.run.md#sverify.engines.run).
 
 
 ## Parameters
@@ -39,11 +39,8 @@ On DuckDB, Polars and Spark, check that no operation on finite doubles gives `±
 `tie_free: bool = ``False`  
 On Spark, the plan's windows have no ties on data that meets its preconditions (a proved report's [deterministic](types.Route.md#sverify.types.Route.deterministic)), so they run with the sort keys alone ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s [deterministic](types.Route.md#sverify.types.Route.deterministic)). Default: False; [Report.run](Report.run.md#sverify.Report.run) and a stored node's refresh pass the report's fact.
 
-`asof: Sequence[dict] = ()`  
-The plan's as-of join sites, as the checker reports them (`asof_checks`): on DuckDB, the plan's as-of joins run as its ASOF JOIN where the writer can ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s `asof`). Other engines are not given any. Default: none.
-
 `credentials: Mapping[str, Any] | None = None`  
-For an engine whose runner takes secrets (`ProfilePlugin.credentials`): a secret's name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret)) by keyword, in place of the plugin's default name. The runner gets each as a [Secret](io.Secret.md#sverify.io.Secret), never a value. Default: the plugin's names, which [Report.run](Report.run.md#sverify.Report.run) and a refresh always use.
+For an engine whose runner takes secrets (`Runtime.credentials`): a secret's name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret)) by keyword, in place of the plugin's default name. The runner gets each as a [Secret](io.Secret.md#sverify.io.Secret), never a value. Default: the plugin's names, which [Report.run](Report.run.md#sverify.Report.run) and a refresh always use.
 
 
 ## Returns

@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -441,7 +441,7 @@ main section.level2 {
 <p>The golden tests and the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/catalogue/INDEX.md">catalogue</a>’s expected results pin what is proved, so a change to a proof shows in a pull request’s diff. The expected results are in <code>catalogue/status.json</code>, which <code>tests/test_catalogue.py</code> checks.</p>
 <p>Sverify made these reference changes before 1.0, so that 1.0 starts from the tighter reference:</p>
 <ul>
-<li><a href="../semantics/reference-semantics.html#of-doubles">Correctly rounded float aggregates</a>: a <code>SUM</code>, <code>AVG</code> or statistical aggregate of doubles is the correctly rounded value of the exact sum or moments. A postcondition at a rounding boundary can move by one ulp, which <code>sv.approx</code> absorbs.</li>
+<li><a href="../semantics/reference-semantics.html#aggregates-of-doubles">Correctly rounded float aggregates</a>: a <code>SUM</code>, <code>AVG</code> or statistical aggregate of doubles is the correctly rounded value of the exact sum or moments. A postcondition at a rounding boundary can move by one ulp, which <code>sv.approx</code> absorbs.</li>
 </ul>
 </section>
 <section id="the-python-api" class="level1">
@@ -561,10 +561,10 @@ main section.level2 {
 <td>Snowflake</td>
 <td>in your account, from the written SQL</td>
 <td><code>dialect="snowflake"</code></td>
-<td>none: a plugin out of tree, after 1.0</td>
+<td><code>"snowflake"</code>, with the package’s checker</td>
 <td></td>
 <td>the written SQL</td>
-<td><a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a></td>
+<td><code>sverify[snowflake]</code></td>
 </tr>
 </tbody>
 </table>
@@ -572,7 +572,7 @@ main section.level2 {
 <p><a href="../design/engine-profiles.html#engines">Engine profiles</a> names the theorems behind the “Run proved sound” column. Its two conditions come from the same check: a plan with no guards meets both. The theorems cover the lowered expressions. The writer that turns them into SQL or Polars calls is tested (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
 <p><a href="../reference/engines.ENGINES.html#sverify.engines.ENGINES" class="gdls-link gdls-code">sverify.engines.ENGINES</a> names the engines in the promise that run plans on a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a>’s tables. The <a href="../ledgers/realizability.html">realizability table</a> gives, for each engine, the versions its profile describes, the class of every option and its shims.</p>
 <p>Some functions only DuckDB runs so far. The other engines refuse them, as each engine’s plugin lists them (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.functions" class="gdls-link gdls-code">ProfilePlugin.functions</a> and <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.window_functions" class="gdls-link gdls-code">window_functions</a>, read by <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_support.py"><code>_support.py</code></a>). The refusal names the reason or points to <a href="https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage">the open coverage issues</a>.</p>
-<p>DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify writes. Its profile and its SQL as input come after 1.0, in a plugin out of tree (<a href="https://github.com/AlexanderNenninger/sverify/issues/3262">#3262</a>). The Fabric Warehouse (<code>engines/fabric/</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>) is outside the 1.x promise: its T-SQL input is unreleased and it has no profile. The <code>all</code> extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle, and Lean’s model stays the reference.</p>
+<p>DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify writes; its package (<code>engines/snowflake/</code>) brings the writer, the profile and the runner. Its SQL as input comes after 1.0 (<a href="https://github.com/AlexanderNenninger/sverify/issues/3262">#3262</a>). The Fabric Warehouse (<code>engines/fabric/</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>) is outside the 1.x promise: its T-SQL input is unreleased and it has no profile. The <code>all</code> extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle, and Lean’s model stays the reference.</p>
 <section id="what-inputs-and-runs-rest-on" class="level2">
 <h2 class="anchored" data-anchor-id="what-inputs-and-runs-rest-on">What inputs and runs rest on</h2>
 <p>Sverify’s inputs rest on the same evidence whichever engine runs the plan:</p>

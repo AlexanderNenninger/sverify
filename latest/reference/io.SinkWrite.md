@@ -15,7 +15,7 @@ io.SinkWrite(
 
 Built by keyword: a sink of your own may return one from [write](Node.write.md#sverify.Node.write).
 
-[mode](sql.Dialect.md#sverify.sql.Dialect.mode) is how: `created` the table, `overwrite` it, `merge` the change (Delta), `append` the new rows or write the change `row_level` (Iceberg), `update` it with the change (a sink of your own), or `skipped` a state the table already holds. `version` is the table's version afterwards; `constraints` are the CHECK constraints the table has for the node's guarantees (Delta). `print` it for a one-line summary. A refresh's report lists the writes it made.
+[mode](sql.Dialect.md#sverify.sql.Dialect.mode) is how: `created` the table, `overwrite` it, [merge](profiles.Runtime.md#sverify.profiles.Runtime.merge) the change (Delta), `append` the new rows or write the change `row_level` (Iceberg), `update` it with the change (a sink of your own), or `skipped` a state the table already holds. `version` is the table's version afterwards; `constraints` are the CHECK constraints the table has for the node's guarantees (Delta). `print` it for a one-line summary. A refresh's report lists the writes it made.
 
 
 ## Attributes

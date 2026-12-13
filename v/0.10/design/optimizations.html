@@ -1,0 +1,1755 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="Guards, sharding, rewrites, pruning, IVM">
+
+<title>Proved optimizations – sverify (0.10.1)</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../design/nested-values.html" rel="next">
+<link href="../design/float-bounds.html" rel="prev">
+<link href="../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="../theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/0.10/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
+
+
+<link rel="stylesheet" href="../brand.css">
+  <link rel="alternate" type="text/markdown" href="optimizations.md">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Proved optimizations – sverify (0.10.1)">
+  <meta property="og:description" content="Guards, sharding, rewrites, pruning, IVM">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/design/optimizations.html">
+  <meta property="og:site_name" content="sverify">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Proved optimizations – sverify (0.10.1)">
+  <meta name="twitter:description" content="Guards, sharding, rewrites, pruning, IVM">
+</head>
+
+<body class="nav-sidebar floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">sverify (0.10.1)</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../examples/examples.html"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../design/core-and-profiles.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../reference/index.html"> 
+<span class="menu-text">Reference</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs">Proved optimizations</h1>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/core-and-profiles.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The core and the profiles</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/verifying.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Verifying: the two paths</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/report.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The Report and the trust path</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/rejections.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The rejection set</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/engines.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Engines and installs</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-it-works.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How it works</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/engine-profiles.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Engine profiles</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/float-bounds.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Float error bounds</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/optimizations.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Proved optimizations</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/nested-values.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nested values</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/trusted-base.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The trusted base</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/comparison.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Next to other checks</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/prior-work.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Prior work</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#what-engines-already-do" id="toc-what-engines-already-do" class="nav-link active" data-scroll-target="#what-engines-already-do">What engines already do</a></li>
+  <li><a href="#ranking" id="toc-ranking" class="nav-link" data-scroll-target="#ranking">Ranking</a></li>
+  <li><a href="#1-guard-elimination" id="toc-1-guard-elimination" class="nav-link" data-scroll-target="#1-guard-elimination">1. Guard elimination</a>
+  <ul class="collapse">
+  <li><a href="#a-double-sum-no-summation-order-overflows" id="toc-a-double-sum-no-summation-order-overflows" class="nav-link" data-scroll-target="#a-double-sum-no-summation-order-overflows">A double <code>SUM</code> no summation order overflows</a></li>
+  <li><a href="#the-row-ordinal" id="toc-the-row-ordinal" class="nav-link" data-scroll-target="#the-row-ordinal">The row ordinal</a></li>
+  </ul></li>
+  <li><a href="#2-sharded-evaluation" id="toc-2-sharded-evaluation" class="nav-link" data-scroll-target="#2-sharded-evaluation">2. Sharded evaluation</a></li>
+  <li><a href="#3-constraint-based-semantic-rewrites" id="toc-3-constraint-based-semantic-rewrites" class="nav-link" data-scroll-target="#3-constraint-based-semantic-rewrites">3. Constraint-based semantic rewrites</a>
+  <ul class="collapse">
+  <li><a href="#the-gate" id="toc-the-gate" class="nav-link" data-scroll-target="#the-gate">The gate</a></li>
+  </ul></li>
+  <li><a href="#4-partition-and-file-pruning" id="toc-4-partition-and-file-pruning" class="nav-link" data-scroll-target="#4-partition-and-file-pruning">4. Partition and file pruning</a></li>
+  <li><a href="#5-view-matching-and-shared-subplans" id="toc-5-view-matching-and-shared-subplans" class="nav-link" data-scroll-target="#5-view-matching-and-shared-subplans">5. View matching and shared subplans</a></li>
+  <li><a href="#6-incremental-maintenance" id="toc-6-incremental-maintenance" class="nav-link" data-scroll-target="#6-incremental-maintenance">6. Incremental maintenance</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title d-none d-lg-block">Proved optimizations</h1>
+</div>
+
+<div>
+  <div class="description">
+    Guards, sharding, rewrites, pruning, IVM
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<style>
+main table, main .gd-table-scroll > table {
+  table-layout: fixed; width: 100% !important; min-width: 0; font-size: 0.85rem;
+}
+main table th, main table td {
+  overflow-wrap: anywhere; white-space: normal; vertical-align: top;
+}
+main table code { white-space: normal; }
+main :not(pre) > code { font-size: 0.875em !important; line-height: inherit; }
+main section.level2 {
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  margin-top: 2.25rem; padding-top: 0.75rem;
+}
+main .ledger-meta {
+  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
+}
+main .ledger-meta p { margin-bottom: 0.75rem; }
+</style>
+<p><a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> checks a plan with its Lean checker and then compiles it to an engine. The optimizations the checker could justify with a proof rank by what engines cannot already do, and two of them are implemented and public:</p>
+<ul>
+<li>guard elimination: <code>analysis/Sverify/Analysis/Guards.lean</code>, <code>Report._guard_free</code>, and <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a>, which drops the checks on a run that checked the preconditions on the same data first;</li>
+<li>sharded evaluation: <code>analysis/Sverify/Analysis/Partition.lean</code>, <code>substrait-check --shard</code> and <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.engines.run_sharded</a> (<code>sverify.partition</code>).</li>
+</ul>
+<section id="what-engines-already-do" class="level1">
+<h1>What engines already do</h1>
+<p>These optimizations need no proof from us. Engines apply them to any plan we emit.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>DuckDB</th>
+<th>Polars</th>
+<th>Snowflake</th>
+<th>Spark</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Predicate and projection pushdown</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr class="even">
+<td>Join reordering</td>
+<td>yes (cost-based)</td>
+<td>no</td>
+<td>yes</td>
+<td>with CBO (off by default, <a href="https://spark.apache.org/docs/latest/configuration.html"><code>spark.sql.cbo.joinReorder.enabled</code></a>)</td>
+</tr>
+<tr class="odd">
+<td>Min/max file and row-group pruning</td>
+<td>zone maps, Parquet statistics</td>
+<td>Parquet statistics</td>
+<td>micro-partitions</td>
+<td>Parquet, Delta data skipping</td>
+</tr>
+<tr class="even">
+<td>Hash-partitioned parallelism inside the engine</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr class="odd">
+<td>Partial/final (two-phase) aggregation inside the engine</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<p>The useful question is what the checker knows that the engine does not. The checker knows three things:</p>
+<ol type="1">
+<li>Contracts. The preconditions are checked on the data at call time and composed across pipelines (<code>Compose.lean</code>). <code>Contracts.lean</code> derives value ranges, NULL-freedom and keys (<code>Keys.lean</code>) from them.</li>
+<li>Exact semantics. It knows where results are exact and where an engine would wrap, round or fail.</li>
+<li>Guards. The SQL we emit contains run-time checks that only we inserted, so only we can remove them.</li>
+</ol>
+</section>
+<section id="ranking" class="level1">
+<h1>Ranking</h1>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Rank</th>
+<th>Candidate</th>
+<th>Why engines cannot do it</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Guard elimination</td>
+<td>The checks are ours. An engine cannot know that a <code>CASE WHEN b = 0 THEN error(…)</code> never fires.</td>
+<td>Public, proved: <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> drops the checks of a plan whose report’s internal <code>_guard_free</code> holds, after checking the preconditions on its data</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Constraint-based rewrites</td>
+<td>Snowflake, BigQuery and Spark/Databricks keep PK/FK/UNIQUE as unenforced metadata. Snowflake and Databricks use it only when the user asserts <code>RELY</code>, BigQuery whenever it is declared, and the result is then silently wrong if the data disagrees. Our contracts are checked or proved.</td>
+<td><code>analysis/Sverify/Analysis/Semantic.lean</code>: DISTINCT elimination, implied filters, outer to inner joins, join elimination, GROUP BY through FDs, eager aggregation</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Sharded evaluation with exact semantics</td>
+<td>Engines parallelise only inside one engine. Splitting work across engine instances, files or systems needs a proof that the plan commutes with the split, and the 64-bit and float catches below.</td>
+<td>Public, proved, including split keys: <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.engines.run_sharded</a></td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Proved partition and file pruning</td>
+<td>Engines prune from statistics they trust. We can prune from predicates implied by contracts, which engines do not infer, and prove pruning sound against how statistics are defined (truncated strings, NaN, NULL counts).</td>
+<td>Proved, <a href="#4-partition-and-file-pruning">section 4</a></td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>View matching and shared subplans</td>
+<td>Needs plan equivalence across pipelines (<code>≈ᵣ</code>), which only the checker has.</td>
+<td>Not started (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/82">issue #82</a>)</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="1-guard-elimination" class="level1">
+<h1>1. Guard elimination</h1>
+<p>Problem. Lean’s integers are unbounded, so the SQL of every dialect checks each operation. <code>Snowflake</code> wraps <code>+</code>, <code>-</code>, <code>*</code> in an <code>IFF(… BETWEEN -2^63 AND 2^63-1, …, error)</code>. Every dialect writes integer division and remainder as <code>CASE WHEN b = 0 THEN error(…)</code>, and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> gets a range check. The Polars engine adds a <code>map_batches</code> flag check per operator and disables predicate pushdown. Most of these checks never fire on data that meets a contract.</p>
+<p>What is proved. <code>analysis/Sverify/Analysis/Guards.lean</code>:</p>
+<ul>
+<li><code>Impl</code> is an engine’s own functions, without checks. <code>Impl.Faithful</code> is the trusted assumption: they agree with Lean wherever <code>UnFn.issue</code> and <code>BinFn.issue</code> report nothing. Wrapping 64-bit arithmetic is faithful, because it is exact in range, and so is a division that does anything at all on a zero divisor.</li>
+<li><code>Expr.evalI_eq</code>: an expression without issues on a row evaluates the same with unchecked functions.</li>
+<li><code>Rel.evalI_eq</code>: suppose every issue a plan can run into (<code>Rel.HasIssue</code>) is an integer <code>SUM</code> that may wrap. Then running it with unchecked functions gives <code>Rel.eval</code>. <code>SUM</code> keeps its check, because no row-level contract bounds a group’s size.</li>
+<li><code>Rel.guardFree_sound</code>: the same, derived from <code>Rel.mayIssues</code> under the contract’s preconditions. <code>substrait-check --contract</code> reports this as <code>guard_free</code>, which the report keeps as <code>_guard_free</code>.</li>
+<li><code>Rel.evalG_marks</code>: the same per expression. <code>Rel.marks</code> lists, per node, the expressions without abstract issues on the inputs <code>Rel.mayIssues</code> analyses them on (a filter’s, join’s or semi-join’s condition, each of a projection’s expressions, and an aggregate’s expressions together), as a tree parallel to the plan. <code>Rel.evalG</code> runs those with unchecked functions and the rest with Lean’s, and gives <code>Rel.eval</code> with no hypothesis on the other issues. <code>substrait-check --contract</code> reports the tree as <code>unchecked</code>, which the report keeps as <code>_unchecked</code>.</li>
+</ul>
+<p>To keep the <code>SUM</code> case apart, <code>Safety.lean</code> reports its issue as <code>Issue.sumWraps</code>, named “SUM overflow”. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> assumes it away (inferred, <code>Report.assumed</code>) and the job checks it on the data, so unlike the others, the guards keep its check.</p>
+<p>A gap in the specification. <code>Rel.HasIssue</code> evaluates filter and join conditions on the rows of <code>Rel.loose</code>, the plan without the filters an engine may reorder. Under a left join whose right side has a filter, <code>loose</code> can lose rows: with the filter gone, a left row may find a match, so its NULL-padded row is no longer produced. <code>Rel.looseSub</code> decides when <code>loose</code> keeps every row, and <code>guard_free</code> requires it. On other plans the guards stay; <code>test_filtered_right_side_of_a_left_join_keeps_guards</code> covers this case. <code>Rel.mayIssues</code> itself is probably still sound on such plans, because the abstract left join always allows padded rows. But <code>mayIssues_sound</code> is stated against <code>HasIssue</code>, so it does not cover them. Strengthening <code>HasIssue</code> to cover every evaluated row is open (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/83">issue #83</a>).</p>
+<p>Wiring. <code>Report._guard_free</code>. The writer’s <code>guards=False</code> (<code>sverify.sql.core.to_sql</code>, internal) drops the division-by-zero <code>CASE</code>s, the <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> range check, Snowflake’s row-level <code>IFF</code> range checks and its <code>CAST(double AS BIGINT)</code> check. It keeps <code>MIN % -1 = 0</code>, which belongs to the semantics, and every <code>SUM</code> check. <code>sverify_polars.engine.run(…, guards=False)</code> skips the per-operator <code>guard</code>. Only <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> passes them, for a <code>guard_free</code> plan, after checking the preconditions on the data it runs (ruling 322). The public <a href="../reference/engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="gdls-link gdls-code">sverify.engines.plan.to_sql</a> takes neither, and writes every check. The writer’s <code>unchecked=report._unchecked</code> drops the checks of the expressions <code>unchecked</code> lists, the check against <code>±∞</code> included, and keeps the others, and every aggregate’s own. A marked expression meets no issue on data that meets the preconditions (<code>Expr.issues_nil_of_safe</code>), so its <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.finite" class="gdls-link gdls-code">finite</a> check, which <code>guards=False</code> keeps, would never fire there (ruling 223). <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> passes the marks of the plan it runs on a checked, translated run under the reference, to an engine the checker names a <code>"marks_theorem"</code> for: DuckDB (<code>Rel.duckdb_marks</code>). It rests on <a href="../reference/Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">check_inputs</a> deciding the contract on the data the run reads, as Polars’s guard-free run does. The marks are those of the plan as the checker writes it, with the arguments of nested calls bound as columns (<code>Rel.duckdb_marks_written</code>, ruling 228), and a run passes them only where they fit the plan the writer reads. A plan with a decimal <code>AVG</code> keeps every check for now: the checker reads it as a sum and a count, which the writer folds back (ruling 226). The writer checks that the tree’s nodes are the plan’s, so a report on another plan raises <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>. In <code>SELECT a // b, a * b</code> with <code>0 ≤ a ≤ 1000</code> and <code>b ≥ 1</code>, the division loses its <code>CASE</code> and the product keeps its overflow check (<code>test_per_expression_guards</code> in <code>python/tests/test_guards.py</code>). The Polars engine still drops all of its checks or none, and DuckDB’s whole-plan <code>guard_free</code> stays refused.</p>
+<p>Benchmark (<code>python/scripts/bench/bench_optimizations.py</code>, a 12-core Linux machine, 10⁶ rows, <code>a // b</code>, <code>a % b</code>, <code>a * 3 + b</code> under a filter, preconditions <code>0 ≤ a ≤ 10⁶</code>, <code>1 ≤ b ≤ 1000</code>):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Engine</th>
+<th>checked</th>
+<th>unchecked</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Polars</td>
+<td>281 ms</td>
+<td>103 ms</td>
+<td>2.7×</td>
+</tr>
+<tr class="even">
+<td>DuckDB</td>
+<td>30 ms</td>
+<td>26 ms</td>
+<td>1.1× (DuckDB checks overflow natively; only the <code>CASE</code>s go)</td>
+</tr>
+</tbody>
+</table>
+<p>Limits found on the way. <code>Bound.mul</code> of two non-constant ranges used to be ⊤, so <code>a * b</code> kept its overflow guard even when both columns are bounded. It now multiplies the corners of two finite intervals (<code>Bound.mem_corners</code>), so such products go guard-free; a half-open range still gives ⊤. The elimination was also all or nothing per plan; <code>Rel.evalG_marks</code> now decides per expression.</p>
+<section id="a-double-sum-no-summation-order-overflows" class="level2">
+<h2 class="anchored" data-anchor-id="a-double-sum-no-summation-order-overflows">A double <code>SUM</code> no summation order overflows</h2>
+<p>DuckDB writes a double <code>SUM</code> or <code>AVG</code> in two stages (ruling 212): the engine sum per group, then the reference’s checks against <code>±∞</code> for the groups whose sum is not finite. Where no summation order can overflow, the second stage never runs, and a checked run writes the plain sum (#1787 item 4, rulings 238 and 242). <code>Rel.marks</code> marks measure <code>i</code> of an aggregate (slot <code>i + 1</code>) where <code>Measure.finiteAnyOrder</code> holds:</p>
+<ul>
+<li>the argument’s values are doubles in a finite interval <code>[lo, hi]</code>;</li>
+<li>the aggregate’s input has at most <code>n ≤ 2³²</code> rows, from a <a href="../reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a> precondition (<code>Rel.capReads</code>) or the plan’s shape (<code>Rel.maxRows</code>);</li>
+<li><code>2 · (n · M + n · 2⁻¹⁰²²)</code> stays within the largest double, <code>M</code> the larger of <code>|lo|</code> and <code>|hi|</code>, and <code>4</code> in place of <code>2</code> for a mean.</li>
+</ul>
+<p>Then every sum and mean any <code>sum_order</code> behaviour allows, DuckDB’s <code>ANY</code> and <code>SCALED_CONSTANT</code> among them, has a finite canonical code (<code>Rel.marks_measure_finite</code>, from <code>SumOrder.near</code> and <code>AvgOrder.near</code>). The reference’s own bound (<code>crBound</code>, which <code>Measure.mayInf</code> reads) has no margin for an order that rounds at every step, so the mark reads this one. A <code>-0.0</code> among the values is covered by D35’s canonical clause. The marked measure is written as stage 1 writes it, <code>SUM(x)</code>, or <code>SUM(x)</code> over <code>COUNT(x)</code> for a mean, <code>NULL</code> for an empty group.</p>
+<p><code>python/tests/test_finite_any_order.py</code> checks that a capped, bounded <code>SUM</code> and <code>AVG</code> lose both stages and give the rows of the checked run, groups of <code>-0.0</code> included, and that a contract whose reference bound passes but whose margin does not keeps both stages.</p>
+<p><code>python/scripts/bench/bench_finite_sum.py</code> times a grouped <code>SUM</code> and <code>AVG</code> of a bounded double over 10⁷ rows and 10⁵ groups on DuckDB 2.0.1 with 4 threads (homelab, median of 5, seconds; the SQL’s length in characters):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>input</th>
+<th>two stages</th>
+<th>as a checked run writes it</th>
+<th>speed-up</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>table</td>
+<td>0.099 (3115)</td>
+<td>0.082 (456)</td>
+<td>1.21×</td>
+</tr>
+<tr class="even">
+<td>join</td>
+<td>0.178 (3407)</td>
+<td>0.181 (3407)</td>
+<td>0.98×</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>SUM(x)</code> and an <code>AVG(x)</code> of the same argument read one projected column of the aggregate’s input; read twice, DuckDB aggregates the column twice and the table’s speed-up drops to 1.14×. The join is not marked: <code>Rel.maxRows</code> bounds a join by the product of its inputs’ caps, past <code>2³²</code>. A bound that reads a unique key would mark it.</p>
+</section>
+<section id="the-row-ordinal" class="level2">
+<h2 class="anchored" data-anchor-id="the-row-ordinal">The row ordinal</h2>
+<p>To give the rows in Lean’s order (<a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a>’s <code>rows="sequence"</code>), DuckDB’s and Polars’s runners number them. DuckDB reads <code>rowid</code> for it and first copies each input into a temporary table, Parquet scans included. A run writes the numbering only where the observation reads the order (<code>Report._run_rows</code>, ruling 223 O2, ruling 300 Q4):</p>
+<ul>
+<li>Under a lens whose <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> is not <code>"sequence"</code>, the run leaves the order open where <code>Rel.Allowed</code> does: the ties of a sort, the rows a <code>LIMIT</code> keeps among them, and the order of joins, groups and <code>DISTINCT</code>s. It rests on the lens alone and needs no data, as <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> and <a href="../reference/Node.to_sql.html#sverify.Node.to_sql" class="gdls-link gdls-code">Node.to_sql</a> write it (<code>Report._rows</code>). On Polars the joins and sorts then keep no order, and a window leaves its input’s order unrestored (<code>Translator.sequence</code>). A window still sorts once, and every function of the node reads that one arrangement of its ties. DuckDB’s windows drop their tiebreak where the report is exact (<a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a>’s <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a>).</li>
+<li>Under <code>rows="sequence"</code>, or a <code>reproducible=</code> whose <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> is, a run leaves the numbering out where the report is sequence-determined: the plan’s last sort orders the result on a key, so every result the reference allows is the same row by row (<code>check_sequence_determined_sound</code>). That rests on the preconditions, so the run must have checked them on its tables.</li>
+<li>A margin check that reads open choices below its sum (a <code>LIMIT</code> or a window over ties) is a statement of its own. Where it sums an aggregate’s input, that input runs once into a table, and the check and the run read it (<code>Report._share_margins</code>, #2792): one choice for both, so the run needs no numbering. The run then keeps every check of its expressions, since the theorems that drop them are about the plan as written over its checked tables. <code>Rel.allowed_substRead</code> proves the run’s result one the plan allows: every read of the table is an aggregate’s input, which reads its input in any order. A window’s check sums over a window that reads its input’s order (ruling 307), so that run keeps the numbering, and its route’s <a href="../reference/types.Route.html#sverify.types.Route.warnings" class="gdls-link gdls-code">warnings</a> say why.</li>
+<li>An incremental view’s plans (<code>IncrementalView.lens_rows</code>, #2759) run without the numbering under the same lenses, its first run, its delta plans and its recomputations alike: its state is a bag. A view whose plan has open choices keeps it, unless its report is deterministic. Its state holds the choices of earlier runs, and a later run (the audit’s recomputation) sees them only through the numbering (#2795).</li>
+</ul>
+<p><code>python/tests/test_ordinal_free.py</code> compares each run with the run that keeps the ordinal, as the lens compares, on DuckDB and Polars.</p>
+<p>Benchmark (<code>python/scripts/bench/bench_ordinal.py</code>, homelab, DuckDB 2.0.1, Polars 2.1.0, 10⁷ rows in a shuffled key order, 4 threads, the median of 5, seconds; before is a run as it was written before ruling 300 Q4, with the ordinal unless the report was exact):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Plan</th>
+<th>Engine, input</th>
+<th>Before</th>
+<th>Now</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>top-N by the key</td>
+<td>DuckDB, Arrow</td>
+<td>0.011</td>
+<td>0.011</td>
+<td>1.0×</td>
+</tr>
+<tr class="even">
+<td>top-N by the key</td>
+<td>DuckDB, Parquet</td>
+<td>0.052</td>
+<td>0.048</td>
+<td>1.1×</td>
+</tr>
+<tr class="odd">
+<td>top-N by the key</td>
+<td>Polars, Arrow</td>
+<td>0.018</td>
+<td>0.011</td>
+<td>1.7×</td>
+</tr>
+<tr class="even">
+<td>top-N with ties</td>
+<td>DuckDB, Arrow</td>
+<td>0.059</td>
+<td>0.011</td>
+<td>5.4×</td>
+</tr>
+<tr class="odd">
+<td>top-N with ties</td>
+<td>DuckDB, Parquet</td>
+<td>0.102</td>
+<td>0.017</td>
+<td>6.1×</td>
+</tr>
+<tr class="even">
+<td>top-N with ties</td>
+<td>Polars, Arrow</td>
+<td>0.017</td>
+<td>0.010</td>
+<td>1.8×</td>
+</tr>
+<tr class="odd">
+<td>sort with ties</td>
+<td>DuckDB, Arrow</td>
+<td>0.371</td>
+<td>0.363</td>
+<td>1.0×</td>
+</tr>
+<tr class="even">
+<td>sort with ties</td>
+<td>DuckDB, Parquet</td>
+<td>0.254</td>
+<td>0.270</td>
+<td>0.9×</td>
+</tr>
+<tr class="odd">
+<td>sort with ties</td>
+<td>Polars, Arrow</td>
+<td>0.172</td>
+<td>0.170</td>
+<td>1.0×</td>
+</tr>
+<tr class="even">
+<td>window over ties</td>
+<td>DuckDB, Arrow</td>
+<td>1.765</td>
+<td>0.465</td>
+<td>3.8×</td>
+</tr>
+<tr class="odd">
+<td>window over ties</td>
+<td>DuckDB, Parquet</td>
+<td>1.880</td>
+<td>0.529</td>
+<td>3.6×</td>
+</tr>
+<tr class="even">
+<td>window over ties</td>
+<td>Polars, Arrow</td>
+<td>0.336</td>
+<td>0.333</td>
+<td>1.0×</td>
+</tr>
+<tr class="odd">
+<td>join on a key</td>
+<td>DuckDB, Arrow</td>
+<td>0.099</td>
+<td>0.090</td>
+<td>1.1×</td>
+</tr>
+<tr class="even">
+<td>join on a key</td>
+<td>DuckDB, Parquet</td>
+<td>0.117</td>
+<td>0.138</td>
+<td>0.8×</td>
+</tr>
+<tr class="odd">
+<td>join on a key</td>
+<td>Polars, Arrow</td>
+<td>0.359</td>
+<td>0.051</td>
+<td>7.1×</td>
+</tr>
+<tr class="even">
+<td>grouped sum</td>
+<td>DuckDB, Arrow</td>
+<td>0.026</td>
+<td>0.025</td>
+<td>1.1×</td>
+</tr>
+<tr class="odd">
+<td>grouped sum</td>
+<td>DuckDB, Parquet</td>
+<td>0.035</td>
+<td>0.037</td>
+<td>1.0×</td>
+</tr>
+<tr class="even">
+<td>grouped sum</td>
+<td>Polars, Arrow</td>
+<td>0.025</td>
+<td>0.026</td>
+<td>1.0×</td>
+</tr>
+</tbody>
+</table>
+<p>The top-N by the key and the exact grouped sum ran without the ordinal on DuckDB before as well, so their rows measure noise. Polars’s <code>DISTINCT</code> keeps its first rows in order: with <code>keep="any"</code> and no order it took 0.277 s where it took 0.203 s.</p>
+<p>Margin checks over a <code>LIMIT</code> with ties (<code>python/scripts/bench/bench_margin_input.py</code>, the laptop, DuckDB 2.0.1, Polars 2.1.0, 10⁶ rows, a double <code>SUM</code> per group of 1000 groups, 4 threads, the median of 5, seconds, through <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a>; before runs the check and the run with the numbering, the run marked on DuckDB and guard-free on Polars, as before #2792):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Plan</th>
+<th>Engine</th>
+<th>Before</th>
+<th>Now</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>a <code>LIMIT</code> of half the rows</td>
+<td>DuckDB</td>
+<td>0.130</td>
+<td>0.075</td>
+<td>1.7×</td>
+</tr>
+<tr class="even">
+<td>a <code>LIMIT</code> of half the rows</td>
+<td>Polars</td>
+<td>0.858</td>
+<td>0.089</td>
+<td>9.7×</td>
+</tr>
+<tr class="odd">
+<td>a <code>LIMIT</code> of a tenth</td>
+<td>DuckDB</td>
+<td>0.043</td>
+<td>0.032</td>
+<td>1.3×</td>
+</tr>
+<tr class="even">
+<td>a <code>LIMIT</code> of a tenth</td>
+<td>Polars</td>
+<td>0.323</td>
+<td>0.068</td>
+<td>4.7×</td>
+</tr>
+</tbody>
+</table>
+<p>At 10⁵ rows DuckDB’s <code>LIMIT</code> of half the rows takes as long either way.</p>
+<p>Incremental views (<code>python/scripts/bench/bench_incremental_ordinal.py</code>, the laptop, DuckDB 2.0.1, Polars 2.1.0, 10⁶ rows in a shuffled key order and a batch of 10⁴ inserts, 4 threads, the median of 3, seconds; before runs every plan with the numbering, as views did before #2759):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>View</th>
+<th>Engine</th>
+<th>Step</th>
+<th>Before</th>
+<th>Now</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>join on a key</td>
+<td>DuckDB</td>
+<td>build</td>
+<td>0.030</td>
+<td>0.026</td>
+<td>1.1×</td>
+</tr>
+<tr class="even">
+<td>join on a key</td>
+<td>DuckDB</td>
+<td>batch (delta rules)</td>
+<td>0.014</td>
+<td>0.012</td>
+<td>1.2×</td>
+</tr>
+<tr class="odd">
+<td>join on a key</td>
+<td>Polars</td>
+<td>build</td>
+<td>0.032</td>
+<td>0.013</td>
+<td>2.4×</td>
+</tr>
+<tr class="even">
+<td>join on a key</td>
+<td>Polars</td>
+<td>batch (delta rules)</td>
+<td>0.010</td>
+<td>0.008</td>
+<td>1.3×</td>
+</tr>
+<tr class="odd">
+<td>grouped sum</td>
+<td>DuckDB</td>
+<td>build</td>
+<td>0.014</td>
+<td>0.014</td>
+<td>1.0×</td>
+</tr>
+<tr class="even">
+<td>grouped sum</td>
+<td>DuckDB</td>
+<td>batch (state per group)</td>
+<td>0.015</td>
+<td>0.014</td>
+<td>1.0×</td>
+</tr>
+<tr class="odd">
+<td>grouped sum</td>
+<td>Polars</td>
+<td>build</td>
+<td>0.012</td>
+<td>0.009</td>
+<td>1.3×</td>
+</tr>
+<tr class="even">
+<td>grouped sum</td>
+<td>Polars</td>
+<td>batch (state per group)</td>
+<td>0.018</td>
+<td>0.014</td>
+<td>1.2×</td>
+</tr>
+<tr class="odd">
+<td>window sum</td>
+<td>DuckDB</td>
+<td>build</td>
+<td>0.078</td>
+<td>0.043</td>
+<td>1.8×</td>
+</tr>
+<tr class="even">
+<td>window sum</td>
+<td>DuckDB</td>
+<td>batch (touched groups)</td>
+<td>0.230</td>
+<td>0.202</td>
+<td>1.1×</td>
+</tr>
+<tr class="odd">
+<td>window sum</td>
+<td>Polars</td>
+<td>build</td>
+<td>0.084</td>
+<td>0.077</td>
+<td>1.1×</td>
+</tr>
+<tr class="even">
+<td>window sum</td>
+<td>Polars</td>
+<td>batch (touched groups)</td>
+<td>0.320</td>
+<td>0.304</td>
+<td>1.1×</td>
+</tr>
+</tbody>
+</table>
+<p>Under a multiset observation the writer numbers no rows of its own (#2186, ruling 217). A root sort, or a top-N, under column selections sorts the result by its own keys, where it numbered the rows by them and sorted by the number: ties are open under <code>rows="multiset"</code>, so any order the keys give is one <code>Rel.Allowed</code> allows. The SQL then holds no <code>ROW_NUMBER</code> beyond the plan’s own window functions, which <code>tests/test_plan_size.py</code> checks for every coverage case and catalogue query in DuckDB, Spark and Snowflake. Under <code>rows="sequence"</code> the SQL is as it was (the DuckDB snapshots in <code>tests/sql_snapshots/</code>).</p>
+<p>Benchmark (homelab, DuckDB 2.0.1, 10⁷ rows, 4 threads, the median of 5 <code>CREATE TABLE … AS</code> runs, seconds; the SQL as main and this change write it under <code>rows="multiset"</code>):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Plan</th>
+<th>Numbered, then sorted</th>
+<th>Sorted by the keys</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>sort by two keys</td>
+<td>1.009</td>
+<td>0.549</td>
+<td>1.8×</td>
+</tr>
+<tr class="even">
+<td>sort by a key, two columns selected</td>
+<td>0.668</td>
+<td>0.463</td>
+<td>1.4×</td>
+</tr>
+<tr class="odd">
+<td>top-1000 by a key</td>
+<td>0.044</td>
+<td>0.046</td>
+<td>1.0×</td>
+</tr>
+</tbody>
+</table>
+<p>A top-N numbered only the rows it kept, so it gains nothing.</p>
+</section>
+</section>
+<section id="2-sharded-evaluation" class="level1">
+<h1>2. Sharded evaluation</h1>
+<p>Setting. The sharded tables <code>S</code> are split over shards <code>cs</code>, and every other table is broadcast (<code>Sharding S K cat cs</code>). A table may have a split key <code>K t</code>: columns on which rows of different shards never agree, across all keyed tables (<code>Sharding.keyDisj</code>). All rows with one key value are then on one shard, as a Delta or Iceberg partition column (or a hash of it) guarantees. The question is when <code>eval q (D₁ ⊎ … ⊎ Dₙ) ~ eval q D₁ ⊎ … ⊎ eval q Dₙ</code>, or something close to it.</p>
+<p>Proved (<code>analysis/Sverify/Analysis/Partition.lean</code>, all without <code>sorry</code>):</p>
+<ul>
+<li><code>Rel.eval_sharded</code>. A plan linear in <code>S</code> (<code>Rel.linear</code>) gives the union of its results on the shards, as bags. Linear means filters, projections, emits, sorts and <code>UNION ALL</code> of linear inputs. Inner joins, cross joins, left joins and semi/anti joins count too, when the side that is not linear reads only broadcast tables. For inner and cross joins that side can be either one; for left and semi joins it must be the right side. Literal tables (<code>VALUES</code>) are not linear, because every shard would repeat them.</li>
+<li>With split keys, <code>Rel.linear</code> also accepts an aggregate whose <code>GROUP BY</code> contains the key, and a <code>DISTINCT</code> whose columns do. No group, and no duplicate row, spans two shards (<code>aggregateEval_flatten_disjoint</code>, <code>dedup_flatten_disjoint</code>), so each shard’s result is final, for every measure except <code>SUM</code>/<code>AVG</code> of doubles (they add in row order, and neither sharding nor engines keep the order). <code>COUNT(DISTINCT …)</code> grouped by the key is therefore fine. <code>Rel.keyCols</code> follows the key’s columns through filters, projections (and their copies of a column), emits, joins with broadcast tables, unions and aggregates. <code>Rel.keyRows</code> proves that every output row carries the key of a row on its own shard.</li>
+<li>Co-partitioned joins. An inner, left, semi or anti join of two linear plans, both with split keys that the condition equates (<code>ON r.k = s.k</code>, possibly among other conjuncts: <code>Expr.eqFields</code>, <code>coCond</code>), runs on each shard. A row of one shard never matches a row of another (<code>Sharding.coDisjoint</code>), so the cross product keeps only same-shard pairs (<code>cross_filter_diag</code>), and a left join’s padding and a semi join’s test only see the row’s own shard (<code>flatMap_rowwise</code>, <code>filter_rowwise</code>).</li>
+<li>Windows. A window whose <code>PARTITION BY</code> contains the split key runs on each shard, when its partition and sort columns form a key of its input (<code>windowEval_sharded</code>). The key is needed because Lean breaks ties in a window’s sort by row order, which neither sharding nor engines keep. <code>--shard</code> derives the key with <code>Rel.keyedWindows</code> from <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> columns declared for the tables, which <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">run_sharded</a> checks on the data.</li>
+<li><code>twoPhase_correct</code>. Take <code>COUNT</code>, integer <code>SUM</code>, <code>MIN</code> and <code>MAX</code>, with or without <code>FILTER</code>. <code>MIN(DISTINCT x)</code> and <code>MAX(DISTINCT x)</code> are allowed too, since <code>DISTINCT</code> changes nothing for them (<code>AggFn.apply_minMax_mem</code>). <code>COUNT(DISTINCT k)</code> and <code>SUM(DISTINCT k)</code> are allowed when <code>k</code> is the whole split key, because then no value is on two shards (<code>Measure.SplitOk</code>). Aggregating each part by the grouping keys and then aggregating the partial rows by their keys (<code>keyFields</code>, <code>combineMeasures</code>: <code>COUNT</code> combines by <code>SUM</code>) gives the aggregate of the whole. This holds with and without <code>GROUP BY</code>. The NULL and empty-group cases come out right because both phases skip NULLs. A shard without the group, or with only NULL values in it, contributes a NULL partial (<code>SUM</code>, <code>MIN</code>, <code>MAX</code>) or <code>0</code> (<code>COUNT</code>), and both are neutral. A global aggregate over zero shards would give NULL where <code>COUNT = 0</code> is due, so at least one shard is required.</li>
+<li><code>Rel.eval_algebraic</code>. An algebraic aggregate is a final expression over a tuple of distributive partials: each shard computes the partials, the combining phase combines each of them as above, and the final expression gives the result (<code>aggregateEval_algFinish</code>). The instance is the integer <code>AVG</code> (<code>AggFn.iavg</code>, Substrait’s <code>avg</code> of <code>i64</code> with an <code>i64</code> result): a <code>SUM</code> and a <code>COUNT</code> per shard (<code>Measure.part</code>, <code>Measure.part₂</code>), and <code>SUM / COUNT</code> truncated toward zero, NULL without values (<code>algFinal</code>, <code>Measure.final_eval</code>). The mean of the shards’ means would be wrong, since shards differ in size and each mean truncates. The model’s <code>iavg</code> clamps the mean between the smallest and largest value, which changes nothing only when every value is an integer (<code>clampInts_mean</code>), so the split needs the argument to be one. <code>--shard</code> reads that from the plan’s column types by abstract evaluation (<code>IntArgs.ofTypes</code>, sound for rows of those types by <code>IntArgs.ofTypes_sound</code>). <code>AVG(DISTINCT x)</code> splits when <code>x</code> is the whole split key, like <code>COUNT(DISTINCT x)</code>. <code>AVG</code> with a double result stays refused (see the float sums below). <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> are doubles in the model, also of integers, so the same caveat holds for them; their exact partials (<code>n</code>, <code>Σx</code>, <code>Σx²</code>, …) are not split.</li>
+<li><code>Rel.eval_twoPhase</code>, <code>Rel.shardSplit_sound</code>. <code>Rel.shardSplit</code> turns a plan into the plan each shard runs and the plan that combines their concatenated results. Filters, projections and sorts above the aggregate (<code>HAVING</code>, renames, <code>ORDER BY</code>) move to the combining plan.</li>
+<li><code>inI64_partial</code>. When all values have the same sign, every partial sum lies between 0 and the total, so it fits in 64 bits whenever the total does.</li>
+</ul>
+<p>The exact-semantics catches, and what we do with each:</p>
+<ul>
+<li>A 64-bit partial sum can overflow when the total does not, or the reverse. Example: a shard with <code>2^62, 2^62</code> next to one with <code>-2^62, -2^62</code>. Engines differ here. Polars wraps, and since wrapping addition is associative the wrapped total is still right mod 2⁶⁴. Spark in ANSI mode raises on an overflowing partial sum (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-sum-int.json">spark-sum-int</a>). DuckDB sums <code>BIGINT</code> into <code>HUGEINT</code>. Our dialects check each <code>SUM</code> (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.int_sum" class="gdls-link gdls-code">Dialect.int_sum</a>), so two-phase evaluation either gives the exact answer or raises. It never returns a wrong value (<code>test_partial_sum_may_overflow_where_the_total_does_not</code>). A spurious failure is ruled out when all values have one sign (<code>inI64_partial</code>), which a contract bound such as <code>_.amount &gt;= 0</code> gives. Wiring that bound into <code>--shard</code>, to say “cannot fail spuriously”, is not done. The reverse case is caught: a total that leaves 64 bits fails in the combining <code>SUM</code>.</li>
+<li>Float sums are not associative. <code>SUM</code> and <code>AVG</code> of doubles round the exact sum once in Lean (<code>floatSumCR</code>), and engines already return results that depend on their thread partitioning. A split rounds each shard’s partial sum before the combine, so <code>--shard</code> refuses these aggregates by default. With <code>float_order="any"</code> it splits them anyway (<code>floatCombine</code>: <code>SUM</code> of partial sums, <code>AVG</code> as summed sums over summed counts), within the bound <code>Shard.lean</code> proves over the reals (<code>sharded_near</code>). Each shard also reports <code>SUM(|x|)</code>, <code>COUNT(x)</code> and <code>MAX(|x|)</code> per split double (<code>floatBoundParts</code>), and from them the combined <code>SUM</code> of a group of <code>n</code> values in <code>k</code> shards of at most <code>m</code> is within <code>(γ (m + k) + γ n) · (mag + k · 2⁻¹⁰²²)</code> of Lean’s one-pass sum, the <code>AVG</code> within the same with <code>+ 2</code> in each <code>γ</code>, over <code>n</code> (<code>floatSplit_sum</code>, <code>floatSplit_avg</code>, proved over the reals in <a href="../design/float-bounds.html#sharded-sum-and-avg"><code>float-bounds/FloatBounds/Shard.lean</code></a>). The result stays <code>proved: false</code>, and <code>float_bounds</code> in <code>--shard</code>’s output says which output columns carry the bound; <code>run_sharded(..., tolerance=True)</code> gives τ per row. Everything else is still Lean’s value. Rewriting <code>AVG</code> as <code>SUM / COUNT</code> does not help for doubles. For integers, <code>AVG(x)</code> is defined as the <code>AVG</code> of the converted doubles (<code>Aggregate.lean</code>), which is not <code>CAST(SUM(x)) / COUNT(x)</code> either. An exact result would need an exact accumulator, which <code>--shard</code> does not keep.</li>
+<li>Other <code>DISTINCT</code> aggregates are refused: a value in two shards counts once in the whole and twice in the parts. <code>DISTINCT</code> without the split key, windows and <code>FETCH</code> are refused because they look at rows of other shards.</li>
+<li>Joins of two sharded tables that are not co-partitioned are refused, and so are windows without the split key in <code>PARTITION BY</code>, or with possible ties.</li>
+</ul>
+<p>Wiring. <code>substrait-check --shard {"plan", "sharded", "keys", "unique", "float_order"}</code> returns the partial and combining plans in Lean’s written form, whether the result is proved, and with split doubles where their bound is read (<code>float_bounds</code>), or exit code 5 with the reason. The schema of <code>__partials</code> is trusted. <code>sverify.partition.split</code> and <code>run_sharded(plan, shards, sharded=…, broadcast=…, keys=…, unique=…, reproducible=…)</code> run the shards on Polars in parallel threads. <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">run_sharded</a> checks split keys and <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> columns on the data before relying on them (<code>check_keys</code>, <code>check_unique</code>), comparing doubles by their bits as the checker does. <code>tests/test_partition.py</code> compares the sharded result with the whole on random data and random splits.</p>
+<p>Benchmark. On one machine, a grouped aggregate over 10⁶ rows in 8 shards takes 157 ms against 112 ms in one Polars run (0.7×). That is expected: Polars already parallelises a single query, and the threads share the GIL in the Python glue. Sharding pays off where the data already lives apart: Delta/Iceberg partitions processed where they are stored, several engines or warehouses, or incremental maintenance of one partition at a time.</p>
+</section>
+<section id="3-constraint-based-semantic-rewrites" class="level1">
+<h1>3. Constraint-based semantic rewrites</h1>
+<p>Snowflake does not enforce PK, FK or UNIQUE constraints on standard tables; it enforces only NOT NULL and CHECK. Its optimizer eliminates joins only for constraints marked <code>RELY</code>, which the user asserts and does not check (<a href="https://docs.snowflake.com/en/sql-reference/constraints-overview">Snowflake’s constraints</a>). BigQuery’s PK/FK constraints are unenforced, and its optimizer uses them to eliminate and reorder joins (<a href="https://docs.cloud.google.com/bigquery/docs/primary-foreign-keys">BigQuery’s keys</a>). Databricks’ are informational (<code>RELY</code> again, <a href="https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-table-constraint">Databricks’ constraints</a>), and Spark itself has none. DuckDB enforces PK, UNIQUE and FK (<a href="https://duckdb.org/docs/stable/sql/constraints">DuckDB’s constraints</a>). Polars has no constraints. Our contracts are checked at ingestion or proved through composition, so each rewrite below rests on facts we know hold:</p>
+<ul>
+<li>Join elimination. Take <code>R ⋈ S</code> on a condition that determines a key of <code>S</code> (<code>Keys.determines</code>), so each left row has at most one partner. A left join then gives exactly one row per left row, and so does an inner join on a NOT NULL foreign key (<code>sv.references</code>, as in the outer-to-inner conversion below). When an emit, a projection or an aggregate above reads no column of <code>S</code>, the join goes (<code>Rel.joinElim</code>, <code>flatMap_single</code>, <code>aggregateEval_map</code>).</li>
+<li>DISTINCT elimination. If <code>Rel.keys</code> proves any key of <code>r</code>, its rows are pairwise distinct and <code>DISTINCT r</code> is <code>r</code> (<code>dedup_of_nodup</code>). The same goes for a <code>GROUP BY</code> without measures whose grouping expressions contain a key’s columns (it becomes a projection), and for <code>fn(DISTINCT x)</code> when <code>x</code> alone is a key (<code>COUNT(DISTINCT id)</code> becomes <code>COUNT(id)</code>).</li>
+</ul>
+<p>Wiring. <code>Rel.optimize</code> (<code>analysis/Sverify/Analysis/Semantic.lean</code>) applies the rewrites bottom-up, deciding each from the analyses of the already rewritten inputs. <code>Rel.optimize_sound</code>: on data meeting the preconditions, the result is well-formed, has the same arity and gives the same list of rows (the same bag, in the same order). <code>substrait-check --contract</code> reports the rewritten plan as <code>optimized</code>, in Lean’s written form, with the names of the rewrites applied (<code>rewrites</code>); the report keeps them as <code>_optimized</code> and <code>_rewrites</code>. Run <code>optimized</code> in place of the transformation (<a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a>, <code>duckdb_engine.run</code>, <code>sverify_polars.engine.run</code>) only on data that meets the preconditions, as with <code>guards=False</code>. - Outer-to-inner join conversion. A filter above a left join that is never TRUE on a padded row (<code>Expr.absD</code> with the right columns NULL) turns it into an inner join; engines do this case too. With a foreign key and NOT NULL, every left row matches, so the conversion holds without a filter. <code>sv.references(col, to=...)</code> declares the foreign key (<code>ForeignKeys.Hold</code>), checked on the data like <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>. <code>Rel.origin</code> follows the join column back to a table column and <code>Rel.cover</code> checks that the right side keeps every value of the referenced one. The inner join is in the incremental fragment (<code>--delta</code>), which excludes left joins. Incremental views do not take <a href="../reference/references.html#sverify.references" class="gdls-link gdls-code">references</a> preconditions yet: they would have to check deletes from the referenced table. - Filters implied by CHECK constraints. If <code>Expr.absD</code> shows the condition certainly TRUE on the input’s abstract rows (<code>AVal.certainlyTrue</code>, as for a postcondition), <code>filter r c</code> is <code>r</code>. If it shows the condition never TRUE (<code>tt = false</code>), the filter is an empty <code>VALUES</code>. This composes: a downstream re-check of an upstream guarantee disappears (<code>test_composed_pipeline_drops_the_downstream_check</code>). - GROUP BY simplification through functional dependencies. <code>Rel.fds</code> derives dependencies: input keys and aggregate groups determine every column, equalities in filters and inner joins and copied columns determine each other, and they follow emits, projections and joins (<code>Rel.fds_sound</code>; the same dependencies give <code>Rel.keys</code> its keys, <code>analysis/Sverify/Analysis/FunctionalDeps.lean</code>). <code>Rel.fdAgg</code> drops each grouping column that the closure of the others determines and carries it through <code>MIN</code>, which is the group’s one value, NULL included (<code>Measure.eval_min_const</code>). The groups stay the same (<code>dedup_parallel</code>), so the result is the same list of rows. Benchmark (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/scripts/bench/bench_optimizations.py"><code>bench_optimizations.py</code></a>, laptop under load, recorded in <a href="https://github.com/AlexanderNenninger/substrait-lean/pull/118">#118</a>, 10⁶ line items, TPC-H Q3-style <code>GROUP BY l_orderkey, o_date, o_prio</code> after a join on the order key): DuckDB 57 ms as written, 67 ms by key; Polars 420 ms and 600 ms. Neither engine gains: both hash a few more key columns more cheaply than they compute the <code>MIN</code>s. The rewrite may pay off on engines with costly wide hash keys or spilling, which is not measured here. - Eager aggregation below joins (for joins on a key). Take a <code>GROUP BY</code> of left columns over <code>R ⋈ S</code>, where the condition determines a key of <code>S</code> (so each left row has at most one partner, <code>Rel.partners_le_one</code>) and reads only left columns that are grouped (so the rows of a group all have a partner or none). Then <code>R</code> is aggregated first and the groups are joined with <code>S</code> (<code>Rel.eagerAgg</code>): the join keeps or drops whole groups (<code>aggregateEval_filter</code>, <code>dedup_filter_map</code>). No scaling of <code>COUNT</code> or <code>SUM</code> is needed, since every multiplicity is 0 or 1. The general case, without a key, needs measures scaled by match counts (<code>AggFn.combine_apply</code> in <code>Partition.lean</code>) and is not done. Benchmark (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/scripts/bench/bench_optimizations.py"><code>bench_optimizations.py</code></a>, laptop, recorded in <a href="https://github.com/AlexanderNenninger/substrait-lean/pull/127">#127</a>): 10⁶ line items grouped by order key, 4 rows per group: DuckDB 10 ms as written, 12 ms aggregated first; Polars 78 ms and 131 ms. With 1000 rows per group, DuckDB is even (4.9 ms and 4.2 ms) and Polars still slower (31 ms and 43 ms). The join to a small keyed table is cheap in both engines, so aggregating first saves little.</p>
+<section id="the-gate" class="level2">
+<h2 class="anchored" data-anchor-id="the-gate">The gate</h2>
+<p>Every rule above is proved for every plan (<code>Rel.optimize_sound</code>), and the report shows the rewrite (<code>optimized</code>, <code>rewrites</code>). An engine runs the rewrite in place of the plan as written only where its rule is on and every check of <code>Request.runPlanIn</code> passes (<code>SubstraitLean/RunPlan.lean</code>, #1787): the request is under the reference, the rewrite refines the plan (up to the order of rows for a <code>multiset</code> observation, exactly under an <code>ORDER BY</code> otherwise), neither plan has an issue, the rewrite stays guard-free, reads no option and calls no function the plan does not, and no double occurs where the observation compares doubles within a bound. <code>Same</code> equates the reference’s results and says nothing of where a plan raises, so a rule that drops a part of the plan that may raise, such as an unused join input with an <a href="../reference/types.Issue.html#sverify.types.Issue.assumed" class="gdls-link gdls-code">assumed</a> overflow, keeps the plan as written (#2006). The report names the check that kept the plan as written (<code>run_gate</code>), and <code>check_run_plan_sound</code> proves the rest. On an engine’s model the statement is <code>verified_holds_run_plan_duckdb</code>, <code>_polars</code> or <code>_spark</code>. <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> takes the rewrite on the translated and transfer routes (<code>routes.RUNS_REWRITE</code>), where it checked the preconditions on its data (<code>check_requires=True</code>, the default): every rewrite rests on them, so <code>run(check_requires=False)</code> and <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a>, which cannot see the data its SQL runs on, take the plan as written (ruling 150). The report says which plan an engine ran: <code>run_gate</code> names the checker’s gate, and <code>Report._run_gates</code> the engine’s own (<code>"route"</code>, <code>"unchecked"</code>, <code>"writer"</code>). A native route runs the plan as written, so that the SQL stays the user’s: “No, we want to reproduce the user-written SQL closely” (maintainer, 2026-11-20, ruling 217).</p>
+<p>A rule is on by default only with a measured gain on one engine, in run time or written SQL, and no loss beyond the bench’s run-to-run spread on DuckDB, Polars and Spark. Snowflake was not measured. Eager aggregation keeps no bound on the rows it aggregates (<code>Rule.keepsSmall</code>), so the plan to run never uses it.</p>
+<p>Benchmark (<code>scripts/bench/bench_optimizations.py 1000000 rules</code>, homelab, 12 cores, 10⁶ rows, the median of 7 runs, as written / rewritten, with the spread, (max − min) / median, of the slower side in brackets; Spark times the query over views registered once). The <code>on</code> column is what <code>substrait-check --rules</code> prints, and <code>tests/test_run_plan.py</code> checks the two agree. Ruling 150 turned seven rules on; a later bench with a median below 1 beyond the spread on DuckDB, Polars or Spark turns a rule off again. The others stay reachable through the request’s <code>"rules"</code>.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Rule</th>
+<th>Default</th>
+<th>Polars</th>
+<th>DuckDB</th>
+<th>Spark</th>
+<th>Written SQL</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>filter implied by the contract</td>
+<td>on</td>
+<td>2.1× (±77 %)</td>
+<td>1.15× (±21 %)</td>
+<td>1.20× (±23 %)</td>
+<td>244 → 122</td>
+<td>gain</td>
+</tr>
+<tr class="even">
+<td>filter the contract rules out</td>
+<td>on</td>
+<td>2.3× (±42 %)</td>
+<td>1.9× (±29 %)</td>
+<td>15× (±129 %)</td>
+<td>238 → 175</td>
+<td>gain</td>
+</tr>
+<tr class="odd">
+<td>left join under a filter rejecting NULLs</td>
+<td>off</td>
+<td>1.32× (±26 %)</td>
+<td>0.89× (±44 %)</td>
+<td>0.97× (±24 %)</td>
+<td>505 → 506</td>
+<td>off: no gain beyond the spread</td>
+</tr>
+<tr class="even">
+<td>left join on a foreign key</td>
+<td>off</td>
+<td>1.14× (±35 %)</td>
+<td>0.87× (±43 %)</td>
+<td>1.04× (±24 %)</td>
+<td>399 → 400</td>
+<td>off: no gain beyond the spread</td>
+</tr>
+<tr class="odd">
+<td>DISTINCT on a key</td>
+<td>on</td>
+<td>423× (±13 %)</td>
+<td>2.6× (±38 %)</td>
+<td>1.27× (±23 %)</td>
+<td>227 → 122</td>
+<td>gain</td>
+</tr>
+<tr class="even">
+<td>GROUP BY a key</td>
+<td>on</td>
+<td>12.6× (±26 %)</td>
+<td>2.5× (±16 %)</td>
+<td>1.01× (±31 %)</td>
+<td>276 → 301</td>
+<td>gain</td>
+</tr>
+<tr class="odd">
+<td>DISTINCT aggregate of a key</td>
+<td>on</td>
+<td>8.2× (±19 %)</td>
+<td>3.7× (±48 %)</td>
+<td>1.28× (±39 %)</td>
+<td>244 → 235</td>
+<td>gain</td>
+</tr>
+<tr class="even">
+<td>join on a foreign key, no column used</td>
+<td>on</td>
+<td>106× (±18 %)</td>
+<td>4.0× (±55 %)</td>
+<td>1.30× (±36 %)</td>
+<td>364 → 172</td>
+<td>gain</td>
+</tr>
+<tr class="odd">
+<td>left join on a key, no column used</td>
+<td>on</td>
+<td>119× (±21 %)</td>
+<td>4.0× (±41 %)</td>
+<td>1.14× (±28 %)</td>
+<td>363 → 172</td>
+<td>gain</td>
+</tr>
+<tr class="even">
+<td>GROUP BY columns that others determine</td>
+<td>off</td>
+<td>slower</td>
+<td>slower</td>
+<td>not measured</td>
+<td></td>
+<td>off: slower above</td>
+</tr>
+<tr class="odd">
+<td>aggregate below a join on a key</td>
+<td>off</td>
+<td>slower</td>
+<td>slower</td>
+<td>not measured</td>
+<td></td>
+<td>off: slower above</td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="4-partition-and-file-pruning" class="level1">
+<h1>4. Partition and file pruning</h1>
+<p><code>sverify.io</code> reads Delta and Iceberg with per-file statistics, and <code>TableFormat.lean</code> proves that statistics bound a file’s rows (<code>stats_table</code>, <code>stats_bounds</code>). A source with a condition, <code>DeltaSource(uri, where=...)</code> or <code>IcebergSource(catalog, name, where=...)</code>, reads the rows on which it is TRUE and skips the data files whose statistics rule it out. <code>analysis/Sverify/Analysis/Pruning.lean</code> proves the criterion:</p>
+<ul>
+<li>Shard the source by data file. A skipped file’s shard holds no row on which the condition is TRUE, so dropping it leaves a sharding of the same tables (<code>Sharding.prune</code>), and every plan linear in the source gives the same rows from the files read (<code>Rel.eval_pruned</code>, from <code>Rel.eval_sharded</code>). <code>prune_sound</code> gives the rows in order.</li>
+<li>A file is skipped when the abstract value of the condition on the file’s statistics cannot be TRUE (<code>stats_prune</code>, from <code>Expr.abs_sound</code>). <code>sverify.io</code> asks the contract checker, which proves “the condition is not TRUE” from the same facts (<code>contract_sound</code>) and also follows conjunctions and disjunctions through <code>refine</code>.</li>
+<li>NULL counts: a column is NULL-free only where the NULL count is 0, and a file whose NULL count equals its row count holds only NULLs (<code>ColStats.aval</code>). With deletion vectors or delete files the statistics describe a superset of the rows, which keeps them correct.</li>
+<li>NaN: writers leave NaN out of a double column’s minimum and maximum. NaN is the greatest code, so the minimum still bounds the column, and the maximum only where the file counts no NaN (<code>DoubleStats.colStats_correct</code>). Delta and pyiceberg count no NaN, so their double maxima are not used, and a file with maximum <code>1.0</code> and a NaN row is read for <code>x &gt; 100</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/tests/test_io_pruning.py">test</a>).</li>
+<li>Truncated strings: Delta and Iceberg may keep a prefix of a string bound (pyiceberg keeps 16 characters and increments the last one of a maximum). Every value is at least the minimum, and every value cut to the maximum’s length is at most the maximum, whichever convention the writer follows (<code>StrStats.Correct</code>). <code>StrStats.mayTrue</code> decides <code>=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>IN</code>, <code>AND</code> and <code>OR</code> of string columns and literals from that (<code>strPrune_sound</code>); <code>str_may_true</code> in <code>sverify.io</code> mirrors it, and a Hypothesis test checks it on truncated bounds.</li>
+</ul>
+<p>Engines prune too. For <code>amount * 2 &gt; 100</code>, pyarrow’s statistics pushdown keeps every file, and sverify skips those with <code>amount &lt;= 50</code> (<code>test_where_skips_files_the_reader_would_scan</code> in <code>test_io_delta.py</code>, <code>test_iceberg_where_skips_files_the_reader_would_scan</code> in <code>test_io_pruning.py</code>). An Iceberg refresh skips appended files the same way.</p>
+<p>A view can also imply a predicate on a base table that the query does not state, and engines do not derive one. With <code>o.ts &gt;= c.since</code> in a join of orders and customers, and <code>since &gt;= DATE '2026-01-01'</code> among the customers’ preconditions, only orders from 2026 on can reach the result. <code>Rel.need</code> (<code>analysis/Sverify/Analysis/Implied.lean</code>) finds such predicates. It pushes a demand down the plan through filters, emits, projections, unions and inner joins. At a join, it refines the join condition and the demand on the other input’s abstract values (<code>Rel.aeval</code>), carrying bounds across comparisons of two columns (<code>geTransfer</code>). Under an aggregate, a window, a left join or a <code>FETCH</code> it gives up. <code>Rel.need_eval</code> proves that the view gives the same result on any table that agrees with the original on the rows passing the predicate (<code>SameOn</code>). So a node’s Delta or Iceberg source reads only those rows, adds the predicate to its <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a>, and skips the files whose statistics rule it out (<code>test_a_predicate_the_view_implies_prunes_files</code> in <code>test_io_pruning.py</code>). The predicate rests on the preconditions, which every refresh establishes, and on facts that hold at every version (Delta CHECK constraints and a source’s own condition). File statistics change between versions, so they are left out. A table whose preconditions fail on rows the predicate drops raises in fewer cases; the result is the same.</p>
+</section>
+<section id="5-view-matching-and-shared-subplans" class="level1">
+<h1>5. View matching and shared subplans</h1>
+<p>Pipelines often recompute the same subplan, such as one filtered fact table feeding several aggregates. The checker could find subplans equal up to <code>≈ᵣ</code> (canonical forms from <code>Rewrites.lean</code> and <code>Terms.lean</code>), compute them once, and answer a query from a materialised view when the query is a filter or projection of it. Incremental views (what a node’s <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> maintains) are the natural targets. This needs a decision procedure for plan containment beyond syntactic equality, so it comes after the items above.</p>
+</section>
+<section id="6-incremental-maintenance" class="level1">
+<h1>6. Incremental maintenance</h1>
+<p>A node’s <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> maintains filters, projections, inner and cross joins and <code>UNION ALL</code> from the changes to their inputs, by delta rules Lean theorems prove over Z-sets (<code>Rel.incremental_sound</code> in <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/analysis/Sverify/Analysis/Incremental.lean"><code>analysis/Sverify/Analysis/Incremental.lean</code></a>). Further delta rules cover operators that are not linear: <code>COUNT</code> and integer <code>SUM</code> per group, and <code>DISTINCT</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/analysis/Sverify/Analysis/IncrementalAgg.lean"><code>analysis/Sverify/Analysis/IncrementalAgg.lean</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/_linear.py"><code>sverify._linear</code></a>), exact <code>SUM</code> and <code>AVG</code>, <code>MIN</code> and <code>MAX</code> per group (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/analysis/Sverify/Analysis/IncrementalMinMax.lean"><code>analysis/Sverify/Analysis/IncrementalMinMax.lean</code></a>), and semi and anti joins (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/analysis/Sverify/Analysis/IncrementalSemi.lean"><code>analysis/Sverify/Analysis/IncrementalSemi.lean</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/_semi.py"><code>sverify._semi</code></a>).</p>
+<p><code>COUNT</code> and <code>SUM</code> per group are linear over Z-sets: each is a sum of a row’s value times its weight. So a view that ends in such an aggregate keeps a state beside its rows, one row per group: the group’s keys, its number of input rows, and for each measure the number of values it adds up (rows that pass its <code>FILTER</code>, with a non-NULL argument) and their exact sum. A batch adds each changed row’s contribution to the state of its group, and the view’s rows of the groups it touches are finished from the new state: <code>COUNT</code> is the number of values, and <code>SUM</code> is NULL without values and the sum otherwise. A group is in the view while it has rows, so groups appear when their row count leaves 0 and disappear when it returns to 0. <code>DISTINCT</code> is the same with every column a key and no measures: a count per row, and a row is in the view while its count is positive.</p>
+<p>Lean theorems prove that the old state plus the state of the change finishes to an aggregate of the new input the reference allows, with the groups that appear and disappear (<code>LinearAgg.aggregate_maintained</code>), and the same for <code>DISTINCT</code> (<code>LinearAgg.distinct_maintained</code>). The state keeps one row per class of keys equal up to <code>-0.0</code> and the NaN’s sign, with any key of the class, as an engine’s <code>GROUP BY</code> does. The change only needs the right weights, so a change feed that deletes and re-inserts a row is fine (<code>ChangeFeed</code>). The maintenance reads the change and the touched groups’ state, never the view’s input, where touched-group recompute (<code>TouchedGroups.touched_sound</code>) scans the input for the groups a batch touches.</p>
+<p>An integer <code>SUM</code> that may leave 64 bits is assumed to fit and checked on the data while the job runs (<code>Report.assumed</code>). The maintained sum is the exact sum of the group’s values, and the engine’s <code>SUM</code> that adds the contributions to it raises when it leaves 64 bits, so the check is the same as on a full recompute. A row’s value times its weight must fit 64 bits too.</p>
+<p><code>SUM</code> and <code>AVG</code> of doubles keep an exact state: the count, the exact sum of the values (an integer in units of <code>2⁻¹⁰⁷⁴</code>, which every finite double is a multiple of) and the counts of NaN, <code>+∞</code> and <code>-∞</code> among them. A batch adds each changed row’s value times its weight to it, and the view’s value is the exact sum rounded once, <code>floatSumCR</code>. A Lean theorem proves that after any sequence of batches the state finishes to the aggregate of the current rows (<code>LinearAgg.fsum_no_drift</code> in <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/analysis/Sverify/Analysis/IncrementalFloat.lean"><code>analysis/Sverify/Analysis/IncrementalFloat.lean</code></a>): a delete cancels its insert exactly. Over 1,000 batches of the prototype (<code>python -m sverify_dev.ivm_float_sum</code>), a running double sum was off in 17,226 of 18,432 group results, the worst by 9.4·10¹⁴ ulps. The engine keeps the integer itself, in limbs: a finite double is <code>m · 2^(p - 1074)</code>, and <code>m · 2^(p mod 32)</code> adds to limb <code>p div 32</code> of the group, a <code>DECIMAL(38,0)</code> row of the group state that the checked <code>contrib</code> and <code>merge</code> plans add up per group with the engine’s <code>SUM</code> (#1447). Python reads back the limbs of the touched groups only and rounds them once (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/proofs.md#what-is-trusted">what is trusted</a>). A group keeps 1 to 2 limbs for <code>Σx</code> and 3 to 5 for <code>Σx²</code> on typical data. The state is rebuilt from the inputs when a job starts: 1.8 s for 10⁷ rows in 1,000 groups once the checker’s answer on the plans is cached, 8.2 s the first time (<code>sverify_dev.ivm_float_sum --init 10000000</code>, DuckDB, homelab).</p>
+<p><code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> of doubles keep their exact moments the same way: the count, <code>Σx</code>, <code>Σx²</code>, and for pairs <code>Σy</code>, <code>Σxy</code>, <code>Σy²</code>, with the counts of NaN and infinities, from which the view’s value is the reference’s, the exact moments rounded once (<code>varState_sound</code>, <code>covState_sound</code>, <code>corrState_sound</code>, and <code>LinearAgg.no_drift</code> for every batch sequence).</p>
+<p>A <code>SUM</code> or <code>AVG</code> of <code>FLOAT</code> (single precision), a variance of anything but <code>DOUBLE</code>, or any of these beside a <code>MIN</code> or <code>MAX</code> recomputes the touched groups.</p>
+<p>With retention (<a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>), the state drops the groups of the retired buckets with the view’s rows, and the contributions to final buckets are left out: an admissible batch changes none of them, and a source’s expiry deletes only their rows (<code>Retention.expiry_sound</code>).</p>
+<p>A view is maintained this way when it ends in such an aggregate or <code>DISTINCT</code>, under filters, projections and sorts of its rows that keep the keys, and the aggregate’s input has delta rules. <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status()</a> reports it as maintained, like a view with delta rules. The tests (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/tests/test_linear.py"><code>test_linear.py</code></a>) compare every refresh with a full recompute over random change streams on DuckDB and Polars.</p>
+<p><code>AVG</code> of exact types is a <code>SUM</code>, a <code>COUNT</code> and a division. A <code>DECIMAL</code> <code>AVG</code> is, in the model, an aggregate of the <code>SUM</code> and the <code>COUNT</code> with a projection that divides them at four more decimal places (<code>Parse.decimalAvgs</code>), so the state of <code>SUM</code> maintains it, and the view divides the group’s sum by its count when it finishes the row, with the same <code>sverify_decimal_div</code> a full recompute runs. A projection of a maintained aggregate that keeps its keys is maintained (<code>ExtremeAgg.map_maintained</code>). A <code>DECIMAL</code> <code>SUM</code> keeps its sum at the type of the full <code>SUM</code>, ten more digits, so it raises where a full recompute does. An integer <code>AVG</code> with an integer result (<code>AggFn.iavg</code>) finishes from the same state as <code>SUM / COUNT</code> truncated (<code>ExtremeAgg.finish_iavg</code>). Ibis types <code>mean()</code> of integers as a double, which, like a double <code>SUM</code>, is left to touched-group recompute.</p>
+<p><code>MIN</code> and <code>MAX</code> are linear under inserts: the <code>MIN</code> of a group’s old values and the inserted ones is the <code>MIN</code> of the two (<code>minMax_combine</code>). A deleted extreme leaves no trace of the next one in the state, though. So the state keeps each <code>MIN</code> or <code>MAX</code> measure’s extreme beside the counts and sums, and a batch merges the groups it only inserts into, and recomputes from the new input the groups it deletes from, a semi-join on their keys as touched-group recompute does. A Lean theorem proves the result is an aggregate of the new input the reference allows, for any mix of <code>COUNT</code>, <code>SUM</code>, <code>MIN</code> and <code>MAX</code> (<code>ExtremeAgg.extreme_maintained</code>). A time-series rollup whose batches only insert never reads its input.</p>
+<p>A semi join keeps the left rows with a match on the right, and an anti join those without. Whether a left row has a match is whether the weight of the right rows that match it is positive, and that weight is linear in the right side. So a view that ends in a semi or anti join on equal keys keeps a count of the right rows per key (rows with a NULL key match nothing), and a batch changes the view by</p>
+<ul>
+<li>the left side’s change, kept where the new counts keep it;</li>
+<li>the old left rows of the keys whose count leaves 0, which a semi join emits and an anti join retracts;</li>
+<li>the old left rows of the keys whose count returns to 0, the other way round.</li>
+</ul>
+<p>Lean theorems prove that the old view plus this change has the weights of the new view, for any join condition (<code>SemiDelta.semi_maintained</code>), and that the count of an equi-join only depends on the left row’s key (<code>SemiDelta.matchCount_by_key</code>). The right side is never read, and the left side only for the keys whose count crosses 0. The filters and projections above the join pass the weights through. A condition other than equal keys, or a key that is a double, is recomputed and diffed. The tests (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/tests/test_semi.py"><code>test_semi.py</code></a>) compare every refresh with a full recompute over random change streams on both sides, on DuckDB and Polars.</p>
+<p>A failed commit leaves the state of every view as it was, the counts per key and the extremes included: the commit swaps them in with the rest, and puts them back on any error (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/tests/test_io_delta.py"><code>test_io_delta.py</code></a>).</p>
+<p>A window of aggregates over bounded RANGE frames of one time column (<code>sverify._touched.Framed</code>) is maintained by recomputing the rows near the change. A window row depends only on the rows of its partition whose time lies in its frame (<code>TouchedFrames.outRow_local</code> in <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/analysis/Sverify/Analysis/TouchedFrames.lean"><code>analysis/Sverify/Analysis/TouchedFrames.lean</code></a>). So for frames from <a href="../reference/types.SourceRefresh.html#sverify.types.SourceRefresh.start" class="gdls-link gdls-code">start</a> to <a href="../reference/types.SourceRefresh.html#sverify.types.SourceRefresh.end" class="gdls-link gdls-code">end</a> around each row, <code>start ≤ 0 ≤ end</code>, and a batch whose changed rows lie in the touched partitions at times <code>[t0, t1]</code>, the output rows outside <code>[t0 - end, t1 - start]</code> keep their values, and the rows inside come out the same from the input narrowed to the touched partitions and the times <code>[t0 - end + start, t1 - start + end]</code> (<code>TouchedFrames.framed_batch</code>). Like the touched partitions (<code>TouchedGroups.touched_window_sound</code>), it needs no two input rows tied on the partition and time columns. The tests (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/tests/test_touched_frames.py"><code>test_touched_frames.py</code></a>) compare every refresh with a full recompute, duplicate and NULL times included.</p>
+<p>These have no delta rule yet, tracked in <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/248">issue #248</a>:</p>
+<ul>
+<li>global aggregates (no <code>GROUP BY</code>), one output row even on an empty input;</li>
+<li>left joins, which retract their NULL-padded rows when a match arrives;</li>
+<li>windows.</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/v\/0\.10\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../design/float-bounds.html" class="pagination-link" aria-label="Float error bounds">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Float error bounds</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../design/nested-values.html" class="pagination-link" aria-label="Nested values">
+        <span class="nav-page-text">Nested values</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="../github-widget.js"></script>
+<script src="../copy-page.js"></script>
+<script src="../sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="../sidebar-filter.js"></script>
+<script src="../dark-mode-toggle.js"></script>
+<script src="../back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="../keyboard-nav.js"></script>
+<script src="../copy-code.js"></script>
+<script src="../details.js"></script>
+<script src="../mermaid-renderer.js"></script>
+<script src="../tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="../responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="../version-selector.js"></script>
+<script src="../navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

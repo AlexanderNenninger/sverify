@@ -1,0 +1,131 @@
+# What sverify-dbt reads
+
+<style>
+main table, main .gd-table-scroll > table {
+  table-layout: fixed; width: 100% !important; min-width: 0; font-size: 0.85rem;
+}
+main table th, main table td {
+  overflow-wrap: anywhere; white-space: normal; vertical-align: top;
+}
+main table code { white-space: normal; }
+main :not(pre) > code { font-size: 0.875em !important; line-height: inherit; }
+main section.level2 {
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  margin-top: 2.25rem; padding-top: 0.75rem;
+}
+</style>
+
+Sverify-dbt reads a dbt project's compiled SQL, its data tests and its enforced contracts, and checks each model with [sverify](../index.md). [Checking a dbt project](how-to-dbt.md) walks through a check.
+
+
+# Adapters
+
+Sverify-dbt reads a project whose adapter has a SQL front-end in an installed sverify profile. The front-end is [sverify.profiles.ProfilePlugin.sql](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.sql), matched by the manifest's `adapter_type`. Sverify-dbt refuses any other adapter and names the ones it reads. Sverify ships two:
+
+| Adapter | Read as | Verified under | Column types of a model |
+|----|----|----|----|
+| `duckdb` (dbt-duckdb) | DuckDB's SQL | DuckDB's profile (`semantics="duckdb"`) | DuckDB's, from a scratch database |
+| `spark` (dbt-spark) | Spark's SQL, through the Spark lift | Spark's profile (`semantics="spark"`) | the lift's, as Spark names them |
+
+A dbt-spark project needs Spark's front-end beside sverify-dbt (`pip install sverify-dbt sverify-spark`). Its lift runs without a JVM. The Spark lift reads the SQL as Spark 4.3 does, under the settings of [Spark's profile](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/README.md). It refuses a function that no Spark fact covers yet ([\#3499](https://github.com/AlexanderNenninger/sverify/issues/3499)).
+
+A test is proved only from the verdict on its adapter's engine ([F375](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/ledger.md#f375)). Under DuckDB's profile sverify gives that verdict for each test. Under Spark's, a test keeps the portable route's verdict where Spark's profile leaves no option of the model open (`Report.meaning`). Where it leaves one open, such as the order of a sum over doubles, each test the portable route proves is not proved, with the reason `profile_open` and the open options ([\#3696](https://github.com/AlexanderNenninger/sverify/issues/3696)).
+
+On Spark, sverify-dbt checks a test's own SQL only within a subset. A test's own SQL is an `expression_is_true` expression, a [where](../reference/sql.Dialect.md#sverify.sql.Dialect.where) or a `check` constraint. The subset is columns, literals, comparisons, `AND`, `OR`, `NOT`, `IS`, `IN`, `BETWEEN`, `+`, `-`, `*` and `coalesce`. Those read alike in DuckDB's SQL, the language of sverify's conditions. dbt still runs any other.
+
+Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. A profile plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([\#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [engines from outside](../design/how-to-engine-from-outside.md)).
+
+
+# How a project becomes contracts
+
+Each model is checked on its own, the way dbt builds it. Its compiled SQL is [sverify.verify](../reference/verify.md#sverify.verify)'s query over its [ref](../reference/io.Secret.md#sverify.io.Secret.ref)s and [source](../reference/io.Sink.md#sverify.io.Sink.source)s, under the engine's profile ([adapters](#adapters)). The column types of a [ref](../reference/io.Secret.md#sverify.io.Secret.ref) or [source](../reference/io.Sink.md#sverify.io.Sink.source) come from `target/catalog.json` when `dbt docs generate` wrote one. Without it they come from the `data_type`s in the YAML, a seed's `column_types` among them. A seed's columns are those of its CSV, so it needs a type for each of them. Each version of a versioned model is an input of its own. A model's own types are the engine's types for its SQL.
+
+- The tests on what a model reads are its preconditions ([requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires)). `dbt build` runs them first and skips the models downstream of a failure, so they hold whenever the model runs. A test with severity `warn`, or with thresholds (`error_if`, `fail_calc`), lets the build go on, and counts only once it is proved.
+- The model's own tests are its postconditions (`ensures`). A proved test holds on every run whose inputs pass their tests, as long as the engine computes as its profile states ([what is trusted](../design/trusted-base.md)).
+- An enforced contract (`contract: {enforced: true}`) is checked before dbt's own check at build time. Its columns and types are compared with the model's result. Its constraints (`not_null`, [unique](../reference/unique.md#sverify.unique), `primary_key`, `check`) are postconditions.
+
+A proved test rests on the theorems `contract_sound_profile` and `keys_sound_profile`, applied to the model's SQL as sverify reads it ([the proof map](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md)). How sverify reads SQL, and DuckDB's match to its profile, rest on tests ([what is trusted](../design/trusted-base.md)).
+
+Only tests carry from one model to the next. A key that sverify proves of a model's result, but that no test states, is unknown to the models downstream. Add the test, and the key carries.
+
+When the proof needs a precondition that no test states, such as a bound that rules out an overflow, the model's tests stay unproved. The report lists the test to add under [needs](../reference/Report.needs.md#sverify.Report.needs) (sverify's [Report.needs](../reference/Report.needs.md#sverify.Report.needs)), as YAML for the input's column. `sverify-dbt suggest` prints these tests as a properties file.
+
+
+# Tests sverify-dbt reads
+
+| Test | Condition on each row |
+|----|----|
+| `not_null`, `dbt_expectations.expect_column_values_to_not_be_null` | `c IS NOT NULL` |
+| `accepted_values`, `dbt_expectations.expect_column_values_to_be_in_set` | `c IS NULL OR c IN (...)` |
+| `dbt_expectations.expect_column_values_to_not_be_in_set` | `c IS NULL OR c NOT IN (...)` |
+| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says |
+| `dbt_utils.not_accepted_values` | `c IS NULL OR c NOT IN (...)` |
+| `dbt_utils.not_empty_string` | `c IS NULL OR trim(c) <> ''` |
+| `dbt_expectations.expect_column_values_to_[not_]match_regex[_list]` | `c IS NULL OR regexp_matches(c, re)`, joined by `match_on` (any or all) |
+| `dbt_expectations.expect_column_values_to_[not_]match_like_pattern[_list]` | `c IS NULL OR c LIKE p`, joined by `match_on` |
+| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …` |
+| `dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B`, `…_values_to_be_equal` | `coalesce(A > B, TRUE)`, `coalesce(A = B, TRUE)` |
+| `dbt_utils.expression_is_true` | `coalesce(expression, TRUE)` |
+| [unique](../reference/unique.md#sverify.unique), `dbt_expectations.expect_column_values_to_be_unique` | a key (`sv.unique`) |
+| `dbt_utils.unique_combination_of_columns`, `dbt_expectations.expect_compound_columns_to_be_unique` | a key over the columns |
+| `relationships` | a foreign key (`sv.references`), as a precondition only |
+| `dbt_constraints.primary_key` | each column `IS NOT NULL`, and a key over the columns |
+| `dbt_constraints.unique_key` | a key over the columns |
+| `dbt_constraints.foreign_key` | a foreign key over the columns, as a precondition only |
+
+NULLs pass each test, as they do in dbt. A test's [where](../reference/sql.Dialect.md#sverify.sql.Dialect.where) config and dbt-expectations' `row_condition` limit the condition to the rows they keep.
+
+dbt's [unique](../reference/unique.md#sverify.unique) lets NULLs repeat, while a key counts them as one value. A [unique](../reference/unique.md#sverify.unique) test is therefore a precondition only on a column that a `not_null` test covers too. dbt_constraints' `unique_key` groups its columns, so NULLs are one key there, as in a key. It needs no `not_null` test.
+
+
+# Materializations
+
+- A table or view is checked.
+- An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{ this }`. Sverify-dbt refuses that model and asks for `--full-refresh`.
+- An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a [merge](../reference/profiles.Runtime.md#sverify.profiles.Runtime.merge) that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([\#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
+- A model with a materialization other than table, view, incremental or ephemeral is checked as its SELECT. The materialization may change the table before dbt tests it, so its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
+- In a project where any node has a pre-hook or post-hook, no proved test is skippable. dbt runs a node's hooks right before and after it, after the tests of its inputs, and a hook may write to any relation, such as a table another model reads ([\#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)). The report lists each hook with its node, and the tests as proved of their SELECT. An `on-run-start` or `on-run-end` hook doesn't count: dbt runs it once, before the first node or after the last.
+- Sverify-dbt reads hooks only. It doesn't read a statement a model's Jinja runs (`run_query`), a Python model or materialization that writes to another relation, or another job that loads a source while the build runs. A row loaded after the source's tests reaches the models untested.
+- A test proved of a SELECT only is a precondition downstream only where it blocks `dbt build` (severity error, no threshold).
+- An ephemeral model is inlined, so its readers are read through it. It prints a note, and no test runs on it.
+- A snapshot is an input only.
+- A Python model is refused.
+
+
+# Limits
+
+- Generic data tests only. Singular tests and unit tests (`given`/`expect`) are listed as not checked. A singular test that reads several models is listed once, under the project.
+- A generic test is read as the macro dbt runs for it: dbt's own, or dbt_utils', dbt_expectations' or dbt_constraints'. A test macro of the project or another package, or the project's `default__test_<name>` or `<adapter>__test_<name>`, leaves the test to dbt. A `dispatch:` setting in `dbt_project.yml` that puts another package first is not read ([\#3700](https://github.com/AlexanderNenninger/sverify/issues/3700)).
+- A model is refused, with the reason named, where:
+  - sverify cannot read its SQL, such as `WITH RECURSIVE`;
+  - it reads a table that is no [ref](../reference/io.Secret.md#sverify.io.Secret.ref) or [source](../reference/io.Sink.md#sverify.io.Sink.source);
+  - its inputs have no column types.
+- Sverify tracks a column's strings while they are few (up to 64). It learns them from constants, `IN` lists, `=` and `<>` filters, `CASE`, `COALESCE` and `UNION ALL`, and proves `accepted_values` from them. Sverify does not track what is inside a string (`LIKE`, regexes, lengths). Those tests are proved where the same test holds upstream and the column passes through ([the contracts guide](../examples/how-to-contracts.md#contracts)).
+- Sverify reads no regex flags, so a regex test with `flags` is not checked.
+
+
+# Replay of dbt's own suites
+
+`python -m sverify_dbt.replay` builds these projects with dbt on DuckDB:
+
+- the integration projects of dbt-utils 1.4.1 and dbt-expectations 0.10.10;
+- the projects of the pytest classes in dbt-tests-adapter 1.20.0;
+- the projects of dbt-core v1.12.6's functional tests with tests or contracts (constraints, contracts, data tests, incremental schema tests, primary keys, schema tests, sources).
+
+It checks them with sverify-dbt. It records every test, and every constraint of an enforced contract, beside dbt's own result in [`dbt/replay/`](https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/dbt/replay) ([\#859](https://github.com/AlexanderNenninger/sverify/issues/859)). No test that sverify-dbt proves fails in dbt's run.
+
+| Source                   | Proved | Not proved | Not checked | Refused | Inputs |
+|--------------------------|--------|------------|-------------|---------|--------|
+| dbt-utils 1.4.1          | 3      | 13         | 46          | 14      | 37     |
+| dbt-expectations 0.10.10 | 0      | 33         | 9           | 115     | 0      |
+| dbt-tests-adapter 1.20.0 | 37     | 11         | 98          | 10      | 13     |
+| dbt-core v1.12.6         | 34     | 12         | 46          | 35      | 34     |
+
+These projects test macros more than they model data. Most of their tests compare two relations or match patterns with flags, which sverify-dbt leaves to dbt by design. Most of dbt-expectations' models cast to float32 or use `random()`. The Lean model does not cover float32 ([\#417](https://github.com/AlexanderNenninger/sverify/issues/417)). Every refusal and test not checked names its issue or the reason it is by design ([`constructs.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/dbt/replay/constructs.json)). dbt-core's refusals are mostly tables its suite creates outside dbt, which no [ref()](../reference/io.Secret.md#sverify.io.Secret.ref) or [source()](../reference/io.Sink.md#sverify.io.Sink.source) names.
+
+Each ledger lists under `unextracted` what the replay leaves out: classes whose fixtures need a running warehouse, abstract bases, and projects dbt itself refuses, with dbt's error. Most of those dbt-core projects are invalid on purpose. CI's `dbt` job replays the suites. The job fails if a test that sverify-dbt proves fails in dbt's own run.
+
+
+# Next
+
+[Checking a dbt project](how-to-dbt.md) runs a check and skips the proved tests. [The measurements](dbt-measurements.md) give the tests proved and the test queries skipped on public projects.

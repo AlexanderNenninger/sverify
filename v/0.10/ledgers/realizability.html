@@ -1,0 +1,3641 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="How a plan verified under the reference runs on each engine">
+
+<title>Realizability – sverify (0.10.1)</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../ledgers/coverage.html" rel="prev">
+<link href="../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="../theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/0.10/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
+
+
+<link rel="stylesheet" href="../brand.css">
+  <link rel="alternate" type="text/markdown" href="realizability.md">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Realizability – sverify (0.10.1)">
+  <meta property="og:description" content="How a plan verified under the reference runs on each engine">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/realizability.html">
+  <meta property="og:site_name" content="sverify">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Realizability – sverify (0.10.1)">
+  <meta name="twitter:description" content="How a plan verified under the reference runs on each engine">
+</head>
+
+<body class="nav-sidebar floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">sverify (0.10.1)</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../examples/examples.html"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../design/core-and-profiles.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../reference/index.html"> 
+<span class="menu-text">Reference</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs">Realizability</h1>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Ledgers</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/upstream-bugs.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Upstream bugs</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/spec-gaps.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Spec gaps</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/duckdb-facts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">DuckDB facts</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/polars-facts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Polars facts</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/other-facts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Other engines’ facts</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/coverage.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Coverage</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/realizability.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Realizability</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#summary" id="toc-summary" class="nav-link active" data-scroll-target="#summary">Summary</a></li>
+  <li><a href="#shims" id="toc-shims" class="nav-link" data-scroll-target="#shims">Shims</a></li>
+  <li><a href="#duckdb-2.0.0" id="toc-duckdb-2.0.0" class="nav-link" data-scroll-target="#duckdb-2.0.0">DuckDB 2.0.0</a></li>
+  <li><a href="#polars-2.2.0" id="toc-polars-2.2.0" class="nav-link" data-scroll-target="#polars-2.2.0">Polars 2.2.0</a></li>
+  <li><a href="#spark-4.3.0" id="toc-spark-4.3.0" class="nav-link" data-scroll-target="#spark-4.3.0">Spark 4.3.0</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title d-none d-lg-block">Realizability</h1>
+</div>
+
+<div>
+  <div class="description">
+    How a plan verified under the reference runs on each engine
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<style>
+main table, main .gd-table-scroll > table {
+  table-layout: fixed; width: 100% !important; min-width: 0; font-size: 0.85rem;
+}
+main table th, main table td {
+  overflow-wrap: anywhere; white-space: normal; vertical-align: top;
+}
+main table code { white-space: normal; }
+main :not(pre) > code { font-size: 0.875em !important; line-height: inherit; }
+main section.level2 {
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  margin-top: 2.25rem; padding-top: 0.75rem;
+}
+main .ledger-meta {
+  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
+}
+main .ledger-meta p { margin-bottom: 0.75rem; }
+</style>
+<!-- Generated by `python -m sverify_dev.realizability --write` from
+     `substrait-check --realizability`; tests/test_realizability.py checks it. -->
+<p>For each engine and each option of the catalogue, how a plan verified under the reference runs there: <code>obligations reference E</code> of <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md#obligations-option-by-option">core-semantics.md</a>, computed from the reference’s choices and tools and the engine’s choices and observation rows (<code>SubstraitLean/Obligations.lean</code>). A row is per option, or per function group where a profile chooses by group.</p>
+<ul>
+<li>native: the engine’s behaviour is one the reference allows.</li>
+<li>shim: the translation writes the shim first, at its cost: a written argument, an expression per row or group, or a sort.</li>
+<li>observed: the same as a result the reference allows up to an observation (D18), such as rows as a multiset; a postcondition that observes more needs the row’s shim, or the plan is refused there.</li>
+<li>observed (tolerance): within the plan’s float bound (#85) of a result the reference allows, a tolerance being an observation of doubles.</li>
+<li>precondition: the engine differs only where the reference raises, so a plan verified never to raise never reaches the difference; where the precondition is checked on the data, its guard stays.</li>
+<li>not characterized: outside the prototype slice; the engine’s profile allows every behaviour of the core there.</li>
+</ul>
+<p>“Stated … not native” lists the behaviours a plan may state for a Substrait option, other than the default, that the engine does not give as it is.</p>
+<p>Evidence is the Lean theorem a row rests on, or the facts and tests that record what the engine does. A row’s level is <code>proof</code> where a Lean lemma about the engine covers it (its trusted model rests on the facts it cites), else the strongest check among its facts (<code>docs</code> &lt; <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a> &lt; <code>engine_test</code> &lt; <code>probe</code> &lt; <code>fuzz</code>), and <code>missing</code> where no fact records the engine’s behaviour; <code>Choice.le_sound</code> relates the tables only. The shim count per engine is D9’s measure of few shims.</p>
+<section id="summary" class="level1">
+<h1>Summary</h1>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Engine</th>
+<th>Version</th>
+<th>Sound by</th>
+<th>Under</th>
+<th>Shims</th>
+<th>native</th>
+<th>observed</th>
+<th>observed (tolerance)</th>
+<th>precondition</th>
+<th>refused</th>
+<th>not characterized</th>
+<th>Refused functions</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DuckDB</td>
+<td>2.0.0</td>
+<td><code>Engine.duckdb_sound</code></td>
+<td><code>Engine.NoRaiseSide</code></td>
+<td>12</td>
+<td>29</td>
+<td>1</td>
+<td>4</td>
+<td>6</td>
+<td>0</td>
+<td>16</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<td>Polars</td>
+<td>2.2.0</td>
+<td><code>Engine.polars_sound</code></td>
+<td><code>Engine.PolarsSide</code></td>
+<td>15</td>
+<td>22</td>
+<td>1</td>
+<td>7</td>
+<td>10</td>
+<td>3</td>
+<td>17</td>
+<td>5</td>
+</tr>
+<tr class="odd">
+<td>Spark</td>
+<td>4.3.0</td>
+<td><code>Engine.spark_sound</code></td>
+<td><code>Engine.SparkSide</code></td>
+<td>9</td>
+<td>32</td>
+<td>1</td>
+<td>7</td>
+<td>5</td>
+<td>5</td>
+<td>17</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Rows per evidence level:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Engine</th>
+<th>proof</th>
+<th>fuzz</th>
+<th>probe</th>
+<th>engine_test</th>
+<th>source</th>
+<th>docs</th>
+<th>missing</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DuckDB</td>
+<td>30</td>
+<td>1</td>
+<td>22</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>16</td>
+</tr>
+<tr class="even">
+<td>Polars</td>
+<td>45</td>
+<td>0</td>
+<td>16</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>17</td>
+</tr>
+<tr class="odd">
+<td>Spark</td>
+<td>42</td>
+<td>8</td>
+<td>9</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>17</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="shims" class="level1">
+<h1>Shims</h1>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Engine</th>
+<th>Shim</th>
+<th>Cost</th>
+<th>Options</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DuckDB</td>
+<td><code>integer power as checked products</code></td>
+<td>expression</td>
+<td>int.pow: <code>on_domain_error</code>, int.pow: <code>overflow</code></td>
+</tr>
+<tr class="even">
+<td>DuckDB</td>
+<td><code>MIN % -1 written out</code></td>
+<td>expression</td>
+<td><code>min_mod_neg_one</code></td>
+</tr>
+<tr class="odd">
+<td>DuckDB</td>
+<td><code>log(b, x) domain guard</code></td>
+<td>expression</td>
+<td>fp.log: <code>on_domain_error</code></td>
+</tr>
+<tr class="even">
+<td>DuckDB</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.list_lt" class="gdls-link gdls-code">list_lt</a></td>
+<td>expression</td>
+<td><code>list_null_order</code></td>
+</tr>
+<tr class="odd">
+<td>DuckDB</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.nan_through" class="gdls-link gdls-code">nan_through</a></td>
+<td>expression</td>
+<td>agg.var: <code>stat_algo</code></td>
+</tr>
+<tr class="even">
+<td>DuckDB</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.int_avg" class="gdls-link gdls-code">int_avg</a></td>
+<td>expression</td>
+<td><code>avg_int_result</code></td>
+</tr>
+<tr class="odd">
+<td>DuckDB</td>
+<td><code>quantile_guard</code></td>
+<td>expression</td>
+<td><code>quantile_interp</code></td>
+</tr>
+<tr class="even">
+<td>DuckDB</td>
+<td><code>null_order</code></td>
+<td>argument</td>
+<td><code>null_order</code></td>
+</tr>
+<tr class="odd">
+<td>DuckDB</td>
+<td><code>ORDER BY the keys</code></td>
+<td>sort</td>
+<td><code>clustered</code></td>
+</tr>
+<tr class="even">
+<td>DuckDB</td>
+<td><code>trunc before the cast</code></td>
+<td>expression</td>
+<td>cast.num: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a></td>
+</tr>
+<tr class="odd">
+<td>DuckDB</td>
+<td><code>agg_nulls</code></td>
+<td>expression</td>
+<td>agg.first: <code>agg_nulls</code></td>
+</tr>
+<tr class="even">
+<td>DuckDB</td>
+<td><code>collect_nulls_empty</code></td>
+<td>expression</td>
+<td>agg.list: <code>agg_nulls</code></td>
+</tr>
+<tr class="odd">
+<td>Polars</td>
+<td><code>int_mod_trunc</code></td>
+<td>expression</td>
+<td><code>division_type</code>, dec.mod: <code>division_type</code>, int.mod: <code>division_type</code></td>
+</tr>
+<tr class="even">
+<td>Polars</td>
+<td><code>int_div_trunc</code></td>
+<td>expression</td>
+<td>int.div: <code>division_type</code></td>
+</tr>
+<tr class="odd">
+<td>Polars</td>
+<td><code>decimal_round_half_away</code></td>
+<td>expression</td>
+<td><code>decimal_rescale</code></td>
+</tr>
+<tr class="even">
+<td>Polars</td>
+<td><code>decimal_div_half_away</code></td>
+<td>expression</td>
+<td>dec.div: <code>decimal_rescale</code></td>
+</tr>
+<tr class="odd">
+<td>Polars</td>
+<td><code>round_half_away</code></td>
+<td>argument</td>
+<td>fp.round: <code>rounding</code></td>
+</tr>
+<tr class="even">
+<td>Polars</td>
+<td><code>max_nan_greatest</code></td>
+<td>expression</td>
+<td>agg.order: <code>nan_order</code></td>
+</tr>
+<tr class="odd">
+<td>Polars</td>
+<td><code>avg_int_declared</code></td>
+<td>expression</td>
+<td><code>avg_int_result</code></td>
+</tr>
+<tr class="even">
+<td>Polars</td>
+<td><code>quantile_guard</code></td>
+<td>sort</td>
+<td><code>quantile_interp</code></td>
+</tr>
+<tr class="odd">
+<td>Polars</td>
+<td><code>null_order</code></td>
+<td>argument</td>
+<td><code>null_order</code></td>
+</tr>
+<tr class="even">
+<td>Polars</td>
+<td><code>sort on the keys</code></td>
+<td>sort</td>
+<td><code>clustered</code></td>
+</tr>
+<tr class="odd">
+<td>Polars</td>
+<td><code>sum_empty_null</code></td>
+<td>expression</td>
+<td><code>empty_group_aggregates</code></td>
+</tr>
+<tr class="even">
+<td>Polars</td>
+<td><code>collect_nulls_empty</code></td>
+<td>expression</td>
+<td>agg.list: <code>agg_nulls</code>, agg.list: <code>empty_group_aggregates</code></td>
+</tr>
+<tr class="odd">
+<td>Polars</td>
+<td><code>agg_nulls</code></td>
+<td>expression</td>
+<td>agg.first: <code>agg_nulls</code></td>
+</tr>
+<tr class="even">
+<td>Polars</td>
+<td><code>substring from the slice</code></td>
+<td>expression</td>
+<td>str.sub: <code>string_positions</code></td>
+</tr>
+<tr class="odd">
+<td>Polars</td>
+<td><code>strpos from the split</code></td>
+<td>expression</td>
+<td>str.match: <code>string_positions</code></td>
+</tr>
+<tr class="even">
+<td>Spark</td>
+<td><code>decimal_negate_sub</code></td>
+<td>expression</td>
+<td>dec.arith: <code>overflow</code></td>
+</tr>
+<tr class="odd">
+<td>Spark</td>
+<td><code>int_sum_decimal</code></td>
+<td>expression</td>
+<td>agg.isum: <code>overflow</code></td>
+</tr>
+<tr class="even">
+<td>Spark</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_cast" class="gdls-link gdls-code">decimal_cast</a></td>
+<td>expression</td>
+<td>cast.dec: <code>decimal_rescale</code></td>
+</tr>
+<tr class="odd">
+<td>Spark</td>
+<td><code>int_avg_decimal</code></td>
+<td>expression</td>
+<td><code>avg_int_result</code></td>
+</tr>
+<tr class="even">
+<td>Spark</td>
+<td><code>quantile_guard</code></td>
+<td>sort</td>
+<td><code>quantile_interp</code></td>
+</tr>
+<tr class="odd">
+<td>Spark</td>
+<td><code>null_order</code></td>
+<td>argument</td>
+<td><code>null_order</code></td>
+</tr>
+<tr class="even">
+<td>Spark</td>
+<td><code>sort on the keys</code></td>
+<td>sort</td>
+<td><code>clustered</code></td>
+</tr>
+<tr class="odd">
+<td>Spark</td>
+<td><code>collect_nulls_empty</code></td>
+<td>expression</td>
+<td>agg.list: <code>empty_group_aggregates</code></td>
+</tr>
+<tr class="even">
+<td>Spark</td>
+<td><code>agg_nulls</code></td>
+<td>expression</td>
+<td>agg.first: <code>agg_nulls</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="duckdb-2.0.0" class="level1">
+<h1>DuckDB 2.0.0</h1>
+<p>12 shims (1 argument, 10 expression, 1 sort). Its run is proved sound by <code>Engine.duckdb_sound</code>, under <code>Engine.NoRaiseSide</code>.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Group</th>
+<th>Option</th>
+<th>Reference’s tool</th>
+<th>Reference</th>
+<th>DuckDB</th>
+<th>Case</th>
+<th>Level</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>every</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R1.json">duckdb-R1</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-int-arith.json">duckdb-R15-int-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R1-min.json">duckdb-R1-min</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-int-modulus.json">duckdb-R15-int-modulus</a></td>
+</tr>
+<tr class="even">
+<td>int.arith</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native; stated <code>SILENT</code>, <code>SATURATE</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R1.json">duckdb-R1</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-int-arith.json">duckdb-R15-int-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R1-min.json">duckdb-R1-min</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-int-modulus.json">duckdb-R15-int-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>int.pow</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>shim <code>integer power as checked products</code> (expression)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-int-pow.json">duckdb-int-pow</a></td>
+</tr>
+<tr class="even">
+<td>dec.arith</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-decimal-arith.json">duckdb-decimal-arith</a></td>
+</tr>
+<tr class="odd">
+<td>agg.isum</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R6.json">duckdb-R6</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native; stated <code>NULL</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-int-divide.json">duckdb-R15-int-divide</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R4.json">duckdb-R4</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>fp.div</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>IEEE</code></td>
+<td>precondition: no divisor is 0; stated <code>NULL</code>, <code>LIMIT</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R5.json">duckdb-R5</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a></td>
+</tr>
+<tr class="even">
+<td>dec.mod</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native; stated <code>NULL</code>: not native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-decimal-modulus.json">duckdb-decimal-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a></td>
+</tr>
+<tr class="even">
+<td>int.div</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native; stated <code>FLOOR</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>int.mod</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native; stated <code>FLOOR</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a></td>
+</tr>
+<tr class="even">
+<td>fp.mod</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native; stated <code>FLOOR</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R2.json">duckdb-R2</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R3.json">duckdb-R3</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>dec.mod</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-decimal-modulus.json">duckdb-decimal-modulus</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>min_mod_neg_one</code></td>
+<td>choose</td>
+<td><code>ZERO</code></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>shim <code>MIN % -1 written out</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-int-modulus.json">duckdb-R15-int-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>shift_range</code></td>
+<td>raise</td>
+<td><code>DROP_BITS</code></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>ZERO</code>, <code>DROP_BITS</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>decimal_rescale</code></td>
+<td>choose</td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td><code>TIE_AWAY_FROM_ZERO</code>, <code>TIE_TO_EVEN</code>, <code>TRUNCATE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-float-ieee.json">duckdb-float-ieee</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-ieee-arith-macos-arm64.json">duckdb-ieee-arith-macos-arm64</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-ieee-arith-linux-x86-64.json">duckdb-ieee-arith-linux-x86-64</a></td>
+</tr>
+<tr class="even">
+<td>fp.round</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td>native; stated <code>TIE_TO_EVEN</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-round-digits-3.json">duckdb-round-digits-3</a></td>
+</tr>
+<tr class="odd">
+<td>agg.fsum</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-float-ieee.json">duckdb-float-ieee</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-sum-double.json">duckdb-sum-double</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-avg-double.json">duckdb-avg-double</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code></td>
+<td>precondition: every argument is in its function’s domain</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json">duckdb-R15-math-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-atan2.json">duckdb-R15-atan2</a></td>
+</tr>
+<tr class="odd">
+<td>int.div</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-int-div-domain.json">duckdb-int-div-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json">duckdb-R15-math-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-atan2.json">duckdb-R15-atan2</a></td>
+</tr>
+<tr class="even">
+<td>int.pow</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>shim <code>integer power as checked products</code> (expression)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-int-pow.json">duckdb-int-pow</a></td>
+</tr>
+<tr class="odd">
+<td>fp.log</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code></td>
+<td>shim <code>log(b, x) domain guard</code> (expression)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-math-domain.json">duckdb-R15-math-domain</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>on_log_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>MINUS_INFINITY</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>nan_creation</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code></td>
+<td>precondition: no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)</td>
+<td>proof</td>
+<td>proved <code>Rel.duckdb_shim_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-modulus.json">duckdb-R15-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-nonfinite-aggregates.json">duckdb-nonfinite-aggregates</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>zero_sign</code></td>
+<td>choose</td>
+<td><code>ONE_ZERO</code></td>
+<td><code>ONE_ZERO</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R14.json">duckdb-R14</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-float-signs.json">duckdb-float-signs</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-minmax-zero-sign.json">duckdb-minmax-zero-sign</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>round_zero_sign</code></td>
+<td>open</td>
+<td><code>ANY</code></td>
+<td><code>IEEE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-round-digits-2.json">duckdb-round-digits-2</a></td>
+</tr>
+<tr class="even">
+<td>fp.atan2</td>
+<td><code>round_zero_sign</code></td>
+<td>open</td>
+<td><code>ANY</code></td>
+<td><code>ANY</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-round-digits-2.json">duckdb-round-digits-2</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>pow_one_inf</code></td>
+<td>choose</td>
+<td><code>ONE</code></td>
+<td><code>ONE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-pow-one-inf.json">duckdb-pow-one-inf</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>nan_equality</code></td>
+<td>choose</td>
+<td><code>NAN_IS_NAN</code></td>
+<td><code>NAN_IS_NAN</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-nan-equality.json">duckdb-nan-equality</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>nan_order</code></td>
+<td>choose</td>
+<td><code>GREATEST</code></td>
+<td><code>GREATEST</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-arg-min-nulls.json">duckdb-arg-min-nulls</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>nan_kind</code></td>
+<td>choose</td>
+<td><code>ONE_NAN</code></td>
+<td><code>IEEE</code></td>
+<td>observed: up to zeros canon</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-signbit.json">duckdb-signbit</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>negative_start</code></td>
+<td>choose</td>
+<td><code>WRAP_FROM_END</code></td>
+<td><code>WRAP_FROM_END</code></td>
+<td>native; stated <code>LEFT_OF_BEGINNING</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R13.json">duckdb-R13</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>substring_range</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>non_ascii_text</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>case_mapping</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>case_sensitivity</code></td>
+<td>choose</td>
+<td><code>CASE_SENSITIVE</code></td>
+<td><code>CASE_SENSITIVE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-string-match-case.json">duckdb-string-match-case</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>char_set</code></td>
+<td>choose</td>
+<td><code>UTF8</code></td>
+<td><code>UTF8</code>, <code>ASCII_ONLY</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>null_handling</code></td>
+<td>choose</td>
+<td><code>ACCEPT_NULLS</code></td>
+<td>none</td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>str.concat</td>
+<td><code>null_handling</code></td>
+<td>choose</td>
+<td><code>ACCEPT_NULLS</code></td>
+<td><code>ACCEPT_NULLS</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-null-concat.json">duckdb-null-concat</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>date_range</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>time_interval_months</code></td>
+<td>raise</td>
+<td>none</td>
+<td><code>DROP_MONTHS</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>list_null_order</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>GREATEST</code></td>
+<td>shim <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.list_lt" class="gdls-link gdls-code">list_lt</a> (expression)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R11.json">duckdb-R11</a></td>
+</tr>
+<tr class="even">
+<td>agg.order</td>
+<td><code>list_null_order</code></td>
+<td>choose</td>
+<td><code>GREATEST</code></td>
+<td><code>GREATEST</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R11.json">duckdb-R11</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>sum_order</code></td>
+<td>choose</td>
+<td><code>EXACT</code></td>
+<td><code>ANY</code>, <code>SCALED_CONSTANT</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-sum-double.json">duckdb-sum-double</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-avg-double.json">duckdb-avg-double</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>stat_algo</code></td>
+<td>choose</td>
+<td><code>EXACT</code></td>
+<td><code>WELFORD_CHAN</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.core_var_chan</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-var-stddev.json">duckdb-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-covar.json">duckdb-covar</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-corr.json">duckdb-corr</a></td>
+</tr>
+<tr class="odd">
+<td>agg.var</td>
+<td><code>stat_algo</code></td>
+<td>choose</td>
+<td><code>EXACT</code></td>
+<td><code>WELFORD_CHAN</code></td>
+<td>shim <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.nan_through" class="gdls-link gdls-code">nan_through</a> (expression)</td>
+<td>proof</td>
+<td>proved <code>Stat.nanGuard_varStat</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-var-stddev.json">duckdb-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-var-pop-one-value.json">duckdb-var-pop-one-value</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>window_sum_algo</code></td>
+<td>choose</td>
+<td><code>RECOMPUTE</code></td>
+<td><code>TREE</code>, <code>RUNNING_ADD</code>, <code>RECOMPUTE</code></td>
+<td>observed: within the plan’s bound</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-window-sum-order.json">duckdb-window-sum-order</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>stat_degenerate</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>NULL</code>, <code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>avg_int_result</code></td>
+<td>choose</td>
+<td><code>DECLARED_TYPE</code></td>
+<td><code>EXACT_TRUNCATE</code></td>
+<td>shim <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.int_avg" class="gdls-link gdls-code">int_avg</a> (expression)</td>
+<td>proof</td>
+<td>proved <code>Shim.avg_trunc</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-avg-int.json">duckdb-avg-int</a>, <code>../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references</code></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>quantile_interp</code></td>
+<td>open</td>
+<td><code>BETWEEN</code></td>
+<td><code>LINEAR</code></td>
+<td>shim <code>quantile_guard</code> (expression)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-quantile-cont-interpolation.json">duckdb-quantile-cont-interpolation</a>, <code>tests/test_duckdb_quantile_900.py::test_the_whole_positions_the_double_misses_give_the_model_value</code>, <code>tests/test_duckdb_quantile_900.py::test_a_random_group_stays_between_the_neighbours</code></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>tie_pick</code></td>
+<td>open</td>
+<td><code>ANY_ROW</code></td>
+<td><code>FIRST_READ</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-mode-ties.json">duckdb-mode-ties</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-arg-min-nulls.json">duckdb-arg-min-nulls</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>tie_order</code></td>
+<td>open</td>
+<td><code>ANY</code></td>
+<td><code>ANY</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-sort-ties.json">duckdb-sort-ties</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-mode-ties.json">duckdb-mode-ties</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>null_order</code></td>
+<td>choose</td>
+<td><code>NULLS_LAST</code></td>
+<td><code>NULLS_LAST</code></td>
+<td>shim <code>null_order</code> (argument)</td>
+<td>proof</td>
+<td>proved <code>Shim.null_order</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-F2.json">duckdb-F2</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>clustered</code></td>
+<td>open</td>
+<td><code>ADJACENT</code></td>
+<td><code>ADJACENT</code></td>
+<td>shim <code>ORDER BY the keys</code> (sort)</td>
+<td>proof</td>
+<td>proved <code>Rel.duckdb_refines</code></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>ntile_spread</code></td>
+<td>choose</td>
+<td><code>STANDARD</code></td>
+<td><code>STANDARD</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code>, <code>TIE_AWAY_FROM_ZERO</code>, <code>TIE_TO_EVEN</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>cast.num</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TIE_TO_EVEN</code>, <code>TIE_AWAY_FROM_ZERO</code></td>
+<td>shim <code>trunc before the cast</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R9.json">duckdb-R9</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>cast_failure</code></td>
+<td>raise</td>
+<td><code>THROW_EXCEPTION</code></td>
+<td><code>THROW_EXCEPTION</code>, <code>RETURN_NULL</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>distribution</code></td>
+<td>choose</td>
+<td><code>SAMPLE</code></td>
+<td><code>SAMPLE</code>, <code>POPULATION</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>empty_group_aggregates</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>NULL</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-sum-double.json">duckdb-sum-double</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-avg-int.json">duckdb-avg-int</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>agg_nulls</code></td>
+<td>choose</td>
+<td><code>SKIP</code></td>
+<td>none</td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>agg.first</td>
+<td><code>agg_nulls</code></td>
+<td>choose</td>
+<td><code>SKIP</code></td>
+<td><code>KEEP</code></td>
+<td>shim <code>agg_nulls</code> (expression)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-list-functions-nulls.json">duckdb-list-functions-nulls</a>, <code>../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls</code></td>
+</tr>
+<tr class="even">
+<td>agg.list</td>
+<td><code>agg_nulls</code></td>
+<td>choose</td>
+<td><code>SKIP</code></td>
+<td><code>KEEP</code></td>
+<td>shim <code>collect_nulls_empty</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-list-functions-nulls.json">duckdb-list-functions-nulls</a>, <code>../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls</code></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-double-arith.json">duckdb-R15-double-arith</a></td>
+</tr>
+<tr class="even">
+<td>agg.var</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-double-overflow.json">duckdb-double-overflow</a></td>
+</tr>
+<tr class="odd">
+<td>agg.stat</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-double-overflow.json">duckdb-double-overflow</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>null_join_keys</code></td>
+<td>choose</td>
+<td><code>NO_MATCH</code></td>
+<td><code>NO_MATCH</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-null-keys.json">duckdb-null-keys</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>string_positions</code></td>
+<td>choose</td>
+<td><code>ONE_BASED_CHARS</code></td>
+<td><code>ONE_BASED_CHARS</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.duckdb_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-string-match-case.json">duckdb-string-match-case</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R13.json">duckdb-R13</a></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="polars-2.2.0" class="level1">
+<h1>Polars 2.2.0</h1>
+<p>15 shims (2 argument, 11 expression, 2 sort). Its run is proved sound by <code>Engine.polars_sound</code>, under <code>Engine.PolarsSide</code>.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Group</th>
+<th>Option</th>
+<th>Reference’s tool</th>
+<th>Reference</th>
+<th>Polars</th>
+<th>Case</th>
+<th>Level</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>every</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>SILENT</code></td>
+<td>precondition: every result fits its declared width: proved from the inferred bounds (#244), or a SUM’s checked on the data (#316)</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-arith.json">polars-int-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a></td>
+</tr>
+<tr class="even">
+<td>int.arith</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>SILENT</code></td>
+<td>precondition: every result fits its declared width: proved from the inferred bounds (#244), or a SUM’s checked on the data (#316); stated <code>SATURATE</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-arith.json">polars-int-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a></td>
+</tr>
+<tr class="odd">
+<td>dec.arith</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-arith.json">polars-decimal-arith</a></td>
+</tr>
+<tr class="even">
+<td>agg.isum</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>SILENT</code></td>
+<td>precondition: every result fits its declared width: proved from the inferred bounds (#244), or a SUM’s checked on the data (#316)</td>
+<td>proof</td>
+<td>proved <code>Polars.sum_leaves_i64</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-sum-int.json">polars-sum-int</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-arith.json">polars-decimal-arith</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NULL</code></td>
+<td>precondition: no divisor is 0</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-modulus.json">polars-int-modulus</a></td>
+</tr>
+<tr class="even">
+<td>fp.div</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>IEEE</code></td>
+<td>precondition: no divisor is 0; stated <code>NULL</code>, <code>LIMIT</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a></td>
+</tr>
+<tr class="odd">
+<td>dec.mod</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native; stated <code>NULL</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-modulus.json">polars-decimal-modulus</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>FLOOR</code></td>
+<td>shim <code>int_mod_trunc</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-modulus.json">polars-int-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>int.div</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>FLOOR</code></td>
+<td>shim <code>int_div_trunc</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-divide.json">polars-int-divide</a></td>
+</tr>
+<tr class="even">
+<td>int.mod</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>FLOOR</code></td>
+<td>shim <code>int_mod_trunc</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-modulus.json">polars-int-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>fp.mod</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>FLOOR</code></td>
+<td>refused</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-modulus.json">polars-double-modulus</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-scalar-divisor.json">polars-scalar-divisor</a></td>
+</tr>
+<tr class="even">
+<td>dec.mod</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>FLOOR</code></td>
+<td>shim <code>int_mod_trunc</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-modulus.json">polars-decimal-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>min_mod_neg_one</code></td>
+<td>choose</td>
+<td><code>ZERO</code></td>
+<td><code>ZERO</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-modulus.json">polars-int-modulus</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>shift_range</code></td>
+<td>raise</td>
+<td><code>DROP_BITS</code></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>ZERO</code>, <code>DROP_BITS</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>decimal_rescale</code></td>
+<td>choose</td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>shim <code>decimal_round_half_away</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Polars.decimal_round_half_away</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-arith.json">polars-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-casts.json">polars-decimal-casts</a></td>
+</tr>
+<tr class="even">
+<td>dec.div</td>
+<td><code>decimal_rescale</code></td>
+<td>choose</td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>shim <code>decimal_div_half_away</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Polars.decimal_div_half_away</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-arith.json">polars-decimal-arith</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-fp-ieee.json">polars-fp-ieee</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-ieee-arith-macos-arm64.json">polars-ieee-arith-macos-arm64</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-ieee-arith-linux-x86-64.json">polars-ieee-arith-linux-x86-64</a></td>
+</tr>
+<tr class="even">
+<td>fp.round</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>shim <code>round_half_away</code> (argument)</td>
+<td>proof</td>
+<td>proved <code>Polars.round_half_away</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-round.json">polars-round</a></td>
+</tr>
+<tr class="odd">
+<td>fp.div</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code>, <code>RECIPROCAL</code></td>
+<td>observed: within the plan’s bound</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-scalar-divisor.json">polars-scalar-divisor</a></td>
+</tr>
+<tr class="even">
+<td>agg.fsum</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-fp-ieee.json">polars-fp-ieee</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-sum-float-streaming.json">polars-sum-float-streaming</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-mean-float-streaming.json">polars-mean-float-streaming</a></td>
+</tr>
+<tr class="odd">
+<td>fp.log</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>observed: within the plan’s bound</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-log-base.json">polars-log-base</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-ulp-libm.json">polars-ulp-libm</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code></td>
+<td>precondition: every argument is in its function’s domain</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a></td>
+</tr>
+<tr class="odd">
+<td>int.div</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a></td>
+</tr>
+<tr class="even">
+<td>int.pow</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-divide.json">polars-double-divide</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>on_log_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>MINUS_INFINITY</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>nan_creation</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code></td>
+<td>precondition: no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-arith.json">polars-double-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-nonfinite-aggregates.json">polars-nonfinite-aggregates</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>zero_sign</code></td>
+<td>choose</td>
+<td><code>ONE_ZERO</code></td>
+<td><code>ONE_ZERO</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-zero-sign-streaming.json">polars-zero-sign-streaming</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-zero-order.json">polars-zero-order</a></td>
+</tr>
+<tr class="even">
+<td>rel.keys</td>
+<td><code>zero_sign</code></td>
+<td>choose</td>
+<td><code>ONE_ZERO</code></td>
+<td><code>ONE_ZERO</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-join-float-keys.json">polars-join-float-keys</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-zero-order.json">polars-zero-order</a></td>
+</tr>
+<tr class="odd">
+<td>agg.order</td>
+<td><code>zero_sign</code></td>
+<td>choose</td>
+<td><code>ONE_ZERO</code></td>
+<td><code>ONE_ZERO</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Polars.min_ignore_nan</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-zero-order.json">polars-zero-order</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-min-max-zero.json">polars-min-max-zero</a></td>
+</tr>
+<tr class="even">
+<td>fp.arith</td>
+<td><code>zero_sign</code></td>
+<td>choose</td>
+<td><code>ONE_ZERO</code></td>
+<td><code>ONE_ZERO</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-zero-sign-streaming.json">polars-zero-sign-streaming</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-zero-add.json">polars-zero-add</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>round_zero_sign</code></td>
+<td>open</td>
+<td><code>ANY</code></td>
+<td><code>IEEE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-round.json">polars-round</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-round-digits.json">polars-round-digits</a></td>
+</tr>
+<tr class="even">
+<td>fp.atan2</td>
+<td><code>round_zero_sign</code></td>
+<td>open</td>
+<td><code>ANY</code></td>
+<td><code>ANY</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-round.json">polars-round</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-round-digits.json">polars-round-digits</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>pow_one_inf</code></td>
+<td>choose</td>
+<td><code>ONE</code></td>
+<td><code>ONE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-pow-one-inf.json">polars-pow-one-inf</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>nan_equality</code></td>
+<td>choose</td>
+<td><code>NAN_IS_NAN</code></td>
+<td><code>NAN_IS_NAN</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-nan-equality.json">polars-nan-equality</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>nan_order</code></td>
+<td>choose</td>
+<td><code>GREATEST</code></td>
+<td><code>GREATEST</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-nan-order.json">polars-nan-order</a></td>
+</tr>
+<tr class="even">
+<td>agg.order</td>
+<td><code>nan_order</code></td>
+<td>choose</td>
+<td><code>GREATEST</code></td>
+<td><code>IGNORED</code></td>
+<td>shim <code>max_nan_greatest</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Polars.max_nan_greatest</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-min-max-nan.json">polars-min-max-nan</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>nan_kind</code></td>
+<td>choose</td>
+<td><code>ONE_NAN</code></td>
+<td><code>IEEE</code></td>
+<td>observed: up to zeros canon</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-nan-sign.json">polars-nan-sign</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>negative_start</code></td>
+<td>choose</td>
+<td><code>WRAP_FROM_END</code></td>
+<td><code>WRAP_FROM_END</code></td>
+<td>native; stated <code>LEFT_OF_BEGINNING</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-substring.json">polars-substring</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>substring_range</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>non_ascii_text</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>case_mapping</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>case_sensitivity</code></td>
+<td>choose</td>
+<td><code>CASE_SENSITIVE</code></td>
+<td><code>CASE_SENSITIVE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-match-functions.json">polars-match-functions</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>char_set</code></td>
+<td>choose</td>
+<td><code>UTF8</code></td>
+<td><code>UTF8</code>, <code>ASCII_ONLY</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>null_handling</code></td>
+<td>choose</td>
+<td><code>ACCEPT_NULLS</code></td>
+<td>none</td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>str.concat</td>
+<td><code>null_handling</code></td>
+<td>choose</td>
+<td><code>ACCEPT_NULLS</code></td>
+<td><code>ACCEPT_NULLS</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.polars_exact</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-concat.json">polars-concat</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>date_range</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>time_interval_months</code></td>
+<td>raise</td>
+<td>none</td>
+<td><code>DROP_MONTHS</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>list_null_order</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>NULL</code>, <code>GREATEST</code>, <code>LEAST</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>agg.order</td>
+<td><code>list_null_order</code></td>
+<td>choose</td>
+<td><code>GREATEST</code></td>
+<td><code>LEAST</code></td>
+<td>refused</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-list-order-2.json">polars-list-order-2</a></td>
+</tr>
+<tr class="even">
+<td>list.order</td>
+<td><code>list_null_order</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>LEAST</code></td>
+<td>refused</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-list-order-2.json">polars-list-order-2</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>sum_order</code></td>
+<td>choose</td>
+<td><code>EXACT</code></td>
+<td><code>SEQUENTIAL</code>, <code>ANY</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-sum-float-streaming.json">polars-sum-float-streaming</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-mean-float-streaming.json">polars-mean-float-streaming</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>stat_algo</code></td>
+<td>choose</td>
+<td><code>EXACT</code></td>
+<td><code>SCHUBERT_GERTZ</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.core_cov_polars</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-var-std-streaming.json">polars-var-std-streaming</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-cov.json">polars-cov</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-corr-2.json">polars-corr-2</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-var-bound.json">polars-var-bound</a></td>
+</tr>
+<tr class="odd">
+<td>agg.var</td>
+<td><code>stat_algo</code></td>
+<td>choose</td>
+<td><code>EXACT</code></td>
+<td><code>SCHUBERT_GERTZ</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.core_var_polars</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-var-std-streaming.json">polars-var-std-streaming</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-var-bound.json">polars-var-bound</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-var-pop-one-nan-2.json">polars-var-pop-one-nan-2</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>window_sum_algo</code></td>
+<td>choose</td>
+<td><code>RECOMPUTE</code></td>
+<td><code>RUNNING_ADD</code>, <code>TREE</code></td>
+<td>observed: within the plan’s bound</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-window-agg.json">polars-window-agg</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-cum-sum-float-2.json">polars-cum-sum-float-2</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-fp-ieee.json">polars-fp-ieee</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>stat_degenerate</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>NULL</code>, <code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>avg_int_result</code></td>
+<td>choose</td>
+<td><code>DECLARED_TYPE</code></td>
+<td><code>FP64</code></td>
+<td>shim <code>avg_int_declared</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Polars.avg_int_declared</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-avg-int.json">polars-avg-int</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-avg-int-rendering.json">polars-avg-int-rendering</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>quantile_interp</code></td>
+<td>open</td>
+<td><code>BETWEEN</code></td>
+<td><code>LINEAR_DIFF</code></td>
+<td>shim <code>quantile_guard</code> (sort)</td>
+<td>proof</td>
+<td>proved <code>Shim.quant_diff_guard</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-quantile.json">polars-quantile</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>tie_pick</code></td>
+<td>open</td>
+<td><code>ANY_ROW</code></td>
+<td><code>FIRST_READ</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-first-last.json">polars-first-last</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>tie_order</code></td>
+<td>open</td>
+<td><code>ANY</code></td>
+<td><code>ANY</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Polars.tie_order</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-sort-stability-streaming.json">polars-sort-stability-streaming</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-first-last.json">polars-first-last</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>null_order</code></td>
+<td>choose</td>
+<td><code>NULLS_LAST</code></td>
+<td><code>NULLS_FIRST</code></td>
+<td>shim <code>null_order</code> (argument)</td>
+<td>proof</td>
+<td>proved <code>Shim.null_order</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-null-order.json">polars-null-order</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>clustered</code></td>
+<td>open</td>
+<td><code>ADJACENT</code></td>
+<td><code>ADJACENT</code></td>
+<td>shim <code>sort on the keys</code> (sort)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-clustered.json">polars-clustered</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>ntile_spread</code></td>
+<td>choose</td>
+<td><code>STANDARD</code></td>
+<td><code>STANDARD</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code>, <code>TIE_AWAY_FROM_ZERO</code>, <code>TIE_TO_EVEN</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>cast.num</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.polars_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-cast-double-to-int.json">polars-cast-double-to-int</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>cast_failure</code></td>
+<td>raise</td>
+<td><code>THROW_EXCEPTION</code></td>
+<td><code>THROW_EXCEPTION</code>, <code>RETURN_NULL</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>distribution</code></td>
+<td>choose</td>
+<td><code>SAMPLE</code></td>
+<td><code>SAMPLE</code>, <code>POPULATION</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>empty_group_aggregates</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>ZERO</code></td>
+<td>shim <code>sum_empty_null</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-sum-int.json">polars-sum-int</a></td>
+</tr>
+<tr class="even">
+<td>agg.list</td>
+<td><code>empty_group_aggregates</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>ZERO</code></td>
+<td>shim <code>collect_nulls_empty</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-collect-empty.json">polars-collect-empty</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>agg_nulls</code></td>
+<td>choose</td>
+<td><code>SKIP</code></td>
+<td>none</td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>agg.first</td>
+<td><code>agg_nulls</code></td>
+<td>choose</td>
+<td><code>SKIP</code></td>
+<td><code>KEEP</code></td>
+<td>shim <code>agg_nulls</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-first-last.json">polars-first-last</a></td>
+</tr>
+<tr class="odd">
+<td>agg.list</td>
+<td><code>agg_nulls</code></td>
+<td>choose</td>
+<td><code>SKIP</code></td>
+<td><code>KEEP</code></td>
+<td>shim <code>collect_nulls_empty</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-collect-empty.json">polars-collect-empty</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>proof</td>
+<td>proved <code>Shim.makes_infinite</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-arith.json">polars-double-arith</a></td>
+</tr>
+<tr class="odd">
+<td>agg.var</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>proof</td>
+<td>proved <code>Polars.agg_makes_infinite</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-nonfinite-aggregates.json">polars-nonfinite-aggregates</a></td>
+</tr>
+<tr class="even">
+<td>agg.stat</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>proof</td>
+<td>proved <code>Polars.agg_makes_infinite</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-nonfinite-aggregates.json">polars-nonfinite-aggregates</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>null_join_keys</code></td>
+<td>choose</td>
+<td><code>NO_MATCH</code></td>
+<td><code>NO_MATCH</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-null-keys.json">polars-null-keys</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>string_positions</code></td>
+<td>choose</td>
+<td><code>ONE_BASED_CHARS</code></td>
+<td>none</td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>str.sub</td>
+<td><code>string_positions</code></td>
+<td>choose</td>
+<td><code>ONE_BASED_CHARS</code></td>
+<td><code>ZERO_BASED_CHARS</code></td>
+<td>shim <code>substring from the slice</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Polars.substrWrap_agree</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-substring.json">polars-substring</a></td>
+</tr>
+<tr class="even">
+<td>str.match</td>
+<td><code>string_positions</code></td>
+<td>choose</td>
+<td><code>ONE_BASED_CHARS</code></td>
+<td><code>ZERO_BASED_CHARS</code></td>
+<td>shim <code>strpos from the split</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Polars.strpos_agree</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-strpos-2.json">polars-strpos-2</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-split-first.json">polars-split-first</a></td>
+</tr>
+</tbody>
+</table>
+<p>Refused on Polars, with no expression there:</p>
+<ul>
+<li><code>md5</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-string-functions-missing.json">polars-string-functions-missing</a>)</li>
+<li><code>sha256</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-string-functions-missing.json">polars-string-functions-missing</a>)</li>
+<li><code>levenshtein</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-string-functions-missing.json">polars-string-functions-missing</a>)</li>
+<li><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.like" class="gdls-link gdls-code">like</a> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-string-functions-missing.json">polars-string-functions-missing</a>)</li>
+<li><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-string-functions-missing.json">polars-string-functions-missing</a>)</li>
+</ul>
+</section>
+<section id="spark-4.3.0" class="level1">
+<h1>Spark 4.3.0</h1>
+<p>9 shims (1 argument, 6 expression, 2 sort). Its run is proved sound by <code>Engine.spark_sound</code>, under <code>Engine.SparkSide</code>.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Group</th>
+<th>Option</th>
+<th>Reference’s tool</th>
+<th>Reference</th>
+<th>Spark</th>
+<th>Case</th>
+<th>Level</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>every</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-arith.json">spark-int-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-abs.json">spark-int-abs</a></td>
+</tr>
+<tr class="even">
+<td>int.arith</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native; stated <code>SILENT</code>, <code>SATURATE</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-arith.json">spark-int-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-abs.json">spark-int-abs</a></td>
+</tr>
+<tr class="odd">
+<td>dec.arith</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>shim <code>decimal_negate_sub</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Spark.decimal_negate_sub</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-decimal-negate.json">spark-decimal-negate</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-decimal-arith.json">spark-decimal-arith</a></td>
+</tr>
+<tr class="even">
+<td>agg.isum</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>shim <code>int_sum_decimal</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Shim.sum_empty_null</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-sum-int.json">spark-sum-int</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-exec-parallel.json">spark-exec-parallel</a></td>
+</tr>
+<tr class="odd">
+<td>int.div</td>
+<td><code>overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-divide.json">spark-int-divide</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native; stated <code>NULL</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound_or_raises</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-divide.json">spark-int-divide</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>fp.div</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native; stated <code>IEEE</code>, <code>NULL</code>, <code>LIMIT</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound_or_raises</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-double-divide.json">spark-double-divide</a></td>
+</tr>
+<tr class="even">
+<td>dec.mod</td>
+<td><code>on_division_by_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native; stated <code>NULL</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound_or_raises</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-decimal-modulus.json">spark-decimal-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a></td>
+</tr>
+<tr class="even">
+<td>int.div</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native; stated <code>FLOOR</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-divide.json">spark-int-divide</a></td>
+</tr>
+<tr class="odd">
+<td>int.mod</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native; stated <code>FLOOR</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a></td>
+</tr>
+<tr class="even">
+<td>fp.mod</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native; stated <code>FLOOR</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>dec.mod</td>
+<td><code>division_type</code></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-decimal-modulus.json">spark-decimal-modulus</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>min_mod_neg_one</code></td>
+<td>choose</td>
+<td><code>ZERO</code></td>
+<td><code>ZERO</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-modulus.json">spark-int-modulus</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>shift_range</code></td>
+<td>raise</td>
+<td><code>DROP_BITS</code></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>ZERO</code>, <code>DROP_BITS</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>decimal_rescale</code></td>
+<td>choose</td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-decimal-arith.json">spark-decimal-arith</a></td>
+</tr>
+<tr class="odd">
+<td>cast.dec</td>
+<td><code>decimal_rescale</code></td>
+<td>choose</td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td><code>TIE_AWAY_FROM_ZERO</code>, <code>TIE_TO_EVEN</code>, <code>TRUNCATE</code></td>
+<td>shim <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_cast" class="gdls-link gdls-code">decimal_cast</a> (expression)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-double-to-decimal.json">spark-double-to-decimal</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-decimal-arith.json">spark-decimal-arith</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a></td>
+</tr>
+<tr class="odd">
+<td>fp.round</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td><code>TIE_AWAY_FROM_ZERO</code></td>
+<td>native; stated <code>TIE_TO_EVEN</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-round.json">spark-round</a></td>
+</tr>
+<tr class="even">
+<td>fp.atan2</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>refused</td>
+<td>proof</td>
+<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a></td>
+</tr>
+<tr class="odd">
+<td>fp.pow</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>refused</td>
+<td>proof</td>
+<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a></td>
+</tr>
+<tr class="even">
+<td>fp.elem</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>observed: within the plan’s bound</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-ulp-libm.json">spark-ulp-libm</a></td>
+</tr>
+<tr class="odd">
+<td>fp.log</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>observed: within the plan’s bound</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-ulp-libm.json">spark-ulp-libm</a></td>
+</tr>
+<tr class="even">
+<td>agg.fsum</td>
+<td><code>rounding</code></td>
+<td>choose</td>
+<td><code>TIE_TO_EVEN</code></td>
+<td><code>TIE_TO_EVEN</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-sum-double.json">spark-sum-double</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-avg-double.json">spark-avg-double</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <code>NULL</code></td>
+<td>precondition: every argument is in its function’s domain</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a></td>
+</tr>
+<tr class="even">
+<td>int.div</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a></td>
+</tr>
+<tr class="odd">
+<td>int.pow</td>
+<td><code>on_domain_error</code></td>
+<td>raise</td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <code>NULL</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>on_log_zero</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>MINUS_INFINITY</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>nan_creation</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>NAN</code></td>
+<td>precondition: no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-nonfinite-aggregates.json">spark-nonfinite-aggregates</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>zero_sign</code></td>
+<td>choose</td>
+<td><code>ONE_ZERO</code></td>
+<td><code>ONE_ZERO</code></td>
+<td>native</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-zero-sign.json">spark-zero-sign</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-zero-order.json">spark-zero-order</a></td>
+</tr>
+<tr class="odd">
+<td>rel.keys</td>
+<td><code>zero_sign</code></td>
+<td>choose</td>
+<td><code>ONE_ZERO</code></td>
+<td><code>ONE_ZERO</code></td>
+<td>native</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-float-keys.json">spark-float-keys</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-zero-order.json">spark-zero-order</a></td>
+</tr>
+<tr class="even">
+<td>fp.elem</td>
+<td><code>zero_sign</code></td>
+<td>choose</td>
+<td><code>ONE_ZERO</code></td>
+<td><code>ONE_ZERO</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-unary-zero-sign.json">spark-unary-zero-sign</a></td>
+</tr>
+<tr class="odd">
+<td>fp.atan2</td>
+<td><code>zero_sign</code></td>
+<td>choose</td>
+<td><code>ONE_ZERO</code></td>
+<td><code>ONE_ZERO</code></td>
+<td>refused</td>
+<td>proof</td>
+<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-zero-sign.json">spark-zero-sign</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-float-power-atan2.json">spark-float-power-atan2</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>round_zero_sign</code></td>
+<td>open</td>
+<td><code>ANY</code></td>
+<td><code>POSITIVE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-round.json">spark-round</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-floor-ceil-bigint.json">spark-floor-ceil-bigint</a></td>
+</tr>
+<tr class="odd">
+<td>fp.atan2</td>
+<td><code>round_zero_sign</code></td>
+<td>open</td>
+<td><code>ANY</code></td>
+<td><code>POSITIVE</code></td>
+<td>refused</td>
+<td>proof</td>
+<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-zero-sign.json">spark-zero-sign</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>pow_one_inf</code></td>
+<td>choose</td>
+<td><code>ONE</code></td>
+<td><code>NAN</code></td>
+<td>refused</td>
+<td>proof</td>
+<td>proved <code>Lowering.spark_refuses</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-math-domain.json">spark-math-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-elem-rounding.json">spark-elem-rounding</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>nan_equality</code></td>
+<td>choose</td>
+<td><code>NAN_IS_NAN</code></td>
+<td><code>NAN_IS_NAN</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-nan-equality.json">spark-nan-equality</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>nan_order</code></td>
+<td>choose</td>
+<td><code>GREATEST</code></td>
+<td><code>GREATEST</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-nan-order.json">spark-nan-order</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>nan_kind</code></td>
+<td>choose</td>
+<td><code>ONE_NAN</code></td>
+<td><code>IEEE</code></td>
+<td>observed: up to zeros canon</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-nan-sign.json">spark-nan-sign</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>negative_start</code></td>
+<td>choose</td>
+<td><code>WRAP_FROM_END</code></td>
+<td><code>WRAP_FROM_END</code></td>
+<td>native; stated <code>LEFT_OF_BEGINNING</code>: not native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-substring.json">spark-substring</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>substring_range</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>non_ascii_text</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>case_mapping</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>case_sensitivity</code></td>
+<td>choose</td>
+<td><code>CASE_SENSITIVE</code></td>
+<td><code>CASE_SENSITIVE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-match-functions.json">spark-match-functions</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>char_set</code></td>
+<td>choose</td>
+<td><code>UTF8</code></td>
+<td><code>UTF8</code>, <code>ASCII_ONLY</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>null_handling</code></td>
+<td>choose</td>
+<td><code>ACCEPT_NULLS</code></td>
+<td>none</td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>str.concat</td>
+<td><code>null_handling</code></td>
+<td>choose</td>
+<td><code>ACCEPT_NULLS</code></td>
+<td><code>ACCEPT_NULLS</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Lowering.spark_exact_except</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-concat.json">spark-concat</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>date_range</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, <code>COMPUTE</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>time_interval_months</code></td>
+<td>raise</td>
+<td>none</td>
+<td><code>DROP_MONTHS</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>list_null_order</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>NULL</code>, <code>GREATEST</code>, <code>LEAST</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>agg.order</td>
+<td><code>list_null_order</code></td>
+<td>choose</td>
+<td><code>GREATEST</code></td>
+<td><code>NULL</code>, <code>GREATEST</code>, <code>LEAST</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>sum_order</code></td>
+<td>choose</td>
+<td><code>EXACT</code></td>
+<td><code>ANY</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.epsilon_sum_cr</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-sum-double.json">spark-sum-double</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-avg-double.json">spark-avg-double</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>stat_algo</code></td>
+<td>choose</td>
+<td><code>EXACT</code></td>
+<td><code>WELFORD_CHAN</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.core_var_chan</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-var-stddev.json">spark-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-covar.json">spark-covar</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-corr.json">spark-corr</a></td>
+</tr>
+<tr class="even">
+<td>agg.var</td>
+<td><code>stat_algo</code></td>
+<td>choose</td>
+<td><code>EXACT</code></td>
+<td><code>WELFORD_CHAN</code></td>
+<td>observed: within the plan’s bound</td>
+<td>proof</td>
+<td>proved <code>FloatBounds.StdModel.core_var_chan</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-var-stddev.json">spark-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-var-pop-one-nan.json">spark-var-pop-one-nan</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>window_sum_algo</code></td>
+<td>choose</td>
+<td><code>RECOMPUTE</code></td>
+<td><code>RECOMPUTE</code>, <code>RUNNING_ADD</code>, <code>TREE</code></td>
+<td>observed: within the plan’s bound</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-window-agg.json">spark-window-agg</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>stat_degenerate</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>NULL</code>, <code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>avg_int_result</code></td>
+<td>choose</td>
+<td><code>DECLARED_TYPE</code></td>
+<td><code>FP64</code></td>
+<td>shim <code>int_avg_decimal</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Shim.avg_trunc</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-avg-int.json">spark-avg-int</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>quantile_interp</code></td>
+<td>open</td>
+<td><code>BETWEEN</code></td>
+<td><code>LINEAR_DIFF</code></td>
+<td>shim <code>quantile_guard</code> (sort)</td>
+<td>proof</td>
+<td>proved <code>Shim.quant_diff_guard</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-quantile.json">spark-quantile</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>tie_pick</code></td>
+<td>open</td>
+<td><code>ANY_ROW</code></td>
+<td><code>ANY_ROW</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-first-last.json">spark-first-last</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>tie_order</code></td>
+<td>open</td>
+<td><code>ANY</code></td>
+<td><code>ANY</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-sort-stability.json">spark-sort-stability</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-window-values.json">spark-window-values</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-rank.json">spark-rank</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>null_order</code></td>
+<td>choose</td>
+<td><code>NULLS_LAST</code></td>
+<td><code>NULLS_FIRST</code></td>
+<td>shim <code>null_order</code> (argument)</td>
+<td>proof</td>
+<td>proved <code>Shim.null_order</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-null-order.json">spark-null-order</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>clustered</code></td>
+<td>open</td>
+<td><code>ADJACENT</code></td>
+<td><code>ADJACENT</code></td>
+<td>shim <code>sort on the keys</code> (sort)</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-clustered.json">spark-clustered</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>ntile_spread</code></td>
+<td>choose</td>
+<td><code>STANDARD</code></td>
+<td><code>STANDARD</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code>, <code>TIE_AWAY_FROM_ZERO</code>, <code>TIE_TO_EVEN</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>cast.num</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a></td>
+<td>choose</td>
+<td><code>TRUNCATE</code></td>
+<td><code>TRUNCATE</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-cast-double-to-int.json">spark-cast-double-to-int</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>cast_failure</code></td>
+<td>raise</td>
+<td><code>THROW_EXCEPTION</code></td>
+<td><code>THROW_EXCEPTION</code>, <code>RETURN_NULL</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>distribution</code></td>
+<td>choose</td>
+<td><code>SAMPLE</code></td>
+<td><code>SAMPLE</code>, <code>POPULATION</code></td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>empty_group_aggregates</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>NULL</code></td>
+<td>native</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-sum-int.json">spark-sum-int</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-sum-double.json">spark-sum-double</a></td>
+</tr>
+<tr class="odd">
+<td>agg.list</td>
+<td><code>empty_group_aggregates</code></td>
+<td>choose</td>
+<td><code>NULL</code></td>
+<td><code>ZERO</code></td>
+<td>shim <code>collect_nulls_empty</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-collect-empty.json">spark-collect-empty</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>agg_nulls</code></td>
+<td>choose</td>
+<td><code>SKIP</code></td>
+<td>none</td>
+<td>not characterized</td>
+<td>missing</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>agg.first</td>
+<td><code>agg_nulls</code></td>
+<td>choose</td>
+<td><code>SKIP</code></td>
+<td><code>KEEP</code></td>
+<td>shim <code>agg_nulls</code> (expression)</td>
+<td>proof</td>
+<td>proved <code>Rel.AllowedI.aggShims</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-first-last.json">spark-first-last</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-first-last-rendering.json">spark-first-last-rendering</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>proof</td>
+<td>proved <code>Shim.makes_infinite</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-double-arith.json">spark-double-arith</a></td>
+</tr>
+<tr class="odd">
+<td>agg.var</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-nonfinite-aggregates.json">spark-nonfinite-aggregates</a></td>
+</tr>
+<tr class="even">
+<td>agg.stat</td>
+<td><code>float_overflow</code></td>
+<td>raise</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
+<td><code>INFINITY</code></td>
+<td>precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)</td>
+<td>fuzz</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-nonfinite-aggregates.json">spark-nonfinite-aggregates</a></td>
+</tr>
+<tr class="odd">
+<td>every</td>
+<td><code>null_join_keys</code></td>
+<td>choose</td>
+<td><code>NO_MATCH</code></td>
+<td><code>NO_MATCH</code></td>
+<td>native</td>
+<td>probe</td>
+<td>tested: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-null-keys.json">spark-null-keys</a></td>
+</tr>
+<tr class="even">
+<td>every</td>
+<td><code>string_positions</code></td>
+<td>choose</td>
+<td><code>ONE_BASED_CHARS</code></td>
+<td><code>ONE_BASED_CHARS</code></td>
+<td>native</td>
+<td>proof</td>
+<td>proved <code>Rel.spark_sound</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-strpos.json">spark-strpos</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-substring.json">spark-substring</a></td>
+</tr>
+</tbody>
+</table>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/v\/0\.10\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../ledgers/coverage.html" class="pagination-link" aria-label="Coverage">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Coverage</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="../github-widget.js"></script>
+<script src="../copy-page.js"></script>
+<script src="../sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="../sidebar-filter.js"></script>
+<script src="../dark-mode-toggle.js"></script>
+<script src="../back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="../keyboard-nav.js"></script>
+<script src="../copy-code.js"></script>
+<script src="../details.js"></script>
+<script src="../mermaid-renderer.js"></script>
+<script src="../tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="../responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="../version-selector.js"></script>
+<script src="../navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

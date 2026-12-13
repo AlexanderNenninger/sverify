@@ -9,9 +9,9 @@ Usage
 ``` python
 sql.parse_plan(
     plan,
-    asof=(),
+    dialect=None,
 )
 ```
 
 
-`asof`: the plan's as-of join sites, as the checker reports them (`asof_checks`, `Rel.asofSites`); `Plan.native` has those it can write as the dialect's ASOF JOIN.
+[dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect): the dialect the plan is written for. `Plan.native` then has the plan's as-of joins ([asof_joins](engines.plan.asof_joins.md#sverify.engines.plan.asof_joins)), each as the dialect's own as-of join; a plan with one the dialect does not write is refused ([native_asof](sql.Dialect.md#sverify.sql.Dialect.native_asof)). Without a dialect the plan is read as it is, for a caller that writes no SQL from it.

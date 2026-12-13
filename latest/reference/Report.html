@@ -117,10 +117,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -133,7 +133,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     "@context": "https://schema.org",
     "@type": "SoftwareSourceCode",
     "name": "sverify",
-    "description": "Contracts and incremental views, proven in Lean, on DuckDB, Polars, Spark and Snowflake",
+    "description": "Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark",
     "license": "MPL-2.0 AND Apache-2.0",
     "url": "https://alexandernenninger.github.io/sverify",
     "documentation": "https://alexandernenninger.github.io/sverify",
@@ -172,8 +172,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify</span>
@@ -188,6 +188,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <a class="nav-link" href="../examples/examples.html"> 
 <span class="menu-text">Get started</span></a>
   </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item dropdown ">
     <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
  <span class="menu-text">Concepts</span>
@@ -195,22 +218,33 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link active" href="../reference/index.html" aria-current="page"> 
-<span class="menu-text">Reference</span></a>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item">
     <a class="nav-link" href="../changelog.html"> 
 <span class="menu-text">Changelog</span></a>
@@ -338,6 +372,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/threshold.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">threshold</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/DATASET_KINDS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">DATASET_KINDS</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/label.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">label</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/within.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">within</span></a>
   </div>
@@ -398,6 +450,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/types.Threshold.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Threshold</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.DatasetKind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.DatasetKind</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/types.PlannedCondition.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.PlannedCondition</span></a>
   </div>
@@ -444,6 +508,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/Report.to_sql.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Report.to_sql</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.rewrites</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -584,6 +654,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/types.Meaning.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.Meaning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Rewrites</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1050,6 +1126,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Scan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Scan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.EqualityDelete.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.EqualityDelete</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.Dialect.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.Dialect</span></a>
   </div>
@@ -1114,8 +1202,62 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.asof_joins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.asof_joins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.delta_plans.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.delta_plans</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.read_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.read_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.rename_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.rename_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.engine_plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.function_names.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.function_names</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.quantile_fraction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.quantile_fraction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.sum_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.sum_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.avg_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.avg_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.mod_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.mod_digits</span></a>
   </div>
 </li>
       </ul>
@@ -1212,6 +1354,30 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">cli.ExitCode</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.budget.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.budget</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.github.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.github</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.sarif.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.sarif</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.junit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.junit</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1302,6 +1468,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/openlineage.Query.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">openlineage.Query</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/openlineage.LineageWarning.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">openlineage.LineageWarning</span></a>
   </div>
@@ -1311,9 +1483,137 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" aria-controls="quarto-sidebar-section-16" aria-expanded="true">
- <span class="menu-text" id="quarto-sidebar-section-16-label">Errors</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+ <span class="menu-text" id="quarto-sidebar-section-16-label">Plugin API</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
       </div>
       <ul id="quarto-sidebar-section-16" aria-labelledby="quarto-sidebar-section-16-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.ProfilePlugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.ProfilePlugin</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Profile.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Profile</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Runtime.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Runtime</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Setting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Setting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.SQLFrontEnd.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.SQLFrontEnd</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.plugins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsStore.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsStore</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsRows.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsRows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Backend.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Backend</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsState.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsState</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Part.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Part</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Lazy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Lazy</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_A.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_A</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_B.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_B</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MIN_MOD_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MIN_MOD_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.RANGE_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.RANGE_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.DECIMAL_MOD_38.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.DECIMAL_MOD_38</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-17" aria-controls="quarto-sidebar-section-17" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-17-label">Errors</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-17" aria-labelledby="quarto-sidebar-section-17-label" class="collapse list-unstyled sidebar-section depth1 show">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.SverifyError.html" class="sidebar-item-text sidebar-link">
@@ -1412,8 +1712,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/errors.NotShardable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.NotShardable</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/errors.CheckerVersionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.CheckerVersionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.EngineMissingError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.EngineMissingError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1430,6 +1742,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/errors.PluginConflictError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.PluginConflictError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/errors.SecretError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.SecretError</span></a>
   </div>
@@ -1438,10 +1756,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-17" aria-controls="quarto-sidebar-section-17" aria-expanded="true">
- <span class="menu-text" id="quarto-sidebar-section-17-label">Warnings</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-18" aria-controls="quarto-sidebar-section-18" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-18-label">Warnings</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
       </div>
-      <ul id="quarto-sidebar-section-17" aria-labelledby="quarto-sidebar-section-17-label" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-18" aria-labelledby="quarto-sidebar-section-18-label" class="collapse list-unstyled sidebar-section depth1 show">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.SverifyWarning.html" class="sidebar-item-text sidebar-link">
@@ -1482,6 +1800,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ProfilePluginWarning.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ProfilePluginWarning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SverifyDeprecationWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SverifyDeprecationWarning</span></a>
   </div>
 </li>
       </ul>
@@ -1527,7 +1851,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.10.1/src/sverify/report.py#L509-L2506" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/report.py#L635-L2961" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-name">Report</span>(</span>
@@ -1545,59 +1869,65 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="va">_guard_free</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="va">_unchecked</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="va">_optimized</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="va">_rewrites</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="va">_fk_joins</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_plan</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_gate</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_unchecked</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="va">_exact_lowering</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_exact_lowering</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="va">_assumed_check</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_gates</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="va">_inferred</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    <span class="va">_implied</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="va">assumed</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    <span class="va">_table_params</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="va">_params</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    <span class="va">_hints</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>    <span class="va">_bounds</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>    <span class="va">rows</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>    <span class="va">_relations</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>    <span class="va">meaning</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    <span class="va">semantics</span><span class="op">=</span><span class="st">"portable"</span>,</span>
-<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    <span class="va">engine_version</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>    <span class="va">internal_plan</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>    <span class="va">lenses</span><span class="op">=</span>(<span class="kw">lambda</span>: <span class="va">_observation</span><span class="op">.</span><span class="va">PLAN_BOUND</span>)(),</span>
-<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>    <span class="va">_stated</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
-<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>    <span class="va">_floats_on</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a>    <span class="va">_depends</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a>    <span class="va">routes</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a>    <span class="va">_contract</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>    <span class="va">_transfer</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a>    <span class="va">output</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a>    <span class="va">_epsilon</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a>    <span class="va">_asof_checks</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>    <span class="va">_asof_max_pairs</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a>    <span class="va">_margin_checks</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a>    <span class="va">black_boxes</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a>    <span class="va">_margin_flags</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a>    <span class="va">_rows_exact</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a>    <span class="va">_engines</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a>    <span class="va">_generated_proofs</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sorted</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sequence_determined</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
-<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a>    <span class="va">_conditions</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a>    <span class="va">_dialect</span><span class="op">=</span><span class="st">"ibis"</span>,</span>
-<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a>    <span class="va">ties</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sql_front_ends</span><span class="op">=</span>(),</span>
-<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a>    <span class="va">dialect_differences</span><span class="op">=</span>(),</span>
-<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a>    <span class="va">_stated_facts</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a>    <span class="va">_on_inferred</span><span class="op">=</span><span class="st">"error"</span>,</span>
-<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>    <span class="va">_inferred_from</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>    <span class="va">_postconditions</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a>    <span class="va">inputs</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a>    <span class="va">preconditions</span><span class="op">=</span><span class="bu">list</span>()</span>
-<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="va">_optimized_rules</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="va">_rewrite_rules</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    <span class="va">_fk_joins</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_plan</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_gate</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_unchecked</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="va">_exact_lowering</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_exact_lowering</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="va">_assumed_check</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_gates</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    <span class="va">_proposals</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="va">_inferred</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    <span class="va">_implied</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="va">assumed</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    <span class="va">_table_params</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>    <span class="va">_params</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>    <span class="va">_context</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>    <span class="va">_context_bound</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>    <span class="va">_unbound</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    <span class="va">_hints</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    <span class="va">_bounds</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>    <span class="va">rows</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>    <span class="va">_relations</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>    <span class="va">meaning</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>    <span class="va">_profile</span><span class="op">=</span><span class="st">"reference"</span>,</span>
+<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a>    <span class="va">semantics</span><span class="op">=</span><span class="st">"portable"</span>,</span>
+<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a>    <span class="va">engine_version</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a>    <span class="va">internal_plan</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>    <span class="va">lenses</span><span class="op">=</span>(<span class="kw">lambda</span>: <span class="va">_observation</span><span class="op">.</span><span class="va">PLAN_BOUND</span>)(),</span>
+<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a>    <span class="va">_stated</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
+<span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a>    <span class="va">_floats_on</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a>    <span class="va">_depends</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>    <span class="va">routes</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a>    <span class="va">_contract</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a>    <span class="va">_transfer</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a>    <span class="va">output</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a>    <span class="va">_epsilon</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a>    <span class="va">_asof_checks</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a>    <span class="va">_margin_checks</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a>    <span class="va">black_boxes</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a>    <span class="va">_margin_flags</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a>    <span class="va">_rows_exact</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a>    <span class="va">_engines</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a>    <span class="va">_checker</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sorted</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sequence_determined</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
+<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a>    <span class="va">_conditions</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a>    <span class="va">_dialect</span><span class="op">=</span><span class="st">"ibis"</span>,</span>
+<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>    <span class="va">ties</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sql_front_ends</span><span class="op">=</span>(),</span>
+<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a>    <span class="va">dialect_differences</span><span class="op">=</span>(),</span>
+<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a>    <span class="va">_no_facts</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a>    <span class="va">_stated_facts</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a>    <span class="va">_on_inferred</span><span class="op">=</span><span class="st">"error"</span>,</span>
+<span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a>    <span class="va">_inferred_from</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a>    <span class="va">_postconditions</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-72"><a href="#cb1-72" aria-hidden="true" tabindex="-1"></a>    <span class="va">inputs</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a>    <span class="va">preconditions</span><span class="op">=</span><span class="bu">list</span>()</span>
+<span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>in <a href="ContractedTransform.html#sverify.ContractedTransform.report" class="gdls-link gdls-code">ContractedTransform.report</a>.</p>
@@ -1622,11 +1952,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">deterministic</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>True when every result the reference allows is one up to row order and up to the member of each class of doubles (<code>-0.0</code> and <code>0.0</code>; every NaN; D31, D48): <code>check_class_determined_sound</code>. A <code>DISTINCT</code> or a group key over doubles, <code>MIN</code>, <code>MAX</code> and <code>QUANTILE_DISC</code> only pick a member of a class, which leaves the result determined. False when rows may tie in the ORDER BY of a window or of an ordered aggregate (<code>first</code>, <code>last</code>, <code>group_concat</code>; without an <code>order_by</code> every row ties), when a <code>LIMIT</code> takes rows that tie in its <code>ORDER BY</code> or has none, when an expression reads a picked double and can tell the members apart (<code>atan2</code>), when the reference leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The postconditions are proved for every choice. A rerun that must reproduce the result (<code>run(reproducible=sv.equivalent())</code>, a refresh, a sink’s <code>reproducible=</code>) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).</p>
+<p>True when every result the reference allows is one up to row order and up to the member of each class of doubles (<code>-0.0</code> and <code>0.0</code>; every NaN; D31, D48): <code>check_class_determined_sound</code>. A <code>DISTINCT</code> or a group key over doubles, <code>MIN</code>, <code>MAX</code> and <code>QUANTILE_DISC</code> only pick a member of a class, which leaves the result determined. False when rows may tie in the ORDER BY of a window or of an ordered aggregate (<code>first</code>, <code>last</code>, <code>group_concat</code>; without an <code>order_by</code> every row ties), when a <code>LIMIT</code> takes rows that tie in its <code>ORDER BY</code> or has none, when an expression reads a picked double and can tell the members apart (<code>atan2</code>), when the reference leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (<code>run(reproducible=sv.equivalent())</code>, a refresh, a sink’s <code>reproducible=</code>) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_exact</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>Every result the reference allows is one up to row order, members of a class included (<code>check_deterministic_sound</code>): <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> with no class pick. The SQL writers’ tie-free windows read this level.</p>
+<p>Every result the reference allows is one up to row order, members of a class included (<code>check_deterministic_sound</code>): <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> with no class pick and no open zero (ruling 411). The rerun and the lenses that read members (<code>zeros="exact"</code>) read this level; the SQL writers’ tie-free windows read <code>_tie_free</code>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_class_places</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[TiePlace]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -1642,7 +1972,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_tie_places</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[TiePlace]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
-<p>Where the plan leaves its result open, one entry per window, ordered aggregate, <code>LIMIT</code> or value the reference leaves open, class picks included (kind <code>"class"</code>); empty exactly when <code>_exact</code> (<code>Request.deterministicIn_eq</code>).</p>
+<p>Where the plan leaves its result open, one entry per window, ordered aggregate, <code>LIMIT</code> or value the reference leaves open, class picks (kind <code>"class"</code>) and open zeros (kind <code>"zero"</code>) included; empty exactly when <code>_exact</code> (<code>Request.deterministicIn_eq</code>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">issues</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[Issue]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -1658,11 +1988,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_optimized</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>The transformation as a Substrait JSON plan, rewritten with the facts and keys of the preconditions (<code>Rel.optimize</code> in <code>analysis/Sverify/Analysis/Semantic.lean</code>): for example a <code>DISTINCT</code> over a key is gone. On data that meets the preconditions it gives the same rows (<code>Rel.optimize_sound</code>); pass it to <a href="engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="gdls-link gdls-code">sverify.engines.plan.to_sql</a>, or as JSON to <a href="engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a>, instead of the transformation. None if Lean did not return one.</p>
+<p>The transformation as a Substrait JSON plan, rewritten by every rule with the facts and keys of the preconditions (<code>Rel.optimize</code> in <code>analysis/Sverify/Analysis/Semantic.lean</code>), for inspection: for example a <code>DISTINCT</code> over a key is gone. On data that meets the preconditions it gives the same rows (<code>check_optimized_sound</code>), which says nothing of the errors it raises, so no theorem licenses running it. The plan an engine runs is <code>_run_plan</code> (<code>check_run_plan_sound</code>). None if Lean did not return one.</p>
 </dd>
-<dt><code><span class="doc-parameter-name">_rewrites</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[str]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
+<dt><code><span class="doc-parameter-name">_optimized_rules</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[str]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
-<p>The rewrites in <code>optimized</code>, such as “DISTINCT on a key”.</p>
+<p>The rules of the rewrite in <code>optimized</code>, with every rule on, by id (<code>_rule_ids</code> of the checker’s <a href="Report.rewrites.html#sverify.Report.rewrites" class="gdls-link gdls-code">rewrites</a>): what <code>Rel.optimize</code> does, which the tests of the rules and the bench read. A run reads <code>_rewrite_rules</code>.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">_rewrite_rules</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[str]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
+<dd>
+<p>The rules that fired in the plan to run (<code>_run_plan</code>), by id such as <code>"distinct_key"</code>, in the order they first fired (the checker’s <code>run_rules</code>); empty where a gate keeps the plan as written.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_fk_joins</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[tuple[str, str, str, str, bool]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -1672,9 +2006,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p>The plan an engine runs on a route that rests on this report (<code>_plan_to_run</code>): the transformation rewritten by the rules the gate turns on, where every gate passes (<code>Request.runPlanIn</code> in <code>SubstraitLean/RunPlan.lean</code>, <code>check_run_plan_sound</code>). None where a gate keeps the plan as written (<code>_run_gate</code>).</p>
 </dd>
-<dt><code><span class="doc-parameter-name">_run_gate</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dt><code><span class="doc-parameter-name">_run_gate</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">RewriteGate | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>The gate that kept the plan as written (<code>"no_rewrite"</code>, <code>"profile"</code>, <code>"rows"</code>, <code>"issues"</code>, <code>"guard_free"</code>, <code>"near"</code>, <code>"closed"</code>, <code>"reads"</code>, <code>"functions"</code>, or <code>"writer"</code> where an engine’s writer refused the rewrite), or None where the plan to run is the rewrite.</p>
+<p>The gate that kept the plan as written (<code>RewriteGate</code>), or None where the plan to run is the rewrite.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_run_unchecked</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -1692,9 +2026,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p>The check of the assumed issues (#2018, ruling 195): a plan of one row whose columns say where an issue of <a href="types.Issue.html#sverify.types.Issue.assumed" class="gdls-link gdls-code">assumed</a> occurs on the data, on the plan as written (<code>assumedCheck</code>, <code>Sverify/Analysis/AssumedCheck.lean</code>), and the issue each column checks, by the checker’s kind and expression. None without assumed issues.</p>
 </dd>
-<dt><code><span class="doc-parameter-name">_run_gates</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, str]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
+<dt><code><span class="doc-parameter-name">_run_gates</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, RewriteRunReason]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
 <p>Per engine (or <code>"to_sql"</code>), why its last run took the plan as written where the checker gave a rewrite (<code>_run_gate</code> is None): <code>"route"</code> (a route that does not rest on this report), <code>"unchecked"</code> (the run did not check the preconditions on its data, or <a href="sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> without <code>optimize=True</code>), <code>"optimize"</code> (<code>run(optimize=False)</code>) or <code>"writer"</code> (the engine’s writer refused the rewrite). A run’s own gate, apart from the checker’s (ruling 150, C2).</p>
+</dd>
+<dt><code><span class="doc-parameter-name">_proposals</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[Proposal]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
+<dd>
+<p><a href="types.Rewrites.html#sverify.types.Rewrites.proposals" class="gdls-link gdls-code">Rewrites.proposals</a>, appended to by <code>sverify.proposers.propose_rewrite</code>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_inferred</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, list[Condition]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
@@ -1716,6 +2054,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p>The <code>ibis.param</code> values the transformation was verified with (<code>verify(..., params=...)</code>), as <code>param1 (int64) = 5</code>: every proof is for these values only.</p>
 </dd>
+<dt><code><span class="doc-parameter-name">_context</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">pa.Schema | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dd>
+<p>The context’s schema where the plan reads it (D80): a run binds it.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">_context_bound</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, str]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
+<dd>
+<p>The last run’s binding of the context, by column.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">_unbound</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[Any, str]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
+<dd>
+<p>Each <code>ibis.param</code> the transformation left unbound, with its column in the context (<code>param2</code>): a run binds it (<code>run(params=...)</code>, ruling 434).</p>
+</dd>
 <dt><code><span class="doc-parameter-name">_hints</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[str]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
 <p>What to add to the contract for the <a href="types.Route.html#sverify.types.Route.issues" class="gdls-link gdls-code">issues</a> it names (#379): bounds on a truncated timestamp column, or on the column an integer <code>SUM</code> adds up, with the largest group the bound lets fit.</p>
@@ -1734,11 +2084,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">meaning</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Meaning | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Under an engine’s own profile (<code>verify(semantics="polars")</code>), the verdict on the plan’s meaning there. None under every other semantics, and in a report read back from its JSON form (<code>sverify.report_json</code>), which does not keep it.</p>
+<p>Under an engine’s own profile (<code>verify(semantics="polars")</code>, or <code>"duckdb"</code>, where it is the report’s verdict), the verdict on the plan’s meaning there. None under every other semantics, and in a report read back from its JSON form (<code>sverify.report_json</code>), which does not keep it.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">_profile</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"reference"</span></span></code></dt>
+<dd>
+<p>The profile the checker’s verdict is under, as its answer labels it: <code>"reference"</code>, <code>"substrait"</code>, or under <code>semantics="duckdb"</code> <code>"duckdb"</code> (ruling 375 S4). A route cites it only where it is the profile the route realizes (<code>routes.choose</code>). None for an answer with no label, which fails closed: the verdict is unproved and every route refuses.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">semantics</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Semantics</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"portable"</span></span></code></dt>
 <dd>
-<p>The profile the report is under (<code>verify(semantics=...)</code>): <code>"portable"</code>, sverify’s portable semantics (the reference profile); <code>"duckdb"</code>, what DuckDB computes; <code>"polars"</code>; <code>"spark"</code>; or <code>"substrait"</code>, Substrait’s own.</p>
+<p>The profile the report is under (<code>verify(semantics=...)</code>): <code>"portable"</code>, sverify’s portable semantics (the reference profile); <code>"duckdb"</code>, what DuckDB computes; or <code>"substrait"</code>, Substrait’s own. <code>verify(semantics="polars")</code> and <code>semantics="spark"</code> give a <code>"portable"</code> report, with the verdict under the engine’s own profile in <a href="cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">engine_version</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -1786,11 +2140,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_asof_checks</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[dict[str, Any]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
-<p>Per as-of join of the plan (#1447, <code>Rel.asofSite</code>), a plan that counts the pairs its range join compares (<code>AsofSite.pairs</code>). <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> runs each on the engine first and refuses the run above <code>_asof_max_pairs</code> (<code>_check_asof_pairs</code>).</p>
-</dd>
-<dt><code><span class="doc-parameter-name">_asof_max_pairs</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
-<dd>
-<p>The smallest <code>max_pairs</code> of the transform’s <a href="asof_join.html#sverify.asof_join" class="gdls-link gdls-code">asof_join</a> calls; None: no cap (a SQL query’s <code>ASOF JOIN</code>, or <code>max_pairs=None</code>).</p>
+<p>The plan’s as-of joins (#1447, <code>Rel.asofSite</code>): where each is and what it joins on, and whether it keeps one row per left row (<code>left_exact</code>). An engine’s writer reads the sites of the plan it takes itself (<code>sverify._checker.asof_sites</code>) and runs each as the engine’s own as-of join.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_margin_checks</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[dict[str, Any]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -1812,9 +2162,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p>Per engine, the checker’s verdict on the plan’s translation from the reference (<code>SubstraitLean/Realize.lean</code>, #1166): its class and evidence over the options the proof depends on, the theorems and facts, the shims, the options realized only up to an observation, what refuses it, and the transfer check from each other profile. None from a checker without it.</p>
 </dd>
-<dt><code><span class="doc-parameter-name">_generated_proofs</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dt><code><span class="doc-parameter-name">_checker</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, Any]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>Whether the checker that made this report had checked its generated lift and lowering proofs (<code>substrait-check --build</code>); None where it does not say. A checker without them proves with <code>sorry</code> in their place.</p>
+<p>The checker that made this report (<code>sverify._checker.checker_record</code>, #3705): <code>generated_proofs</code>, its binary’s <code>sha256</code> and its <a href="io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, and the host it ran on, its <code>platform</code> and <code>libm</code> (#3794). Empty in a report read back from one written before 1.0.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_sorted</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -1843,6 +2193,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dt><code><span class="doc-parameter-name">dialect_differences</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[DialectDifference, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>
 <p>For SQL, where the reference reads the text differently from DuckDB, as a value it gives and DuckDB does not: a double or decimal cast to an integer (the reference truncates, DuckDB rounds) and <code>corr</code> of one pair or a constant side (NULL, NaN). Each entry has the construct, where it is, both readings, an example, and the spellings that mean the same under both semantics. Empty under <code>semantics="duckdb"</code> and for an Ibis transformation (<code>docs/reference-semantics.md</code>, “DuckDB SQL under the reference”). The verdict is unchanged: the list says what the proof covers.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">_no_facts</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dd>
+<p>Why <a href="io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a> is empty, where the plan has an open measure: the analysis covers one order of the rows (ruling 383). None where it keeps them.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_stated_facts</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, ColumnFacts] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

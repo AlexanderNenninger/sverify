@@ -674,6 +674,9 @@ The installed engines, by name, sverify's own among them. An entry
 [profiles.Finite](profiles.Finite.md#sverify.profiles.Finite)  
 Which overflows to ±∞ a run checks: all, none, or only an aggregate's.
 
+[profiles.probed_footer_type()](profiles.probed_footer_type.md#sverify.profiles.probed_footer_type)  
+The types the Parquet writer facts probe for footer bounds
+
 [engines.parts.PartsStore](engines.parts.PartsStore.md#sverify.engines.parts.PartsStore)  
 A view's state as parts of Parquet files that the engine writes
 

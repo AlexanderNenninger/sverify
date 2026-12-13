@@ -85,10 +85,10 @@ ul.task-list li input[type="checkbox"] {
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -112,8 +112,8 @@ ul.task-list li input[type="checkbox"] {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify</span>
@@ -128,6 +128,29 @@ ul.task-list li input[type="checkbox"] {
     <a class="nav-link" href="../examples/examples.html"> 
 <span class="menu-text">Get started</span></a>
   </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item dropdown ">
     <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
  <span class="menu-text">Concepts</span>
@@ -135,22 +158,33 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="../reference/index.html"> 
-<span class="menu-text">Reference</span></a>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item">
     <a class="nav-link" href="../changelog.html"> 
 <span class="menu-text">Changelog</span></a>
@@ -214,6 +248,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../ledgers/polars-facts.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Polars facts</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../ledgers/spark-facts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Spark facts</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -305,18 +345,651 @@ main section.level2 {
   border-top: 1px solid var(--bs-border-color, #dee2e6);
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
-main .ledger-meta {
-  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
-}
-main .ledger-meta p { margin-bottom: 0.75rem; }
 </style>
-<p>Behaviour Substrait’s extension YAMLs leave unspecified, though Substrait could express it with an option, an option’s value or a default, where engines differ (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md">core-semantics.md</a>).</p>
+<style>
+/* The ledger pages (`scripts/ci/docs_pages.py` writes this file into each of them): status and
+   evidence chips, the entries table, the facts pages' overview and the coverage matrix. Ink &
+   Cobalt, as brand.css; amber stays for counterexamples, so no chip is amber. Each status group
+   has a mark of its own shape beside its word, so colour is never the only signal. */
+
+body {
+  --lg-text: #16181D;
+  --lg-muted: #4B5563;
+  --lg-line: #E3E5E8;
+  --lg-line-strong: #C9CCD2;
+  --lg-head: #F6F6F2;
+  --lg-hover: #EEF3FD;
+  --lg-panel: #FFFFFF;
+  --lg-soft: #EEF0F3;
+  --lg-accent: #1D4ED8;
+  --lg-accent-soft: #DBEAFE;
+  --lg-accent-text: #1E3A8A;
+  --lg-pressed: #DBEAFE;
+  --lg-handled: #93C5FD;
+  --lg-open: #6B7280;
+  --lg-closed: #C9CCD2;
+  --lg-top: 0px;
+}
+body.quarto-dark {
+  --lg-text: #F1F1EC;
+  --lg-muted: #B4B7BF;
+  --lg-line: #2A2D35;
+  --lg-line-strong: #3A3E47;
+  --lg-head: #1C1F26;
+  --lg-hover: #1C2030;
+  --lg-panel: #1C1F26;
+  --lg-soft: #262A33;
+  --lg-accent: #60A5FA;
+  --lg-accent-soft: #1E2C47;
+  --lg-accent-text: #BFDBFE;
+  --lg-pressed: #23324D;
+  --lg-handled: #2F5C9E;
+  --lg-open: #9CA3AF;
+  --lg-closed: #4B5060;
+}
+
+/* -- chips ----------------------------------------------------------------------------------- */
+
+.lg-chip {
+  display: inline-flex; align-items: center; gap: 0.4em;
+  font-family: "Inter", system-ui, sans-serif; font-size: 0.8rem; font-weight: 500;
+  line-height: 1.3; padding: 0.15em 0.6em; border-radius: 999px; white-space: nowrap;
+  border: 1px solid transparent; vertical-align: baseline;
+}
+.lg-dot {
+  display: inline-block; flex: none; width: 0.55em; height: 0.55em; border-radius: 50%;
+  box-sizing: border-box; vertical-align: 0.05em;
+}
+.lg-dot-settled { background: var(--lg-accent); }
+.lg-dot-handled {
+  border: 1.5px solid var(--lg-accent);
+  background: linear-gradient(90deg, var(--lg-accent) 50%, transparent 50%);
+}
+.lg-dot-open { border: 1.5px solid var(--lg-text); }
+.lg-dot-closed { height: 2px; border-radius: 0; background: var(--lg-muted); vertical-align: 0.2em; }
+.lg-settled { background: var(--lg-accent-soft); color: var(--lg-accent-text); border-color: var(--lg-accent); }
+.lg-handled { color: var(--lg-accent-text); border: 1px dashed var(--lg-accent); }
+.lg-open { color: var(--lg-text); border-color: var(--lg-open); }
+.lg-closed { background: var(--lg-soft); color: var(--lg-muted); }
+
+.lg-ev, .lg-tag, .lg-opt {
+  display: inline-block; font-size: 0.75rem; line-height: 1.4; border-radius: 6px;
+  padding: 0.1em 0.5em; white-space: nowrap; vertical-align: baseline;
+}
+.lg-ev {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  color: var(--lg-text); border: 1px solid var(--lg-line-strong);
+}
+.lg-ev-fuzz, .lg-ev-proof { background: var(--lg-accent-soft); color: var(--lg-accent-text); border-color: var(--lg-accent-soft); }
+.lg-ev-probe { color: var(--lg-accent-text); border-color: var(--lg-accent); }
+.lg-ev-missing { color: var(--lg-muted); border-style: dashed; }
+.lg-tag { font-size: 0.8rem; color: var(--lg-muted); background: var(--lg-soft); }
+.lg-opt {
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.72rem;
+  color: var(--lg-muted); background: var(--lg-soft); white-space: normal; overflow-wrap: anywhere;
+}
+.lg-id {
+  text-decoration: none;
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.875rem; font-weight: 500;
+  overflow-wrap: anywhere; color: var(--gd-link-color, var(--lg-accent));
+}
+
+/* -- shared page parts ------------------------------------------------------------------------- */
+
+.lg { color: var(--lg-text); }
+.lg .lg-sub, .lg-sub { color: var(--lg-muted); font-size: 0.9rem; }
+.lg-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 1.25rem; font-size: 0.9rem; }
+.lg-tabs a {
+  padding: 0.35rem 0.75rem; border-radius: 8px; color: var(--lg-muted); text-decoration: none;
+}
+.lg-id:hover { text-decoration: underline; }
+.lg-tabs a:hover { color: var(--lg-text); background: var(--lg-soft); }
+.lg-tabs a[aria-current="page"] { background: var(--lg-pressed); color: var(--lg-accent-text); font-weight: 600; }
+
+.lg-headline { display: flex; flex-direction: column; gap: 0.5rem; max-width: 34rem; margin: 0.5rem 0 1.5rem; }
+.lg-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--lg-soft); }
+.lg-bar > span { display: block; height: 100%; }
+.lg-bar .lg-g-settled { background: var(--lg-accent); }
+.lg-bar .lg-g-handled { background: var(--lg-handled); }
+.lg-bar .lg-g-open { background: var(--lg-open); }
+.lg-bar .lg-g-closed { background: var(--lg-closed); }
+.lg-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.85rem; color: var(--lg-muted); margin: 0; padding: 0; list-style: none; }
+.lg-legend b { color: var(--lg-text); font-weight: 600; }
+
+.lg button { font: inherit; cursor: pointer; }
+.lg button:focus-visible, .lg input:focus-visible, .lg select:focus-visible, .lg a:focus-visible,
+.lg summary:focus-visible {
+  outline: 2px solid var(--lg-accent); outline-offset: 2px;
+}
+.lg-pill {
+  display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.8rem;
+  border-radius: 999px; font-size: 0.85rem; color: var(--lg-text); background: transparent;
+  border: 1px solid var(--lg-line-strong); text-decoration: none;
+}
+.lg-pill:hover { background: var(--lg-soft); color: var(--lg-text); }
+.lg-pill[aria-pressed="true"], .lg-pill[aria-selected="true"] {
+  background: var(--lg-pressed); color: var(--lg-accent-text); border-color: var(--lg-accent);
+}
+.lg-pill .lg-n { color: var(--lg-muted); }
+.lg-pill[aria-pressed="true"] .lg-n, .lg-pill[aria-selected="true"] .lg-n { color: inherit; }
+
+/* -- the entries table ------------------------------------------------------------------------- */
+
+.lg-filters {
+  background: var(--lg-head); border: 1px solid var(--lg-line); border-radius: 12px;
+  padding: 1rem; display: flex; flex-direction: column; gap: 0.85rem; margin-bottom: 1rem;
+}
+.lg-filters[hidden] { display: none; }
+.lg-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.lg-search { flex: 1 1 20rem; }
+.lg-search input, .lg-filters select {
+  width: 100%; min-height: 2.75rem; padding: 0 0.75rem; border-radius: 8px; font: inherit;
+  font-size: 0.95rem; color: var(--lg-text); background: var(--lg-panel);
+  border: 1px solid var(--lg-line-strong);
+}
+.lg-filters select { width: auto; }
+.lg-filters label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--lg-muted); margin: 0; }
+.lg-facet { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; border: 0; margin: 0; padding: 0; }
+.lg-facet legend {
+  float: left; width: auto; margin: 0 0.25rem 0 0; padding: 0; font-size: 0.75rem;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--lg-muted);
+}
+.lg-status-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; color: var(--lg-muted); margin: 0 0 0.5rem; }
+
+.lg-wrap { border: 1px solid var(--lg-line); border-radius: 12px; }
+main .lg-wrap .gd-table-responsive, main .lg-wrap .gd-table-scroll { overflow: visible !important; }
+main table.lg-table, main .gd-table-scroll > table.lg-table {
+  width: 100% !important; min-width: 0; table-layout: fixed; border-collapse: separate;
+  border-spacing: 0; margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--lg-text);
+  background: transparent !important;
+}
+.lg-table th, .lg-table td {
+  padding: 0.7rem 0.85rem; vertical-align: top; text-align: left; white-space: normal;
+  overflow-wrap: break-word; border: 0; border-bottom: 1px solid var(--lg-line); background: transparent;
+  color: var(--lg-text);
+}
+.lg-table thead th {
+  position: sticky; top: var(--lg-top); z-index: 2; background: var(--lg-head);
+  border-bottom: 1px solid var(--lg-line-strong); font-size: 0.75rem; font-weight: 600;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--lg-muted); overflow-wrap: normal;
+}
+.lg-table thead th:first-child { border-top-left-radius: 12px; }
+.lg-table thead th:last-child { border-top-right-radius: 12px; }
+.lg-table thead th > button {
+  all: unset; box-sizing: border-box; display: flex; gap: 0.35rem; width: 100%; cursor: pointer;
+  margin: -0.7rem -0.85rem; padding: 0.7rem 0.85rem; min-height: 2.75rem; align-items: center;
+  width: calc(100% + 1.7rem);
+}
+.lg-table thead th > button:hover { color: var(--lg-text); }
+.lg-table thead th > button:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: -2px; }
+.lg-table thead th > button::after { content: "\2195"; opacity: 0.45; }
+.lg-table thead th[aria-sort="ascending"] > button::after { content: "\2191"; opacity: 1; }
+.lg-table thead th[aria-sort="descending"] > button::after { content: "\2193"; opacity: 1; }
+.lg-table tbody tr:hover > * { background: var(--lg-hover); }
+.lg-table tbody tr:last-child > * { border-bottom: 0; }
+.lg-table tbody th { font-weight: 400; }
+.lg-two { display: flex; flex-direction: column; gap: 0.1rem; }
+.lg-two > :last-child { font-size: 0.8rem; color: var(--lg-muted); }
+.lg-summary { display: flex; flex-direction: column; gap: 0.35rem; }
+.lg-opts { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.lg #ledger-entries thead th:nth-child(1) { width: 16%; }
+.lg #ledger-entries thead th:nth-child(2) { width: 10%; }
+.lg #ledger-entries thead th:nth-child(3) { width: 10%; }
+.lg #ledger-entries thead th:nth-child(4) { width: 12%; }
+.lg #ledger-entries thead th:nth-child(5) { width: 9%; }
+
+.lg-pages { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin: 1rem 0 2rem; font-size: 0.9rem; color: var(--lg-muted); }
+.lg-pages[hidden] { display: none; }
+.lg-pages ul { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.lg-pages button {
+  min-width: 2.75rem; min-height: 2.5rem; border-radius: 8px; color: var(--lg-text);
+  background: transparent; border: 1px solid var(--lg-line-strong);
+}
+.lg-pages button[aria-current="page"] { background: var(--lg-pressed); color: var(--lg-accent-text); border-color: var(--lg-accent); font-weight: 600; }
+.lg-pages button:disabled { color: var(--lg-muted); opacity: 0.6; cursor: default; }
+
+/* Narrow screens: each row is a card. */
+@media (max-width: 760px) {
+  .lg-wrap { border: 0; }
+  .lg-table, .lg-table thead, .lg-table tbody, .lg-table tr { display: block; }
+  .lg-table thead tr { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+  .lg-table thead th {
+    position: static; display: block; width: auto !important; padding: 0;
+    border: 1px solid var(--lg-line-strong);
+    border-radius: 999px !important; background: transparent;
+  }
+  .lg-table thead th > button { margin: 0; width: auto; min-height: 2.25rem; padding: 0 0.75rem; }
+  .lg-table thead th:not(:has(button)) { display: none; }
+  .lg-table tbody tr {
+    display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; align-items: center;
+    border: 1px solid var(--lg-line); border-radius: 10px; padding: 0.75rem; margin-bottom: 0.6rem;
+  }
+  .lg-table tbody tr > * { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .lg-table tbody tr > .lg-cell-first { flex: 1 0 100%; }
+  .lg-table tbody tr > .lg-cell-wide { flex: 1 0 100%; }
+  .lg-table .lg-two { flex-direction: row; gap: 0.35rem; align-items: baseline; }
+  .lg-table tbody tr:hover > * { background: transparent; }
+}
+
+/* -- the facts pages ------------------------------------------------------------------------- */
+
+.lg-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0 0 1.5rem; }
+.lg-label { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lg-muted); margin-right: 0.25rem; }
+.lg-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.lg-split.lg-has-panel { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.lg-area h2 { font-size: 1.35rem; margin: 1.5rem 0 0.75rem; border: 0; padding: 0; }
+.lg-area:first-child h2 { margin-top: 0; }
+.lg-area h2 .lg-sub { font-family: "Inter", system-ui, sans-serif; font-size: 0.95rem; font-weight: 500; }
+.lg-area .lg-table thead th:nth-child(1) { width: 25%; }
+.lg-area .lg-table thead th:nth-child(3) { width: 19%; }
+.lg-area .lg-table thead th:nth-child(4) { width: 16%; }
+.lg-more { margin-top: 0.6rem; }
+.lg-more button {
+  background: none; border: 0; padding: 0.4rem 0; min-height: 2.5rem;
+  color: var(--gd-link-color, var(--lg-accent)); font-size: 0.9rem;
+}
+.lg-more button:hover { text-decoration: underline; }
+.lg-panel {
+  position: sticky; top: calc(var(--lg-top) + 1rem); max-height: calc(100vh - var(--lg-top) - 2rem);
+  overflow: auto; background: var(--lg-panel); border: 1px solid var(--lg-line);
+  border-radius: 12px; padding: 1.25rem 1.4rem;
+}
+.lg-panel[hidden] { display: none; }
+.lg-panel section { border: 0 !important; margin: 0 !important; padding: 0 !important; }
+.lg-panel h2 { font-size: 1.35rem; margin: 0.25rem 0 0.75rem; }
+.lg-panel-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-size: 0.85rem; }
+.lg-panel-bar button {
+  min-width: 2.5rem; min-height: 2.5rem; border-radius: 8px; background: transparent;
+  border: 1px solid var(--lg-line-strong); color: var(--lg-text);
+}
+@media (max-width: 1199px) { .lg-split.lg-has-panel { grid-template-columns: minmax(0, 1fr); } .lg-panel { display: none; } }
+
+/* A fact's or bug's detail: its chips, then its fields as a two-column list. */
+main .lg-meta p { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.25rem 0 0.9rem; }
+main .lg-fields dl, main dl.lg-fields {
+  display: grid; grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr); gap: 0.5rem 1.25rem;
+  margin: 0.75rem 0 1rem; font-size: 0.925rem;
+}
+main .lg-fields dt { font-weight: 400; color: var(--lg-muted); margin: 0; }
+main .lg-fields dd { margin: 0; overflow-wrap: anywhere; }
+main .lg-fields dd p { margin: 0 0 0.35rem; }
+main .lg-fields dd p:last-child { margin-bottom: 0; }
+main details.lg-prov { border-top: 1px solid var(--lg-line); padding-top: 0.6rem; margin: 0.5rem 0 1rem; }
+main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-height: 2rem; }
+@media (max-width: 760px) {
+  main .lg-fields dl, main dl.lg-fields { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
+  main .lg-fields dd { margin-bottom: 0.5rem; }
+}
+
+/* -- coverage ------------------------------------------------------------------------------- */
+
+.lg-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; margin: 0 0 1.5rem; padding: 0; list-style: none; }
+.lg-card {
+  background: var(--lg-head); border: 1px solid var(--lg-line); border-radius: 12px; padding: 1rem 1.1rem;
+  display: flex; flex-direction: column; gap: 0.6rem;
+}
+.lg-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.lg-card-head b { font-family: "Space Grotesk", "Inter", sans-serif; font-size: 1.2rem; }
+.lg-card .lg-bar { height: 8px; }
+.lg-card-count { font-size: 0.875rem; color: var(--lg-muted); }
+.lg-card-count b { color: var(--lg-text); }
+.lg-cov-legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; font-size: 0.85rem; color: var(--lg-muted); margin: 0 0 1rem; padding: 0; list-style: none; }
+.lg-cov-legend li { display: inline-flex; gap: 0.4rem; align-items: center; }
+.lg-areatabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1rem; }
+.lg-areatabs[hidden] { display: none; }
+.lg-cov h2 { font-size: 1.35rem; margin: 1.75rem 0 0.75rem; }
+.lg-cov h2 .lg-sub { font-family: "Inter", system-ui, sans-serif; font-size: 0.95rem; font-weight: 500; }
+.lg-cov .lg-table thead th:nth-child(1) { width: 15%; }
+.lg-cov .lg-table thead th:nth-child(2) { width: 29%; }
+.lg-cov tbody th code { font-size: 0.8rem !important; color: var(--lg-text); background: none; padding: 0; overflow-wrap: anywhere; }
+.lg-cov details summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; min-height: 2rem; }
+.lg-cov details summary .lg-sub { font-size: 0.8rem; }
+.lg-cov details p { margin: 0.35rem 0 0; font-size: 0.78rem; }
+.lg-cov details ul { list-style: none; margin: 0.4rem 0 0; padding: 0; font-size: 0.78rem; line-height: 1.6; }
+.lg-cov details a { font-family: "JetBrains Mono", ui-monospace, monospace; overflow-wrap: anywhere; }
+.lg-cov .lg-cell-head { display: none; }
+@media (max-width: 760px) {
+  .lg-cov .lg-cell-head { display: inline; font-size: 0.8rem; color: var(--lg-muted); margin-right: 0.35rem; }
+  .lg-cov tbody tr > td.lg-cell { flex: 1 0 45%; }
+}
+</style>
+<script>
+// The ledger pages' controls (`scripts/ci/docs_pages.py` writes this file into each of them):
+// the entries table's filter, facets, sorting and pages, the facts pages' area tables and fact
+// panel, and the coverage page's area tabs. Without it every page shows all of its rows.
+(() => {
+  "use strict";
+
+  const PAGE = 50;
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+  // The fixed navbar's bottom edge, so a sticky header stays under it.
+  function stickyTop() {
+    const header = document.getElementById("quarto-header");
+    if (!header) return;
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const bottom = Math.max(0, header.getBoundingClientRect().bottom);
+      document.body.style.setProperty("--lg-top", `${bottom}px`);
+    };
+    const queue = () => {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(update);
+      }
+    };
+    addEventListener("scroll", queue, { passive: true });
+    addEventListener("resize", queue);
+    update();
+  }
+
+  const cellKey = (row, i) => {
+    const c = row.cells[i];
+    return c ? (c.dataset.sort ?? c.textContent.trim()) : "";
+  };
+
+  // Turns each column head into a sort button; `onSort(column, dir)` reorders the rows.
+  function sortable(table, onSort) {
+    const heads = Array.from(table.tHead.rows[0].cells);
+    const buttons = heads.map((th, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.append(...th.childNodes);
+      th.append(button);
+      button.addEventListener("click", () => {
+        const dir = th.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
+        onSort(i, dir);
+      });
+      return button;
+    });
+    return (column, dir) => {
+      heads.forEach((th, i) => {
+        if (i === column) th.setAttribute("aria-sort", dir);
+        else th.removeAttribute("aria-sort");
+      });
+      return buttons;
+    };
+  }
+
+  function compareRows(rows, column, dir) {
+    const sign = dir === "descending" ? -1 : 1;
+    return rows.sort((a, b) => sign * collator.compare(cellKey(a, column), cellKey(b, column)));
+  }
+
+  // -- all entries -----------------------------------------------------------------------------
+
+  function entries(root) {
+    const table = root.querySelector("table");
+    const body = table.tBodies[0];
+    const all = Array.from(body.rows);
+    const text = new Map(all.map((r) => [r, r.textContent.toLowerCase()]));
+    const order = new Map(all.map((r, i) => [r, i]));
+    const form = root.querySelector(".lg-filters");
+    const input = form.querySelector("input[type=search]");
+    const pills = Array.from(form.querySelectorAll("button[data-facet]"));
+    const selects = Array.from(form.querySelectorAll("select[data-facet]"));
+    const line = root.querySelector(".lg-status-line output");
+    const pager = root.querySelector(".lg-pages");
+    const pagerList = pager.querySelector("ul");
+    const state = { q: "", sort: -1, dir: "ascending", page: 1, facets: {} };
+
+    const params = new URLSearchParams(location.search);
+    state.q = params.get("q") ?? "";
+    for (const name of ["kind", "project", "area", "status"]) {
+      const v = params.get(name);
+      if (v) state.facets[name] = new Set(v.split(","));
+    }
+    state.sort = Number(params.get("sort") ?? -1);
+    state.dir = params.get("dir") === "desc" ? "descending" : "ascending";
+    state.page = Math.max(1, Number(params.get("page") ?? 1) || 1);
+
+    const markSort = sortable(table, (column, dir) => {
+      state.sort = column;
+      state.dir = dir;
+      state.page = 1;
+      apply();
+    });
+
+    form.hidden = false;
+    pager.hidden = false;
+    input.value = state.q;
+    const sync = () => {
+      for (const b of pills) {
+        const on = state.facets[b.dataset.facet]?.has(b.dataset.value) ?? false;
+        b.setAttribute("aria-pressed", String(on));
+      }
+      for (const s of selects) s.value = [...(state.facets[s.dataset.facet] ?? [])][0] ?? "";
+    };
+    input.addEventListener("input", () => {
+      state.q = input.value;
+      state.page = 1;
+      apply();
+    });
+    for (const b of pills) {
+      b.addEventListener("click", () => {
+        const set = (state.facets[b.dataset.facet] ??= new Set());
+        set.has(b.dataset.value) ? set.delete(b.dataset.value) : set.add(b.dataset.value);
+        state.page = 1;
+        apply();
+      });
+    }
+    for (const s of selects) {
+      s.addEventListener("change", () => {
+        state.facets[s.dataset.facet] = new Set(s.value ? [s.value] : []);
+        state.page = 1;
+        apply();
+      });
+    }
+
+    const pageButton = (label, page, current, name) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      if (name) b.setAttribute("aria-label", name);
+      if (current) b.setAttribute("aria-current", "page");
+      if (page === null) b.disabled = true;
+      else
+        b.addEventListener("click", () => {
+          state.page = page;
+          apply();
+          table.scrollIntoView({ block: "start" });
+          window.scrollBy(0, -parseFloat(getComputedStyle(document.body).getPropertyValue("--lg-top") || "0") - 8);
+        });
+      li.append(b);
+      return li;
+    };
+
+    function apply() {
+      const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+      const facets = Object.entries(state.facets).filter(([, s]) => s.size);
+      const hit = (r) =>
+        facets.every(([name, s]) => s.has(r.dataset[name])) &&
+        words.every((w) => text.get(r).includes(w));
+      let rows = all.filter(hit);
+      if (state.sort >= 0) compareRows(rows, state.sort, state.dir);
+      else rows.sort((a, b) => order.get(a) - order.get(b));
+      const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+      state.page = Math.min(state.page, pages);
+      const start = (state.page - 1) * PAGE;
+      const shown = new Set(rows.slice(start, start + PAGE));
+      const fragment = document.createDocumentFragment();
+      for (const r of rows) fragment.append(r);
+      const matched = new Set(rows);
+      for (const r of all) if (!matched.has(r)) fragment.append(r);
+      body.append(fragment);
+      for (const r of all) r.hidden = !shown.has(r);
+      markSort(state.sort, state.dir);
+      sync();
+
+      line.textContent = rows.length
+        ? `Showing ${start + 1}–${start + shown.size} of ${rows.length} entries` +
+          (rows.length < all.length ? ` (${all.length} in all)` : "")
+        : `No entry matches (${all.length} in all)`;
+
+      pagerList.replaceChildren();
+      pagerList.append(pageButton("‹", state.page > 1 ? state.page - 1 : null, false, "Previous page"));
+      const near = new Set([1, pages, state.page - 1, state.page, state.page + 1]);
+      let gap = false;
+      for (let p = 1; p <= pages; p++) {
+        if (!near.has(p)) {
+          if (!gap) {
+            const li = document.createElement("li");
+            li.textContent = "…";
+            li.setAttribute("aria-hidden", "true");
+            pagerList.append(li);
+          }
+          gap = true;
+          continue;
+        }
+        gap = false;
+        pagerList.append(pageButton(String(p), p, p === state.page, `Page ${p}`));
+      }
+      pagerList.append(pageButton("›", state.page < pages ? state.page + 1 : null, false, "Next page"));
+
+      const out = new URLSearchParams();
+      if (state.q) out.set("q", state.q);
+      for (const [name, s] of facets) out.set(name, [...s].join(","));
+      if (state.sort >= 0) {
+        out.set("sort", String(state.sort));
+        if (state.dir === "descending") out.set("dir", "desc");
+      }
+      if (state.page > 1) out.set("page", String(state.page));
+      const query = out.toString();
+      history.replaceState(null, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
+    }
+    apply();
+  }
+
+  // -- a facts page ----------------------------------------------------------------------------
+
+  function facts(root) {
+    for (const area of root.querySelectorAll(".lg-area")) {
+      const first = Number(area.dataset.first);
+      const rows = Array.from(area.querySelectorAll("tbody tr"));
+      const more = area.querySelector(".lg-more");
+      if (!more || rows.length <= first) continue;
+      const button = more.querySelector("button");
+      const label = button.textContent;
+      const show = (all) => {
+        rows.forEach((r, i) => (r.hidden = !all && i >= first));
+        button.setAttribute("aria-expanded", String(all));
+        button.textContent = all ? `Show the first ${first}` : label;
+      };
+      button.addEventListener("click", () => show(button.getAttribute("aria-expanded") !== "true"));
+      more.hidden = false;
+      show(false);
+    }
+
+    const split = root.querySelector(".lg-split");
+    const panel = root.querySelector(".lg-panel");
+    if (!split || !panel) return;
+    const wide = matchMedia("(min-width: 1200px)");
+    let opener = null;
+    const close = () => {
+      panel.hidden = true;
+      panel.replaceChildren();
+      split.classList.remove("lg-has-panel");
+      opener?.focus();
+    };
+    root.addEventListener("click", (event) => {
+      const link = event.target.closest("a.lg-id");
+      if (!link || !wide.matches || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      const id = decodeURIComponent(link.hash.slice(1));
+      const section = document.getElementById(id);
+      if (!section) return;
+      event.preventDefault();
+      opener = link;
+      const copy = section.cloneNode(true);
+      for (const el of [copy, ...copy.querySelectorAll("[id]")]) el.removeAttribute("id");
+      for (const el of copy.querySelectorAll(".anchorjs-link")) el.remove();
+      const heading = copy.querySelector("h1, h2, h3, h4");
+      if (heading) heading.tabIndex = -1;
+      const bar = document.createElement("div");
+      bar.className = "lg-panel-bar";
+      const permalink = document.createElement("a");
+      permalink.href = `#${id}`;
+      permalink.textContent = "Open in the page";
+      const shut = document.createElement("button");
+      shut.type = "button";
+      shut.textContent = "×";
+      shut.setAttribute("aria-label", "Close the fact");
+      shut.addEventListener("click", close);
+      bar.append(permalink, shut);
+      panel.replaceChildren(bar, copy);
+      panel.setAttribute("aria-label", `Fact ${id}`);
+      panel.hidden = false;
+      split.classList.add("lg-has-panel");
+      panel.scrollTop = 0;
+      (heading ?? panel).focus({ preventScroll: true });
+    });
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") close();
+    });
+  }
+
+  // -- coverage ----------------------------------------------------------------------------------
+
+  function coverage(root) {
+    const list = root.querySelector(".lg-areatabs");
+    const tabs = Array.from(list.querySelectorAll("button[data-area]"));
+    const panels = tabs.map((t) => document.getElementById(t.dataset.area));
+    list.hidden = false;
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-label", "Areas");
+    const select = (i, focus) => {
+      tabs.forEach((t, j) => {
+        t.setAttribute("aria-selected", String(i === j));
+        t.tabIndex = i === j ? 0 : -1;
+        panels[j].hidden = i !== j;
+      });
+      if (focus) tabs[i].focus();
+      history.replaceState(null, "", `#${tabs[i].dataset.area}`);
+    };
+    tabs.forEach((t, i) => {
+      t.setAttribute("role", "tab");
+      t.id = `tab-${t.dataset.area}`;
+      t.setAttribute("aria-controls", t.dataset.area);
+      panels[i].setAttribute("role", "tabpanel");
+      panels[i].setAttribute("aria-labelledby", t.id);
+      t.addEventListener("click", () => select(i, false));
+      t.addEventListener("keydown", (event) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (step) select((i + step + tabs.length) % tabs.length, true);
+        if (event.key === "Home") select(0, true);
+        if (event.key === "End") select(tabs.length - 1, true);
+      });
+    });
+    const start = tabs.findIndex((t) => `#${t.dataset.area}` === location.hash);
+    if (start >= 0) select(start, false);
+    else {
+      tabs.forEach((t, j) => {
+        t.setAttribute("aria-selected", String(j === 0));
+        t.tabIndex = j === 0 ? 0 : -1;
+        panels[j].hidden = j !== 0;
+      });
+    }
+  }
+
+  const ready = (fn) =>
+    document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", fn) : fn();
+  ready(() => {
+    stickyTop();
+    document.querySelectorAll("[data-lg-entries]").forEach(entries);
+    document.querySelectorAll("[data-lg-facts]").forEach(facts);
+    document.querySelectorAll("[data-lg-coverage]").forEach(coverage);
+  });
+})();
+</script>
+<nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html" aria-current="page">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
+<p>Behaviour Substrait’s extension YAMLs leave unspecified, though Substrait could express it with an option, an option’s value or a default, where engines differ (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md">core-semantics.md</a>).</p>
 <section id="substrait" class="level1">
 <h1>Substrait</h1>
 <section id="ST-1" class="level2">
 <h2 class="anchored" data-anchor-id="ST-1">ST-1: <code>shift_left</code> and <code>shift_right</code> (<code>functions_arithmetic.yaml</code>) do not say what a shift count below 0 or at …</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><code>shift_left</code> and <code>shift_right</code> (<code>functions_arithmetic.yaml</code>) do not say what a shift count below 0 or at least the base’s width gives, nor whether <code>shift_left</code> may shift bits out. They have no option for it. A negative base is allowed by the test cases (<code>shift_left(-3::i64, 1::i32) = -6::i64</code>).</p>
 <p>Reproduction:</p>
@@ -329,18 +1002,19 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>The core allows each engine’s recorded behaviour (raise, <code>0</code>, drop the bits) as the option <code>shift_range</code> (docs/core-semantics.md, D3). The reference drops the bits shifted out and raises for a count outside <code>[0, 63]</code>; DuckDB’s written plan guards both shifts.</li>
 <li>Could be expressed as: An option such as <code>on_shift_overflow: [ERROR, ZERO, WRAP]</code> for the count, and the existing <code>overflow</code> for bits shifted out of <code>shift_left</code>.</li>
 </ul>
-<p>Status: Still open on main (a4d8e00342d0, = v0.108.0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L982-L1046"><code>functions_arithmetic.yaml</code> L982-L1046</a> define the shifts by description only, with no option and nothing on a count outside <code>[0, width)</code> or bits shifted out of <code>shift_left</code>. The test cases allow a negative base (<code>shift_left.test</code> L9-L12: <code>shift_left(-3::i64, 1::i32) = -6::i64</code>). No existing issue; options in general: <a href="https://github.com/substrait-io/substrait/issues/254">#254</a>.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-shift-left">duckdb-R15-shift-left</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-shift-right">duckdb-R15-shift-right</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-int-shift">polars-int-shift</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/pull/799" class="uri">https://github.com/substrait-io/substrait/pull/799</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
+<p>Status: Still open on main (b1fb698a3e4e, = v0.110.0): <a href="https://github.com/substrait-io/substrait/blob/b1fb698a3e4e/extensions/functions_arithmetic.yaml#L982-L1046"><code>functions_arithmetic.yaml</code> L982-L1046</a> define the shifts by description only, with no option and nothing on a count outside <code>[0, width)</code> or bits shifted out of <code>shift_left</code>. The test cases allow a negative base (<code>shift_left.test</code> L9-L12: <code>shift_left(-3::i64, 1::i32) = -6::i64</code>). No existing issue; the shifts came in <a href="https://github.com/substrait-io/substrait/pull/799">#799</a>; options in general: <a href="https://github.com/substrait-io/substrait/issues/254">#254</a>. Drafted for #1093 as a new issue.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-shift-left">duckdb-R15-shift-left</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-shift-right">duckdb-R15-shift-right</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-int-shift">polars-int-shift</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/pull/799" class="uri">https://github.com/substrait-io/substrait/pull/799</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
 <p>Found by the design pass of the loose core (#444), docs/core-semantics.md.</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: the extension YAMLs and site/docs on main; the gap is there</li>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions v0.108.0: functions_arithmetic.yaml shift_* and tests/cases/arithmetic/shift_*.test on main; the gap is there, except a negative base, which the test cases allow</li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: functions_arithmetic.yaml shift_* and tests/cases/arithmetic/shift_*.test; the gap is there. Drafted as a new issue linking #799 (substrait-proposals.md)</li>
 </ul>
 </section>
 <section id="ST-2" class="level2">
 <h2 class="anchored" data-anchor-id="ST-2">ST-2: <code>atan2</code> takes <code>on_domain_error: [NAN, ERROR]</code>, but the YAML does not say what its domain is, so whether …</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><code>atan2</code> takes <code>on_domain_error: [NAN, ERROR]</code>, but the YAML does not say what its domain is, so whether <code>atan2(0, 0)</code> is a domain error is open. IEEE 754 and C’s <code>atan2</code> give <code>±0</code> (or <code>±π</code>) there.</p>
 <p>Reproduction:</p>
@@ -353,18 +1027,19 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>The reference raises (<code>Issue.domain</code>); the core allows <code>0</code> as well. DuckDB’s written plan raises at <code>(0, 0)</code>.</li>
 <li>Could be expressed as: State the domain of <code>atan2</code> in its description (all pairs, following IEEE 754, or all but <code>(0, 0)</code>).</li>
 </ul>
-<p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L702-L726"><code>functions_arithmetic.yaml</code> L702-L726</a> gives <code>atan2</code> <code>on_domain_error: [NAN, ERROR]</code> without saying what its domain is; <code>atan2.test</code> has no <code>(0, 0)</code> case. No existing issue; options undocumented in general: <a href="https://github.com/substrait-io/substrait/issues/254">#254</a>.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-atan2">duckdb-R15-atan2</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-atan2">polars-atan2</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/254" class="uri">https://github.com/substrait-io/substrait/issues/254</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
+<p>Status: Narrower than first recorded, on main (b1fb698a3e4e, = v0.110.0): <a href="https://github.com/substrait-io/substrait/blob/b1fb698a3e4e/extensions/functions_arithmetic.yaml#L701-L725"><code>functions_arithmetic.yaml</code> L701-L725</a> gives <code>atan2</code> <code>on_domain_error: [NAN, ERROR]</code> without saying what its domain is, and <a href="https://github.com/substrait-io/substrait/blob/b1fb698a3e4e/tests/cases/arithmetic/atan2.test#L5"><code>atan2.test</code> L5</a> has <code>atan2(0.0::fp32, 0.0::fp32) = 0.0::fp32</code> with no option (since #738, 2024), so <code>(0, 0)</code> gives 0 by default and only whether <code>on_domain_error: ERROR</code> raises there is open. The description (“x/y pairs”) does not say which argument is the numerator; the test cases make it the first. No existing issue; options undocumented in general: <a href="https://github.com/substrait-io/substrait/issues/254">#254</a>. Drafted for #1093 as a new issue.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-atan2">duckdb-R15-atan2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-atan2">polars-atan2</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/254" class="uri">https://github.com/substrait-io/substrait/issues/254</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
 <p>Found by the design pass of the loose core (#444), docs/core-semantics.md.</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: the extension YAMLs and site/docs on main; the gap is there</li>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions v0.108.0: functions_arithmetic.yaml atan2 and tests/cases/arithmetic/atan2.test on main; the gap is there</li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: functions_arithmetic.yaml atan2 and tests/cases/arithmetic/atan2.test; atan2.test L5 has a (0, 0) case with no option, which the earlier entries missed; the domain and the argument order are open. Drafted as a new issue (substrait-proposals.md)</li>
 </ul>
 </section>
 <section id="ST-3" class="level2">
 <h2 class="anchored" data-anchor-id="ST-3">ST-3: <code>corr</code> says what no input gives (null); <code>variance</code> and <code>std_dev</code> say nothing about it, though they return …</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><code>corr</code> says what no input gives (null); <code>variance</code> and <code>std_dev</code> say nothing about it, though they return nullable types. None of them says anything about the degenerate cases: <code>corr</code> of one pair or of a side whose values are all equal, and any of them over a group with <code>±inf</code> or NaN. Engines give NULL or NaN there.</p>
 <p>Reproduction:</p>
@@ -378,17 +1053,18 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>Could be expressed as: An option, such as <code>on_degenerate: [NULL, NAN]</code> and the existing <code>on_domain_error</code> for non-finite input, or a sentence in each description.</li>
 </ul>
 <p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L1492-L1516"><code>functions_arithmetic.yaml</code> L1492-L1516</a> says only that <code>corr</code> of no input is null, and <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L1394-L1491"><code>functions_arithmetic.yaml</code> L1394-L1491</a> (<code>std_dev</code>, <code>variance</code>) say nothing beyond their names; no option or sentence covers one pair, a constant side, or <code>±inf</code>/NaN input. No existing issue.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-corr">duckdb-corr</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/other-facts.md#spark-corr">spark-corr</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-corr">polars-corr</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-nonfinite-aggregates">duckdb-nonfinite-aggregates</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-var-stddev">duckdb-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-nonfinite-aggregates">polars-nonfinite-aggregates</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-corr">duckdb-corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/spark-facts.md#spark-corr">spark-corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-corr">polars-corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-nonfinite-aggregates">duckdb-nonfinite-aggregates</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-var-stddev">duckdb-var-stddev</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-nonfinite-aggregates">polars-nonfinite-aggregates</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
 <p>Found by the design pass of the loose core (#444), docs/core-semantics.md.</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: the extension YAMLs and site/docs on main; the gap is there</li>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions v0.108.0: functions_arithmetic.yaml corr, std_dev, variance on main; the gap is there</li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: functions_arithmetic.yaml corr, variance and std_dev; the gap is there, no existing issue. Drafted as a new issue (substrait-proposals.md)</li>
 </ul>
 </section>
 <section id="ST-4" class="level2">
 <h2 class="anchored" data-anchor-id="ST-4">ST-4: <code>fp32</code> and <code>fp64</code> have IEEE 754’s range and precision (<code>type_classes.md</code>), and <a href="../reference/types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> is <code>x == y</code>, but …</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><code>fp32</code> and <code>fp64</code> have IEEE 754’s range and precision (<code>type_classes.md</code>), and <a href="../reference/types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> is <code>x == y</code>, but nothing says how NaN and <code>-0.0</code> compare, group, sort or deduplicate. <code>index_in</code> alone has an option for it (<code>nan_equality</code>). Sorting follows the type’s “quality function”, which is not defined for NaN or <code>-0.0</code>.</p>
 <p>Reproduction:</p>
@@ -402,17 +1078,18 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>Could be expressed as: Extend <code>nan_equality</code> to <a href="../reference/types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a>, the comparisons and the relations that compare keys, and add an option or a stated rule for NaN’s place in a sort and for <code>-0.0</code>.</li>
 </ul>
 <p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/site/docs/types/type_classes.md#L20-L21"><code>type_classes.md</code> L20-L21</a> gives <code>fp32</code>/<code>fp64</code> IEEE 754’s range and precision, <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_comparison.yaml#L23-L27"><code>functions_comparison.yaml</code> L23-L27</a> defines <a href="../reference/types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> as <code>x == y</code>, only <code>index_in</code> has <code>nan_equality</code> (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_set.yaml#L8-L28"><code>functions_set.yaml</code> L8-L28</a>), and the sort’s “quality function” (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/site/docs/relations/basics.md#L64-L71"><code>basics.md</code> L64-L71</a>) is defined nowhere. No existing issue; the open draft <a href="https://github.com/substrait-io/substrait/pull/1322">#1322</a> leaves NaN in RANGE frames implementation-defined.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-R14">duckdb-R14</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-signbit">duckdb-signbit</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-arg-min-nulls">duckdb-arg-min-nulls</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-quantile-disc">duckdb-quantile-disc</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-zero-sign-streaming">polars-zero-sign-streaming</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-nan-sign">polars-nan-sign</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-nan-equality">polars-nan-equality</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-nan-order">polars-nan-order</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-min-max-nan">polars-min-max-nan</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-zero-order">polars-zero-order</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-nan-equality">duckdb-nan-equality</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/pull/1322" class="uri">https://github.com/substrait-io/substrait/pull/1322</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-R14">duckdb-R14</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-signbit">duckdb-signbit</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-arg-min-nulls">duckdb-arg-min-nulls</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-quantile-disc">duckdb-quantile-disc</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-zero-sign-streaming">polars-zero-sign-streaming</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-nan-sign">polars-nan-sign</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-nan-equality">polars-nan-equality</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-nan-order">polars-nan-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-min-max-nan">polars-min-max-nan</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-zero-order">polars-zero-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-nan-equality">duckdb-nan-equality</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/pull/1322" class="uri">https://github.com/substrait-io/substrait/pull/1322</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
 <p>Found by the design pass of the loose core (#444), docs/core-semantics.md.</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: the extension YAMLs and site/docs on main; the gap is there</li>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions v0.108.0: type_classes.md, functions_comparison.yaml, functions_set.yaml, relations/basics.md on main; the gap is there</li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: type_classes.md, functions_comparison.yaml equal, functions_set.yaml index_in, relations/basics.md sort directions; the gap is there; #1322 is still a draft on RANGE frames. Drafted as a new issue linking #1322 (substrait-proposals.md)</li>
 </ul>
 </section>
 <section id="ST-5" class="level2">
 <h2 class="anchored" data-anchor-id="ST-5">ST-5: <code>add</code>, <code>subtract</code> and <code>multiply</code> on <code>fp32</code>/<code>fp64</code> have only <code>rounding</code></h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><code>add</code>, <code>subtract</code> and <code>multiply</code> on <code>fp32</code>/<code>fp64</code> have only <code>rounding</code>. <code>inf - inf</code>, <code>inf + (-inf)</code> and <code>0 * inf</code> have no IEEE value, and the YAML neither says they give NaN nor offers <code>on_domain_error</code>, as <code>divide</code> and <code>sqrt</code> do.</p>
 <p>Reproduction:</p>
@@ -425,8 +1102,8 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>The core allows NaN or a raise (<code>nan_creation</code>); the reference raises (#257), and DuckDB’s written plan guards these cases.</li>
 <li>Could be expressed as: <code>on_domain_error: [NAN, NULL, ERROR]</code> on the floating-point <code>add</code>, <code>subtract</code>, <code>multiply</code> and <code>sum</code>, as <code>divide</code> has.</li>
 </ul>
-<p>Status: Still open on main (a4d8e00342d0): the fp impls of <code>add</code>, <code>subtract</code> and <code>multiply</code> (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L45-L62"><code>functions_arithmetic.yaml</code> L45-L62</a>, <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L103-L120"><code>functions_arithmetic.yaml</code> L103-L120</a>, <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L161-L178"><code>functions_arithmetic.yaml</code> L161-L178</a>) take <code>rounding</code> only, while <code>divide</code> (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L180-L187"><code>functions_arithmetic.yaml</code> L180-L187</a>) has <code>on_domain_error</code>; nothing says <code>inf - inf</code> or <code>0 * inf</code> gives NaN. Closest issue <a href="https://github.com/substrait-io/substrait/issues/1275">#1275</a> (IEEE divide); see also <a href="https://github.com/substrait-io/substrait/issues/996">#996</a> (options inconsistent across functions). Proposal drafted, not posted (the maintainer is discussing it with the Substrait community first): <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/substrait-proposals.md#st-5-infinities-with-no-ieee-number">substrait-proposals.md</a>.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-double-arith">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-nonfinite-aggregates">duckdb-nonfinite-aggregates</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-double-arith">polars-double-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-nonfinite-aggregates">polars-nonfinite-aggregates</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/1275" class="uri">https://github.com/substrait-io/substrait/issues/1275</a>, <a href="https://github.com/substrait-io/substrait/issues/996" class="uri">https://github.com/substrait-io/substrait/issues/996</a>, <a href="https://github.com/substrait-io/substrait/issues/254" class="uri">https://github.com/substrait-io/substrait/issues/254</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
+<p>Status: Still open on main (a4d8e00342d0): the fp impls of <code>add</code>, <code>subtract</code> and <code>multiply</code> (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L45-L62"><code>functions_arithmetic.yaml</code> L45-L62</a>, <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L103-L120"><code>functions_arithmetic.yaml</code> L103-L120</a>, <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L161-L178"><code>functions_arithmetic.yaml</code> L161-L178</a>) take <code>rounding</code> only, while <code>divide</code> (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L180-L187"><code>functions_arithmetic.yaml</code> L180-L187</a>) has <code>on_domain_error</code>; nothing says <code>inf - inf</code> or <code>0 * inf</code> gives NaN. Closest issue <a href="https://github.com/substrait-io/substrait/issues/1275">#1275</a> (IEEE divide); see also <a href="https://github.com/substrait-io/substrait/issues/996">#996</a> (options inconsistent across functions). Proposal drafted, not posted (the maintainer is discussing it with the Substrait community first): <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/substrait-proposals.md#st-5-infinities-with-no-ieee-number">substrait-proposals.md</a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-double-arith">duckdb-R15-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-nonfinite-aggregates">duckdb-nonfinite-aggregates</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-double-arith">polars-double-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-nonfinite-aggregates">polars-nonfinite-aggregates</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/1275" class="uri">https://github.com/substrait-io/substrait/issues/1275</a>, <a href="https://github.com/substrait-io/substrait/issues/996" class="uri">https://github.com/substrait-io/substrait/issues/996</a>, <a href="https://github.com/substrait-io/substrait/issues/254" class="uri">https://github.com/substrait-io/substrait/issues/254</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
 <p>Found by the design pass of the loose core (#444), docs/core-semantics.md.</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: the extension YAMLs and site/docs on main; the gap is there</li>
@@ -436,8 +1113,8 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </section>
 <section id="ST-6" class="level2">
 <h2 class="anchored" data-anchor-id="ST-6">ST-6: The cast expression (<code>specialized_record_expressions.md</code>, <code>Cast</code> in <code>algebra.proto</code>) does not say how a …</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p>The cast expression (<code>specialized_record_expressions.md</code>, <code>Cast</code> in <code>algebra.proto</code>) does not say how a cast from <code>fp32</code>/<code>fp64</code> or a decimal to an integer rounds, and <code>FAILURE_BEHAVIOR_UNSPECIFIED</code> is not described.</p>
 <p>Reproduction:</p>
@@ -451,17 +1128,18 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>Could be expressed as: A rounding field on the cast (the <code>rounding</code> option’s values), and a sentence on what <code>FAILURE_BEHAVIOR_UNSPECIFIED</code> means.</li>
 </ul>
 <p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/site/docs/expressions/specialized_record_expressions.md#L14-L17"><code>specialized_record_expressions.md</code> L14-L17</a> describes the cast’s failure behaviour and nothing on how fp or decimal to integer rounds; <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/proto/substrait/algebra.proto#L1502-L1512"><code>algebra.proto</code> L1502-L1512</a> leaves <code>FAILURE_BEHAVIOR_UNSPECIFIED</code> undescribed. No existing issue on rounding; <a href="https://github.com/substrait-io/substrait/issues/1069">#1069</a> (semantically meaningful <code>*_UNSPECIFIED</code>) does not list the cast.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-R9">duckdb-R9</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-R8">duckdb-R8</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-cast-double-to-int">polars-cast-double-to-int</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/1069" class="uri">https://github.com/substrait-io/substrait/issues/1069</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-R9">duckdb-R9</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-R8">duckdb-R8</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-cast-double-to-int">polars-cast-double-to-int</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/1069" class="uri">https://github.com/substrait-io/substrait/issues/1069</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>.</p>
 <p>Found by the design pass of the loose core (#444), docs/core-semantics.md.</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: the extension YAMLs and site/docs on main; the gap is there</li>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions v0.108.0: specialized_record_expressions.md and algebra.proto Cast on main; the gap is there</li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: specialized_record_expressions.md Cast and algebra.proto Cast.FailureBehavior (now L1519-L1528); the gap is there; #1069 still open with no comments. Drafted as a new issue on the rounding and a comment on #1069 (substrait-proposals.md)</li>
 </ul>
 </section>
 <section id="ST-7" class="level2">
 <h2 class="anchored" data-anchor-id="ST-7">ST-7: A sort field’s direction is required (<code>relations/basics.md</code>), and the directions it lists are the four of …</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p>A sort field’s direction is required (<code>relations/basics.md</code>), and the directions it lists are the four of NULL placement, a custom function and clustered. <code>SORT_DIRECTION_UNSPECIFIED</code>, the enum’s default value, is not described: an error, or a direction the consumer picks?</p>
 <p>Reproduction:</p>
@@ -473,8 +1151,8 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>The core reads it as ascending with the NULL placement left open (docs/core-semantics.md, D6); the reference and each engine fix one (the reference and DuckDB: NULLs last, D8). The parser reads it in a <code>SortRel</code> (frontend/Sverify/Frontend/Parse.lean, <code>parseSortKey</code>; #444 step 1c) and refuses it in a window’s or a measure’s order.</li>
 <li>Could be expressed as: Say whether <code>SORT_DIRECTION_UNSPECIFIED</code> is invalid or means a consumer-chosen direction and NULL placement.</li>
 </ul>
-<p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/site/docs/relations/basics.md#L58-L73"><code>basics.md</code> L58-L73</a> requires a direction and lists none for <code>SORT_DIRECTION_UNSPECIFIED</code> (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/proto/substrait/algebra.proto#L1842-L1857"><code>algebra.proto</code> L1842-L1857</a>). Existing issue: <a href="https://github.com/substrait-io/substrait/issues/213">#213</a> asks exactly this (question 5, 2022; comments lean to “reject the plan”), unresolved; <a href="https://github.com/substrait-io/substrait/issues/1069">#1069</a> covers <code>*_UNSPECIFIED</code> defaults but does not list <code>SortDirection</code>. Proposal drafted, not posted (the maintainer is discussing it with the Substrait community first): <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/substrait-proposals.md#st-7-the-unspecified-sort-direction">substrait-proposals.md</a>.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-F2">duckdb-F2</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-null-order">polars-null-order</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/213" class="uri">https://github.com/substrait-io/substrait/issues/213</a>, <a href="https://github.com/substrait-io/substrait/issues/1069" class="uri">https://github.com/substrait-io/substrait/issues/1069</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/frontend/Sverify/Frontend/Parse.lean"><code>frontend/Sverify/Frontend/Parse.lean</code></a>.</p>
+<p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/site/docs/relations/basics.md#L58-L73"><code>basics.md</code> L58-L73</a> requires a direction and lists none for <code>SORT_DIRECTION_UNSPECIFIED</code> (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/proto/substrait/algebra.proto#L1842-L1857"><code>algebra.proto</code> L1842-L1857</a>). Existing issue: <a href="https://github.com/substrait-io/substrait/issues/213">#213</a> asks exactly this (question 5, 2022; comments lean to “reject the plan”), unresolved; <a href="https://github.com/substrait-io/substrait/issues/1069">#1069</a> covers <code>*_UNSPECIFIED</code> defaults but does not list <code>SortDirection</code>. Proposal drafted, not posted (the maintainer is discussing it with the Substrait community first): <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/substrait-proposals.md#st-7-the-unspecified-sort-direction">substrait-proposals.md</a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-F2">duckdb-F2</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-null-order">polars-null-order</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/213" class="uri">https://github.com/substrait-io/substrait/issues/213</a>, <a href="https://github.com/substrait-io/substrait/issues/1069" class="uri">https://github.com/substrait-io/substrait/issues/1069</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/frontend/Sverify/Frontend/Parse.lean"><code>frontend/Sverify/Frontend/Parse.lean</code></a>.</p>
 <p>Found by the design pass of the loose core (#444), docs/core-semantics.md.</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: the extension YAMLs and site/docs on main; the gap is there</li>
@@ -484,8 +1162,8 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </section>
 <section id="ST-8" class="level2">
 <h2 class="anchored" data-anchor-id="ST-8">ST-8: <code>functions_arithmetic_decimal.yaml</code> gives each function’s result type, and nothing about how a result with …</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><code>functions_arithmetic_decimal.yaml</code> gives each function’s result type, and nothing about how a result with more digits than the result’s scale is rounded: always for <code>divide</code>, and for <code>add</code>, <code>subtract</code>, <code>multiply</code> when the precision passes 38 and the scale is borrowed. Casts between decimal scales (<code>specialized_record_expressions.md</code>) leave it open too. A cast of a double to a decimal leaves open both which value is rounded and how: DuckDB and Polars round the double product <code>x · 10^s</code>, Spark the double’s shortest decimal text (<code>1.005</code> to <code>DECIMAL(3,2)</code> is 1.00 on DuckDB and Polars, 1.01 on Spark). Engines round half to even (Polars) or half away from zero (DuckDB, Spark).</p>
 <p>Reproduction:</p>
@@ -497,8 +1175,8 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>The core’s <code>decimal_rescale</code> option allows <code>TIE_AWAY_FROM_ZERO</code>, <code>TIE_TO_EVEN</code> and <code>TRUNCATE</code> (docs/core-semantics.md); the reference rounds half away from zero. Decimal division is refused in every profile until #27.</li>
 <li>Could be expressed as: a <code>rounding</code> option on the decimal functions and casts, with the values of <code>round</code>’s.</li>
 </ul>
-<p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic_decimal.yaml#L49-L87"><code>functions_arithmetic_decimal.yaml</code> L49-L87</a> (and <code>add</code>/<code>subtract</code> L8-L47) give result types and <code>overflow</code> only, with no rounding. Existing issue: <a href="https://github.com/substrait-io/substrait/issues/1224">#1224</a> asks exactly this for the precision-38 borrow; divide’s always-inexact result and casts between scales are not in it. Related: <a href="https://github.com/substrait-io/substrait/issues/1318">#1318</a> (decimal handling, vbarua), <a href="https://github.com/substrait-io/substrait/pull/1223">#1223</a>, <a href="https://github.com/substrait-io/substrait/pull/1274">#1274</a>. Proposal drafted, not posted (the maintainer is discussing it with the Substrait community first): <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/substrait-proposals.md#st-8-decimal-rounding">substrait-proposals.md</a>.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-decimal-arith">polars-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-decimal-arith">duckdb-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-decimal-casts">polars-decimal-casts</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/other-facts.md#spark-double-to-decimal">spark-double-to-decimal</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/27">#27</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/1224" class="uri">https://github.com/substrait-io/substrait/issues/1224</a>, <a href="https://github.com/substrait-io/substrait/issues/1318" class="uri">https://github.com/substrait-io/substrait/issues/1318</a>, <a href="https://github.com/substrait-io/substrait/pull/1223" class="uri">https://github.com/substrait-io/substrait/pull/1223</a>, <a href="https://github.com/substrait-io/substrait/pull/1274" class="uri">https://github.com/substrait-io/substrait/pull/1274</a>, <a href="https://github.com/substrait-io/substrait/pull/1213" class="uri">https://github.com/substrait-io/substrait/pull/1213</a>, <a href="https://github.com/substrait-io/substrait/issues/1216" class="uri">https://github.com/substrait-io/substrait/issues/1216</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/probes/probes.json"><code>engines/polars/probes/probes.json</code></a>.</p>
+<p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic_decimal.yaml#L49-L87"><code>functions_arithmetic_decimal.yaml</code> L49-L87</a> (and <code>add</code>/<code>subtract</code> L8-L47) give result types and <code>overflow</code> only, with no rounding. Existing issue: <a href="https://github.com/substrait-io/substrait/issues/1224">#1224</a> asks exactly this for the precision-38 borrow; divide’s always-inexact result and casts between scales are not in it. Related: <a href="https://github.com/substrait-io/substrait/issues/1318">#1318</a> (decimal handling, vbarua), <a href="https://github.com/substrait-io/substrait/pull/1223">#1223</a>, <a href="https://github.com/substrait-io/substrait/pull/1274">#1274</a>. Proposal drafted, not posted (the maintainer is discussing it with the Substrait community first): <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/substrait-proposals.md#st-8-decimal-rounding">substrait-proposals.md</a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-decimal-arith">polars-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-decimal-arith">duckdb-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-decimal-casts">polars-decimal-casts</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/spark-facts.md#spark-double-to-decimal">spark-double-to-decimal</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/27">#27</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/1224" class="uri">https://github.com/substrait-io/substrait/issues/1224</a>, <a href="https://github.com/substrait-io/substrait/issues/1318" class="uri">https://github.com/substrait-io/substrait/issues/1318</a>, <a href="https://github.com/substrait-io/substrait/pull/1223" class="uri">https://github.com/substrait-io/substrait/pull/1223</a>, <a href="https://github.com/substrait-io/substrait/pull/1274" class="uri">https://github.com/substrait-io/substrait/pull/1274</a>, <a href="https://github.com/substrait-io/substrait/pull/1213" class="uri">https://github.com/substrait-io/substrait/pull/1213</a>, <a href="https://github.com/substrait-io/substrait/issues/1216" class="uri">https://github.com/substrait-io/substrait/issues/1216</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/probes/probes.json"><code>engines/polars/probes/probes.json</code></a>.</p>
 <p>Found by the Polars characterization (sverify_dev.probe_polars, engines/polars/probes/probes.json).</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: functions_arithmetic_decimal.yaml on main: result types only, no rounding and no options</li>
@@ -508,8 +1186,8 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </section>
 <section id="ST-9" class="level2">
 <h2 class="anchored" data-anchor-id="ST-9">ST-9: The <code>fp32</code> and <code>fp64</code> implementations of <code>add</code>, <code>subtract</code>, <code>multiply</code>, <code>divide</code>, <code>power</code>, <code>exp</code> and the …</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p>The <code>fp32</code> and <code>fp64</code> implementations of <code>add</code>, <code>subtract</code>, <code>multiply</code>, <code>divide</code>, <code>power</code>, <code>exp</code> and the other elementary functions have no option for a result too large for the type: only <code>rounding</code> (and <code>on_domain_error</code>, <code>on_division_by_zero</code> where they apply). The test cases expect IEEE 754’s <code>±inf</code> with the default options (<code>multiply.test</code>, since substrait#738), but nothing lets a plan ask for an error instead. <code>sum</code> and <code>avg</code> of <code>fp64</code> take <code>overflow: SILENT | SATURATE | ERROR</code>, which the YAML defines for integers only.</p>
 <p>Reproduction:</p>
@@ -522,8 +1200,8 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>The reference raises when an operation on finite doubles gives <code>±inf</code> (<code>Issue.infinite</code>): an inferred precondition the written plan checks on the data, as for a <code>SUM</code> that leaves 64 bits. The core allows both behaviours.</li>
 <li>Could be expressed as: an <code>overflow</code> option on the floating-point implementations, with <code>IEEE</code> (<code>±inf</code>) and <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>, and the meaning of <code>sum</code>’s existing <code>overflow</code> values stated for <code>fp32</code> and <code>fp64</code> (<code>SATURATE</code> to the largest finite value).</li>
 </ul>
-<p>Status: Narrower than recorded, still open on main (a4d8e00342d0): the test cases expect IEEE <code>±inf</code> on overflow with the default options (<code>multiply.test</code> L19-L21, likewise <code>add</code>, <code>subtract</code>, <code>divide</code>, <code>sum</code>, <code>exp</code>, since <a href="https://github.com/substrait-io/substrait/pull/738">#738</a>), but no fp implementation offers raising instead (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L45-L62"><code>functions_arithmetic.yaml</code> L45-L62</a>, <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L401-L412"><code>functions_arithmetic.yaml</code> L401-L412</a>, <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L445-L468"><code>functions_arithmetic.yaml</code> L445-L468</a>), and <code>sum</code>’s <code>overflow</code> values (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L1092-L1111"><code>functions_arithmetic.yaml</code> L1092-L1111</a>) are undefined for floats. No existing issue; <a href="https://github.com/substrait-io/substrait/issues/254">#254</a> (options undocumented). Proposal drafted, not posted (the maintainer is discussing it with the Substrait community first): <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/substrait-proposals.md#st-9-floating-point-overflow">substrait-proposals.md</a>.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-double-overflow">duckdb-double-overflow</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-double-arith">polars-double-arith</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/575">#575</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/254" class="uri">https://github.com/substrait-io/substrait/issues/254</a>, <a href="https://github.com/substrait-io/substrait/issues/996" class="uri">https://github.com/substrait-io/substrait/issues/996</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/analysis/Sverify/Analysis/Safety.lean"><code>analysis/Sverify/Analysis/Safety.lean</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/reference-semantics.md"><code>docs/reference-semantics.md</code></a>.</p>
+<p>Status: Narrower than recorded, still open on main (a4d8e00342d0): the test cases expect IEEE <code>±inf</code> on overflow with the default options (<code>multiply.test</code> L19-L21, likewise <code>add</code>, <code>subtract</code>, <code>divide</code>, <code>sum</code>, <code>exp</code>, since <a href="https://github.com/substrait-io/substrait/pull/738">#738</a>), but no fp implementation offers raising instead (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L45-L62"><code>functions_arithmetic.yaml</code> L45-L62</a>, <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L401-L412"><code>functions_arithmetic.yaml</code> L401-L412</a>, <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L445-L468"><code>functions_arithmetic.yaml</code> L445-L468</a>), and <code>sum</code>’s <code>overflow</code> values (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L1092-L1111"><code>functions_arithmetic.yaml</code> L1092-L1111</a>) are undefined for floats. No existing issue; <a href="https://github.com/substrait-io/substrait/issues/254">#254</a> (options undocumented). Proposal drafted, not posted (the maintainer is discussing it with the Substrait community first): <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/substrait-proposals.md#st-9-floating-point-overflow">substrait-proposals.md</a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-double-overflow">duckdb-double-overflow</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-double-arith">polars-double-arith</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/575">#575</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/254" class="uri">https://github.com/substrait-io/substrait/issues/254</a>, <a href="https://github.com/substrait-io/substrait/issues/996" class="uri">https://github.com/substrait-io/substrait/issues/996</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Safety.lean"><code>analysis/Sverify/Analysis/Safety.lean</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/reference-semantics.md"><code>docs/reference-semantics.md</code></a>.</p>
 <p>Found by the terminology of the loose core (#574), docs/core-semantics.md.</p>
 <ul>
 <li>Checked 2026-11-04 against substrait-extensions 0.106.0: functions_arithmetic.yaml: the fp implementations of add, subtract, multiply, divide, power and exp have <code>rounding</code> only; sum and avg of fp64 have <code>overflow</code></li>
@@ -533,8 +1211,8 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </section>
 <section id="ST-10" class="level2">
 <h2 class="anchored" data-anchor-id="ST-10">ST-10: <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> and <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> with <code>char_set: UTF8</code> say the implementation “should follow the utf8_unicode_ci …</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> and <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> with <code>char_set: UTF8</code> say the implementation “should follow the utf8_unicode_ci collations” of the Unicode Collation Algorithm (UTR #10), which is a collation, not a case mapping. Nothing says whether the mapping is Unicode’s simple one (one code point to one, the length kept) or the full one of SpecialCasing.txt (<code>ß</code> to <code>SS</code>, <code>ﬁ</code> to <code>FI</code>, <code>İ</code> to <code>i̇</code>, a final sigma). Engines differ: DuckDB maps code point by code point, Rust’s <code>str::to_uppercase</code> (Polars, DataFusion) maps in full. The <code>varchar&lt;L1&gt;</code> and <code>fixedchar&lt;L1&gt;</code> signatures return the input’s length, which a full mapping can exceed.</p>
 <p>Reproduction:</p>
@@ -543,21 +1221,22 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </ul>
 <p>How sverify handles it:</p>
 <ul>
-<li>The reference defines <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> and <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> as black boxes with Rust’s full mappings (<code>Text.upper</code>, <code>Text.lower</code>), and the written SQL raises on non-ASCII text for every engine (<code>ascii_only</code>, #70), where every engine agrees.</li>
+<li>The reference maps a character as DuckDB, Polars and Spark all map it and raises on one they map differently (<code>Issue.caseDiffers</code> under the option <code>case_mapping</code>, D51, which replaced D43’s raise on every non-ASCII character).</li>
 <li>Could be expressed as: a <code>case_mapping</code> option (<code>SIMPLE</code>, <code>FULL</code>) beside <code>char_set</code>, or <code>UTF8</code> defined as one of the two, with the length rule for the <code>varchar&lt;L1&gt;</code> and <code>fixedchar&lt;L1&gt;</code> signatures.</li>
 </ul>
 <p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_string.yaml#L985-L1037"><code>functions_string.yaml</code> L985-L1037</a> point <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a>/<a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> at the utf8_unicode_ci collation and return <code>varchar&lt;L1&gt;</code> for <code>varchar&lt;L1&gt;</code>, with nothing on simple or full case mapping; the test cases are ASCII only. No existing issue.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-case-mapping">duckdb-case-mapping</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-case">polars-case</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/70">#70</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/sql/core/strings.py"><code>python/src/sverify/sql/core/strings.py</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/replay/probes.json"><code>engines/duckdb/replay/probes.json</code></a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-case-mapping">duckdb-case-mapping</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-case">polars-case</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/70">#70</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/sql/core/strings.py"><code>python/src/sverify/sql/core/strings.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/replay/probes.json"><code>engines/duckdb/replay/probes.json</code></a>.</p>
 <p>Found by the DuckDB characterization (sverify_dev.probe observations, engines/duckdb/replay/probes.json).</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: functions_string.yaml on main: upper, lower with char_set [UTF8, ASCII_ONLY] and the utf8_unicode_ci sentence, nothing on simple or full mappings</li>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions v0.108.0: functions_string.yaml lower/upper and their test cases on main; the gap is there</li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: functions_string.yaml lower and upper (L984-L1037), tests/cases/string/upper.test and lower.test, which set an undefined full_unicode option (#1354); the gap is there. Drafted as a new issue proposing case_mapping: [SIMPLE, FULL] (substrait-proposals.md)</li>
 </ul>
 </section>
 <section id="ST-11" class="level2">
 <h2 class="anchored" data-anchor-id="ST-11">ST-11: <code>power</code> of <code>i64</code> (<code>functions_arithmetic.yaml</code>) returns <code>i64</code> and takes only <code>overflow</code></h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><code>power</code> of <code>i64</code> (<code>functions_arithmetic.yaml</code>) returns <code>i64</code> and takes only <code>overflow</code>. Nothing says what a negative exponent gives, whose result is not an integer: <code>power(2, -1)</code> could be <code>0</code> (truncated), an error, or a domain error, and the integer implementation has no <code>on_domain_error</code>.</p>
 <p>Reproduction:</p>
@@ -571,17 +1250,18 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>Could be expressed as: <code>on_domain_error: [NULL, ERROR]</code> on the integer implementations of <code>power</code>, as integer <code>divide</code> has, with a negative exponent as its domain error, or a sentence in the description.</li>
 </ul>
 <p>Status: Still open on main (a4d8e00342d0): <a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_arithmetic.yaml#L389-L412"><code>functions_arithmetic.yaml</code> L389-L412</a> gives <code>power(i64, i64) -&gt; i64</code> with <code>overflow</code> only and nothing on a negative exponent; <code>power.test</code> has positive integer exponents only. No existing issue; <a href="https://github.com/substrait-io/substrait/pull/1001">#1001</a> (closed) proposed <code>fp64</code> results and was declined to keep <code>int, int -&gt; int</code>.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-int-arith">polars-int-arith</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/pull/1001" class="uri">https://github.com/substrait-io/substrait/pull/1001</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/substrait/Sverify/Substrait/Profile.lean"><code>engines/substrait/Sverify/Substrait/Profile.lean</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/analysis/Sverify/Analysis/Safety.lean"><code>analysis/Sverify/Analysis/Safety.lean</code></a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-int-arith">polars-int-arith</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>; upstream <a href="https://github.com/substrait-io/substrait/pull/1001" class="uri">https://github.com/substrait-io/substrait/pull/1001</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/substrait/Sverify/Substrait/Profile.lean"><code>engines/substrait/Sverify/Substrait/Profile.lean</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Safety.lean"><code>analysis/Sverify/Analysis/Safety.lean</code></a>.</p>
 <p>Found by writing Profile.substrait (#444 step 2), engines/substrait/Sverify/Substrait/Profile.lean.</p>
 <ul>
 <li>Checked 2026-11-04 against substrait-extensions 0.106.0: functions_arithmetic.yaml: power(i64, i64) has <code>overflow</code> only; the fp implementations have no options</li>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions v0.108.0: functions_arithmetic.yaml power and tests/cases/arithmetic/power.test on main; the gap is there</li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: functions_arithmetic.yaml power and tests/cases/arithmetic/power.test; the gap is there. Drafted as a new issue linking #1001 (substrait-proposals.md)</li>
 </ul>
 </section>
 <section id="ST-12" class="level2">
 <h2 class="anchored" data-anchor-id="ST-12">ST-12: <code>IfThen</code> and <code>Switch</code> short-circuit and <code>coalesce</code> stops at the first non-null argument, so the spec makes …</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><code>IfThen</code> and <code>Switch</code> short-circuit and <code>coalesce</code> stops at the first non-null argument, so the spec makes those lazy. It does not say whether <code>and</code> and <code>or</code> evaluate an operand that does not decide the result (it gives Kleene truth tables only), or whether a filter or join condition may be evaluated on rows that a relation below it removes. Both decide whether a function that raises (an integer division by zero, a failing cast, an overflow) raises for a plan. DuckDB’s <code>AND</code>/<code>OR</code> are lazy as conditions and eager as values; Polars’s <code>&amp;</code> and <code>|</code> evaluate every operand (#604). Polars’s eager <code>when/then/otherwise</code> (under <code>group_by().agg</code> and <code>over()</code>) and <code>coalesce</code> depart from the spec’s lazy <code>IfThen</code> and <code>coalesce</code>.</p>
 <p>Reproduction:</p>
@@ -594,17 +1274,18 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>Could be expressed as: a statement in the expression semantics that a function’s raise counts only on rows where its value is needed (lazy <code>IfThen</code>, <code>coalesce</code>, <code>and</code>, <code>or</code>), and that a filter is evaluated only on the rows of its input; or an option on those functions (<code>evaluation: LAZY | EAGER</code>) for producers to ask for.</li>
 </ul>
 <p>Status: Partly specified on main (a4d8e00342d0): <code>IfThen</code> and <code>Switch</code> short-circuit, so a branch not taken cannot raise (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/site/docs/expressions/specialized_record_expressions.md#L30-L53"><code>specialized_record_expressions.md</code> L30-L53</a>), and <code>coalesce</code> does not evaluate the arguments after the first non-null (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_comparison.yaml#L262-L267"><code>functions_comparison.yaml</code> L262-L267</a>). Still open: <code>and</code>/<code>or</code> give Kleene truth tables only (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/extensions/functions_boolean.yaml#L8-L66"><code>functions_boolean.yaml</code> L8-L66</a>), and nothing says whether a filter or join condition may be evaluated on rows a relation below removes (<a href="https://github.com/substrait-io/substrait/blob/a4d8e00342d0/site/docs/relations/logical_relations.md#L124-L142"><code>logical_relations.md</code> L124-L142</a>). No existing issue.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-short-circuit">duckdb-exec-short-circuit</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-filter-pushdown">duckdb-exec-filter-pushdown</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-exec-when-eager">polars-exec-when-eager</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-exec-predicate-pushdown">polars-exec-predicate-pushdown</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/444">#444</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/604">#604</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/areas.json"><code>engines/areas.json</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/analysis/Sverify/Analysis/Guards.lean"><code>analysis/Sverify/Analysis/Guards.lean</code></a>.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-short-circuit">duckdb-exec-short-circuit</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-filter-pushdown">duckdb-exec-filter-pushdown</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-exec-when-eager">polars-exec-when-eager</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-exec-predicate-pushdown">polars-exec-predicate-pushdown</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/444">#444</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/604">#604</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/areas.json"><code>engines/areas.json</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Guards.lean"><code>analysis/Sverify/Analysis/Guards.lean</code></a>.</p>
 <p>Found by the characterization pipeline, round 1 (execution area).</p>
 <ul>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions 0.106.0: Not checked against the spec text yet; to confirm in round 2 (expressions/conditionals, functions_boolean.yaml).</li>
 <li>Checked 2026-11-04 against substrait main@a4d8e00342d0, substrait-extensions v0.108.0: specialized_record_expressions.md (IfThen, Switch), functions_comparison.yaml (coalesce), functions_boolean.yaml, relations/logical_relations.md (Filter, Join) on main; IfThen/Switch/coalesce are specified lazy, and/or and relation evaluation order are open</li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: specialized_record_expressions.md IfThen and Switch, functions_comparison.yaml coalesce, functions_boolean.yaml and/or, logical_relations.md; the gap is there, as recorded. Drafted as a new issue (substrait-proposals.md)</li>
 </ul>
 </section>
 <section id="ST-16" class="level2">
 <h2 class="anchored" data-anchor-id="ST-16">ST-16: <code>on_log_zero</code> lists <code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a> and <code>MINUS_INFINITY</code></h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0 to main@a4d8e00342d0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0 to main@a4d8e00342d0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><code>on_log_zero</code> lists <code>NAN</code>, <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a> and <code>MINUS_INFINITY</code>. Spark (and Hive before it) returns NULL for the logarithm of zero, as it does for a negative argument, which <code>on_domain_error: NULL</code> covers. Substrait cannot express Spark’s <code>ln(0)</code>.</p>
 <p>Reproduction:</p>
@@ -614,21 +1295,22 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </ul>
 <p>How sverify handles it:</p>
 <ul>
-<li>The reference raises (<code>on_log_zero: ERROR</code>); the Spark profile guards <code>x = 0</code> before the log, so a plan never sees Spark’s NULL.</li>
+<li>The reference raises (<code>on_log_zero: ERROR</code>); Spark’s profile states Spark’s NULL at <code>x ≤ 0</code>, <code>-0.0</code> included (<code>FMath.sparkNull</code>); a plan verified under the reference raises before it reaches one.</li>
 <li>Could be expressed as: add <code>NULL</code> to <code>on_log_zero</code>’s values, as <code>on_domain_error</code> has it.</li>
 </ul>
-<p>Status: Open on main (ecb826b53abd, 2026-11-05): <code>functions_logarithmic.yaml</code> gives <code>ln</code>, <code>log10</code>, <code>log2</code>, <code>logb</code> and <code>log1p</code> <code>on_log_zero: [NAN, ERROR, MINUS_INFINITY]</code>, while their <code>on_domain_error</code> lists <code>NULL</code>. No existing issue or PR (searched <code>on_log_zero</code>, “log of zero null”).</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/other-facts.md#spark-math-domain">spark-math-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-math-domain">polars-math-domain</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-math-domain">duckdb-R15-math-domain</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/738">#738</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/215">#215</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a>.</p>
+<p>Status: Open on main (ecb826b53abd, 2026-11-05): <code>functions_logarithmic.yaml</code> gives <code>ln</code>, <code>log10</code>, <code>log2</code>, <code>logb</code> and <code>log1p</code> <code>on_log_zero: [NAN, ERROR, MINUS_INFINITY]</code>, while their <code>on_domain_error</code> lists <code>NULL</code>. No existing issue or PR (searched <code>on_log_zero</code>, “log of zero null”). On main b1fb698a3e4e (= v0.110.0) still open; <code>ln.test</code> L17 expects <code>null</code> under <code>on_log_zero: NAN</code>, which <a href="https://github.com/substrait-io/substrait/issues/1354">#1354</a> (ST-15) reports. Drafted for #1093 as a new issue.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/spark-facts.md#spark-math-domain">spark-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-math-domain">polars-math-domain</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-math-domain">duckdb-R15-math-domain</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/738">#738</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/215">#215</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md"><code>docs/core-semantics.md</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a>.</p>
 <p>Found by the Spark characterization (#738): sverify_dev.probe_spark, probe double-math-domain.</p>
 <ul>
 <li>Checked 2026-11-05 against substrait main@a4d8e00342d0: extensions/functions_logarithmic.yaml on main: on_log_zero values [NAN, ERROR, MINUS_INFINITY] for every logarithm</li>
 <li>Checked 2026-11-07 against substrait main ecb826b53abd: triage: main compared; substrait-io/substrait searched</li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: functions_logarithmic.yaml on_log_zero still [NAN, ERROR, MINUS_INFINITY]; tests/cases/logarithmic/ln.test L17 expects null under on_log_zero:NAN, which #1354 reports. Drafted as a new issue proposing a NULL value (substrait-proposals.md)</li>
 </ul>
 </section>
 <section id="ST-17" class="level2">
 <h2 class="anchored" data-anchor-id="ST-17">ST-17: <code>replace(input, substring, replacement)</code> does not say what an empty <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> matches</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p><code>replace(input, substring, replacement)</code> does not say what an empty <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> matches. DuckDB returns the input unchanged (a NULL for a NULL replacement), and Polars and Rust’s <code>str::replace</code> insert the replacement before every character and at the end.</p>
 <p>Reproduction:</p>
@@ -640,17 +1322,18 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>The reference’s <code>replace(s, '', r)</code> is <code>s</code> (D44), as DuckDB’s. The writers fold the empty pattern to <code>s</code>; Polars’s insertion at every character is never run (#1508).</li>
 <li>Could be expressed as: one sentence in the description (an empty substring matches nowhere, or at every character boundary), or an option.</li>
 </ul>
-<p>Status: <code>functions_string.yaml</code> (substrait-extensions 0.106.0): <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a> is “Replace all occurrences of the substring with the replacement string” and says nothing of an empty substring. Not searched upstream.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-replace-empty-pattern">duckdb-replace-empty-pattern</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/polars-facts.md#polars-string-natives">polars-string-natives</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/1508">#1508</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/sql_lift/strings.py"><code>python/src/sverify/sql_lift/strings.py</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/ibis_substrait/strings.py"><code>python/src/sverify/ibis_substrait/strings.py</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/src/sverify/sql/core/strings.py"><code>python/src/sverify/sql/core/strings.py</code></a>.</p>
+<p>Status: Open on main (b1fb698a3e4e, = v0.110.0): <a href="https://github.com/substrait-io/substrait/blob/b1fb698a3e4e/extensions/functions_string.yaml#L854-L888"><code>functions_string.yaml</code> L854-L888</a>: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a> is “Replace all occurrences of the substring with the replacement string” and says nothing of an empty substring; <code>replace.test</code> has no such case. No existing issue (searched “replace empty”). Drafted for #1093 as a new issue.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-replace-empty-pattern">duckdb-replace-empty-pattern</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/polars-facts.md#polars-string-natives">polars-string-natives</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/1508">#1508</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/sql_lift/strings.py"><code>python/src/sverify/sql_lift/strings.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/ibis_substrait/strings.py"><code>python/src/sverify/ibis_substrait/strings.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/sql/core/strings.py"><code>python/src/sverify/sql/core/strings.py</code></a>.</p>
 <p>Found by the text semantics of the reference (#1508).</p>
 <ul>
 <li>Checked 2026-11-17 against substrait-extensions 0.106.0: functions_string.yaml: replace’s description and its two impls (string and varchar<l>) say nothing of an empty substring; the options are case_sensitivity only</l></li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: functions_string.yaml replace and tests/cases/string/replace.test; the gap is there, no existing issue. Drafted as a new issue (substrait-proposals.md)</li>
 </ul>
 </section>
 <section id="ST-18" class="level2">
 <h2 class="anchored" data-anchor-id="ST-18">ST-18: Decimal <code>add</code> and <code>subtract</code> do not say whether each operand is brought to the result type first</h2>
-<div class="ledger-meta">
-<p>Project: Substrait 0.106.0; status: confirmed; kind: spec-gap.</p>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">Substrait 0.106.0</span> <span class="lg-tag">spec gap</span></p>
 </div>
 <p>Decimal <code>add</code> and <code>subtract</code> do not say whether each operand is brought to the result type first. DuckDB casts both operands to it and raises on an operand that does not fit, also where the exact sum does; an engine that adds the exact values returns the sum.</p>
 <p>Reproduction:</p>
@@ -662,11 +1345,12 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>The reference’s decimal <code>+</code> and <code>-</code> check each operand that can exceed 38 digits at the result’s scale, and raise as DuckDB does (D56); the inferred precondition is <code>|a| &lt; 10^(38 - s)</code>.</li>
 <li>Could be expressed as: one sentence in the description (operands are cast to the result type first, or the sum is exact and only the result is checked).</li>
 </ul>
-<p>Status: <code>functions_arithmetic_decimal.yaml</code> (substrait-extensions 0.106.0): <code>add</code> and <code>subtract</code> give the result type <code>DECIMAL&lt;P,S&gt;</code> and say nothing of how the operands reach it. Not searched upstream.</p>
-<p>See: facts <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-decimal-addsub-operand-cast">duckdb-decimal-addsub-operand-cast</a>; issues <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/1484">#1484</a>; files <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/frontend/Sverify/Frontend/Parse.lean"><code>frontend/Sverify/Frontend/Parse.lean</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/python/tests/test_decimal_operand_cast.py"><code>python/tests/test_decimal_operand_cast.py</code></a>.</p>
+<p>Status: Open on main (b1fb698a3e4e, = v0.110.0): <a href="https://github.com/substrait-io/substrait/blob/b1fb698a3e4e/extensions/functions_arithmetic_decimal.yaml#L7-L47"><code>functions_arithmetic_decimal.yaml</code> L7-L47</a>: <code>add</code> and <code>subtract</code> give the result type, which borrows scale past precision 38, and say nothing of how the operands reach it; there is no decimal <code>add.test</code>. Related: <a href="https://github.com/substrait-io/substrait/issues/1224">#1224</a>, the borrow’s rounding (ST-8). Drafted for #1093 as a comment there.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/duckdb-facts.md#duckdb-decimal-addsub-operand-cast">duckdb-decimal-addsub-operand-cast</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/1484">#1484</a>; upstream <a href="https://github.com/substrait-io/substrait/issues/1224" class="uri">https://github.com/substrait-io/substrait/issues/1224</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/frontend/Sverify/Frontend/Parse.lean"><code>frontend/Sverify/Frontend/Parse.lean</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_decimal_operand_cast.py"><code>python/tests/test_decimal_operand_cast.py</code></a>.</p>
 <p>Found by the DuckDB coercion census (#1484).</p>
 <ul>
 <li>Checked 2026-11-19 against substrait-extensions 0.106.0: functions_arithmetic_decimal.yaml: add and subtract’s description and result type say nothing of how operands reach the result type</li>
+<li>Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: functions_arithmetic_decimal.yaml add and subtract; the gap is there. Under the YAML’s own borrowed types it shows as a double rounding (dec&lt;38,10&gt; + dec&lt;38,10&gt; -&gt; dec&lt;38,9&gt;). Drafted as a comment on #1224 (substrait-proposals.md)</li>
 </ul>
 
 

@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -705,7 +705,7 @@ main section.level2 {
 <td>DuckDB</td>
 <td><code>BinFn.pair</code></td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.pair" class="gdls-link gdls-code">pair</a></td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-list-functions-nulls.json">duckdb-list-functions-nulls</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-list-value-null.json">duckdb-list-value-null</a></td>
 <td>the same</td>
 </tr>
 <tr class="odd">
@@ -1194,7 +1194,7 @@ main section.level2 {
 <td>Python glue</td>
 <td><code>routes.verified</code>, <code>routes.not_verified</code>, <code>cli/_discover.py</code>, <code>substrait_export._refuse_unverified</code>; sverify-dbt’s per-test status (<code>dbt/src/sverify_dbt/check.py</code>)</td>
 <td><code>python/src/sverify/</code>, <code>dbt/src/sverify_dbt/</code></td>
-<td>The reads after the decision: a run, a discovered transform’s status and an export call <a href="../reference/Report.html#sverify.Report" class="gdls-link gdls-code">Report</a>’s functions. A dbt test is proved when its own condition is <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a> and it needs no source test, whether or not the model may raise, since dbt runs the model. The <code>sverify_proved</code> selector assumes a build of the same compile that runs the upstream tests first, in which a relation’s rows change only when dbt builds it (<a href="../dbt/how-to-dbt.html#skip-the-proved-tests">skip the proved tests</a>)</td>
+<td>The reads after the decision: a run, a discovered transform’s status and an export call <a href="../reference/Report.html#sverify.Report" class="gdls-link gdls-code">Report</a>’s functions. A dbt test is proved when its own condition is <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a> and it needs no source test, whether or not the model may raise, since dbt runs the model. The <code>sverify_proved</code> selector assumes a build of the same compile that runs the upstream tests first, in which a relation’s rows change only when dbt builds it (<a href="../dbt/how-to-dbt.html#skip-the-proved-tests">skip the proved tests</a>). A <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref</a>’s or <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>’s date and timestamp columns are assumed inside the reference’s dates, 0001-01-01 to 9999-12-31, which sverify checks when it reads a table (<a href="../reference/engines.Connection.html#sverify.engines.Connection.put" class="gdls-link gdls-code">Connection.put</a>) and nothing checks under dbt, where dbt reads them (<a href="../semantics/reference-semantics.html#temporal">temporal</a>)</td>
 <td></td>
 </tr>
 <tr class="odd">
@@ -1208,7 +1208,7 @@ main section.level2 {
 <td>Python glue</td>
 <td>Polars’s window translation (<code>Windows.frame</code>, <code>Windows.fold</code>, <code>Windows.framewise</code>)</td>
 <td><code>engines/polars/src/sverify_polars/engine.py</code></td>
-<td>The frames of every Polars window aggregate. The writer forms each row’s frame (<code>Windows.frame</code>) and aggregates its values, by block folds (<code>SUM</code>, <code>AVG</code>, <code>MIN</code>, <code>MAX</code>, <code>COUNT</code>; <code>MIN</code> and <code>MAX</code> of doubles through <code>shims.min_ignore_nan</code> and <code>shims.max_nan_greatest</code>) or by regrouping each frame’s values (<code>framewise</code>: <code>VAR</code>, <code>STDDEV</code> and <code>STRING_AGG</code>). What is proved is the aggregate of a frame’s values (<code>FloatBounds.StdModel.core_var_polars</code> for the variances over every partition into blocks and every order, <code>Polars.min_ignore_nan</code> and <code>Polars.max_nan_greatest</code> for the extremes). That the writer’s frames are the reference’s frames is trusted. Polars’s own rolling and <code>over</code> aggregates are other algorithms (polars-window-agg, polars-rolling-var, polars-var-over, polars-rolling-sum-float) and are not used. Run in Polars’s CI job (<code>engines/polars/tests/test_polars_windows.py</code>, <code>test_polars_window_framewise.py</code>)</td>
+<td>The frames of every Polars window aggregate. The writer forms each row’s frame (<code>Windows.frame</code>) and aggregates its values, by block folds (<code>SUM</code>, <code>AVG</code>, <code>MIN</code>, <code>MAX</code>, <code>COUNT</code>; <code>MIN</code> and <code>MAX</code> of doubles through <code>shims.min_ignore_nan</code> and <code>shims.max_nan_greatest</code>) or by regrouping each frame’s values (<code>framewise</code>: <code>VAR</code>, <code>STDDEV</code> and <code>STRING_AGG</code>). What is proved is the aggregate of a frame’s values (<code>FloatBounds.StdModel.core_var_polars</code> for the variances over every partition into blocks and every order, <code>Polars.min_ignore_nan</code> and <code>Polars.max_nan_greatest</code> for the extremes). That the writer’s frames are the reference’s frames is trusted, and so is a double <code>AVG</code> of a frame without values or of NULLs only being NULL: the plan writes no empty guard around it (ruling 414, part 6), and <code>test_a_windowed_avg_of_no_values_is_null</code> tests both. Polars’s own rolling and <code>over</code> aggregates are other algorithms (polars-window-agg, polars-rolling-var, polars-var-over, polars-rolling-sum-float) and are not used. Run in Polars’s CI job (<code>engines/polars/tests/test_polars_windows.py</code>, <code>test_polars_window_framewise.py</code>)</td>
 <td>A proof of the frames (<a href="https://github.com/AlexanderNenninger/sverify/issues/2544">#2544</a>)</td>
 </tr>
 <tr class="odd">
@@ -1248,89 +1248,96 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td>Python glue</td>
+<td>Which joins run in an engine’s sorted as-of form (<code>_Parser.asof_shape</code>, <code>_asof_layers</code>, <code>_asof_numbered</code>; <a href="../reference/engines.plan.asof_joins.html#sverify.engines.plan.asof_joins" class="gdls-link gdls-code">asof_joins</a> for Polars)</td>
+<td><code>python/src/sverify/sql/core/_base.py</code></td>
+<td>The checker lists the as-of sites a builder writes (<code>AsofSite.written</code>), and the writers on DuckDB, Polars and Spark write a site in the engine’s sorted as-of form, which finds each left row’s latest match without pairing every row (the engine’s own as-of join, or the form its writer states for it), only where this check reads its layers as keeping each left row’s latest match: a <code>ROW_NUMBER</code> ranking sorted by the right <code>on</code> column, latest first, partitioned by the left row’s number and every column that number is partitioned by, over left columns only, then the filter that keeps the first row. That makes each partition one left row in both shapes it accepts: <a href="../reference/asof_join.html#sverify.asof_join" class="gdls-link gdls-code">sverify.asof_join</a>’s, numbered over the whole input, and the lift of <code>ASOF JOIN</code>, numbered within the partition of every left column. What is proved is that the builder’s number is a key of the left rows (<code>Rel.numberedAt_key</code>), and for a tolerance the whole step (<code>AsofSite.ranked</code>, <code>Rel.tolerateSites_refines</code>, #3833). What is trusted is this check for plain sites, and that the lift’s number is a key: it is sound, unproved, and not recognised by <code>AsofSite.ranked</code> (ruling 424 amendment H and its correction)</td>
+<td>A key lemma for the lift’s numbering, so that <code>AsofSite.ranked</code> admits its shape and the checker reports the gate for every plain site</td>
+</tr>
+<tr class="odd">
+<td>Python glue</td>
 <td>Polars’s as-of join (<code>Translator.asof_join</code>)</td>
 <td><code>engines/polars/src/sverify_polars/engine.py</code></td>
 <td>An as-of join runs as Polars’s <code>join_asof</code> over both sides sorted by the <code>on</code> column in the reference’s order (<code>ordered</code>: one zero, one NaN), right rows with a NULL <code>on</code> filtered first. With <code>by</code> columns Polars checks no sortedness (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-join-asof.json">polars-join-asof</a>), so the result rests on this sort (ruling 424 G8). The tests run the join against <code>Rel.eval</code> on unsorted rows with NULL and repeated <code>on</code> values, under streaming (<code>python/tests/test_asof.py</code>)</td>
 <td></td>
 </tr>
-<tr class="odd">
-<td>Python glue</td>
-<td>A tolerance’s written form on Polars and Spark (<code>NativeAsof.bound</code>, <code>Translator.asof_join</code>)</td>
-<td><code>python/src/sverify/sql/core/_base.py</code>, <code>engines/polars/src/sverify_polars/engine.py</code></td>
-<td>An as-of join with a tolerance runs as the engine’s own as-of join of the plain site, then the tolerance’s conjunct on each matched pair, the match tested first. The rule is per site: the form runs where the conjunct’s own bound carries no check in the run (ruling 424, amendment F). Until the checker reports that per site, Polars reads it off the run’s checks, and Spark takes the form only for a plan in whose report no runtime issue is left (amendment G), which is stricter; Spark writes its checks as on every run. What is proved is the order argument over one left row’s candidates (<code>latest_notBelow</code>, <code>notBelow_nil</code> in <code>analysis/Sverify/Analysis/AsofExact.lean</code>): the latest candidates within the bound are the latest candidates when one of those is within it, and none are otherwise, ties included. What is trusted is the step from there to the two plans: that the written form returns a result the tolerance site allows. Python checks the ranking window and that the bound and the <code>on</code> column are numbers of one kind (<code>_Parser.asof_shape</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.native_asof" class="gdls-link gdls-code">native_asof</a>) until the checker reports them</td>
-<td><code>AsofSite.tolerated_refines</code>, a theorem over the two plans (<a href="https://github.com/AlexanderNenninger/sverify/issues/3833">#3833</a>)</td>
-</tr>
 <tr class="even">
+<td>Python glue</td>
+<td>Spark’s as-of join (<code>SparkDialect.asof_join</code>)</td>
+<td><code>engines/spark/src/sverify_spark/dialect.py</code></td>
+<td>An as-of join runs on Spark as a union of both sides and one window, since Spark 4.3’s own <code>ASOF JOIN</code> scans a key group once per left row (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-asof-join-scan.json">spark-asof-join-scan</a>; ruling 440). The translation is trusted on four points. Keys: a right row with a NULL key is left out, and the window’s partition holds the rows of equal keys. Time: a right row sorts before a left row of its <code>on</code> value, a left row with a NULL <code>on</code> sorts first, and a right row with a NULL <code>on</code> is left out. Latest: the frame up to a left row holds the right rows of its keys at or before its <code>on</code>, and <code>last_value</code> takes the last, one of the tied rows at a tie. Unmatched: a left row without a match reads NULL right columns, and an inner join keeps the rows with a match. The union coerces no column: keys and <code>on</code> are cast on both sides to the kind they are compared at, and each side’s row travels in a struct of its own. The probe compares the form with <code>ASOF JOIN</code> on its grid (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-asof-union-window.json">spark-asof-union-window</a>), and the tests compare it with <code>Rel.eval</code>: every kind of <code>on</code> column, unsorted sides, ties, NULLs, doubles with NaN and both zeros, each carried column’s type, opaque columns, a chain of joins, with a tolerance and without (<code>engines/spark/tests/test_spark_asof.py</code>). The form is written for the sites the writer admits (<code>_Parser.native_asof</code>: a builder’s or the lift’s site with one output row per left row). It was not held against Spark’s own golden results for <code>ASOF JOIN</code>, which the replay cannot run through sverify’s SQL</td>
+<td>A proof in Lean, once the core states a union, a last non-NULL value and a struct</td>
+</tr>
+<tr class="odd">
 <td>parser</td>
 <td><code>parse</code>, <a href="../reference/Node.write.html#sverify.Node.write" class="gdls-link gdls-code">write</a></td>
 <td><code>frontend/Sverify/Frontend/Parse.lean</code>, <code>frontend/Sverify/Frontend/Write.lean</code></td>
 <td>That <code>parse</code> gives the input JSON the meaning Substrait gives it; only the round trip <code>parse (write r) = r</code> is checked, at run time (<a href="#the-parser">the parser</a>)</td>
 <td><a href="https://github.com/AlexanderNenninger/sverify/issues/2528">#2528</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Python glue</td>
 <td><code>contracts._own_verdict</code></td>
 <td><code>python/src/sverify/contracts.py</code></td>
 <td>Under <code>semantics="duckdb"</code>, puts the verdict under DuckDB’s profile (<a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>, covered by <code>contract_sound_profile</code> and <code>keys_sound_profile</code> and their <code>_assumed</code> and <code>_reset</code> variants) in place of the reference’s</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Python glue</td>
 <td><code>_context.of_sql</code>, <code>of_ibis</code>, <code>bind</code></td>
-<td><code>python/src/sverify/_context.py</code>, <code>python/src/sverify/sql_lift/_base.py</code></td>
-<td>The context source (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d80-environment-values-are-inputs-the-context-source">D80</a>): the frontends read <code>CURRENT_TIMESTAMP</code> and <code>CURRENT_DATE</code> as the columns of <code>sverify_context</code>, a one-row input, and a run binds it once as literals. Every theorem holds for every binding; what is trusted is the rewrite, and that the engine gives one value per statement (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-current-timestamp-per-statement.json">duckdb-current-timestamp-per-statement</a>)</td>
+<td><code>python/src/sverify/_context.py</code>, <code>python/src/sverify/sql_lift/surface.py</code></td>
+<td>The context source (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d80-environment-values-are-inputs-the-context-source">D80</a>): the frontends read <code>CURRENT_TIMESTAMP</code> and <code>CURRENT_DATE</code> as the columns of <code>sverify_context</code>, a one-row input, and a run binds it once as literals. Every theorem holds for every binding in the clock’s range, 1900-01-01 to before 3000-01-01, which each run checks (ruling 448); what is trusted is the rewrite, and that the engine gives one value per statement (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-current-timestamp-per-statement.json">duckdb-current-timestamp-per-statement</a>)</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Python glue</td>
 <td><code>Report._bind_context</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.context_native" class="gdls-link gdls-code">Dialect.context_native</a></td>
 <td><code>python/src/sverify/report.py</code>, <code>python/src/sverify/sql/core/_base.py</code></td>
-<td>The context source in written SQL (ruling 395): <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> adds a first CTE, <code>sverify_context</code>, that binds <code>now</code> and <code>today</code> to the engine’s own <code>CURRENT_TIMESTAMP</code> and <code>CURRENT_DATE</code> at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-current-timestamp-per-statement.json">duckdb-current-timestamp-per-statement</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-current-timestamp-per-query.json">spark-current-timestamp-per-query</a>), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn’t the function’s and SQL of more than one statement are refused. Tested by <code>python/tests/test_context.py</code> and <code>engines/spark/tests/test_spark_context.py</code></td>
+<td>The context source in written SQL (ruling 395): <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> adds a first CTE, <code>sverify_context</code>, that binds <code>now</code> and <code>today</code> to the engine’s own <code>CURRENT_TIMESTAMP</code> and <code>CURRENT_DATE</code> at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-current-timestamp-per-statement.json">duckdb-current-timestamp-per-statement</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-current-timestamp-per-query.json">spark-current-timestamp-per-query</a>), that the engine’s clock reads a time in the clock’s range, which nothing checks in written SQL (ruling 448), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn’t the function’s and SQL of more than one statement are refused. Tested by <code>python/tests/test_context.py</code> and <code>engines/spark/tests/test_spark_context.py</code></td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Python glue</td>
 <td><code>lean_rows</code>, <code>lean_values</code></td>
 <td><code>python/src/sverify/_lean_eval.py</code></td>
 <td>The oracle of the differential tests and the counterexamples: prints <code>Rel.eval</code>’s rows and parses them back. <code>--raises</code> reports the reference’s raises, except a raise inside a window, and one on a join pair that the key index skips</td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>plugins</td>
 <td><a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> (<a href="../reference/profiles.Profile.html#sverify.profiles.Profile.checker" class="gdls-link gdls-code">Profile.checker</a>, <code>Runtime.run</code>, <a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a>, <a href="../reference/profiles.Profile.html#sverify.profiles.Profile.settings" class="gdls-link gdls-code">Profile.settings</a>, <a href="../reference/types.Needed.html#sverify.types.Needed.sql" class="gdls-link gdls-code">sql</a>)</td>
 <td><code>python/src/sverify/profiles.py</code></td>
 <td>An engine package’s checker, runner, dialect and settings, trusted as sverify’s own are; each plugin checks <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> against the version it was built for</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>engines</td>
 <td>DuckDB 2.0, Polars 2.2, Spark 4.3</td>
 <td></td>
 <td>That the engine returns a result its table allows for the plan it is given (<code>Engine.Runs</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states">D77</a>)</td>
 <td>Each engine’s facts and replays test it</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>frontends</td>
 <td>The Ibis producer, the SQLGlot lift, the request builder</td>
 <td><code>python/src/sverify/ibis_substrait/</code>, <code>python/src/sverify/sql_lift/</code>, <code>python/src/sverify/contracts.py</code></td>
 <td>That the plan is the one the user meant</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>engine facts</td>
 <td><code>docs</code>, <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>probe</code>, <code>fuzz</code>, <code>proof</code></td>
 <td><code>engines/&lt;engine&gt;/facts/</code></td>
 <td>What an engine computes, by provenance: its documentation, its source, a probe, a fuzzer, a proof (<code>engine-fact</code> skill)</td>
 <td>Each fact’s evidence</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>size hypothesis</td>
 <td><code>Rel.Small</code>, <code>Text.sizeCap</code></td>
 <td><code>analysis/Sverify/Analysis/Contracts/Sound.lean</code>, <code>core/Sverify/Core/Text.lean</code></td>
 <td>Fewer than 2⁶² rows a window reads, strings under 2³² characters (<a href="../semantics/reference-semantics.html#overrides">the size hypothesis</a>)</td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>toolchain</td>
 <td>Lean <code>v4.35.0</code></td>
 <td><code>lean-toolchain</code></td>
@@ -1355,12 +1362,11 @@ main section.level2 {
 <li><p>The generated aggregate lift entries have no <code>#guard</code> that ties their JSON to the proved measure. None states that every argument is evaluated on every path. A script over the JSON checks both.</p></li>
 <li><p>In the exact limbs of a maintained double sum, <code>limbs_grouped</code> is integer arithmetic. Nothing in Lean ties the split an engine computes to <code>exactOf</code> (<code>limbSplit_sound</code>). A run-time check tests each limb’s normal form.</p></li>
 <li><p><code>Rel.evalChoices</code> has no theorem for ordering measures.</p></li>
-<li><p>The check of the assumed issues (<code>assumedCheck</code>) has no theorem that it passes only where no assumed issue occurs (<a href="https://github.com/AlexanderNenninger/sverify/issues/2018">#2018</a>). Its <code>SUM</code> sites sum in 38 digits at the argument’s scale (<code>Measure.wide</code>).</p>
+<li><p>The check of the assumed issues (<code>assumedCheck</code>, #2018) is proved at expression sites. Where the check passes, no overflow to ±∞ occurs at a filter, a projection, a join condition, or an aggregate’s grouping expression, argument or filter (<code>assumedCheck_sound</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/4020">#4020</a>).</p>
 <ul>
-<li>For integers, 38 digits hold every partial sum within the size hypothesis’s 2⁶³ rows.</li>
-<li>A <code>DECIMAL(p, s)</code> widens only for p ≤ 27. There 38 digits hold the partial sums of fewer than 10^(38 − p) values, at least 10¹¹.</li>
-</ul>
-<p>Past that count each engine’s decimal <code>SUM</code> raises (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-arith.json">DuckDB</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-arith.json">Polars</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-arith.json">Spark</a> under ANSI). So the check stops the run.</p></li>
+<li>An aggregate’s or a window’s own ±∞ (<code>Measure.infCheck</code>, the frames) has no theorem. For <code>SUM(x * y)</code>, the issue at <code>x * y</code> is both the row’s overflow and the sum’s. The theorem covers the row’s, and the bridge to <code>Rel.HasIssue</code> (<code>assumedCheck_sound_hasIssue</code>) says nothing there, as <code>x * y</code> is a measure’s argument. For a window, the check covers the frames of one tie order, and the run’s <code>sumWraps</code> guard (on Spark, ANSI) stops an overflow under another.</li>
+<li>The <code>SUM</code> sites sum in 38 digits at the argument’s scale (<code>Measure.wide</code>). For integers, 38 digits hold every partial sum within the size hypothesis’s 2⁶³ rows. A <code>DECIMAL(p, s)</code> widens only for p ≤ 27. There 38 digits hold the partial sums of fewer than 10^(38 − p) values, at least 10¹¹. Past that count each engine’s decimal <code>SUM</code> raises (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-arith.json">DuckDB</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-arith.json">Polars</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-arith.json">Spark</a> under ANSI), so the check stops the run.</li>
+</ul></li>
 <li><p><code>UnFn.dkind</code> is a decimal kind without the overflow check. A parsed plan builds it only where its precision holds the value (<code>Parse.Rel.settleDivs</code>). It also builds it where nothing reads the precision: a comparison’s side (<code>UnFn.apply_dkind_precision</code>).</p></li>
 <li><p>DuckDB’s implicit coercions rest on its facts and tests, and no theorem models them. They occur in the SQL the lift reads, and in the SQL the writer leaves DuckDB to coerce (a date compared with a timestamp).</p></li>
 <li><p>Spark’s SQL (<code>sverify_spark.sql</code>, #866) is read by the same hand-written rules as DuckDB’s. It is tested Python, with no generated entry yet. SQLGlot reads the text (<code>read="spark"</code>). Each construct the lift reads names the Spark fact that states what Spark computes (<code>RULES</code>). The lift’s results are compared with Spark 4.3’s own on a local session (<code>engines/spark/tests/test_sql_lift_spark.py</code>). The replay of Spark’s golden files (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>) is their outside evidence, as the DuckDB replay is DuckDB’s.</p></li>

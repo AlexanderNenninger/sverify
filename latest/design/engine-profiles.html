@@ -73,7 +73,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
 <link href="../design/float-bounds.html" rel="next">
-<link href="../design/how-it-works.html" rel="prev">
+<link href="../design/proved-theorems.html" rel="prev">
 <link href="../favicon.svg" rel="icon" type="image/svg+xml">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -120,10 +120,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify</span>
@@ -163,6 +163,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <a class="nav-link" href="../examples/examples.html"> 
 <span class="menu-text">Get started</span></a>
   </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item dropdown ">
     <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
  <span class="menu-text">Concepts</span>
@@ -170,22 +193,33 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="../reference/index.html"> 
-<span class="menu-text">Reference</span></a>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item">
     <a class="nav-link" href="../changelog.html"> 
 <span class="menu-text">Changelog</span></a>
@@ -223,6 +257,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../design/what-sverify-proves.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What sverify proves</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../design/core-and-profiles.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">The core and the profiles</span></a>
   </div>
@@ -242,7 +282,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../design/rejections.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">The rejection set</span></a>
+ <span class="menu-text">The raise set</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -255,6 +295,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../design/how-it-works.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">How it works</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/proved-theorems.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved theorems</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -299,6 +345,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">Prior work</span></a>
   </div>
 </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-this-is-built.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How this project is built</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add an engine from outside</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add a SQL dialect</span></a>
+  </div>
+</li>
     </ul>
     </div>
 </nav>
@@ -309,10 +373,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#the-reference-profile" id="toc-the-reference-profile" class="nav-link active" data-scroll-target="#the-reference-profile">The reference profile</a></li>
+  <li><a href="#reference-profile" id="toc-reference-profile" class="nav-link active" data-scroll-target="#reference-profile">Reference profile</a></li>
   <li><a href="#an-engine-profile-and-its-diff" id="toc-an-engine-profile-and-its-diff" class="nav-link" data-scroll-target="#an-engine-profile-and-its-diff">An engine profile and its diff</a></li>
   <li><a href="#engines" id="toc-engines" class="nav-link" data-scroll-target="#engines">Engines</a></li>
-  <li><a href="#profiles-and-shims-in-lean" id="toc-profiles-and-shims-in-lean" class="nav-link" data-scroll-target="#profiles-and-shims-in-lean">Profiles and shims in Lean</a></li>
+  <li><a href="#profiles-and-shims-in-lean" id="toc-profiles-and-shims-in-lean" class="nav-link" data-scroll-target="#profiles-and-shims-in-lean">Profiles and shims in Lean</a>
+  <ul class="collapse">
+  <li><a href="#generated-shims" id="toc-generated-shims" class="nav-link" data-scroll-target="#generated-shims">Generated shims</a></li>
+  <li><a href="#generated-lift" id="toc-generated-lift" class="nav-link" data-scroll-target="#generated-lift">Generated lift</a></li>
+  <li><a href="#what-is-proved-for-duckdb" id="toc-what-is-proved-for-duckdb" class="nav-link" data-scroll-target="#what-is-proved-for-duckdb">What is proved for DuckDB</a></li>
+  </ul></li>
   <li><a href="#polars-and-spark-as-profiles" id="toc-polars-and-spark-as-profiles" class="nav-link" data-scroll-target="#polars-and-spark-as-profiles">Polars and Spark as profiles</a>
   <ul class="collapse">
   <li><a href="#the-polars-example" id="toc-the-polars-example" class="nav-link" data-scroll-target="#the-polars-example">The Polars example</a></li>
@@ -374,92 +443,182 @@ main section.level2 {
   border-top: 1px solid var(--bs-border-color, #dee2e6);
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
-main .ledger-meta {
-  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
-}
-main .ledger-meta p { margin-bottom: 0.75rem; }
 </style>
-<p>How a proof relates to the engines that run a plan. The evidence for each engine is in <a href="https://github.com/AlexanderNenninger/substrait-lean/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a>. This note sums up the design and what the Lean theorems prove today. The layers (the core, its profiles, the engines that run them) are in <a href="../design/core-and-profiles.html">core, profiles and engines</a>; the classes of an engine’s functions and which plans run on an engine are in <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md#which-plans-run-on-an-engine">Which plans run on an engine</a>.</p>
-<section id="the-reference-profile" class="level1">
-<h1>The reference profile</h1>
-<p><a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves things about <code>Rel.eval</code>, the reference semantics, the core under the reference profile. It is not a model of any engine, DuckDB included. Its principles, the decided defaults (overflow and division by zero are errors, errors mean “may raise”, rewrites are refinements) and every row of its behaviour, with its status on <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a>, are in <a href="../semantics/reference-semantics.html">the reference semantics</a>.</p>
-<p>An engine runs a plan correctly when, on every input, it gives a result the reference allows, or raises only where the reference may raise; resource errors, such as running out of memory, are excluded (<a href="../semantics/reference-semantics.html#what-it-is">engine correctness</a>). Today the Lean theorems prove partial correctness, <code>Rel.eval</code>’s rows or an error (<code>Rel.duckdb_shim_sound</code> below), and for a plan proved to never raise the two agree (<code>Rel.duckdb_sound</code>).</p>
-<p>The size hypothesis. Integers have their declared widths, and so do lengths, positions and ranks. The reference assumes, as every engine’s memory guarantees, that every string has fewer than <code>2³²</code> characters, every relation a window reads fewer than <code>2⁶²</code> rows, and every relation an aggregate reads fewer than <code>2⁶³</code>. It is trusted and stated where it is used: <code>Text.sizeCap</code> caps <code>CHARACTER_LENGTH</code>, <code>strpos</code>, <code>levenshtein</code> and <code>ascii</code> at <code>2³²</code> (a cap no real string reaches), and <code>Rel.Small</code> is a hypothesis of <code>Rel.mayIssues_sound</code>, <code>Rel.guardFree_sound</code> and <code>Rel.duckdb_sound</code>. With it, and with input columns bounded by their types, the range analysis proves that <code>ROW_NUMBER() - 1</code>, Ibis’s <code>find</code> (<code>strpos - 1</code>) and sverify’s floor division do not overflow. It infers no bound from the hypothesis for arithmetic the plan does on its own values (<code>amount * 2</code>); that needs a precondition, which sverify infers.</p>
+<p>Sverify proves a plan under the reference profile, and an engine runs the plan. This note sums up how the two relate: the design, and what the Lean theorems prove today. The evidence for each engine is in <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines"><code>engines/&lt;engine&gt;/facts/</code></a>. <a href="../design/core-and-profiles.html">Core, profiles and engines</a> describes the layers: the core, its profiles and the engines that run them. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#which-plans-run-on-an-engine">Which plans run on an engine</a> gives the classes of an engine’s functions and which plans each engine runs.</p>
+<section id="reference-profile" class="level1">
+<h1>Reference profile</h1>
+<p><a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves facts about <code>Rel.eval</code>, the core evaluated under the reference profile (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology">Terminology</a>). The reference profile models no engine, DuckDB included. <a href="../semantics/reference-semantics.html">The reference semantics</a> holds its principles, its decided defaults and every row of its behaviour, with its status on <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a>.</p>
+<p>An engine runs a plan correctly when, on every input, it gives a result the reference allows or raises only where the reference may raise (<a href="../semantics/reference-semantics.html#what-it-is">engine correctness</a>). Resource errors, such as running out of memory, are excluded. Today the Lean theorems prove partial correctness: the engine gives <code>Rel.eval</code>’s rows or an error (<code>Rel.duckdb_shim_sound</code>, below). For a plan proved to never raise, the two agree (<code>Rel.duckdb_sound</code>).</p>
+<p>The reference also makes a size hypothesis. Integers have their declared widths, and so do lengths, positions and ranks. The reference assumes the bounds of <a href="../semantics/reference-semantics.html#overrides">Overrides</a> on strings, windows and aggregates, as every engine’s memory guarantees. The hypothesis is trusted and stated where it is used:</p>
+<ul>
+<li><code>Text.sizeCap</code> caps <code>CHARACTER_LENGTH</code>, <code>strpos</code>, <code>levenshtein</code> and <code>ascii</code> at <code>2³²</code>, a cap no real string reaches.</li>
+<li><code>Rel.Small</code> is a hypothesis of <code>Rel.mayIssues_sound</code>, <code>Rel.guardFree_sound</code> and <code>Rel.duckdb_sound</code>.</li>
+</ul>
+<p>With the hypothesis, and with input columns bounded by their types, the range analysis proves that <code>ROW_NUMBER() - 1</code>, Ibis’s <code>find</code> (<code>strpos - 1</code>) and sverify’s floor division do not overflow. Arithmetic the plan does on its own values (<code>amount * 2</code>) needs a precondition, which sverify infers.</p>
 </section>
 <section id="an-engine-profile-and-its-diff" class="level1">
 <h1>An engine profile and its diff</h1>
-<p>An engine’s profile refines the loose core, and its row of the realizability table is its diff against the reference (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md#the-realizability-table">the realizability table</a>). The characterization records only where the engine differs from the reference: which options it implements natively and which need a shim, its settings (such as DuckDB’s <code>error_on_division_by_zero</code>), the widths of its accumulators, and its frontend quirks. Translating a plan for the engine means applying that diff: writing each function in a form the engine evaluates to the reference result, or refusing it where no shim exists. Where the reference raises (overflow, NaN creation, a domain error), a plan proved to never raise needs no shim, only the guard of a precondition checked on the data (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md#what-strictness-buys">What strictness buys</a>). <code>Rel.duckdb_sound</code> below proves this for DuckDB.</p>
-<p>DuckDB is the first engine characterized this way: <a href="https://github.com/AlexanderNenninger/substrait-lean/tree/main/engines/duckdb/facts"><code>engines/duckdb/facts/</code></a> judges DuckDB’s own sqllogictests and the fuzzer’s findings against Substrait’s definitions and options, and takes neither ISO SQL nor DuckDB as the standard (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/README.md">how facts are judged</a>). Polars and Spark followed, each with its profile and shims in Lean (<a href="#polars-as-a-profile">Polars as a profile</a>, <a href="#spark-as-a-profile">Spark as a profile</a>). That a profile matches its engine is tested against the engine and trusted.</p>
+<p>An engine’s profile is its diff against the reference, its row of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#the-realizability-table">the realizability table</a>. The diff holds:</p>
+<ul>
+<li>the options the engine implements natively, and those that need a shim;</li>
+<li>its settings, such as DuckDB’s <code>error_on_division_by_zero</code>;</li>
+<li>the widths of its accumulators;</li>
+<li>its frontend quirks.</li>
+</ul>
+<p>Translating a plan applies that diff. The translation writes each function in a form the engine evaluates to the reference result, or refuses the function where no shim exists. Where the reference raises (overflow, NaN creation, a domain error), a plan proved to never raise needs no shim. It needs only the guard of a precondition checked on the data (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#what-strictness-buys">What strictness buys</a>). <code>Rel.duckdb_sound</code>, below, proves this for DuckDB.</p>
+<p>DuckDB is the first engine characterized this way. <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/duckdb/facts"><code>engines/duckdb/facts/</code></a> judges DuckDB’s own sqllogictests and the fuzzer’s findings against Substrait’s definitions and options. Neither ISO SQL nor DuckDB is the standard there (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/README.md">how facts are judged</a>). Polars and Spark followed, each with its profile and shims in Lean (<a href="#polars-as-a-profile">Polars as a profile</a>, <a href="#spark-as-a-profile">Spark as a profile</a>). That a profile matches its engine is trusted, and tested against the engine.</p>
 </section>
 <section id="engines" class="level1">
 <h1>Engines</h1>
-<p><a href="../semantics/stability.html#engines">Engines</a> says which engines sverify supports and which are in the 1.x promise; the <a href="../ledgers/realizability.html">realizability table</a> gives each engine’s class on every option, its shims and the theorem that its run is sound. DuckDB, Polars and Spark each have a profile, with their runs proved sound against the reference (<code>Engine.duckdb_sound</code>, <code>Engine.polars_sound</code>, <code>Engine.spark_sound</code>).</p>
-<p>SQL strings go through SQLGlot and sverify’s own lift: DuckDB’s SQL with <code>sv.sql(query, semantics="duckdb" | "portable")</code> (<code>sverify.sql_lift</code>), whose two profiles are generated Lean modules (<code>engines/duckdb/Sverify/DuckDB/Lift/Duckdb</code> and <code>Reference</code>). The reference is Lean’s reference profile, and DuckDB is the default oracle.</p>
+<p><a href="../semantics/stability.html#engines">Engines</a> says which engines sverify supports and which are in the 1.x promise. The <a href="../ledgers/realizability.html">realizability table</a> gives each engine’s class on every option, its shims and the theorem that its run is sound. DuckDB, Polars and Spark each have a profile, and their runs are proved sound against the reference (<code>Engine.duckdb_sound</code>, <code>Engine.polars_sound</code>, <code>Engine.spark_sound</code>).</p>
+<p>Sverify reads SQL strings through SQLGlot and its own lift (<code>sverify.sql_lift</code>). DuckDB’s SQL goes through <code>sv.sql(query, semantics="duckdb" | "portable")</code>. The lift’s two profiles are generated Lean modules, <code>engines/duckdb/Sverify/DuckDB/Lift/Duckdb</code> and <code>Reference</code>. The reference is Lean’s reference profile, and DuckDB is the default oracle.</p>
 <p><a id="profiles-and-shims-in-lean-185-first-slice"></a></p>
 </section>
 <section id="profiles-and-shims-in-lean" class="level1">
 <h1>Profiles and shims in Lean</h1>
 <p><code>core/Sverify/Core/Profile.lean</code> states the scalar part:</p>
 <ul>
-<li><p>An engine evaluation gives an <code>Outcome</code>, a value or an error.</p></li>
-<li><p>A <code>Profile</code> gives each function’s outcome; <code>Expr.evalP</code> evaluates under one (strictly, left to right; a <code>CASE</code> takes one branch; a lambda runs on every element).</p></li>
-<li><p><code>Profile.reference</code> raises exactly where <code>Safety.lean</code> reports an error, and <code>Expr.evalP_reference</code> proves that evaluating under it is <code>eval</code>, raising the first error <a href="../reference/types.Route.html#sverify.types.Route.issues" class="gdls-link gdls-code">issues</a> reports. So the reference is one profile among others.</p></li>
-<li><p><code>Profile.duckdb s</code> is the reference except where DuckDB 2.0 was probed to differ (<code>python -m sverify_dev.probe</code>, <code>engines/duckdb/replay/probes.json</code>, FACTS R15). With <code>ieee_floating_point_ops</code> on (the default), operations on doubles that have no value give NaN (<code>∞ - ∞</code>, <code>0 · ∞</code>, <code>∞ / ∞</code>, <code>sqrt(-1)</code>), a logarithm of 0 is <code>-∞</code>, and a double divided by zero is <code>±∞</code>; <code>atan2(0, 0)</code> is 0; <code>MIN % -1</code> raises; <code>&lt;&lt;</code> raises where bits are shifted out and <code>&gt;&gt;</code> gives 0 for shifts outside 0–63. Integers divided by zero follow <code>error_on_division_by_zero</code> (on by default since 2.0). <code>duckBin</code> and <code>duckUn</code> hold the differences; the settings are <code>DuckDBSettings</code>.</p></li>
-<li><p>The shims are generated. A shim rewrites an expression into one DuckDB evaluates to the reference’s outcome. Its guards are two functions of the model: <code>UnFn.raise</code> (always an error, <code>Issue.raised</code>; DuckDB’s <a href="../reference/types.Issue.html#sverify.types.Issue.error" class="gdls-link gdls-code">error()</a>) and <code>UnFn.isNum</code> (written <code>x IS NOT NULL</code>). So a shimmed plan is an ordinary plan, written and run like any other. <code>generate_lowering</code> (<code>engines/Sverify/Engines/LoweringSearch.lean</code>) is a metaprogram that runs at build time. For each construct (each constructor of <code>UnFn</code> and <code>BinFn</code>, its parameters being the signature and options) it first tries to prove the engine’s function equal to the reference’s. Where that fails it searches for a guarded template, <code>CASE WHEN g THEN error() ELSE f(x, y) END</code> (or a constant in place of <a href="../reference/types.Issue.html#sverify.types.Issue.error" class="gdls-link gdls-code">error()</a>), with <code>g</code> built from NULL tests and comparisons with constants. Each candidate is tested on sample arguments under both profiles, and the first that passes is proved for all arguments by a tactic and added as a declaration, so the kernel checks it. A construct with no entry fails the build and shows as <code>missing</code> in the coverage report (<code>substrait-check --lowering-coverage</code>, recorded in the golden test <code>tests/lowering/duckdb.expected</code>). <code>overflow</code> = <code>SATURATE</code> (<code>UnFn.fit</code>, which DuckDB has no function for) gets a <code>CASE</code> clamping to the width’s bounds, which the search finds among <code>CASE</code> chains over constants the reference gives. <code>SILENT</code>’s wrap-around, <code>((x + 2^(w-1)) % 2^w + 2^w) % 2^w - 2^(w-1)</code> in 128-bit arithmetic, is beyond the search: it is a hand-written schema (<code>LoweringSearch.duckdbSchemas</code>), still proved for each width by the kernel and marked as such in the coverage report. So are the guards for DuckDB’s IEEE operations, which copy the reference’s error conditions atom for atom: <code>nanCase</code> for <code>+ - * / % ^</code> of doubles (with the zero divisor for <code>/</code> and <code>%</code>), <code>FMath.inDomain</code> for the elementary functions, <code>0</code> for <code>MIN % -1</code>, and a range check for <code>&gt;&gt;</code>. <code>&lt;&lt;</code> multiplies by <code>2ʸ</code> from <code>Lowering.pow2Chain</code>, proved once by induction, and wraps around as <code>SILENT</code> does. The proofs generalize the special codes (<code>±∞</code>, NaN, <code>±1</code>) to variables with their order first, so that nothing evaluates their 600-digit values. The search does not run in a build: <code>poe regen-lowering</code> (<code>python/scripts/lean/RegenLowering.lean</code>) runs it and writes each entry it found, with its proof, to <code>engines/duckdb/Sverify/DuckDB/LoweringOn</code>, one module per area (<a href="../reference/engines.Native.html#sverify.engines.Native" class="gdls-link gdls-code">Native</a>, <code>Integers</code>, <code>Doubles</code>, <code>Math</code>, <code>Bits</code>) and a <code>Table</code>, which <code>lake build</code> checks in parallel. The table is for DuckDB’s default settings (<code>error_on_division_by_zero</code> and <code>ieee_floating_point_ops</code> on), the only ones sverify runs DuckDB with: its SQL for DuckDB assumes them, and <code>Lowering.duckdb</code> exists for <code>Profile.duckdb {}</code> alone. A plan meant to run under other settings has no proved lowering; tables for them are tracked in <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/241">issue #241</a>. CI checks every entry’s proof; a local <code>lake build</code> takes them as proved unless run as <code>lake -R -Kcheck_generated=true build</code> (<code>engines/Sverify/Engines/Generated.lean</code>). A committed table that no longer fits fails the build: a proof stops checking when <code>Profile.duckdb</code> changes, and the table’s <code>match</code> is not exhaustive when a function is added. <code>engines/duckdb/Sverify/DuckDB/LoweringCache.lean</code> records each construct’s template for the regeneration, which tries it first. <code>substrait-check --lowering-table</code> exports the templates, and <code>sverify.sql.lowering</code>, a small interpreter in the trusted path, writes them as DuckDB SQL: the DuckDB printer asks it first (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.lowered" class="gdls-link gdls-code">Dialect.lowered</a>), so the guards in DuckDB’s SQL are the proved ones. <code>engines/Sverify/Engines/Lowering.lean</code> proves once that lowering with any such table is correct: <code>Lowering.lower_correct</code> (the lowered expression, under the engine’s profile, has the reference’s outcome, the same value or an error), and <code>Lowering.lowerRel_sound</code> for plans, by <code>Rel.evalI_mapExprs</code>. A template’s guards are its outer chain of <code>CASE WHEN c THEN error(m)</code>, <code>m</code> the reference issue’s name. A writer may drop the guards of issues a plan never meets (<code>Lowering.lowerWith</code>): where each dropped guard always evaluates and fires only at its own issue (<code>Lowering.GuardsFor</code>), <code>Lowering.lowerRelWith_sound</code> proves the run is <code>Rel.eval</code>’s or raises, on every catalog, and <code>Lowering.lowerRelWith_mayIssues_sound</code> takes the issues to drop from <code>Rel.mayIssues</code>, as <code>Rel.guardFree_sound</code> does. The kept guards need no new proof: the template with all its guards has the reference’s outcome. DuckDB’s generated guards are proved exact (<code>duckdbOn.guardsFor_none</code>, in <code>engines/duckdb/Sverify/DuckDB/LoweringOn/Guards.lean</code>), so its SQL without guards (the writer’s <code>guards=False</code>, which only <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> passes) is <code>Rel.duckdb_guardFree_sound</code>. The search is the same for every engine; an engine’s hand-written schemas are an argument of <code>generate_lowering</code> (DuckDB’s in <code>engines/duckdb/Sverify/DuckDB/LoweringSchemas.lean</code>). Equality saturation (lean-egg) was considered and set aside: it proves equalities and finds no terms, it is deprecated, and it needs Lean 4.30 and Rust.</p></li>
-<li><p>The lift is generated too: the lowering search run backwards. <code>engines/duckdb/Sverify/DuckDB/SQL.lean</code> states what DuckDB’s SQL functions mean (<code>DuckFn</code>, at one signature each) under <code>semantics="duckdb"</code> and <code>"portable"</code>: <code>/</code> of integers divides as doubles, <code>%</code> of doubles is C’s <code>fmod</code>, <code>log</code> is base 10, and with DuckDB’s semantics <code>±∞</code>, NaN where DuckDB gives them. It is trusted, like a profile, and tested against the engine (the DuckDB replay). <code>generate_lift</code> (<code>engines/duckdb/Sverify/DuckDB/LiftSearch.lean</code>) searches Substrait calls (a function, its arguments as they are or cast, every assignment of the options the parser accepts) and calls under one or two guards with constants, reads each with the parser itself, tests it on samples and proves the first that agrees, for every argument of the function’s types. <code>substrait-check --lift-table</code> prints the table as JSON (golden: <code>tests/lowering/lift.expected</code>) for <code>sverify.sql_lift</code> to read. A DuckDB function without an entry fails the build, unless the spec refuses it with a reason (<code>DuckFn.refused</code>). The search keeps a cache, <code>engines/duckdb/Sverify/DuckDB/LiftCache.lean</code> (<code>substrait-check --lift-cache</code>), of the templates it found and of why a function’s first candidate failed; it tries a cached template first. A cache entry is only a hint, still read by the parser and proved, and one the search does not reach can be seeded by hand (<code>source = "seeded: …"</code>). As for the lowering, a build does not search: <code>poe regen-lift</code> (<code>python/scripts/lean/RegenLift.lean</code>) writes each entry with its proof to <code>engines/duckdb/Sverify/DuckDB/Lift/Duckdb</code> and <code>Reference</code>, one module per area (<code>Arith</code>, <code>Math</code>, <code>Compare</code>, <code>Casts</code>, <code>Aggregates</code>) and a <code>Table</code>, which <code>lake build</code> checks in parallel; an entry that no longer fits fails there. The parser is <code>partial</code>, so its reading of an entry is computed when the entries are generated, and no theorem covers it.</p></li>
+<li>An engine evaluation gives an <code>Outcome</code>, a value or an error.</li>
+<li>A <a href="../reference/profiles.Profile.html#sverify.profiles.Profile" class="gdls-link gdls-code">Profile</a> gives each function’s outcome. <code>Expr.evalP</code> evaluates under one, strictly and left to right: a <code>CASE</code> takes one branch, and a lambda runs on every element.</li>
+<li><code>Profile.reference</code> raises exactly where <code>Safety.lean</code> reports an error. Evaluating under it is <code>eval</code>, raising the first error <a href="../reference/types.Route.html#sverify.types.Route.issues" class="gdls-link gdls-code">issues</a> reports (<code>Expr.evalP_reference</code>). So the reference is one profile among others.</li>
+<li><code>Profile.duckdb s</code> is the reference except where DuckDB 2.0 was probed to differ (<code>python -m sverify_dev.probe</code>, <code>engines/duckdb/replay/probes.json</code>, FACTS R15). With <code>ieee_floating_point_ops</code> on (the default), DuckDB differs in these ways:
+<ul>
+<li>operations on doubles that have no value give NaN (<code>∞ - ∞</code>, <code>0 · ∞</code>, <code>∞ / ∞</code>, <code>sqrt(-1)</code>);</li>
+<li>a logarithm of 0 is <code>-∞</code>, and a double divided by zero is <code>±∞</code>;</li>
+<li><code>atan2(0, 0)</code> is 0;</li>
+<li><code>MIN % -1</code> raises;</li>
+<li><code>&lt;&lt;</code> raises where bits are shifted out, and <code>&gt;&gt;</code> gives 0 for shifts outside 0–63.</li>
 </ul>
-<p>For a plan <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves error-free from its contract, no shim is needed: <code>Profile.duckdbWritten_faithful</code> shows that DuckDB’s profile, with IEEE operations on, agrees with the reference wherever the reference does not raise, so guard elimination (<code>Rel.guardFree_sound</code>) gives <code>Rel.duckdb_sound</code>: on every catalog that meets the preconditions, the plan evaluated with DuckDB’s functions gives <code>Rel.eval</code>’s rows. Two functions DuckDB raises on where the reference gives a value, <code>MIN % -1</code> and <code>&lt;&lt;</code>, are the SQL printer’s (<code>Profile.duckdbWritten</code>): it writes them out even without guards. The catalogue’s benchmark queries are checked this way (<code>verified_sql</code>).</p>
-<p>A plan that may raise (an overflow check, a division) is covered too, by partial correctness. <code>Lowering.duckdb_exact</code> shows that every lowered expression, run with DuckDB’s functions, gives the reference’s value on every row where it does not raise, and <code>Rel.duckdb_shim_sound</code> lifts this to plans (<code>Lowering.lowerRel</code>): unless an expression raises on a row it is evaluated on, DuckDB gives <code>Rel.eval</code>’s rows. So DuckDB returns the rows a contract is proved about, or an error, never other rows. This needs neither a contract nor guard elimination, so it covers left joins and windows too (<code>looseSub</code>). An engine may evaluate an expression on fewer rows than the model (a hash join, a pushed-down filter); that skips evaluations without changing a value, which is the engine’s own correctness. <code>verified_sql</code> in the catalogue rests on this theorem; <code>guard_free</code> is the stronger fact that nothing raises.</p>
-<p>Trusted: that <code>Profile.duckdb</code> matches DuckDB (tested on edge cases, <code>tests/test_probe.py</code>), and that the SQL printer prints the shimmed plan faithfully (<code>isNum</code> as <code>IS NOT NULL</code> included).</p>
+Integers divided by zero follow <code>error_on_division_by_zero</code> (on by default since 2.0). <code>duckBin</code> and <code>duckUn</code> hold the differences, and the settings are <code>DuckDBSettings</code>.</li>
+</ul>
+<section id="generated-shims" class="level2">
+<h2 class="anchored" data-anchor-id="generated-shims">Generated shims</h2>
+<p>The shims are generated. A shim rewrites an expression into one that DuckDB evaluates to the reference’s outcome. Its guards are two functions of the model:</p>
+<ul>
+<li><code>UnFn.raise</code> is always an error (<code>Issue.raised</code>), DuckDB’s <a href="../reference/types.Issue.html#sverify.types.Issue.error" class="gdls-link gdls-code">error()</a>;</li>
+<li><code>UnFn.isNum</code> is written <code>x IS NOT NULL</code>.</li>
+</ul>
+<p>So a shimmed plan is an ordinary plan, written and run like any other.</p>
+<p><code>generate_lowering</code> (<code>engines/Sverify/Engines/LoweringSearch.lean</code>) is a metaprogram that <code>poe regen-lowering</code> runs. It works per construct: each constructor of <code>UnFn</code> and <code>BinFn</code>, with the signature and options as its parameters. For each construct it first tries to prove the engine’s function equal to the reference’s. Where that fails, it searches for a guarded template, <code>CASE WHEN g THEN error() ELSE f(x, y) END</code>, or a constant in place of <a href="../reference/types.Issue.html#sverify.types.Issue.error" class="gdls-link gdls-code">error()</a>. The guard <code>g</code> is built from NULL tests and comparisons with constants.</p>
+<p>The search tests each candidate on sample arguments under both profiles. A tactic proves the first candidate that passes for all arguments, and the search adds it as a declaration, so the kernel checks it. A construct with no entry shows as <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.missing" class="gdls-link gdls-code">missing</a> in the coverage report (<code>substrait-check --lowering-coverage</code>), recorded in the golden test <code>tests/lowering/duckdb.expected</code>.</p>
+<p><code>overflow</code> = <code>SATURATE</code> is <code>UnFn.fit</code>, which DuckDB has no function for. It gets a <code>CASE</code> clamping to the width’s bounds, which the search finds among <code>CASE</code> chains over constants the reference gives. Two kinds of construct are beyond the search and have hand-written schemas (<code>LoweringSearch.duckdbSchemas</code>):</p>
+<ul>
+<li><code>SILENT</code>’s wrap-around, <code>((x + 2^(w-1)) % 2^w + 2^w) % 2^w - 2^(w-1)</code> in 128-bit arithmetic;</li>
+<li>the guards for DuckDB’s IEEE operations, which copy the reference’s error conditions atom for atom: <code>nanCase</code> for <code>+ - * / % ^</code> of doubles (with the zero divisor for <code>/</code> and <code>%</code>), <code>FMath.inDomain</code> for the elementary functions, <code>0</code> for <code>MIN % -1</code>, and a range check for <code>&gt;&gt;</code>.</li>
+</ul>
+<p>The kernel still proves each schema for each width, and the coverage report marks it as such. <code>&lt;&lt;</code> multiplies by <code>2ʸ</code> from <code>Lowering.pow2Chain</code>, proved once by induction, and wraps around as <code>SILENT</code> does. The proofs first generalize the special codes (<code>±∞</code>, NaN, <code>±1</code>) to variables with their order, so that nothing evaluates their 600-digit values.</p>
+<p>The search does not run in a build. <code>poe regen-lowering</code> (<code>python/scripts/lean/RegenLowering.lean</code>, with <code>RegenLoweringPolars.lean</code> and <code>RegenLoweringSpark.lean</code> for the other engines) runs it and writes each entry it found, with its proof, to the engine’s <code>LoweringOn</code> directory. DuckDB’s, <code>engines/duckdb/Sverify/DuckDB/LoweringOn</code>, has one module per area (<a href="../reference/engines.Native.html#sverify.engines.Native" class="gdls-link gdls-code">Native</a>, <code>Integers</code>, <code>Doubles</code>, <code>Math</code>, <code>Bits</code>) and a <code>Table</code>, and <code>lake build</code> checks them in parallel.</p>
+<p>The table is for DuckDB’s default settings, with <code>error_on_division_by_zero</code> and <code>ieee_floating_point_ops</code> on. These are the only settings sverify runs DuckDB with. Its SQL for DuckDB assumes them, and <code>Lowering.duckdb</code> exists for <code>Profile.duckdb {}</code> alone. A plan meant to run under other settings has no proved lowering. Tables for other settings are tracked in <a href="https://github.com/AlexanderNenninger/sverify/issues/241">issue #241</a>.</p>
+<p>CI checks every entry’s proof. A local <code>lake build</code> takes them as proved unless run as <code>lake -R -Kcheck_generated=true build</code> (<code>engines/Sverify/Engines/Generated.lean</code>). A committed table that no longer fits fails the build. A proof stops checking when <code>Profile.duckdb</code> changes, and the table’s <code>match</code> is not exhaustive when a function is added. <code>engines/duckdb/Sverify/DuckDB/LoweringCache.lean</code> records each construct’s template, and the regeneration tries that template first.</p>
+<p><code>substrait-check --lowering-table</code> exports the templates. <code>sverify.sql.lowering</code>, a small interpreter in the trusted path, writes them as DuckDB SQL. The DuckDB printer asks it first (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.lowered" class="gdls-link gdls-code">Dialect.lowered</a>), so the guards in DuckDB’s SQL are the proved ones.</p>
+<p><code>engines/Sverify/Engines/Lowering.lean</code> proves once that lowering with any such table is correct. Under the engine’s profile, the lowered expression has the reference’s outcome, the same value or an error (<code>Lowering.lower_correct</code>). <code>Lowering.lowerRel_sound</code> states the same for plans, by <code>Rel.evalI_mapExprs</code>.</p>
+<p>A template’s guards are its outer chain of <code>CASE WHEN c THEN error(m)</code>, where <code>m</code> is the reference issue’s name. A writer may drop the guards of issues a plan never meets (<code>Lowering.lowerWith</code>). Suppose each dropped guard always evaluates and fires only at its own issue (<code>Lowering.GuardsFor</code>). Then the run is <code>Rel.eval</code>’s or raises, on every catalog (<code>Lowering.lowerRelWith_sound</code>). <code>Lowering.lowerRelWith_mayIssues_sound</code> takes the issues to drop from <code>Rel.mayIssues</code>, as <code>Rel.guardFree_sound</code> does. The kept guards need no new proof, since the template with all its guards has the reference’s outcome.</p>
+<p>DuckDB’s generated guards are proved exact (<code>duckdbOn.guardsFor_none</code>, in <code>engines/duckdb/Sverify/DuckDB/LoweringOn/Guards.lean</code>). So <code>Rel.duckdb_guardFree_sound</code> covers DuckDB’s SQL without guards. That SQL is the writer’s <code>guards=False</code>, which only <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> passes.</p>
+<p>The search is the same for every engine. An engine’s hand-written schemas are an argument of <code>generate_lowering</code>; DuckDB’s are in <code>engines/duckdb/Sverify/DuckDB/LoweringSchemas.lean</code>. Equality saturation (lean-egg) was considered and set aside. It proves equalities and finds no terms, it is deprecated, and it needs Lean 4.30 and Rust.</p>
+</section>
+<section id="generated-lift" class="level2">
+<h2 class="anchored" data-anchor-id="generated-lift">Generated lift</h2>
+<p>The lift is generated too: it is the lowering search run backwards. <code>engines/duckdb/Sverify/DuckDB/SQL.lean</code> states what DuckDB’s SQL functions mean under <code>semantics="duckdb"</code> and <code>"portable"</code> (<code>DuckFn</code>, at one signature each). There, <code>/</code> of integers divides as doubles, <code>%</code> of doubles is C’s <code>fmod</code>, and <code>log</code> is base 10. With DuckDB’s semantics, <code>±∞</code> and NaN appear where DuckDB gives them. This spec is trusted, like a profile, and tested against the engine (the DuckDB replay).</p>
+<p><code>generate_lift</code> (<code>engines/duckdb/Sverify/DuckDB/LiftSearch.lean</code>) searches Substrait calls: a function, its arguments as they are or cast, and every assignment of the options the parser accepts. It also searches calls under one or two guards with constants. It reads each candidate with the parser itself and tests it on samples. It proves the first that agrees, for every argument of the function’s types.</p>
+<p><code>substrait-check --lift-table</code> prints the table as JSON for <code>sverify.sql_lift</code> to read (golden: <code>tests/lowering/lift.expected</code>). A DuckDB function without an entry fails the build, unless the spec refuses it with a reason (<code>DuckFn.refused</code>).</p>
+<p>The search keeps a cache, <code>engines/duckdb/Sverify/DuckDB/LiftCache.lean</code> (<code>substrait-check --lift-cache</code>). The cache holds the templates the search found and why a function’s first candidate failed. The search tries a cached template first. A cache entry is only a hint: the parser still reads it, and the search still proves it. An entry the search does not reach can be seeded by hand (<code>source = "seeded: …"</code>).</p>
+<p>As for the lowering, a build does not search. <code>poe regen-lift</code> (<code>python/scripts/lean/RegenLift.lean</code>) writes each entry with its proof to <code>engines/duckdb/Sverify/DuckDB/Lift/Duckdb</code> and <code>Reference</code>. Each has one module per area (<code>Arith</code>, <code>Math</code>, <code>Compare</code>, <code>Casts</code>, <code>Aggregates</code>) and a <code>Table</code>, and <code>lake build</code> checks them in parallel. An entry that no longer fits fails there. The parser is <code>partial</code>, so its reading of an entry is computed when the entries are generated, and no theorem covers that reading.</p>
+</section>
+<section id="what-is-proved-for-duckdb" class="level2">
+<h2 class="anchored" data-anchor-id="what-is-proved-for-duckdb">What is proved for DuckDB</h2>
+<p>A plan that <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves error-free from its contract needs no shim. DuckDB’s profile, with IEEE operations on, agrees with the reference wherever the reference does not raise (<code>Profile.duckdbWritten_faithful</code>). Guard elimination (<code>Rel.guardFree_sound</code>) then gives <code>Rel.duckdb_sound</code>. On every catalog that meets the preconditions, the plan evaluated with DuckDB’s functions gives <code>Rel.eval</code>’s rows. DuckDB raises on two functions where the reference gives a value, <code>MIN % -1</code> and <code>&lt;&lt;</code>. These two belong to the SQL printer’s profile (<code>Profile.duckdbWritten</code>), which writes them out even without guards. The catalogue’s benchmark queries are checked this way (<code>verified_sql</code>).</p>
+<p>Partial correctness covers a plan that may raise, such as one with an overflow check or a division. Every lowered expression, run with DuckDB’s functions, gives the reference’s value on every row where it does not raise (<code>Lowering.duckdb_exact</code>). <code>Rel.duckdb_shim_sound</code> lifts this to plans (<code>Lowering.lowerRel</code>). Unless an expression raises on a row it is evaluated on, DuckDB gives <code>Rel.eval</code>’s rows. So DuckDB returns the rows a contract is proved about, or an error, and no other rows. The theorem needs neither a contract nor guard elimination, so it covers left joins and windows too (<code>looseSub</code>).</p>
+<p>An engine may evaluate an expression on fewer rows than the model, as a hash join or a pushed-down filter does. That skips evaluations without changing a value, and falls under the engine’s own correctness. <code>verified_sql</code> in the catalogue rests on this theorem. <code>guard_free</code> is the stronger fact that nothing raises.</p>
+<p>Two things stay trusted. <code>Profile.duckdb</code> matches DuckDB, tested on edge cases (<code>tests/test_probe.py</code>). The SQL printer prints the shimmed plan faithfully, <code>isNum</code> as <code>IS NOT NULL</code> included.</p>
+</section>
 </section>
 <section id="polars-and-spark-as-profiles" class="level1">
 <h1>Polars and Spark as profiles</h1>
-<p>Each profile refines the loose core of <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md">the core semantics</a>, option by option.</p>
+<p>Each profile refines the loose core of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md">the core semantics</a>, option by option.</p>
 <section id="the-polars-example" class="level2">
 <h2 class="anchored" data-anchor-id="the-polars-example">The Polars example</h2>
-<p>Polars 2.2.0’s characterization (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/README.md">Polars’s facts</a>) lists where Polars differs from the reference. Sorted by the three kinds:</p>
-<p>Error side, no shim for a proved plan (15). The reference raises on each, so a proved plan never reaches Polars’s behaviour:</p>
+<p>Polars 2.2.0’s characterization (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/README.md">Polars’s facts</a>) lists where Polars differs from the reference. Sorted into three kinds, the differences are as follows.</p>
+<p>On the error side, 15 differences need no shim for a proved plan. The reference raises on each, so a proved plan never reaches Polars’s behaviour:</p>
 <ul>
-<li>integer <code>overflow</code> of <code>+ - ×</code>, negate and <code>**</code> (wraps, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-arith.json">int-arith</a>), <code>abs(MIN)</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-abs.json">int-abs</a>), <code>MIN / -1</code> and <code>sum</code> of <code>i32</code>, <code>i64</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-divide.json">int-divide</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-sum-int.json">sum-int</a>);</li>
-<li>integer division and modulus by zero (<code>NULL</code>, int-divide, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-modulus.json">int-modulus</a>);</li>
-<li>doubles: <code>nan_creation</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-arith.json">double-arith</a>), division by zero (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-divide.json">double-divide</a>), <code>x % 0</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-modulus.json">double-modulus</a>), <code>on_domain_error</code>, <code>on_log_zero</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-math-domain.json">math-domain</a>), <code>atan2(0, 0)</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-atan2.json">atan2</a>), <code>±∞</code> in <code>sum</code>, <code>avg</code>, <code>variance</code>, <code>std_dev</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-nonfinite-aggregates.json">nonfinite-aggregates</a>);</li>
-<li><code>date_range</code>, past 9999 and PL-2’s panic (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-date-range.json">date-range</a>), and <code>substring_range</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-substring-range.json">substring-range</a>).</li>
+<li>integer <code>overflow</code> of <code>+ - ×</code>, negate and <code>**</code> (wraps, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-int-arith.json">int-arith</a>), <code>abs(MIN)</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-int-abs.json">int-abs</a>), <code>MIN / -1</code> and <code>sum</code> of <code>i32</code>, <code>i64</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-int-divide.json">int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-sum-int.json">sum-int</a>);</li>
+<li>integer division and modulus by zero (<code>NULL</code>, int-divide, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-int-modulus.json">int-modulus</a>);</li>
+<li>doubles: <code>nan_creation</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-double-arith.json">double-arith</a>), division by zero (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-double-divide.json">double-divide</a>), <code>x % 0</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-double-modulus.json">double-modulus</a>), <code>on_domain_error</code>, <code>on_log_zero</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-math-domain.json">math-domain</a>), <code>atan2(0, 0)</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-atan2.json">atan2</a>), <code>±∞</code> in <code>sum</code>, <code>avg</code>, <code>variance</code>, <code>std_dev</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-nonfinite-aggregates.json">nonfinite-aggregates</a>);</li>
+<li><code>date_range</code>, past 9999 and PL-2’s panic (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-date-range.json">date-range</a>), and <code>substring_range</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-substring-range.json">substring-range</a>).</li>
 </ul>
-<p>Value side, shimmed (30). Seven of these are a written argument with no run-time cost: <code>round(mode='half_away_from_zero')</code>, <code>nulls_last</code>, <code>nan_max</code>, <code>strip_chars(' ')</code>, <code>explode</code>‘s and the set operations’ NULL arguments, and the quantile’s <code>method</code>. The others are shims with a cost:</p>
+<p>On the value side, 30 differences are shimmed. Seven of them are a written argument with no run-time cost:</p>
+<ul>
+<li><code>round(mode='half_away_from_zero')</code>;</li>
+<li><code>nulls_last</code>;</li>
+<li><code>nan_max</code>;</li>
+<li><code>strip_chars(' ')</code>;</li>
+<li><code>explode</code>‘s and the set operations’ NULL arguments;</li>
+<li>the quantile’s <code>method</code>.</li>
+</ul>
+<p>The others are shims with a cost:</p>
 <ul>
 <li>truncating division and modulus of negative integers (<code>//</code> floors, int-divide, int-modulus), and the sign of a double modulus (double-modulus);</li>
-<li>an empty <code>SUM</code> (0, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-sum-float-streaming.json">sum-float-streaming</a>), <code>avg</code> of integers (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-avg-int.json">avg-int</a>), <code>CORR</code> of one pair (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-corr-2.json">corr</a>), <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.mode" class="gdls-link gdls-code">mode</a>’s list (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-mode.json">mode</a>), the rank of NULL (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-rank.json">rank</a>);</li>
-<li><code>zero_sign</code> and <code>nan_kind</code> (<code>canon</code>, or <code>observed</code> up to <code>canon</code>), and <code>round</code> to negative digits (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-round-digits.json">round-digits</a>);</li>
-<li>decimal result types and <code>decimal_rescale</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-arith.json">decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-casts.json">decimal-casts</a>), the <code>i64</code> against <code>fp64</code> comparison, <code>sum</code>’s widening of <code>i8</code>, <code>i16</code>, and the implicit casts (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-implicit-casts.json">implicit-casts</a>) and literal types (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-literal-types.json">literal-types</a>);</li>
+<li>an empty <code>SUM</code> (0, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-sum-float-streaming.json">sum-float-streaming</a>), <code>avg</code> of integers (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-avg-int.json">avg-int</a>), <code>CORR</code> of one pair or with a side of equal values (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-corr-2.json">corr</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-corr-degenerate-ungrouped.json">corr-degenerate-ungrouped</a>), <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.mode" class="gdls-link gdls-code">mode</a>’s list (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-mode.json">mode</a>), the rank of NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-rank.json">rank</a>);</li>
+<li><code>zero_sign</code> and <code>nan_kind</code> (<code>canon</code>, or <code>observed</code> up to <code>canon</code>), and <code>round</code> to negative digits (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-round-digits.json">round-digits</a>);</li>
+<li>decimal result types and <code>decimal_rescale</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-decimal-arith.json">decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-decimal-casts.json">decimal-casts</a>), the <code>i64</code> against <code>fp64</code> comparison, <code>sum</code>’s widening of <code>i8</code>, <code>i16</code>, and the implicit casts (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-implicit-casts.json">implicit-casts</a>) and literal types (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-literal-types.json">literal-types</a>);</li>
 <li>0-based positions of <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a>, <code>strpos</code> and <code>list_extract</code>, <code>strpos</code>’s NULL, a regex’s NULL without a match, <code>reverse</code> by graphemes, and <code>list_null_order</code>.</li>
 </ul>
-<p>Open, native or <code>observed</code>: <code>tie_pick</code> and <code>tie_order</code> (Polars picks deterministically, which the reference allows), <code>sum_order</code> and <code>stat_algo</code> (<code>observed</code> within <code>ε</code>), and <code>log10</code>, <code>log2</code> an ulp off (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-log-base.json">log-base</a>).</p>
-<p>Refused: the shifts, <code>ntile</code>, <code>percent_rank</code>, <code>cume_dist</code> and seven string functions have no Polars expression, and <code>&lt;</code>, <code>min</code>, <code>max</code> of lists raise in Polars where the reference does not, a raise the reference’s raise set does not cover.</p>
-<p>So 15 of Polars’s differences cost a proved plan nothing, 7 cost a written argument, and the 23 run-time shims left each implement a value the reference chose.</p>
-<p><code>engines/polars/Sverify/Polars/Shims.lean</code> proves them, each shim of <code>engines/polars/src/sverify_polars/shims.py</code> once, as <code>Polars.&lt;name&gt;</code>, against a model of Polars’s own functions taken from its facts (the trusted part, as <code>Profile.duckdb</code> is for DuckDB):</p>
+<p>Some options stay open, native or <code>observed</code>:</p>
 <ul>
-<li>the value shims: <code>sum_empty_null</code> NULL for no values, <code>avg_int_declared</code> the reference’s truncated mean (which its clamp leaves), <code>round_half_away</code> <code>roundMag</code>, <code>null_order</code> the key order <code>sortLe</code>, and <code>tie_order</code> <code>List.mergeSort</code> (any stable sort of a total preorder is it);</li>
-<li>the guards, each flagging exactly the rows or groups where the reference’s issue is (<code>int_overflows</code>, <code>div_overflows</code>, <code>zero_divisor</code>, <code>sum_leaves_i64</code>, <code>sum_makes_nan</code>, <code>makes_infinite</code> and <code>agg_makes_infinite</code>), so a guard refuses exactly the batches the precondition rules out. On Polars a double <code>SUM</code> is summed in Polars’s own order (<code>sum_order</code>), so <code>agg_makes_infinite</code> flags the groups whose own sum overflows, which differ from the sequential sum’s only at the edge;</li>
-<li>the error side: <code>Polars.impl</code> is Polars’s functions, <code>Profile.polars</code>’s values and Polars’s own where the profile raises (a wrapped integer, <code>NULL</code> for a zero divisor, NaN), and <code>Rel.polars_sound</code> (a plan <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves free of issues, up to the assumed ones whose guards stay, lowered by Polars’s table, runs on Polars as <code>Rel.eval</code>).</li>
+<li><code>tie_pick</code> and <code>tie_order</code>: Polars picks deterministically, which the reference allows;</li>
+<li><code>sum_order</code> and <code>stat_algo</code>: <code>observed</code> within <code>ε</code>;</li>
+<li><code>log10</code> and <code>log2</code>, an ulp off (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-log-base.json">log-base</a>).</li>
 </ul>
-<p>Integer <code>//</code> and <code>%</code>, and <code>round</code> and <code>ceil</code>, are no shims of their own: the translation writes them from the generated lowering table (<code>sverify_polars/lowering.py</code>), whose templates <code>Lowering.polars_exact</code> proves exact under <code>Profile.polars</code> (#271). The Polars rows of <code>--options</code> name these theorems as their evidence. The <code>clustered</code> row stays tested, and so do the rows these theorems do not cover.</p>
+<p>Some functions are refused. The shifts, <code>ntile</code>, <code>percent_rank</code>, <code>cume_dist</code> and seven string functions have no Polars expression. <code>&lt;</code>, <code>min</code> and <code>max</code> of lists raise in Polars where the reference does not, and the reference’s raise set does not cover that raise.</p>
+<p>So 15 of Polars’s differences cost a proved plan nothing, 7 cost a written argument, and the 23 run-time shims left each implement a value the reference chose.</p>
+<p><code>engines/polars/Sverify/Polars/Shims.lean</code> proves the shims, each shim of <code>engines/polars/src/sverify_polars/shims.py</code> once, as <code>Polars.&lt;name&gt;</code>. The proofs are against a model of Polars’s own functions taken from its facts. That model is the trusted part, as <code>Profile.duckdb</code> is for DuckDB. The proofs cover:</p>
+<ul>
+<li>the value shims:
+<ul>
+<li><code>sum_empty_null</code>: NULL for no values;</li>
+<li><code>avg_int_declared</code>: the reference’s truncated mean, which its clamp leaves;</li>
+<li><code>round_half_away</code>: <code>roundMag</code>;</li>
+<li><code>null_order</code>: the key order <code>sortLe</code>;</li>
+<li><code>tie_order</code>: <code>List.mergeSort</code>, which any stable sort of a total preorder is;</li>
+</ul></li>
+<li>the guards <code>int_overflows</code>, <code>div_overflows</code>, <code>zero_divisor</code>, <code>sum_leaves_i64</code>, <code>sum_makes_nan</code>, <code>makes_infinite</code> and <code>agg_makes_infinite</code>. Each flags exactly the rows or groups where the reference’s issue is, so a guard refuses exactly the batches the precondition rules out. Polars sums a double <code>SUM</code> in its own order (<code>sum_order</code>). So <code>agg_makes_infinite</code> flags the groups whose own sum overflows, which differ from the sequential sum’s only at the edge;</li>
+<li>the error side. <code>Polars.impl</code> is Polars’s functions: <code>Profile.polars</code>’s values, and Polars’s own where the profile raises (a wrapped integer, <code>NULL</code> for a zero divisor, NaN). Take a plan that <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves free of issues, up to the assumed ones whose guards stay. Lowered by Polars’s table, it runs on Polars as <code>Rel.eval</code> (<code>Rel.polars_sound</code>).</li>
+</ul>
+<p>Integer <code>//</code> and <code>%</code>, <code>round</code> and <code>ceil</code> have no shims of their own. The translation writes them from the generated lowering table (<code>sverify_polars/lowering.py</code>). <code>Lowering.polars_exact</code> proves that table’s templates exact under <code>Profile.polars</code> (#271). The Polars rows of <code>--options</code> name these theorems as their evidence. The <code>clustered</code> row stays tested, and so do the rows these theorems do not cover.</p>
 </section>
 </section>
 <section id="the-engines-own-report" class="level1">
 <h1>The engine’s own report</h1>
-<p><code>verify(semantics="polars")</code> and <code>semantics="spark"</code> give the verdict on the plan’s meaning under the engine’s profile as <code>Report.meaning</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2545">#2545</a>). The proof under the reference carries over where every option the plan reads is one of two kinds:</p>
+<p><code>verify(semantics="polars")</code> and <code>semantics="spark"</code> give the verdict on the plan’s meaning under the engine’s profile as <code>Report.meaning</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/2545">#2545</a>). Under <code>semantics="duckdb"</code> that verdict is the report’s own, since the run on DuckDB is native. There, a postcondition is unproved, with the reason <code>profile_open</code>, when the reference proves it and DuckDB’s profile leaves it open or sets it to another value (<a href="https://github.com/AlexanderNenninger/sverify/issues/3086">#3086</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/3175">#3175</a>). The proof under the reference carries over when every option the plan reads is of one of two kinds:</p>
 <ul>
 <li>transferred: the engine’s table allows only what the reference allows there (<code>transferB</code>);</li>
-<li>unreached: the engine’s value at the option never matters for this plan. The basis says why: <code>unreached: issue</code>, where the issue analysis reports no issue, so no call is in an issue option’s scope (<code>overflow</code>, <code>on_domain_error</code>, <code>on_log_zero</code>, <code>date_range</code>, <code>float_overflow</code>, <code>nan_creation</code>); <code>no double</code>, where no double occurs, so <code>zero_sign</code>, <code>nan_order</code> and <code>nan_equality</code> never apply; and <code>non-empty</code>, where each aggregate’s groups are grouped rows with a NOT NULL argument and no <code>FILTER</code>, so <code>empty_group_aggregates</code> never applies; and <code>no list</code>, where no list or struct occurs, so <code>list_null_order</code> never applies.</li>
+<li>unreached: the engine’s value at the option never matters for this plan. The basis says why:
+<ul>
+<li><code>unreached: issue</code>: the issue analysis reports no issue, so no call is in an issue option’s scope (<code>overflow</code>, <code>on_domain_error</code>, <code>on_log_zero</code>, <code>date_range</code>, <code>float_overflow</code>, <code>nan_creation</code>);</li>
+<li><code>no double</code>: no double occurs, so <code>zero_sign</code>, <code>nan_order</code> and <code>nan_equality</code> never apply;</li>
+<li><code>non-empty</code>: each aggregate’s groups are grouped rows with a NOT NULL argument and no <code>FILTER</code>, so <code>empty_group_aggregates</code> never applies;</li>
+<li><code>no list</code>: no list or struct occurs, so <code>list_null_order</code> never applies.</li>
+</ul></li>
 </ul>
-<p>Where the portable verdict is PROVED_WITH_CHECKS because of assumed issues alone (a <code>SUM</code> that may leave 64 bits, an overflow to <code>±∞</code>), which the job checks on the data before it uses the result, a plan without choices (<code>Rel.detPlan</code>) also leaves the issue options unreached on data that passes those checks. The basis reads <code>unreached: issue (assumed, checked on the data)</code>, and <a href="../reference/types.Meaning.html#sverify.types.Meaning.with_checks" class="gdls-link gdls-code">Meaning.with_checks</a> says the verdict under the profile is PROVED_WITH_CHECKS too (<code>contract_sound_profile_assumed</code>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/Sverify/Engines/ProfileReportAssumed.lean">ProfileReportAssumed.lean</a>).</p>
-<p><code>Rel.allowed_of_basis</code> and <code>contract_sound_profile</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/Sverify/Engines/ProfileReportCases.lean">ProfileReportCases.lean</a>) prove it: every result the engine’s table allows is one the reference allows. An option with no basis leaves the postconditions unproved under the profile, and <code>Report.meaning.open</code> names it. An option whose scope is every call (<code>sum_order</code>, <code>stat_algo</code>, <code>decimal_rescale</code>, <code>rounding</code>) has none.</p>
-<p><code>Report.meaning</code> (<a href="../reference/types.Meaning.html#sverify.types.Meaning" class="gdls-link gdls-code">sverify.types.Meaning</a>) holds the verdict (<a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>), the basis of each option where the engine’s table allows more (<a href="../reference/types.Meaning.html#sverify.types.Meaning.bases" class="gdls-link gdls-code">bases</a>) and the options with none (<a href="../reference/types.Meaning.html#sverify.types.Meaning.open" class="gdls-link gdls-code">open</a>). The report’s details give it in one line beside the portable verdict, such as <code>under polars's own profile: not proved: sum_order, nan_creation, float_overflow allow more</code> for a double <code>SUM</code>. The profile’s verdict carries over the portable one, so a verdict of not proved with no option open repeats a portable failure: <code>ensures=[_.odd &gt;= 0]</code> of <code>x % 2</code> under <code>semantics="spark"</code> gives <code>under spark's own profile: not proved</code>, because the reference’s <code>%</code> truncates, and the report’s counterexample, <code>x = -1</code>, is the reference’s.</p>
-<p>Where the engine’s table also opens such an option at a function group, the engine’s model allows any value at every call of the group (the checker’s <code>--realizability</code> lists these pairs per engine as <code>any_value</code>). The line then adds that the call is proved for the lowered run, which takes the reference’s translation, and is any value under the engine’s own profile: Polars’s <code>x / 3.0</code> at <code>rounding</code> is one.</p>
-<p>The rest of the report, and every run, rest on the portable route until the engine runs its own semantics natively. A plan proved under the engine’s profile and not on the portable route says so in the report’s details.</p>
+<p>Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a <code>SUM</code> that may leave 64 bits or an overflow to <code>±∞</code> does. The job checks those issues on the data before it uses the result. On data that passes the checks, a plan without choices (<code>Rel.detPlan</code>) also leaves the issue options unreached. The basis then reads <code>unreached: issue (assumed, checked on the data)</code>. <a href="../reference/types.Meaning.html#sverify.types.Meaning.with_checks" class="gdls-link gdls-code">Meaning.with_checks</a> says the verdict under the profile is PROVED_WITH_CHECKS too (<code>contract_sound_profile_assumed</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/Sverify/Engines/ProfileReportAssumed.lean">ProfileReportAssumed.lean</a>).</p>
+<p>Where every option the plan reads has a basis, every result the engine’s table allows is one the reference allows (<code>Rel.allowed_of_basis</code> and <code>contract_sound_profile</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/Sverify/Engines/ProfileReportCases.lean">ProfileReportCases.lean</a>). An option with no basis leaves the postconditions unproved under the profile, and <code>Report.meaning.open</code> names it. An option whose scope is every call (<code>sum_order</code>, <code>stat_algo</code>, <code>decimal_rescale</code>, <code>rounding</code>) has no basis.</p>
+<p><code>Report.meaning</code> (<a href="../reference/types.Meaning.html#sverify.types.Meaning" class="gdls-link gdls-code">sverify.types.Meaning</a>) holds three fields:</p>
+<ul>
+<li><a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, the verdict;</li>
+<li><a href="../reference/types.Meaning.html#sverify.types.Meaning.bases" class="gdls-link gdls-code">bases</a>, the basis of each option where the engine’s table allows more;</li>
+<li><a href="../reference/types.Meaning.html#sverify.types.Meaning.open" class="gdls-link gdls-code">open</a>, the options with no basis.</li>
+</ul>
+<p>The report’s details show it in one line beside the portable verdict. For a double <code>SUM</code> the line reads <code>under polars's own profile: not proved: sum_order, nan_creation, float_overflow allow more</code>.</p>
+<p>The profile’s verdict carries over the portable one. So a verdict of not proved with no option open repeats a portable failure. For example, <code>ensures=[_.odd &gt;= 0]</code> of <code>x % 2</code> under <code>semantics="spark"</code> gives <code>under spark's own profile: not proved</code>, because the reference’s <code>%</code> truncates. The report’s counterexample, <code>x = -1</code>, is the reference’s.</p>
+<p>The engine’s table may also open such an option at a function group. Then the engine’s model allows any value at every call of the group. The checker’s <code>--realizability</code> lists these pairs per engine as <code>any_value</code>. For such a call, the line adds that the call is proved for the lowered run, which takes the reference’s translation, and is any value under the engine’s own profile. Polars’s <code>x / 3.0</code> at <code>rounding</code> is one such call.</p>
+<p>Until the engine runs its own semantics natively, the rest of the report and every run rest on the portable route. A plan proved under the engine’s profile and not on the portable route says so in the report’s details.</p>
 <section id="polars-as-a-profile" class="level2">
 <h2 class="anchored" data-anchor-id="polars-as-a-profile">Polars as a profile</h2>
-<p><code>Profile.polars</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/Sverify/Polars/Profile.lean">Polars/Profile.lean</a>) is the profile <code>--contract</code> takes with <code>"profile": "polars"</code>. It is an evaluable <code>Profile</code>, as <code>Profile.duckdb</code> is, and it takes Polars’s choice option by option. <code>verify(semantics="polars")</code> reports two verdicts (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2545">#2545</a>): <code>Report.meaning</code>, the verdict on the plan’s meaning under Polars’s profile, and the rest of the report, the portable route’s, which the plan runs by on Polars (the translated route). The verdict under the profile is the reference’s proof carried over (<a href="#the-engines-own-report">the engine’s own report</a>).</p>
+<p><code>Profile.polars</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/Sverify/Polars/Profile.lean">Polars/Profile.lean</a>) is the profile <code>--contract</code> takes with <code>"profile": "polars"</code>. It is an evaluable <a href="../reference/profiles.Profile.html#sverify.profiles.Profile" class="gdls-link gdls-code">Profile</a>, as <code>Profile.duckdb</code> is, and it takes Polars’s choice option by option. <code>verify(semantics="polars")</code> reports two verdicts (<a href="https://github.com/AlexanderNenninger/sverify/issues/2545">#2545</a>):</p>
+<ul>
+<li><code>Report.meaning</code> is the verdict on the plan’s meaning under Polars’s profile.</li>
+<li>The rest of the report is the portable route’s verdict. The plan runs on Polars by that route, the translated route.</li>
+</ul>
+<p>The verdict under the profile is the reference’s proof carried over (<a href="#the-engines-own-report">the engine’s own report</a>).</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -473,13 +632,13 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <tr class="odd">
 <td><code>division_type</code> (integer <code>//</code>, <code>%</code>)</td>
 <td><code>FLOOR</code></td>
-<td><code>FLOOR</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-divide.json">int-divide</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-modulus.json">int-modulus</a>)</td>
+<td><code>FLOOR</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-int-divide.json">int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-int-modulus.json">int-modulus</a>)</td>
 <td>Polars’s own value, so a native route would need no shim</td>
 </tr>
 <tr class="even">
 <td><code>float_overflow</code></td>
 <td><code>INFINITY</code>, with no precondition</td>
-<td><code>INFINITY</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-double-arith.json">double-arith</a>)</td>
+<td><code>INFINITY</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-double-arith.json">double-arith</a>)</td>
 <td>as under DuckDB’s profile</td>
 </tr>
 <tr class="odd">
@@ -503,14 +662,14 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <tr class="even">
 <td><code>decimal_rescale</code> (a double to a decimal)</td>
 <td><code>TIE_TO_EVEN</code> on the product <code>x · 10ˢ</code> (<code>Polars.ftodEvenT</code>)</td>
-<td>the same (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-casts.json">decimal-casts</a>)</td>
+<td>the same (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-decimal-casts.json">decimal-casts</a>)</td>
 <td>Polars’s own value; the translation writes the reference’s half away from zero (<code>double_to_decimal</code>), and the lowering refuses the cast (ruling 278)</td>
 </tr>
 <tr class="odd">
 <td><code>decimal_rescale</code> (a decimal to a smaller scale)</td>
 <td><code>TIE_TO_EVEN</code> (<code>Polars.droundEvenT</code>)</td>
-<td>the same (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-casts.json">decimal-casts</a>)</td>
-<td>Polars’s own value; the translation writes the reference’s half away from zero (<code>decimal_round_half_away</code>), and so does the lowering, from Polars’s truncation (<code>Polars.droundEntry</code>, ruling 278’s addendum, <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2566">#2566</a>)</td>
+<td>the same (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-decimal-casts.json">decimal-casts</a>)</td>
+<td>Polars’s own value; the translation writes the reference’s half away from zero (<code>decimal_round_half_away</code>), and so does the lowering, from Polars’s truncation (<code>Polars.droundEntry</code>, ruling 278’s addendum, <a href="https://github.com/AlexanderNenninger/sverify/issues/2566">#2566</a>)</td>
 </tr>
 <tr class="even">
 <td>every other option</td>
@@ -520,17 +679,19 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p>A plan states the choice: under <code>semantics="polars"</code> the Ibis producer writes integer <code>//</code> and <code>%</code> as <code>divide</code> and <code>modulus</code> with <code>division_type: FLOOR</code>, the parser reads them as <code>Expr.floorDivOf</code> and <code>Expr.floorModOf</code>, templates in the reference’s truncating operations that cannot overflow on 64-bit operands, and <code>Write</code> writes them back as the calls. So the checker needs no profile of its own: it checks the plan the parser reads, and the report says <code>"profile": "polars"</code>. What is proved:</p>
+<p>A plan states the choice. Under <code>semantics="polars"</code>, the Ibis producer writes integer <code>//</code> and <code>%</code> as <code>divide</code> and <code>modulus</code> with <code>division_type: FLOOR</code>. The parser reads them as <code>Expr.floorDivOf</code> and <code>Expr.floorModOf</code>. These are templates in the reference’s truncating operations, which cannot overflow on 64-bit operands. <code>Write</code> writes them back as the calls. So the checker needs no profile of its own. It checks the plan the parser reads, and the report says <code>"profile": "polars"</code>. Lean proves:</p>
 <ul>
-<li><code>Profile.polars_idiv</code>, <code>Profile.polars_imod</code>: on 64-bit integers the templates are Polars’s <code>//</code> and <code>%</code> (<code>Polars.floorDiv</code>, <code>Polars.floorMod</code>, the trusted model of <code>Polars/Shims.lean</code>); <code>Profile.polars_zero_divisor</code>: a zero divisor raises.</li>
-<li><code>Polars.elaborate_eq</code>: evaluating an expression under <code>Profile.polars</code> is evaluating its elaboration, each <code>//</code> and <code>%</code> replaced by its template, under the reference. A contract proved of the parsed plan holds of the plan under <code>Profile.polars</code>.</li>
-<li><code>Rel.allowed_polars_core</code>: <code>Allowed_polars ⊆ Allowed_core</code>, from the choices table.</li>
+<li>On 64-bit integers, the templates are Polars’s <code>//</code> and <code>%</code> (<code>Profile.polars_idiv</code>, <code>Profile.polars_imod</code>). Polars’s operators are <code>Polars.floorDiv</code> and <code>Polars.floorMod</code>, the trusted model in <code>Polars/Profile.lean</code>. A zero divisor raises (<code>Profile.polars_zero_divisor</code>).</li>
+<li>Evaluating an expression under <code>Profile.polars</code> is evaluating its elaboration under the reference, with each <code>//</code> and <code>%</code> replaced by its template (<code>Polars.elaborate_eq</code>). So a contract proved of the parsed plan holds of the plan under <code>Profile.polars</code>.</li>
+<li><code>Allowed_polars ⊆ Allowed_core</code>, from the choices table (<code>Rel.allowed_polars_core</code>).</li>
 </ul>
-<p>On the routes: a plan proved under <code>Profile.polars</code> would run on Polars by <code>native</code>, where <code>sverify_polars.engine</code> runs Polars’s <code>//</code> and <code>%</code> for the stated calls and the translation’s shims elsewhere. Until the checker reports under it, a <code>semantics="polars"</code> request gets the reference’s report and the translated route, which computes the stated <code>FLOOR</code>. The SQL writer computes a stated <code>FLOOR</code> on every dialect from the truncating operations, as <code>Expr.floorDivOf</code> and <code>Expr.floorModOf</code> do, so the written plan runs on DuckDB, Spark and Snowflake too; the route to DuckDB is refused by the transfer check, which fails on <code>division_type</code>. The re-check route targets the profile too: <code>--contract</code> with <code>"profile": "polars"</code> proves the reference plan again, its unstated <code>//</code> and <code>%</code> being the reference’s <code>TRUNCATE</code>, which the translation shims. Tested, and trusted: that Polars computes <code>Polars.floorDiv</code> and <code>Polars.floorMod</code> (<code>engines/polars/tests/test_polars_profile.py</code> runs it against Python’s floor division on random 64-bit values), and that the translation writes the stated calls as Polars’s operators.</p>
+<p>A plan proved under <code>Profile.polars</code> would run on Polars by the <code>native</code> route. There <code>sverify_polars.engine</code> runs Polars’s <code>//</code> and <code>%</code> for the stated calls, and the translation’s shims elsewhere. Until the checker reports under <code>Profile.polars</code>, a <code>semantics="polars"</code> request gets the reference’s report and the translated route, which computes the stated <code>FLOOR</code>.</p>
+<p>The SQL writer computes a stated <code>FLOOR</code> on every dialect from the truncating operations, as <code>Expr.floorDivOf</code> and <code>Expr.floorModOf</code> do. So the written plan runs on DuckDB, Spark and Snowflake too. The transfer check refuses the route to DuckDB, since it fails on <code>division_type</code>. The re-check route targets the profile too. <code>--contract</code> with <code>"profile": "polars"</code> proves the reference plan again, with its unstated <code>//</code> and <code>%</code> as the reference’s <code>TRUNCATE</code>, which the translation shims.</p>
+<p>Two things are tested and trusted. Polars computes <code>Polars.floorDiv</code> and <code>Polars.floorMod</code>: <code>engines/polars/tests/test_polars_profile.py</code> runs them against Python’s floor division on random 64-bit values. The translation writes the stated calls as Polars’s operators.</p>
 </section>
 <section id="spark-as-a-profile" class="level2">
 <h2 class="anchored" data-anchor-id="spark-as-a-profile">Spark as a profile</h2>
-<p><code>Profile.spark</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/Sverify/Spark/Profile.lean">Spark/Profile.lean</a>) is what Spark computes, from its facts: the reference’s functions with Spark’s own values where they differ (<code>sparkBin</code>, <code>sparkUn</code>), as DuckDB’s profile is built. <code>Engine.spark</code> runs them where they do not raise, and each value of Spark’s own is in the scope of an option its table allows (<code>Profile.spark_withinOk</code>). Its choices table, <code>Profile.spark.table</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/SubstraitLean/EngineTables.lean">EngineTables.lean</a>), records Spark 4.3.0 under <code>SPARK_CONF</code> (ANSI mode on, <code>TIMESTAMP_NTZ</code>, UTC) from its <a href="https://github.com/AlexanderNenninger/substrait-lean/tree/main/engines/spark/facts">facts</a>. Option by option:</p>
+<p><code>Profile.spark</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/Sverify/Spark/Profile.lean">Spark/Profile.lean</a>) is what Spark computes, from its facts. It is the reference’s functions with Spark’s own values where they differ (<code>sparkBin</code>, <code>sparkUn</code>), built as DuckDB’s profile is. <code>Engine.spark</code> runs them where they do not raise. Each value of Spark’s own is in the scope of an option Spark’s table allows (<code>Profile.spark_withinOk</code>). That choices table, <code>Profile.spark.table</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/SubstraitLean/EngineTables.lean">EngineTables.lean</a>), records Spark 4.3.0 under <code>SPARK_CONF</code> from its <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/spark/facts">facts</a>. <code>SPARK_CONF</code> sets ANSI mode on, <code>TIMESTAMP_NTZ</code> and UTC. Option by option:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -544,37 +705,37 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <tr class="odd">
 <td><code>float_overflow</code></td>
 <td><code>INFINITY</code>, with no precondition</td>
-<td><code>INFINITY</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-double-arith.json">double-arith</a>)</td>
+<td><code>INFINITY</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-double-arith.json">double-arith</a>)</td>
 <td>as under DuckDB’s and Polars’s profiles</td>
 </tr>
 <tr class="even">
 <td><code>overflow</code>, <code>on_division_by_zero</code></td>
 <td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a></td>
-<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-arith.json">int-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-divide.json">int-divide</a>)</td>
+<td><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-int-arith.json">int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-int-divide.json">int-divide</a>)</td>
 <td>native: ANSI raises where the reference raises</td>
 </tr>
 <tr class="odd">
 <td><code>nan_creation</code>, <code>on_domain_error</code></td>
 <td><code>NAN</code>, NULL for a logarithm of <code>x ≤ 0</code></td>
-<td>the same (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-math-domain.json">math-domain</a>)</td>
+<td>the same (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-math-domain.json">math-domain</a>)</td>
 <td>the reference raises there, so a proved plan never reaches them</td>
 </tr>
 <tr class="even">
 <td><code>avg_int_result</code></td>
 <td>the reference’s</td>
-<td><code>FP64</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-avg-int.json">avg-int</a>)</td>
+<td><code>FP64</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-avg-int.json">avg-int</a>)</td>
 <td>shim <code>int_avg_decimal</code></td>
 </tr>
 <tr class="odd">
 <td><code>null_order</code></td>
 <td>the reference’s</td>
-<td>first for an ascending key (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-null-order.json">null-order</a>)</td>
+<td>first for an ascending key (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-null-order.json">null-order</a>)</td>
 <td>shim <code>null_order</code>, a written argument</td>
 </tr>
 <tr class="even">
 <td><code>decimal_rescale</code> (a double to a decimal)</td>
-<td>within one unit at the scale of the reference’s (<code>Spark.doubleToDecimal</code>)</td>
-<td>the double’s shortest decimal text, half up (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-double-to-decimal.json">double-to-decimal</a>)</td>
+<td>unstated (<code>Spark.doubleToDecimal</code>, ruling 414)</td>
+<td>the double’s shortest decimal text, half up (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-double-to-decimal.json">double-to-decimal</a>)</td>
 <td>loose: no tie mode of the product; the writer writes the reference’s (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_cast" class="gdls-link gdls-code">decimal_cast</a>), and the lowering refuses the cast (ruling 278)</td>
 </tr>
 <tr class="odd">
@@ -585,30 +746,58 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p>Spark runs the plan its generated lowering writes (<code>Lowering.spark</code>), so a plan the reference proves runs on Spark (<code>Engine.spark_sound</code>). Until the checker reports under Spark’s profile natively, a <code>"profile": "spark"</code> request gets the reference’s report, labelled <code>"reference"</code>, with the verdict under Spark’s profile as <code>"meaning"</code> (<a href="#the-engines-own-report">the engine’s own report</a>). <code>power(±1, ±∞)</code> is NaN on Spark (<code>pow_one_inf</code>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/decisions.md#d40-power1--is-cs-pow">D40</a>) and <code>floor</code> and <code>ceil</code> of NaN are <code>0</code> (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a>); the lowering refuses double <code>power</code> and passes NaN through <code>floor</code> and <code>ceil</code> (<code>Lowering.spark_refuses</code>, <code>Spark.ffloorEntry</code>). <code>atan2</code> reads <code>-0.0</code> as <code>0.0</code>, so <code>atan2(-0.0, 1)</code> is <code>+0.0</code> (<code>round_zero_sign</code>), and the lowering refuses double <code>atan2</code>. Once the checker reports under the profile, a plan proved under it runs on Spark by <code>native</code>, and on DuckDB by <code>transfer</code> where DuckDB’s choices are within Spark’s at every option the proof depends on. What is proved (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/Sverify/Spark/Shims.lean">Spark/Shims.lean</a>):</p>
+<p>Spark runs the plan its generated lowering writes (<code>Lowering.spark</code>), so a plan the reference proves runs on Spark (<code>Engine.spark_sound</code>). Until the checker reports under Spark’s profile natively, a <code>"profile": "spark"</code> request gets the reference’s report, labelled <code>"reference"</code>. The verdict under Spark’s profile is its <code>"meaning"</code> (<a href="#the-engines-own-report">the engine’s own report</a>).</p>
+<p>The lowering handles three of Spark’s own values:</p>
 <ul>
-<li><code>Shim.sum_empty_null</code>, with <code>Spark.partial_sums_fit</code>: a <code>BIGINT</code> <code>SUM</code> on Spark raises as soon as a partial sum leaves 64 bits, which depends on the order of the rows (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-sum-int.json">sum-int</a>); the writer sums exact <code>DECIMAL(38,0)</code> values, and no partial sum of fewer than 10¹⁸ 64-bit values leaves 38 digits, in any order.</li>
-<li><code>Shim.avg_trunc</code>, <code>Shim.null_order</code>: the other shims give the reference’s value, by the lemmas Polars’s shims share (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/Sverify/Engines/Shims.lean">Shims.lean</a>).</li>
-<li><code>Rel.spark_sound</code> and <code>Rel.spark_sound_or_raises</code>: Spark under ANSI, as its generated lowering writes the plan (<code>Lowering.spark</code>), gives <code>Rel.eval</code>’s rows on a catalog of doubles: for a plan whose only issues are assumed ones and that calls no IEEE division, as <code>Rel.polars_sound</code> does for Polars, and for any plan, every guard kept, where Spark does not raise (ruling 277). Its own values on the error side (NaN, a <code>date_add</code> wrapped past 2³¹ days, SP-2) are where the reference raises. The NaN values are rows of <code>Profile.spark.table</code>; the wrap is <code>sparkBin</code>’s <code>date_add</code> arm, within the table through the uncharacterized <code>date_range</code> option.</li>
-<li><code>Spark.decimal_negate_sub</code>: Spark’s <code>-x</code> and <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> round a decimal past 34 significant digits (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/upstream/bugs/SP-1.json">SP-1</a>); the writer negates as <code>0 - x</code> there, exact where its type keeps the scale (up to 37 digits, or 38 at scale 6 or less), and refuses a <code>DECIMAL(38, s)</code> with <code>s &gt; 6</code>.</li>
+<li><code>power(±1, ±∞)</code> is NaN on Spark (<code>pow_one_inf</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d40-power1--is-cs-pow">D40</a>). The lowering refuses double <code>power</code> (<code>Lowering.spark_refuses</code>).</li>
+<li><code>floor</code> and <code>ceil</code> of NaN are <code>0</code> on Spark (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a>). The lowering passes NaN through <code>floor</code> and <code>ceil</code> (<code>Spark.ffloorEntry</code>).</li>
+<li><code>atan2</code> reads <code>-0.0</code> as <code>0.0</code>, so <code>atan2(-0.0, 1)</code> is <code>+0.0</code> (<code>round_zero_sign</code>). The lowering refuses double <code>atan2</code>.</li>
+</ul>
+<p>Once the checker reports under the profile, a plan proved under it runs on Spark by <code>native</code>. It runs on DuckDB by <code>transfer</code> where DuckDB’s choices are within Spark’s at every option the proof depends on. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/Sverify/Spark/Shims.lean">Spark/Shims.lean</a> proves:</p>
+<ul>
+<li><code>Shim.sum_empty_null</code>, with <code>Spark.partial_sums_fit</code>. A <code>BIGINT</code> <code>SUM</code> on Spark raises as soon as a partial sum leaves 64 bits, which depends on the order of the rows (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-sum-int.json">sum-int</a>). The writer sums exact <code>DECIMAL(38,0)</code> values. No partial sum of fewer than 2⁶³ 64-bit values leaves 38 digits, in any order. The size hypothesis gives that bound for every aggregate (<code>Spark.partial_sums_fit_small</code>).</li>
+<li><code>Shim.avg_trunc</code>, <code>Shim.null_order</code>: the other shims give the reference’s value, by the lemmas Polars’s shims share (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/Sverify/Engines/Shims.lean">Shims.lean</a>).</li>
+<li><code>Rel.spark_sound</code> and <code>Rel.spark_sound_or_raises</code>. Spark under ANSI, running the plan its generated lowering writes (<code>Lowering.spark</code>), gives <code>Rel.eval</code>’s rows on a catalog of doubles. This holds for a plan whose only issues are assumed ones and that calls no IEEE division, as <code>Rel.polars_sound</code> does for Polars. It also holds for any plan, every guard kept, where Spark does not raise (ruling 277). Spark’s own values on the error side (NaN, a <code>date_add</code> wrapped past 2³¹ days, SP-2) are where the reference raises. The NaN values are rows of <code>Profile.spark.table</code>. The wrap is <code>sparkBin</code>’s <code>date_add</code> arm, within the table through the uncharacterized <code>date_range</code> option.</li>
+<li><code>Spark.decimal_negate_sub</code>. Spark’s <code>-x</code> and <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> round a decimal past 34 significant digits (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/SP-1.json">SP-1</a>). There the writer negates as <code>0 - x</code>, which is exact where its type keeps the scale (up to 37 digits, or 38 at scale 6 or less). The writer refuses a <code>DECIMAL(38, s)</code> with <code>s &gt; 6</code>.</li>
 <li><code>Rel.allowed_spark_core</code>: <code>Allowed_spark ⊆ Allowed_core</code>.</li>
 </ul>
-<p>Decimals run on Spark at the reference’s types, which are Spark’s own up to 38 digits. Past them Spark cuts the scale to no less than 6 (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-decimal-arith.json">decimal-arith</a>), so a sum or product whose type would pass 38 digits at a scale above 6 is refused. A double becomes a decimal as <code>round(x · 10ˢ)</code> in doubles, through <code>BIGINT</code>, since Spark’s own cast reads the double’s shortest text (<code>CAST(0.145 AS DECIMAL(10,2))</code> is 0.15 there, 0.14 in the reference), so a target past 18 digits is refused. Division by an integer, which an <code>AVG</code> of decimals is, is refused: Spark’s decimal quotient rounds at a scale of its own first.</p>
-<p>A run on Spark reads the session’s settings (<code>sverify._engine_settings</code>): ANSI mode, <code>timestampType</code>, the session time zone, <code>caseSensitive</code> and <code>escapedStringLiterals</code> refuse every run when they differ from <code>SPARK_CONF</code>; <code>legacy.statisticalAggregate</code>, <code>decimalOperations.allowPrecisionLoss</code> and <code>legacy.percentileDiscCalculation</code> refuse the plans whose options they change. A plan with a time of day (TIME) needs <code>spark.sql.timeType.enabled</code>, which <code>SPARK_CONF</code> sets and Spark 4.3 leaves off: on a session without it the run is refused before it starts, with the line that turns it on (<code>spark.conf.set("spark.sql.timeType.enabled", "true")</code>, spark-time-type); a plan without a time of day never reads it. A run on an unprobed Spark 4.3 patch warns, and on another minor is refused (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>). The version a session of yours reports decides. Tested, and trusted: that Spark computes as the model says (<code>engines/spark/tests/test_spark_profile.py</code>, <code>engines/spark/tests/test_sql_spark.py</code>).</p>
+<p>Decimals run on Spark at the reference’s types, which are Spark’s own up to 38 digits. Past 38 digits Spark cuts the scale to no less than 6 (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-decimal-arith.json">decimal-arith</a>). So a sum or product whose type would pass 38 digits at a scale above 6 is refused. Spark’s own cast from a double to a decimal reads the double’s shortest text: <code>CAST(0.145 AS DECIMAL(10,2))</code> is 0.15 there and 0.14 in the reference. So a double becomes a decimal as <code>round(x · 10ˢ)</code> in doubles, through <code>BIGINT</code>, and a target past 18 digits is refused. Division by an integer, which an <code>AVG</code> of decimals is, is refused too, since Spark’s decimal quotient first rounds at a scale of its own.</p>
+<p>A run on Spark reads the session’s settings (<code>sverify._engine_settings</code>). Two groups of settings refuse runs:</p>
+<ul>
+<li>ANSI mode, <code>timestampType</code>, the session time zone, <code>caseSensitive</code> and <code>escapedStringLiterals</code> refuse every run when they differ from <code>SPARK_CONF</code>.</li>
+<li><code>legacy.statisticalAggregate</code>, <code>decimalOperations.allowPrecisionLoss</code> and <code>legacy.percentileDiscCalculation</code> refuse the plans whose options they change.</li>
+</ul>
+<p>A plan with a time of day (TIME) needs <code>spark.sql.timeType.enabled</code>, which <code>SPARK_CONF</code> sets and Spark 4.3 leaves off. On a session without it, the run is refused before it starts, with the line that turns it on (<code>spark.conf.set("spark.sql.timeType.enabled", "true")</code>, spark-time-type). A plan without a time of day never reads it.</p>
+<p>A run on an unprobed Spark 4.3 patch warns, and a run on another minor is refused (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>). The version your session reports decides. That Spark computes as the model says is tested and trusted (<code>engines/spark/tests/test_spark_profile.py</code>, <code>engines/spark/tests/test_sql_spark.py</code>).</p>
 </section>
 </section>
 <section id="engine-profiles-from-outside" class="level1">
 <h1>Engine profiles from outside</h1>
-<p>A package can add an engine profile without changing sverify. The checker takes its engines as a list of <code>EngineEntry</code>s (<code>engines/Sverify/Engines/Entry.lean</code>): each one’s <code>Engine</code> value, the side condition its run is sound under, the proof <code>Engine.Sound</code> of that as a term, and its shims’ costs. An entry whose theorem does not state its engine’s soundness does not type-check. <code>builtinEntries</code> holds DuckDB’s, Polars’s and Spark’s; their tables (<code>builtinEngines</code>, each entry’s <code>EngineEntry.rows</code>) are what every engine-wide fact (<code>Epsilon.statsProvedOn</code>, <code>EngineRobust.signKeptOn</code>, the <code>--options</code> and <code>--realizability</code> tables) is computed over.</p>
-<p>The package’s Lean side requires this repository, proves its engine sound, writes its entry with <code>engine_entry%</code> from that theorem, and checks it with <code>#check_engine_profiles</code>, which fails the build unless every theorem its rows name exists and its rows are well-formed, within the core, consistent, evidenced and tracked. It then builds a checker of its own, <code>Substrait.Checker.checkerMain (builtinEntries ++ [its entry])</code>, a superset of <code>substrait-check</code>. <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean"><code>SubstraitCheckExamples/DummyEngine.lean</code></a> is the file such a package copies.</p>
-<p><a href="https://github.com/AlexanderNenninger/substrait-lean/tree/main/docs/templates/engine/outside"><code>templates/engine/outside/</code></a> is that package without its <code>DummyEngine.lean</code>, which it copies from the template: a <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/templates/engine/outside/lakefile.lean"><code>lakefile.lean</code></a> that requires substrait-lean by git and builds the checker <code>dummy-check</code>, and its <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/templates/engine/outside/Main.lean"><code>Main.lean</code></a>. Pin the requirement to a commit or tag (the template says <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a>):</p>
+<p>A package can add an engine profile without changing sverify. The checker takes its engines as a list of <code>EngineEntry</code>s (<code>engines/Sverify/Engines/Entry.lean</code>). Each entry holds:</p>
+<ul>
+<li>the engine’s <code>Engine</code> value;</li>
+<li>the side condition its run is sound under;</li>
+<li>the proof of that, <code>Engine.Sound</code>, as a term;</li>
+<li>its shims’ costs.</li>
+</ul>
+<p>An entry whose theorem does not state its engine’s soundness does not type-check. <code>builtinEntries</code> holds DuckDB’s, Polars’s and Spark’s entries. Every engine-wide fact is computed over their tables (<code>builtinEngines</code>, each entry’s <code>EngineEntry.rows</code>). These facts include <code>Epsilon.statsProvedOn</code>, <code>EngineRobust.signKeptOn</code>, and the <code>--options</code> and <code>--realizability</code> tables.</p>
+<p>The package’s Lean side does four things:</p>
+<ol type="1">
+<li>It requires this repository.</li>
+<li>It proves its engine sound.</li>
+<li>It writes its entry with <code>engine_entry%</code> from that theorem.</li>
+<li>It checks the entry with <code>#check_engine_profiles</code>.</li>
+</ol>
+<p><code>#check_engine_profiles</code> fails the build unless every theorem the entry’s rows name exists. It also fails the build unless the rows are well-formed, within the core, consistent, evidenced and tracked. The package then builds a checker of its own, <code>Substrait.Checker.checkerMain (builtinEntries ++ [its entry])</code>, a superset of <code>substrait-check</code>. Such a package copies <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean"><code>SubstraitCheckExamples/DummyEngine.lean</code></a>.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/docs/templates/engine/outside"><code>templates/engine/outside/</code></a> is that package, without its <code>DummyEngine.lean</code>, which it copies from the template. It holds a <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/templates/engine/outside/lakefile.lean"><code>lakefile.lean</code></a> and its <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/templates/engine/outside/Main.lean"><code>Main.lean</code></a>. The lakefile requires substrait-lean by git and builds the checker <code>dummy-check</code>. Pin the requirement to a commit or tag; the template says <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a>:</p>
 <pre class="lean"><code>require «substrait-lean» from git
-  "https://github.com/AlexanderNenninger/substrait-lean" @ "main"</code></pre>
-<p>The build takes substrait-lean’s generated entries as proved, as its plain <code>lake build</code> does (<code>engines/Sverify/Engines/Generated.lean</code>). Adding <code>with NameMap.empty.insert `check_generated "true"</code> checks their proofs too, as substrait-lean’s CI does, and makes a cold build several times as long. Only a build outside the root package shows that an engine from outside resolves, since inside it every module is in scope. The <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/.github/workflows/outside-engine.yml">Outside engine workflow</a> builds this package outside the workspace, with the requirement set to the commit under test, on pushes to <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> that change a Lean input, weekly and by hand. It then runs <code>dummy-check</code>’s table modes and a fixture plan.</p>
-<p>Its Python side registers a <code>sverify.profiles.ProfilePlugin</code> under the entry-point group <code>sverify.profiles</code>. That group is where sverify finds engines, and the only place: Snowflake’s dialect and Substrait’s profile register theirs there too, from <code>sverify._builtin</code>, and DuckDB, Polars and Spark from their engine packages (<code>engines/duckdb/</code>, <code>engines/polars/</code> and <code>engines/spark/</code>, the distributions <code>sverify-duckdb</code>, <code>sverify-polars</code> and <code>sverify-spark</code>; <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> installs the first, <code>sverify[polars]</code> and <code>sverify[spark]</code> the others). <code>tests/test_engines_table.py</code> checks that with the entry points gone sverify names no engine.</p>
+  "https://github.com/AlexanderNenninger/sverify" @ "main"</code></pre>
+<p>The build takes substrait-lean’s generated entries as proved, as substrait-lean’s plain <code>lake build</code> does (<code>engines/Sverify/Engines/Generated.lean</code>). Adding <code>with NameMap.empty.insert `check_generated "true"</code> checks their proofs too, as substrait-lean’s CI does. It makes a cold build several times as long. Only a build outside the root package shows that an engine from outside resolves, since inside the root package every module is in scope.</p>
+<p>The <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/.github/workflows/outside-engine.yml">Outside engine workflow</a> builds this package outside the workspace, with the requirement set to the commit under test. It runs on pushes to <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> that change a Lean input, weekly and by hand. It then runs <code>dummy-check</code>’s table modes and a fixture plan.</p>
+<p>The package’s Python side registers a <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">sverify.profiles.ProfilePlugin</a> under the entry-point group <code>sverify.profiles</code>. Sverify finds engines in that group and nowhere else. Snowflake’s dialect and Substrait’s profile register theirs there too, from <code>sverify._builtin</code>. DuckDB, Polars and Spark register theirs from their engine packages in <code>engines/duckdb/</code>, <code>engines/polars/</code> and <code>engines/spark/</code>. These are the distributions <code>sverify-duckdb</code>, <code>sverify-polars</code> and <code>sverify-spark</code>. <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> installs the first, and <code>sverify[polars]</code> and <code>sverify[spark]</code> the others. <code>tests/test_engines_table.py</code> checks that with the entry points gone, sverify names no engine.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode toml"><code class="sourceCode toml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[project.entry-points."</span><span class="dt">sverify.profiles"</span><span class="kw">]</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="dt">myengine</span> <span class="op">=</span> <span class="st">"my_package:PROFILE"</span></span></code></pre></div>
-<p>Every field but <a href="../reference/io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> is optional:</p>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="dt">myengine</span> <span class="op">=</span> <span class="st">"my_package:PLUGIN"</span></span></code></pre></div>
+<p>An engine has one record, made of the parts it brings. Every field but <a href="../reference/io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> is optional:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -622,89 +811,73 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <td>the engine’s name, its profile’s in the checker’s tables</td>
 </tr>
 <tr class="even">
-<td><a href="../reference/Node.versions.html#sverify.Node.versions" class="gdls-link gdls-code">versions</a></td>
-<td>the versions its facts were probed at; empty for a profile whose versions the checker carries, as sverify’s own</td>
-</tr>
-<tr class="odd">
-<td><code>translation</code></td>
-<td>the translation from the reference, as a route line names it; empty for none, so a route takes the reference’s</td>
-</tr>
-<tr class="even">
-<td><code>checker</code></td>
-<td>a <code>substrait-check</code> built over <code>builtinEntries</code> and this profile</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/types.Route.html#sverify.types.Route.settings" class="gdls-link gdls-code">settings</a></td>
-<td>the engine settings the profile assumes (<code>Setting</code>), checked before a routed run</td>
-</tr>
-<tr class="even">
-<td><code>shim_text</code></td>
-<td>what each of its shims does, as a route line says it</td>
-</tr>
-<tr class="odd">
-<td><code>installed_version</code></td>
-<td>the engine version this process runs</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/io.Source.html#sverify.io.Source.restore" class="gdls-link gdls-code">restore</a></td>
-<td>how the user puts a setting back</td>
-</tr>
-<tr class="odd">
-<td><code>runner</code></td>
-<td>runs a written plan over a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a>’s tables: <code>runner(con, plan_json, session, *, keep, finite, tie_free)</code></td>
-</tr>
-<tr class="even">
-<td><code>local</code></td>
-<td>a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a> takes the engine as the one it runs plans on</td>
-</tr>
-<tr class="odd">
-<td><code>optional</code></td>
-<td>outside the 1.x promise: <a href="../reference/engines.ENGINES.html#sverify.engines.ENGINES" class="gdls-link gdls-code">sverify.engines.ENGINES</a> leaves it out</td>
-</tr>
-<tr class="even">
-<td><code>session</code></td>
-<td>recognises a session of the engine passed as <code>engine=</code> (a Spark session)</td>
-</tr>
-<tr class="odd">
-<td><code>modules</code></td>
-<td>the modules a run on it needs</td>
-</tr>
-<tr class="even">
-<td><code>read_settings</code></td>
-<td>reads the named settings in a session, or in the one the next run uses</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/types.DialectDifference.html#sverify.types.DialectDifference.dialect" class="gdls-link gdls-code">dialect</a></td>
-<td>the <a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">sverify.sql.Dialect</a> that <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> writes</td>
-</tr>
-<tr class="even">
-<td><code>title</code></td>
+<td><a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.title" class="gdls-link gdls-code">title</a></td>
 <td>the engine’s name as prose and generated tables write it (<code>DuckDB</code>)</td>
 </tr>
 <tr class="odd">
-<td><code>run_tables</code></td>
-<td>runs a written plan over Arrow tables by name: <code>run_tables(plan_json, tables, *, guard_free=False, finite=True)</code>; <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.engines.run_sharded</a> runs its shards with it</td>
+<td><a href="../reference/io.Resolver.html#sverify.io.Resolver.default" class="gdls-link gdls-code">default</a></td>
+<td>the engine that runs plans where none is named</td>
 </tr>
 <tr class="even">
-<td><code>guard_free_theorem</code></td>
-<td>the theorem that covers <code>run_tables(..., guard_free=True)</code>, the run without the checks a <code>guard_free</code> contract report discharged</td>
+<td><a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.profile" class="gdls-link gdls-code">profile</a></td>
+<td>a <a href="../reference/profiles.Profile.html#sverify.profiles.Profile" class="gdls-link gdls-code">Profile</a>: how the checker’s profile of the engine is reached (below)</td>
 </tr>
 <tr class="odd">
-<td><a href="../reference/types.Needed.html#sverify.types.Needed.sql" class="gdls-link gdls-code">sql</a></td>
-<td><code>SQLFrontEnd(read, lift)</code>: the dialect’s SQLGlot name and <code>lift(query, schemas, semantics)</code>, the plan of its SQL; <code>sverify.sql(dialect=read)</code> and <code>sverify check --dialect</code> read it. The dialect’s own semantics is the engine’s name, accepted where the plugin brings the checker’s profile; the lift offers or refuses any other by name, and never reads a query as another dialect</td>
+<td><a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.dialect" class="gdls-link gdls-code">dialect</a></td>
+<td>makes the <a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">sverify.sql.Dialect</a> that <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> writes</td>
 </tr>
 <tr class="even">
-<td><a href="../reference/types.Route.html#sverify.types.Route.fallbacks" class="gdls-link gdls-code">fallbacks</a></td>
-<td>the nodes of a written plan the engine runs outside its chosen executor (Polars’s in-memory nodes of a streaming plan), which a route records and <code>streaming="require"</code> refuses</td>
+<td><a href="../reference/types.Needed.html#sverify.types.Needed.sql" class="gdls-link gdls-code">sql</a></td>
+<td><code>SQLFrontEnd(read, lift)</code>: the dialect’s SQLGlot name and <code>lift(query, schemas, semantics)</code>, the plan of its SQL; <code>sverify.sql(dialect=read)</code> and <code>sverify check --dialect</code> read it. The dialect’s own semantics is the engine’s name, accepted where the plugin brings a profile; the lift offers or refuses any other by name, and never reads a query as another dialect. <a href="../reference/types.Counterexample.html#sverify.types.Counterexample.types" class="gdls-link gdls-code">types</a>, Ibis’s type mapper of the dialect (<code>DuckDBType</code>), reads a <code>--schema</code> file’s type names as the dialect names them</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.runtime" class="gdls-link gdls-code">runtime</a></td>
+<td>a <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime" class="gdls-link gdls-code">Runtime</a> subclass: runs plans on the engine and keeps a pipeline’s state there (below)</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.functions" class="gdls-link gdls-code">functions</a>, <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.window_functions" class="gdls-link gdls-code">window_functions</a>, <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.refuses" class="gdls-link gdls-code">refuses</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.guards" class="gdls-link gdls-code">guards</a></td>
+<td>which functions it runs, whichever part runs or writes them</td>
 </tr>
 </tbody>
 </table>
-<p>Entries for one engine are merged field by field, so one package can add a profile to an engine whose dialect another ships: Snowflake’s dialect is sverify’s, and its profile, translation and checker come from the private evidence repository. Two entries that set a field differently warn, and the first one’s value is kept.</p>
-<p>Installed, a plugin’s checker is the one sverify runs (<code>$SVERIFY_CHECKER</code> still comes first), <code>verify(semantics=&lt;engine&gt;)</code> checks under its profile, <code>sverify.routes.choose</code> routes plans to the engine with their class, and a runner and a dialect give it <a href="../reference/connect.html#sverify.connect" class="gdls-link gdls-code">connect</a>, <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> and <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> as sverify’s own engines have them (<code>tests/test_profile_plugins.py</code>, <code>tests/test_engines_table.py</code>). An engine with a SQL dialect and no profile gets the reference’s translation, with no class claimed.</p>
+<p>A <a href="../reference/profiles.Profile.html#sverify.profiles.Profile" class="gdls-link gdls-code">Profile</a> has these fields:</p>
+<ul>
+<li><a href="../reference/profiles.Profile.html#sverify.profiles.Profile.checker" class="gdls-link gdls-code">checker</a>: a <code>substrait-check</code> built over <code>builtinEntries</code> and this profile;</li>
+<li><a href="../reference/Node.versions.html#sverify.Node.versions" class="gdls-link gdls-code">versions</a>: the versions its facts were probed at, empty where the checker carries them, as for sverify’s own;</li>
+<li><a href="../reference/types.Route.html#sverify.types.Route.settings" class="gdls-link gdls-code">settings</a>: the settings it assumes (<a href="../reference/profiles.Setting.html#sverify.profiles.Setting" class="gdls-link gdls-code">Setting</a>), checked before a routed run;</li>
+<li><a href="../reference/profiles.Profile.html#sverify.profiles.Profile.translation" class="gdls-link gdls-code">translation</a>: its translation from the reference, as a route line names it;</li>
+<li><a href="../reference/profiles.Profile.html#sverify.profiles.Profile.guard_free_theorem" class="gdls-link gdls-code">guard_free_theorem</a>: the theorem that covers a run without the checks a <code>guard_free</code> contract report discharged;</li>
+<li><a href="../reference/profiles.Profile.html#sverify.profiles.Profile.floor_division" class="gdls-link gdls-code">floor_division</a>: whether the engine’s integer <code>//</code> and <code>%</code> floor;</li>
+<li><a href="../reference/profiles.Profile.html#sverify.profiles.Profile.context_fact" class="gdls-link gdls-code">context_fact</a> and <a href="../reference/profiles.Profile.html#sverify.profiles.Profile.context_refused" class="gdls-link gdls-code">context_refused</a>: the facts on <code>CURRENT_TIMESTAMP</code>.</li>
+</ul>
+<p>A <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime" class="gdls-link gdls-code">Runtime</a> subclass is the engine’s state store. Its instances hold an incremental view’s state as the engine’s own handles (<a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.merge" class="gdls-link gdls-code">merge</a>, <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.weighted" class="gdls-link gdls-code">weighted</a>, <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.with_keys" class="gdls-link gdls-code">with_keys</a> and the rest). Its class attributes say what the engine runs. Each is None where the engine runs nothing of the kind:</p>
+<ul>
+<li><code>run(con, plan_json, session, *, keep, finite, tie_free)</code> runs over a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a>’s tables;</li>
+<li><code>run_tables(plan_json, tables, *, guard_free=False, finite=True)</code> runs over Arrow tables by name;</li>
+<li><a href="../reference/types.Route.html#sverify.types.Route.fallbacks" class="gdls-link gdls-code">fallbacks</a> are the nodes it runs outside its chosen executor, which <code>streaming="require"</code> refuses;</li>
+<li><code>session</code>, <code>version</code>, <code>read_settings</code>, <a href="../reference/io.Source.html#sverify.io.Source.restore" class="gdls-link gdls-code">restore</a> and <code>refuse_declared_types</code>.</li>
+</ul>
+<p>Three attributes are values: <code>local</code> (a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a> takes the engine), <code>modules</code> (what a run needs) and <a href="../reference/Node.credentials.html#sverify.Node.credentials" class="gdls-link gdls-code">credentials</a> (the secrets <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> takes). The dialect says what its SQL writes for the rows (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.rows" class="gdls-link gdls-code">Dialect.rows</a>) and the engine’s own context functions (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.context_native" class="gdls-link gdls-code">Dialect.context_native</a>).</p>
+<p>An installed package’s record replaces a built-in record of the same engine whole. Snowflake’s dialect is sverify’s (<code>sverify._builtin.snowflake</code>), and the private package that brings its profile registers the whole engine. If two installed records claim one engine, sverify warns when it reads its plugins. Any use of that engine’s name (<code>semantics=</code>, <code>dialect=</code>, a run, a lookup) then raises a <code>ValueError</code> that names both packages. The same goes for an engine whose record does not load. The reference and the other engines work as before.</p>
+<p>An installed plugin works as sverify’s own engines do (<code>tests/test_profile_plugins.py</code>, <code>tests/test_engines_table.py</code>):</p>
+<ul>
+<li>its checker is the one sverify runs, though <code>$SVERIFY_CHECKER</code> still comes first;</li>
+<li><code>verify(semantics=&lt;engine&gt;)</code> checks under its profile;</li>
+<li><code>sverify.routes.choose</code> routes plans to the engine with their class;</li>
+<li>a runner and a dialect give the engine <a href="../reference/connect.html#sverify.connect" class="gdls-link gdls-code">connect</a>, <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> and <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a>.</li>
+</ul>
+<p>An engine with a SQL dialect and no profile gets the reference’s translation, with no class claimed.</p>
 </section>
 <section id="the-translations-today" class="level1">
 <h1>The translations today</h1>
-<p>Each engine reaches the reference through a translation, a function from a plan to something the engine runs. Lean theorems prove the shims a translation applies and that the shimmed plan refines the reference under the engine’s profile (the theorems in <a href="#engines">Engines</a>); the code below that writes the shimmed plan for the engine is trusted, and tested against <code>Rel.eval</code>. Each engine’s scalar functions come from its generated lowering table, whose templates Lean theorems prove against the engine’s profile (<code>Lowering.duckdb_exact</code>, <code>Lowering.polars_exact</code>, and <code>Lowering.spark_exact_except</code>, every entry but IEEE division; #2422, #2520). What stays trusted is the code that writes a template (<code>sverify/sql/lowering.py</code>, <code>sverify_polars/lowering.py</code>) and the relational operators, whose own profiles are <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2539">#2539</a>:</p>
+<p>Each engine reaches the reference through a translation, a function from a plan to something the engine runs. Lean theorems prove the shims a translation applies. They also prove that the shimmed plan refines the reference under the engine’s profile (the theorems in <a href="#engines">Engines</a>). The code that writes the shimmed plan for the engine, described below, is trusted and tested against <code>Rel.eval</code>.</p>
+<p>Each engine’s scalar functions come from its generated lowering table. Lean theorems prove the table’s templates against the engine’s profile (#2422, #2520):</p>
+<ul>
+<li><code>Lowering.duckdb_exact</code> for DuckDB;</li>
+<li><code>Lowering.polars_exact</code> for Polars;</li>
+<li><code>Lowering.spark_exact_except</code> for Spark, every entry but IEEE division.</li>
+</ul>
+<p>What stays trusted is the code that writes a template (<code>sverify/sql/lowering.py</code>, <code>sverify_polars/lowering.py</code>) and the code that writes the relational operators. Branch (i) of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states">D77</a> evaluates those operators with each engine’s own relational choices, decided on request (<a href="../design/trusted-base.html#stated-limits">Stated limits</a>). Each engine’s translation:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -726,28 +899,28 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p>A translation compensates for its engine where it can (an exact <code>SUM</code> through <code>DECIMAL(38,0)</code>, <a href="../reference/types.Lenses.html#sverify.types.Lenses.canonical" class="gdls-link gdls-code">canonical</a> doubles, explicit <code>NULLS FIRST/LAST</code>, guards that raise) and refuses the plan where it cannot (<a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>). “Raise rather than differ” is the standard each one is tested against: <code>Rel.eval</code> (<code>lean_rows</code>), another engine’s rows, or a raised error. Guard elimination (<code>analysis/Sverify/Analysis/Guards.lean</code>) is the part already proved in Lean.</p>
+<p>A translation compensates for its engine where it can: an exact <code>SUM</code> through <code>DECIMAL(38,0)</code>, <a href="../reference/types.Lenses.html#sverify.types.Lenses.canonical" class="gdls-link gdls-code">canonical</a> doubles, explicit <code>NULLS FIRST/LAST</code>, guards that raise. Where it cannot, it refuses the plan (<a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>). “Raise rather than differ” is the standard each translation is tested against. The tests compare it with <code>Rel.eval</code> (<code>lean_rows</code>) or another engine’s rows, or expect a raised error. Guard elimination (<code>analysis/Sverify/Analysis/Guards.lean</code>) is the part already proved in Lean.</p>
 <section id="polars" class="level2">
 <h2 class="anchored" data-anchor-id="polars">Polars</h2>
-<p>Polars runs Lean’s own serialisation of the checked plan: the plan as <code>substrait-check --write</code> writes it back out from the parsed <code>Rel</code> (<a href="../reference/engines.plan.written_plan.html#sverify.engines.plan.written_plan" class="gdls-link gdls-code">sverify.engines.plan.written_plan</a>), and the delta plans of <code>--delta</code>, which use the same writer. <code>sverify_polars/engine.py</code> translates only that small, canonical form to a <code>LazyFrame</code> and raises <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a> on anything else. It does not go through Ibis’s Polars backend, which would compile a different plan. The translator pins the semantics and takes no Polars defaults:</p>
+<p>Polars runs Lean’s own serialisation of the checked plan. That is the plan as <code>substrait-check --write</code> writes it back out from the parsed <code>Rel</code> (<a href="../reference/engines.plan.written_plan.html#sverify.engines.plan.written_plan" class="gdls-link gdls-code">sverify.engines.plan.written_plan</a>). Polars also runs the delta plans of <code>--delta</code>, which use the same writer. <code>sverify_polars/engine.py</code> translates only that small, canonical form to a <code>LazyFrame</code>, and raises <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a> on anything else. The translator does not go through Ibis’s Polars backend, which would compile a different plan. It pins the semantics and takes no Polars defaults:</p>
 <ul>
-<li>Filters and join conditions keep a row only when it is TRUE. <code>and</code>/<code>or</code> are Polars’s <code>&amp;</code> and <code>|</code>, which are Kleene’s (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-kleene.json"><code>polars-kleene</code></a>). Equi-join keys never match on NULL. Semi and anti joins keep the left rows with (without) a TRUE match, so an anti join keeps a row whose key is NULL. Lean writes an outer join as a left join plus the unmatched right rows (an anti join), padded with NULLs.</li>
+<li>Filters and join conditions keep a row only when the condition is TRUE. <code>and</code>/<code>or</code> are Polars’s <code>&amp;</code> and <code>|</code>, which are Kleene’s (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-kleene.json"><code>polars-kleene</code></a>). Equi-join keys never match on NULL. Semi joins keep the left rows with a TRUE match, and anti joins those without, so an anti join keeps a row whose key is NULL. Lean writes an outer join as a left join plus the unmatched right rows (an anti join), padded with NULLs.</li>
 <li>Rows come out in <code>Rel.eval</code>’s order. Joins are left-major, with a left join’s padded row in its place, and windows emit their sorted order. Sorts are stable, so ties keep their input order, and <code>DISTINCT</code> keeps the first of each set of equal rows in place. So <code>FetchRel</code> takes the same rows as Lean, and the tests compare Polars with Lean row for row.</li>
 <li>Doubles compare, join, partition and sort with one zero and one NaN (<code>-inf &lt; … &lt; 0.0 &lt; … &lt; inf &lt; NaN</code>), as the reference reads the float codes. Sorts place NULLs as each key says. <code>DISTINCT</code> compares rows as <code>Value</code>s: NULLs are equal, and so are -0.0 and 0.0, and all NaNs.</li>
 <li>Aggregates (<code>aggregateEval</code>): one row per group, in order of first occurrence (or exactly one without <code>GROUP BY</code>), grouping as <code>DISTINCT</code> compares. Each measure skips NULLs and the rows its <code>FILTER</code> drops; <code>DISTINCT</code> measures keep the first of equal values. Integer <code>SUM</code> is exact and raises <code>IntegerOverflow</code> outside 64 bits. <code>SUM</code> and <code>AVG</code> of doubles are the exact sum and mean rounded once (<a href="../semantics/reference-semantics.html#of-doubles">correctly rounded sums</a>), whatever the order of the rows.</li>
-<li>Strings are sequences of Unicode scalar values: <code>character_length</code>, <code>strpos</code> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> count characters, and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> with a start below 1 keeps only the positions that exist. <code>LIKE</code> escapes with a backslash, and a trailing one stands for itself. <code>UPPER</code>, <code>LOWER</code> and regular expressions are black boxes in Lean; Polars computes regular expressions with Rust’s <code>regex</code> crate (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-regex.json">polars-regex</a>).</li>
+<li>Strings are sequences of Unicode scalar values: <code>character_length</code>, <code>strpos</code> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> count characters, and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> with a start below 1 keeps only the positions that exist. <code>LIKE</code> escapes with a backslash, and a trailing one stands for itself. <code>UPPER</code>, <code>LOWER</code> and regular expressions are black boxes in Lean; Polars computes regular expressions with Rust’s <code>regex</code> crate (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-regex.json">polars-regex</a>).</li>
 <li><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> follow <code>core/Sverify/Core/Time.lean</code>: parts within a day are integer arithmetic on the microseconds, the calendar comes from chrono, and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a> is NULL outside the years chrono represents.</li>
 <li>Integers are unbounded in Lean. Polars computes on 128 bits, and a result outside 64 bits raises <code>IntegerOverflow</code>. Integer division and remainder truncate toward zero, as <code>Int.tdiv</code> and <code>Int.tmod</code> do (Polars’s own operators floor).</li>
 <li>Runtime errors are the <a href="../reference/types.Issue.html#sverify.types.Issue" class="gdls-link gdls-code">Issue</a>s of <code>analysis/Sverify/Analysis/Safety.lean</code>: division by zero, <code>MIN / -1</code>, bad <code>POWER</code>s, out-of-range casts, regular expressions that do not compile, and calendar functions outside the reference’s timestamps (0001-01-01 to 9999-12-31). Each expression carries a per-row flag for each one, masked by <code>CASE</code> as <code>Expr.issues</code> masks it. The operator raises the matching error if a flag is set on a row it evaluates. Polars runs filters where the plan puts them, so a filter guards the projections above it. <code>Rel.loose</code> models an engine that merges filters.</li>
-<li>Doubles divide in numpy: Polars divides a column by a constant by multiplying with its reciprocal, which rounds differently.</li>
+<li>Doubles divide in numpy: Polars divides a column by a one-row divisor by multiplying with its reciprocal, which rounds differently. The plan doesn’t show a divisor’s length, so every Polars division takes the reciprocal’s bound.</li>
 </ul>
 <p><code>engines/polars/tests/test_polars.py</code> runs every golden fixture (among them sorts, <code>DISTINCT</code>, semi, anti and outer joins, and the string and time functions), the window and rewrite queries of the other suites, and every delta plan of the example pipelines on both engines. It checks Polars against DuckDB as bags and against Lean’s <code>Rel.eval</code> in order. It also has targeted tests for NULL join keys, three-valued filters, NULL and NaN order in windows, overflow, and each runtime error and its guards. The incremental-view tests run on both engines.</p>
-<p><code>python/tests/test_backends.py</code> runs every Ibis operation the coverage harness verifies on random tables, on Polars and DuckDB against DuckDB running Ibis’s own SQL, and generates its Snowflake SQL and runs its Spark SQL on a local Spark session; <code>test_text.py</code> and <code>test_time.py</code> run their edge cases on all three engines.</p>
+<p><code>python/tests/test_backends.py</code> runs every Ibis operation the coverage harness verifies on random tables. It runs each on Polars and DuckDB against DuckDB running Ibis’s own SQL. It also generates the operation’s Snowflake SQL and runs its Spark SQL on a local Spark session. <code>test_text.py</code> and <code>test_time.py</code> run their edge cases on all three engines.</p>
 <p>Known gaps: the writer gives virtual tables placeholder <code>i64</code> column types and writes <code>FetchRel</code>’s deprecated <code>offset</code>/<code>count</code>. Doubles in a virtual table come out as their integer codes. The translator refuses <code>lt</code> on strings and booleans; the model compares strings by code point (<a href="../semantics/reference-semantics.html#strings">reference semantics</a>).</p>
 </section>
 <section id="duckdb-through-generated-sql" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-through-generated-sql">DuckDB, through generated SQL</h2>
-<p><code>engine="duckdb"</code> runs plans on <a href="https://duckdb.org">DuckDB</a> as SQL that <code>sverify.sql.to_sql(plan, DUCKDB)</code> generates from them. DuckDB’s Substrait extension is not used. Like Polars, DuckDB runs Lean’s written plans over the tables of <code>con</code>, which are copied into a fresh in-process database for each run.</p>
+<p><code>engine="duckdb"</code> runs plans on <a href="https://duckdb.org">DuckDB</a> as SQL that <code>sverify.sql.to_sql(plan, DUCKDB)</code> generates from them. Sverify does not use DuckDB’s Substrait extension. Like Polars, DuckDB runs Lean’s written plans over the tables of <code>con</code>, which are copied into a fresh in-process database for each run.</p>
 <p>The SQL generator (<code>python/src/sverify/sql/</code>) reads Substrait JSON as <code>Parse.lean</code> does. It accepts exactly the plans <code>substrait-check</code> accepts and raises <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a> on everything else. It then writes SQL whose result is <code>Rel.eval</code>. The query spells out every semantic choice and leaves none to the engine:</p>
 <ul>
 <li>subqueries name their columns <code>c0, c1, …</code>;</li>
@@ -760,14 +933,14 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <li>aggregates group by the same keys as <code>DISTINCT</code>; a <code>DISTINCT</code> measure counts the first row of each value, integer <code>SUM</code> raises outside 64 bits, and a <code>SUM</code> or <code>AVG</code> of doubles is the engine’s own, within the plan’s bound of the reference’s correctly rounded sum (<a href="../semantics/reference-semantics.html#of-doubles">correctly rounded sums</a>);</li>
 <li>strings: lengths and positions count characters, a negative <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> start counts from the end unless the plan asks for <code>LEFT_OF_BEGINNING</code> (either way the start is normalized before it reaches the engine), and <code>LIKE</code> names its escape character;</li>
 <li><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> use the engine’s calendar functions where they agree with <code>core/Sverify/Core/Time.lean</code> (ISO weeks, <code>dow</code> from Sunday, milliseconds within the minute), and the SQL raises where the reference’s calendar truncation fails;</li>
-<li>where the observation’s <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> is <code>"sequence"</code>, an ordinal column carries Lean’s list order below a <code>FETCH</code>, a window or a sort, so <code>LIMIT</code> and ties pick Lean’s rows and a sorted result comes out in Lean’s order. Under the default <code>rows="multiset"</code> ties are open as <code>Rel.Allowed</code> leaves them: the sort’s keys order the rows, and only a plan’s last sort orders its result. A window node whose functions read the order of tied rows, two or more of them, numbers its rows once (<code>ROW_NUMBER</code> over the keys) and orders by that number, so they share one arrangement; <code>first</code>, <code>last</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.string_agg" class="gdls-link gdls-code">string_agg</a> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> sort by their own keys.</li>
+<li>where the observation’s <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> is <code>"sequence"</code>, an ordinal column carries Lean’s list order below a <code>FETCH</code>, a window or a sort. So <code>LIMIT</code> and ties pick Lean’s rows, and a sorted result comes out in Lean’s order. Under the default <code>rows="multiset"</code>, ties are open as <code>Rel.Allowed</code> leaves them. The sort’s keys order the rows, and only a plan’s last sort orders its result. A window node with two or more functions that read the order of tied rows numbers its rows once (<code>ROW_NUMBER</code> over the keys) and orders by that number, so the functions share one arrangement. <code>first</code>, <code>last</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.string_agg" class="gdls-link gdls-code">string_agg</a> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> sort by their own keys.</li>
 </ul>
 <p>Engine differences go through the hooks of a <a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">Dialect</a> (<code>sverify/sql/core/_base.py</code>). DuckDB’s is <code>sverify_duckdb/dialect.py</code>.</p>
 <p><code>python/tests/test_sql.py</code> checks the generator. Every golden fixture and every delta plan of the incremental fixtures and example pipelines runs on DuckDB with random tables. The results must agree with Lean’s <code>Rel.eval</code> (row for row, in Lean’s order, when <code>FETCH</code> or a window makes order matter). The file also has targeted tests for engine traps: NULL join keys, three-valued logic, NULL ordering in windows, refused integer division, overflow, and NaN and signed zeros. It keeps snapshots of the generated SQL in <code>python/tests/sql_snapshots/</code>. The incremental, window, rewrite and ASOF differential tests run on DuckDB too.</p>
 </section>
 <section id="snowflake" class="level2">
 <h2 class="anchored" data-anchor-id="snowflake">Snowflake</h2>
-<p>The checks below run on an emulator, <a href="https://github.com/tekumara/fakesnow">fakesnow</a>. Sverify has no Snowflake profile or route yet: Snowflake runs the SQL sverify writes.</p>
+<p>Sverify has no Snowflake profile or route yet: Snowflake runs the SQL sverify writes. The checks in this section run on an emulator, <a href="https://github.com/tekumara/fakesnow">fakesnow</a>.</p>
 <p><code>to_sql(plan, SNOWFLAKE)</code> (from <code>sverify.sql.snowflake</code>) writes checked plans and Lean delta plans as Snowflake SQL. The SQL is written to match Lean where Snowflake’s documented behaviour differs:</p>
 <ul>
 <li>integers are <code>NUMBER(38,0)</code> and are checked against the 64-bit range; division and remainder truncate (through <code>MOD</code>, as <code>/</code> rounds to six decimals), and <code>CAST(double AS BIGINT)</code> truncates and raises out of range;</li>
@@ -777,28 +950,41 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </ul>
 <p>Where Snowflake can’t match, the plan is refused (<a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>) or the query raises when it would answer differently:</p>
 <ul>
-<li><code>rows="sequence"</code> is refused: Snowflake tables have no row order. A <code>SUM</code> or <code>AVG</code> of doubles runs natively, within the plan’s bound of the reference’s correctly rounded sum (<a href="../semantics/reference-semantics.html#of-doubles">correctly rounded sums</a>); over a moving window frame the writer adds the frame’s values anew (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.window_float_sum" class="gdls-link gdls-code">window_float_sum</a>). Windows and sorts are refused too, unless you pass <code>deterministic=True</code> to promise there are no ties on their keys (a contract report’s <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> says so for windows).</li>
+<li><code>rows="sequence"</code> is refused: Snowflake tables have no row order.</li>
+<li>A <code>SUM</code> or <code>AVG</code> of doubles runs natively, within the plan’s bound of the reference’s correctly rounded sum (<a href="../semantics/reference-semantics.html#of-doubles">correctly rounded sums</a>). Over a moving window frame, the writer adds the frame’s values anew (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.window_float_sum" class="gdls-link gdls-code">window_float_sum</a>).</li>
+<li>Under <code>rows="sequence"</code>, a window over ties is refused; a report whose <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> is True has it written with its sort keys alone (<a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a>). A <code>FETCH</code> stays refused.</li>
 <li>Interval-valued expressions (<code>ts1 - ts0</code>) are refused: Snowflake has no interval type.</li>
 </ul>
-<p>Time columns must be <code>TIMESTAMP_NTZ</code>, and string columns must have no collation. <code>python/tests/test_sql_snowflake.py</code> snapshots the SQL for every fixture and delta plan, parses it with sqlglot’s Snowflake parser, and runs it on <a href="https://github.com/tekumara/fakesnow">fakesnow</a> against Lean’s <code>Rel.eval</code>, along with sorts, <code>DISTINCT</code>, aggregates, semi, anti and outer joins and string functions. fakesnow emulates Snowflake on DuckDB, so this checks the SQL and says nothing about Snowflake’s behaviour. To run the same checks on a real account, set <code>SNOWFLAKE_ACCOUNT</code>, <code>SNOWFLAKE_USER</code>, a credential (<code>SNOWFLAKE_PASSWORD</code>, <code>SNOWFLAKE_AUTHENTICATOR</code> or <code>SNOWFLAKE_PRIVATE_KEY_FILE</code>) and <code>SNOWFLAKE_WAREHOUSE</code>/<code>DATABASE</code>/<code>SCHEMA</code>.</p>
+<p>Time columns must be <code>TIMESTAMP_NTZ</code>, and string columns must have no collation.</p>
+<p><code>python/tests/test_sql_snowflake.py</code> snapshots the SQL for every fixture and delta plan, and parses it with sqlglot’s Snowflake parser. It runs that SQL on <a href="https://github.com/tekumara/fakesnow">fakesnow</a> against Lean’s <code>Rel.eval</code>, along with sorts, <code>DISTINCT</code>, aggregates, semi, anti and outer joins and string functions. fakesnow emulates Snowflake on DuckDB, so these tests check the SQL and say nothing about Snowflake’s behaviour. To run the same checks on a real account, set <code>SNOWFLAKE_ACCOUNT</code>, <code>SNOWFLAKE_USER</code>, a credential (<code>SNOWFLAKE_PASSWORD</code>, <code>SNOWFLAKE_AUTHENTICATOR</code> or <code>SNOWFLAKE_PRIVATE_KEY_FILE</code>) and <code>SNOWFLAKE_WAREHOUSE</code>/<code>DATABASE</code>/<code>SCHEMA</code>.</p>
 </section>
 <section id="spark" class="level2">
 <h2 class="anchored" data-anchor-id="spark">Spark</h2>
-<p><code>to_sql(plan, SPARK)</code> (from <code>sverify_spark.dialect</code>) writes checked plans and Lean delta plans as Spark SQL, for Spark 4 and Databricks SQL. With the <code>spark</code> extra, <code>sverify.engines.run(con, plan, "spark")</code> runs a plan over a connection’s tables on a local session (or on the session you pass as the engine). The session needs the settings of <code>SPARK_CONF</code>: ANSI mode (<code>spark.sql.ansi.enabled</code>), without which an overflow wraps around and a bad cast gives NULL, plus a pinned time zone, NTZ timestamps, case-sensitive names, backslash escapes in string literals and, for a time of day, <code>spark.sql.timeType.enabled</code>. The SQL matches Lean where Spark differs:</p>
+<p><code>to_sql(plan, SPARK)</code> (from <code>sverify_spark.dialect</code>) writes checked plans and Lean delta plans as Spark SQL, for Spark 4 and Databricks SQL. With the <code>spark</code> extra, <code>sverify.engines.run(con, plan, "spark")</code> runs a plan over a connection’s tables on a local session, or on the session you pass as the engine. The session needs the settings of <code>SPARK_CONF</code>:</p>
+<ul>
+<li>ANSI mode (<code>spark.sql.ansi.enabled</code>), without which an overflow wraps around and a bad cast gives NULL;</li>
+<li>a pinned time zone;</li>
+<li>NTZ timestamps;</li>
+<li>case-sensitive names;</li>
+<li>backslash escapes in string literals;</li>
+<li>for a time of day, <code>spark.sql.timeType.enabled</code>.</li>
+</ul>
+<p>The SQL matches Lean where Spark differs:</p>
 <ul>
 <li>integers are <code>BIGINT</code>; division is <code>div</code> (<code>/</code> gives a double) and remainder <code>%</code>, both truncating; a <code>SUM</code> adds <code>DECIMAL(38,0)</code> values, since Spark raises when a partial sum overflows even if the total fits;</li>
 <li>doubles divided by zero raise, as the reference does (<code>on_division_by_zero</code> = ERROR); a plan asking for IEEE gets a <code>CASE</code> for ±inf or NaN; <code>CAST(double AS BIGINT)</code> is range-checked first (Spark saturates at 2⁶³); <code>FLOOR</code> and <code>CEIL</code> (which return <code>BIGINT</code>) keep NaN, ±inf and large values;</li>
 <li>timestamps are <code>TIMESTAMP_NTZ</code> and intervals <code>INTERVAL DAY TO SECOND</code>; <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> returns a time-zone timestamp, so truncation is computed on <code>TIMESTAMP_NTZ</code> and <code>DATE</code> values;</li>
 <li>backslashes and control characters in strings are escaped, and every identifier is quoted with backticks.</li>
 </ul>
-<p>Spark refuses, as Snowflake does, <code>rows="sequence"</code> (tables have no row order). It also refuses <code>POWER</code> of doubles, which is Java’s <code>Math.pow</code> (within 1 ulp of C’s).</p>
-<p>String columns must use the default <code>UTF8_BINARY</code> collation (code point order). <code>engines/spark/tests/test_sql_spark.py</code> snapshots the SQL, parses it with sqlglot’s Spark parser, and runs the Snowflake suite’s queries, the hooks and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a>/<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> at the calendar’s edges on a local Spark session against <code>Rel.eval</code>; <code>test_backends.py</code> runs every coverage case there. The session needs a JVM (Java 17 or 21: <code>JAVA_HOME</code> or <code>java</code> on <code>PATH</code>), or the Spark tests are skipped (<code>poe test-spark</code> runs them).</p>
+<p>As Snowflake does, Spark refuses <code>rows="sequence"</code>, since its tables have no row order. It also refuses <code>POWER</code> of doubles, which is Java’s <code>Math.pow</code> (within 1 ulp of C’s).</p>
+<p>String columns must use the default <code>UTF8_BINARY</code> collation (code point order).</p>
+<p><code>engines/spark/tests/test_sql_spark.py</code> snapshots the SQL and parses it with sqlglot’s Spark parser. On a local Spark session, it runs the Snowflake suite’s queries, the hooks, and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a>/<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> at the calendar’s edges against <code>Rel.eval</code>. <code>test_backends.py</code> runs every coverage case there. The session needs a JVM (Java 17 or 21: <code>JAVA_HOME</code> or <code>java</code> on <code>PATH</code>), or the Spark tests are skipped. <code>poe test-spark</code> runs them.</p>
 <p><a id="decimals-27"></a></p>
 </section>
 <section id="decimals" class="level2">
 <h2 class="anchored" data-anchor-id="decimals">Decimals</h2>
 <p>The reference computes a <code>DECIMAL(p, s)</code> as its unscaled integer, exactly, and raises where a result needs more than <code>p</code> digits. <code>substrait-check --write</code> writes decimal plans back as Substrait’s own typed calls and casts, and refuses any it cannot (a plan whose written form does not parse back to the same <code>Rel</code>).</p>
-<p>Of the SQL dialects, DuckDB and Spark run decimal plans (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimals" class="gdls-link gdls-code">Dialect.decimals</a>; Spark’s are in <a href="#spark-as-a-profile">Spark as a profile</a>), and Snowflake refuses them. Polars runs them too, see <a href="#decimals-on-polars">below</a>. DuckDB computes <code>+</code>, <code>-</code> and <code>×</code> exactly, and rounds half away from zero when a cast drops decimal places, as the reference does. Its translation compensates where DuckDB differs:</p>
+<p>Of the SQL dialects, DuckDB and Spark run decimal plans (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimals" class="gdls-link gdls-code">Dialect.decimals</a>), and Snowflake refuses them. <a href="#spark-as-a-profile">Spark as a profile</a> covers Spark’s decimals. Polars runs decimal plans too (<a href="#decimals-on-polars">Decimals on Polars</a>). DuckDB computes <code>+</code>, <code>-</code> and <code>×</code> exactly, and rounds half away from zero when a cast drops decimal places, as the reference does. Its translation compensates where DuckDB differs:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -840,10 +1026,10 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p><code>Profile.duckdb</code> is the reference on decimals: these compensations are what make that true of the SQL, and they are tested against <code>Rel.eval</code> (<code>tests/test_ibis_decimal.py</code>), and no theorem covers them.</p>
+<p><code>Profile.duckdb</code> is the reference on decimals. These compensations make that true of the SQL. They are tested against <code>Rel.eval</code> (<code>tests/test_ibis_decimal.py</code>), and no theorem covers them.</p>
 <section id="decimals-on-polars" class="level3">
 <h3 class="anchored" data-anchor-id="decimals-on-polars">Decimals on Polars</h3>
-<p>Polars computes every <code>+</code>, <code>-</code>, <code>×</code> and <code>/</code> of decimals as a <code>Decimal(38, max(s₁, s₂))</code>, rounds half to even, and averages to a <code>Float64</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-arith.json">polars-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-decimal-casts.json">polars-decimal-casts</a>). <code>sverify_polars.engine</code> keeps each value in the plan’s <code>Decimal(p, s)</code> and computes the rest on the unscaled values (<code>to_physical</code>, an <code>Int128</code>):</p>
+<p>Polars computes every <code>+</code>, <code>-</code>, <code>×</code> and <code>/</code> of decimals as a <code>Decimal(38, max(s₁, s₂))</code>, rounds half to even, and averages to a <code>Float64</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-decimal-arith.json">polars-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-decimal-casts.json">polars-decimal-casts</a>). <code>sverify_polars.engine</code> keeps each value in the plan’s <code>Decimal(p, s)</code> and computes the rest on the unscaled values (<code>to_physical</code>, an <code>Int128</code>):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -894,7 +1080,7 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </section>
 <section id="min-and-max-of-doubles-on-polars" class="level3">
 <h3 class="anchored" data-anchor-id="min-and-max-of-doubles-on-polars"><code>MIN</code> and <code>MAX</code> of doubles on Polars</h3>
-<p>The reference orders doubles by their codes: NaN above <code>+∞</code>, one zero. Polars’s <code>min</code> and <code>max</code> skip NaN unless every value is NaN (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-min-max-nan.json">polars-min-max-nan</a>), and keep whichever zero <code>f64::min</code> picks (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-min-max-zero.json">polars-min-max-zero</a>), in aggregates and over windows, on the streaming engine:</p>
+<p>The reference orders doubles by their codes: NaN above <code>+∞</code>, one zero. Polars’s <code>min</code> and <code>max</code> differ, in aggregates and over windows, on the streaming engine. They skip NaN unless every value is NaN (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-min-max-nan.json">polars-min-max-nan</a>), and they keep whichever zero <code>f64::min</code> picks (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-min-max-zero.json">polars-min-max-zero</a>):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -1350,8 +1536,8 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../design/how-it-works.html" class="pagination-link" aria-label="How it works">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">How it works</span>
+      <a href="../design/proved-theorems.html" class="pagination-link" aria-label="Proved theorems">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Proved theorems</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">

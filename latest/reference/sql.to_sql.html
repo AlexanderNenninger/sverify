@@ -117,10 +117,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -133,7 +133,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     "@context": "https://schema.org",
     "@type": "SoftwareSourceCode",
     "name": "sverify",
-    "description": "Contracts and incremental views, proven in Lean, on DuckDB, Polars, Spark and Snowflake",
+    "description": "Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark",
     "license": "MPL-2.0 AND Apache-2.0",
     "url": "https://alexandernenninger.github.io/sverify",
     "documentation": "https://alexandernenninger.github.io/sverify",
@@ -172,8 +172,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify</span>
@@ -188,6 +188,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <a class="nav-link" href="../examples/examples.html"> 
 <span class="menu-text">Get started</span></a>
   </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item dropdown ">
     <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
  <span class="menu-text">Concepts</span>
@@ -195,22 +218,33 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link active" href="../reference/index.html" aria-current="page"> 
-<span class="menu-text">Reference</span></a>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item">
     <a class="nav-link" href="../changelog.html"> 
 <span class="menu-text">Changelog</span></a>
@@ -338,6 +372,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/threshold.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">threshold</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/DATASET_KINDS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">DATASET_KINDS</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/label.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">label</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/within.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">within</span></a>
   </div>
@@ -398,6 +450,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/types.Threshold.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Threshold</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.DatasetKind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.DatasetKind</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/types.PlannedCondition.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.PlannedCondition</span></a>
   </div>
@@ -444,6 +508,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/Report.to_sql.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Report.to_sql</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.rewrites</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -584,6 +654,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/types.Meaning.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.Meaning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Rewrites</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1050,6 +1126,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Scan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Scan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.EqualityDelete.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.EqualityDelete</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.Dialect.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.Dialect</span></a>
   </div>
@@ -1114,8 +1202,62 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.asof_joins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.asof_joins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.delta_plans.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.delta_plans</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.read_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.read_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.rename_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.rename_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.engine_plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.function_names.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.function_names</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.quantile_fraction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.quantile_fraction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.sum_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.sum_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.avg_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.avg_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.mod_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.mod_digits</span></a>
   </div>
 </li>
       </ul>
@@ -1212,6 +1354,30 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">cli.ExitCode</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.budget.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.budget</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.github.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.github</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.sarif.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.sarif</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.junit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.junit</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1302,6 +1468,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/openlineage.Query.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">openlineage.Query</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/openlineage.LineageWarning.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">openlineage.LineageWarning</span></a>
   </div>
@@ -1311,9 +1483,137 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" aria-controls="quarto-sidebar-section-16" aria-expanded="true">
- <span class="menu-text" id="quarto-sidebar-section-16-label">Errors</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+ <span class="menu-text" id="quarto-sidebar-section-16-label">Plugin API</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
       </div>
       <ul id="quarto-sidebar-section-16" aria-labelledby="quarto-sidebar-section-16-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.ProfilePlugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.ProfilePlugin</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Profile.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Profile</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Runtime.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Runtime</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Setting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Setting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.SQLFrontEnd.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.SQLFrontEnd</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.plugins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsStore.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsStore</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsRows.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsRows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Backend.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Backend</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsState.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsState</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Part.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Part</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Lazy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Lazy</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_A.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_A</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_B.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_B</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MIN_MOD_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MIN_MOD_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.RANGE_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.RANGE_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.DECIMAL_MOD_38.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.DECIMAL_MOD_38</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-17" aria-controls="quarto-sidebar-section-17" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-17-label">Errors</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-17" aria-labelledby="quarto-sidebar-section-17-label" class="collapse list-unstyled sidebar-section depth1 show">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.SverifyError.html" class="sidebar-item-text sidebar-link">
@@ -1412,8 +1712,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/errors.NotShardable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.NotShardable</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/errors.CheckerVersionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.CheckerVersionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.EngineMissingError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.EngineMissingError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1430,6 +1742,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/errors.PluginConflictError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.PluginConflictError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/errors.SecretError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.SecretError</span></a>
   </div>
@@ -1438,10 +1756,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-17" aria-controls="quarto-sidebar-section-17" aria-expanded="true">
- <span class="menu-text" id="quarto-sidebar-section-17-label">Warnings</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-18" aria-controls="quarto-sidebar-section-18" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-18-label">Warnings</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
       </div>
-      <ul id="quarto-sidebar-section-17" aria-labelledby="quarto-sidebar-section-17-label" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-18" aria-labelledby="quarto-sidebar-section-18-label" class="collapse list-unstyled sidebar-section depth1 show">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.SverifyWarning.html" class="sidebar-item-text sidebar-link">
@@ -1482,6 +1800,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ProfilePluginWarning.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ProfilePluginWarning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SverifyDeprecationWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SverifyDeprecationWarning</span></a>
   </div>
 </li>
       </ul>
@@ -1530,7 +1854,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.10.1/src/sverify/sql/core/_base.py#L6706-L6845" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/sql/core/_base.py#L7016-L7143" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">sql</span><span class="op">.</span><span class="sig-name">to_sql</span>(</span>
@@ -1541,14 +1865,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="va">guards</span><span class="op">=</span><span class="cn-bool">True</span>,</span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    <span class="va">unchecked</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="va">finite</span><span class="op">=</span><span class="cn-bool">True</span>,</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="va">rows</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="va">asof</span><span class="op">=</span>()</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="va">rows</span><span class="op">=</span><span class="cn-none">None</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>The result has the plan’s output names (<code>RelRoot.names</code>, else <code>c0</code>, …), and is ordered as Lean orders it when the plan has a FETCH or a window. Raises <a href="sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a> for plans outside the Lean model. <a href="engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="gdls-link gdls-code">sverify.engines.plan.to_sql</a> is its public form, which always writes every check (ruling 322).</p>
-<p><code>deterministic=True</code> promises that no two rows tie on any window’s PARTITION BY and ORDER BY columns (what a contract report’s <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> says, and what <code>Report.run(deterministic=True)</code> requires). Then windows need no ordinal tiebreak, so engines without a stable scan order can run them; FETCH still needs one.</p>
-<p><a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> says what the SQL promises about the order of rows. <code>"multiset"</code> leaves it open where <code>Rel.Allowed</code> does (the observation’s <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> of anything but <code>"sequence"</code>): ties in a sort and the rows a LIMIT keeps among them are the engine’s choice, and the result is ordered only where the plan’s last sort orders it. <code>"sequence"</code> writes Lean’s order, ties by the input’s row order, which needs a scan order the engine may not have. The default is what the engine’s runner writes (<code>ProfilePlugin.rows</code>): <code>"multiset"</code> for Spark and Snowflake, <code>"sequence"</code> for DuckDB and for a dialect no engine provides.</p>
+<p><code>deterministic=True</code> promises that no two rows tie on any window’s PARTITION BY and ORDER BY columns (what a contract report’s <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> says). Then windows need no ordinal tiebreak, so engines without a stable scan order can run them; FETCH still needs one.</p>
+<p><a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> says what the SQL promises about the order of rows. <code>"multiset"</code> leaves it open where <code>Rel.Allowed</code> does (the observation’s <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> of anything but <code>"sequence"</code>): ties in a sort and the rows a LIMIT keeps among them are the engine’s choice, and the result is ordered only where the plan’s last sort orders it. <code>"sequence"</code> writes Lean’s order, ties by the input’s row order, which needs a scan order the engine may not have. The default is the dialect’s (<a href="sql.Dialect.html#sverify.sql.Dialect.rows" class="gdls-link gdls-code">Dialect.rows</a>): <code>"multiset"</code> for Spark and Snowflake, <code>"sequence"</code> for DuckDB and any other.</p>
 <p><code>guards=False</code> leaves out the run-time checks (<a href="sql.Dialect.html#sverify.sql.Dialect.guards" class="gdls-link gdls-code">Dialect.guards</a>). Only pass it for a plan whose contract report is <code>guard_free</code>, and run the SQL on data that meets the contract’s preconditions.</p>
 <p><code>unchecked</code> leaves them out of some expressions only, the check against <code>±∞</code> included: pass a contract report’s <code>unchecked</code> for the same plan, and run the SQL on data that meets its preconditions (<code>Rel.evalG_marks</code>; <code>Expr.issues_nil_of_safe</code> for <code>±∞</code>). The other expressions, and every aggregate’s own checks, keep theirs.</p>
 </div>
@@ -1578,11 +1901,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">finite</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Finite</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>Write the check that finite doubles do not overflow to <code>±∞</code> (<a href="sql.Dialect.html#sverify.sql.Dialect.finite" class="gdls-link gdls-code">Dialect.finite</a>), the reference’s precondition (#575). Default: True; False for a plan verified with <code>semantics="duckdb"</code>.</p>
-</dd>
-<dt><code><span class="doc-parameter-name">asof</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Sequence[dict]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
-<dd>
-The plan’s as-of join sites as the checker reports them (<code>asof_checks</code>, <a href="Report.html#sverify.Report" class="gdls-link gdls-code">Report</a>’s <code>_asof_checks</code>). A dialect with <a href="sql.Dialect.html#sverify.sql.Dialect.native_asof" class="gdls-link gdls-code">native_asof</a> writes those it can as its ASOF JOIN, with no pair count to take (#1447). Default: none.
+Write the check that finite doubles do not overflow to <code>±∞</code> (<a href="sql.Dialect.html#sverify.sql.Dialect.finite" class="gdls-link gdls-code">Dialect.finite</a>), the reference’s precondition (#575). Default: True; False for a plan verified with <code>semantics="duckdb"</code>.
 </dd>
 </dl>
 </div>

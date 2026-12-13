@@ -38,8 +38,8 @@ The table's name in the plans that read it.
 `schema: pa.Schema | None = None`  
 The table's schema, if `fn(None)` may return nothing. Default: that of the first rows.
 
-`credentials: str | Secret | Sequence[str | Secret] | None = None`  
-The secrets [fn](sql.Dialect.md#sverify.sql.Dialect.fn) reads, by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret)), so reports list them. Read one inside [fn](sql.Dialect.md#sverify.sql.Dialect.fn) with `Secret(name).value()`. Default: none.
+`credentials: Credentials = None`  
+The secrets [fn](sql.Dialect.md#sverify.sql.Dialect.fn) reads, by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret)) or a [Storage](io.Storage.md#sverify.io.Storage), so reports list them. Read one inside [fn](sql.Dialect.md#sverify.sql.Dialect.fn) with `Secret(name).value()`. Default: none.
 
 
 ## Returns

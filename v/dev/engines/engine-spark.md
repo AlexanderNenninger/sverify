@@ -101,7 +101,7 @@ A run reads the session's `spark.conf`. These settings refuse every run when the
 
 A Delta or Iceberg source reaches Spark as the Parquet files of its version, which the session reads with its own Parquet reader on a local session, a cluster and Spark Connect alike ([table formats](../examples/how-to-table-formats.md#reading-a-table-as-a-change-source)). The driver opens no data file: the read finds each column by field id or by the table's physical name ([\#3684](https://github.com/AlexanderNenninger/sverify/issues/3684)). Spark reads the files at the table's column types and doesn't compare them with each file's own types, which the format's protocol keeps equal to the table's or narrower ([trusted base](../design/trusted-base.md)).
 
-The session reads with its own settings and credentials, never the source's [Storage](../reference/io.Storage.md#sverify.io.Storage). Spark has no filesystem for `s3://`, so give it Hadoop's S3A for that scheme, with the store's endpoint and credentials as for any of its reads:
+The session reads with its own settings and credentials, never the source's [Storage](../reference/io.Storage.md#sverify.io.Storage) or an Iceberg catalog's FileIO options. On a cluster or Spark Connect, the deleted positions sverify reads in the driver go into the query plan, up to 10,000 in a file and 100,000 in all, and a table with more is refused ([\#3760](https://github.com/AlexanderNenninger/sverify/issues/3760)). Spark has no filesystem for `s3://`, so give it Hadoop's S3A for that scheme, with the store's endpoint and credentials as for any of its reads:
 
 ``` python
 # skip: fetches hadoop-aws and the AWS SDK from Maven Central

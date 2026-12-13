@@ -12,6 +12,7 @@ types.Discharged(
     condition,
     source,
     inferred=False,
+    trusted=False,
 )
 ```
 
@@ -33,3 +34,6 @@ How it was established: `"schema"`, the metadata source (such as "file stats <sp
 
 `inferred: bool = ``False`  
 The condition is a bound inferred to rule out overflow (#244).
+
+`trusted: bool = ``False`  
+Proved from table metadata, which sverify trusts its writers to have kept true (`docs/trusted-base.md`); `refresh(audit=True)` checks it.

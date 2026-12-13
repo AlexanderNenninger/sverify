@@ -25,7 +25,9 @@ pip install 'sverify[all]'                # Polars, Spark, Delta, Iceberg, Fligh
 ```
 
 DuckDB (the default), Polars (streaming) and Spark 4.3 run plans, each with a
-proved profile (`semantics="duckdb"`, `"polars"`, `"spark"`). The SQL
+profile of its own (`semantics="duckdb"`, `"polars"`, `"spark"`); under
+`"polars"` and `"spark"` the verdict on the profile is `Report.meaning`, and
+runs take the `translated` route. The SQL
 dialects (DuckDB, Spark, Snowflake) need no extra.
 
 Wheels bundle the checker, so no Lean toolchain is needed.

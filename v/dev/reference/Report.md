@@ -95,7 +95,7 @@ sverify builds it; user code reads it and does not construct one ([Report.from_j
 
 
 `requires: dict[str, list[str]]`  
-The preconditions that were assumed, as labels, per input table.
+The preconditions that were assumed, as labels, per input table; those on unbound parameters under `sverify_context`, the context's name.
 
 `ensures: list[Postcondition]`  
 Each postcondition, in the order given: its label, whether it was proved, what the checker established about it, and a counterexample if one was found.

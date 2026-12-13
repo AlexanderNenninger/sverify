@@ -62,8 +62,7 @@ sql = sv.sql(
     "CASE WHEN l.amt IS NULL THEN 'missing_in_ledger' WHEN b.amt IS NULL THEN 'missing_in_bank' "
     "WHEN l.amt = b.amt THEN 'matched' ELSE 'amount_differs' END AS status "
     "FROM ledger l FULL OUTER JOIN bank b ON l.id = b.id",
-    ledger=ledger,
-    bank=bank,
+    tables={"ledger": ledger, "bank": bank},
 )
 assert (
     sv.verify(sql, requires=requires, ensures=[_.status.isin(statuses)]).verdict

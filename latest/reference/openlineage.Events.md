@@ -23,6 +23,7 @@ The run events, in the order read.
 | Name | Description |
 |----|----|
 | [dataset()](#dataset) | What the events say of a dataset: the last COMPLETE run that |
+| [queries()](#queries) | The SQL queries jobs ran that read a dataset: each [sql](types.Needed.md#sverify.types.Needed.sql) facet |
 
 ------------------------------------------------------------------------
 
@@ -58,3 +59,29 @@ The dataset's name, with a namespace for [dataset](openlineage.Events.md#sverify
 
 `Upstream`  
 An [Upstream](openlineage.Upstream.md#sverify.openlineage.Upstream); empty where no event names the dataset.
+
+
+------------------------------------------------------------------------
+
+
+#### queries()
+
+
+The SQL queries jobs ran that read a dataset: each [sql](types.Needed.md#sverify.types.Needed.sql) facet
+
+
+Usage
+
+``` python
+queries()
+```
+
+
+whose statement holds a select over one of its job's input datasets. dbt-ol puts the facet on child jobs of the model's job and the datasets on the model's, so a facet takes the datasets of its own run or of its parent's run. Only the latest COMPLETE run of a job counts: the statements of an older run, and of a newer run that only started or failed, are left out, as are statements that hold no query (`BEGIN`, `COPY`, `alter view`) and queries that read none of the inputs (a catalog lookup).
+
+
+##### Returns
+
+
+`list[Query]`  
+The [Query](openlineage.Query.md#sverify.openlineage.Query)s, in the order read, each once.

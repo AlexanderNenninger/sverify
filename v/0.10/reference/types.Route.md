@@ -1,0 +1,151 @@
+## types.Route
+
+
+How a plan reaches an engine (`choose`), or why it does not.
+
+
+Usage
+
+``` python
+types.Route(
+    engine,
+    taken,
+    profile,
+    why,
+    deterministic=True,
+    warnings=(),
+    failures=(),
+    cls=None,
+    evidence=None,
+    shims=(),
+    reproducible=None,
+    rerun_evidence=None,
+    fallbacks=(),
+    lenses=None,
+    bound_proved=None,
+    suggested=dict(),
+    engine_facts=(),
+    theorems=(),
+    probed_version=None,
+    unprobed_version=None,
+    issues=(),
+    theorem_facts=(),
+    settings=()
+)
+```
+
+
+## Parameter Attributes
+
+
+`engine: str`  
+The engine, by name.
+
+`taken: Taken | None`  
+The route taken; `"unverified"` for a plan that is not proved, run with `unverified=True`; None when the plan is refused.
+
+`profile: str`  
+The profile the proof the run relies on is under: the engine's own for `"native"`, `"transfer"` and `"recheck"`, `"portable"` for `"translated"`; for a refusal, the profile the plan was verified under.
+
+`why: str`  
+Why this route, or why none, in words: [Postcondition.reason](types.Postcondition.md#sverify.types.Postcondition.reason) is a code, [why](types.Route.md#sverify.types.Route.why) is words.
+
+`deterministic: bool = ``True`  
+Whether the plan's result is determined up to row order (`Report.deterministic`).
+
+`warnings: tuple[str, …] = ()`  
+What the run should know: a setting that differs, an open choice in the output.
+
+`failures: tuple[dict, …] = ()`  
+For a failed transfer check: the options where the engine's choices are not within the profile's, as `{"group", "option", "from", "to", "facts"}`.
+
+`cls: Class | None = None`  
+The plan's class on the engine ("Classes of an engine's functions" in `docs/core-semantics.md`): `"exact"`, `"observed"` (equal to a result the reference allows up to `observation`), `"shim"`, or `"refused"` for a refusal; the worst over the options the proof depends on; `"exact"` where the tables give no class for those options (the translation's tests stand for them). None only for a run with `unverified=True`, which no proof reaches.
+
+`evidence: Evidence | None = None`  
+`"proved"` where every option's class is proved in Lean, `"tested"` where one rests on anything else: a test, a probe, a row without evidence. None where no class applies (a refusal, an unverified run).
+
+`shims: tuple[str, …] = ()`  
+The shims the translation writes for this plan, by option.
+
+`reproducible: Lenses | None = None`  
+What a rerun had to reproduce, where the caller required one; the route was refused unless the engine's run-to-run variation refines it.
+
+`rerun_evidence: Evidence | None = None`  
+`"proved"` where every option's run-to-run variation is in the tables and proved, `"tested"` where one is missing (read as exact) or rests on an unproved bound; None without [reproducible](types.Route.md#sverify.types.Route.reproducible).
+
+`fallbacks: tuple[str, …] = ()`  
+On Polars, the nodes of the plan's streaming plan that run on the in-memory engine (`sverify_polars.engine.fallback_nodes`), recorded by [Report.run](Report.run.md#sverify.Report.run): the in-memory engine's facts hold for those.
+
+`lenses: Lenses | None = None`  
+For an `"observed"` route: the observation up to which the engine's result equals one the reference allows, the coarsest over the options the proof depends on (rows as a multiset, a tolerance on doubles from the plan's bound, …). None for the other classes.
+
+`bound_proved: bool | None = None`  
+Whether the tolerance in `observation` rests on a bound Lean proves (`Report._epsilon`); False where it rests on a test; None without one.
+
+`suggested: dict[str, list[str]] = dict()`  
+For a refusal, what to declare to make the plan verify, as condition labels per input table: an `sv.unique(...)` that determines a result with ties, an `sv.max_rows(n)` under which the plan's bound meets a tolerance.
+
+`engine_facts: tuple[str, …] = ()`  
+The engine facts behind the choices the class rests on (`engines/<engine>/facts/`).
+
+`theorems: tuple[str, …] = ()`  
+The Lean theorems that prove those choices, where they are proved.
+
+`probed_version: str | None = None`  
+The engine version the facts were probed at.
+
+`unprobed_version: str | None = None`  
+The engine version the run is on where it is in the profile's range but not probed (D70): the proof stands, and the engine step assumes this version computes what the probed one does. None on a probed version.
+
+`issues: tuple[int, …] = ()`  
+The issues that track the tested choices (`"issue"` of a tested row).
+
+`theorem_facts: tuple[str, …] = ()`  
+The facts the theorems rest on, where they prove the engine's model (`Rel.polars_sound` of `Polars.impl`): those facts say the engine is it.
+
+`settings: tuple[tuple[str, Any], …] = ()`  
+The engine settings the route was checked under, by name, as read from the session the run uses (`check_settings`): the settings its profile's facts assume. Empty where the engine has none to read, and on Spark before sverify's own session starts, which is read back when it does (`sverify_spark.engine.check_pinned`).
+
+
+## Attributes
+
+| Name | Description |
+|----|----|
+| [refused](#refused) | Whether no route takes the plan to the engine ([kind](types.Issue.md#sverify.types.Issue.kind) is None). |
+
+------------------------------------------------------------------------
+
+
+#### refused
+
+
+Whether no route takes the plan to the engine ([kind](types.Issue.md#sverify.types.Issue.kind) is None).
+
+
+`refused: bool`
+
+
+## Methods
+
+| Name | Description |
+|----|----|
+| [__str__()](#__str__) | The class first, then what it means for this plan and the |
+
+------------------------------------------------------------------------
+
+
+#### \_\_str\_\_()
+
+
+The class first, then what it means for this plan and the
+
+
+Usage
+
+``` python
+__str__()
+```
+
+
+evidence: "shim (integer division …); evidence tested". The long form is [reason](types.Postcondition.md#sverify.types.Postcondition.reason).

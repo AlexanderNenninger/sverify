@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="From the install to a proved plan, in ten steps">
+
+<title>Getting started – sverify (0.10.1)</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="../theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/0.10/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
+
+
+<link rel="stylesheet" href="../brand.css">
+  <link rel="alternate" type="text/markdown" href="examples.md">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Getting started – sverify (0.10.1)">
+  <meta property="og:description" content="From the install to a proved plan, in ten steps">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/examples/examples.html">
+  <meta property="og:site_name" content="sverify">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Getting started – sverify (0.10.1)">
+  <meta name="twitter:description" content="From the install to a proved plan, in ten steps">
+</head>
+
+<body class="nav-fixed gd-section-no-sidebar quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">sverify (0.10.1)</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link active" href="../examples/examples.html" aria-current="page"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../design/core-and-profiles.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../reference/index.html"> 
+<span class="menu-text">Reference</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#install" id="toc-install" class="nav-link active" data-scroll-target="#install">Install</a></li>
+  <li><a href="#what-sverify-does-for-you" id="toc-what-sverify-does-for-you" class="nav-link" data-scroll-target="#what-sverify-does-for-you">What sverify does for you</a></li>
+  <li><a href="#1-a-contract-proved-and-run" id="toc-1-a-contract-proved-and-run" class="nav-link" data-scroll-target="#1-a-contract-proved-and-run">1. A contract, proved and run</a></li>
+  <li><a href="#2-sql-through-svverify" id="toc-2-sql-through-svverify" class="nav-link" data-scroll-target="#2-sql-through-svverify">2. SQL through <code>sv.verify</code></a></li>
+  <li><a href="#3-the-preconditions-a-plan-needs-declared-and-checked-before-the-run" id="toc-3-the-preconditions-a-plan-needs-declared-and-checked-before-the-run" class="nav-link" data-scroll-target="#3-the-preconditions-a-plan-needs-declared-and-checked-before-the-run">3. The preconditions a plan needs, declared and checked before the run</a></li>
+  <li><a href="#4-the-same-plan-on-polars-by-a-route" id="toc-4-the-same-plan-on-polars-by-a-route" class="nav-link" data-scroll-target="#4-the-same-plan-on-polars-by-a-route">4. The same plan on Polars, by a route</a></li>
+  <li><a href="#5-doubles-within-the-plans-bound" id="toc-5-doubles-within-the-plans-bound" class="nav-link" data-scroll-target="#5-doubles-within-the-plans-bound">5. Doubles within the plan’s bound</a></li>
+  <li><a href="#6-a-reproducible-sink-kept-up-to-date" id="toc-6-a-reproducible-sink-kept-up-to-date" class="nav-link" data-scroll-target="#6-a-reproducible-sink-kept-up-to-date">6. A reproducible sink, kept up to date</a></li>
+  <li><a href="#7-a-plan-checked-under-duckdbs-profile" id="toc-7-a-plan-checked-under-duckdbs-profile" class="nav-link" data-scroll-target="#7-a-plan-checked-under-duckdbs-profile">7. A plan checked under DuckDB’s profile</a></li>
+  <li><a href="#8-substraits-own-semantics" id="toc-8-substraits-own-semantics" class="nav-link" data-scroll-target="#8-substraits-own-semantics">8. Substrait’s own semantics</a></li>
+  <li><a href="#9-polarss-own-profile" id="toc-9-polarss-own-profile" class="nav-link" data-scroll-target="#9-polarss-own-profile">9. Polars’s own profile</a></li>
+  <li><a href="#10-a-proved-plan-for-any-substrait-consumer" id="toc-10-a-proved-plan-for-any-substrait-consumer" class="nav-link" data-scroll-target="#10-a-proved-plan-for-any-substrait-consumer">10. A proved plan for any Substrait consumer</a></li>
+  <li><a href="#three-complete-jobs" id="toc-three-complete-jobs" class="nav-link" data-scroll-target="#three-complete-jobs">Three complete jobs</a></li>
+  <li><a href="#what-goes-wrong-without-it" id="toc-what-goes-wrong-without-it" class="nav-link" data-scroll-target="#what-goes-wrong-without-it">What goes wrong without it</a></li>
+  <li><a href="#how-it-works-in-brief" id="toc-how-it-works-in-brief" class="nav-link" data-scroll-target="#how-it-works-in-brief">How it works, in brief</a></li>
+  <li><a href="#where-next" id="toc-where-next" class="nav-link" data-scroll-target="#where-next">Where next</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Getting started</h1>
+</div>
+
+<div>
+  <div class="description">
+    From the install to a proved plan, in ten steps
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<style>
+main table, main .gd-table-scroll > table {
+  table-layout: fixed; width: 100% !important; min-width: 0; font-size: 0.85rem;
+}
+main table th, main table td {
+  overflow-wrap: anywhere; white-space: normal; vertical-align: top;
+}
+main table code { white-space: normal; }
+main :not(pre) > code { font-size: 0.875em !important; line-height: inherit; }
+main section.level2 {
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  margin-top: 2.25rem; padding-top: 0.75rem;
+}
+main .ledger-meta {
+  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
+}
+main .ledger-meta p { margin-bottom: 0.75rem; }
+</style>
+<p>Sverify proves what a data transformation promises before any data runs, takes the proof to DuckDB, Polars and Spark, and keeps the result up to date from the changes. Ten steps lead from the install to a proved plan exported for any Substrait consumer, each building on the one before. Steps 1 to 3, a contract, SQL and the preconditions a plan needs, are the first hour; steps 4 to 10 go further, into engines, doubles, sinks, profiles and Substrait consumers, and each can wait.</p>
+<p>The inputs are a few rows in memory. Every Python block runs as written, in order: <code>python/tests/test_readme.py</code> runs them and checks each printed line against the comment under it.</p>
+<section id="install" class="level1">
+<h1>Install</h1>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs software on the reader's machine</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[duckdb,polars,delta]'</span> <span class="co"># the steps below use DuckDB, Polars and Delta Lake</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install sverify                 <span class="co"># verifies only, runs no engine</span></span></code></pre></div>
+<p>The <code>duckdb</code> extra runs plans on DuckDB and maintains views incrementally; the core verifies contracts and writes SQL for DuckDB and Snowflake. Wheels bundle the Lean checker as a small native binary, so you need no Lean toolchain; they exist for Linux (x86_64, aarch64) and macOS (arm64), Python 3.12 and later. <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-install.md">Install</a> lists the other extras and the nightly builds.</p>
+</section>
+<section id="what-sverify-does-for-you" class="level1">
+<h1>What sverify does for you</h1>
+<ol type="1">
+<li>Contracts proved before the pipeline runs. The checks you would write as dbt tests or data expectations (<code>not_null</code>, <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>, accepted ranges, relations between columns) hold on every input that meets the preconditions, including data you never tested with. Runtime errors (division by zero, integer overflow, bad casts, regular expressions that don’t compile) are ruled out the same way, or reported before the job can fail at 3 a.m. Preconditions are checked on the data, or proved from Delta and Iceberg metadata.</li>
+<li>One plan, the same answer on every engine. The same SQL text means different things on different engines: <code>/</code> on integers, overflow, where NULLs sort. Sverify writes the checked plan for each engine with every such choice spelled out, or refuses the plan where an engine can’t match, and a route says how the proof carries over.</li>
+<li>Results kept up to date from the changes. Sverify updates a result from the inserts and deletes alone, by a delta plan proved equal to a full recompute, reads Delta’s Change Data Feed and Iceberg’s appends, and writes each state to a sink exactly once, with the contract attached.</li>
+<li>Proved optimizations: a plan split across shards and combined, overflow checks dropped where a contract makes them unnecessary, rewrites with what a contract establishes (<a href="../design/optimizations.html">optimizations.md</a>).</li>
+</ol>
+<p>Correlated scalar subqueries are not in the model. An <code>ibis.param</code> is checked with its value bound (<code>sv.verify(expr, params={threshold: 50})</code>), and an unbound one is refused. <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/coverage.md">The Ibis coverage table</a> lists what gets through.</p>
+</section>
+<section id="1-a-contract-proved-and-run" class="level1">
+<h1>1. A contract, proved and run</h1>
+<p>A transform states what it assumes (<a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>) and what it promises (<code>ensures</code>). Sverify proves the promise for every input that meets the assumptions when the transform is applied, before any data runs, and <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> computes the result on DuckDB.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ibis <span class="im">import</span> _</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> StaticSource</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>orders <span class="op">=</span> StaticSource(</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">"qty"</span>: [<span class="dv">4</span>, <span class="dv">5</span>, <span class="dv">2</span>], <span class="st">"total"</span>: [<span class="dv">100</span>, <span class="dv">250</span>, <span class="dv">30</span>]}), name<span class="op">=</span><span class="st">"orders"</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.qty <span class="op">&gt;</span> <span class="dv">0</span>, _.total <span class="op">&gt;=</span> <span class="dv">0</span>, sv.unique(<span class="st">"id"</span>)]},</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[_.unit <span class="op">&gt;=</span> <span class="dv">0</span>, sv.unique(<span class="st">"id"</span>)],</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> unit_prices(orders):</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> orders.<span class="bu">filter</span>(orders.total <span class="op">&gt;</span> <span class="dv">50</span>).select(orders.<span class="bu">id</span>, unit<span class="op">=</span>orders.total <span class="op">//</span> orders.qty)</span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>prices <span class="op">=</span> orders.pipe(unit_prices)  <span class="co"># proved here</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>prices.refresh()  <span class="co"># run on DuckDB</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="bu">sorted</span>(prices.to_arrow().to_pylist(), key<span class="op">=</span><span class="kw">lambda</span> r: r[<span class="st">"id"</span>]))</span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'unit': 25}, {'id': 2, 'unit': 50}]</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(unit_prices.report)</span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a><span class="co"># proved</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="co"># The output guarantees:</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="co">#   unit ≥ 0</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="co">#   no two rows share id</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="co"># Each run checks on the data:</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: qty &gt; 0</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: total ≥ 0</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: no two rows share id</span></span></code></pre></div>
+<p><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-contracts.md">Contracts</a> has the rest of the report and what happens when a postcondition doesn’t follow.</p>
+</section>
+<section id="2-sql-through-svverify" class="level1">
+<h1>2. SQL through <code>sv.verify</code></h1>
+<p><code>sv.verify</code> checks a query in SQL or Ibis over the tables of a connection and returns the report; <code>report.run</code> runs the plan it checked.</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>con <span class="op">=</span> sv.<span class="ex">connect</span>()</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>con.put(<span class="st">"orders"</span>, pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">"qty"</span>: [<span class="dv">4</span>, <span class="dv">5</span>, <span class="dv">2</span>], <span class="st">"total"</span>: [<span class="dv">100</span>, <span class="dv">250</span>, <span class="dv">30</span>]}))</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="st">"SELECT id, total // qty AS unit FROM orders WHERE total &gt; 50"</span>,</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    tables<span class="op">=</span>{<span class="st">"orders"</span>: con.table(<span class="st">"orders"</span>)},</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [<span class="st">"qty &gt; 0"</span>, <span class="st">"total &gt;= 0"</span>]},</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[<span class="st">"unit &gt;= 0"</span>],</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(report.verdict <span class="op">==</span> sv.Verdict.PROVED)</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co"># True</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(report.run(con).to_pylist())</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'unit': 25}, {'id': 2, 'unit': 50}]</span></span></code></pre></div>
+<p><code>report.run</code> refuses a report that did not prove (<code>report.verdict == sv.Verdict.PROVED</code> is False) with a <a href="../reference/errors.RouteError.html#sverify.errors.RouteError" class="gdls-link gdls-code">RouteError</a>; <code>report.run(con, unverified=True)</code> runs it anyway. A verified plan is proved (<code>report.verdict</code>) and determined up to what its profile observes (<code>report.deterministic</code>): every result the reference allows is the same answer up to that observation, so every sound engine gives it (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/core-semantics.md#terminology">Terminology</a>). <code>report.run</code> checks the verdict alone, so a proved plan that is not determined runs, and its rows may differ between engines where the reference leaves them open.</p>
+<p>The SQL is DuckDB’s dialect, read with sverify’s reference semantics (<code>semantics="duckdb"</code> reads it as DuckDB computes it). Where the two differ on a value, the lift refuses the construct and names a spelling with one meaning (<code>CAST(x AS BIGINT)</code> of a double rounds on DuckDB and truncates in the reference; write <code>CAST(round(x) AS BIGINT)</code>), or <code>report.dialect_differences</code> lists it (<a href="../semantics/reference-semantics.html#duckdb-sql-under-the-reference">the list</a>). <code>//</code> is integer division, and <code>/</code> would give a double.</p>
+</section>
+<section id="3-the-preconditions-a-plan-needs-declared-and-checked-before-the-run" class="level1">
+<h1>3. The preconditions a plan needs, declared and checked before the run</h1>
+<p>Leave out <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, and sverify works out the preconditions under which the plan cannot fail: here that <code>qty</code> is never zero, and that <code>total</code> is above a bound just short of the smallest 64-bit integer, which divided by <code>-1</code> would overflow. It reports the plan as not proved and asks you to declare them (<a href="../semantics/reference-semantics.html#errors">why inferred preconditions are errors</a>):</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> PreconditionError</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> con.table(<span class="st">"orders"</span>)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>undeclared <span class="op">=</span> sv.verify(t.select(t.<span class="bu">id</span>, unit<span class="op">=</span>t.total <span class="op">//</span> t.qty))</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(undeclared.verdict)</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="co"># unproved</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(undeclared)</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Not proved:</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="co">#   (_.total &gt;= -9 * 10**18) and (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span></code></pre></div>
+<p>Declare them, here as <code>qty != 0</code> and <code>total &gt;= 0</code>, and the plan is proved. <code>report.run</code> checks the declared preconditions on the data first, and refuses a batch that breaks one before anything runs:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>declared <span class="op">=</span> sv.verify(</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    t.select(t.<span class="bu">id</span>, unit<span class="op">=</span>t.total <span class="op">//</span> t.qty),</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.qty <span class="op">!=</span> <span class="dv">0</span>, _.total <span class="op">&gt;=</span> <span class="dv">0</span>]},</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(declared.verdict)</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="co"># proved</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>con.put(<span class="st">"orders"</span>, pa.table({<span class="st">"id"</span>: [<span class="dv">4</span>], <span class="st">"qty"</span>: [<span class="dv">0</span>], <span class="st">"total"</span>: [<span class="dv">10</span>]}))</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    declared.run(con)</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> PreconditionError <span class="im">as</span> e:</span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="co"># 1 row(s) of orders violate (_.qty != 0): refused before the run</span></span></code></pre></div>
+<p>The other fix is a rewrite that no row needs the precondition for: <code>t.filter(t.qty != 0)</code> before the division, or a <code>CASE</code>. <code>on_inferred="warn"</code> or <code>"ignore"</code> assumes the inferred preconditions and checks them on the data as declared ones are.</p>
+<p>An <code>AND</code> or <code>OR</code> evaluates both operands, as DuckDB and Polars do (<a href="../semantics/reference-semantics.html#null"><code>AND</code> and <code>OR</code> raise eagerly</a>), so <code>(qty != 0) &amp; (total // qty &gt; 1)</code> still needs the precondition. Guarding the division itself, <code>ibis.cases((_.qty != 0, _.total // _.qty)) &gt; 1</code>, is proved without it.</p>
+</section>
+<section id="4-the-same-plan-on-polars-by-a-route" class="level1">
+<h1>4. The same plan on Polars, by a route</h1>
+<p><code>route="auto"</code> chooses how the proof reaches the engine and refuses the plan where none applies. The route names the plan’s class on that engine: <code>exact</code> (every result the engine gives, the reference allows), <code>observed</code> (equal under lenses the postcondition states, a float tolerance included), <code>shim</code> (after shims proved against the model of the engine’s functions) or <a href="../reference/types.Route.html#sverify.types.Route.refused" class="gdls-link gdls-code">refused</a> (<a href="../design/verifying.html">how a route is chosen</a>, with its classes).</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>con.put(<span class="st">"orders"</span>, pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">"qty"</span>: [<span class="dv">4</span>, <span class="dv">5</span>, <span class="dv">2</span>], <span class="st">"total"</span>: [<span class="dv">100</span>, <span class="dv">250</span>, <span class="dv">30</span>]}))</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(declared.run(con, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>).to_pylist())</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'unit': 25}, {'id': 2, 'unit': 50}, {'id': 3, 'unit': 15}]</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(declared.routes[<span class="st">"polars"</span>])</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="co"># shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact on polars's model ...</span></span></code></pre></div>
+<p>SQL’s <code>//</code> truncates under the reference and Polars’s integer division floors, so the translation writes a shim, proved in Lean (<code>engines/polars/Sverify/Polars/Shims.lean</code>). Ibis’s <code>//</code> is <code>FloorDivide</code> and floors under every semantics, and its <code>%</code> truncates under the reference (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-engines-and-sql.md#integer-division-in-ibis-and-sql">the table</a>). The <a href="../ledgers/realizability.html">realizability table</a> lists every option’s class on each engine.</p>
+</section>
+<section id="5-doubles-within-the-plans-bound" class="level1">
+<h1>5. Doubles within the plan’s bound</h1>
+<p>DuckDB and Polars add doubles in different orders, so a mean’s last bits may differ. The checker proves how far: a bound on each double the plan computes (<a href="../design/float-bounds.html">float bounds</a>). With no lenses in <code>ensures</code>, a run accepts doubles within that bound, the same as <code>sv.equivalent(floats="plan")</code>, and the report prints the bound.</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>con.put(<span class="st">"readings"</span>, pa.table({<span class="st">"k"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">2</span>], <span class="st">"x"</span>: [<span class="fl">0.1</span>, <span class="fl">0.2</span>, <span class="fl">0.3</span>]}))</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>r <span class="op">=</span> con.table(<span class="st">"readings"</span>)</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>mean_x <span class="op">=</span> r.group_by(<span class="st">"k"</span>).aggregate(mean_x<span class="op">=</span>r.x.mean())</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>bounded <span class="op">=</span> {<span class="st">"readings"</span>: [_.x.between(<span class="op">-</span><span class="dv">1000</span>, <span class="dv">1000</span>), sv.max_rows(<span class="dv">1000</span>)]}</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>means <span class="op">=</span> sv.verify(mean_x, requires<span class="op">=</span>bounded)</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(means.lenses)</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="co"># equivalent(elements='multiset', floats=plan, ≤ 1.1e-10, zeros='canon')</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>on_duckdb <span class="op">=</span> means.run(con, <span class="st">"duckdb"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>on_polars <span class="op">=</span> means.run(con, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(means.lenses.equal(on_duckdb, on_polars))</span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="co"># True</span></span></code></pre></div>
+<p>Both routes are <code>observed</code>: equal to a result the reference allows, up to the plan’s bound on doubles. A column a postcondition reads keeps its exact value; <code>sv.approx(...)</code> allows for the bound.</p>
+<p>A tolerance of your own goes in <code>ensures</code>: <code>sv.equivalent(floats=sv.within(abs=..., rel=..., ulps=...))</code>. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> checks it against the plan’s bound on each engine, and one that no engine meets leaves the plan unproved, with the reason and a tolerance that would do.</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>tight <span class="op">=</span> sv.verify(mean_x, requires<span class="op">=</span>bounded, ensures<span class="op">=</span>[sv.equivalent(floats<span class="op">=</span>sv.within(<span class="bu">abs</span><span class="op">=</span><span class="fl">1e-12</span>))])</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(tight.verdict <span class="op">==</span> sv.Verdict.PROVED)</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="co"># False</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(tight.details())</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="co"># lenses: equivalent(floats=within(abs=1e-12)); the plan's bound on its doubles is 1.1e-10; NOT met: no engine meets the tolerance</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="co">#   on duckdb: agg.fsum's sum_order: mean_x is within abs=1.11577e-10 of the reference, and the postcondition asks within(abs=1e-12): state sv.equivalent(floats=sv.within(abs=2e-10)) or looser in ensures, ...</span></span></code></pre></div>
+<p><code>floats="exact"</code> asks for the same bits, and the report lists the engines that give them on its <code>lenses:</code> line: for this mean, none.</p>
+<p>Three helpers state what a postcondition observes:</p>
+<ul>
+<li><code>sv.equivalent(rows=..., floats=..., ...)</code> in <code>ensures</code> names the lenses. Rows are a multiset unless it says <code>rows="sequence"</code>; doubles are the same bits unless it gives a tolerance or <code>floats="plan"</code>; every component left out is exact. Without it, <code>ensures</code> observes rows as a multiset and doubles within the plan’s bound.</li>
+<li><code>sv.within(abs=..., rel=..., ulps=...)</code> is a tolerance for <code>sv.equivalent(floats=...)</code>: two doubles are equal when any one of the bounds holds.</li>
+<li><code>sv.approx(cond, rel=..., abs=..., ulps=...)</code> relaxes every comparison of a column with a number in <code>cond</code> by such a tolerance (<code>rel=1e-6</code> by default), so <code>sv.approx(_.avg &lt;= 100)</code> holds where rounding moves the last bits; the checker proves it from the error bounds when the inputs have a row cap (<code>sv.max_rows</code>).</li>
+</ul>
+</section>
+<section id="6-a-reproducible-sink-kept-up-to-date" class="level1">
+<h1>6. A reproducible sink, kept up to date</h1>
+<p>A sink commits each epoch once, so a rerun must give the same result. The sink says what “the same” means (<code>reproducible=</code>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-production.md#reproducible-sinks">two lenses per output</a>), and a refresh is refused where the engine’s run-to-run variation does not refine it. Polars’s streaming <code>SUM</code> of doubles may add in another order each run, so a sink that asks for exact bits, <code>reproducible=sv.equivalent()</code>, is refused there, and one that accepts the plan’s float bound is not:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> Changes, DeltaSink</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> RouteError</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>readings <span class="op">=</span> StaticSource(pa.table({<span class="st">"k"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">2</span>], <span class="st">"x"</span>: [<span class="fl">0.1</span>, <span class="fl">0.2</span>, <span class="fl">0.3</span>]}), name<span class="op">=</span><span class="st">"readings"</span>)</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"readings"</span>: [_.x.between(<span class="op">-</span><span class="dv">1000</span>, <span class="dv">1000</span>), sv.max_rows(<span class="dv">1000</span>)]},</span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[sv.equivalent(floats<span class="op">=</span>sv.within(<span class="bu">abs</span><span class="op">=</span><span class="fl">1e-6</span>))],</span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> sums(readings):</span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> readings.group_by(<span class="st">"k"</span>).aggregate(total<span class="op">=</span>readings.x.<span class="bu">sum</span>())</span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a>    exact <span class="op">=</span> DeltaSink(<span class="st">"sums_exact"</span>, reproducible<span class="op">=</span>sv.equivalent())  <span class="co"># exact bits</span></span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a>    readings.pipe(sums).write(exact).refresh(engine<span class="op">=</span><span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> RouteError <span class="im">as</span> e:</span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a><span class="co"># refused on polars: sums (stored as sums_exact): a rerun must give the same result: agg.fsum's sum_order: ... a rerun must reproduce exact doubles: pass reproducible=...</span></span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a>totals <span class="op">=</span> readings.pipe(sums).write(</span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a>    DeltaSink(<span class="st">"sums"</span>, reproducible<span class="op">=</span>sv.equivalent(floats<span class="op">=</span>sv.within(<span class="bu">abs</span><span class="op">=</span><span class="fl">1e-6</span>)))</span>
+<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a>totals.refresh(engine<span class="op">=</span><span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
+<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a>readings.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="dv">1</span>, <span class="fl">0.5</span>)]))</span>
+<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(totals.refresh(engine<span class="op">=</span><span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>))</span>
+<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a><span class="co"># sums:</span></span>
+<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a><span class="co">#   route on polars: ...</span></span>
+<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span>
+<span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a><span class="co">#   view sums: readings@v1</span></span>
+<span id="cb9-32"><a href="#cb9-32" aria-hidden="true" tabindex="-1"></a><span class="co">#   wrote sums from readings@v1: merge v2, 1 row(s) written, 1 deleted</span></span></code></pre></div>
+<p>The second refresh adds the insert to its group’s exact sum and rounds it once, without reading the input (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/analysis/Sverify/Analysis/IncrementalFloat.lean"><code>LinearAgg.fsum_no_drift</code></a>). A result not determined up to row order, such as a <code>LIMIT</code> over ties, is refused by every sink.</p>
+</section>
+<section id="7-a-plan-checked-under-duckdbs-profile" class="level1">
+<h1>7. A plan checked under DuckDB’s profile</h1>
+<p><code>semantics="duckdb"</code> checks a plan under what DuckDB does, from its <a href="https://alexandernenninger.github.io/substrait-lean/ledgers/duckdb-facts.html">characterization</a>. A route to Polars then takes the proof across only where Polars’s choices are within DuckDB’s on every option the plan reads (the checker’s transfer check, proved in <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/proved-theorems.md">proved-theorems.md</a>), and names the options and facts where they are not. <code>ROUND(x)</code> of a double reads <code>rounding</code>, where DuckDB rounds halves away from zero (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>) and Polars to even (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-round.json">polars-round</a>), so a rounded column fails the transfer check:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> con.table(<span class="st">"orders"</span>)</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>rounded <span class="op">=</span> sv.verify(t.select(<span class="st">"id"</span>, r<span class="op">=</span>(t.total <span class="op">/</span> <span class="dv">3</span>).<span class="bu">round</span>()), semantics<span class="op">=</span><span class="st">"duckdb"</span>)</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    rounded.run(con, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> RouteError <span class="im">as</span> e:</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="co"># refused on polars: verify with semantics='portable' to run on polars...</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>divided <span class="op">=</span> sv.verify(</span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>    t.select(t.<span class="bu">id</span>, unit<span class="op">=</span>t.total <span class="op">//</span> t.qty),</span>
+<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.qty <span class="op">!=</span> <span class="dv">0</span>, _.total <span class="op">&gt;=</span> <span class="dv">0</span>]},</span>
+<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a>    semantics<span class="op">=</span><span class="st">"duckdb"</span>,</span>
+<span id="cb10-13"><a href="#cb10-13" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb10-14"><a href="#cb10-14" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
+<span id="cb10-15"><a href="#cb10-15" aria-hidden="true" tabindex="-1"></a>    divided.run(con, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"transfer"</span>)</span>
+<span id="cb10-16"><a href="#cb10-16" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> RouteError <span class="im">as</span> e:</span>
+<span id="cb10-17"><a href="#cb10-17" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
+<span id="cb10-18"><a href="#cb10-18" aria-hidden="true" tabindex="-1"></a><span class="co"># refused on polars: the transfer check fails on int.arith's overflow: duckdb gives ERROR, polars gives SILENT ...</span></span>
+<span id="cb10-19"><a href="#cb10-19" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
+<span id="cb10-20"><a href="#cb10-20" aria-hidden="true" tabindex="-1"></a>    divided.run(con, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
+<span id="cb10-21"><a href="#cb10-21" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> RouteError <span class="im">as</span> e:</span>
+<span id="cb10-22"><a href="#cb10-22" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
+<span id="cb10-23"><a href="#cb10-23" aria-hidden="true" tabindex="-1"></a><span class="co"># refused on polars: verify with semantics='portable' to run on polars...</span></span></code></pre></div>
+<p>The transfer check fails on the comparison’s zero and the division’s options. A re-check would prove the plan again under Polars’s profile, which the checker cannot do yet, so the refusal names the reference as the way: it runs on Polars with the shim of step 4. <a href="../design/engine-profiles.html">engine-profiles.md</a> describes the profiles, and <code>substrait-check --dependencies</code> lists a plan’s options with each profile’s choice.</p>
+</section>
+<section id="8-substraits-own-semantics" class="level1">
+<h1>8. Substrait’s own semantics</h1>
+<p><code>semantics="substrait"</code> checks a plan under Substrait’s semantics as its extension YAMLs state them, open wherever they say nothing. The reference’s proof carries over where Substrait allows nothing more than the reference at every option the plan meets; <code>str(report)</code> names the options where it allows more:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(sv.verify(t.select(<span class="st">"id"</span>, <span class="st">"total"</span>), semantics<span class="op">=</span><span class="st">"substrait"</span>).verdict)</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="co"># proved</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>plus_one <span class="op">=</span> sv.verify(</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    t.select(t.<span class="bu">id</span>, more<span class="op">=</span>t.total <span class="op">+</span> <span class="dv">1</span>),</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.total.between(<span class="dv">0</span>, <span class="dv">10</span><span class="op">**</span><span class="dv">6</span>)]},</span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>    semantics<span class="op">=</span><span class="st">"substrait"</span>,</span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(plus_one.verdict)</span>
+<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a><span class="co"># unproved</span></span>
+<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(plus_one.details().splitlines()[<span class="dv">3</span>])</span>
+<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a><span class="co">#   not proved under semantics="substrait": int.arith's overflow allows ERROR, SILENT, SATURATE, the reference only ERROR</span></span></code></pre></div>
+<p>Substrait leaves integer overflow to the consumer (raise, wrap or saturate), and the check compares the profiles option by option, so the proof does not carry over even where the bound on <code>total</code> rules overflow out. <code>substrait-check --profile-diff</code> lists every option where the two profiles differ, published in <a href="../design/core-and-profiles.html#substraits-profile">Substrait’s profile</a>. Gaps like this one, which Substrait could close with an option, are on the <a href="https://alexandernenninger.github.io/substrait-lean/ledgers/spec-gaps.html">upstream ledger</a> as <code>ST</code> entries.</p>
+</section>
+<section id="9-polarss-own-profile" class="level1">
+<h1>9. Polars’s own profile</h1>
+<p>Polars floors integer <code>//</code> and <code>%</code>, so <code>-7 % 2</code> is <code>1</code> there. A plan checked under Polars’s own profile (the <a href="../design/engine-profiles.html">engine profiles</a> page describes it) states the floored remainder. <code>semantics="polars"</code> writes <code>division_type: FLOOR</code> into the plan, which the core reads as the floored remainder, so the portable route proves it, and the plan runs on Polars by the translated route:</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>con.put(<span class="st">"signed"</span>, pa.table({<span class="st">"x"</span>: [<span class="op">-</span><span class="dv">7</span>, <span class="op">-</span><span class="dv">2</span>, <span class="dv">3</span>, <span class="dv">8</span>]}))</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>s <span class="op">=</span> con.table(<span class="st">"signed"</span>)</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>notnull <span class="op">=</span> {<span class="st">"signed"</span>: [_.x.notnull()]}</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>parity <span class="op">=</span> sv.verify(</span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>    s.select(s.x, odd<span class="op">=</span>s.x <span class="op">%</span> <span class="dv">2</span>), requires<span class="op">=</span>notnull, ensures<span class="op">=</span>[_.odd <span class="op">&gt;=</span> <span class="dv">0</span>], semantics<span class="op">=</span><span class="st">"polars"</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(parity.semantics)</span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a><span class="co"># portable</span></span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(parity.verdict)</span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a><span class="co"># proved</span></span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(parity.meaning.proved, parity.meaning.<span class="bu">open</span>)</span>
+<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a><span class="co"># False ('on_division_by_zero', 'division_type')</span></span>
+<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(parity.run(con, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>).column(<span class="st">"odd"</span>).to_pylist())</span>
+<span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a><span class="co"># [1, 0, 1, 0]</span></span>
+<span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(parity.routes[<span class="st">"polars"</span>].taken)</span>
+<span id="cb12-16"><a href="#cb12-16" aria-hidden="true" tabindex="-1"></a><span class="co"># translated</span></span></code></pre></div>
+<p>The floored remainder holds on the run. The verdict under Polars’s own profile, <code>Report.meaning</code>, stays unproved, and the report’s details say <code>under polars's own profile: not proved: on_division_by_zero, division_type allow more</code>: the check can’t yet see that the floored remainder reaches its inner <code>%</code> only where <code>FLOOR</code> and <code>TRUNCATE</code> agree, or that the divisor 2 is never zero. A zero divisor and integer overflow raise under the reference, so <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> infers the same preconditions. <a href="../design/engine-profiles.html#polars-as-a-profile">engine-profiles.md</a> says which choices the profile takes from Polars.</p>
+</section>
+<section id="10-a-proved-plan-for-any-substrait-consumer" class="level1">
+<h1>10. A proved plan for any Substrait consumer</h1>
+<p><code>report.to_substrait()</code> returns the plan the checker proved, written for any conforming consumer of Substrait 0.106: each call names its YAML’s URN, its compound name and its output type, and each option the proof depends on is pinned at the reference’s behaviour. The contract travels with it, and <code>sv.Report.from_substrait</code> proves it again. No theorem says the written plan is the proved one; that proof again, from the plan as written, is the check (<a href="../design/trusted-base.html">what is trusted</a>; the gap is tracked in <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/1484">#1484</a>):</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> ExportError</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>unit <span class="op">=</span> sv.verify(</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    t.select(t.<span class="bu">id</span>, unit<span class="op">=</span>t.total <span class="op">//</span> t.qty),</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.qty <span class="op">&gt;</span> <span class="dv">0</span>, _.total <span class="op">&gt;=</span> <span class="dv">0</span>]},</span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[_.unit <span class="op">&gt;=</span> <span class="dv">0</span>],</span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>exported <span class="op">=</span> unit.to_substrait()  <span class="co"># protobuf JSON; "binary" for bytes</span></span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a>manifest <span class="op">=</span> unit.substrait_contract()[<span class="st">"manifest"</span>]</span>
+<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>([(p[<span class="st">"group"</span>], p[<span class="st">"option"</span>], p[<span class="st">"values"</span>]) <span class="cf">for</span> p <span class="kw">in</span> manifest[<span class="st">"pinned"</span>]])</span>
+<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a><span class="co"># [('int.arith', 'overflow', ['ERROR']), ('int.div', 'overflow', ['ERROR']), ('int.div', 'on_division_by_zero', ['ERROR']), ('int.div', 'on_domain_error', ['ERROR', 'NULL'])]</span></span>
+<span id="cb13-12"><a href="#cb13-12" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(sv.Report.from_substrait(exported).verdict)</span>
+<span id="cb13-13"><a href="#cb13-13" aria-hidden="true" tabindex="-1"></a><span class="co"># proved</span></span></code></pre></div>
+<p>Where Substrait has no option for a choice the proof uses, a spec gap, <a href="../reference/types.Route.html#sverify.types.Route.shims" class="gdls-link gdls-code">shims</a> decides. A standard deviation of one value is NULL in the reference, and Substrait leaves it open (<a href="https://alexandernenninger.github.io/substrait-lean/ledgers/spec-gaps.html">ST-3</a>):</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>spread <span class="op">=</span> sv.verify(t.group_by(<span class="st">"qty"</span>).aggregate(spread<span class="op">=</span>t.total.std()))</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>([s[<span class="st">"shim"</span>] <span class="cf">for</span> s <span class="kw">in</span> spread.substrait_contract()[<span class="st">"manifest"</span>][<span class="st">"shims"</span>]])</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="co"># ['variance and std_dev: if count(x) &lt; 2 (1 for POPULATION) then NULL']</span></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>([a[<span class="st">"text"</span>] <span class="cf">for</span> a <span class="kw">in</span> spread.substrait_contract(shims<span class="op">=</span><span class="st">"annotate"</span>)[<span class="st">"manifest"</span>][<span class="st">"assumptions"</span>]])</span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="co"># ["the consumer gives NULL at agg.var's stat_degenerate"]</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>    spread.to_substrait(shims<span class="op">=</span><span class="st">"refuse"</span>)</span>
+<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> ExportError <span class="im">as</span> e:</span>
+<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
+<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a><span class="co"># refused for Substrait: agg.var's stat_degenerate: Substrait allows NULL, NAN, ERROR where the proof uses NULL (ST-3, docs/upstream/bugs/ST-3.json); export with shims='apply' or 'annotate'</span></span></code></pre></div>
+<p><code>"apply"</code>, the default, rewrites the plan so that every conforming consumer gives the reference’s result; <code>"annotate"</code> leaves the plan as written and ships the choice as an assumption; <code>"refuse"</code> refuses. <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-export.md#exporting-to-substrait">Exporting to Substrait</a> lists what the export carries.</p>
+</section>
+<section id="three-complete-jobs" class="level1">
+<h1>Three complete jobs</h1>
+<p>The first three notebooks of the <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/README.md#the-tour">tour</a> are complete jobs, condensed from the <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/catalogue/INDEX.md">query catalogue</a> of 139 real analytical queries. Each starts from source tables, states and proves a contract, runs on every engine, keeps up with new data, writes a sink, and shows what goes wrong without the checker.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Workflow</th>
+<th>Sources and sinks</th>
+<th>What the checker catches</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/notebooks/01_duplicate_payments.py">Duplicate card payments</a></td>
+<td>Delta table with Change Data Feed → Delta sink → a downstream job</td>
+<td>a self-join matching each payment with itself; a watermark job that misses a late duplicate and keeps a reversed one</td>
+</tr>
+<tr class="even">
+<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/notebooks/02_sensor_alerts.py">Sensor alerts</a></td>
+<td>Iceberg table → Iceberg sink</td>
+<td>an alert over <code>LAG</code> that depends on how ties break; a NaN reading raising a false alert (<code>NaN &gt; 30</code> is TRUE in SQL); a sensor sending twice</td>
+</tr>
+<tr class="odd">
+<td><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/notebooks/03_orders_mart.py">An orders mart</a></td>
+<td>Delta orders and a type-2 customer dimension → Delta sink</td>
+<td>dbt’s <code>not_null(city)</code> failing after a point-in-time left join; <code>/</code> meaning three things on three engines</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="what-goes-wrong-without-it" class="level1">
+<h1>What goes wrong without it</h1>
+<p>The catalogue probed its 139 queries on DuckDB, Polars and Snowflake SQL and recorded each query’s cross-engine pitfalls (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/catalogue/pitfalls.toml"><code>pitfalls.toml</code></a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/catalogue/FINDINGS.md">FINDINGS</a>). The most common, and what sverify does about each:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Pitfall</th>
+<th>What the engines do</th>
+<th>sverify</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Ties in <code>ROW_NUMBER</code>, <code>LAG</code>, <code>LIMIT</code>, top-N, dedup (44 of the 139 queries)</td>
+<td>no engine promises an order among ties; Snowflake and Spark tables have no row order at all</td>
+<td>without a key that rules ties out, nothing is proved (<code>deterministic=False</code>); Spark SQL is written with ties and a <code>LIMIT</code>’s rows open, as the reference allows; asking for Lean’s row order (<code>rows="sequence"</code>) needs a proved <code>deterministic=True</code></td>
+</tr>
+<tr class="even">
+<td>NULL join keys</td>
+<td>SQL engines never match them; pandas <code>merge</code> does, Polars with <code>nulls_equal=True</code></td>
+<td>the reference’s semantics, on every engine; proofs use it (<code>merchant</code> is never NULL after <code>a.merchant = b.merchant</code>)</td>
+</tr>
+<tr class="odd">
+<td>Integer division</td>
+<td>PostgreSQL truncates; DuckDB and Spark give a double; Snowflake a NUMBER with extra scale</td>
+<td>truncates on every engine</td>
+</tr>
+<tr class="even">
+<td>Division by zero (14 queries)</td>
+<td>Snowflake and PostgreSQL raise; DuckDB returns NULL; Polars null or inf</td>
+<td>proved impossible, or reported as <code>may fail</code> before the job runs</td>
+</tr>
+<tr class="odd">
+<td>Integer overflow</td>
+<td>Polars wraps silently; DuckDB raises; Snowflake’s NUMBER(38) doesn’t overflow</td>
+<td>an error at the declared width, reported as <code>may fail</code> unless a precondition rules it out; at the probed versions DuckDB and Spark raise there (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-R15-int-arith.json">DuckDB</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-int-arith.json">Spark</a>) and sverify guards Polars (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-int-arith.json">Polars</a>). A <code>SUM</code> that may overflow is assumed to fit (inferred) and checked on the data before the run</td>
+</tr>
+<tr class="even">
+<td>NaN</td>
+<td>in SQL engines NaN equals itself and is above every number (<code>NaN &gt; 30</code> is TRUE); in Python and pandas it compares False</td>
+<td>one NaN, as SQL engines have it, on every engine; contracts see it (<code>~_.v.isnan()</code> is refused unless proved; <code>isnan()</code> of NULL is NULL, so a column that may be NULL asks for <code>(~_.v.isnan()).fill_null(True)</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>NOT IN</code> with a NULL</td>
+<td>standard SQL returns no rows</td>
+<td>refused; write an anti join</td>
+</tr>
+<tr class="even">
+<td>Guards that don’t guard</td>
+<td>DuckDB and Polars evaluate both operands of <code>AND</code> and <code>OR</code>, so <code>WHERE n &lt;&gt; 0 AND x / n &gt; 1</code> can still fail; Polars evaluates a constant <code>when</code> branch once for the whole query, so it raises even where no row takes it</td>
+<td>the runtime-error analysis only counts guards that hold: a <code>CASE</code> branch, <code>NULLIF</code>, a filter below a projection (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-guards.md#guards">Guards</a>); a constant that raises makes the whole plan raise</td>
+</tr>
+<tr class="odd">
+<td>NULL ordering</td>
+<td>PostgreSQL and Snowflake put NULLs last ascending and first descending, DuckDB last both ways, Spark first ascending, a Polars sort first</td>
+<td>every <code>ORDER BY</code> says where NULLs go</td>
+</tr>
+</tbody>
+</table>
+<p>Front ends change meaning too: the catalogue found Ibis rewriting TPC-H Q11’s threshold (a total over all parts) into each part’s own sum, so the query compared each part with itself, and nothing failed. <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/catalogue/backend_semantics.py">backend_semantics.py</a> checks every such quirk against the model.</p>
+</section>
+<section id="how-it-works-in-brief" class="level1">
+<h1>How it works, in brief</h1>
+<p>An overview, in four steps; <a href="../design/trusted-base.html">trusted-base.md</a> says exactly what is proved and what each result rests on.</p>
+<ol type="1">
+<li>A transform’s Ibis expression, or its SQL, becomes a Substrait plan: Ibis through a producer sverify ships, SQL through sverify’s own lift.</li>
+<li><code>substrait-check</code>, the checker written in Lean, reads the plan into its model of what a plan means (the reference semantics) and proves the contract, the absence of runtime errors and the plan’s bound on doubles, or says why it can’t. The theorems behind each claim are checked by Lean’s kernel and listed in <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/proved-theorems.md">proved-theorems.md</a>.</li>
+<li>For a refresh, the checker derives a delta plan, proved equal to a full recompute, which runs on the inserts and deletes alone.</li>
+<li>For each engine, sverify writes the checked plan with every choice spelled out and a shim where the engine differs from the reference. The shims and DuckDB’s lowering are proved against the model of each engine’s functions, the Polars and Spark translations are tested (<a href="../design/trusted-base.html">what is trusted</a>), and the route says how the proof carries over.</li>
+</ol>
+<p><a href="../design/how-it-works.html">how-it-works.md</a> follows each step in detail, with the checker’s output; <a href="../semantics/reference-semantics.html">reference-semantics.md</a> says what a plan means, row by row.</p>
+</section>
+<section id="where-next" class="level1">
+<h1>Where next</h1>
+<ul>
+<li>The <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/README.md#the-tour">tour</a>: eight notebooks, three complete jobs and five guides, to contracts, to pipelines and engines, to running in production, to the engines one by one and to dbt.</li>
+<li><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/tasks.md">How to</a>: one section per task, from the command line to credentials, OpenLineage and ODCS.</li>
+<li>The <a href="https://alexandernenninger.github.io/substrait-lean/reference/">API reference</a>: every public function and class.</li>
+<li>The <a href="https://alexandernenninger.github.io/substrait-lean/ledgers/">ledgers</a>: what sverify knows about each engine, and the upstream bugs it works around.</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/v\/0\.10\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="../github-widget.js"></script>
+<script src="../copy-page.js"></script>
+<script src="../sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="../sidebar-filter.js"></script>
+<script src="../dark-mode-toggle.js"></script>
+<script src="../back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="../keyboard-nav.js"></script>
+<script src="../copy-code.js"></script>
+<script src="../details.js"></script>
+<script src="../mermaid-renderer.js"></script>
+<script src="../tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="../responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="../version-selector.js"></script>
+<script src="../navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

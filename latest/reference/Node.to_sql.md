@@ -1,13 +1,13 @@
 ## Node.to_sql()
 
 
-The node's stage as SQL, in [dialect](types.DialectDifference.md#sverify.types.DialectDifference.dialect): what [refresh](Node.refresh.md#sverify.Node.refresh) runs for a
+The node's stage as SQL, in [dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect): what [refresh](Node.refresh.md#sverify.Node.refresh) runs for a
 
 
 Usage
 
 ``` python
-Node.to_sql(dialect="duckdb")
+Node.to_sql(dialect=None)
 ```
 
 
@@ -19,8 +19,8 @@ The SQL reads the sources and stored nodes upstream by their names ([internal_pl
 ## Parameters
 
 
-`dialect: Any = ``"duckdb"`  
-`"duckdb"` (the default), `"snowflake"` or `"spark"`, or a [Dialect](sql.Dialect.md#sverify.sql.Dialect) ([sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of)).
+`dialect: Any = None`  
+`"duckdb"`, `"snowflake"` or `"spark"`, or a [Dialect](sql.Dialect.md#sverify.sql.Dialect) ([sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of)). Default: the default engine's (DuckDB's where it is installed).
 
 
 ## Returns
@@ -34,7 +34,7 @@ One SQL query.
 
 
 `ValueError`  
-[dialect](types.DialectDifference.md#sverify.types.DialectDifference.dialect) is unknown.
+[dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect) is unknown.
 
 `sverify.errors.UnverifiedRunError`  
 The node's contract is not proved.

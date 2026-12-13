@@ -188,7 +188,7 @@ A route that rests on a proved bound has evidence [proved](../reference/types.Me
 
 ## Against the correctly rounded sum
 
-The reference's `SUM` of doubles is the exact sum of the values rounded once ([float aggregates](../semantics/reference-semantics.md#of-doubles)). Its `AVG` is the exact mean rounded once (`floatSumCR`, `floatAvgCR`, [`FloatExact.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/FloatExact.lean)). The core computes them on integers, since every finite double is a multiple of `2⁻¹⁰⁷⁴`. It proves without axioms that the result is the nearest double (`FloatCode.ofExactDiv_within`), within `u` of the exact value relatively (`FloatCode.ofExact_rel`), monotone, and a function of the multiset (`floatSumCR_perm`).
+The reference's `SUM` of doubles is the exact sum of the values rounded once ([float aggregates](../semantics/reference-semantics.md#aggregates-of-doubles)). Its `AVG` is the exact mean rounded once (`floatSumCR`, `floatAvgCR`, [`FloatExact.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/FloatExact.lean)). The core computes them on integers, since every finite double is a multiple of `2⁻¹⁰⁷⁴`. It proves without axioms that the result is the nearest double (`FloatCode.ofExactDiv_within`), within `u` of the exact value relatively (`FloatCode.ofExact_rel`), monotone, and a function of the multiset (`floatSumCR_perm`).
 
 `floatSumCR_mem`, `floatAvgCR_mem` and `floatSumCR_sign` state the checker's bounds as theorems about the correctly rounded sum.
 

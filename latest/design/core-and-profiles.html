@@ -38,6 +38,7 @@ ul.task-list li input[type="checkbox"] {
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
 <link href="../design/verifying.html" rel="next">
+<link href="../design/what-sverify-proves.html" rel="prev">
 <link href="../favicon.svg" rel="icon" type="image/svg+xml">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -84,10 +85,10 @@ ul.task-list li input[type="checkbox"] {
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -111,8 +112,8 @@ ul.task-list li input[type="checkbox"] {
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify</span>
@@ -127,6 +128,29 @@ ul.task-list li input[type="checkbox"] {
     <a class="nav-link" href="../examples/examples.html"> 
 <span class="menu-text">Get started</span></a>
   </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item dropdown ">
     <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
  <span class="menu-text">Concepts</span>
@@ -134,22 +158,33 @@ ul.task-list li input[type="checkbox"] {
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="../reference/index.html"> 
-<span class="menu-text">Reference</span></a>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item">
     <a class="nav-link" href="../changelog.html"> 
 <span class="menu-text">Changelog</span></a>
@@ -187,6 +222,12 @@ ul.task-list li input[type="checkbox"] {
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../design/what-sverify-proves.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What sverify proves</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../design/core-and-profiles.html" class="sidebar-item-text sidebar-link active">
  <span class="menu-text">The core and the profiles</span></a>
   </div>
@@ -206,7 +247,7 @@ ul.task-list li input[type="checkbox"] {
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../design/rejections.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">The rejection set</span></a>
+ <span class="menu-text">The raise set</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -219,6 +260,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../design/how-it-works.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">How it works</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/proved-theorems.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved theorems</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -263,6 +310,24 @@ ul.task-list li input[type="checkbox"] {
  <span class="menu-text">Prior work</span></a>
   </div>
 </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-this-is-built.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How this project is built</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add an engine from outside</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add a SQL dialect</span></a>
+  </div>
+</li>
     </ul>
     </div>
 </nav>
@@ -273,9 +338,9 @@ ul.task-list li input[type="checkbox"] {
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#the-core-an-abstract-machine" id="toc-the-core-an-abstract-machine" class="nav-link active" data-scroll-target="#the-core-an-abstract-machine">The core: an abstract machine</a></li>
-  <li><a href="#a-profile-the-core-narrowed" id="toc-a-profile-the-core-narrowed" class="nav-link" data-scroll-target="#a-profile-the-core-narrowed">A profile: the core narrowed</a></li>
-  <li><a href="#the-reference-profile" id="toc-the-reference-profile" class="nav-link" data-scroll-target="#the-reference-profile">The reference profile</a></li>
+  <li><a href="#what-the-core-is" id="toc-what-the-core-is" class="nav-link active" data-scroll-target="#what-the-core-is">What the core is</a></li>
+  <li><a href="#what-a-profile-chooses" id="toc-what-a-profile-chooses" class="nav-link" data-scroll-target="#what-a-profile-chooses">What a profile chooses</a></li>
+  <li><a href="#reference-profile" id="toc-reference-profile" class="nav-link" data-scroll-target="#reference-profile">Reference profile</a></li>
   <li><a href="#engine-profiles" id="toc-engine-profiles" class="nav-link" data-scroll-target="#engine-profiles">Engine profiles</a></li>
   <li><a href="#substraits-profile" id="toc-substraits-profile" class="nav-link" data-scroll-target="#substraits-profile">Substrait’s profile</a></li>
   <li><a href="#where-engine-behaviour-lives" id="toc-where-engine-behaviour-lives" class="nav-link" data-scroll-target="#where-engine-behaviour-lives">Where engine behaviour lives</a></li>
@@ -322,34 +387,30 @@ main section.level2 {
   border-top: 1px solid var(--bs-border-color, #dee2e6);
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
-main .ledger-meta {
-  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
-}
-main .ledger-meta p { margin-bottom: 0.75rem; }
 </style>
-<p>Sverify proves things about an idealised machine, the core. Every real system it knows, the reference, each engine and Substrait, is that machine with its options narrowed: a profile. <a href="../semantics/reference-semantics.html">The reference semantics</a> states what each option does under the reference.</p>
-<section id="the-core-an-abstract-machine" class="level1">
-<h1>The core: an abstract machine</h1>
-<p>The core runs no plan. It is a specification of every behaviour sverify admits: every point where engines or Substrait differ is an option, and the core allows every value of every option at once. Integer overflow may raise, wrap or saturate there; <code>-0.0</code> and <code>0.0</code> may be one value or two; a sum of doubles may add in any order.</p>
-<p>The core works on the full value space. A double is an IEEE 754 binary64 code, <code>-0.0</code> and the negative NaN included, and <code>+ - × ÷</code> are the exact result rounded once. The core is a formal Lean specification in <code>core/</code>, and it holds no engine’s workaround: no shim, no quirk, no engine version.</p>
+<p>Sverify proves things about an idealised machine, the core. Every real system sverify knows is that machine with its options narrowed, and such a narrowed machine is a profile. The reference, each engine and Substrait each have one. <a href="../semantics/reference-semantics.html">The reference semantics</a> states what each option does under the reference. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology">Terminology</a> states each term of the design in full.</p>
+<section id="what-the-core-is" class="level1">
+<h1>What the core is</h1>
+<p>The core runs no plan. It is a specification of every behaviour sverify admits. Every point where engines or Substrait differ is an option, and the core allows every value of every option at once. In the core, integer overflow may raise, wrap or saturate. <code>-0.0</code> and <code>0.0</code> may be one value or two, and a sum of doubles may add in any order.</p>
+<p>The core is a Lean specification in <code>core/</code>, on the full value space (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology">Terminology</a>). It holds no engine’s shims, quirks or versions.</p>
 </section>
-<section id="a-profile-the-core-narrowed" class="level1">
-<h1>A profile: the core narrowed</h1>
-<p>A profile picks, for each option, the behaviours it allows: whether <code>-0.0</code> is a value of its own (<code>zero_sign</code>), how NaN compares (<code>nan_equality</code>, <code>nan_order</code>), what a sum of doubles may return (<code>sum_order</code>), and so on. Every result a profile allows, the core allows, and a Lean theorem proves it (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/proofs.md">the proofs</a>), so a fact proved under the core holds under every profile.</p>
-<p>Some options stay open in a profile too. The reference fixes no order among tied rows (<code>tie_order</code>, <code>tie_pick</code>) and no order of a sum of doubles (<code>sum_order</code>); a result under it is any one the open options allow. Sverify proves that a result is among the allowed ones, and a contract over a plan with open options holds for every one of them.</p>
+<section id="what-a-profile-chooses" class="level1">
+<h1>What a profile chooses</h1>
+<p>A profile picks, for each option, the behaviours it allows, such as whether <code>-0.0</code> is a value of its own (<code>zero_sign</code>), how NaN compares (<code>nan_equality</code>, <code>nan_order</code>) or what a sum of doubles may return (<code>sum_order</code>). Every result a profile allows, the core allows, and a Lean theorem proves it (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md">the proofs</a>), so a fact proved under the core holds under every profile.</p>
+<p>Some options stay open in a profile too. The reference fixes no order among tied rows (<code>tie_order</code>, <code>tie_pick</code>) and no order of a sum of doubles (<code>sum_order</code>). A result under the reference is any one the open options allow. Sverify proves that a result is among the allowed ones, and a contract over a plan with open options holds for every one of them.</p>
 </section>
-<section id="the-reference-profile" class="level1">
-<h1>The reference profile</h1>
+<section id="reference-profile" class="level1">
+<h1>Reference profile</h1>
 <p>The reference is the profile plans are verified under by default. It belongs to no engine.</p>
 <ul>
-<li>It is strict where engines disagree. Integer overflow, division by zero, a domain error, a double operation that overflows to <code>±∞</code> or creates a NaN, an out-of-range cast or date: each raises. A proved plan’s preconditions, stated or inferred, rule these out, so the plan never reaches them on any engine.</li>
-<li>Where it picks a value, it picks one every engine gives natively or with a cheap shim: one zero, one NaN that equals itself and sorts above every number, NULLs last in both directions where a sort key states no NULL order, truncating integer division.</li>
+<li>It is strict where engines disagree, and raises in each of these cases (<a href="../design/rejections.html">the raise set</a> lists every case): integer overflow, division by zero, a domain error, a double operation that overflows to <code>±∞</code> or creates a NaN, an out-of-range cast or date. A proved plan’s preconditions, stated or inferred, rule these out, so the plan never reaches them on any engine.</li>
+<li>Where it picks a value, it picks one every engine gives natively or with a cheap shim: one zero; one NaN, which equals itself and sorts above every number; NULLs last in both directions, where a sort key states no NULL order; and truncating integer division.</li>
 </ul>
-<p>Because the reference is strict, one proof carries to every engine: sverify writes the plan for each engine with a shim wherever the engine’s value differs from the reference’s, and the shims are proved (<a href="../design/verifying.html">Verifying: the two paths</a>). For Polars and Spark, sverify proves that the plan as written computes the reference’s result on data that meets the contract’s preconditions, and takes what the engine does on that data from its facts and tests.</p>
+<p>Because the reference is strict, one proof carries to every engine. Sverify writes the plan for each engine with a shim wherever the engine’s value differs from the reference’s, and the shims are proved (<a href="../design/verifying.html">Verifying: the two paths</a>). For Polars and Spark, sverify proves that the plan as written computes the reference’s result on data that meets the contract’s preconditions. What the engine does on that data comes from its facts and tests.</p>
 </section>
 <section id="engine-profiles" class="level1">
 <h1>Engine profiles</h1>
-<p>Each engine has a profile of its own, stating what that engine computes, built from its facts (<a href="https://alexandernenninger.github.io/substrait-lean/ledgers/">the ledgers</a>). The engine profiles are siblings: none refines another, and none refines the reference.</p>
+<p>Each engine has a profile of its own. The profile states what that engine computes, and is built from the engine’s facts (<a href="../ledgers/">the ledgers</a>). The engine profiles are siblings, and no engine profile refines another or the reference.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -362,31 +423,33 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <tr class="odd">
 <td>DuckDB’s</td>
 <td>The reference’s functions, except where DuckDB 2.0 was probed to differ on doubles and integers, under DuckDB’s settings</td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/tree/main/engines/duckdb/facts"><code>engines/duckdb/facts/</code></a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/duckdb/facts"><code>engines/duckdb/facts/</code></a></td>
 </tr>
 <tr class="even">
 <td>Polars’s</td>
-<td>The reference’s functions, except integer <code>//</code> and <code>%</code>, which floor, and <code>round</code> and <code>ceil</code>, which give <code>-0.0</code> for a negative value that rounds to zero</td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/tree/main/engines/polars/facts"><code>engines/polars/facts/</code></a></td>
+<td>The reference’s functions, except integer <code>//</code> and <code>%</code>, which floor; <code>round</code> and <code>ceil</code>, which give <code>-0.0</code> for a negative value that rounds to zero; and a decimal cast to a smaller scale and a double cast to a decimal, which round half to even (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/Sverify/Polars/Profile.lean">the profile’s list</a>)</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/polars/facts"><code>engines/polars/facts/</code></a></td>
 </tr>
 <tr class="odd">
 <td>Spark’s</td>
-<td>The reference’s functions, as the reference evaluates them; Spark’s choices of the open options come from its facts</td>
-<td><a href="https://github.com/AlexanderNenninger/substrait-lean/tree/main/engines/spark/facts"><code>engines/spark/facts/</code></a></td>
+<td>The reference’s functions, except where Spark’s facts differ: <code>∞ - ∞</code>, <code>0 · ∞</code> and <code>∞ / ∞</code> are NaN; <code>&lt;&lt;</code> and <code>&gt;&gt;</code> take the count modulo 64; the elementary functions give NaN or NULL outside their domains; <code>power(±1, ±∞)</code> is NaN; and a double cast to a decimal rounds half up (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/Sverify/Spark/Profile.lean">the profile’s list</a>)</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/spark/facts"><code>engines/spark/facts/</code></a></td>
 </tr>
 </tbody>
 </table>
 <p>Snowflake has no profile in sverify: it runs the SQL sverify writes (<a href="../semantics/stability.html#engines">the engines</a>).</p>
-<p><code>semantics="duckdb"</code>, <code>"polars"</code> or <code>"spark"</code> verifies a plan under that engine’s profile. Under Spark’s profile that is the same proof as under the reference; what it changes is the route, which runs the plan on Spark natively. Under DuckDB’s profile an integer <code>SUM</code> is checked to fit 64 bits, where DuckDB sums to a HUGEINT (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/350">#350</a>): the report lists “SUM overflow” among its assumptions, and a run whose sum leaves 64 bits raises.</p>
+<p><code>semantics="duckdb"</code>, <code>"polars"</code> or <code>"spark"</code> verifies a plan under that engine’s profile. Under <code>"polars"</code> and <code>"spark"</code>, the report gives the verdict on that profile as <code>Report.meaning</code>, and runs take the portable route, <code>translated</code> (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">routes</a>).</p>
+<p>Under DuckDB’s profile, sverify checks that an integer <code>SUM</code> fits 64 bits, where DuckDB sums to a HUGEINT (<a href="https://github.com/AlexanderNenninger/sverify/issues/350">#350</a>). The report lists “SUM overflow” among its assumptions, and a run whose sum leaves 64 bits raises.</p>
 </section>
 <section id="substraits-profile" class="level1">
 <h1>Substrait’s profile</h1>
-<p>Substrait’s profile states Substrait’s semantics as its extension YAMLs give them: where a YAML lists the values of an option, the plan’s choice among them, or any of them where the plan states none; IEEE’s two zeros and signed NaNs; and the core’s looseness wherever the YAMLs say nothing. It is a sibling of the reference: the reference overrides Substrait in places (<a href="../semantics/reference-semantics.html#overrides">Overrides</a>), so neither refines the other. A Lean theorem proves that Substrait’s profile refines the core (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/proofs.md">the proofs</a>). <code>semantics="substrait"</code> verifies a plan under it, and the <a href="https://alexandernenninger.github.io/substrait-lean/ledgers/spec-gaps.html">spec-gap ledger</a> lists the options Substrait leaves open.</p>
+<p>Substrait’s profile states Substrait’s semantics as its extension YAMLs give them. Where a YAML lists the values of an option, the profile takes the plan’s choice among them, or any of them where the plan states none. It has IEEE’s two zeros and signed NaNs, and the core’s looseness wherever the YAMLs say nothing.</p>
+<p>The profile is a sibling of the reference. The reference overrides Substrait in places (<a href="../semantics/reference-semantics.html#overrides">Overrides</a>), so neither refines the other. A Lean theorem proves that Substrait’s profile refines the core (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md">the proofs</a>). <code>semantics="substrait"</code> verifies a plan under this profile. The <a href="../ledgers/spec-gaps.html">spec-gap ledger</a> lists the options Substrait leaves open.</p>
 </section>
 <section id="where-engine-behaviour-lives" class="level1">
 <h1>Where engine behaviour lives</h1>
-<p>An engine’s behaviour is stated once, in its profile and its facts. The translation from the reference to an engine lives in that engine’s lowering, and a compensation in its shims. The core never mentions an engine, so adding an engine adds a profile and its facts, and changes no proof about the core.</p>
-<p><a href="../design/trusted-base.html">The trusted base</a> lists what each result rests on; <a href="../design/engine-profiles.html">Engine profiles</a> has each engine’s translation and shims.</p>
+<p>An engine’s behaviour is stated once, in its profile and its facts. The translation from the reference to an engine lives in that engine’s lowering, and a compensation lives in its shims. The core never mentions an engine, so adding one adds a profile and its facts and changes no proof about the core.</p>
+<p><a href="../design/trusted-base.html">The trusted base</a> lists what each result rests on. <a href="../design/engine-profiles.html">Engine profiles</a> has each engine’s translation and shims.</p>
 
 
 </section>
@@ -808,6 +871,9 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
+      <a href="../design/what-sverify-proves.html" class="pagination-link" aria-label="What sverify proves">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">What sverify proves</span>
+      </a>          
   </div>
   <div class="nav-page nav-page-next">
       <a href="../design/verifying.html" class="pagination-link" aria-label="Verifying: the two paths">

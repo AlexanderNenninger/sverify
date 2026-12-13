@@ -7,15 +7,15 @@ Assert that a node's contract is proved, and that it holds on `data`.
 Usage
 
 ``` python
-testing.assert_contract(node: Node | ir.Table, data: None = None, expected: None = None, engine: str = 'duckdb') -> None
+testing.assert_contract(node: Node | ir.Table, data: None = None, expected: None = None, engine: str | None = None) -> None
  
-testing.assert_contract(node: Node | ir.Table, data: Mapping[str, Rows], expected: Rows | None = None, engine: str = 'duckdb') -> pa.Table
+testing.assert_contract(node: Node | ir.Table, data: Mapping[str, Rows], expected: Rows | None = None, engine: str | None = None) -> pa.Table
 ```
 
 
 Every contracted transform the node is built from must have its postconditions proved and every precondition on another node's result proved from that node's guarantees. A transform with `on_unproved="error"` (the default) already raises when the node is built; this catches `"warn"` and `"check"`, which let an unproved contract through.
 
-With `data`, the node runs on those rows: they must meet the preconditions (a violation is a mistake in the test data, and is reported with the offending rows), and the output must meet the postconditions on [engine](io.Stored.md#sverify.io.Stored.engine). With `expected`, the output must also be those rows, compared as bags (doubles to 12 significant digits), with the missing and unexpected rows listed when it is not.
+With `data`, the node runs on those rows: they must meet the preconditions (a violation is a mistake in the test data, and is reported with the offending rows), and the output must meet the postconditions on [engine](io.Stored.md#sverify.io.Stored.engine). With [expected](profiles.Setting.md#sverify.profiles.Setting.expected), the output must also be those rows, compared as bags (doubles to 12 significant digits), with the missing and unexpected rows listed when it is not.
 
 
 ## Parameters
@@ -30,8 +30,8 @@ The rows of each table the node reads, by name: its sources, and the stored node
 `expected: Rows | None = None`  
 The rows the node should give on `data`: dicts by column name, tuples in column order, or an Arrow table.
 
-`engine: str = ``"duckdb"`  
-Where to run the node: `"duckdb"` (the default), `"polars"` or `"spark"`.
+`engine: str | None = None`  
+Where to run the node: `"duckdb"`, `"polars"` or `"spark"`. Default: the default engine (`sv.connect()`'s).
 
 
 ## Returns
@@ -45,13 +45,13 @@ The node's output on `data`, or None without `data`.
 
 
 `AssertionError`  
-The contract is not proved, the data violates a precondition, or the output violates a postcondition or differs from `expected`.
+The contract is not proved, the data violates a precondition, or the output violates a postcondition or differs from [expected](profiles.Setting.md#sverify.profiles.Setting.expected).
 
 `ValueError`  
 `data` misses a table the node reads, or has one it does not read.
 
 `TypeError`  
-[node](types.NodeStatus.md#sverify.types.NodeStatus.node) is neither a node nor an Ibis table a contracted transform returned, or `expected` is given without `data`.
+[node](types.NodeStatus.md#sverify.types.NodeStatus.node) is neither a node nor an Ibis table a contracted transform returned, or [expected](profiles.Setting.md#sverify.profiles.Setting.expected) is given without `data`.
 
 
 ## Examples

@@ -7,10 +7,15 @@
       "prerelease": true
     },
     {
-      "tag": "0.10",
-      "label": "0.10.1",
+      "tag": "0.11",
+      "label": "0.11.0",
       "latest": true,
       "path_prefix": ""
+    },
+    {
+      "tag": "0.10",
+      "label": "0.10.1",
+      "path_prefix": "v/0.10"
     },
     {
       "tag": "0.9",
@@ -20,703 +25,955 @@
   ],
   "pages": {
     ".well-known/agent-skills/sverify-engines/SKILL.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-engines/references/semantics.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-patterns/SKILL.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-patterns/references/counters.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-patterns/references/dedup.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-patterns/references/float-aggregates.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-patterns/references/funnel.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-patterns/references/gap-filling.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-patterns/references/reconcile.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-patterns/references/running-balance.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-patterns/references/scd.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-patterns/references/sessionize.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-pipelines/SKILL.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-pipelines/references/custom-io.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify-pipelines/references/table-formats.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify/SKILL.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/agent-skills/sverify/references/contracts.html": [
-      "0.10"
+      "0.11"
     ],
     ".well-known/skills/default/SKILL.html": [
-      "0.10"
+      "0.11"
     ],
     "changelog.html": [
-      "0.10"
+      "0.11"
+    ],
+    "ci/action-check.html": [
+      "0.11"
+    ],
+    "ci/action-pipelines.html": [
+      "0.11"
+    ],
+    "ci/image.html": [
+      "0.11"
+    ],
+    "dbt/dbt-measurements.html": [
+      "0.11"
+    ],
+    "dbt/dbt-reference.html": [
+      "0.11"
+    ],
+    "dbt/how-to-dbt.html": [
+      "0.11"
     ],
     "design/comparison.html": [
-      "0.10"
+      "0.11"
     ],
     "design/core-and-profiles.html": [
-      "0.10"
+      "0.11"
     ],
     "design/engine-profiles.html": [
-      "0.10"
+      "0.11"
     ],
     "design/engines.html": [
-      "0.10"
+      "0.11"
     ],
     "design/float-bounds.html": [
-      "0.10"
+      "0.11"
     ],
     "design/how-it-works.html": [
-      "0.10"
+      "0.11"
+    ],
+    "design/how-this-is-built.html": [
+      "0.11"
+    ],
+    "design/how-to-engine-from-outside.html": [
+      "0.11"
+    ],
+    "design/how-to-sql-dialect-plugin.html": [
+      "0.11"
     ],
     "design/nested-values.html": [
-      "0.10"
+      "0.11"
     ],
     "design/optimizations.html": [
-      "0.10"
+      "0.11"
     ],
     "design/prior-work.html": [
-      "0.10"
+      "0.11"
+    ],
+    "design/proved-theorems.html": [
+      "0.11"
     ],
     "design/rejections.html": [
-      "0.10"
+      "0.11"
     ],
     "design/report.html": [
-      "0.10"
+      "0.11"
     ],
     "design/trusted-base.html": [
-      "0.10"
+      "0.11"
     ],
     "design/verifying.html": [
-      "0.10"
+      "0.11"
+    ],
+    "design/what-sverify-proves.html": [
+      "0.11"
+    ],
+    "engines/engine-duckdb.html": [
+      "0.11"
+    ],
+    "engines/engine-polars.html": [
+      "0.11"
+    ],
+    "engines/engine-spark.html": [
+      "0.11"
     ],
     "examples/examples.html": [
-      "0.10"
+      "0.11"
+    ],
+    "examples/how-to-bounds.html": [
+      "0.11"
+    ],
+    "examples/how-to-command-line.html": [
+      "0.11"
+    ],
+    "examples/how-to-contracts.html": [
+      "0.11"
+    ],
+    "examples/how-to-credentials.html": [
+      "0.11"
+    ],
+    "examples/how-to-custom-io.html": [
+      "0.11"
+    ],
+    "examples/how-to-engines-and-sql.html": [
+      "0.11"
+    ],
+    "examples/how-to-export.html": [
+      "0.11"
+    ],
+    "examples/how-to-guards.html": [
+      "0.11"
+    ],
+    "examples/how-to-install.html": [
+      "0.11"
+    ],
+    "examples/how-to-lenses.html": [
+      "0.11"
+    ],
+    "examples/how-to-nodes.html": [
+      "0.11"
+    ],
+    "examples/how-to-openlineage.html": [
+      "0.11"
+    ],
+    "examples/how-to-production.html": [
+      "0.11"
+    ],
+    "examples/how-to-quarantine.html": [
+      "0.11"
+    ],
+    "examples/how-to-rewrites.html": [
+      "0.11"
+    ],
+    "examples/how-to-table-formats.html": [
+      "0.11"
+    ],
+    "examples/how-to-time-buckets.html": [
+      "0.11"
+    ],
+    "examples/tasks.html": [
+      "0.11"
     ],
     "index.html": [
-      "0.10"
+      "0.11"
     ],
     "ledgers/coverage.html": [
-      "0.10"
+      "0.11"
     ],
     "ledgers/duckdb-facts.html": [
-      "0.10"
+      "0.11"
     ],
     "ledgers/index.html": [
-      "0.10"
+      "0.11"
     ],
     "ledgers/other-facts.html": [
-      "0.10"
+      "0.11"
     ],
     "ledgers/polars-facts.html": [
-      "0.10"
+      "0.11"
     ],
     "ledgers/realizability.html": [
-      "0.10"
+      "0.11"
+    ],
+    "ledgers/spark-facts.html": [
+      "0.11"
     ],
     "ledgers/spec-gaps.html": [
-      "0.10"
+      "0.11"
     ],
     "ledgers/upstream-bugs.html": [
-      "0.10"
+      "0.11"
     ],
     "license.html": [
-      "0.10"
+      "0.11"
     ],
     "package-info.html": [
-      "0.10"
+      "0.11"
+    ],
+    "packages/sverify-dbt.html": [
+      "0.11"
+    ],
+    "packages/sverify-duckdb.html": [
+      "0.11"
+    ],
+    "packages/sverify-polars.html": [
+      "0.11"
+    ],
+    "packages/sverify-spark.html": [
+      "0.11"
     ],
     "reference/ContractedTransform.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/DATASET_KINDS.html": [
+      "0.11"
     ],
     "reference/Node.__repr__.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.credentials.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.internal_plan.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.pipe.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.quarantined.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.refresh.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.report.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.schema.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.status.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.table.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.to_arrow.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.to_pandas.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.to_polars.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.to_sql.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.to_substrait.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.versions.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Node.write.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.__str__.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.check_inputs.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.details.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.errors.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.floats_unmet.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.from_json.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.from_substrait.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.needs.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.notes.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/Report.rewrites.html": [
+      "0.11"
     ],
     "reference/Report.route.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.run.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.substrait_contract.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.suggested_requires.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.to_json.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.to_sql.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.to_substrait.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.unproved.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Report.verdict.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/Verdict.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/approx.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/arrives_within.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/asof_join.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/cli.Checked.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/cli.Discovery.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/cli.ExitCode.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/cli.budget.html": [
+      "0.11"
     ],
     "reference/cli.discover.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/cli.github.html": [
+      "0.11"
+    ],
+    "reference/cli.junit.html": [
+      "0.11"
     ],
     "reference/cli.main.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/cli.sarif.html": [
+      "0.11"
     ],
     "reference/cli.summary.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/connect.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/engines.Connection.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/engines.Dialect.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/engines.ENGINES.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/engines.EqualityDelete.html": [
+      "0.11"
     ],
     "reference/engines.Native.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/engines.Scan.html": [
+      "0.11"
     ],
     "reference/engines.Sharded.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/engines.UnsupportedError.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/engines.parts.Backend.html": [
+      "0.11"
+    ],
+    "reference/engines.parts.Lazy.html": [
+      "0.11"
+    ],
+    "reference/engines.parts.Part.html": [
+      "0.11"
+    ],
+    "reference/engines.parts.PartsRows.html": [
+      "0.11"
+    ],
+    "reference/engines.parts.PartsState.html": [
+      "0.11"
+    ],
+    "reference/engines.parts.PartsStore.html": [
+      "0.11"
+    ],
+    "reference/engines.plan.asof_joins.html": [
+      "0.11"
+    ],
+    "reference/engines.plan.avg_digits.html": [
+      "0.11"
     ],
     "reference/engines.plan.delta_plans.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/engines.plan.engine_plan.html": [
+      "0.11"
+    ],
+    "reference/engines.plan.function_names.html": [
+      "0.11"
+    ],
+    "reference/engines.plan.mod_digits.html": [
+      "0.11"
+    ],
+    "reference/engines.plan.quantile_fraction.html": [
+      "0.11"
+    ],
+    "reference/engines.plan.read_tables.html": [
+      "0.11"
+    ],
+    "reference/engines.plan.rename_tables.html": [
+      "0.11"
     ],
     "reference/engines.plan.substrait_json.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/engines.plan.sum_digits.html": [
+      "0.11"
     ],
     "reference/engines.plan.to_sql.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/engines.plan.written_plan.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/engines.run.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/engines.run_sharded.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/equivalent.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.AuditError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.CheckerVersionError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.CompositionError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.ConcurrentWriteError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.ConditionError.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/errors.EngineMissingError.html": [
+      "0.11"
     ],
     "reference/errors.EngineSettingsError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.EngineSettingsWarning.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.EngineVersionError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.EngineVersionWarning.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.ExportError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.InferredWarning.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.MemoryLimitError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.NotIncrementalError.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/errors.NotShardable.html": [
+      "0.11"
+    ],
+    "reference/errors.PluginConflictError.html": [
+      "0.11"
     ],
     "reference/errors.PostconditionError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.PreconditionError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.ProfilePluginWarning.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.RouteError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.SQLError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.SchemaError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.SecretError.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/errors.SverifyDeprecationWarning.html": [
+      "0.11"
     ],
     "reference/errors.SverifyError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.SverifyWarning.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.UnprovedWarning.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.UnsupportedError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.UnverifiedRunError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.UnverifiedRunWarning.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/errors.VerificationError.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/group.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/index.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Batch.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Changes.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Contract.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.CredentialUse.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.DeltaSink.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.DeltaSource.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Fact.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.FlightSource.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.IcebergSink.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.IcebergSource.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Resolver.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Secret.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Sink.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.SinkChange.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.SinkWrite.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Snapshot.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Source.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.SourceBatch.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.StaticSource.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Storage.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.Stored.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.VersionedSource.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.from_files.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.from_frame.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.from_query.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.set_resolver.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/io.sink_from.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/key.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/label.html": [
+      "0.11"
     ],
     "reference/max_rows.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/non_overlapping.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/odcs.ODCSContract.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/odcs.Unread.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/odcs.UnreadRuleWarning.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/odcs.export.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/odcs.read.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/odcs.write.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/openlineage.Assertion.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/openlineage.Events.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/openlineage.Lineage.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/openlineage.LineageWarning.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/openlineage.Query.html": [
+      "0.11"
     ],
     "reference/openlineage.Upstream.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/openlineage.marquez.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/openlineage.read.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/profiles.DECIMAL_MOD_38.html": [
+      "0.11"
+    ],
+    "reference/profiles.Finite.html": [
+      "0.11"
+    ],
+    "reference/profiles.MERGE_A.html": [
+      "0.11"
+    ],
+    "reference/profiles.MERGE_B.html": [
+      "0.11"
+    ],
+    "reference/profiles.MIN_MOD_GUARD.html": [
+      "0.11"
+    ],
+    "reference/profiles.PLUGIN_API.html": [
+      "0.11"
+    ],
+    "reference/profiles.Profile.html": [
+      "0.11"
+    ],
+    "reference/profiles.ProfilePlugin.html": [
+      "0.11"
+    ],
+    "reference/profiles.RANGE_GUARD.html": [
+      "0.11"
+    ],
+    "reference/profiles.Runtime.html": [
+      "0.11"
+    ],
+    "reference/profiles.SQLFrontEnd.html": [
+      "0.11"
+    ],
+    "reference/profiles.Setting.html": [
+      "0.11"
+    ],
+    "reference/profiles.WEIGHT.html": [
+      "0.11"
+    ],
+    "reference/profiles.plugins.html": [
+      "0.11"
     ],
     "reference/references.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/rows_per.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/sql.DIALECTS.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/sql.Dialect.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/sql.Kind.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/sql.Unsupported.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/sql.dialect_of.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/sql.parse_plan.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/sql.to_sql.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/testing.FlightLog.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/testing.LeanRaised.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/testing.assert_contract.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/testing.assert_engines_agree.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/testing.cases.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/testing.installed_engines.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/testing.source.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/threshold.html": [
+      "0.11"
     ],
     "reference/transform.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Approx.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.ArrivesWithin.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.BatchRefresh.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.ColumnFacts.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Counterexample.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/types.DatasetKind.html": [
+      "0.11"
     ],
     "reference/types.DialectDifference.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Discharged.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Group.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Issue.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Key.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Lenses.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.MaxRows.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Meaning.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Needed.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.NodeStatus.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.NonOverlapping.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.PlannedCondition.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Postcondition.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.QuarantineReport.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.References.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Refresh.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.RetentionReport.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/types.Rewrites.html": [
+      "0.11"
     ],
     "reference/types.Route.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.RowsPer.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.SQLStep.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.SourceRefresh.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.StageRefresh.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Status.html": [
-      "0.10"
+      "0.11"
+    ],
+    "reference/types.Threshold.html": [
+      "0.11"
     ],
     "reference/types.Unique.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/types.Within.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/unique.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/verify.html": [
-      "0.10"
+      "0.11"
     ],
     "reference/within.html": [
-      "0.10"
+      "0.11"
     ],
     "semantics/reference-semantics.html": [
-      "0.10"
+      "0.11"
     ],
     "semantics/stability.html": [
-      "0.10"
+      "0.11"
     ],
     "semantics/upgrading.html": [
-      "0.10"
+      "0.11"
     ],
     "skill.html": [
-      "0.10"
+      "0.11"
     ],
     "skills.html": [
-      "0.10"
+      "0.11"
     ]
   }
 }

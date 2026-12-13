@@ -120,10 +120,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify</span>
@@ -163,6 +163,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <a class="nav-link" href="../examples/examples.html"> 
 <span class="menu-text">Get started</span></a>
   </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item dropdown ">
     <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
  <span class="menu-text">Concepts</span>
@@ -170,22 +193,33 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="../reference/index.html"> 
-<span class="menu-text">Reference</span></a>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item">
     <a class="nav-link" href="../changelog.html"> 
 <span class="menu-text">Changelog</span></a>
@@ -223,6 +257,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../design/what-sverify-proves.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What sverify proves</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../design/core-and-profiles.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">The core and the profiles</span></a>
   </div>
@@ -242,7 +282,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../design/rejections.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">The rejection set</span></a>
+ <span class="menu-text">The raise set</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -255,6 +295,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../design/how-it-works.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">How it works</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/proved-theorems.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved theorems</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -297,6 +343,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../design/prior-work.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Prior work</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-this-is-built.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How this project is built</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add an engine from outside</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add a SQL dialect</span></a>
   </div>
 </li>
     </ul>
@@ -362,55 +426,63 @@ main section.level2 {
   border-top: 1px solid var(--bs-border-color, #dee2e6);
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
-main .ledger-meta {
-  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
-}
-main .ledger-meta p { margin-bottom: 0.75rem; }
 </style>
-<p>Lists and structs in the Lean model, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> (Ibis <code>ArrayCollect</code>, Polars <code>implode</code>) and <code>unnest</code> (Ibis <code>TableUnnest</code>, Polars <code>explode</code>). Maps and JSON are out of scope (<a href="#follow-ups">Follow-ups</a>).</p>
+<p>Sverify’s Lean model has lists and structs, and two operations over them. <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> builds a list from a group’s rows (Ibis <code>ArrayCollect</code>, Polars <code>implode</code>). <code>unnest</code> turns a list into rows (Ibis <code>TableUnnest</code>, Polars <code>explode</code>). Maps and JSON are out of scope (<a href="#follow-ups">Follow-ups</a>).</p>
 <section id="values" class="level1">
 <h1>Values</h1>
 <pre class="lean"><code>inductive Value where
   | null | bool (b : Bool) | int (i : Int) | str (s : String)
   | list (vs : List Value)</code></pre>
 <ul>
-<li>One nested constructor. A list is <code>.list vs</code>. A struct is the list of its fields, in order: the model is positional everywhere (rows are lists of values, columns are ordinals), and the type (<a href="../reference/sql.Kind.html#sverify.sql.Kind" class="gdls-link gdls-code">Kind</a>) in the parser and the writer says which one a column holds. A map would be a list of two-field structs. Lists of lists nest.</li>
-<li>Equality is structural (<code>DecidableEq</code>, written by hand: <code>deriving</code> does not handle the nested inductive). Two lists are equal when they have the same length and equal elements, NULL elements equal to NULL. That is what DuckDB gives for <code>=</code>, <code>GROUP BY</code> and <code>DISTINCT</code> on lists (<code>[1, NULL] = [1, NULL]</code> is TRUE).</li>
-<li>Order (<code>Value.le</code>, used by <code>ORDER BY</code>, windows and <code>MIN</code>/<code>MAX</code>): lists compare lexicographically, a prefix first, NULL elements after every other value. DuckDB sorts <code>[] &lt; [1] &lt; [1, 2] &lt; [1, NULL] &lt; [NULL]</code>. NULL moves to the end of the type order (booleans &lt; integers &lt; strings &lt; lists &lt; NULL); only nested NULLs see it, since sort keys place top-level NULLs by <code>NULLS FIRST/LAST</code> before comparing values, and <code>MIN</code>/<code>MAX</code> skip them. <code>Value.le</code> stays a total order (<code>Value.le_trans</code>, <code>Value.le_total</code>, <code>Value.le_antisymm</code>, by mutual recursion over values and lists).</li>
-<li>Comparison operators <code>&lt;</code>, <code>&lt;=</code> on lists are three-valued, and <code>MIN</code>/<code>MAX</code> of lists order them as <code>ORDER BY</code> does (<a href="../semantics/reference-semantics.html#nested-lists-and-structs">Nested lists and structs</a>). DuckDB says <code>[1, NULL] &lt; [1, 2]</code> and <code>[NULL] &lt; [1]</code> are FALSE.</li>
+<li><p><code>Value</code> has one nested constructor, and a list is <code>.list vs</code>. A struct is the list of its fields, in order, since the model is positional everywhere: rows are lists of values, and columns are ordinals. The type (<a href="../reference/sql.Kind.html#sverify.sql.Kind" class="gdls-link gdls-code">Kind</a>) in the parser and the writer says whether a column holds a list or a struct. A map would be a list of two-field structs. Lists of lists nest.</p></li>
+<li><p>Equality is structural. Its <code>DecidableEq</code> instance is written by hand, since <code>deriving</code> does not handle the nested inductive. Two lists are equal when they have the same length and equal elements, with NULL elements equal to NULL. DuckDB gives the same for <code>=</code>, <code>GROUP BY</code> and <code>DISTINCT</code> on lists (<code>[1, NULL] = [1, NULL]</code> is TRUE).</p></li>
+<li><p><code>Value.le</code> is the order that <code>ORDER BY</code>, windows and <code>MIN</code>/<code>MAX</code> use. Lists compare lexicographically: a prefix comes first, and NULL elements come after every other value. DuckDB sorts <code>[] &lt; [1] &lt; [1, 2] &lt; [1, NULL] &lt; [NULL]</code>. NULL moves to the end of the type order (booleans &lt; integers &lt; strings &lt; lists &lt; NULL).</p>
+<p>Only nested NULLs see that position. Sort keys place top-level NULLs by <code>NULLS FIRST/LAST</code> before comparing values, and <code>MIN</code>/<code>MAX</code> skip them. <code>Value.le</code> stays a total order, proved by mutual recursion over values and lists (<code>Value.le_trans</code>, <code>Value.le_total</code>, <code>Value.le_antisymm</code>).</p></li>
+<li><p>The comparison operators <code>&lt;</code> and <code>&lt;=</code> on lists are three-valued. <code>MIN</code> and <code>MAX</code> of lists order them as <code>ORDER BY</code> does (<a href="../semantics/reference-semantics.html#nested-lists-and-structs">Nested lists and structs</a>). DuckDB says <code>[1, NULL] &lt; [1, 2]</code> and <code>[NULL] &lt; [1]</code> are FALSE.</p></li>
 </ul>
 </section>
 <section id="abstract-values" class="level1">
 <h1>Abstract values</h1>
-<p><code>AVal</code> (contracts, runtime errors, keys) describes a column by kind: whether it may be NULL, numbers of a kind (<code>nk</code>) within an interval (<code>int</code>), booleans, strings, lists and structs. A list is described by its length (<code>card</code>, an interval) and by one abstract value for all its elements (<code>elems</code>); a struct by one abstract value per field (<a href="../reference/io.Secret.html#sverify.io.Secret.fields" class="gdls-link gdls-code">fields</a>). <code>AVal.Mem</code> goes by the value’s constructor: <code>.list vs</code> is a member when <code>list</code> is set, <code>vs.length</code> is in <code>card</code> and every element is in <code>elems</code>, and <code>.struct vs</code> when <code>struct</code> is set and its fields are in <a href="../reference/io.Secret.html#sverify.io.Secret.fields" class="gdls-link gdls-code">fields</a>, one each (<code>analysis/Sverify/Analysis/Contracts/Lattice.lean</code>). A function of scalars gives NULL on a list or a struct, and every scalar abstraction says so through <code>nonInt</code>, <code>nonBool</code> and <code>nonStr</code>, which include <code>nested</code>.</p>
-<p>What the checker proves on lists, with the soundness lemma of each step in <code>Contracts/TransferSound.lean</code>, <code>Contracts/Refine.lean</code> and <code>Contracts/Sound.lean</code>:</p>
+<p><code>AVal</code> describes a column by kind, for contracts, runtime errors and keys. It records whether the column may be NULL, and which numbers, booleans, strings, lists and structs it may hold. Numbers are of a kind (<code>nk</code>) within an interval (<code>int</code>).</p>
+<p>A list is described by its length (<code>card</code>, an interval) and by one abstract value for all its elements (<code>elems</code>). A struct is described by one abstract value per field (<a href="../reference/io.Secret.html#sverify.io.Secret.fields" class="gdls-link gdls-code">fields</a>). Membership, <code>AVal.Mem</code>, goes by the value’s constructor (<code>analysis/Sverify/Analysis/Contracts/Lattice.lean</code>):</p>
 <ul>
-<li>element bounds and NOT NULL elements: the declared element type (<code>list&lt;i64&gt;</code> gives elements in the 64-bit range), a lambda’s body over an element (<a href="../reference/transform.html#sverify.transform" class="gdls-link gdls-code">transform</a>, <code>HoFn.abs_sound</code>), and a precondition <code>all_match(l, x -&gt; p)</code> (<code>Expr.refineL</code>’s lambda case);</li>
-<li>length bounds: a precondition on <code>cardinality(l)</code> (<code>refineCard</code>), <code>filter</code>, which keeps at most the list’s length, <a href="../reference/transform.html#sverify.transform" class="gdls-link gdls-code">transform</a>, which keeps it, and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a>, at least one value;</li>
-<li>through <code>UNNEST</code>, an element in the column’s place (<code>EnvMem.set_elem</code>); a list element, NULL unless the length puts it in range (<code>AVal.elementAbs_sound</code>); <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.cardinality" class="gdls-link gdls-code">cardinality</a>, the length bound (<code>AVal.cardAbs_sound</code>); a struct field, its field’s description (<code>AVal.fieldAbs_sound</code>); <code>flatten</code>, the inner lists’ elements.</li>
+<li><code>.list vs</code> is a member when <code>list</code> is set, <code>vs.length</code> is in <code>card</code> and every element is in <code>elems</code>.</li>
+<li><code>.struct vs</code> is a member when <code>struct</code> is set and its fields are in <a href="../reference/io.Secret.html#sverify.io.Secret.fields" class="gdls-link gdls-code">fields</a>, one each.</li>
 </ul>
-<p>It does not describe relations between the elements of one list (sorted, distinct, the first larger than the last), nor anything of a list’s elements past one level of <code>elems</code> through <code>flatten</code>. The other list functions (<code>list_prepend</code>, <code>list_concat</code>, <code>list_contains</code>, <code>list_position</code>) and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.pair" class="gdls-link gdls-code">pair</a> give <code>AVal.top</code>.</p>
+<p>A function of scalars gives NULL on a list or a struct. Every scalar abstraction says so through <code>nonInt</code>, <code>nonBool</code> and <code>nonStr</code>, which include <code>nested</code>.</p>
+<p>The checker proves three kinds of fact on lists. The soundness lemma of each step is in <code>Contracts/TransferSound.lean</code>, <code>Contracts/Refine.lean</code> and <code>Contracts/Sound.lean</code>.</p>
+<ul>
+<li>Element bounds and NOT NULL elements. These come from the declared element type, since <code>list&lt;i64&gt;</code> gives elements in the 64-bit range. They also come from a lambda’s body over an element (<a href="../reference/transform.html#sverify.transform" class="gdls-link gdls-code">transform</a>, <code>HoFn.abs_sound</code>), and from a precondition <code>all_match(l, x -&gt; p)</code> (<code>Expr.refineL</code>’s lambda case).</li>
+<li>Length bounds. A precondition on <code>cardinality(l)</code> gives one (<code>refineCard</code>). <code>filter</code> keeps at most the list’s length, and <a href="../reference/transform.html#sverify.transform" class="gdls-link gdls-code">transform</a> keeps the length. <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> gives at least one value.</li>
+<li>Reads of nested values. Through <code>UNNEST</code>, an element takes the column’s place (<code>EnvMem.set_elem</code>). A list element may be NULL, unless the length puts it in range (<code>AVal.elementAbs_sound</code>). <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.cardinality" class="gdls-link gdls-code">cardinality</a> gets the length bound (<code>AVal.cardAbs_sound</code>). A struct field gets its field’s description (<code>AVal.fieldAbs_sound</code>), and <code>flatten</code> gets the inner lists’ elements.</li>
+</ul>
+<p>The abstraction does not describe relations between the elements of one list (sorted, distinct, the first larger than the last). It describes nothing of a list’s elements past one level of <code>elems</code> through <code>flatten</code>. The other list functions (<code>list_prepend</code>, <code>list_concat</code>, <code>list_contains</code> and <code>list_position</code>) and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.pair" class="gdls-link gdls-code">pair</a> give <code>AVal.top</code>.</p>
 <p><code>=</code> on two lists is their structural equality (<code>BinFn.apply .eq</code>).</p>
 </section>
 <section id="collect" class="level1">
 <h1>Collect</h1>
-<p><code>AggFn.collect</code>: the list of a group’s non-NULL values, NULL when there are none. That is Ibis’s <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect()</a>, <code>ARRAY_AGG(x) FILTER (WHERE x IS NOT NULL)</code> (<code>ARRAY_AGG</code> of no rows is NULL in DuckDB). <code>include_null=True</code> and <code>distinct=True</code> are refused.</p>
-<p>Order. A list built from rows is only determined when the aggregate orders them: Substrait’s <code>AggregateFunction.sorts</code>, Ibis’s <code>collect(order_by=…)</code>. <code>Measure</code> gains <code>sort : List SortKey</code> (columns of the input), and the group’s rows are sorted stably before they are collected. Without a sort, <code>Rel.eval</code> collects in list order, the deterministic profile’s order; the reference allows every order (<a href="../semantics/reference-semantics.html#tie-order-and-determinism">tie order</a>). Such a plan still checks, and its postconditions are proved for every order. The abstract value of the result says nothing about its elements, so no fact about element order is proved, and the differential tests compare unordered collects as multisets. The report calls the result not <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> and names the aggregate in <code>tie_places</code>.</p>
-<p>Ibis writes <code>array_agg</code> with the filter <code>x IS NOT NULL</code>, and the model’s measure skips NULLs as every other measure does. DuckDB’s <code>list(x)</code>, which keeps NULLs, the SQL lift reads as <code>flatten(array_agg([x]))</code> (<a href="../semantics/reference-semantics.html#nulls-and-order">NULLs and order</a>). <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> is not decomposable, so it is neither sharded nor maintained incrementally.</p>
+<p><code>AggFn.collect</code> gives the list of a group’s non-NULL values, or NULL when there are none. It matches Ibis’s <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect()</a>, which is <code>ARRAY_AGG(x) FILTER (WHERE x IS NOT NULL)</code>. In DuckDB, <code>ARRAY_AGG</code> of no rows is NULL. Sverify refuses <code>include_null=True</code> and <code>distinct=True</code>.</p>
+<p>A list built from rows is determined only when the aggregate orders the rows. Substrait orders them with <code>AggregateFunction.sorts</code>, and Ibis with <code>collect(order_by=…)</code>. In the model, <code>Measure</code> gains <code>sort : List SortKey</code> (columns of the input). The group’s rows are sorted stably before they are collected.</p>
+<p>Without a sort, <code>Rel.eval</code> collects in list order, which is the deterministic profile’s order. The reference allows every order (<a href="../semantics/reference-semantics.html#tie-order-and-determinism">tie order</a>). Such a plan still checks, and its postconditions are proved for every order. The abstract value of the result says nothing about its elements, so no fact about element order is proved.</p>
+<p>The differential tests compare unordered collects as multisets. The report marks the result as not <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> and names the aggregate in <code>tie_places</code>.</p>
+<p>Ibis writes <code>array_agg</code> with the filter <code>x IS NOT NULL</code>. The model’s measure skips NULLs, as every other measure does. DuckDB’s <code>list(x)</code> keeps NULLs, and the SQL lift reads it as <code>flatten(array_agg([x]))</code> (<a href="../semantics/reference-semantics.html#nulls-and-order">NULLs and order</a>). <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> is not decomposable, so it is neither sharded nor maintained incrementally.</p>
 </section>
 <section id="unnest" class="level1">
 <h1>Unnest</h1>
-<p>No standard Substrait relation exists (<code>table_functions.md</code> is unfinished), so the plan carries it as an <code>ExtensionSingleRel</code> with sverify’s own detail:</p>
+<p>Substrait has no standard relation for unnest (<code>table_functions.md</code> is unfinished). The plan carries it as an <code>ExtensionSingleRel</code> with sverify’s own detail:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">"extensionSingle"</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">"input"</span><span class="fu">:</span> <span class="er">…</span><span class="fu">,</span> <span class="dt">"detail"</span><span class="fu">:</span> <span class="fu">{</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"@type"</span><span class="fu">:</span> <span class="st">"type.googleapis.com/sverify.Unnest"</span><span class="fu">,</span> <span class="dt">"column"</span><span class="fu">:</span> <span class="dv">3</span><span class="fu">,</span> <span class="dt">"keepEmpty"</span><span class="fu">:</span> <span class="kw">false</span><span class="fu">}}}</span></span></code></pre></div>
-<p><code>Rel.unnest (input : Rel) (col : Nat)</code>: each input row gives one output row per element of its list in column <code>col</code>, with the element in that column’s place (Ibis <code>t.unnest("xs")</code> keeps the column where it was); an empty list or NULL gives no rows. That is <code>UNNEST</code> in DuckDB. Polars’s <code>explode</code> gives one row of NULL for both, so the Polars engine filters those rows first. <code>keep_empty=True</code> is a project in front of the unnest that replaces an empty or NULL list by <code>[NULL]</code> (ruling 181), so the row keeps its other columns and the input is read once. <code>offset=</code> is refused.</p>
-<p>It is a new <code>Rel</code> constructor, so every analysis gets a case:</p>
+<p>In the model it is <code>Rel.unnest (input : Rel) (col : Nat)</code>. Each input row gives one output row per element of its list in column <code>col</code>. The element takes that column’s place, as Ibis’s <code>t.unnest("xs")</code> keeps the column where it was. An empty list or NULL gives no rows, as <code>UNNEST</code> does in DuckDB. Polars’s <code>explode</code> gives one row of NULL for both, so the Polars engine filters those rows first.</p>
+<p><code>keep_empty=True</code> becomes a project in front of the unnest. The project replaces an empty or NULL list by <code>[NULL]</code> (ruling 181). The row keeps its other columns, and the input is read once. Sverify refuses <code>offset=</code>.</p>
+<p>The unnest is a new <code>Rel</code> constructor, so every analysis gets a case:</p>
 <ul>
-<li>arity: the input’s; well-formed: <code>col</code> in range (and a list, in the parser);</li>
-<li>keys and facts: none (an element can repeat); abstract values: the input’s, with <code>col</code> an element of its list (<code>EnvMem.set_elem</code>);</li>
-<li>runtime errors: none of its own. An engine may push filters on the other columns below an <code>UNNEST</code>, onto rows whose lists may be empty, so <code>Rel.loose</code> of an unnest is the unnested loose input together with the loose input itself;</li>
-<li>guard elimination does not pass through it (<code>looseSub</code> is false);</li>
-<li>incremental maintenance and sharding: none. It is linear (<code>unnest (a ++ b) = unnest a ++ unnest b</code>), so <code>Rel.weighted_eval</code> and <code>Rel.shardSplit_sound</code> could extend to it (weights copy to each element’s row).</li>
+<li>Arity: the input’s.</li>
+<li>Well-formedness: <code>col</code> is in range, and the parser also checks that it is a list.</li>
+<li>Keys and facts: none, since an element can repeat.</li>
+<li>Abstract values: the input’s, with <code>col</code> an element of its list (<code>EnvMem.set_elem</code>).</li>
+<li>Runtime errors: none of its own. An engine may push filters on the other columns below an <code>UNNEST</code>, onto rows whose lists may be empty. So <code>Rel.loose</code> of an unnest is the unnested loose input together with the loose input itself.</li>
+<li>Guard elimination: does not pass through it (<code>looseSub</code> is false).</li>
+<li>Incremental maintenance and sharding: none. The unnest is linear (<code>unnest (a ++ b) = unnest a ++ unnest b</code>). So <code>Rel.weighted_eval</code> and <code>Rel.shardSplit_sound</code> could extend to it, with weights copied to each element’s row.</li>
 </ul>
 <p>The differential test compares with DuckDB running Ibis’s DuckDB SQL.</p>
 </section>
@@ -419,40 +491,58 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <p>The rules follow Substrait’s spec and the backends (DuckDB, Polars, Spark):</p>
 <ul>
 <li>A struct field is <code>UnFn.structField i</code>, Substrait’s <code>StructField</code> reference segment. A struct is the list of its fields, so this is element <code>i</code> of it. A NULL struct’s fields are NULL.</li>
-<li>A list element is <code>UnFn.listElement off</code>, Substrait’s <code>ListElement</code> segment. It is zero-based, a negative offset counts from the end (<code>-1</code> is the last element), and it is NULL out of range in either direction, without wrapping (<code>Value.listElement</code>). The offset is a constant, so Ibis’s <code>a[i]</code> needs a literal <code>i</code>. SQL’s one-based <code>l[i]</code> is <code>i - 1</code>.</li>
-<li><code>cardinality(l)</code> (<code>functions_list.yaml</code>) counts NULL elements; a NULL list gives NULL, and <code>[]</code> gives 0.</li>
-<li><code>contains</code> is not a function of its own. Substrait has <code>any_match(l, x -&gt; p)</code>, which ORs the predicate’s results in Kleene logic. The frontend chooses the predicate: Ibis’s <code>contains</code> is <code>x IS NOT DISTINCT FROM v</code> (NULL matches NULL), and SQL functions keep their engine’s meaning (Spark’s <code>array_contains</code> is <code>x = v</code>).</li>
+<li>A list element is <code>UnFn.listElement off</code>, Substrait’s <code>ListElement</code> segment. The offset is zero-based, and a negative offset counts from the end (<code>-1</code> is the last element). Out of range in either direction, the element is NULL, without wrapping (<code>Value.listElement</code>). The offset is a constant, so Ibis’s <code>a[i]</code> needs a literal <code>i</code>. SQL’s one-based <code>l[i]</code> is <code>i - 1</code>.</li>
+<li><code>cardinality(l)</code> (<code>functions_list.yaml</code>) counts NULL elements. A NULL list gives NULL, and <code>[]</code> gives 0.</li>
+<li><code>contains</code> is not a function of its own. Substrait has <code>any_match(l, x -&gt; p)</code>, which ORs the predicate’s results in Kleene logic. The frontend chooses the predicate. Ibis’s <code>contains</code> is <code>x IS NOT DISTINCT FROM v</code>, so NULL matches NULL. SQL functions keep their engine’s meaning: Spark’s <code>array_contains</code> is <code>x = v</code>.</li>
 </ul>
-<p>The parser reads a reference into the input row with nested segments (<code>structField</code> with a <code>child</code>), and a reference into an expression’s value (<code>"expression": …</code> with a segment). A struct field outside the struct is an invalid plan, so it is refused. The writer writes both as references into the value. The abstraction reads a list’s elements and a struct’s fields (<a href="#abstract-values">Abstract values</a>): an element or a field is described by its list’s or struct’s description, and a cardinality by its length.</p>
+<p>The parser reads two kinds of reference. One points into the input row with nested segments (<code>structField</code> with a <code>child</code>). The other points into an expression’s value (<code>"expression": …</code> with a segment). A struct field outside the struct makes an invalid plan, so the parser refuses it. The writer writes both kinds as references into the value.</p>
+<p>The abstraction reads a list’s elements and a struct’s fields (<a href="#abstract-values">Abstract values</a>). An element or a field is described by its list’s or struct’s description, and a cardinality by its length.</p>
 </section>
 <section id="struct-casts" class="level1">
 <h1>Struct casts</h1>
-<p>Sverify refuses a cast to a type that holds a struct, a struct or a list of structs (<code>casts of structs are not supported</code>). The core cannot build a struct from expressions, and the three engines pair a struct cast’s fields differently: DuckDB by name, Polars by position with the same names in the same order, Spark by position (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-struct-cast-by-name.json">DuckDB</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/polars/facts/polars-struct-cast-by-name-2.json">Polars</a>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/spark/facts/spark-struct-cast-by-position.json">Spark</a>). To change a struct’s field types, cast its fields and read them with <code>s.a</code>, or build the struct in SQL, <code>{'a': CAST(s.a AS BIGINT), 'b': s.b}</code>. Pairing a cast by name is planned after 1.0 (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2503">#2503</a>); the design is ruling 269 (pair by name when the frontend reads the plan, then write positional Substrait).</p>
+<p>Sverify refuses a cast to a type that holds a struct: a struct or a list of structs (<code>casts of structs are not supported</code>). The core cannot build a struct from expressions. The three engines also pair a struct cast’s fields differently: DuckDB by name (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-struct-cast-by-name.json">DuckDB</a>), Polars by position with the same names in the same order (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-struct-cast-by-name-2.json">Polars</a>), and Spark by position (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-struct-cast-by-position.json">Spark</a>).</p>
+<p>To change a struct’s field types, cast its fields and read them with <code>s.a</code>. Or build the struct in SQL, <code>{'a': CAST(s.a AS BIGINT), 'b': s.b}</code>. Pairing a cast by name is planned after 1.0 (<a href="https://github.com/AlexanderNenninger/sverify/issues/2503">#2503</a>). The design is ruling 269: pair by name when the frontend reads the plan, then write positional Substrait.</p>
 </section>
 <section id="lambdas" class="level1">
 <h1>Lambdas</h1>
-<p><code>Expr.hof f l body</code> is a higher-order function of the list <code>l</code> (<code>functions_list.yaml</code>): <code>any_match</code> and <code>all_match</code> (the predicate’s results ORed and ANDed in Kleene logic, <code>FALSE</code> and <code>TRUE</code> for <code>[]</code>), <a href="../reference/transform.html#sverify.transform" class="gdls-link gdls-code">transform</a> and <code>filter</code> (the elements the predicate is <code>TRUE</code> for). Each is <code>NULL</code> for a NULL list (<code>HoFn.apply</code>).</p>
-<p>Lambdas have lexical scope (<a href="../semantics/reference-semantics.html#nested-lists-and-structs">lexical scope</a>). The body is evaluated on <code>x :: row</code>: it reads its parameter as field 0 and the row’s column <code>i</code> as field <code>i + 1</code>, and a nested lambda reads its own parameter as 0 and the outer one as 1. The functions that renumber a row’s columns (<code>mapFields</code>, <code>shift</code>, <code>subst</code>, <code>dropCols</code>) renumber a body under one binder, and the analyses read a body over the element in front of the row (over the list’s elements, without facts). Ibis’s <code>contains(v)</code> still takes a constant <code>v</code>; Polars runs lambdas that read only their parameter (<code>pl.element()</code> sees nothing else), and refuses the others.</p>
+<p><code>Expr.hof f l body</code> is a higher-order function of the list <code>l</code> (<code>functions_list.yaml</code>). The functions are <code>any_match</code>, <code>all_match</code>, <a href="../reference/transform.html#sverify.transform" class="gdls-link gdls-code">transform</a> and <code>filter</code>. <code>any_match</code> and <code>all_match</code> OR and AND the predicate’s results in Kleene logic, and give <code>FALSE</code> and <code>TRUE</code> for <code>[]</code>. <code>filter</code> keeps the elements the predicate is <code>TRUE</code> for. Each function is <code>NULL</code> for a NULL list (<code>HoFn.apply</code>).</p>
+<p>Lambdas have lexical scope (<a href="../semantics/reference-semantics.html#nested-lists-and-structs">lexical scope</a>). The body is evaluated on <code>x :: row</code>. It reads its parameter as field 0 and the row’s column <code>i</code> as field <code>i + 1</code>. A nested lambda reads its own parameter as 0 and the outer one as 1.</p>
+<p>The functions that renumber a row’s columns also renumber a body under one binder (<code>mapFields</code>, <code>shift</code>, <code>subst</code>, <code>dropCols</code>). The analyses read a body over the element in front of the row, that is, over the list’s elements, without facts. Ibis’s <code>contains(v)</code> still takes a constant <code>v</code>. Polars runs lambdas that read only their parameter, since <code>pl.element()</code> sees nothing else, and refuses the others.</p>
 <ul>
 <li>Errors: the body runs on every element, so its issues on any element are the row’s (<code>Expr.issues</code>, <code>Expr.mayIssues_sound</code>). <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports <code>x -&gt; x * 2</code> as possibly wrapping around, and Polars raises where it does.</li>
-<li>Contracts: <code>any_match</code> and <code>all_match</code> give a boolean or NULL, TRUE only where the body may be (FALSE likewise); <a href="../reference/transform.html#sverify.transform" class="gdls-link gdls-code">transform</a> a list of the body’s values over an element, and <code>filter</code> a list of the elements, no longer than the list (<code>HoFn.abs</code>).</li>
-<li>Plans: Substrait’s <code>Lambda</code> with one parameter. Its body’s references are <code>lambdaParameterReference</code>s (with <code>steps_out</code> for an outer lambda’s) and <code>rootReference</code>s; the parser reads them into <code>x :: row</code> (<code>Parse.openBody</code>) and the writer writes them back (<code>Write.closeRefs</code>).</li>
+<li>Contracts: <code>any_match</code> and <code>all_match</code> give a boolean or NULL. They give TRUE only where the body may be TRUE, and FALSE likewise. <a href="../reference/transform.html#sverify.transform" class="gdls-link gdls-code">transform</a> gives a list of the body’s values over an element. <code>filter</code> gives a list of the elements, no longer than the list (<code>HoFn.abs</code>).</li>
+<li>Plans: a lambda is Substrait’s <code>Lambda</code> with one parameter. Its body’s references are <code>lambdaParameterReference</code>s and <code>rootReference</code>s, with <code>steps_out</code> for an outer lambda’s parameter. The parser reads them into <code>x :: row</code> (<code>Parse.openBody</code>). The writer writes them back (<code>Write.closeRefs</code>).</li>
 <li>Kinds: <code>Expr.kindT</code> types a body under the element’s kind in front of the row’s (<code>Rel.kinds_sound</code>, <code>Kinds.lean</code>).</li>
 </ul>
 </section>
 <section id="engines" class="level1">
 <h1>Engines</h1>
-<p>Polars runs lists, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> (sorting each group’s rows when the measure is ordered) and <code>UNNEST</code> (filtering empty and NULL lists before <code>explode</code>). DuckDB’s SQL runs list columns and literals, list elements (<code>l[i + 1]</code>, and <code>l[i]</code> for a negative offset), <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.cardinality" class="gdls-link gdls-code">cardinality</a> (<code>len</code>), <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> (<code>list(x ORDER BY …) FILTER (WHERE …)</code> with the plan’s filter, which skips NULLs, the ordinal breaking ties as the model’s list order does) and <code>UNNEST</code> (a lateral <code>UNNEST(l) WITH ORDINALITY</code>, so an order-dependent operation above sees each row’s elements in order). Snowflake and Spark refuse them; running them there is tracked in <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/2540">issue #2540</a>.</p>
-<p>Polars also runs struct fields, list elements, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.cardinality" class="gdls-link gdls-code">cardinality</a> and the higher-order functions (the body on <code>pl.element()</code> in <code>list.eval</code>; a body’s errors are checked over every element). The SQL dialects refuse struct columns and struct fields. They refuse lambdas too, DuckDB’s included.</p>
+<p>Polars runs lists, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> and <code>UNNEST</code>. It sorts each group’s rows when the measure is ordered, and filters empty and NULL lists before <code>explode</code>.</p>
+<p>DuckDB’s SQL runs these:</p>
+<ul>
+<li>list columns and literals;</li>
+<li>list elements, as <code>l[i + 1]</code>, and <code>l[i]</code> for a negative offset;</li>
+<li><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.cardinality" class="gdls-link gdls-code">cardinality</a>, as <code>len</code>;</li>
+<li><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a>, as <code>list(x ORDER BY …) FILTER (WHERE …)</code> with the plan’s filter, which skips NULLs. The ordinal breaks ties as the model’s list order does.</li>
+<li><code>UNNEST</code>, as a lateral <code>UNNEST(l) WITH ORDINALITY</code>. An order-dependent operation above it then sees each row’s elements in order.</li>
+</ul>
+<p>Spark’s SQL runs list literals, list elements (<code>try_element_at</code>), <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.cardinality" class="gdls-link gdls-code">cardinality</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.collect" class="gdls-link gdls-code">collect</a> (<code>collect_list</code>) and <code>UNNEST</code> (<code>posexplode</code>), as <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/src/sverify_spark/dialect.py">its dialect</a> writes them. Snowflake refuses them, and the message points to the <a href="https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage">open coverage issues</a>.</p>
+<p>Polars also runs struct fields, list elements, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.cardinality" class="gdls-link gdls-code">cardinality</a> and the higher-order functions. It runs a body on <code>pl.element()</code> in <code>list.eval</code>, and a body’s errors are checked over every element. The SQL dialects refuse struct columns and struct fields. They refuse lambdas too, DuckDB’s included.</p>
 </section>
 <section id="types-in-plans" class="level1">
 <h1>Types in plans</h1>
-<p><a href="../reference/sql.Kind.html#sverify.sql.Kind" class="gdls-link gdls-code">Kind</a> (<code>Value.lean</code>) has <code>list (k : Kind)</code> (Substrait’s <code>List</code> type), so the writer can type list literals, empty lists and NULLs. <code>struct (ks : List Kind)</code> is Substrait’s <code>Struct</code> type, positional (its <code>DecidableEq</code> is written by hand, as <code>Value</code>’s is). List literals are <code>{"literal": {"list": {"values": […]}}}</code>, an empty list <code>{"emptyList": {"type": …}}</code>, a struct literal <code>{"literal": {"struct": {"fields": […]}}}</code>.</p>
+<p><a href="../reference/sql.Kind.html#sverify.sql.Kind" class="gdls-link gdls-code">Kind</a> (<code>Value.lean</code>) has <code>list (k : Kind)</code>, Substrait’s <code>List</code> type. With it, the writer can type list literals, empty lists and NULLs. <code>struct (ks : List Kind)</code> is Substrait’s <code>Struct</code> type, positional. Its <code>DecidableEq</code> is written by hand, as <code>Value</code>’s is.</p>
+<p>A plan writes nested literals in three shapes:</p>
+<ul>
+<li>a list literal is <code>{"literal": {"list": {"values": […]}}}</code>;</li>
+<li>an empty list is <code>{"emptyList": {"type": …}}</code>;</li>
+<li>a struct literal is <code>{"literal": {"struct": {"fields": […]}}}</code>.</li>
+</ul>
 <p>A table’s <code>NamedStruct</code> names its struct columns’ fields too, depth first. The plan’s root keeps one name per output column, since sverify reads them as the columns.</p>
 </section>
 <section id="follow-ups" class="level1">
 <h1>Follow-ups</h1>
-<p>Struct field access, list elements and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.cardinality" class="gdls-link gdls-code">cardinality</a>, and lambdas with <code>any_match</code>, <code>all_match</code>, <a href="../reference/transform.html#sverify.transform" class="gdls-link gdls-code">transform</a> and <code>filter</code> on Polars, reading the row and outer parameters in the model, are done. What is still open, DuckDB’s lambdas and list functions among it, is tracked in <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/1019">issue #1019</a>. Maps and JSON are out of scope.</p>
+<p>Struct field access, list elements and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.cardinality" class="gdls-link gdls-code">cardinality</a> are done. So are lambdas with <code>any_match</code>, <code>all_match</code>, <a href="../reference/transform.html#sverify.transform" class="gdls-link gdls-code">transform</a> and <code>filter</code> on Polars, and lambdas that read the row and outer parameters in the model. The open work, DuckDB’s lambdas and list functions among it, is tracked in <a href="https://github.com/AlexanderNenninger/sverify/issues/1019">issue #1019</a>. Maps and JSON are out of scope.</p>
 
 
 </section>

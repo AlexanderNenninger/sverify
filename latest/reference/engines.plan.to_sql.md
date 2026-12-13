@@ -8,7 +8,7 @@ Usage
 
 ``` python
 engines.plan.to_sql(
-    plan, dialect, *, deterministic=False, finite=True, rows=None, asof=()
+    plan, dialect, *, deterministic=False, finite=True, rows=None
 )
 ```
 
@@ -35,9 +35,6 @@ Write the check that finite doubles do not overflow to `±∞`, the reference's 
 
 `rows: Literal[``"sequence", `<span class="st">`"multiset"``] | None`</span>` = None`  
 `"multiset"` leaves the order of rows open where the reference does; `"sequence"` writes the reference's order. Default: what the engine's runner writes.
-
-`asof: Sequence[dict] = ()`  
-The plan's as-of join sites, as a contract report gives them. Default: none.
 
 
 ## Returns

@@ -21,7 +21,7 @@ Node.refresh(
 
 stored ones. [engine](io.Stored.md#sverify.io.Stored.engine) runs the plans: `"duckdb"` (in memory, the default), `"polars"`, `"spark"` or a Spark session. With `audit`, every batch is compared with recomputation before it is applied ([AuditError](errors.AuditError.md#sverify.errors.AuditError)).
 
-A stored node's sink commits each state once, by its epoch, so a rerun must reproduce its rows up to the sink's [reproducible](types.Route.md#sverify.types.Route.reproducible) (rows as a multiset, doubles within the plan's bound and other values exact by default): a node whose result is not determined up to row order, or whose engine varies between runs more than that, is refused before anything runs. Each node with a contract is refused unless its report is proved, or `unverified=True` ([Report.run](Report.run.md#sverify.Report.run)), or its transform says `on_unproved="warn"`; its proof is taken to [engine](io.Stored.md#sverify.io.Stored.engine) by a route (`sverify.routes.choose`), or the refresh is refused. [StageRefresh.route](types.StageRefresh.md#sverify.types.StageRefresh.route) records it.
+A stored node's sink commits each state once, by its epoch, so a rerun must reproduce its rows up to the sink's [reproducible](types.Route.md#sverify.types.Route.reproducible) (by default rows and list elements as multisets, one zero and one NaN, doubles within the plan's bound and other values exact, `sverify.observation.PLAN_BOUND`): a node whose result is not determined up to row order, or whose engine varies between runs more than that, is refused before anything runs. Each node with a contract is refused unless its report is proved, or `unverified=True` ([Report.run](Report.run.md#sverify.Report.run)), or its transform says `on_unproved="warn"`; its proof is taken to [engine](io.Stored.md#sverify.io.Stored.engine) by a route (`sverify.routes.choose`), or the refresh is refused. [StageRefresh.route](types.StageRefresh.md#sverify.types.StageRefresh.route) records it.
 
 Each node is refreshed once per call, upstream first, against each source's latest version when the call starts, and every stored node is written once. The first refresh computes a node in full, or resumes a stored node from its table; later ones apply the changes to the sources with the delta plans Lean derives, or recompute and diff a node that has none ([status](Node.status.md#sverify.Node.status) says which).
 
@@ -76,6 +76,15 @@ A node's contract is not proved (a [VerificationError](errors.VerificationError.
 
 `sverify.errors.RouteError`  
 A stored node's result is not determined up to row order, or no route takes a node's proof to [engine](io.Stored.md#sverify.io.Stored.engine); nothing was refreshed.
+
+`sverify.errors.ConcurrentWriteError`  
+Another writer committed to a sink during this refresh; the node's state moved on and the sink kept the other writer's rows. The next refresh replaces them with the node's state, or skips if the sink holds it already.
+
+`sverify.errors.PostconditionError`  
+Rows the node would write break a constraint the sink's table promises; nothing was committed.
+
+`ValueError`  
+A sink's table is out of step with the node, such as a delete of a row the table does not hold; nothing was committed.
 
 
 ## Examples

@@ -614,8 +614,9 @@ result is then correct when it equals, up to this observation, a result
 the reference allows. Without it, rows and list elements are multisets,
 with one zero and one NaN (`zeros="canon"`), doubles are
 within the plan's bound (`floats="plan"`) and every other value is
-exact (`PLAN_BOUND`). With it, each component you leave out is exact: `floats="exact"`
-asks for the same bits, which `verify` says which engines give.
+exact (`PLAN_BOUND`). With it, each component you leave out is exact,
+except `rows`, which stays `"multiset"`: `floats="exact"` asks for the
+same bits, which `verify` says which engines give.
 
 Args:
     rows: `"multiset"` (the default) ignores the order of the rows;
@@ -4261,6 +4262,13 @@ Base 0 means to interpret the base from the string as an integer literal.
 4
 
 Literal(*args, **kwargs)
+
+probed_footer_type(t: 'pa.DataType') -> 'bool'
+
+The types the Parquet writer facts probe for footer bounds
+(`python/scripts/probes/parquet_writer_bounds.py`): integers, doubles,
+strings, booleans, dates, microsecond timestamps and decimals. A
+runtime's `footer_bounds` takes at most these.
 
 PartsStore()
 

@@ -39,7 +39,7 @@ The engine's name, used in [Unsupported](sql.Unsupported.md#sverify.sql.Unsuppor
 | [engine_plan](#engine_plan) | The engine's writer takes the plan the checker writes for the engine |
 | [list_sort_keys](#list_sort_keys) | The engine orders lists as `Value.le` does, a NULL element greatest |
 | [nan_orders](#nan_orders) | The engine compares and sorts doubles as `Value.le` does: NaN equal to |
-| [native_asof](#native_asof) | The dialect writes an as-of join as its engine's own ([asof_join](asof_join.md#sverify.asof_join)), on |
+| [native_asof](#native_asof) | The dialect writes an as-of join as one sorted pass of its engine |
 | [not_yet](#not_yet) | What this dialect's refusals of what its writer does not write yet |
 | [refusals](#refusals) | The functions of the table the engine does not write, by name, with |
 | [rows](#rows) | What it writes for the rows ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s [rows](io.Fact.md#sverify.io.Fact.rows)), and what a runner |
@@ -128,13 +128,13 @@ NaN and above `+∞` (an engine fact, e.g. `duckdb-nan-order`). Then `=`, `<` a
 #### native_asof
 
 
-The dialect writes an as-of join as its engine's own ([asof_join](asof_join.md#sverify.asof_join)), on
+The dialect writes an as-of join as one sorted pass of its engine
 
 
 `native_asof: bool = ``False`
 
 
-a fact that probes it (ruling 424). A dialect without one refuses the plan: sverify runs no as-of join it built as a pairwise join.
+([asof_join](asof_join.md#sverify.asof_join)): the engine's own as-of join, or a form of its own operators that a fact probes (rulings 424 and 440). A dialect without one refuses the plan: sverify runs no as-of join it built as a pairwise join.
 
 
 ------------------------------------------------------------------------
@@ -234,7 +234,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [add_months()](#add_months) | `Time.addMonths`: the same day `months` months later, clamped to |
 | [agg_filter()](#agg_filter) | `FILTER (WHERE keep)` of an aggregate, nothing without `keep`. |
 | [as_time()](#as_time) | `UnFn.asTime`: the timestamp `us` microseconds after 1970-01-01. |
-| [asof_join()](#asof_join) | The engine's own as-of join of `left` and `right` (DuckDB's |
+| [asof_join()](#asof_join) | The as-of join of `left` and `right` as a FROM clause (DuckDB's |
 | [bit_agg()](#bit_agg) | `AggFn.bit` (`bit_and`, `bit_or`, `bit_xor`) of the BIGINT column |
 | [black_box()](#black_box) | The scalar black box `row` of `args` (`sverify.black_box`). |
 | [black_box_agg()](#black_box_agg) | The aggregate black box `row` of the column `v`, NULLs skipped, |
@@ -426,17 +426,19 @@ as_time(us)
 #### asof_join()
 
 
-The engine's own as-of join of `left` and `right` (DuckDB's
+The as-of join of `left` and `right` as a FROM clause (DuckDB's
 
 
 Usage
 
 ``` python
-asof_join(left, right, eqs, on, outer)
+asof_join(left, right, eqs, on, outer, *, aliases, kinds)
 ```
 
 
-`left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`): per left row the right row of its equality group with the greatest `r.on` at or before `l.on` (#1447, \#3824; rulings 162 and 424).
+`left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`): per left row the right row of its equality group with the greatest `r.on` at or before `l.on` (#1447, \#3824; rulings 162, 424 and 440).
+
+Above it the writer reads a left column as `<left alias>.<column>` and a matched right column as `<right alias>.<column>`, NULL for a left row without a match. `aliases` are those two names, and `kinds` the kinds of the keys and then of `on`, the same on both sides: what a dialect needs to write the join as a relation of its own over both sides, and an engine's own join does not read.
 
 
 ------------------------------------------------------------------------

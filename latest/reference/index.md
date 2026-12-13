@@ -46,6 +46,15 @@ A bound on lateness: every row a batch inserts or deletes has `col` at
 [approx()](approx.md#sverify.approx)  
 A postcondition that holds up to rounding: every comparison of a column
 
+[threshold()](threshold.md#sverify.threshold)  
+A check that lets some rows fail (Great Expectations' `mostly`, Soda's
+
+[DATASET_KINDS](DATASET_KINDS.md#sverify.DATASET_KINDS)  
+The kinds of dataset-level check sverify refuses, by reason code. Every
+
+[label()](label.md#sverify.label)  
+The text `cond` is reported under, also its key in
+
 [within()](within.md#sverify.within)  
 A tolerance for `equivalent(floats=...)`: two doubles are equal when
 
@@ -76,6 +85,12 @@ Rows arrive at most `lateness` late on `col` (see `arrives_within`).
 [types.Approx](types.Approx.md#sverify.types.Approx)  
 A condition relaxed by a tolerance (see `approx`).
 
+[types.Threshold](types.Threshold.md#sverify.types.Threshold)  
+A check that lets some rows fail, stated by its strict condition (see
+
+[types.DatasetKind](types.DatasetKind.md#sverify.types.DatasetKind)  
+A kind of check on a dataset as a whole, which sverify does not prove:
+
 [types.PlannedCondition](types.PlannedCondition.md#sverify.types.PlannedCondition)  
 A row condition read from a Substrait export (`Report.from_substrait`):
 
@@ -103,6 +118,9 @@ The contract `to_substrait` embeds, as JSON, for a sidecar file.
 
 [Report.to_sql()](Report.to_sql.md#sverify.Report.to_sql)  
 The verified plan as SQL whose meaning is the proof's, in
+
+[Report.rewrites](Report.rewrites.md#sverify.Report.rewrites)  
+What the checker rewrote in the plan with the facts of `requires`, and
 
 [Report.check_inputs()](Report.check_inputs.md#sverify.Report.check_inputs)  
 Check the tables of `con` against the schema the plan was verified
@@ -175,6 +193,9 @@ How a plan reaches an engine (`choose`), or why it does not.
 
 [types.Meaning](types.Meaning.md#sverify.types.Meaning)  
 The verdict on the plan's meaning under an engine's own profile
+
+[types.Rewrites](types.Rewrites.md#sverify.types.Rewrites)  
+What the checker rewrote in the plan, and whether a run took the rewrite:
 
 [types.DialectDifference](types.DialectDifference.md#sverify.types.DialectDifference)  
 A construct of the SQL text whose reference reading differs from DuckDB's.
@@ -404,7 +425,7 @@ A node's state as a sink stored it, which a restarted job's first
 ## Engines and SQL
 
 
-Run a checked plan on DuckDB, Polars or Spark, or write it as DuckDB, Snowflake or Spark SQL (`Node.to_sql`, `Report.to_sql`; `sverify.engines`). `Dialect`'s SQL-writing methods change as functions land, so they are left out; subclassing it is outside the 1.x promise. So are `Native`'s members, while the native scans move into the engine packages.
+Run a checked plan on DuckDB, Polars or Spark, or write it as DuckDB, Snowflake or Spark SQL (`Node.to_sql`, `Report.to_sql`; `sverify.engines`). `Dialect`'s SQL-writing methods change as functions land, so they are left out; subclassing it is outside the 1.x promise. So are the members of `Native` and of the `Scan` and `EqualityDelete` it holds, while the native scans move into the engine packages.
 
 
 [connect()](connect.md#sverify.connect)  
@@ -414,13 +435,19 @@ A new, empty connection whose plans run on `engine`.
 Run a plan in Lean's written form on `engine` (default: the
 
 [engines.ENGINES](engines.ENGINES.md#sverify.engines.ENGINES)  
-The engines a `Connection` runs plans on: `"duckdb"` (the default) and
+The engines a `Connection` runs plans on: every installed plugin whose
 
 [engines.Connection](engines.Connection.md#sverify.engines.Connection)  
 Named Arrow tables, and the engine that runs plans over them.
 
 [engines.Native](engines.Native.md#sverify.engines.Native)  
 A table DuckDB reads where it is, with its Arrow `schema`.
+
+[engines.Scan](engines.Scan.md#sverify.engines.Scan)  
+The rows of a table at one version, as files to read.
+
+[engines.EqualityDelete](engines.EqualityDelete.md#sverify.engines.EqualityDelete)  
+An Iceberg equality delete file: the rows of `applies_to` (data files,
 
 [engines.Dialect](engines.Dialect.md#sverify.engines.Dialect)  
 SQL syntax and semantics of one engine.
@@ -448,7 +475,7 @@ Match each left row with the latest right row at or before it.
 ## Plans
 
 
-The low-level layer: Substrait plans, Lean's written form of them, the SQL of a plan, and the update plans of incremental maintenance (`sverify.engines.plan`). They take sverify's internal plan, so the module is outside the 1.x promise and may change in a minor release; `Node.to_sql`, `Report.to_sql` and `Report.to_substrait` are the stable way to a plan.
+The low-level layer: Substrait plans, Lean's written form of them, the SQL of a plan, and the update plans of incremental maintenance (`sverify.engines.plan`). They take sverify's internal plan, so the module is outside the 1.x promise and may change in a minor release; `Node.to_sql`, `Report.to_sql` and `Report.to_substrait` are the stable way to a plan. An engine's runtime reads the tables a plan names and takes the plan with its own shims (`engine_plan`).
 
 
 [engines.plan.to_sql()](engines.plan.to_sql.md#sverify.engines.plan.to_sql)  
@@ -460,8 +487,35 @@ Compile DuckDB's SQL to a Substrait plan with sverify's lift
 [engines.plan.written_plan()](engines.plan.written_plan.md#sverify.engines.plan.written_plan)  
 The plan as Lean parsed it, written back out from its `Rel`
 
+[engines.plan.asof_joins()](engines.plan.asof_joins.md#sverify.engines.plan.asof_joins)  
+The as-of joins of a plan that an engine runs as its own as-of join.
+
 [engines.plan.delta_plans()](engines.plan.delta_plans.md#sverify.engines.plan.delta_plans)  
 Ask Lean for the weighted delta plan of a Substrait JSON plan; its
+
+[engines.plan.read_tables()](engines.plan.read_tables.md#sverify.engines.plan.read_tables)  
+Named tables a Substrait plan reads, each once, in the plan's order.
+
+[engines.plan.rename_tables()](engines.plan.rename_tables.md#sverify.engines.plan.rename_tables)  
+Rename the named tables a plan (parsed, `json.loads`) reads, in place:
+
+[engines.plan.engine_plan()](engines.plan.engine_plan.md#sverify.engines.plan.engine_plan)  
+The plan `engine`'s runner runs: `plan_json` with the aggregate shims
+
+[engines.plan.function_names()](engines.plan.function_names.md#sverify.engines.plan.function_names)  
+The plan's function anchors and their full names; the first
+
+[engines.plan.quantile_fraction()](engines.plan.quantile_fraction.md#sverify.engines.plan.quantile_fraction)  
+A quantile's fraction `q`, a decimal read exactly, as \`(numerator,
+
+[engines.plan.sum_digits()](engines.plan.sum_digits.md#sverify.engines.plan.sum_digits)  
+The type of a decimal `SUM`: ten more digits (`Measure.kind`).
+
+[engines.plan.avg_digits()](engines.plan.avg_digits.md#sverify.engines.plan.avg_digits)  
+The type of a decimal `AVG`: four more digits and decimal places
+
+[engines.plan.mod_digits()](engines.plan.mod_digits.md#sverify.engines.plan.mod_digits)  
+The type of `a % b` (D62): the larger scale and the fewer integer digits, as the
 
 
 ## Testing
@@ -483,7 +537,7 @@ A Hypothesis strategy of input tables that meet a node's preconditions.
 An in-memory source (`sverify.io.StaticSource`) holding `rows`.
 
 [testing.installed_engines()](testing.installed_engines.md#sverify.testing.installed_engines)  
-The engines of `sverify.engines.ENGINES` that can run here: DuckDB
+The engines of `sverify.engines.ENGINES` that can run here: the
 
 [testing.FlightLog](testing.FlightLog.md#sverify.testing.FlightLog)  
 A Flight server that keeps tables as numbered batch logs in memory,
@@ -515,6 +569,18 @@ One application of a contracted transform in the file, and its proof.
 
 [cli.ExitCode](cli.ExitCode.md#sverify.cli.ExitCode)  
 The exit code of `sverify check`, `refresh` and `explain`, and the
+
+[cli.budget()](cli.budget.md#sverify.cli.budget)  
+Bound the block as `sverify check` bounds a call: by a time budget.
+
+[cli.github()](cli.github.md#sverify.cli.github)  
+One workflow command per finding: `::error file=…,line=…,title=…::…`,
+
+[cli.sarif()](cli.sarif.md#sverify.cli.sarif)  
+A SARIF 2.1.0 log with one run: sverify's rules (its codes, with
+
+[cli.junit()](cli.junit.md#sverify.cli.junit)  
+JUnit XML: a suite per key, a case per entry.
 
 
 ## Standards
@@ -566,8 +632,71 @@ A dataset as upstream jobs' events describe it (`Events.dataset`).
 [openlineage.Assertion](openlineage.Assertion.md#sverify.openlineage.Assertion)  
 A check another job ran on a dataset: checked evidence, never proof.
 
+[openlineage.Query](openlineage.Query.md#sverify.openlineage.Query)  
+A SQL query a job ran, with the datasets it read (`Events.queries`).
+
 [openlineage.LineageWarning](openlineage.LineageWarning.md#sverify.openlineage.LineageWarning)  
 An event could not be sent (the server is down, the file is not
+
+
+## Plugin API
+
+
+Engines from outside (`sverify.profiles`): a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin checks `PLUGIN_API`.
+
+
+[profiles.ProfilePlugin](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin)  
+An engine, as sverify needs it: the parts it brings, each optional
+
+[profiles.Profile](profiles.Profile.md#sverify.profiles.Profile)  
+How the checker's profile of an engine is reached (Lean's
+
+[profiles.Runtime](profiles.Runtime.md#sverify.profiles.Runtime)  
+Runs plans on an engine and keeps an incremental pipeline's state there
+
+[profiles.Setting](profiles.Setting.md#sverify.profiles.Setting)  
+A setting a profile assumes. `affects` and `options` are keyword-only,
+
+[profiles.SQLFrontEnd](profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd)  
+The SQL an engine's package reads (#1362): the dialect's SQLGlot name and
+
+[profiles.plugins()](profiles.plugins.md#sverify.profiles.plugins)  
+The installed engines, by name, sverify's own among them. An entry
+
+[profiles.PLUGIN_API](profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API)  
+
+[profiles.Finite](profiles.Finite.md#sverify.profiles.Finite)  
+Which overflows to ±∞ a run checks: all, none, or only an aggregate's.
+
+[engines.parts.PartsStore](engines.parts.PartsStore.md#sverify.engines.parts.PartsStore)  
+A view's state as parts of Parquet files that the engine writes
+
+[engines.parts.PartsRows](engines.parts.PartsRows.md#sverify.engines.parts.PartsRows)  
+`Runtime`'s operations that match whole rows or keys, where the
+
+[engines.parts.Backend](engines.parts.Backend.md#sverify.engines.parts.Backend)  
+What an engine supplies. A frame is the engine's lazy table; the
+
+[engines.parts.PartsState](engines.parts.PartsState.md#sverify.engines.parts.PartsState)  
+A weighted table held as parts of Parquet files.
+
+[engines.parts.Part](engines.parts.Part.md#sverify.engines.parts.Part)  
+A directory of Parquet files, deleted with its last holder.
+
+[engines.parts.Lazy](engines.parts.Lazy.md#sverify.engines.parts.Lazy)  
+A weighted table the engine has not computed yet (a run's result,
+
+[profiles.WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT)  
+
+[profiles.MERGE_A](profiles.MERGE_A.md#sverify.profiles.MERGE_A)  
+
+[profiles.MERGE_B](profiles.MERGE_B.md#sverify.profiles.MERGE_B)  
+
+[profiles.MIN_MOD_GUARD](profiles.MIN_MOD_GUARD.md#sverify.profiles.MIN_MOD_GUARD)  
+
+[profiles.RANGE_GUARD](profiles.RANGE_GUARD.md#sverify.profiles.RANGE_GUARD)  
+
+[profiles.DECIMAL_MOD_38](profiles.DECIMAL_MOD_38.md#sverify.profiles.DECIMAL_MOD_38)  
 
 
 ## Errors
@@ -601,7 +730,7 @@ Conditions of `requires` or `ensures` that sverify cannot read: a
 A source's new schema cannot be read in the old one, and a node
 
 [errors.AuditError](errors.AuditError.md#sverify.errors.AuditError)  
-In audit mode, the change feed or a view disagrees with recomputation.
+In audit mode, the change feed, a view or the table metadata disagrees
 
 [errors.RouteError](errors.RouteError.md#sverify.errors.RouteError)  
 No route takes the plan to the engine; `route` says why.
@@ -624,14 +753,23 @@ The plan has no conforming Substrait form that keeps its proof: the
 [errors.MemoryLimitError](errors.MemoryLimitError.md#sverify.errors.MemoryLimitError)  
 A step ran out of the memory sverify or the engine allows it (#783):
 
+[errors.NotShardable](errors.NotShardable.md#sverify.errors.NotShardable)  
+The plan's result would depend on how the rows are split.
+
 [errors.CheckerVersionError](errors.CheckerVersionError.md#sverify.errors.CheckerVersionError)  
 The `substrait-check` binary speaks another protocol than this sverify:
+
+[errors.EngineMissingError](errors.EngineMissingError.md#sverify.errors.EngineMissingError)  
+An engine a call names, as the engine to run on, the dialect to read
 
 [errors.EngineVersionError](errors.EngineVersionError.md#sverify.errors.EngineVersionError)  
 The engine's version is outside its profile's range, the minor
 
 [errors.EngineSettingsError](errors.EngineSettingsError.md#sverify.errors.EngineSettingsError)  
 An engine setting a profile's choices depend on differs from the
+
+[errors.PluginConflictError](errors.PluginConflictError.md#sverify.errors.PluginConflictError)  
+The installed engine packages disagree: two register one engine or
 
 [errors.SecretError](errors.SecretError.md#sverify.errors.SecretError)  
 A secret could not be resolved: its name is not configured, its
@@ -663,3 +801,6 @@ An engine setting differs from its profile's, where only behaviour
 
 [errors.ProfilePluginWarning](errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning)  
 An entry point of `sverify.profiles` did not load.
+
+[errors.SverifyDeprecationWarning](errors.SverifyDeprecationWarning.md#sverify.errors.SverifyDeprecationWarning)  
+A deprecated name, parameter or form is used. It keeps working for at

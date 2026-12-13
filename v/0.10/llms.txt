@@ -1,0 +1,271 @@
+# sverify
+
+> Contracts and incremental views, proven in Lean, on DuckDB, Polars, Spark and Snowflake
+
+## Docs
+
+### API Reference
+
+#### Contracts
+> State what a transformation assumes and promises, and have it proved before any data runs.
+
+
+- [transform](https://alexandernenninger.github.io/sverify/reference/transform.html): Decorate a function from Ibis tables to an Ibis table with a contract
+- [verify](https://alexandernenninger.github.io/sverify/reference/verify.html): Try to prove `ensures` about `query` (an Ibis table expression or a
+- [ContractedTransform](https://alexandernenninger.github.io/sverify/reference/ContractedTransform.html): A transformation with a contract; see `transform`
+- [Report](https://alexandernenninger.github.io/sverify/reference/Report.html): What the checker proved about a transformation, returned by `verify` and kept
+- [Verdict](https://alexandernenninger.github.io/sverify/reference/Verdict.html): What the checker proved about a transformation: `Report.verdict`
+- [unique](https://alexandernenninger.github.io/sverify/reference/unique.html): A key: at most one row per combination of `cols`
+- [key](https://alexandernenninger.github.io/sverify/reference/key.html): A primary key: at most one row per combination of `cols`, and no NULL
+- [references](https://alexandernenninger.github.io/sverify/reference/references.html): A foreign key: every row whose `cols` are all non-NULL has a row of the
+- [max_rows](https://alexandernenninger.github.io/sverify/reference/max_rows.html): A cap on an input's row count: at most `n` rows
+- [rows_per](https://alexandernenninger.github.io/sverify/reference/rows_per.html): A bound on the rows per key: at most `at_most` rows agree on `cols`,
+- [non_overlapping](https://alexandernenninger.github.io/sverify/reference/non_overlapping.html): The validity ranges `[lo, hi)` of a table do not overlap per combination
+- [arrives_within](https://alexandernenninger.github.io/sverify/reference/arrives_within.html): A bound on lateness: every row a batch inserts or deletes has `col` at
+- [approx](https://alexandernenninger.github.io/sverify/reference/approx.html): A postcondition that holds up to rounding: every comparison of a column
+- [within](https://alexandernenninger.github.io/sverify/reference/within.html): A tolerance for `equivalent(floats=...)`: two doubles are equal when
+- [equivalent](https://alexandernenninger.github.io/sverify/reference/equivalent.html): A postcondition naming what the result's consumer observes
+- [types.Unique](https://alexandernenninger.github.io/sverify/reference/types.Unique.html)
+- [types.Key](https://alexandernenninger.github.io/sverify/reference/types.Key.html)
+- [types.References](https://alexandernenninger.github.io/sverify/reference/types.References.html)
+- [types.MaxRows](https://alexandernenninger.github.io/sverify/reference/types.MaxRows.html)
+- [types.RowsPer](https://alexandernenninger.github.io/sverify/reference/types.RowsPer.html)
+- [types.NonOverlapping](https://alexandernenninger.github.io/sverify/reference/types.NonOverlapping.html)
+- [types.ArrivesWithin](https://alexandernenninger.github.io/sverify/reference/types.ArrivesWithin.html)
+- [types.Approx](https://alexandernenninger.github.io/sverify/reference/types.Approx.html)
+- [types.PlannedCondition](https://alexandernenninger.github.io/sverify/reference/types.PlannedCondition.html)
+
+#### Report Methods
+> Methods for the Report class
+
+- [Report.to_json](https://alexandernenninger.github.io/sverify/reference/Report.to_json.html)
+- [Report.from_json](https://alexandernenninger.github.io/sverify/reference/Report.from_json.html)
+- [Report.from_substrait](https://alexandernenninger.github.io/sverify/reference/Report.from_substrait.html)
+- [Report.to_substrait](https://alexandernenninger.github.io/sverify/reference/Report.to_substrait.html)
+- [Report.substrait_contract](https://alexandernenninger.github.io/sverify/reference/Report.substrait_contract.html)
+- [Report.to_sql](https://alexandernenninger.github.io/sverify/reference/Report.to_sql.html)
+- [Report.check_inputs](https://alexandernenninger.github.io/sverify/reference/Report.check_inputs.html)
+- [Report.run](https://alexandernenninger.github.io/sverify/reference/Report.run.html)
+- [Report.verdict](https://alexandernenninger.github.io/sverify/reference/Report.verdict.html)
+- [Report.floats_unmet](https://alexandernenninger.github.io/sverify/reference/Report.floats_unmet.html)
+- [Report.needs](https://alexandernenninger.github.io/sverify/reference/Report.needs.html)
+- [Report.suggested_requires](https://alexandernenninger.github.io/sverify/reference/Report.suggested_requires.html)
+- [Report.errors](https://alexandernenninger.github.io/sverify/reference/Report.errors.html)
+- [Report.unproved](https://alexandernenninger.github.io/sverify/reference/Report.unproved.html)
+- [Report.notes](https://alexandernenninger.github.io/sverify/reference/Report.notes.html)
+- [Report.route](https://alexandernenninger.github.io/sverify/reference/Report.route.html)
+- [Report.__str__](https://alexandernenninger.github.io/sverify/reference/Report.__str__.html)
+- [Report.details](https://alexandernenninger.github.io/sverify/reference/Report.details.html)
+
+#### What a report holds
+> The types a `Report` holds: its issues and the preconditions that would settle them, each postcondition and how it was established, the observation, and the routes to each engine (`sverify.types`).
+
+
+- [types.Issue](https://alexandernenninger.github.io/sverify/reference/types.Issue.html)
+- [types.Needed](https://alexandernenninger.github.io/sverify/reference/types.Needed.html)
+- [types.Postcondition](https://alexandernenninger.github.io/sverify/reference/types.Postcondition.html)
+- [types.Discharged](https://alexandernenninger.github.io/sverify/reference/types.Discharged.html)
+- [types.Counterexample](https://alexandernenninger.github.io/sverify/reference/types.Counterexample.html)
+- [types.ColumnFacts](https://alexandernenninger.github.io/sverify/reference/types.ColumnFacts.html)
+- [types.Lenses](https://alexandernenninger.github.io/sverify/reference/types.Lenses.html)
+- [types.Within](https://alexandernenninger.github.io/sverify/reference/types.Within.html)
+- [types.Route](https://alexandernenninger.github.io/sverify/reference/types.Route.html)
+- [types.Meaning](https://alexandernenninger.github.io/sverify/reference/types.Meaning.html)
+- [types.DialectDifference](https://alexandernenninger.github.io/sverify/reference/types.DialectDifference.html)
+
+#### Transforms, nodes and refresh
+> A source piped into a contracted transform, `orders.pipe(paid)`, builds a node. Nodes compose left to right with `.pipe`, are stored with `.write(sink)`, and are kept up to date by `.refresh()`, with update plans proved equal to a full recompute.
+
+
+- [Node](https://alexandernenninger.github.io/sverify/reference/Node.html): The result of a contracted transform over sources or other nodes
+- [sql.Unsupported](https://alexandernenninger.github.io/sverify/reference/sql.Unsupported.html)
+- [sql.Dialect](https://alexandernenninger.github.io/sverify/reference/sql.Dialect.html)
+- [sql.parse_plan](https://alexandernenninger.github.io/sverify/reference/sql.parse_plan.html)
+- [sql.to_sql](https://alexandernenninger.github.io/sverify/reference/sql.to_sql.html)
+- [sql.dialect_of](https://alexandernenninger.github.io/sverify/reference/sql.dialect_of.html)
+- [sql.DIALECTS](https://alexandernenninger.github.io/sverify/reference/sql.DIALECTS.html)
+- [sql.Kind](https://alexandernenninger.github.io/sverify/reference/sql.Kind.html)
+- [types.SQLStep](https://alexandernenninger.github.io/sverify/reference/types.SQLStep.html)
+- [group](https://alexandernenninger.github.io/sverify/reference/group.html): Several nodes to refresh together, against the same source versions:
+- [io.Changes](https://alexandernenninger.github.io/sverify/reference/io.Changes.html)
+- [types.Group](https://alexandernenninger.github.io/sverify/reference/types.Group.html)
+- [types.Refresh](https://alexandernenninger.github.io/sverify/reference/types.Refresh.html)
+- [types.StageRefresh](https://alexandernenninger.github.io/sverify/reference/types.StageRefresh.html)
+- [types.BatchRefresh](https://alexandernenninger.github.io/sverify/reference/types.BatchRefresh.html)
+- [types.SourceRefresh](https://alexandernenninger.github.io/sverify/reference/types.SourceRefresh.html)
+- [types.QuarantineReport](https://alexandernenninger.github.io/sverify/reference/types.QuarantineReport.html)
+- [types.RetentionReport](https://alexandernenninger.github.io/sverify/reference/types.RetentionReport.html)
+- [types.Status](https://alexandernenninger.github.io/sverify/reference/types.Status.html)
+- [types.NodeStatus](https://alexandernenninger.github.io/sverify/reference/types.NodeStatus.html)
+
+#### Node Methods
+> Methods for the Node class
+
+- [Node.__repr__](https://alexandernenninger.github.io/sverify/reference/Node.__repr__.html)
+- [Node.schema](https://alexandernenninger.github.io/sverify/reference/Node.schema.html)
+- [Node.internal_plan](https://alexandernenninger.github.io/sverify/reference/Node.internal_plan.html)
+- [Node.report](https://alexandernenninger.github.io/sverify/reference/Node.report.html)
+- [Node.to_substrait](https://alexandernenninger.github.io/sverify/reference/Node.to_substrait.html)
+- [Node.to_sql](https://alexandernenninger.github.io/sverify/reference/Node.to_sql.html)
+- [Node.pipe](https://alexandernenninger.github.io/sverify/reference/Node.pipe.html)
+- [Node.write](https://alexandernenninger.github.io/sverify/reference/Node.write.html)
+- [Node.refresh](https://alexandernenninger.github.io/sverify/reference/Node.refresh.html)
+- [Node.status](https://alexandernenninger.github.io/sverify/reference/Node.status.html)
+- [Node.table](https://alexandernenninger.github.io/sverify/reference/Node.table.html)
+- [Node.versions](https://alexandernenninger.github.io/sverify/reference/Node.versions.html)
+- [Node.to_arrow](https://alexandernenninger.github.io/sverify/reference/Node.to_arrow.html)
+- [Node.quarantined](https://alexandernenninger.github.io/sverify/reference/Node.quarantined.html)
+- [Node.to_polars](https://alexandernenninger.github.io/sverify/reference/Node.to_polars.html)
+- [Node.to_pandas](https://alexandernenninger.github.io/sverify/reference/Node.to_pandas.html)
+- [Node.credentials](https://alexandernenninger.github.io/sverify/reference/Node.credentials.html)
+
+#### Sources and sinks
+> Delta Lake and Iceberg tables as versioned sources, sources of preconditions, and sinks that carry the contract (`sverify.io`).
+
+
+- [io.DeltaSource](https://alexandernenninger.github.io/sverify/reference/io.DeltaSource.html)
+- [io.DeltaSink](https://alexandernenninger.github.io/sverify/reference/io.DeltaSink.html)
+- [io.IcebergSource](https://alexandernenninger.github.io/sverify/reference/io.IcebergSource.html)
+- [io.IcebergSink](https://alexandernenninger.github.io/sverify/reference/io.IcebergSink.html)
+- [io.StaticSource](https://alexandernenninger.github.io/sverify/reference/io.StaticSource.html)
+- [io.FlightSource](https://alexandernenninger.github.io/sverify/reference/io.FlightSource.html)
+- [io.SinkWrite](https://alexandernenninger.github.io/sverify/reference/io.SinkWrite.html)
+- [io.Contract](https://alexandernenninger.github.io/sverify/reference/io.Contract.html)
+- [io.Storage](https://alexandernenninger.github.io/sverify/reference/io.Storage.html)
+
+#### Credentials
+> Credentials by reference: a `Secret` names where a value lives and is read through the `Resolver` that `set_resolver` installs, and a node lists the credentials it uses per table (`CredentialUse`; `sverify.io`).
+
+
+- [io.Secret](https://alexandernenninger.github.io/sverify/reference/io.Secret.html)
+- [io.Resolver](https://alexandernenninger.github.io/sverify/reference/io.Resolver.html)
+- [io.set_resolver](https://alexandernenninger.github.io/sverify/reference/io.set_resolver.html)
+- [io.CredentialUse](https://alexandernenninger.github.io/sverify/reference/io.CredentialUse.html)
+
+#### Your own sources and sinks
+> Read from an API, a database or a folder of files with one `read` method, and write anywhere with one `write` method; sverify keeps the versions, the changes, the contract and the exactly-once writes. Table formats with metadata implement the full `VersionedSource` protocol.
+
+
+- [io.Source](https://alexandernenninger.github.io/sverify/reference/io.Source.html)
+- [io.Batch](https://alexandernenninger.github.io/sverify/reference/io.Batch.html)
+- [io.from_query](https://alexandernenninger.github.io/sverify/reference/io.from_query.html)
+- [io.from_frame](https://alexandernenninger.github.io/sverify/reference/io.from_frame.html)
+- [io.from_files](https://alexandernenninger.github.io/sverify/reference/io.from_files.html)
+- [io.Sink](https://alexandernenninger.github.io/sverify/reference/io.Sink.html)
+- [io.SinkChange](https://alexandernenninger.github.io/sverify/reference/io.SinkChange.html)
+- [io.sink_from](https://alexandernenninger.github.io/sverify/reference/io.sink_from.html)
+- [io.VersionedSource](https://alexandernenninger.github.io/sverify/reference/io.VersionedSource.html)
+- [io.Snapshot](https://alexandernenninger.github.io/sverify/reference/io.Snapshot.html)
+- [io.SourceBatch](https://alexandernenninger.github.io/sverify/reference/io.SourceBatch.html)
+- [io.Fact](https://alexandernenninger.github.io/sverify/reference/io.Fact.html)
+- [io.Stored](https://alexandernenninger.github.io/sverify/reference/io.Stored.html)
+
+#### Engines and SQL
+> Run a checked plan on DuckDB, Polars or Spark, or write it as DuckDB, Snowflake or Spark SQL (`Node.to_sql`, `Report.to_sql`; `sverify.engines`). `Dialect`'s SQL-writing methods change as functions land, so they are left out; subclassing it is outside the 1.x promise. So are `Native`'s members, while the native scans move into the engine packages.
+
+
+- [connect](https://alexandernenninger.github.io/sverify/reference/connect.html): A new, empty connection whose plans run on `engine`
+- [engines.run](https://alexandernenninger.github.io/sverify/reference/engines.run.html)
+- [engines.ENGINES](https://alexandernenninger.github.io/sverify/reference/engines.ENGINES.html)
+- [engines.Connection](https://alexandernenninger.github.io/sverify/reference/engines.Connection.html)
+- [engines.Native](https://alexandernenninger.github.io/sverify/reference/engines.Native.html)
+- [engines.Dialect](https://alexandernenninger.github.io/sverify/reference/engines.Dialect.html)
+- [engines.UnsupportedError](https://alexandernenninger.github.io/sverify/reference/engines.UnsupportedError.html)
+- [engines.run_sharded](https://alexandernenninger.github.io/sverify/reference/engines.run_sharded.html)
+- [engines.Sharded](https://alexandernenninger.github.io/sverify/reference/engines.Sharded.html)
+
+#### ASOF joins
+> Align two time series, each row with the latest earlier row of the other.
+
+- [asof_join](https://alexandernenninger.github.io/sverify/reference/asof_join.html): Match each left row with the latest right row at or before it
+
+#### Plans
+> The low-level layer: Substrait plans, Lean's written form of them, the SQL of a plan, and the update plans of incremental maintenance (`sverify.engines.plan`). They take sverify's internal plan, so the module is outside the 1.x promise and may change in a minor release; `Node.to_sql`, `Report.to_sql` and `Report.to_substrait` are the stable way to a plan.
+
+
+- [engines.plan.to_sql](https://alexandernenninger.github.io/sverify/reference/engines.plan.to_sql.html)
+- [engines.plan.substrait_json](https://alexandernenninger.github.io/sverify/reference/engines.plan.substrait_json.html)
+- [engines.plan.written_plan](https://alexandernenninger.github.io/sverify/reference/engines.plan.written_plan.html)
+- [engines.plan.delta_plans](https://alexandernenninger.github.io/sverify/reference/engines.plan.delta_plans.html)
+
+#### Testing
+> Test transforms and their contracts with pytest (`sverify.testing`). Installing sverify registers a pytest plugin with the fixtures `sv_source` (in-memory sources) and `sv_engine` (a test per installed engine).
+
+
+- [testing.assert_contract](https://alexandernenninger.github.io/sverify/reference/testing.assert_contract.html)
+- [testing.assert_engines_agree](https://alexandernenninger.github.io/sverify/reference/testing.assert_engines_agree.html)
+- [testing.cases](https://alexandernenninger.github.io/sverify/reference/testing.cases.html)
+- [testing.source](https://alexandernenninger.github.io/sverify/reference/testing.source.html)
+- [testing.installed_engines](https://alexandernenninger.github.io/sverify/reference/testing.installed_engines.html)
+- [testing.FlightLog](https://alexandernenninger.github.io/sverify/reference/testing.FlightLog.html)
+- [testing.LeanRaised](https://alexandernenninger.github.io/sverify/reference/testing.LeanRaised.html)
+
+#### Command line
+> The `sverify` command (`sverify.cli`): `check` (with `--diff` and `--fix`) and `refresh` a pipeline's file, `explain` a finding's code, and `contract export`, from a shell, a CI job or an agent.
+
+
+- [cli.main](https://alexandernenninger.github.io/sverify/reference/cli.main.html)
+- [cli.discover](https://alexandernenninger.github.io/sverify/reference/cli.discover.html)
+- [cli.summary](https://alexandernenninger.github.io/sverify/reference/cli.summary.html)
+- [cli.Discovery](https://alexandernenninger.github.io/sverify/reference/cli.Discovery.html)
+- [cli.Checked](https://alexandernenninger.github.io/sverify/reference/cli.Checked.html)
+- [cli.ExitCode](https://alexandernenninger.github.io/sverify/reference/cli.ExitCode.html)
+
+#### Standards
+> Contracts in the Open Data Contract Standard (`sverify.odcs`): a node's contract written as ODCS, and ODCS contracts read as conditions.
+
+
+- [odcs.export](https://alexandernenninger.github.io/sverify/reference/odcs.export.html)
+- [odcs.write](https://alexandernenninger.github.io/sverify/reference/odcs.write.html)
+- [odcs.read](https://alexandernenninger.github.io/sverify/reference/odcs.read.html)
+- [odcs.ODCSContract](https://alexandernenninger.github.io/sverify/reference/odcs.ODCSContract.html)
+- [odcs.Unread](https://alexandernenninger.github.io/sverify/reference/odcs.Unread.html)
+- [odcs.UnreadRuleWarning](https://alexandernenninger.github.io/sverify/reference/odcs.UnreadRuleWarning.html)
+
+#### Lineage
+> OpenLineage run events from `refresh`, and upstream events read back (`sverify.openlineage`).
+
+
+- [openlineage.Lineage](https://alexandernenninger.github.io/sverify/reference/openlineage.Lineage.html)
+- [openlineage.read](https://alexandernenninger.github.io/sverify/reference/openlineage.read.html)
+- [openlineage.marquez](https://alexandernenninger.github.io/sverify/reference/openlineage.marquez.html)
+- [openlineage.Events](https://alexandernenninger.github.io/sverify/reference/openlineage.Events.html)
+- [openlineage.Upstream](https://alexandernenninger.github.io/sverify/reference/openlineage.Upstream.html)
+- [openlineage.Assertion](https://alexandernenninger.github.io/sverify/reference/openlineage.Assertion.html)
+- [openlineage.LineageWarning](https://alexandernenninger.github.io/sverify/reference/openlineage.LineageWarning.html)
+
+#### Errors
+> What sverify raises, and when (`sverify.errors`). Every exception is a `SverifyError` with a `code`; every warning a `SverifyWarning`.
+
+
+- [errors.SverifyError](https://alexandernenninger.github.io/sverify/reference/errors.SverifyError.html)
+- [errors.VerificationError](https://alexandernenninger.github.io/sverify/reference/errors.VerificationError.html)
+- [errors.CompositionError](https://alexandernenninger.github.io/sverify/reference/errors.CompositionError.html)
+- [errors.UnverifiedRunError](https://alexandernenninger.github.io/sverify/reference/errors.UnverifiedRunError.html)
+- [errors.PreconditionError](https://alexandernenninger.github.io/sverify/reference/errors.PreconditionError.html)
+- [errors.PostconditionError](https://alexandernenninger.github.io/sverify/reference/errors.PostconditionError.html)
+- [errors.ConditionError](https://alexandernenninger.github.io/sverify/reference/errors.ConditionError.html)
+- [errors.SchemaError](https://alexandernenninger.github.io/sverify/reference/errors.SchemaError.html)
+- [errors.AuditError](https://alexandernenninger.github.io/sverify/reference/errors.AuditError.html)
+- [errors.RouteError](https://alexandernenninger.github.io/sverify/reference/errors.RouteError.html)
+- [errors.NotIncrementalError](https://alexandernenninger.github.io/sverify/reference/errors.NotIncrementalError.html)
+- [errors.ConcurrentWriteError](https://alexandernenninger.github.io/sverify/reference/errors.ConcurrentWriteError.html)
+- [errors.UnsupportedError](https://alexandernenninger.github.io/sverify/reference/errors.UnsupportedError.html)
+- [errors.SQLError](https://alexandernenninger.github.io/sverify/reference/errors.SQLError.html)
+- [errors.ExportError](https://alexandernenninger.github.io/sverify/reference/errors.ExportError.html)
+- [errors.MemoryLimitError](https://alexandernenninger.github.io/sverify/reference/errors.MemoryLimitError.html)
+- [errors.CheckerVersionError](https://alexandernenninger.github.io/sverify/reference/errors.CheckerVersionError.html)
+- [errors.EngineVersionError](https://alexandernenninger.github.io/sverify/reference/errors.EngineVersionError.html)
+- [errors.EngineSettingsError](https://alexandernenninger.github.io/sverify/reference/errors.EngineSettingsError.html)
+- [errors.SecretError](https://alexandernenninger.github.io/sverify/reference/errors.SecretError.html)
+
+#### Warnings
+> What sverify warns about (`sverify.errors`).
+
+- [errors.SverifyWarning](https://alexandernenninger.github.io/sverify/reference/errors.SverifyWarning.html)
+- [errors.UnverifiedRunWarning](https://alexandernenninger.github.io/sverify/reference/errors.UnverifiedRunWarning.html)
+- [errors.UnprovedWarning](https://alexandernenninger.github.io/sverify/reference/errors.UnprovedWarning.html)
+- [errors.InferredWarning](https://alexandernenninger.github.io/sverify/reference/errors.InferredWarning.html)
+- [errors.EngineVersionWarning](https://alexandernenninger.github.io/sverify/reference/errors.EngineVersionWarning.html)
+- [errors.EngineSettingsWarning](https://alexandernenninger.github.io/sverify/reference/errors.EngineSettingsWarning.html)
+- [errors.ProfilePluginWarning](https://alexandernenninger.github.io/sverify/reference/errors.ProfilePluginWarning.html)

@@ -46,7 +46,7 @@ assert sv.verify(history, requires=requires, ensures=ensures).verdict == sv.Verd
 
 sql = sv.sql(
     "SELECT *, lead(valid_from) OVER (PARTITION BY key ORDER BY valid_from) AS valid_to FROM changes",
-    changes=changes,
+    tables={"changes": changes},
 )
 assert sv.verify(sql, requires=requires, ensures=ensures[:2]).verdict == sv.Verdict.PROVED
 ```

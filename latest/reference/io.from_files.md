@@ -42,8 +42,8 @@ The table's schema, if the directory may start empty. Default: that of the first
 `filesystem: Any = None`  
 A `pyarrow.fs.FileSystem` to read `path` with, such as one with credentials. Default: the one `path`'s URI names, with its default credentials (environment, profile, role).
 
-`credentials: str | Secret | Sequence[str | Secret] | None = None`  
-The secrets `filesystem` was built with, by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret)), so reports list them. Default: none.
+`credentials: Credentials = None`  
+The secrets `filesystem` was built with, by name or reference ([sverify.io.Secret](io.Secret.md#sverify.io.Secret)) or a [Storage](io.Storage.md#sverify.io.Storage), so reports list them. Default: none.
 
 
 ## Returns

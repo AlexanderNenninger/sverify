@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -1548,6 +1548,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.probed_footer_type.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.probed_footer_type</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.parts.PartsStore.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.parts.PartsStore</span></a>
   </div>
@@ -2018,7 +2024,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L146-L1316" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L146-L1327" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">sql</span><span class="op">.</span><span class="sig-name">Dialect</span>(</span>
@@ -2104,7 +2110,7 @@ The engine compares and sorts doubles as <code>Value.le</code> does: NaN equal t
 <a href="#native_asof" class="doc-attribute doc-label doc-label-constant">native_asof</a>
 </td>
 <td>
-The dialect writes an as-of join as its engine’s own (<a href="asof_join.html#sverify.asof_join" class="gdls-link gdls-code">asof_join</a>), on
+The dialect writes an as-of join as one sorted pass of its engine
 </td>
 </tr>
 <tr>
@@ -2226,13 +2232,13 @@ Internal (ruling 212 C5): write a grouped double <code>SUM</code> or <code>AVG</
 <section id="native_asof" class="level3">
 <h4 class="anchored" data-anchor-id="native_asof"><span class="doc-object-name doc-attribute doc-label doc-label-constant">native_asof</span></h4>
 <div class="doc-subject">
-<p>The dialect writes an as-of join as its engine’s own (<a href="asof_join.html#sverify.asof_join" class="gdls-link gdls-code">asof_join</a>), on</p>
+<p>The dialect writes an as-of join as one sorted pass of its engine</p>
 </div>
 <div class="doc-signature doc-attribute">
 <p><code><span class="doc-parameter-name">native_asof</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></p>
 </div>
 <div class="doc-text">
-<p>a fact that probes it (ruling 424). A dialect without one refuses the plan: sverify runs no as-of join it built as a pairwise join.</p>
+<p>(<a href="asof_join.html#sverify.asof_join" class="gdls-link gdls-code">asof_join</a>): the engine’s own as-of join, or a form of its own operators that a fact probes (rulings 424 and 440). A dialect without one refuses the plan: sverify runs no as-of join it built as a pairwise join.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2357,7 +2363,7 @@ Description
 <a href="#asof_join" class="doc-function doc-label doc-label-method">asof_join()</a>
 </td>
 <td>
-The engine’s own as-of join of <code>left</code> and <code>right</code> (DuckDB’s
+The as-of join of <code>left</code> and <code>right</code> as a FROM clause (DuckDB’s
 </td>
 </tr>
 <tr>
@@ -3475,17 +3481,18 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 <section id="asof_join" class="level3">
 <h4 class="anchored" data-anchor-id="asof_join"><span class="doc-object-name doc-function doc-label doc-label-method">asof_join()</span></h4>
 <div class="doc-subject">
-<p>The engine’s own as-of join of <code>left</code> and <code>right</code> (DuckDB’s</p>
+<p>The as-of join of <code>left</code> and <code>right</code> as a FROM clause (DuckDB’s</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1299-L1311" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1300-L1322" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>asof_join(left, right, eqs, on, outer)</span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>asof_join(left, right, eqs, on, outer, <span class="op">*</span>, aliases, kinds)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p><code>left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on &gt;= r.on</code>): per left row the right row of its equality group with the greatest <code>r.on</code> at or before <code>l.on</code> (#1447, #3824; rulings 162 and 424).</p>
+<p><code>left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on &gt;= r.on</code>): per left row the right row of its equality group with the greatest <code>r.on</code> at or before <code>l.on</code> (#1447, #3824; rulings 162, 424 and 440).</p>
+<p>Above it the writer reads a left column as <code>&lt;left alias&gt;.&lt;column&gt;</code> and a matched right column as <code>&lt;right alias&gt;.&lt;column&gt;</code>, NULL for a left row without a match. <code>aliases</code> are those two names, and <code>kinds</code> the kinds of the keys and then of <code>on</code>, the same on both sides: what a dialect needs to write the join as a relation of its own over both sides, and an engine’s own join does not read.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -5422,7 +5429,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1313-L1316" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1324-L1327" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb129"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb129-1"><a href="#cb129-1" aria-hidden="true" tabindex="-1"></a>union_all(<span class="op">*</span>branches)</span></code></pre></div>

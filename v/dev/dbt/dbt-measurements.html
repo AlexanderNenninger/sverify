@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -568,7 +568,7 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 <td>Proved</td>
 <td>5</td>
 <td>22</td>
-<td>16</td>
+<td>15</td>
 </tr>
 <tr class="odd">
 <td>The project’s own 20 tests, proved</td>
@@ -580,25 +580,25 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 <td>All declared tests, proved</td>
 <td>5 of 20 (25%)</td>
 <td>22 of 38 (58%)</td>
-<td>16 of 36 (44%)</td>
+<td>15 of 36 (42%)</td>
 </tr>
 <tr class="odd">
 <td>Test queries skipped</td>
 <td>5 of 20</td>
 <td>22 of 38</td>
-<td>16 of 36</td>
+<td>15 of 36</td>
 </tr>
 <tr class="even">
 <td>Test time skipped on DuckDB</td>
 <td>0.29 of 1.45 s</td>
 <td>0.40 of 0.77 s</td>
-<td>0.96 of 2.33 s</td>
+<td>0.96 of 2.33 s, with 16 proved</td>
 </tr>
 </tbody>
 </table>
 <p>The 8 staging tests (<a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> and <code>not_null</code> on each key, <code>accepted_values</code> on <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a> and <code>payment_method</code>) turn proved: each is a rename of the seed column that carries the same test. So does <code>orders.not_null(customer_id)</code>, through the test on <code>stg_orders</code>. The 13 tests on seeds are dbt’s to run, and <code>sverify_proved</code> never skips them.</p>
 <p>The <code>orders</code> amounts (<code>not_null(amount)</code> and the four <code>*_amount</code> columns) turn proved through the left join. With the relationship declared, every row of <code>stg_orders</code> has a match in the per-order payment sums. The proof then reads the join as an inner join (<code>contract_sound_all_fk</code>), and the sums are as non-NULL as their terms. Without the <code>relationships</code> test these amounts stay open, and the report proposes that test (<code>sv.references</code>).</p>
-<p>The five amount tests need the relationship and the ranges together. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/scripts/measure_overlays/jaffle_shop_no_range.yml"><code>jaffle_shop_no_range.yml</code></a> is the overlay without the two <code>accepted_range</code> tests and the dbt_utils package. Measured on 2026-11-29 (dbt 1.12.6, <code>6c974e67</code>), it leaves the five amounts open. That leaves 16 of the 36 declared tests proved, and 14 of the project’s own 20. The gate reads these relationship-only numbers, and the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/jaffle_shop_ci/README.md">launch demo</a> runs this overlay.</p>
+<p>The five amount tests need the relationship and the ranges together. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/scripts/measure_overlays/jaffle_shop_no_range.yml"><code>jaffle_shop_no_range.yml</code></a> is the overlay without the two <code>accepted_range</code> tests and the dbt_utils package. Measured on 2026-11-29 (dbt 1.12.6, <code>6c974e67</code>), it leaves the five amounts open. Since 2026-12-10 it also leaves <code>stg_payments.not_null(amount)</code> open: the model divides by 100, and under DuckDB’s profile the proof does not cover its <code>on_division_by_zero</code> setting yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/4130">#4130</a>). That leaves 15 of the 36 declared tests proved (re-measured on 2026-12-13 at <code>b6157e2c5</code>, the head of the 0.11.0 release’s pull request), and 14 of the project’s own 20. The gate reads these relationship-only numbers, and the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/jaffle_shop_ci/README.md">launch demo</a> runs this overlay.</p>
 <p>The 2 tests that stay open are not checked: <code>orders.relationships(customer_id)</code> and <code>stg_orders.relationships(order_id)</code>. Sverify-dbt proves no foreign key of a model’s result, and dbt runs them.</p>
 </section>
 <section id="cal-itp-transpiled-to-duckdb" class="level2">

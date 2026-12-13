@@ -1,0 +1,67 @@
+## Report.to_sql()
+
+
+The verified plan as SQL whose meaning is the proof's, in
+
+
+Usage
+
+``` python
+Report.to_sql(
+    dialect="duckdb",
+    *,
+    optimize=False,
+)
+```
+
+
+[dialect](types.DialectDifference.md#sverify.types.DialectDifference.dialect).
+
+The SQL keeps every run-time check, as [run](Report.run.md#sverify.Report.run) does. Under the default observation (`rows="multiset"`) a window over ties is written with its own sort keys alone for every dialect: which tied row gets which number is open in the reference, so any engine's choice is allowed, and [deterministic](types.Route.md#sverify.types.Route.deterministic) is False. Under `rows="sequence"` the numbering must follow the input's order, which no dialect can write for ties: the window is refused ([RouteError](errors.RouteError.md#sverify.errors.RouteError) on DuckDB and Spark, [UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError) on Snowflake, whose tables have no row order). On Snowflake a [deterministic](types.Route.md#sverify.types.Route.deterministic) report lifts it. A plan verified under an engine's semantics (`semantics="duckdb"`) is written only for an engine its route reaches (`sverify.routes.choose`). Snowflake takes plans verified under the reference. Run the SQL on data that meets the preconditions ([requires](ContractedTransform.md#sverify.ContractedTransform.requires)); [run](Report.run.md#sverify.Report.run) checks them first ([check_inputs](Report.check_inputs.md#sverify.Report.check_inputs)).
+
+
+## Parameters
+
+
+`dialect: Any = ``"duckdb"`  
+`"duckdb"` (the default), `"snowflake"` or `"spark"`, or a [Dialect](sql.Dialect.md#sverify.sql.Dialect) ([sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of)).
+
+`optimize: bool = ``False`  
+Write the plan the checker rewrote with the facts of the preconditions (`docs/optimizations.md`, "The gate"), where it gave one. It gives the plan's rows only on data that meets the preconditions it reads, which nothing checks for this SQL, so pass it only for data you know meets them. The SQL then starts with a comment naming each of them in the terms of [requires](ContractedTransform.md#sverify.ContractedTransform.requires), and has none where the rewrite reads none. Default False: the plan as written. The name is provisional (#1787).
+
+
+## Returns
+
+
+`str`  
+One SQL query, reading the plan's tables by the names it was
+
+verified with.
+
+
+## Raises
+
+
+`ValueError`  
+The report has no plan (it was not made by [verify](verify.md#sverify.verify)), or [dialect](types.DialectDifference.md#sverify.types.DialectDifference.dialect) is unknown.
+
+`sverify.errors.UnverifiedRunError`  
+The plan is not proved.
+
+`sverify.errors.RouteError`  
+No route takes the plan to the dialect's engine.
+
+`sverify.errors.UnsupportedError`  
+The dialect cannot express the plan.
+
+
+## Examples
+
+``` python
+report = sv.verify(
+    "SELECT host, max(cpu) AS m FROM t GROUP BY host",
+    tables={"t": t},
+    ensures=[sv.unique("host")],
+)
+print(report.to_sql("snowflake"))
+```

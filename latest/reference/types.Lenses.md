@@ -34,7 +34,7 @@ components, each from exact to coarse. Use it in `ensures`.
 `"exact"`: the same bits; a tolerance ([within](within.md#sverify.within)); or `"plan"`: within the bound the checker computes for the plan (the bound `report.lenses` prints, its `ε` per double column), whatever it is. `"plan"` is what `ensures` observes when it names no observation, and the default of a sink's [reproducible](types.Route.md#sverify.types.Route.reproducible). A double column a postcondition reads is held to its exact value under `"plan"` (`sv.approx` allows for the bound).
 
 `zeros: Exactness = ``"exact"`  
-`"canon"`: `-0.0` equals `0.0`, and every NaN equals every other. `"exact"`: the bits, which a plan meets only where it fixes the member of each zero and NaN ([fixing a member](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member)).
+`"canon"`: `-0.0` equals `0.0`, and every NaN equals every other. `"exact"`: the bits, which a plan meets only where it fixes the member of each zero and NaN ([fixing a member](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member)).
 
 `timestamps: Precision = ``"ns"`  
 The finest precision observed: `"us"` ignores nanoseconds, `"ms"` microseconds, `"s"` milliseconds.

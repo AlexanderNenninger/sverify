@@ -1,7 +1,7 @@
 ## errors.AuditError
 
 
-In audit mode, the change feed or a view disagrees with recomputation.
+In audit mode, the change feed, a view or the table metadata disagrees
 
 
 Usage
@@ -11,4 +11,6 @@ errors.AuditError()
 ```
 
 
-Raised by `refresh(audit=True)`, which compares each batch with the new snapshots and every node with its recomputation before committing anything: when this is raised, nothing was applied.
+with the data.
+
+Raised by `refresh(audit=True)`, which compares each batch with the new snapshots, every node with its recomputation, and every precondition proved from metadata with the rows, before committing anything: when this is raised, nothing was applied.

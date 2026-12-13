@@ -26,7 +26,7 @@ constants, `IN` lists, `=` and `<>` filters, `CASE`, `COALESCE` and
 
 Not tracked: what is inside a string (`LIKE`, lengths), relations beyond
 "column plus constant", counts across rows
-([guide](https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-contracts.md#contracts)).
+([guide](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-contracts.md#contracts)).
 
 ## SQL transformations
 
@@ -47,7 +47,7 @@ assert report.verdict == sv.Verdict.PROVED
 ```
 
 In a node, write the SQL as a transform's body, `return sv.sql(query,
-orders=orders)`: sverify proves, composes and refreshes it like an Ibis
+tables={"orders": orders})`: sverify proves, composes and refreshes it like an Ibis
 transform.
 
 ## Composing contracts

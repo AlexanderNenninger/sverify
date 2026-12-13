@@ -8,7 +8,13 @@ Usage
 
 ``` python
 asof_join(
-    left, right, on, by=(), tolerance=None, *, how="left", max_pairs=MAX_PAIRS
+    left,
+    right,
+    on,
+    by=(),
+    tolerance=None,
+    *,
+    how="left",
 )
 ```
 
@@ -32,17 +38,16 @@ The time column, of the same name in both tables.
 Columns that must be equal for rows to match, as one name or a sequence. Default: none.
 
 `tolerance: Any = None`  
-How much earlier than the left row a match may be (an Ibis interval, or a number for numeric time columns). Default None: no limit. The join computes `on - tolerance`, which overflows at the type's smallest value; a contract infers the lower bound on the left `on` column that rules it out.
+How much earlier than the left row a match may be (an Ibis interval, or a number for numeric time columns). Default None: no limit. The join computes `on - tolerance`, which overflows at the type's smallest value; a contract infers the lower bound on the left `on` column that rules it out. On Polars and Spark a join with a tolerance runs under that bound, stated in [requires](ContractedTransform.md#sverify.ContractedTransform.requires).
 
 `how: Literal[``"left", `<span class="st">`"inner"``]`</span>` = ``"left"`  
 `"left"` (the default) keeps left rows without a match, with NULLs; `"inner"` drops them.
-
-`max_pairs: int | None = MAX_PAIRS`  
-The most pairs of rows (each left row with every right row of its `by` group) the join may compare, counted on the engine before each run ([Report.run](Report.run.md#sverify.Report.run)), whatever the tables are; the join is a range join, so its cost is that count, quadratic in the rows (an engine's range join with a [tolerance](engines.Sharded.md#sverify.engines.Sharded.tolerance) may skip most of them: DuckDB's does). DuckDB's `ASOF JOIN`, which runs a join without a [tolerance](engines.Sharded.md#sverify.engines.Sharded.tolerance), takes no count. Above it, the run raises [UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError). `None`: no cap. Default `MAX_PAIRS`, 10⁸, which keeps DuckDB's join under about 7 seconds.
 
 
 ## Returns
 
 
 `ir.Table`  
-An Ibis table expression, built from a range join and `ROW_NUMBER`.
+An Ibis table expression, built from a range join and `ROW_NUMBER`,
+
+which each engine runs as its own as-of join.

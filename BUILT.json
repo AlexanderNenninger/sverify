@@ -1,5 +1,9 @@
 {
  "latest": {
+  "commit": "6e372f9edb84c6de021a63689733b47c0362b552",
+  "ref": "v0.11.0"
+ },
+ "v/0.10": {
   "commit": "92af20626e9c5c1a8b3a8f08de0d3b5a2e5aa852",
   "ref": "v0.10.1"
  },
@@ -8,7 +12,7 @@
   "ref": "v0.9.0"
  },
  "v/dev": {
-  "commit": "62171056cfcf3047f1f4c12285d73070d8472873",
+  "commit": "198ebb4cddbdb3c23614477bb287693509e8116b",
   "ref": "HEAD"
  }
 }

@@ -61,7 +61,7 @@ Compact the table after every this many writes of this process ([maintain](io.De
 With `compact_every`, then remove the files that no version newer than this needs (`maintain(vacuum_retention=...)`). Nodes reading the stored node that fell further behind read the whole table. Default: None, no vacuum.
 
 `reproducible: Lenses | None = None`  
-What a rerun of a state must reproduce (`sv.equivalent(...)`). Default: rows as a multiset, doubles within the plan's bound (`sv.equivalent(floats="plan")`), other values exact; `sv.equivalent()` asks for the same bits.
+What a rerun of a state must reproduce (`sv.equivalent(...)`). Default: rows and list elements as multisets, one zero and one NaN (`zeros="canon"`), doubles within the plan's bound and other values exact (`sverify.observation.PLAN_BOUND`); `sv.equivalent()` asks for the same bits.
 
 
 ## Attributes

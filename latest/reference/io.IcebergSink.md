@@ -69,7 +69,7 @@ With `compact_every`, then expire the snapshots older than this and delete the f
 The newest snapshots of the table's history an expiry keeps, however old. Default: 1.
 
 `reproducible: Lenses | None = None`  
-What a rerun of a state must reproduce (`sv.equivalent(...)`). Default: rows as a multiset, doubles within the plan's bound (`sv.equivalent(floats="plan")`), other values exact; `sv.equivalent()` asks for the same bits.
+What a rerun of a state must reproduce (`sv.equivalent(...)`). Default: rows and list elements as multisets, one zero and one NaN (`zeros="canon"`), doubles within the plan's bound and other values exact (`sverify.observation.PLAN_BOUND`); `sv.equivalent()` asks for the same bits.
 
 
 ## Raises

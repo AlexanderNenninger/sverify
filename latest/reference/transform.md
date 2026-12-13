@@ -14,7 +14,7 @@ transform(
     on_unproved="error",
     check_requires=True,
     check_engine=None,
-    semantics="portable",
+    semantics=None,
     on_inferred="error",
     on_violation=None,
     schemas=None
@@ -45,8 +45,8 @@ Whether to check preconditions on the data of bound inputs at call time. Default
 `check_engine: Engine | None = None`  
 Where checks on data run, each condition's plan as Lean wrote it: `"duckdb"`, `"polars"` or `"spark"`, or None (the default) for the engine of the inputs' [sverify.connect()](connect.md#sverify.connect) connection. A table of another Ibis backend is checked by Ibis there. `refresh(engine=)` says where a node's plan runs.
 
-`semantics: Semantics = ``"portable"`  
-What the contract's SQL conditions mean in its proofs, as [verify](verify.md#sverify.verify)'s: `"portable"` (the default) or `"duckdb"`.
+`semantics: Semantics | None = None`  
+What the contract's SQL conditions mean in its proofs, as [verify](verify.md#sverify.verify)'s: `"portable"` or `"duckdb"`. Unstated (None), as [verify](verify.md#sverify.verify) infers it: the one semantics every `sv.sql` step of the body names, else `"portable"`.
 
 `on_inferred: OnInferred = ``"error"`  
 What a precondition sverify infers does, as [verify](verify.md#sverify.verify)'s. sverify infers the bounds it needs (`amount * 2` on BIGINT needs `_.amount < 2**62`). `"error"` (the default): the contract is not proved until [requires](ContractedTransform.md#sverify.ContractedTransform.requires) states it or the transformation no longer needs it ([Report.needs](Report.needs.md#sverify.Report.needs)). `"warn"`: it is assumed and checked on the data or proved from table metadata, with an [sverify.errors.InferredWarning](errors.InferredWarning.md#sverify.errors.InferredWarning). `"ignore"`: the same without the warning. `"off"`: nothing is inferred or assumed, so an integer `SUM` that may leave 64 bits is an error too, which the other values check on the data while the job runs (`Report.assumed`).

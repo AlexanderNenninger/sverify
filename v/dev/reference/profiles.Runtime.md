@@ -63,6 +63,7 @@ runtime error in the plan, assumes none, and its preconditions were checked on t
 | [duplicate_key_rows()](#duplicate_key_rows) | Up to [limit](errors.MemoryLimitError.md#sverify.errors.MemoryLimitError.limit) rows of [table](Node.table.md#sverify.Node.table) (or, with `among`, of `among`) whose |
 | [duplicate_keys()](#duplicate_keys) | How many copies beyond the first the keys `cols` of [table](Node.table.md#sverify.Node.table) (or |
 | [expanded()](#expanded) | Each row as many times as its weight. |
+| [footer_bounds()](#footer_bounds) | Whether the footers of the files [write_files](engines.parts.Backend.md#sverify.engines.parts.Backend.write_files) writes bound the |
 | [has_negative()](#has_negative) | Does a row of `z` have a negative weight? |
 | [ibis()](#ibis) | The Ibis backend a connection's own Ibis queries and the pipelines' |
 | [kept()](#kept) | A weighted Arrow table as the store's state: the table itself, for |
@@ -85,6 +86,7 @@ runtime error in the plan, assumes none, and its preconditions were checked on t
 | [widen()](#widen) | [rows](io.Fact.md#sverify.io.Fact.rows) (an expanded state of pruned rows, [prune](profiles.Runtime.md#sverify.profiles.Runtime.prune)) with every column |
 | [with_keys()](#with_keys) | The rows of `z` whose [columns](types.Counterexample.md#sverify.types.Counterexample.columns) equal a row of `keys` (the same |
 | [without_keys()](#without_keys) | The rows of `z` whose [columns](types.Counterexample.md#sverify.types.Counterexample.columns) equal no row of `keys`: the rows |
+| [write_files()](#write_files) | The rows of the weighted state [rows](io.Fact.md#sverify.io.Fact.rows), each as many times as its |
 
 ------------------------------------------------------------------------
 
@@ -195,6 +197,25 @@ Usage
 ``` python
 expanded(z)
 ```
+
+
+------------------------------------------------------------------------
+
+
+#### footer_bounds()
+
+
+Whether the footers of the files [write_files](engines.parts.Backend.md#sverify.engines.parts.Backend.write_files) writes bound the
+
+
+Usage
+
+``` python
+footer_bounds(t)
+```
+
+
+values of a column of type `t`, NaN left out and -0.0 below 0.0, as the engine's Parquet writer fact says: only then does a sink record a footer's bounds, which every reader that skips files trusts (ruling 449). -0.0 sits below 0.0 because Iceberg orders doubles so, and arrow-rs's kernels, through which delta-rs and DataFusion prune, do too. Default: False.
 
 
 ------------------------------------------------------------------------
@@ -604,3 +625,22 @@ without_keys(z, columns, keys)
 
 
 [with_keys](profiles.Runtime.md#sverify.profiles.Runtime.with_keys) leaves out.
+
+
+------------------------------------------------------------------------
+
+
+#### write_files()
+
+
+The rows of the weighted state [rows](io.Fact.md#sverify.io.Fact.rows), each as many times as its
+
+
+Usage
+
+``` python
+write_files(rows, schema, directory)
+```
+
+
+weight, written by the engine as Parquet files in `directory`, which it creates and which must not exist: a sink's files (#3746, ruling 449). The files take [schema](Node.schema.md#sverify.Node.schema)'s columns and types, NOT NULL where its fields are, and Iceberg's field ids where its fields' metadata has `PARQUET:field_id`. Returns the files written. Default: None, and a sink writes the Arrow tables through delta-rs or pyiceberg.

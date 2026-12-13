@@ -120,10 +120,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
 <script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
 <script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
-<meta name="gd-logo-dark" content="logo-dark.svg">
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -147,8 +147,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div class="navbar-container container-fluid">
       <div class="navbar-brand-container mx-auto">
     <a href="../index.html" class="navbar-brand navbar-brand-logo">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo light-content">
-    <img src="../logo.svg" alt="sverify" class="navbar-logo dark-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
     </a>
     <a class="navbar-brand" href="../index.html">
     <span class="navbar-title">sverify</span>
@@ -163,6 +163,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <a class="nav-link" href="../examples/examples.html"> 
 <span class="menu-text">Get started</span></a>
   </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item dropdown ">
     <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
  <span class="menu-text">Concepts</span>
@@ -170,22 +193,33 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
     <a class="dropdown-item" href="../semantics/reference-semantics.html">
- <span class="dropdown-text">Semantics</span></a>
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
-    <a class="dropdown-item" href="../design/core-and-profiles.html">
- <span class="dropdown-text">Design</span></a>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../ledgers/index.html">
- <span class="dropdown-text">Ledgers</span></a>
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
   </li>  
     </ul>
   </li>
-  <li class="nav-item">
-    <a class="nav-link" href="../reference/index.html"> 
-<span class="menu-text">Reference</span></a>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
   <li class="nav-item">
     <a class="nav-link" href="../changelog.html"> 
 <span class="menu-text">Changelog</span></a>
@@ -223,6 +257,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../design/what-sverify-proves.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What sverify proves</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../design/core-and-profiles.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">The core and the profiles</span></a>
   </div>
@@ -242,7 +282,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../design/rejections.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">The rejection set</span></a>
+ <span class="menu-text">The raise set</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -255,6 +295,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../design/how-it-works.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">How it works</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/proved-theorems.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved theorems</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -299,6 +345,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">Prior work</span></a>
   </div>
 </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-this-is-built.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How this project is built</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add an engine from outside</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add a SQL dialect</span></a>
+  </div>
+</li>
     </ul>
     </div>
 </nav>
@@ -310,7 +374,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul class="collapse">
   <li><a href="#where-the-proofs-live" id="toc-where-the-proofs-live" class="nav-link active" data-scroll-target="#where-the-proofs-live">Where the proofs live</a></li>
-  <li><a href="#the-model-of-rounding" id="toc-the-model-of-rounding" class="nav-link" data-scroll-target="#the-model-of-rounding">The model of rounding</a></li>
+  <li><a href="#rounding-model" id="toc-rounding-model" class="nav-link" data-scroll-target="#rounding-model">Rounding model</a></li>
   <li><a href="#sum-and-avg" id="toc-sum-and-avg" class="nav-link" data-scroll-target="#sum-and-avg"><code>SUM</code> and <code>AVG</code></a></li>
   <li><a href="#sharded-sum-and-avg" id="toc-sharded-sum-and-avg" class="nav-link" data-scroll-target="#sharded-sum-and-avg">Sharded <code>SUM</code> and <code>AVG</code></a></li>
   <li><a href="#variance-stddev-covar-and-corr" id="toc-variance-stddev-covar-and-corr" class="nav-link" data-scroll-target="#variance-stddev-covar-and-corr"><code>VARIANCE</code>, <code>STDDEV</code>, <code>COVAR</code> and <code>CORR</code></a></li>
@@ -324,7 +388,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#through-arithmetic" id="toc-through-arithmetic" class="nav-link" data-scroll-target="#through-arithmetic">Through arithmetic</a></li>
   <li><a href="#one-operations-bounds-and-overflow" id="toc-one-operations-bounds-and-overflow" class="nav-link" data-scroll-target="#one-operations-bounds-and-overflow">One operation’s bounds and overflow</a></li>
   </ul></li>
-  <li><a href="#the-generic-properties-of-statistical-aggregates" id="toc-the-generic-properties-of-statistical-aggregates" class="nav-link" data-scroll-target="#the-generic-properties-of-statistical-aggregates">The generic properties of statistical aggregates</a></li>
+  <li><a href="#generic-properties-of-statistical-aggregates" id="toc-generic-properties-of-statistical-aggregates" class="nav-link" data-scroll-target="#generic-properties-of-statistical-aggregates">Generic properties of statistical aggregates</a></li>
   <li><a href="#checking-the-proofs" id="toc-checking-the-proofs" class="nav-link" data-scroll-target="#checking-the-proofs">Checking the proofs</a></li>
   <li><a href="#alternatives-considered" id="toc-alternatives-considered" class="nav-link" data-scroll-target="#alternatives-considered">Alternatives considered</a></li>
   </ul>
@@ -370,27 +434,24 @@ main section.level2 {
   border-top: 1px solid var(--bs-border-color, #dee2e6);
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
-main .ledger-meta {
-  font-style: italic; font-size: 0.9em; color: var(--bs-secondary-color, #6c757d);
-}
-main .ledger-meta p { margin-bottom: 0.75rem; }
 </style>
-<p>Doubles round. Sverify models them exactly where it can (comparisons, <code>MIN</code>, <code>MAX</code>), computes <code>+ − × ÷</code> as the exact result rounded once (<a href="../semantics/reference-semantics.html#floating-point">double arithmetic</a>), and computes <code>pow</code>, <code>log</code> and the other libm functions with Lean’s native <code>Float</code>. Proved error bounds cover the aggregates that add up doubles: <code>SUM</code>, <code>AVG</code>, <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code>.</p>
+<p>Doubles round. Sverify models them exactly where it can: comparisons, <code>MIN</code> and <code>MAX</code>. It computes <code>+ − × ÷</code> as the exact result rounded once (<a href="../semantics/reference-semantics.html#floating-point">double arithmetic</a>), and <code>pow</code>, <code>log</code> and the other libm functions with Lean’s native <code>Float</code>. Proved error bounds cover the aggregates that add up doubles: <code>SUM</code>, <code>AVG</code>, <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code>.</p>
 <section id="where-the-proofs-live" class="level1">
 <h1>Where the proofs live</h1>
-<p>The proofs are in a separate Lake package, <a href="https://github.com/AlexanderNenninger/substrait-lean/tree/main/float-bounds"><code>float-bounds/</code></a>, that depends on Mathlib (<code>v4.35.0</code>, the tag for our toolchain). The core package <code>SubstraitLean</code> stays free of Mathlib, so its build, CI cache and toolchain pin are unchanged. CI’s <code>float-bounds</code> job builds the package with Mathlib’s prebuilt oleans; <code>poe check-float-bounds</code> does the same locally. It is not part of <code>poe qa</code>, because of the Mathlib download.</p>
-<p>The core cross-references the bound formulas to the proofs here and proves the arithmetic ones itself (<code>core/Sverify/Core/FloatArith.lean</code>); <code>FloatCode.exp_fin</code> stays a trusted fact, next to its other trust in native <code>Float</code> (<code>core/Sverify/Core/Float.lean</code>).</p>
+<p>The proofs are in a separate Lake package, <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/float-bounds"><code>float-bounds/</code></a>, that depends on Mathlib (<code>v4.35.0</code>, the tag for the repository’s toolchain). The core package <code>SubstraitLean</code> stays free of Mathlib, so its build, CI cache and toolchain pin are unchanged. CI’s <code>float-bounds</code> job builds the package with Mathlib’s prebuilt oleans, and <code>poe check-float-bounds</code> does the same locally. The package is not part of <code>poe qa</code>, because of the Mathlib download.</p>
+<p>The core cross-references the bound formulas to the proofs here. It proves the arithmetic ones itself (<code>core/Sverify/Core/FloatArith.lean</code>). <code>FloatCode.exp_fin</code> stays a trusted fact, next to the core’s other trust in native <code>Float</code> (<code>core/Sverify/Core/Float.lean</code>).</p>
 </section>
-<section id="the-model-of-rounding" class="level1">
-<h1>The model of rounding</h1>
-<p><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Model.lean"><code>Model.lean</code></a> states the standard model of rounding (Higham, <em>Accuracy and Stability of Numerical Algorithms</em>, §2.1) with its underflow term: without overflow, a rounded result is the exact one <code>z</code> up to</p>
+<section id="rounding-model" class="level1">
+<h1>Rounding model</h1>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Model.lean"><code>Model.lean</code></a> states the standard model of rounding (Higham, <em>Accuracy and Stability of Numerical Algorithms</em>, §2.1) with its underflow term. Without overflow, a rounded result is the exact one <code>z</code> up to</p>
 <pre><code>|fl(z) − z| ≤ u · (|z| + tiny),   u = 2⁻⁵³, tiny = 2⁻¹⁰²²,</code></pre>
 <p>where <code>u · tiny = 2⁻¹⁰⁷⁵</code> is half the spacing of the subnormals. Without that term, no rounding meets the model: <code>2⁻¹⁰⁸⁰</code> rounds to <code>0</code> or <code>2⁻¹⁰⁷⁴</code>. Rounding also keeps the sign of a result, as rounding to nearest does. <code>StdModel</code> is a structure that theorems take as a hypothesis. <code>γ n = n·u / (1 − n·u)</code> bounds the relative error of <code>n</code> roundings.</p>
-<p><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Link.lean"><code>Link.lean</code></a> states the trusted link to Lean’s <code>Float</code>: <code>NativeLink</code> says that addition, subtraction, multiplication, division and square root of finite doubles round as one <code>StdModel</code> does, and give a finite double when the exact result is at most the largest finite double. This is IEEE 754 binary64 with round to nearest. Like <code>Impl.Faithful</code> in <code>analysis/Sverify/Analysis/Guards.lean</code>, it is a hypothesis. <code>native_sum_error</code> and <code>native_avg_error</code> apply the bounds below to a fold of native doubles, <code>xs.foldl (· + ·) 0</code>, which is what <code>floatSum</code> computes. Since Lean 4.35, <code>Float</code> has a logical model in the kernel (<code>Init/Data/Float/Model</code>), so the link could be proved from it once Lean has lemmas about that model.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Link.lean"><code>Link.lean</code></a> states the trusted link to Lean’s <code>Float</code>, <code>NativeLink</code>. It says that addition, subtraction, multiplication, division and square root of finite doubles round as one <code>StdModel</code> does. These operations also give a finite double when the exact result is at most the largest finite double. This is IEEE 754 binary64 with round to nearest. <code>NativeLink</code> is a hypothesis, like <code>Impl.Faithful</code> in <code>analysis/Sverify/Analysis/Guards.lean</code>.</p>
+<p><code>native_sum_error</code> and <code>native_avg_error</code> apply the bounds below to a fold of native doubles, <code>xs.foldl (· + ·) 0</code>, which is what <code>floatSum</code> computes. Since Lean 4.35, <code>Float</code> has a logical model in the kernel (<code>Init/Data/Float/Model</code>). The link could be proved from that model once Lean has lemmas about it.</p>
 </section>
 <section id="sum-and-avg" class="level1">
 <h1><code>SUM</code> and <code>AVG</code></h1>
-<p><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Sum.lean"><code>Sum.lean</code></a>, with <code>mag xs = Σ (|xᵢ| + tiny)</code>:</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Sum.lean"><code>Sum.lean</code></a> proves these bounds, with <code>mag xs = Σ (|xᵢ| + tiny)</code>:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -421,12 +482,13 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p>Each assumes that no partial result overflows, as a condition on the exact values, <code>(1 + γ) · mag xs ≤ maxFinite</code>. With <code>sum_error</code>, <code>sharded_error</code> bounds how far a sharded sum is from the sequential one.</p>
-<p><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Core.lean"><code>Core.lean</code></a> proves the bounds of the sequential sum in the integer form the contract checker uses (a value <code>x</code> scaled to <code>x · 2¹⁰⁷⁴</code>): <code>core_sum</code> and <code>core_avg</code>. A sum of <code>n ≤ N</code> values in <code>[lo, hi]</code>, with <code>N ≤ 2³²</code> and <code>|x| ≤ 2⁴⁰⁰</code>, lies in <code>[min(lo, N·lo) − τ, max(hi, N·hi) + τ]</code>, and their mean in <code>[lo − τ', hi + τ']</code>, where <code>τ = sumTolScaled N Bs / 2¹⁰⁷⁴</code> and <code>τ' = avgTolScaled N Bs / 2¹⁰⁷⁴</code> round the bounds above up. They allow for the decoding of codes with more than 53 significant bits (<code>Decoded</code>). <code>core_sign</code> keeps signs exact: a <code>SUM</code> or <code>AVG</code> of values <code>≥ 0</code> is <code>≥ 0</code>.</p>
+<p>Each assumes that no partial result overflows. The assumption is a condition on the exact values, <code>(1 + γ) · mag xs ≤ maxFinite</code>. Together with <code>sum_error</code>, <code>sharded_error</code> bounds how far a sharded sum is from the sequential one.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Core.lean"><code>Core.lean</code></a> proves the bounds of the sequential sum in the integer form the contract checker uses, where a value <code>x</code> is scaled to <code>x · 2¹⁰⁷⁴</code> (<code>core_sum</code>, <code>core_avg</code>). Take <code>n ≤ N</code> values in <code>[lo, hi]</code>, with <code>N ≤ 2³²</code> and <code>|x| ≤ 2⁴⁰⁰</code>. Their sum lies in <code>[min(lo, N·lo) − τ, max(hi, N·hi) + τ]</code>, and their mean in <code>[lo − τ', hi + τ']</code>. Here <code>τ = sumTolScaled N Bs / 2¹⁰⁷⁴</code> and <code>τ' = avgTolScaled N Bs / 2¹⁰⁷⁴</code> round the bounds above up.</p>
+<p>The tolerances <code>τ</code> and <code>τ'</code> allow for the decoding of codes with more than 53 significant bits (<code>Decoded</code>). <code>core_sign</code> keeps signs exact: a <code>SUM</code> or <code>AVG</code> of values <code>≥ 0</code> is <code>≥ 0</code>.</p>
 </section>
 <section id="sharded-sum-and-avg" class="level1">
 <h1>Sharded <code>SUM</code> and <code>AVG</code></h1>
-<p><code>--shard</code> with <code>float_order="any"</code>, and <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.engines.run_sharded</a> with a <code>reproducible=</code> that accepts a tolerance on doubles, add each shard’s doubles, then the partial sums (<code>floatPartial</code>, <code>floatCombine</code> in <code>analysis/Sverify/Analysis/Partition.lean</code>), where the reference adds all of them in one pass. <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Shard.lean"><code>Shard.lean</code></a> bounds the difference from what the partial rows report:</p>
+<p><code>--shard</code> with <code>float_order="any"</code> adds each shard’s doubles first, then the partial sums (<code>floatPartial</code>, <code>floatCombine</code> in <code>analysis/Sverify/Analysis/Partition.lean</code>). So does <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.engines.run_sharded</a> with a <code>reproducible=</code> that accepts a tolerance on doubles. The reference adds all the doubles in one pass. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Shard.lean"><code>Shard.lean</code></a> bounds the difference from what the partial rows report:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -461,12 +523,13 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p>Each shard reports <code>SUM(|x|)</code>, <code>COUNT(x)</code> and <code>MAX(|x|)</code> per split double, after the columns <code>floatCombine</code> reads (<code>floatBoundParts</code>). The counts give <code>n</code>, <code>m</code> and <code>k</code>, the <code>SUM(|x|)</code>s give <code>A</code>, and the <code>MAX(|x|)</code>s show the values far from overflow. These bound an engine’s own two-phase sum. The core proves Lean’s own split on integers, without axioms (<code>twoPhaseSum_near</code>, <code>twoPhaseAvg_near</code> in <code>Partition.lean</code>, the mean with <code>FloatCode.div_scaled_err</code> for its division), and <code>floatSplit_sum</code> and <code>floatSplit_avg</code> apply them to a group’s shards: <code>floatPartial</code>’s <code>SUM</code> and <code>COUNT</code>, combined as <code>floatCombine</code> combines them, against the measure on the whole group. <code>absPart_eval</code> says what the <code>SUM(|x|)</code> column holds.</p>
-<p><code>run_sharded(..., tolerance=True)</code> computes the bound per group from the partial rows, with exact rationals, and <code>sverify.partition.apriori_tolerance</code> gives it before running from a row cap and a bound on <code>|x|</code>. A bounded column is a plain copy of a split <code>SUM</code> or <code>AVG</code>; an expression of one gets no bound, and a <code>HAVING</code> that reads one may keep a group near its threshold that the reference drops (<a href="../reference/engines.Sharded.html#sverify.engines.Sharded.rows_exact" class="gdls-link gdls-code">Sharded.rows_exact</a>). The bound is about the two-phase plan as Lean evaluates it, each shard adding its values in one pass.</p>
+<p>Each shard reports <code>SUM(|x|)</code>, <code>COUNT(x)</code> and <code>MAX(|x|)</code> per split double (<code>floatBoundParts</code>). These columns come after the columns <code>floatCombine</code> reads. The counts give <code>n</code>, <code>m</code> and <code>k</code>, and the <code>SUM(|x|)</code>s give <code>A</code>. The <code>MAX(|x|)</code>s show the values far from overflow. Together they bound an engine’s own two-phase sum.</p>
+<p>The core proves Lean’s own split on integers, without axioms (<code>twoPhaseSum_near</code>, <code>twoPhaseAvg_near</code> in <code>Partition.lean</code>). The mean uses <code>FloatCode.div_scaled_err</code> for its division. <code>floatSplit_sum</code> and <code>floatSplit_avg</code> apply these lemmas to a group’s shards. They compare <code>floatPartial</code>’s <code>SUM</code> and <code>COUNT</code>, combined as <code>floatCombine</code> combines them, against the measure on the whole group. <code>absPart_eval</code> says what the <code>SUM(|x|)</code> column holds.</p>
+<p><code>run_sharded(..., tolerance=True)</code> computes the bound per group from the partial rows, with exact rationals. <code>sverify.partition.apriori_tolerance</code> gives the bound before running, from a row cap and a bound on <code>|x|</code>. A bounded column is a plain copy of a split <code>SUM</code> or <code>AVG</code>, and an expression of one gets no bound. A <code>HAVING</code> that reads one may keep a group near its threshold that the reference drops (<a href="../reference/engines.Sharded.html#sverify.engines.Sharded.rows_exact" class="gdls-link gdls-code">Sharded.rows_exact</a>). The bound is about the two-phase plan as Lean evaluates it, with each shard adding its values in one pass.</p>
 </section>
 <section id="variance-stddev-covar-and-corr" class="level1">
 <h1><code>VARIANCE</code>, <code>STDDEV</code>, <code>COVAR</code> and <code>CORR</code></h1>
-<p>Engines compute the co-moment <code>C = Σ (xᵢ − x̄)(yᵢ − ȳ)</code> (the variance is the case <code>y = x</code>) with different algorithms, and none documents which. The bounds assume no particular one. Each of the three common algorithms is within the same, generous bound</p>
+<p>Engines compute the co-moment <code>C = Σ (xᵢ − x̄)(yᵢ − ȳ)</code> with different algorithms, and none documents which. The variance is the case <code>y = x</code>. The bounds assume no particular algorithm. Each of the three common algorithms is within the same, generous bound</p>
 <pre><code>|Ĉ − C| ≤ 64 · n² · u · B²</code></pre>
 <p>for <code>n ≤ 2³²</code> pairs, all at most <code>B</code> in magnitude, with <code>2⁻⁵⁰⁰ ≤ B ≤ 2⁴⁰⁰</code> (<code>Scale</code>; raising <code>B</code> is always allowed):</p>
 <table class="caption-top table">
@@ -480,39 +543,41 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <tbody>
 <tr class="odd">
 <td>Two-pass: the means, then <code>Σ (xᵢ − x̄)(yᵢ − ȳ)</code> added in order</td>
-<td><code>twoPass_error</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/TwoPass.lean"><code>TwoPass.lean</code></a>)</td>
+<td><code>twoPass_error</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/TwoPass.lean"><code>TwoPass.lean</code></a>)</td>
 <td>Lean’s reference (<code>sqDevSum</code>, <code>coDevSum</code>)</td>
 </tr>
 <tr class="even">
 <td>Textbook: <code>Σxy − Σx · Σy / n</code></td>
-<td><code>textbook_error</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Textbook.lean"><code>Textbook.lean</code></a>)</td>
+<td><code>textbook_error</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Textbook.lean"><code>Textbook.lean</code></a>)</td>
 <td>the weakest, absolute error <code>O(n · u · Σx²)</code></td>
 </tr>
 <tr class="odd">
 <td>Welford’s update and Chan’s merge, in any tree</td>
-<td><code>plan_good</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Welford.lean"><code>Welford.lean</code></a>)</td>
-<td>DuckDB, in its order of operations</td>
+<td><code>plan_good</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Welford.lean"><code>Welford.lean</code></a>)</td>
+<td>DuckDB and Spark, each in its order of operations</td>
 </tr>
 </tbody>
 </table>
-<p><code>64 · n² · u · B²</code> is of the form <code>γ_{cn} · Σxᵢ²</code> with <code>Σxᵢ² ≤ n · B²</code>. If an engine ever pins its algorithm, a tighter bound for that one can come later.</p>
-<p><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Variance.lean"><code>Variance.lean</code></a> derives the results from any co-moment within <code>E</code> of <code>C</code>:</p>
+<p><code>64 · n² · u · B²</code> is of the form <code>γ_{cn} · Σxᵢ²</code> with <code>Σxᵢ² ≤ n · B²</code>. If an engine ever pins its algorithm, a tighter bound for that algorithm can come later.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Variance.lean"><code>Variance.lean</code></a> derives the results from any co-moment within <code>E</code> of <code>C</code>:</p>
 <ul>
-<li><code>covar_error</code>: <code>VAR_*</code> and <code>COVAR_*</code> divide by <code>d = n</code> or <code>n − 1</code>, within <code>E / d + 3u · Cm / d</code> of <code>C / d</code>, where <code>|C| ≤ Cm</code>.</li>
-<li><code>stddev_error</code>, <code>stddev_le</code>: <code>STDDEV_*</code>, the square root of a variance within <code>E</code>, is within <code>√E + u · (√V + √E + tiny)</code>, and at most <code>(1 + u)·√W + u · tiny</code> for any upper bound <code>W</code> of the variance.</li>
-<li><code>corr_le</code>: <code>CORR</code> is at most <code>1 + 3E/L + 8u</code> in magnitude when the co-moments of both sides are at least <code>L ≥ 8E</code> (Cauchy–Schwarz, <code>sq_comoment_le</code>). Without such a lower bound it can be any double: with <code>Sxx</code> or <code>Syy</code> near <code>0</code>, <code>C / √(Sxx · Syy)</code> divides rounding errors by almost nothing.</li>
+<li><code>VAR_*</code> and <code>COVAR_*</code> divide by <code>d = n</code> or <code>n − 1</code>. The result is within <code>E / d + 3u · Cm / d</code> of <code>C / d</code>, where <code>|C| ≤ Cm</code> (<code>covar_error</code>).</li>
+<li><code>STDDEV_*</code> is the square root of a variance within <code>E</code>. It is within <code>√E + u · (√V + √E + tiny)</code>, and at most <code>(1 + u)·√W + u · tiny</code> for any upper bound <code>W</code> of the variance (<code>stddev_error</code>, <code>stddev_le</code>).</li>
+<li><code>CORR</code> is at most <code>1 + 3E/L + 8u</code> in magnitude when the co-moments of both sides are at least <code>L ≥ 8E</code> (<code>corr_le</code>; Cauchy–Schwarz, <code>sq_comoment_le</code>). Without such a lower bound, <code>CORR</code> can be any double. With <code>Sxx</code> or <code>Syy</code> near <code>0</code>, <code>C / √(Sxx · Syy)</code> divides rounding errors by almost nothing.</li>
 </ul>
 </section>
 <section id="in-contracts" class="level1">
 <h1>In contracts</h1>
-<p>The contract checker uses <code>floatSumCR_mem</code>, <code>floatAvgCR_mem</code> and <code>floatSumCR_sign</code> (<code>core/Sverify/Core/FloatExact.lean</code>), theorems about the reference’s correctly rounded sum, with the tolerances <code>FloatCode.sumTolScaled</code> and <code>avgTolScaled</code> defined there as here. <code>core_sum</code>, <code>core_avg</code> and <code>core_sign</code> prove the same bounds here for the sequential sum. They cost a few integer operations per measure.</p>
+<p>The contract checker uses theorems about the reference’s correctly rounded sum (<code>floatSumCR_mem</code>, <code>floatAvgCR_mem</code> and <code>floatSumCR_sign</code> in <code>core/Sverify/Core/FloatExact.lean</code>). Their tolerances, <code>FloatCode.sumTolScaled</code> and <code>avgTolScaled</code>, are defined there as here. <code>core_sum</code>, <code>core_avg</code> and <code>core_sign</code> prove the same bounds here for the sequential sum. The bounds cost a few integer operations per measure.</p>
 <ul>
-<li>Signs are exact: a <code>SUM</code> or <code>AVG</code> of doubles <code>≥ 0</code> is <code>≥ 0</code>, and of doubles <code>≤ 0</code> is <code>≤ 0</code>.</li>
-<li>The reference rounds the exact sum or mean once, and rounding is monotone, so an <code>AVG</code> of finite doubles in <code>[lo, hi]</code> lies in <code>[lo, hi]</code> rounded, which is <code>[lo, hi]</code> itself where <code>lo</code> and <code>hi</code> are doubles: the mean of <code>cpu</code> in <code>[0, 100]</code> is in <code>[0, 100]</code> (<code>crBound</code>, <code>crBound_sound</code>, <code>FloatCode.ofExactDiv_mul</code>). A mean needs no row count.</li>
-<li>A <code>SUM</code> needs one. <code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> caps an input and is checked on the data (<code>COUNT(*) &lt;= n</code>), or proved from the record counts of a Delta or Iceberg table’s files. The same cap proves integer <code>SUM</code>s fit 64 bits (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/how-to-bounds.md#row-caps">Row caps</a>). The checker reads capped tables through a <code>FETCH</code> of <code>n</code> rows (<code>Rel.capReads</code>), which keeps their rows (<code>Rel.capReads_eval</code>), and bounds every relation’s rows from it (<code>Rel.maxRows</code>, <code>Rel.maxRows_sound</code>). With a cap <code>n</code>, a <code>SUM</code> of doubles in <code>[lo, hi]</code> lies in <code>[min(lo, n·lo), max(hi, n·hi)]</code> rounded once.</li>
-<li>The sequential sum’s tolerances hold too: with a cap <code>n ≤ 2³²</code> and an input interval <code>[lo, hi]</code> within <code>2⁴⁰⁰</code>, a <code>SUM</code> lies in <code>[min(lo, n·lo) − τ, max(hi, n·hi) + τ]</code> and an <code>AVG</code> in <code>[lo − τ', hi + τ']</code> (<code>floatSumCR_mem</code>, <code>floatAvgCR_mem</code>). Rounded once, the result lies inside them, so they add nothing. <code>floatBound</code> (<code>Measure.abs</code>) is the bound above, with the sign kept where the values have no finite bound or a <code>SUM</code> no cap (<code>signBound</code>).</li>
-<li>Casts carry these bounds on. A cast to an integer truncates both ends of the interval, so <code>CAST(AVG(cpu) AS BIGINT)</code> is in <code>[0, 100]</code>, and a cast to a decimal rounds them. Both are monotone, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports no failed cast or overflow where the casts of the ends fit (<code>Rel.issuesCapped</code> decides every issue on the plan with capped reads, <code>Rel.hasIssue_capReads</code>). A <code>SUM</code> of integers cast to doubles adds the doubles they convert to, and their bounds are the conversions of the integers’ bounds (<code>FloatCode.ofInt_mono</code>), so each conversion’s rounding beyond <code>2⁵³</code> is in them already.</li>
-<li><code>sv.approx(cond, rel=1e-6)</code> relaxes each comparison of a column with a number <code>k</code> in <code>cond</code> by <code>rel · max(1, |k|)</code>, for a bound that is not a double or an engine whose order of additions differs from the reference (<a href="#the-engines-orders-and-epsilon">The engines’ orders</a>). A report hints at it when an exact claim fails only by rounding.</li>
+<li><p>Signs are exact: a <code>SUM</code> or <code>AVG</code> of doubles <code>≥ 0</code> is <code>≥ 0</code>, and of doubles <code>≤ 0</code> is <code>≤ 0</code>.</p></li>
+<li><p>The reference rounds the exact sum or mean once, and rounding is monotone. So an <code>AVG</code> of finite doubles in <code>[lo, hi]</code> lies in <code>[lo, hi]</code> rounded, which is <code>[lo, hi]</code> itself where <code>lo</code> and <code>hi</code> are doubles. The mean of <code>cpu</code> in <code>[0, 100]</code> is in <code>[0, 100]</code> (<code>crBound</code>, <code>crBound_sound</code>, <code>FloatCode.ofExactDiv_mul</code>). A mean needs no row count.</p></li>
+<li><p>A <code>SUM</code> needs one. <code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> caps an input. The cap is checked on the data (<code>COUNT(*) &lt;= n</code>), or proved from the record counts of a Delta or Iceberg table’s files. The same cap proves integer <code>SUM</code>s fit 64 bits (<a href="../examples/how-to-bounds.html#row-caps">Row caps</a>).</p>
+<p>The checker reads capped tables through a <code>FETCH</code> of <code>n</code> rows, which keeps their rows (<code>Rel.capReads</code>, <code>Rel.capReads_eval</code>). From the caps it bounds every relation’s rows (<code>Rel.maxRows</code>, <code>Rel.maxRows_sound</code>). With a cap <code>n</code>, a <code>SUM</code> of doubles in <code>[lo, hi]</code> lies in <code>[min(lo, n·lo), max(hi, n·hi)]</code> rounded once.</p></li>
+<li><p>The sequential sum’s tolerances hold too. Take a cap <code>n ≤ 2³²</code> and an input interval <code>[lo, hi]</code> within <code>2⁴⁰⁰</code>. A <code>SUM</code> lies in <code>[min(lo, n·lo) − τ, max(hi, n·hi) + τ]</code>, and an <code>AVG</code> in <code>[lo − τ', hi + τ']</code> (<code>floatSumCR_mem</code>, <code>floatAvgCR_mem</code>). The result rounded once lies inside these intervals, so the tolerances add nothing. <code>floatBound</code> (<code>Measure.abs</code>) is the bound above. It keeps the sign where the values have no finite bound or a <code>SUM</code> has no cap (<code>signBound</code>).</p></li>
+<li><p>Casts carry these bounds on. A cast to an integer truncates both ends of the interval, so <code>CAST(AVG(cpu) AS BIGINT)</code> is in <code>[0, 100]</code>. A cast to a decimal rounds the ends. Both casts are monotone, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports no failed cast or overflow where the casts of the ends fit. <code>Rel.issuesCapped</code> decides every issue on the plan with capped reads (<code>Rel.hasIssue_capReads</code>).</p>
+<p>A <code>SUM</code> of integers cast to doubles adds the doubles they convert to. Their bounds are the conversions of the integers’ bounds (<code>FloatCode.ofInt_mono</code>). So each conversion’s rounding beyond <code>2⁵³</code> is in them already.</p></li>
+<li><p><code>sv.approx(cond, rel=1e-6)</code> relaxes each comparison of a column with a number <code>k</code> in <code>cond</code> by <code>rel · max(1, |k|)</code>. It is for a bound that is not a double, or for an engine whose order of additions differs from the reference (<a href="#the-engines-orders-and-epsilon">The engines’ orders</a>). A report hints at <code>sv.approx</code> when an exact claim fails only by rounding.</p></li>
 </ul>
 <p>A metrics rollup states its contract this way:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: a fragment: the decorated function follows</span></span>
@@ -522,19 +587,21 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 <section id="what-a-postcondition-on-a-double-asks-of-the-route" class="level2">
 <h2 class="anchored" data-anchor-id="what-a-postcondition-on-a-double-asks-of-the-route">What a postcondition on a double asks of the route</h2>
-<p>A route to an engine checks each postcondition that reads a double against the bound the checker proves on that column (<code>ε</code>, below). Three cases:</p>
+<p>A route to an engine checks each postcondition that reads a double against the bound the checker proves on that column (<code>ε</code>, below).</p>
 <ul>
-<li>The column has a finite bound and the postcondition reads its value (<code>_.avg &lt;= 100</code>): the claim is proved of the reference’s exact value, which the engine’s is only near. The route refuses and names the exits: <code>sv.approx(...)</code> for the claim, or <code>sv.equivalent(floats=sv.within(...))</code> for the engines’ tolerance.</li>
-<li>The column has no bound (a double <code>SUM</code> without a row cap, a value computed from one, a window aggregate of doubles): the checker knows of the engine’s value only its sign, which a sum of values of one sign keeps in every order the engines use (<code>signKeptOn</code>: DuckDB, Polars and Spark). A postcondition that reads only the sign (<code>_.total &gt;= 0</code>) runs. One that reads more (<code>_.avg &lt;= 100</code>, proved of the exact mean) is refused as for a column with a bound, naming its exits: <code>sv.approx(...)</code> for the claim, or <code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> and a tolerance in <code>ensures</code>. A tolerance stated with <code>sv.within</code> finds nothing to meet and refuses the whole plan, naming the column and its exits: <code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, <code>sv.equivalent(floats="plan")</code>, or no tolerance.</li>
-<li>A filter, grouping key or sort on a double may keep other rows on an engine than on the reference where its threshold lies within the bound of the doubles’ range (#568’s threshold rule). The route refuses the whole plan, whether or not a postcondition reads the double. For a constant threshold, state a precondition that keeps the values away from it. For a threshold computed from the data, compare exact columns: for a mean of integers, <code>x * COUNT(y) &gt; SUM(y)</code>. The same holds for a projection that rounds, casts or compares such a double (<code>floor</code>, <code>round</code>, a cast to an integer, a decimal or text, <code>=</code>, ruling 275, <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/1849">#1849</a>): <code>floor(x / 49.0)</code> is <code>0</code> on Polars, whose quotient by a constant lands one ulp below <code>1</code>, and <code>CAST(SUM(x) AS BIGINT)</code> may round to another integer on an engine that sums in another order. An engine where the double is exact runs it, and <code>route="auto"</code> picks one.</li>
+<li><p>The column has a finite bound and the postcondition reads its value (<code>_.avg &lt;= 100</code>). The claim is proved of the reference’s exact value, and the engine’s value is only near it. The route refuses and names the exits: <code>sv.approx(...)</code> for the claim, or <code>sv.equivalent(floats=sv.within(...))</code> for the engines’ tolerance.</p></li>
+<li><p>The column has no bound: a double <code>SUM</code> without a row cap, a value computed from one, or a window aggregate of doubles. The checker then knows only the sign of the engine’s value. A sum of values of one sign keeps that sign in every order the engines use (<code>signKeptOn</code>: DuckDB, Polars and Spark). A postcondition that reads only the sign (<code>_.total &gt;= 0</code>) runs.</p>
+<p>A postcondition that reads more (<code>_.avg &lt;= 100</code>, proved of the exact mean) is refused as for a column with a bound. Its exits are <code>sv.approx(...)</code> for the claim, or <code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> and a tolerance in <code>ensures</code>. A tolerance stated with <code>sv.within</code> finds nothing to meet and refuses the whole plan. The refusal names the column and its exits: <code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, <code>sv.equivalent(floats="plan")</code>, or no tolerance.</p></li>
+<li><p>A filter, grouping key or sort on a double may keep other rows on an engine than on the reference. That happens where its threshold lies within the bound of the doubles’ range (#568’s threshold rule). The route refuses the whole plan, whether or not a postcondition reads the double. For a constant threshold, state a precondition that keeps the values away from it. For a threshold computed from the data, compare exact columns: for a mean of integers, <code>x * COUNT(y) &gt; SUM(y)</code>.</p>
+<p>The same holds for a projection that rounds, casts or compares such a double (<code>floor</code>, <code>round</code>, a cast to an integer, a decimal or text, <code>=</code>, ruling 275, <a href="https://github.com/AlexanderNenninger/sverify/issues/1849">#1849</a>). For example, <code>floor(x / 49.0)</code> is <code>0</code> on Polars, whose quotient by a constant lands one ulp below <code>1</code>. <code>CAST(SUM(x) AS BIGINT)</code> may round to another integer on an engine that sums in another order. An engine where the double is exact runs the plan, and <code>route="auto"</code> picks one.</p></li>
 </ul>
-<p><a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/docs/notebooks/05_pipelines_and_engines.py">Notebook 05</a> (“Averages round”) runs both.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/notebooks/05_pipelines_and_engines.py">Notebook 05</a> (“Averages round”) runs both.</p>
 <p><a id="the-engines-orders-and-epsilon-444"></a></p>
 </section>
 </section>
 <section id="the-engines-orders-and-epsilon" class="level1">
 <h1>The engines’ orders and <code>epsilon</code></h1>
-<p>An engine may add a double <code>SUM</code> in another order than the reference, so a contract’s double <code>SUM</code> or <code>AVG</code> is <code>observed</code>: within a per-plan <code>ε</code> of a result the reference allows. <code>substrait-check --contract</code> reports it per output column (<code>"epsilon"</code>, <code>SubstraitLean/Epsilon.lean</code>), and <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Epsilon.lean"><code>Epsilon.lean</code></a> proves it for every order the engine profiles allow (<code>sum_order</code>):</p>
+<p>An engine may add a double <code>SUM</code> in another order than the reference. So a contract’s double <code>SUM</code> or <code>AVG</code> is <code>observed</code>: within a per-plan <code>ε</code> of a result the reference allows. <code>substrait-check --contract</code> reports <code>ε</code> per output column (<code>"epsilon"</code>, <code>SubstraitLean/Epsilon.lean</code>). <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Epsilon.lean"><code>Epsilon.lean</code></a> proves the bound for every order the engine profiles allow (<code>sum_order</code>):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -547,22 +614,24 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 <tr class="odd">
 <td><code>SEQUENTIAL</code>, <code>ANY</code>, <code>PAIRWISE</code></td>
 <td>a tree of rounded additions in any order (<code>FloatSums</code>, <code>core/Sverify/Core/AllowedP.lean</code>)</td>
-<td><code>Rnd.Tree.error</code>, <code>TreeSum.tree</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Tree.lean"><code>Tree.lean</code></a>)</td>
+<td><code>Rnd.Tree.error</code>, <code>TreeSum.tree</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Tree.lean"><code>Tree.lean</code></a>)</td>
 </tr>
 <tr class="even">
 <td><code>SCALED_CONSTANT</code></td>
-<td>DuckDB’s constant run, one <code>fl(k · x)</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-sum-double.json">duckdb-sum-double</a>)</td>
+<td>DuckDB’s constant run, one <code>fl(k · x)</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-sum-double.json">duckdb-sum-double</a>)</td>
 <td><code>TreeSum.const</code></td>
 </tr>
 <tr class="odd">
 <td><code>COMPENSATED</code></td>
-<td>Kahan’s sum, DuckDB 2.0.0’s <code>kahan_sum</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-kahan-sum.json">duckdb-kahan-sum</a>)</td>
-<td><code>Rnd.kahan_near</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Kahan.lean"><code>Kahan.lean</code></a>)</td>
+<td>Kahan’s sum, DuckDB 2.0.0’s <code>kahan_sum</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-kahan-sum.json">duckdb-kahan-sum</a>)</td>
+<td><code>Rnd.kahan_near</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Kahan.lean"><code>Kahan.lean</code></a>)</td>
 </tr>
 </tbody>
 </table>
-<p>Each is within <code>γ n · Σ (|xᵢ| + tiny)</code> of the exact sum, the sequential sum’s bound, for <code>n ≤ 2³²</code> doubles. For a tree, an error grows with the additions on one value’s path to the root (Higham, §4.2). For Kahan’s sum the proof is cruder than Knuth’s <code>(2u + O(n u²)) Σ |xᵢ|</code>: each step after the second adds at most <code>2u |x| + 3u · tiny + 14 u² A</code> to the error of <code>s − c</code>, and the first two steps are exact or nearly so, which keeps <code>n = 3</code> within <code>γ 3</code>. So two results of any of these orders are within twice the core’s tolerance of each other, and one of them is within the tolerance plus <code>u</code> of the reference’s correctly rounded sum, which <code>"epsilon"</code> reports:</p>
-<p>Integers add exactly. Where every value is an integer and <code>Σ |xᵢ| ≤ 2⁵³</code>, every partial sum is an integer binary64 holds, so every order above is the exact sum (<code>StdModel.Summed.int_exact</code>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/IntExact.lean"><code>IntExact.lean</code></a>), under the model hypothesis <code>StdModel.ExactInts</code>. The core proves the shaped orders itself and states the others in <code>SumOrder</code> (D35, amended 2026-11-19); <code>"epsilon"</code> is then <code>0</code> for a <code>SUM</code> or <code>AVG</code> of converted integers with <code>N · max M 1 ≤ 2⁵²</code> (<code>Epsilon.intMeanExact</code>, #1608).</p>
+<p>Each order is within <code>γ n · Σ (|xᵢ| + tiny)</code> of the exact sum, the sequential sum’s bound, for <code>n ≤ 2³²</code> doubles. For a tree, an error grows with the additions on one value’s path to the root (Higham, §4.2). For Kahan’s sum the proof is cruder than Knuth’s <code>(2u + O(n u²)) Σ |xᵢ|</code>. Each step after the second adds at most <code>2u |x| + 3u · tiny + 14 u² A</code> to the error of <code>s − c</code>. The first two steps are exact or nearly so, which keeps <code>n = 3</code> within <code>γ 3</code>.</p>
+<p>So two results of any of these orders are within twice the core’s tolerance of each other. One of them is within the tolerance plus <code>u</code> of the reference’s correctly rounded sum, which <code>"epsilon"</code> reports.</p>
+<p>Integers add exactly. Where every value is an integer and <code>Σ |xᵢ| ≤ 2⁵³</code>, every partial sum is an integer binary64 holds. So every order above gives the exact sum, under the model hypothesis <code>StdModel.ExactInts</code> (<code>StdModel.Summed.int_exact</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/IntExact.lean"><code>IntExact.lean</code></a>). The core proves the shaped orders itself and states the others in <code>SumOrder</code> (D35, amended 2026-11-19). <code>"epsilon"</code> is then <code>0</code> for a <code>SUM</code> or <code>AVG</code> of converted integers with <code>N · max M 1 ≤ 2⁵²</code> (<code>Epsilon.intMeanExact</code>, #1608).</p>
+<p>These theorems give the values of <code>"epsilon"</code>:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -589,12 +658,19 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p>The relative bounds need more of IEEE 754 than the standard model has: every rounded value is a multiple of <code>2⁻¹⁰⁷⁴</code>, and such a multiple rounds with a relative error, since one below the normal range is a double (<code>StdModel.Grid</code>; a sum that underflows is exact, Hauser 1996). The bounds are proved once for a rounding <code>Rnd</code> with error <code>u · (|z| + τ)</code> on a set of values closed under <code>+</code> and <code>−</code>: the standard model is <code>τ = tiny</code> on every value, <code>Grid</code> is <code>τ = 0</code> on the multiples of <code>2⁻¹⁰⁷⁴</code>.</p>
-<p>The checker marks a bound <code>"proved"</code> where these theorems cover it: every engine’s <code>sum_order</code> is in the table above, the plan has no <code>fp32</code> column (Polars sums <code>Float32</code> in single precision), and the measure’s argument, filter and groups are the same values on every engine. A route that rests on a proved bound has evidence <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, and the <code>sum_order</code> rows of DuckDB and Polars cite <code>StdModel.epsilon_sum</code> (<a href="../ledgers/realizability.html">realizability</a>).</p>
+<p>The relative bounds need more of IEEE 754 than the standard model has. Every rounded value is a multiple of <code>2⁻¹⁰⁷⁴</code>, and such a multiple rounds with a relative error, since one below the normal range is a double (<code>StdModel.Grid</code>; a sum that underflows is exact, Hauser 1996). The bounds are proved once for a rounding <code>Rnd</code> with error <code>u · (|z| + τ)</code> on a set of values closed under <code>+</code> and <code>−</code>. The standard model is <code>τ = tiny</code> on every value, and <code>Grid</code> is <code>τ = 0</code> on the multiples of <code>2⁻¹⁰⁷⁴</code>.</p>
+<p>The checker marks a bound <code>"proved"</code> where these theorems cover it. That takes three conditions:</p>
+<ul>
+<li>every engine’s <code>sum_order</code> is in the table above;</li>
+<li>the plan has no <code>fp32</code> column (Polars sums <code>Float32</code> in single precision);</li>
+<li>the measure’s argument, filter and groups are the same values on every engine.</li>
+</ul>
+<p>A route that rests on a proved bound has evidence <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>. The <code>sum_order</code> rows of DuckDB and Polars cite <code>StdModel.epsilon_sum</code> (<a href="../ledgers/realizability.html">realizability</a>).</p>
 <section id="against-the-correctly-rounded-sum" class="level2">
 <h2 class="anchored" data-anchor-id="against-the-correctly-rounded-sum">Against the correctly rounded sum</h2>
-<p>The reference’s <code>SUM</code> of doubles is the exact sum of the values rounded once (<a href="../semantics/reference-semantics.html#of-doubles">float aggregates</a>), and its <code>AVG</code> the exact mean rounded once (<code>floatSumCR</code>, <code>floatAvgCR</code>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/core/Sverify/Core/FloatExact.lean"><code>FloatExact.lean</code></a>). The core computes them on integers, since every finite double is a multiple of <code>2⁻¹⁰⁷⁴</code>, and proves without axioms that the result is the nearest double (<code>FloatCode.ofExactDiv_within</code>), within <code>u</code> of the exact value relatively (<code>FloatCode.ofExact_rel</code>), monotone, and a function of the multiset (<code>floatSumCR_perm</code>). <code>floatSumCR_mem</code>, <code>floatAvgCR_mem</code> and <code>floatSumCR_sign</code> state the checker’s bounds as theorems of it.</p>
-<p>An engine’s result is then within its order’s bound of the exact sum plus <code>u</code> of it:</p>
+<p>The reference’s <code>SUM</code> of doubles is the exact sum of the values rounded once (<a href="../semantics/reference-semantics.html#of-doubles">float aggregates</a>). Its <code>AVG</code> is the exact mean rounded once (<code>floatSumCR</code>, <code>floatAvgCR</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/core/Sverify/Core/FloatExact.lean"><code>FloatExact.lean</code></a>). The core computes them on integers, since every finite double is a multiple of <code>2⁻¹⁰⁷⁴</code>. It proves without axioms that the result is the nearest double (<code>FloatCode.ofExactDiv_within</code>), within <code>u</code> of the exact value relatively (<code>FloatCode.ofExact_rel</code>), monotone, and a function of the multiset (<code>floatSumCR_perm</code>).</p>
+<p><code>floatSumCR_mem</code>, <code>floatAvgCR_mem</code> and <code>floatSumCR_sign</code> state the checker’s bounds as theorems about the correctly rounded sum.</p>
+<p>An engine’s result is then within its order’s bound of the exact sum, plus <code>u</code> of it:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -613,11 +689,11 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p><code>float-bounds</code> cannot see the core’s definitions, so the reference’s value enters these as a hypothesis, <code>|r − Σ| ≤ u · |Σ|</code>, which <code>ofExact_rel</code> proves of it. <code>test_duckdb_is_within_the_bound_of_the_correctly_rounded_sum</code> (<code>python/tests/test_float_bounds.py</code>) checks both against DuckDB and Python’s <code>math.fsum</code>.</p>
+<p><code>float-bounds</code> cannot see the core’s definitions. So the reference’s value enters these theorems as a hypothesis, <code>|r − Σ| ≤ u · |Σ|</code>, which <code>ofExact_rel</code> proves of it. <code>test_duckdb_is_within_the_bound_of_the_correctly_rounded_sum</code> (<code>python/tests/test_float_bounds.py</code>) checks both bounds against DuckDB and Python’s <code>math.fsum</code>.</p>
 </section>
 <section id="through-arithmetic" class="level2">
 <h2 class="anchored" data-anchor-id="through-arithmetic">Through arithmetic</h2>
-<p><code>"epsilon_by_engine"</code> carries each column’s <code>ε</code> through the double arithmetic between the aggregates and the output (forward mode). <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Propagate.lean"><code>Propagate.lean</code></a> proves the rules: the reference rounds the exact result <code>z</code> of its inputs once, the engine rounds <code>z'</code> of its own, and <code>StdModel.transfer</code> adds the two roundings to the difference <code>Δ</code> of the exact results. With <code>|a| ≤ ma</code>, <code>|b| ≤ mb</code>:</p>
+<p><code>"epsilon_by_engine"</code> carries each column’s <code>ε</code> through the double arithmetic between the aggregates and the output (forward mode). <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Propagate.lean"><code>Propagate.lean</code></a> proves the rules. The reference rounds the exact result <code>z</code> of its inputs once, and the engine rounds <code>z'</code> of its own. <code>StdModel.transfer</code> adds the two roundings to the difference <code>Δ</code> of the exact results. With <code>|a| ≤ ma</code>, <code>|b| ≤ mb</code>:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -660,15 +736,33 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p>A comparison is exact where the ranges of its sides, widened by their <code>ε</code>, do not meet (<code>rule_threshold</code>): a filter, <code>CASE</code> condition, grouping key or sort key on it keeps the same rows on both sides. Where they meet, the rows may differ, and no column’s bound below or after it is marked proved.</p>
-<p>A comparison whose ranges meet can still be decided on the data. <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Margin.lean"><code>Margin.lean</code></a> bounds a group’s sum against the reference’s from its own row count <code>n</code> and <code>Σ |xᵢ|</code>, in any order an engine adds: <code>(γₙ + u) · Σ(|xᵢ| + tiny)</code> (<code>StdModel.epsilon_group</code>). The engine computes a check per group from its <code>SUM(ABS(x))</code> <code>A</code>: <code>|fl(v − t)| &gt; fl(cₙ · fl(A + n · tiny))</code>, <code>cₙ = (8n + 16) · 2⁻⁵³</code>, exact in doubles but for its two roundings. A group that passes is farther than twice the bound from <code>t</code> (<code>StdModel.check_sound</code>), so every evaluation of its sum, the check’s and the filter’s, lies on the reference’s side of <code>t</code> (<code>margin_sound</code>, <code>StdModel.margin_check</code>). The factor 2 covers an engine that computes the sum twice, in two orders. An <code>AVG</code>’s threshold has the same check over <code>n</code>: the engine’s mean is within <code>(γₙ + 4u) · Σ(|xᵢ| + tiny) / n</code> of the reference’s (<code>StdModel.epsilon_group_avg</code>), and the check is <code>|fl(v − t)| &gt; fl(cₙ · fl(fl(A + n · tiny) / n))</code>, <code>cₙ = (8n + 32) · 2⁻⁵³</code> (<code>StdModel.check_sound_avg</code>, <code>StdModel.margin_check_avg</code>). A row’s value against its partition’s window <code>SUM</code> or <code>AVG</code> over the whole partition (<code>x &gt; AVG(x) OVER (PARTITION BY k)</code>) has the same check per row, the bound from the partition’s count and <code>Σ|x|</code>, the threshold the row’s own value. The check plan computes <code>v − t</code> and the margin once each in a projection, so that an engine’s SQL does not repeat a window’s aggregate. The checker writes the check as a plan of its own (<code>Rel.marginCheck</code>, <code>"margin_checks"</code> of <code>--contract</code>), and the threshold filter it covers keeps the reference’s rows given it. <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> runs it on the engine before the plan: a flagged group refuses the run with a <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a> that counts them, or, verified with <code>on_inferred="warn"</code>, a warning, the flagged groups kept up to the bound, the warning counting them. A double <code>SUM</code> of exact values with no row cap has no number that bounds every group, but each group has its own bound: <code>"epsilon"</code> reports it as <code>"per_group"</code>, proved by <code>StdModel.epsilon_group</code>, in place of a missing <code>"abs"</code>.</p>
-<p>Each column whose range leaves out zero also has a relative bound, <code>ε</code> over the least magnitude of the reference’s value. A difference of nearly equal values has a range that reaches zero, so it gets none: cancellation loses relative accuracy, and the report does not claim it.</p>
-<p>The core’s own rounding meets the standard model: <code>float-bounds/FloatBridge/Codes.lean</code> (#1196) proves that <code>FloatCode.ofExact</code>, after the nearest multiple of <code>2⁻¹⁰⁷⁴</code>, is a <code>StdModel</code> (<code>FloatBridge.model</code>), and that on multiples of <code>2⁻¹⁰⁷⁴</code>, the values the core adds, it is <code>ofExact</code> (<code>model_fl_grid</code>). So the theorems here about <code>StdModel.fl</code> hold of the core’s codes with no trusted link; <code>NativeLink</code> remains the link for Lean’s <code>Float</code>. <code>float-bounds/FloatBridge/Sums.lean</code> carries it to the core’s sums: a <code>FloatSums</code> sum (<code>ANY</code>, <code>PAIRWISE</code>, <code>SEQUENTIAL</code>) of finite doubles is a <code>TreeSum</code> of their values (<code>FloatSums.treeSum</code>), so it meets the core’s <code>SumBound</code> (<code>FloatSums.sumBound</code>), which <code>Rel.AllowedP</code> otherwise takes as given. <code>float-bounds/FloatBridge/Orders.lean</code> does the same for the two orders without a shape in <code>SumOrder</code>. Kahan’s sum on codes (<code>kahanSum</code>) is <code>Rnd.kahan</code> step by step, so it meets <code>SumOrder</code> under <code>COMPENSATED</code> (<code>KahanSums.sumOrder</code>). A tree of sums whose constant runs enter as one product (<code>FloatSumsK</code>) is a <code>TreeSum</code> with <code>const</code> nodes, so it meets it under <code>SCALED_CONSTANT</code> (<code>FloatSumsK.sumOrder</code>). Both take the values to be doubles’ codes (<code>FloatCode.Dbl</code>, ruling 268), which the reference keeps (<code>Rel.eval_dbl</code>, <code>Expr.eval_dbl</code>).</p>
-<p><code>exp</code> is the platform’s <code>libm</code> on both sides, which IEEE 754 does not require to round correctly. <code>NativeLink.exp</code> trusts it to one ulp, as glibc’s manual lists for x86_64 and AArch64 (<a href="https://sourceware.org/glibc/manual/2.39/html_node/Errors-in-Math-Functions.html">Errors in Math Functions</a>, glibc 2.39, the largest error its tests found) and the probes measured (0.502 ulp on macOS, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/engines/duckdb/facts/duckdb-ulp-libm.json">duckdb-ulp-libm</a>), and <code>rule_exp</code> bounds <code>exp a</code>, <code>a ≤ ha</code>, by <code>εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + tiny)</code>. The other elementary functions stay tested. The checker evaluates the formulas exactly, in rationals (<code>core/Sverify/Core/ExactBound.lean</code>, <a href="https://github.com/AlexanderNenninger/substrait-lean/issues/660">#660</a>): square roots are rounded outward (<code>sqrtUp_sq</code>, <code>sqrtDown_sq</code>), <code>exp</code> is bounded above by <code>(1 - x/2⁶⁰)^(-2⁶⁰)</code> for <code>x ≥ 0</code> and <code>1 / (1 + |x|/2⁶⁰)^(2⁶⁰)</code> below 0, and a bound is written as a decimal at least <code>ε · (1 + 2⁻⁵⁰) + 2⁻¹⁰⁷⁴</code> (<code>upDecimal_ge</code>), so the double a JSON reader takes from it is at least <code>ε</code>.</p>
+<p>A comparison is exact where the ranges of its sides, widened by their <code>ε</code>, do not meet (<code>rule_threshold</code>). Then a filter, <code>CASE</code> condition, grouping key or sort key on the comparison keeps the same rows on both sides. Where the ranges meet, the rows may differ, and no column’s bound below or after the comparison is marked proved.</p>
+<p>A comparison whose ranges meet can still be decided on the data. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Margin.lean"><code>Margin.lean</code></a> bounds a group’s sum against the reference’s from its own row count <code>n</code> and <code>Σ |xᵢ|</code>, in any order an engine adds. The bound is <code>(γₙ + u) · Σ(|xᵢ| + tiny)</code> (<code>StdModel.epsilon_group</code>).</p>
+<p>The engine computes a check per group from its <code>SUM(ABS(x))</code> <code>A</code>: <code>|fl(v − t)| &gt; fl(cₙ · fl(A + n · tiny))</code>, <code>cₙ = (8n + 16) · 2⁻⁵³</code>. The check is exact in doubles but for its two roundings. A group that passes is farther than twice the bound from <code>t</code> (<code>StdModel.check_sound</code>). So every evaluation of its sum, the check’s and the filter’s, lies on the reference’s side of <code>t</code> (<code>margin_sound</code>, <code>StdModel.margin_check</code>). The factor 2 covers an engine that computes the sum twice, in two orders.</p>
+<p>An <code>AVG</code>’s threshold has the same check over <code>n</code>. The engine’s mean is within <code>(γₙ + 4u) · Σ(|xᵢ| + tiny) / n</code> of the reference’s (<code>StdModel.epsilon_group_avg</code>). The check is <code>|fl(v − t)| &gt; fl(cₙ · fl(fl(A + n · tiny) / n))</code>, <code>cₙ = (8n + 32) · 2⁻⁵³</code> (<code>StdModel.check_sound_avg</code>, <code>StdModel.margin_check_avg</code>).</p>
+<p>A row’s value against its partition’s window <code>SUM</code> or <code>AVG</code> over the whole partition (<code>x &gt; AVG(x) OVER (PARTITION BY k)</code>) has the same check per row. The bound comes from the partition’s count and <code>Σ|x|</code>, and the threshold is the row’s own value. The check plan computes <code>v − t</code> and the margin once each in a projection, so that an engine’s SQL does not repeat a window’s aggregate.</p>
+<p>The checker writes the check as a plan of its own (<code>Rel.marginCheck</code>, <code>"margin_checks"</code> of <code>--contract</code>). Given the check, the threshold filter it covers keeps the reference’s rows. <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> runs the check on the engine before the plan. A flagged group refuses the run with a <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a> that counts the flagged groups. Verified with <code>on_inferred="warn"</code>, the run gives a warning that counts them, and the flagged groups are kept up to the bound.</p>
+<p>A double <code>SUM</code> of exact values with no row cap has no number that bounds every group, but each group has its own bound. <code>"epsilon"</code> reports that bound as <code>"per_group"</code>, in place of a missing <code>"abs"</code> (<code>StdModel.epsilon_group</code>).</p>
+<p>Each column whose range leaves out zero also has a relative bound: <code>ε</code> over the least magnitude of the reference’s value. A difference of nearly equal values has a range that reaches zero and gets no relative bound: cancellation loses relative accuracy, and the report does not claim it.</p>
+<p>The core’s own rounding meets the standard model. <code>float-bounds/FloatBridge/Codes.lean</code> (#1196) proves that <code>FloatCode.ofExact</code>, after the nearest multiple of <code>2⁻¹⁰⁷⁴</code>, is a <code>StdModel</code> (<code>FloatBridge.model</code>). On multiples of <code>2⁻¹⁰⁷⁴</code>, the values the core adds, that model’s rounding is <code>ofExact</code> (<code>model_fl_grid</code>). So the theorems here about <code>StdModel.fl</code> hold of the core’s codes with no trusted link. <code>NativeLink</code> remains the link for Lean’s <code>Float</code>.</p>
+<p><code>float-bounds/FloatBridge/Sums.lean</code> carries the model to the core’s sums. A <code>FloatSums</code> sum (<code>ANY</code>, <code>PAIRWISE</code>, <code>SEQUENTIAL</code>) of finite doubles is a <code>TreeSum</code> of their values (<code>FloatSums.treeSum</code>). So it meets the core’s <code>SumBound</code> (<code>FloatSums.sumBound</code>), which <code>Rel.AllowedP</code> otherwise takes as given.</p>
+<p><code>float-bounds/FloatBridge/Orders.lean</code> does the same for the two orders without a shape in <code>SumOrder</code>:</p>
+<ul>
+<li>Kahan’s sum on codes (<code>kahanSum</code>) is <code>Rnd.kahan</code> step by step, so it meets <code>SumOrder</code> under <code>COMPENSATED</code> (<code>KahanSums.sumOrder</code>).</li>
+<li>A tree of sums whose constant runs enter as one product (<code>FloatSumsK</code>) is a <code>TreeSum</code> with <code>const</code> nodes. So it meets <code>SumOrder</code> under <code>SCALED_CONSTANT</code> (<code>FloatSumsK.sumOrder</code>).</li>
+</ul>
+<p>Both take the values to be doubles’ codes (<code>FloatCode.Dbl</code>, ruling 268), which the reference keeps (<code>Rel.eval_dbl</code>, <code>Expr.eval_dbl</code>).</p>
+<p><code>exp</code> is the platform’s <code>libm</code> on both sides, and IEEE 754 does not require <code>libm</code> to round correctly. <code>NativeLink.exp</code> trusts it to one ulp. That is what glibc’s manual lists for x86_64 and AArch64 (<a href="https://sourceware.org/glibc/manual/2.39/html_node/Errors-in-Math-Functions.html">Errors in Math Functions</a>, glibc 2.39, the largest error its tests found). The probes measured 0.502 ulp on macOS (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-ulp-libm.json">duckdb-ulp-libm</a>). <code>rule_exp</code> bounds <code>exp a</code>, <code>a ≤ ha</code>, by <code>εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + tiny)</code>. The other elementary functions stay tested.</p>
+<p>The checker evaluates the formulas exactly, in rationals (<code>core/Sverify/Core/ExactBound.lean</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/660">#660</a>):</p>
+<ul>
+<li>square roots are rounded outward (<code>sqrtUp_sq</code>, <code>sqrtDown_sq</code>);</li>
+<li><code>exp</code> is bounded above by <code>(1 - x/2⁶⁰)^(-2⁶⁰)</code> for <code>x ≥ 0</code>, and by <code>1 / (1 + |x|/2⁶⁰)^(2⁶⁰)</code> below 0;</li>
+<li>a bound is written as a decimal at least <code>ε · (1 + 2⁻⁵⁰) + 2⁻¹⁰⁷⁴</code> (<code>upDecimal_ge</code>), so the double a JSON reader takes from it is at least <code>ε</code>.</li>
+</ul>
 </section>
 <section id="one-operations-bounds-and-overflow" class="level2">
 <h2 class="anchored" data-anchor-id="one-operations-bounds-and-overflow">One operation’s bounds and overflow</h2>
-<p>The checker bounds a double <code>+</code>, <code>-</code>, <code>*</code> and <code>/</code> from its inputs’ bounds (<code>faddBound</code>, <code>fmulBound</code>, <code>fdivBound</code> in <code>analysis/Sverify/Analysis/Contracts.lean</code>), so chains such as <code>(a + b) * c</code> have bounds, and a result the bounds keep below the largest double needs no “stays finite” precondition on the data (<code>BinFn.mayInf</code>). The core states one fact per operation on scaled values and proves all but <code>exp_fin</code> in <code>FloatArith.lean</code>; <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Arith.lean"><code>Arith.lean</code></a> proves each for native doubles decoded within <code>2u</code> of the codes’ values:</p>
+<p>The checker bounds a double <code>+</code>, <code>-</code>, <code>*</code> and <code>/</code> from its inputs’ bounds (<code>faddBound</code>, <code>fmulBound</code>, <code>fdivBound</code> in <code>analysis/Sverify/Analysis/Contracts/Transfer.lean</code>). So chains such as <code>(a + b) * c</code> have bounds. A result the bounds keep below the largest double needs no “stays finite” precondition on the data (<code>BinFn.mayInf</code>). The core states one fact per operation on scaled values, and proves all but <code>exp_fin</code> in <code>FloatArith.lean</code>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Arith.lean"><code>Arith.lean</code></a> proves each fact for native doubles decoded within <code>2u</code> of the codes’ values:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -712,27 +806,31 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tbody>
 </table>
 <p>Scaled by <code>2¹⁰⁷⁴</code>, <code>u · tiny</code> is <code>1/2</code>, which the core’s integer forms round up to <code>1</code>.</p>
-<p>The checker’s bound of a finite <code>x + y</code>, <code>x - y</code> and <code>x * y</code> is the exact result’s ends rounded as the operation rounds them (<code>FloatCode.fadd_fin</code>, <code>fmul_fin</code>, <code>ofExact_mono</code>): rounding is monotone, so no widening by an error term is needed, and a sum or product of non-negative doubles starts at <code>0</code> without a special case. So <code>x ∈ [0, 1]</code>, <code>y ∈ [0, 1]</code> give <code>x + y</code> in <code>[0, 2]</code>, and <code>amount ∈ [0, 10³⁰⁰)</code> gives <code>amount * 3 + 1</code> in <code>[1, 3 · 10³⁰⁰]</code>. A quotient by one divisor <code>d ≠ 0</code> (<code>a / 8</code>) is bounded the same way, by <code>ofExactDiv_mono</code> on the dividend’s ends. A quotient by a divisor with a range keeps the error bound of <code>div_scaled</code>, raised to <code>0</code> for a non-negative dividend and a positive divisor (<code>faddBound</code>, <code>fmulBound</code>, <code>fdivBound</code>, <code>fdivBoundS</code> in <code>analysis/Sverify/Analysis/Contracts/Transfer.lean</code>). A sum of two bounds with finite lower ends keeps the sum of the ends as its lower end, and a product of two with finite lower ends at least <code>0</code> the product of them, whatever the operands are above (<code>+∞</code> and NaN included, <code>FloatCode.fadd_lower</code>, <code>fmul_lower</code>): <code>amount &gt;= 0</code> alone gives <code>amount * 3 + 1</code> at least <code>1</code>, and proves it positive. A difference has no lower end from them.</p>
+<p>The checker’s bound of a finite <code>x + y</code>, <code>x - y</code> and <code>x * y</code> is the exact result’s ends rounded as the operation rounds them (<code>FloatCode.fadd_fin</code>, <code>fmul_fin</code>, <code>ofExact_mono</code>). Rounding is monotone, so no widening by an error term is needed. A sum or product of non-negative doubles starts at <code>0</code> without a special case. So <code>x ∈ [0, 1]</code>, <code>y ∈ [0, 1]</code> give <code>x + y</code> in <code>[0, 2]</code>, and <code>amount ∈ [0, 10³⁰⁰)</code> gives <code>amount * 3 + 1</code> in <code>[1, 3 · 10³⁰⁰]</code>.</p>
+<p>A quotient by one divisor <code>d ≠ 0</code> (<code>a / 8</code>) is bounded the same way, by <code>ofExactDiv_mono</code> on the dividend’s ends. A quotient by a divisor with a range keeps the error bound of <code>div_scaled</code>. That bound is raised to <code>0</code> for a non-negative dividend and a positive divisor (<code>faddBound</code>, <code>fmulBound</code>, <code>fdivBound</code>, <code>fdivBoundS</code> in <code>analysis/Sverify/Analysis/Contracts/Transfer.lean</code>).</p>
+<p>A sum of two bounds with finite lower ends keeps the sum of the ends as its lower end. A product of two bounds with finite lower ends at least <code>0</code> keeps the product of the ends. Both hold whatever the operands are above, <code>+∞</code> and NaN included (<code>FloatCode.fadd_lower</code>, <code>fmul_lower</code>). So <code>amount &gt;= 0</code> alone gives <code>amount * 3 + 1</code> at least <code>1</code>, and proves it positive. A difference has no lower end from them.</p>
 </section>
 </section>
-<section id="the-generic-properties-of-statistical-aggregates" class="level1">
-<h1>The generic properties of statistical aggregates</h1>
-<p>An engine’s <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> have the generic properties (<code>StatProps</code>, <a href="../semantics/reference-semantics.html#statistical-aggregates">reference semantics</a>), and the reference’s own value is the exact moments rounded once (<a href="../semantics/reference-semantics.html#statistical-aggregates">statistical aggregates</a>), within half an ulp of the exact value, so an engine is within these bounds plus that of it (<code>Epsilon.statEps</code>). <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/CoreKappa.lean"><code>CoreKappa.lean</code></a> proves the properties of Lean’s native two-pass results: <code>core_var_k</code>, <code>core_cov_k</code> and <code>core_corr_k</code> for two-pass on the decoded doubles, and <code>core_stddev</code> with <code>sd_mono</code> for the deviation. Decoding moves a co-moment by <code>2u (√(S_xx Q'_y) + √(S_yy Q'_x)) + 4u² √(Q'_x Q'_y)</code> (<code>decode_cov</code>), which the bounds absorb. The bounds are the ones below, with the constants rounded up to cover DuckDB’s algorithm and the final division; for <code>CORR</code> one witness <code>R</code> stands for all the square roots, which keeps the statement small.</p>
-<p>The generic bound, <code>128 n² u B²</code> with <code>B = max |xᵢ|</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/CoreStats.lean"><code>CoreStats.lean</code></a>), does not scale with the spread. For a variance it is about <code>128 · n · u · B²</code>: far below the last digit that matters for CPU percentages (<code>B = 100</code>), and <code>1.4 · 10⁴</code> for <code>10⁶</code> values near <code>10⁶</code> that vary by about <code>1</code> (timestamps in seconds), against a variance of about <code>1</code>.</p>
+<section id="generic-properties-of-statistical-aggregates" class="level1">
+<h1>Generic properties of statistical aggregates</h1>
+<p>An engine’s <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> have the generic properties (<code>StatProps</code>, <a href="../semantics/reference-semantics.html#statistical-aggregates">reference semantics</a>). The reference’s own value is the exact moments rounded once (<a href="../semantics/reference-semantics.html#statistical-aggregates">statistical aggregates</a>), within half an ulp of the exact value. So an engine is within these bounds plus that half ulp of the reference (<code>Epsilon.statEps</code>).</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CoreKappa.lean"><code>CoreKappa.lean</code></a> proves the properties of Lean’s native two-pass results. <code>core_var_k</code>, <code>core_cov_k</code> and <code>core_corr_k</code> cover two-pass on the decoded doubles. <code>core_stddev</code> with <code>sd_mono</code> covers the deviation. Decoding moves a co-moment by <code>2u (√(S_xx Q'_y) + √(S_yy Q'_x)) + 4u² √(Q'_x Q'_y)</code> (<code>decode_cov</code>), which the bounds absorb.</p>
+<p>The bounds are the ones below, with the constants rounded up to cover DuckDB’s algorithm and the final division. For <code>CORR</code>, one witness <code>R</code> stands for all the square roots, which keeps the statement small.</p>
+<p>The generic bound, <code>128 n² u B²</code> with <code>B = max |xᵢ|</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CoreStats.lean"><code>CoreStats.lean</code></a>), does not scale with the spread. For a variance it is about <code>128 · n · u · B²</code>. That is far below the last digit that matters for CPU percentages (<code>B = 100</code>). For <code>10⁶</code> values near <code>10⁶</code> that vary by about <code>1</code> (timestamps in seconds), it is <code>1.4 · 10⁴</code>, against a variance of about <code>1</code>.</p>
 <p>Bounds that scale with the spread are proved for three of the algorithms:</p>
 <ul>
-<li>Two-pass (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/TwoPassRel.lean"><code>TwoPassRel.lean</code></a>, <code>twoPass_var_rel</code>): <code>|Ŝ − S| ≤ 8 n u S + 80 n² u² Σx² + 8 n² u · tiny</code>. The error of the mean adds <code>n ε²</code> to the sum of squares, because the deviations from the exact mean sum to <code>0</code>, so the bound is first order in <code>u</code> relative to <code>S</code> itself.</li>
-<li>Welford’s update within one thread (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/WelfordRel.lean"><code>WelfordRel.lean</code></a>, <code>welfordVar_rel</code>): <code>|Ŝ − S| ≤ 32 n u √(Q' S) + 104 n² u² Q' + 4 n u · tiny</code>, <code>Q' = Σ (|x| + tiny)²</code>. This is the first-order behaviour Chan, Golub and LeVeque (1983) describe. It needs the model to know that a double rounds to itself (<code>StdModel.idem</code>, <code>StdModel.zero</code>), which makes Welford’s first step exact.</li>
-<li>DuckDB’s parallel aggregation, Welford’s update in each thread and Chan’s merge of the threads’ states in any order (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/MergeRel.lean"><code>MergeRel.lean</code></a>, <code>chanVar_rel</code>): <code>|Ŝ − S| ≤ 148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny</code>. DuckDB’s merge computes the mean with a fused multiply-add (<code>dmean_spec</code>). A merge of <code>a</code> and <code>b</code> values adds <code>2 min(a, b)</code> to a weight that stays below <code>2 n (⌈log₂ n⌉ + 1)</code> (<code>Lw_merge</code>), and the constants take <code>⌈log₂ n⌉ ≤ 32</code>.</li>
+<li>Two-pass (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/TwoPassRel.lean"><code>TwoPassRel.lean</code></a>, <code>twoPass_var_rel</code>): <code>|Ŝ − S| ≤ 8 n u S + 80 n² u² Σx² + 8 n² u · tiny</code>. The error of the mean adds <code>n ε²</code> to the sum of squares, because the deviations from the exact mean sum to <code>0</code>. So the bound is first order in <code>u</code> relative to <code>S</code> itself.</li>
+<li>Welford’s update within one thread (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/WelfordRel.lean"><code>WelfordRel.lean</code></a>, <code>welfordVar_rel</code>): <code>|Ŝ − S| ≤ 32 n u √(Q' S) + 104 n² u² Q' + 4 n u · tiny</code>, with <code>Q' = Σ (|x| + tiny)²</code>. This is the first-order behaviour Chan, Golub and LeVeque (1983) describe. The proof needs the model to know that a double rounds to itself (<code>StdModel.idem</code>, <code>StdModel.zero</code>), which makes Welford’s first step exact.</li>
+<li>DuckDB’s parallel aggregation: Welford’s update in each thread, and Chan’s merge of the threads’ states in any order (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/MergeRel.lean"><code>MergeRel.lean</code></a>, <code>chanVar_rel</code>): <code>|Ŝ − S| ≤ 148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny</code>. DuckDB’s merge computes the mean with a fused multiply-add (<code>dmean_spec</code>). A merge of <code>a</code> and <code>b</code> values adds <code>2 min(a, b)</code> to a weight that stays below <code>2 n (⌈log₂ n⌉ + 1)</code> (<code>Lw_merge</code>). The constants take <code>⌈log₂ n⌉ ≤ 32</code>.</li>
 </ul>
 <p>The covariance has the same kind of bounds, with <code>S_xx</code>, <code>S_yy</code> the co-moments of each side and <code>Q'_x = Σ (|x| + tiny)²</code>:</p>
 <ul>
-<li>Two-pass (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/CovTwoPass.lean"><code>CovTwoPass.lean</code></a>, <code>twoPass_cov_rel</code>): <code>|Ĉ − C| ≤ 6 n u √(S_xx S_yy) + 1.1 u (√(Q'_y S_xx) + √(Q'_x S_yy)) + 120 n² u² √(Q'_x Q'_y) + 4 n² u · tiny</code>.</li>
-<li>DuckDB’s parallel aggregation, Welford’s update and the merge with the weighted mean (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/CovRel.lean"><code>CovRel.lean</code></a>, <code>chanCov_rel</code>): <code>|Ĉ − C| ≤ 70 n u (√(Q'_x S_yy) + √(Q'_y S_xx)) + 11 n u √(S_xx S_yy) + 3961 n² u² √(Q'_x Q'_y) + 793 n u · tiny</code>.</li>
+<li>Two-pass (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CovTwoPass.lean"><code>CovTwoPass.lean</code></a>, <code>twoPass_cov_rel</code>): <code>|Ĉ − C| ≤ 6 n u √(S_xx S_yy) + 1.1 u (√(Q'_y S_xx) + √(Q'_x S_yy)) + 120 n² u² √(Q'_x Q'_y) + 4 n² u · tiny</code>.</li>
+<li>DuckDB’s parallel aggregation, Welford’s update and the merge with the weighted mean (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CovRel.lean"><code>CovRel.lean</code></a>, <code>chanCov_rel</code>): <code>|Ĉ − C| ≤ 70 n u (√(Q'_x S_yy) + √(Q'_y S_xx)) + 11 n u √(S_xx S_yy) + 3961 n² u² √(Q'_x Q'_y) + 793 n u · tiny</code>.</li>
 </ul>
-<p>By Cauchy–Schwarz every partial co-moment and every increment is at most <code>√(S_xx S_yy)</code> (<code>comoment_sq_le</code>), which is what the proofs scale with.</p>
-<p>For those timestamps (<code>10⁶</code> rows near <code>10⁶</code>, spread <code>1</code>), Welford’s bound on the variance is about <code>32 · 10⁶ · 1.1 · 10⁻¹⁶ · 10⁶ ≈ 3.6 · 10⁻³</code>, the parallel one’s about <code>1.6 · 10⁻²</code>, and two-pass’s about <code>10⁻⁶</code>, against a variance of <code>1</code>.</p>
-<p>DuckDB’s own results have the properties the reference allows: <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/Chan.lean"><code>Chan.lean</code></a> and <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/ChanCorr.lean"><code>ChanCorr.lean</code></a> prove them for Welford’s update with Chan’s merge in any tree, as DuckDB computes them:</p>
+<p>By Cauchy–Schwarz every partial co-moment and every increment is at most <code>√(S_xx S_yy)</code> (<code>comoment_sq_le</code>). The proofs scale with that quantity.</p>
+<p>Take those timestamps again (<code>10⁶</code> rows near <code>10⁶</code>, spread <code>1</code>), whose variance is <code>1</code>. Welford’s bound on the variance is about <code>32 · 10⁶ · 1.1 · 10⁻¹⁶ · 10⁶ ≈ 3.6 · 10⁻³</code>. The parallel bound is about <code>1.6 · 10⁻²</code>, and two-pass’s about <code>10⁻⁶</code>.</p>
+<p>DuckDB’s own results have the properties the reference allows. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Chan.lean"><code>Chan.lean</code></a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/ChanCorr.lean"><code>ChanCorr.lean</code></a> prove them for Welford’s update with Chan’s merge in any tree, as DuckDB computes them:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -771,23 +869,40 @@ main .ledger-meta p { margin-bottom: 0.75rem; }
 </tr>
 </tbody>
 </table>
-<p><code>vEval_nonneg</code> needs two facts of IEEE rounding beyond the standard model: rounding is monotone (<code>StdModel.Mono</code>), and doubles are multiples of <code>2⁻¹⁰⁷⁴</code> that round relatively (<code>Grid</code>). With them Welford’s new mean lies between the old one and the value, so the two differences it multiplies have one sign. DuckDB’s and Spark’s <code>stat_algo</code> rows cite <code>core_var_chan</code> (<a href="../ledgers/realizability.html">realizability</a>).</p>
-<p>Polars computes the same state with other kernels (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/SchubertGertz.lean"><code>SchubertGertz.lean</code></a>): a two-pass block of at most 128 values, its sums in any order and each square rounded or fused into its addition (<code>Block</code>), Welford’s update for groups, and Schubert and Gertz’s merge (<code>sgMerge</code>). The merge’s correction term <code>n_b (m_b − m) Δ</code> cancels in <code>m_b − m</code>, whose error is about <code>u |m|</code>; times <code>n_b |Δ|</code> that is within the tree invariant’s <code>u A Σ|D|</code> term. Any merge that meets <code>MergeSpec</code> keeps the invariant (<code>tInv_merge_of</code>), DuckDB’s (<code>dMerge_spec</code>) and Polars’s (<code>sgMerge_spec</code>) among them, so Polars’s co-moment is within DuckDB’s bound (<code>plVar_rel</code>) and its <code>VAR_*</code>, clamped at <code>0</code> as <code>VarState::finalize</code> does, within <code>varTol</code> (<code>core_var_polars</code>). The fuzz (<code>polars-var-bound</code>) measured <code>1.03 n u √(Q' S)</code> against the proved <code>148</code>. Polars’s <code>agg.var</code> row cites <code>core_var_polars</code>.</p>
-<p>Polars’s <code>COVAR_*</code> (<code>CovState</code>, <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/CovSG.lean"><code>CovSG.lean</code></a>) merges with Schubert and Gertz’s update too, which falls outside Chan’s constants: its <code>n_b (m_b − m̂)</code> term carries <code>u n_b |Δ_x| |Δ_y|</code> that Chan’s merge does not. Any merge that meets <code>CMergeSpec C</code> keeps the covariance invariant at the constants <code>C</code> (<code>cInv_merge_of</code>), and Schubert and Gertz’s meets it at <code>CConst.sg</code> (<code>sgCov_spec</code>). A two-pass block of pairs meets the invariant with <code>D_x = √(n S_xx)</code> (<code>cInvC_block</code>), so every plan of blocks, single pairs and merges does (<code>cInvC_pcrun</code>). The invariant’s bound over any constants (<code>covRel_of_cInvC</code>) gives the co-moment within <code>106 n u (…)</code> (<code>plCov_rel</code>, DuckDB’s <code>70</code>), and <code>COVAR_*</code> within <code>covTolK 107</code> (<code>core_cov_polars</code>, <code>StatTol.sg</code> in <code>StatProps.lean</code>, ruling 271). Its <code>CORR</code> (<a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/CorrSG.lean"><code>CorrSG.lean</code></a>) keeps one <code>PearsonState</code>, whose two sides and co-moment are, term for term, the variance’s and the covariance’s states over the same means (<code>PRRun.proj</code>). <code>dp_xy / √(dp_xx · dp_yy)</code> takes three roundings, fewer than DuckDB’s formula, and stays within <code>1 + 3E/L + 8u</code> at Chan’s <code>corrErr</code> (<code>corr_pl_le</code>, <code>core_corr_polars</code>). The <code>agg.stat</code> row cites <code>core_cov_polars</code> and is proved (<a href="https://github.com/AlexanderNenninger/substrait-lean/issues/1808">#1808</a>).</p>
-<p><code>Epsilon.statEps</code> reports these bounds per column: a <code>VAR_*</code>’s and a <code>COVAR_*</code>’s are <code>epsilon_var_cr</code> and <code>epsilon_cov_cr</code> for ranges <code>[-B, B]</code> (a pair’s two sides each, <code>BinFn.pair</code>) and the row cap <code>n</code>, proved on the engines <code>statsProvedOn</code> names for the measure’s group (<code>"proved_on"</code>: DuckDB, Polars and Spark for <code>VAR_*</code> and <code>STDDEV_*</code>, DuckDB and Spark for <code>COVAR_*</code>) and tested on the others. A <code>STDDEV_*</code>’s is <code>epsilon_stddev_cr</code>: the variance’s bound passes through the square root as <code>|√a − √b| ≤ √|a − b|</code>, so it needs no lower bound on the variance. <code>CORR</code> has none: its error grows as a side’s variance shrinks, and ranges give no lower bound on a variance. Snowflake’s textbook formula on values shifted by their group’s mean is the corrected two-pass algorithm; the shift keeps the reference’s value (<code>momentNum_shift</code>), and <a href="https://github.com/AlexanderNenninger/substrait-lean/blob/main/float-bounds/FloatBounds/CorrTwoPass.lean"><code>CorrTwoPass.lean</code></a> bounds it for any shift <code>c</code> and any summation order (<code>StdModel.Summed</code>): <code>corrTwoPass_error</code> puts the result within <code>(2n + 9) u W + 7 u K √(n W) + 128 n² u² W + 64 n² u · tiny</code> of <code>S</code>, where <code>W = Σ (|xᵢ − c| + tiny)²</code> and <code>K = |Σ (xᵢ − c)|</code>. For the group’s computed mean, <code>K</code> is of order <code>n u</code> and <code>W</code> is <code>S</code> to first order, so the bound is <code>(2n + 9) u S</code> to first order. The private fuzz measured <code>2 n u S</code>. Snowflake’s <code>stat_algo</code> row, which cites the theorem, is private.</p>
-<p><code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> keep their descriptions in the checker (“a double ≥ 0 or NULL”, “a double or NULL”): a useful upper bound of the variance also needs Popoviciu’s inequality, the arguments of <code>COVAR</code> and <code>CORR</code> are pairs whose components the abstract domain does not bound, and no contract can state the lower bound on the variances that <code>corr_le</code> needs.</p>
+<p><code>vEval_nonneg</code> needs two facts of IEEE rounding beyond the standard model. Rounding is monotone (<code>StdModel.Mono</code>), and doubles are multiples of <code>2⁻¹⁰⁷⁴</code> that round relatively (<code>Grid</code>). With them, Welford’s new mean lies between the old one and the value. So the two differences that Welford’s update multiplies have one sign. DuckDB’s and Spark’s <code>stat_algo</code> rows cite <code>core_var_chan</code> (<a href="../ledgers/realizability.html">realizability</a>).</p>
+<p>Polars computes the same state with other kernels (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/SchubertGertz.lean"><code>SchubertGertz.lean</code></a>):</p>
+<ul>
+<li>a two-pass block of at most 128 values, its sums in any order and each square rounded or fused into its addition (<code>Block</code>);</li>
+<li>Welford’s update for groups;</li>
+<li>Schubert and Gertz’s merge (<code>sgMerge</code>).</li>
+</ul>
+<p>The merge’s correction term <code>n_b (m_b − m) Δ</code> cancels in <code>m_b − m</code>, whose error is about <code>u |m|</code>. Times <code>n_b |Δ|</code>, that error is within the tree invariant’s <code>u A Σ|D|</code> term.</p>
+<p>Any merge that meets <code>MergeSpec</code> keeps the invariant (<code>tInv_merge_of</code>). DuckDB’s merge (<code>dMerge_spec</code>) and Polars’s (<code>sgMerge_spec</code>) both meet it. So Polars’s co-moment is within DuckDB’s bound (<code>plVar_rel</code>). Its <code>VAR_*</code>, clamped at <code>0</code> as <code>VarState::finalize</code> does, is within <code>varTol</code> (<code>core_var_polars</code>). The fuzz (<code>polars-var-bound</code>) measured <code>1.03 n u √(Q' S)</code> against the proved <code>148</code>, and Polars’s <code>agg.var</code> row cites <code>core_var_polars</code>.</p>
+<p>Polars’s <code>COVAR_*</code> (<code>CovState</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CovSG.lean"><code>CovSG.lean</code></a>) merges with Schubert and Gertz’s update too, which falls outside Chan’s constants. Its <code>n_b (m_b − m̂)</code> term carries <code>u n_b |Δ_x| |Δ_y|</code>, which Chan’s merge does not. Any merge that meets <code>CMergeSpec C</code> keeps the covariance invariant at the constants <code>C</code> (<code>cInv_merge_of</code>). Schubert and Gertz’s merge meets it at <code>CConst.sg</code> (<code>sgCov_spec</code>).</p>
+<p>A two-pass block of pairs meets the invariant with <code>D_x = √(n S_xx)</code> (<code>cInvC_block</code>). So every plan of blocks, single pairs and merges meets it (<code>cInvC_pcrun</code>). The invariant’s bound over any constants (<code>covRel_of_cInvC</code>) gives the co-moment within <code>106 n u (…)</code>, against DuckDB’s <code>70</code> (<code>plCov_rel</code>). <code>COVAR_*</code> is then within <code>covTolK 107</code> (<code>core_cov_polars</code>, <code>StatTol.sg</code> in <code>StatProps.lean</code>, ruling 271).</p>
+<p>Polars’s <code>CORR</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CorrSG.lean"><code>CorrSG.lean</code></a>) keeps one <code>PearsonState</code>. Its two sides and co-moment are, term for term, the variance’s and the covariance’s states over the same means (<code>PRRun.proj</code>). <code>dp_xy / √(dp_xx · dp_yy)</code> takes three roundings, fewer than DuckDB’s formula. It stays within <code>1 + 3E/L + 8u</code> at Chan’s <code>corrErr</code> (<code>corr_pl_le</code>, <code>core_corr_polars</code>). The <code>agg.stat</code> row cites <code>core_cov_polars</code> and is proved (<a href="https://github.com/AlexanderNenninger/sverify/issues/1808">#1808</a>).</p>
+<p><code>Epsilon.statEps</code> reports these bounds per column. A <code>VAR_*</code>’s and a <code>COVAR_*</code>’s bounds are <code>epsilon_var_cr</code> and <code>epsilon_cov_cr</code>, for ranges <code>[-B, B]</code> and the row cap <code>n</code>. For a pair, each of its two sides has a range (<code>BinFn.pair</code>). The bounds are proved on the engines <code>statsProvedOn</code> names for the measure’s group, and tested on the others. <code>"proved_on"</code> lists DuckDB, Polars and Spark for <code>VAR_*</code>, <code>STDDEV_*</code> and <code>COVAR_*</code>.</p>
+<p>A <code>STDDEV_*</code>’s bound is <code>epsilon_stddev_cr</code>. The variance’s bound passes through the square root as <code>|√a − √b| ≤ √|a − b|</code>, so it needs no lower bound on the variance. <code>CORR</code> has no bound: its error grows as a side’s variance shrinks, and ranges give no lower bound on a variance.</p>
+<p>Snowflake’s textbook formula on values shifted by their group’s mean is the corrected two-pass algorithm. The shift keeps the reference’s value (<code>momentNum_shift</code>). <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CorrTwoPass.lean"><code>CorrTwoPass.lean</code></a> bounds the algorithm for any shift <code>c</code> and any summation order (<code>StdModel.Summed</code>).</p>
+<p>The result is within <code>(2n + 9) u W + 7 u K √(n W) + 128 n² u² W + 64 n² u · tiny</code> of <code>S</code> (<code>corrTwoPass_error</code>). Here <code>W = Σ (|xᵢ − c| + tiny)²</code> and <code>K = |Σ (xᵢ − c)|</code>. For the group’s computed mean, <code>K</code> is of order <code>n u</code> and <code>W</code> is <code>S</code> to first order, so the bound is <code>(2n + 9) u S</code> to first order. The private fuzz measured <code>2 n u S</code>. Snowflake’s <code>stat_algo</code> row, which cites the theorem, is private.</p>
+<p><code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> keep their descriptions in the checker (“a double ≥ 0 or NULL”, “a double or NULL”), for three reasons:</p>
+<ul>
+<li>a useful upper bound of the variance also needs Popoviciu’s inequality;</li>
+<li>the arguments of <code>COVAR</code> and <code>CORR</code> are pairs whose components the abstract domain does not bound;</li>
+<li>no contract can state the lower bound on the variances that <code>corr_le</code> needs.</li>
+</ul>
 </section>
 <section id="checking-the-proofs" class="level1">
 <h1>Checking the proofs</h1>
 <div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: builds or tests the repository, which needs elan and takes minutes</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">poe</span> check-float-bounds</span></code></pre></div>
-<p>The package builds in about a minute on a laptop once Mathlib’s oleans are fetched, and every theorem depends only on Lean’s standard axioms.</p>
+<p>The package builds in about a minute on a laptop once Mathlib’s oleans are fetched. Every theorem depends only on Lean’s standard axioms.</p>
 </section>
 <section id="alternatives-considered" class="level1">
 <h1>Alternatives considered</h1>
 <ul>
-<li>Mathlib in the core package: simplest to wire, but every build would pull Mathlib, the toolchain would follow Mathlib’s releases, and cold CI builds would get much slower.</li>
-<li>FloatSpec (a Flocq port) or Flean: more faithful (round to nearest even, ulps), but they pin other Lean versions and are incomplete. The standard model is all the bounds need; it can later be derived from one of them, or from Lean’s own <code>Float</code> model.</li>
+<li>Mathlib in the core package is the simplest to wire. Every build would then pull Mathlib and follow Mathlib’s releases for its toolchain, and cold CI builds would get much slower.</li>
+<li>FloatSpec (a Flocq port) and Flean are more faithful (round to nearest even, ulps), but they pin other Lean versions and are incomplete. The bounds need only the standard model, which can later be derived from one of them or from Lean’s own <code>Float</code> model.</li>
 </ul>
 
 
