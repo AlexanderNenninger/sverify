@@ -124,7 +124,7 @@ try:
     audited.refresh(audit=True)
 except AuditError as e:
     print(e)
-# orders: the change feed v1→v2 does not turn the state into snapshot v2; nothing was applied. ...
+# orders@v1→v2: the batches of source 'orders' do not match its table read again in full, so its assumption broke: lines are only appended; nothing was applied. ...
 ```
 
 Nothing was applied, so the node and its sinks keep the last state that passed. A source with no metadata, such as this one, has its preconditions checked on the rows of every batch (`checked on data` in the report).
@@ -135,7 +135,7 @@ Four functions build a source or a sink from a plain function or a directory, fo
 
 - `from_query(fn, cursor_on="ts", name=...)`: `fn(since)` returns the rows whose `cursor_on` column is greater than `since`, and the next read starts from the greatest value it returned. It assumes rows arrive in order of that column, and the report says so;
 - `from_frame(fn, name=...)`: `fn()` returns the whole table on every refresh, which sverify diffs, so nothing is assumed;
-- `from_files(path, format="parquet", name=...)`: the files new in a directory since the last refresh, appended. The path may be local or a URI such as `s3://bucket/drop`;
+- `from_files(path, format="parquet", name=...)`: the files new in a directory since the last refresh, appended. The path may be local, relative to the directory the source is built in, or a URI such as `s3://bucket/drop`;
 - `sink_from(fn, name=...)`: hands the node's whole table to `fn` whenever it changes.
 
 ```python
@@ -165,7 +165,7 @@ print(saved[-1].to_pylist())
 
 Path("drop").mkdir()
 pq.write_table(payments, "drop/part-0.parquet")
-dropped = big(from_files(str(Path("drop").resolve()), name="payments"))
+dropped = big(from_files("drop", name="payments"))
 dropped.refresh()
 print(dropped.to_arrow().to_pylist())
 # [{'id': 1, 'ts': 10, 'amount': 30}]
@@ -213,7 +213,7 @@ Either way, a restarted job computes the node again from its sources: the sink's
 
 ## Passing credentials
 
-Name the secrets a source or sink uses, and read their values where you open the connection. Reports, contracts and logs then show the names only. The helpers and `Source` take `credentials=`. Read the value inside the function with `Secret(name).value()`:
+Name the secrets a source or sink uses, and read their values where you open the connection. Reports, contracts and logs then show the names only. The helpers, `Source` and `Sink` take `credentials=`. Read the value inside the function with `Secret(name).value()`:
 
 ```python
 from sverify.io import Secret, Storage
@@ -233,16 +233,16 @@ for use in secured.credentials():
 # writes big_payments (big_payments) with warehouse
 ```
 
-A source or sink that reaches an object store holds a `Storage` as its `storage_options` attribute, as the Delta source and sink do, and calls `options()` when it opens a table. `Storage` resolves the secrets by name each time, and `node.credentials()` lists it:
+A source or sink that reaches an object store passes a `Storage` as `credentials=`, and calls its `options()` when it opens a table. `Storage` resolves the secrets by name each time. `node.credentials()` lists what each source and sink declares, with the scope its `reads=` and `writes=` give; sverify doesn't see what your code opens:
 
 ```python
 class ObjectStoreSink(Sink):
     def __init__(self, uri):
-        super().__init__("exports", location=uri)
-        self.storage_options = Storage(credentials="lake")
+        self.lake = Storage(credentials="lake")
+        super().__init__("exports", location=uri, credentials=self.lake)
 
     def write(self, change):
-        options = self.storage_options.options()  # resolved now, never stored
+        options = self.lake.options()  # resolved now, never stored
         ...
 
 

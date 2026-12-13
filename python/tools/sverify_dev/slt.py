@@ -63,6 +63,7 @@ import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
+from decimal import Decimal, InvalidOperation
 from multiprocessing import connection as mp_connection
 from multiprocessing.connection import Connection
 from pathlib import Path
@@ -400,12 +401,39 @@ def _sorted(values: list[str], ncols: int, sort: str) -> list[str]:
     return values
 
 
+class Double(str):
+    """A formatted value of a floating-point column (`Formatter.rows`), or of
+    a column the record declares `R` (`matches`), which compares
+    approximately: Lean prints doubles with six decimals."""
+
+    __slots__ = ()
+
+
+class Text(str):
+    """A value of a column the record declares `T` (`matches`): it compares
+    as text, also where it reads as a number."""
+
+    __slots__ = ()
+
+
 def _same_value(a: str, b: str) -> bool:
+    """Whether two formatted values are the same: exactly, a boolean as its
+    `0`/`1` too, approximately where either is a `Double` and exactly where
+    either is `Text`. Other numbers compare by their exact value (`0.100` is
+    `0.1`, as DuckDB's runner compares them in the column's type) (#3732)."""
     if a == b:
         return True
     bools = {"true": "1", "false": "0"}
     if bools.get(a.lower(), a) == bools.get(b.lower(), b):
         return True
+    if isinstance(a, Text) or isinstance(b, Text):
+        return False
+    if not isinstance(a, Double) and not isinstance(b, Double):
+        try:
+            x, y = Decimal(a), Decimal(b)
+        except InvalidOperation:
+            return False
+        return x.is_finite() and x == y
     try:
         x, y = float(a), float(b)
     except ValueError:
@@ -432,7 +460,17 @@ def matches(rec: Record, got: list[list[str]], ordered: bool) -> bool:
     sort = rec.sort if rec.sort != "nosort" or ordered else "rowsort"
     if any(len(r) != ncols for r in got):
         return False
-    values = _sorted([v for r in got for v in r], ncols, sort)
+    # A double stays one (`Formatter.rows`). A column the record declares `R`
+    # compares as a double too, as DuckDB's runner does, whatever the result's
+    # type (`SUM` of integers under `R`: `12` is `12.000000`), and one it
+    # declares `T` as text.
+    kinds = [{"R": Double, "T": Text}.get(t, str) for t in rec.types] or [str]
+    cells = [(k, v) for row in got for k, v in zip(kinds, row, strict=True)]
+    values = _sorted(
+        [v if v == "NULL" or k is str or isinstance(v, Double) else k(v) for k, v in cells],
+        ncols,
+        sort,
+    )
     expected = _expected_values(rec)
     if isinstance(expected, str):
         digest = hashlib.md5("".join(v + "\n" for v in values).encode()).hexdigest()
@@ -443,7 +481,8 @@ def matches(rec: Record, got: list[list[str]], ordered: bool) -> bool:
 
 class Formatter:
     """Values as DuckDB's sqllogictest runner prints them: cast to VARCHAR,
-    NULL as `NULL`, the empty string as `(empty)`."""
+    NULL as `NULL`, the empty string as `(empty)`. A floating-point column's
+    values are `Double`s, which compare approximately."""
 
     def __init__(self) -> None:
         self.con = duckdb.connect()
@@ -459,8 +498,13 @@ class Formatter:
             out = self.con.sql(f"SELECT {cols} FROM __r").fetchall()
         finally:
             self.con.unregister("__r")
+        cell = [Double if pa.types.is_floating(t) else str for t in table.schema.types]
         return [
-            ["NULL" if v is None else (v or "(empty)").replace("\0", "\\0") for v in r] for r in out
+            [
+                "NULL" if v is None else make((v or "(empty)").replace("\0", "\\0"))
+                for make, v in zip(cell, r, strict=True)
+            ]
+            for r in out
         ]
 
 
@@ -867,8 +911,9 @@ class Replay:
     ) -> Result:
         """Check `plan` and compare Lean's and the engine's results with the
         expected ones."""
+        from sverify._lean_eval import lean_values
         from sverify.engine import run_checker, run_plan, written_plan
-        from sverify.testing import LeanRaised, lean_values
+        from sverify.testing import LeanRaised
         from sverify_dev.checked import ambiguous, checked
 
         code, out, err = run_checker((), plan)
@@ -883,7 +928,7 @@ class Replay:
         try:
             inlined = _typed_inline(json.loads(plan), rows, self.con)
         except TypeError as e:
-            # A struct, decimal, blob, …: `sverify.testing.literal` has none.
+            # A struct, decimal, blob, …: `sverify._lean_eval.literal` has none.
             res.cls, res.reason = (
                 "refused",
                 f"tables: no Lean literal for a value ({_clip(str(e), 60)})",
@@ -1051,7 +1096,7 @@ def _lift_listed(sql: str, schemas: dict[str, Any]) -> list[str]:
 
 def _typed_inline(plan: dict, rows: dict[str, list[tuple]], con: Any) -> dict:
     """`inline_tables`, with each NULL typed as its column (not `i64`)."""
-    from sverify.testing import inline_tables
+    from sverify._lean_eval import inline_tables
 
     plan = inline_tables(plan, rows)
 
@@ -1089,7 +1134,7 @@ def _nested(v: Any, t: pa.DataType) -> Any:
 def _as_table(values: list[tuple], schema: pa.Schema) -> pa.Table:
     """Lean's values as a table of the lifted plan's output schema: timestamps
     and dates come back as integer codes."""
-    from sverify.testing import EPOCH
+    from sverify._lean_eval import EPOCH
 
     cols = []
     for i, f in enumerate(schema):

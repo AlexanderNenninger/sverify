@@ -127,15 +127,24 @@ TARGETS = [
     ),
     target(
         AREA,
-        "correlated scalar subqueries, ANY and ALL",
-        "skipped",
-        "replay 1,340 with EXISTS; Ibis correlated scalar subquery",
-        False,
+        "correlated scalar subqueries of an aggregate per key",
+        "in",
+        "TPC-H q2, q17 and q20 as written; Ibis correlated scalar subquery",
+        True,
         sql="SELECT id FROM t a WHERE amount > (SELECT avg(amount) FROM t b WHERE b.name = a.name)",
         ibis="correlated scalar subquery",
+        issue=3119,
+    ),
+    target(
+        AREA,
+        "other correlated scalar subqueries, ANY and ALL",
+        "skipped",
+        "replay 1,340 with EXISTS",
+        False,
+        sql="SELECT id FROM t a WHERE amount > (SELECT avg(amount) FROM t b WHERE b.qty < a.qty)",
         issue=813,
-        why="decorrelating needs the count bug handled and at most one row proved per outer row "
-        "(#504); a join with a grouped aggregate verifies today",
+        why="only an aggregate per key decorrelates, with the keys compared by `=`; "
+        "a join with a grouped aggregate verifies today",
     ),
     target(
         AREA,

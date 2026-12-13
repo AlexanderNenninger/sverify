@@ -7,7 +7,9 @@ Each entry names a file and how its text is made: the whole file, or the block
 between its `<!-- marker:start -->` and `<!-- marker:end -->` lines. `TABLES`
 are the ones the `Generated files` workflow rewrites on main after every merge
 (`poe regen-tables`), so feature branches leave them alone. `profile-diff` is
-written by hand when `Profile.substrait` or the reference changes.
+written by hand when `Profile.substrait` or the reference changes, and
+`LEAN_TABLES` (`lean-tables`, the snapshot of the checker's exports in
+`sverify/_lean_tables/`) by the branch that changes one of Lean's tables.
 
     python -m sverify_dev.generated --write tables    # rewrite what main regenerates
     python -m sverify_dev.generated --check coverage  # exit 1 if it is stale
@@ -29,8 +31,10 @@ from pathlib import Path
 from typing import Any
 
 from sverify import _engines
+from sverify._lean_tables import EXPORTS
 
 ROOT = Path(__file__).resolve().parents[3]
+_LEAN = ROOT / "python" / "src" / "sverify" / "_lean_tables"
 
 
 def _markers(marker: str) -> tuple[str, str]:
@@ -186,6 +190,15 @@ def _profile_diff() -> str:
     return profile_diff.table(profile_diff.rows())
 
 
+def _lean_table(flag: str) -> Callable[[], str]:
+    def render() -> str:
+        from sverify_dev import lean_tables
+
+        return lean_tables.render(lean_tables.export(flag))
+
+    return render
+
+
 def _facts(engine: str) -> Path:
     return ROOT / "engines" / engine / "facts" / "README.md"
 
@@ -208,20 +221,30 @@ TABLES = (
     Generated("spark-replay", _facts("spark"), _spark_replay, "replay"),
     Generated("spark-evidence", _facts("spark"), _spark_evidence, "evidence"),
 )
+#: The snapshot of the checker's exports (`sverify._lean_tables`), one file per export.
+LEAN_TABLES = tuple(
+    Generated(f"lean-{flag}", _LEAN / f"{flag}.json", _lean_table(flag)) for flag in EXPORTS
+)
 _PROFILE_DIFF = ROOT / "docs" / "core-semantics.md"
 ENTRIES = {
     g.name: g
-    for g in (*TABLES, Generated("profile-diff", _PROFILE_DIFF, _profile_diff, "substrait-diff"))
+    for g in (
+        *TABLES,
+        *LEAN_TABLES,
+        Generated("profile-diff", _PROFILE_DIFF, _profile_diff, "substrait-diff"),
+    )
 }
+#: The names that stand for several entries.
+GROUPS = {"tables": TABLES, "lean-tables": LEAN_TABLES, "all": tuple(ENTRIES.values())}
 
 
 def chosen(names: Sequence[str]) -> list[Generated]:
-    """The entries `names` names; `tables` stands for `TABLES`, `all` for every one."""
+    """The entries `names` names, or a group of `GROUPS` stands for."""
     out: list[Generated] = []
     for n in names:
-        if n not in ("tables", "all") and n not in ENTRIES:
-            raise SystemExit(f"no generated text {n!r}: one of {', '.join(ENTRIES)}, tables, all")
-        out += TABLES if n == "tables" else ENTRIES.values() if n == "all" else [ENTRIES[n]]
+        if n not in GROUPS and n not in ENTRIES:
+            raise SystemExit(f"no generated text {n!r}: one of {', '.join([*ENTRIES, *GROUPS])}")
+        out += GROUPS[n] if n in GROUPS else [ENTRIES[n]]
     return list(dict.fromkeys(out))
 
 

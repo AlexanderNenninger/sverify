@@ -38,5 +38,5 @@ REFUSED: dict[str, dict[str, str]] = {
 }
 
 NO_DUCKDB_SQL = {
-    "try_cast": "DuckDB's TRY_CAST of a double to an integer rounds, the plan's truncates",
+    "try_cast": "D74 row 1: DuckDB's TRY_CAST of a double to an integer rounds",
 }

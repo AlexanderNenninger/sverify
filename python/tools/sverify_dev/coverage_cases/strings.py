@@ -35,7 +35,9 @@ CASES: list[Case] = [
     case("strings", "replace", V, lambda: t.select(x=t.name.replace("a", "o"))),
     case("strings", "replace ''", V, lambda: t.select(x=t.name.replace("", "-"))),
     case("strings", "ilike", V, lambda: t.filter(t.name.ilike("A%"))),
-    case("strings", "find from", V, lambda: t.select(x=t.name.find("a", t.qty))),
+    # A start other than a non-negative integer literal is refused (ruling 425).
+    case("strings", "find from", V, lambda: t.select(x=t.name.find("a", 2))),
+    case("strings", "find from a column", R, lambda: t.select(x=t.name.find("a", t.qty))),
     case("strings", "ascii", V, lambda: t.select(x=t.name.ascii_str())),
     case("strings", "join", V, lambda: t.select(x=SEP.join([t.name, "x", t.name]))),
     case("strings", "levenshtein", V, lambda: t.select(x=t.name.levenshtein("bob"))),
@@ -75,7 +77,6 @@ REFUSED: dict[str, dict[str, str]] = {
 }
 
 NO_DUCKDB_SQL = {
-    "find from": "Ibis's DuckDB SQL of `find` from a negative start counts otherwise",
-    "levenshtein": "DuckDB's levenshtein counts otherwise on non-ASCII text",
-    "find_in_set": "Ibis's DuckDB SQL gives -1 where the plan gives NULL",
+    # The whole case: its strings may be non-ASCII.
+    "levenshtein": "D43: the reference raises nonAscii where DuckDB's levenshtein counts",
 }

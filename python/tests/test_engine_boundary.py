@@ -61,7 +61,7 @@ TOOLKIT_USE = {
     "sverify.sql_lift": 7,
     "sverify.sql.core": 11,
     "sverify.engines.plan": 3,
-    "sverify.engines.parts": 5,
+    "sverify.engines.parts": 6,
 }
 
 #: The core's other names the engine packages import today: (module, name),
@@ -88,7 +88,6 @@ PRIVATE = frozenset(
         ("sverify._unsupported", "DECIMAL_38_38"),
         ("sverify._unsupported", "DECIMAL_MOD_38"),
         ("sverify._unsupported", "DUCKDB_ONLY"),
-        ("sverify._unsupported", "ISSUE_1725"),
         ("sverify._unsupported", "ISSUE_2849"),
         ("sverify._unsupported", "MIN_MOD_GUARD"),
         ("sverify._unsupported", "RANGE_GUARD"),
