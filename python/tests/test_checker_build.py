@@ -104,8 +104,35 @@ def test_the_report_names_its_checker(monkeypatch: pytest.MonkeyPatch, tmp_path)
         "generated_proofs": True,
         "sha256": _proof_cache.binary_hash(str(path)),
         "source": "bundled",
+        **_checker.host_record(),
     }
     assert str(path) not in json.dumps(checker)
+
+
+def test_the_checkers_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The record names the checker's host by platform and libm (#3794): glibc
+    by its version on Linux, libSystem by the OS version on macOS, and None
+    where Python can't tell."""
+    import platform
+
+    def host(system: str, mac: str = "", libc: tuple[str, str] = ("", "")) -> dict:
+        monkeypatch.setattr(platform, "system", lambda: system)
+        monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+        monkeypatch.setattr(platform, "mac_ver", lambda: (mac, ("", "", ""), ""))
+        monkeypatch.setattr(platform, "libc_ver", lambda: libc)
+        _checker.host_record.cache_clear()
+        return _checker.host_record()
+
+    try:
+        assert host("Linux", libc=("glibc", "2.39")) == {
+            "platform": "Linux-x86_64",
+            "libm": "glibc 2.39",
+        }
+        assert host("Darwin", mac="15.2")["libm"] == "libSystem 15.2"
+        assert host("Linux")["libm"] is None  # musl: no version Python reads
+    finally:
+        monkeypatch.undo()
+        _checker.host_record.cache_clear()
 
 
 def test_the_checkers_source(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:

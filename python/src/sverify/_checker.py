@@ -14,6 +14,7 @@ import functools
 import json
 import math
 import os
+import platform
 import subprocess
 import sys
 import threading
@@ -127,8 +128,10 @@ def checker_record() -> dict[str, Any]:
     """Which checker gives this process's verdicts, as a report records it
     (#3705): `generated_proofs`, the binary's `sha256`, and its `source`:
     `"env"` (`SVERIFY_CHECKER`), the package (`name==version`) of the
-    installed engine profile that names it, or `"bundled"`, in that order of precedence. No path: a
-    report reads the same on every machine that ran the same checker."""
+    installed engine profile that names it, or `"bundled"`, in that order of
+    precedence; and the host it runs on (#3794): its `platform` and `libm`
+    (`host_record`). No path: a report reads the same on every machine that
+    ran the same checker on the same platform and libm."""
     path, source = _checker_source()
     if source not in ("env", "bundled"):  # an engine's name: its package names it
         from sverify import profiles
@@ -138,7 +141,30 @@ def checker_record() -> dict[str, Any]:
         sha256: str | None = _proof_cache.binary_hash(str(path))
     except OSError:
         sha256 = None
-    return {"generated_proofs": generated_proofs(), "sha256": sha256, "source": source}
+    return {
+        "generated_proofs": generated_proofs(),
+        "sha256": sha256,
+        "source": source,
+        **host_record(),
+    }
+
+
+@functools.cache
+def host_record() -> dict[str, str | None]:
+    """The host the checker runs on, which is this process's (#3794): its
+    `platform`, the system and machine such as `"Linux-x86_64"`, and its
+    `libm`, the C library the checker's elementary functions come from, such
+    as `"glibc 2.39"` or `"libSystem 15.2"` (macOS's, by its OS version), or
+    None where Python can't tell. A zero error bound from `sameLibm` holds on
+    this host only (`docs/trusted-base.md`)."""
+    system = platform.system()
+    libm: str | None = None
+    if system == "Darwin":
+        libm = f"libSystem {platform.mac_ver()[0]}" if platform.mac_ver()[0] else None
+    else:
+        lib, version = platform.libc_ver()
+        libm = f"{lib} {version}" if lib and version else None
+    return {"platform": f"{system}-{platform.machine()}", "libm": libm}
 
 
 def checker_path() -> Path:
