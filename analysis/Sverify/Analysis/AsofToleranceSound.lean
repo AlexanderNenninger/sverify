@@ -28,8 +28,6 @@ checker decides issues apart from them (#2006, ruling 424 amendments E and F).
 
 namespace Substrait
 
-open scoped List
-
 variable [Boxes.Ambient]
 
 /-! ## The first row of each partition -/
@@ -253,8 +251,8 @@ omit [Boxes.Ambient] in
 /-- Rows that pass `P`, as many as `o` has, and `o`'s other rows: a
 reordering of `o` whose rows that pass `P` are `L`. -/
 theorem perm_filter_split {α : Type} (P : α → Bool) {L o : List α} (hP : ∀ a ∈ L, P a = true)
-    (h : L ~ o.filter P) :
-    (L ++ o.filter (fun a => !P a)) ~ o ∧ (L ++ o.filter (fun a => !P a)).filter P = L := by
+    (h : List.Perm L (o.filter P)) :
+    List.Perm (L ++ o.filter (fun a => !P a)) o ∧ (L ++ o.filter (fun a => !P a)).filter P = L := by
   refine ⟨(h.append (List.Perm.refl _)).trans (List.filter_append_perm P o), ?_⟩
   rw [List.filter_append, List.filter_eq_self.mpr hP, List.filter_filter]
   have h2 : (o.filter fun a => P a && !P a) = [] := List.filter_eq_nil_iff.mpr fun a _ => by simp
@@ -361,6 +359,7 @@ theorem AsofSite.on_isTrue {s : AsofSite} {ct : Expr} (hr : s.rest = [ct])
       s.on.conjuncts.filter fun a => decide (a = ct) := List.filter_congr fun a _ => by simp
   rw [this, List.all_filter_beq _ ct _ hm]
 
+omit [Boxes.Ambient] in
 /-- What a site's condition says: its other conjuncts, and its `on` conjunct. -/
 theorem Rel.asofSite_conjuncts {cat : Catalog} {r : Rel} {s : AsofSite}
     (hs : r.asofSite cat = some s) :
@@ -565,15 +564,26 @@ theorem asofMask_eq {n m ron : Nat} {b : Expr} {z : Row} (hz : z.length = n + m)
     cases (z.getD (n + ron) .null != .null)
     · simp [Value.isTrue]
     · simp [hb]
+  have hC : ((Expr.ifThen (.un .not (.un .isNull (.field (n + ron)))) b
+      (.lit (.bool false))).eval (z ++ [.int t])).isTrue = T := htest
   have hM : ((List.range m).map fun j =>
       Expr.ifThen (.ifThen (.un .not (.un .isNull (.field (n + ron)))) b (.lit (.bool false)))
         (.field (n + j)) (.lit .null)).map (·.eval (z ++ [.int t])) =
       if T then z.drop n else List.replicate m .null := by
     rw [List.map_map]
-    simp only [Function.comp_def, Expr.eval, Impl.lean, htest]
+    simp only [Function.comp_def]
+    have hpt : ∀ j ∈ List.range m, (Expr.ifThen (.ifThen (.un .not (.un .isNull (.field (n + ron)))) b
+        (.lit (.bool false))) (.field (n + j)) (.lit .null)).eval (z ++ [.int t]) =
+        if T then (z ++ [Value.int t]).getD (n + j) .null else .null := by
+      intro j _
+      show (if ((Expr.ifThen (.un .not (.un .isNull (.field (n + ron)))) b
+        (.lit (.bool false))).eval (z ++ [.int t])).isTrue then _ else _) = _
+      rw [hC]
+      rfl
+    rw [List.map_congr_left hpt]
     cases T
-    · simp [List.map_const']
-    · simp only [ite_true]
+    · simp
+    · simp only [↓reduceIte]
       rw [map_range_getD_off (z ++ [Value.int t]) n m (by simp; omega),
         List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega),
         List.take_of_length_le (by simp; omega)]
@@ -608,7 +618,7 @@ theorem flatMap_congr_mem {α β : Type} {f g : α → List β} :
 
 omit [Boxes.Ambient] in
 theorem flatMap_append_perm {α β : Type} (f g : α → List β) :
-    ∀ l : List α, (l.flatMap fun a => f a ++ g a) ~ l.flatMap f ++ l.flatMap g
+    ∀ l : List α, List.Perm (l.flatMap fun a => f a ++ g a) (l.flatMap f ++ l.flatMap g)
   | [] => by simp
   | a :: l => by
     simp only [List.flatMap_cons, List.append_assoc]
@@ -622,13 +632,6 @@ theorem flatMap_ite_singletonB {α β : Type} (p : α → Bool) (f : α → β) 
   | a :: l => by
     rw [List.flatMap_cons, flatMap_ite_singletonB p f l, List.filter_cons]
     cases h : p a <;> simp
-
-omit [Boxes.Ambient] in
-theorem keyOf_take {c n : Nat} {z : Row} (hc : c < n) (hl : n ≤ z.length) :
-    keyOf [c] z = keyOf [c] (z.take n) := by
-  rw [show keyOf [c] z = keyOf [c] (z.take n ++ z.drop n) by rw [List.take_append_drop]]
-  exact keyOf_append_left fun c' hc' => by
-    rw [List.mem_singleton.mp hc', List.length_take]; omega
 
 omit [Boxes.Ambient] in
 /-- Filtering rows of a ranking by `rankOne` after a map that keeps each row's
@@ -949,7 +952,9 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
       cases hk'
     rw [hmask0, ite_eq_right hc']
   -- The left rows whose matches all fail the bound.
-  have hT : ((firstsOf [c] [] s').filter fun z => !keep z).map (·.take n) ~ x.filter Q := by
+  have hsing : ∀ c' ∈ [c], c' < n := fun c' hc' => by
+    rw [List.mem_singleton.mp hc']; exact hC.c_lt
+  have hT : List.Perm (((firstsOf [c] [] s').filter fun z => !keep z).map (·.take n)) (x.filter Q) := by
     refine (List.perm_ext_iff_of_nodup ?_ ?_).2 fun xr => ⟨fun h => ?_, fun h => ?_⟩
     · rw [List.Nodup, List.pairwise_map]
       refine ((firstsOf_pairwise [c] [] s').sublist List.filter_sublist).imp_of_mem
@@ -957,8 +962,8 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
       have hal := hlen a (hFsub a (List.mem_filter.mp ha).1)
       have hbl := hlen b (hFsub b (List.mem_filter.mp hb).1)
       have hs : samePart [c] b a = true := by
-        rw [samePart_eq_keyOf, decide_eq_true_eq, keyOf_take hC.c_lt (by omega : n ≤ b.length),
-          keyOf_take hC.c_lt (by omega : n ≤ a.length), heq]
+        rw [samePart_eq_keyOf, decide_eq_true_eq, ← keyOf_take (row := b) hsing,
+          ← keyOf_take (row := a) hsing, heq]
       rw [hs] at hab; cases hab
     · exact (hkey.sublist List.filter_sublist).imp fun h he => h (by rw [he])
     · obtain ⟨z, hz, rfl⟩ := List.mem_map.mp h
@@ -984,9 +989,9 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
       intro v hv hbv
       obtain ⟨yv, -, rfl, -⟩ := hmsm hv
       have hsp : samePart [c] (xr ++ t) (xr ++ yv) = true := by
-        rw [samePart_eq_keyOf, decide_eq_true_eq, keyOf_take hC.c_lt (by rw [List.length_append,
-          (hxr xr hx').1]; omega), keyOf_take hC.c_lt (by rw [List.length_append,
-          (hxr xr hx').1]; omega), List.take_left' (hxr xr hx').1, List.take_left' (hxr xr hx').1]
+        rw [samePart_eq_keyOf, decide_eq_true_eq, ← keyOf_take (row := xr ++ t) hsing,
+          ← keyOf_take (row := xr ++ yv) hsing, List.take_left' (hxr xr hx').1,
+          List.take_left' (hxr xr hx').1]
       have := firstsOf_first [c] β hmonoβ hzF _ (hjoin hx' hv) hsp hbv
       rw [this] at hbz; cases hbz
     · obtain ⟨hx', hq⟩ := List.mem_filter.mp h
@@ -1013,8 +1018,8 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
           List.take_left' (hxr xu hxu).1⟩
         rw [hkeep, hmsnn hmu, hbu]; rfl
       · simp at hw
-  have hmaskP : (firstsOf [c] [] s').map mask0 ~
-      (x.filter Q).map (· ++ List.replicate m .null) ++ (firstsOf [c] [] s').filter keep := by
+  have hmaskP : List.Perm ((firstsOf [c] [] s').map mask0)
+      ((x.filter Q).map (· ++ List.replicate m .null) ++ (firstsOf [c] [] s').filter keep) := by
     have h1 := ((List.filter_append_perm keep (firstsOf [c] [] s')).map mask0).symm
     rw [List.map_append] at h1
     have h2 : ((firstsOf [c] [] s').filter keep).map mask0 = (firstsOf [c] [] s').filter keep := by
@@ -1062,8 +1067,8 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
     rw [List.filter_nil] at this
     exact this.symm
   -- The input of the reference's ranking.
-  have hbase : s'.filter keep ++ (x.filter Q).map (· ++ List.replicate m .null) ~
-      x.flatMap (leftJoinRow on m y) := by
+  have hbase : List.Perm (s'.filter keep ++ (x.filter Q).map (· ++ List.replicate m .null))
+      (x.flatMap (leftJoinRow on m y)) := by
     have hper : ∀ xr ∈ x, leftJoinRow on m y xr = (leftJoinRow plain m y xr).filter keep ++
         (if Q xr then [xr ++ List.replicate m .null] else []) := by
       intro xr hx'
@@ -1093,8 +1098,8 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
     rw [hC.kcol, ← (hxr xa (List.mem_filter.mp hxa).1).1, getD_append_right']
     simp [List.getD_eq_getElem?_getD, List.getElem?_replicate, hC.ron_lt]
   obtain ⟨sO, hsO, hsortO, hFO, hsOm⟩ : ∃ sO : List Row,
-      sO ~ x.flatMap (leftJoinRow on m y) ∧ sO.Pairwise (sortLe [k] · · = true) ∧
-      (firstsOf [c] [] s').map mask0 ~ firstsOf [c] [] sO ∧
+      List.Perm sO (x.flatMap (leftJoinRow on m y)) ∧ sO.Pairwise (sortLe [k] · · = true) ∧
+      List.Perm ((firstsOf [c] [] s').map mask0) (firstsOf [c] [] sO) ∧
       ∀ z ∈ sO, z ∈ s'.filter keep ∨ z ∈ (x.filter Q).map (· ++ List.replicate m .null) := by
     have hsortS := hsort.sublist (List.filter_sublist (p := keep))
     cases hf : k.firstNulls
@@ -1139,8 +1144,8 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
     obtain ⟨z, hz, t, rfl⟩ := windowRows_rowNumber_mem [c] hr
     rw [hmaskW z hz t]
     simp only [rankOne, List.getLast?_append, List.getLast?_singleton, Option.some_or]
-  have hLp : (iN.map (maskRow n m ron (tolConj n ron e))).filter rankOne ~
-      (windowRows [c] [.rowNumber] [] sO).filter rankOne := by
+  have hLp : List.Perm ((iN.map (maskRow n m ron (tolConj n ron e))).filter rankOne)
+      ((windowRows [c] [.rowNumber] [] sO).filter rankOne) := by
     refine ((hpo.map _).filter _).trans ?_
     rw [map_filter_rankOne hgW, windowRows_rowNumber_firsts, windowRows_rowNumber_firsts]
     have h4 : ((firstsOf [c] [] s').map (· ++ [Value.int 1])).map (maskRow n m ron (tolConj n ron e)) =
@@ -1186,6 +1191,7 @@ theorem AsofLayer.apply_closedB_eq {r : Rel} :
   | l :: ls => by
     cases l <;> simp only [AsofLayer.apply, Rel.closedB, AsofLayer.apply_closedB_eq ls]
 
+omit [Boxes.Ambient] in
 /-- A ranked site's layers, and its native form (`AsofSite.tolerated`) as the
 same layers with the conjunct's step directly above the ranking. -/
 theorem AsofSite.ranked_spec {cat : Catalog} {s : AsofSite} {e : Expr}
@@ -1309,7 +1315,7 @@ theorem AsofSite.tolerated_refines {cat : Catalog} {tk : String → List Kind} (
     (s.tolerated cat e).Refines cat r := by
   obtain ⟨c, k, ps, em, j, pre, kl, kr, nk, hC, hon, hem, hlay, htol⟩ :=
     AsofSite.ctx hs hwf hcl he hr hkd
-  rw [← Rel.asofSite_sound hs, htol, AsofSite.toRel, hlay, AsofLayer.apply_append]
+  rw [← Rel.asofSite_sound hs, htol, AsofSite.toRel, hlay, AsofLayer.apply_append pre.reverse]
   refine AsofLayer.apply_refines ?_ pre.reverse
   cases hty : s.type
   · simp only [AsofSite.toleranceLayers, hty, AsofSite.boundConj, List.reverse_cons,
@@ -1382,21 +1388,19 @@ theorem AsofSite.tolerated_wf {cat : Catalog} {tk : String → List Kind} {r : R
     have := hC.ron_lt
     simp only [tolConj, Expr.refsLt]
     exact ⟨by omega, Expr.refsLt_mono (by omega) (Expr.refsLtB_iff.mp hC.erefs)⟩
-  rw [htol, AsofLayer.apply_closedB_eq, AsofSite.toRel, hlay, AsofLayer.apply_append]
-  refine ⟨?_, ?_, Bool.and_eq_true_iff.mpr ⟨hC.clN, hC.clR⟩⟩
+  rw [htol]
+  refine ⟨?_, ?_, ?_⟩
   · refine AsofLayer.apply_wf_congr ?_ ?_ pre.reverse hwf'
     · cases s.type <;> rfl
     · obtain ⟨⟨⟨⟨hJ, hpart, hsort, hfns⟩, hps⟩, hem'⟩, hF⟩ := hcore
       have hJ' : (Rel.join s.numbered s.right s.type s.plainOn).WF cat := ⟨hJ.1, hJ.2.1, hplain⟩
       cases hty : s.type
       · simp only [AsofSite.toleranceLayers, hty, AsofSite.boundConj, List.reverse_cons,
-          List.reverse_nil, List.nil_append, List.cons_append, List.singleton_append,
-          AsofLayer.apply]
+          List.reverse_nil, List.nil_append, List.cons_append, AsofLayer.apply]
         rw [hty] at hJ'
         exact ⟨⟨⟨⟨⟨hJ', hpart, hsort, hfns⟩, hb⟩, hps⟩, hem'⟩, hF⟩
       · simp only [AsofSite.toleranceLayers, hty, AsofSite.boundConj, List.reverse_cons,
-          List.reverse_nil, List.nil_append, List.cons_append, List.singleton_append,
-          AsofLayer.apply]
+          List.reverse_nil, List.nil_append, List.cons_append, AsofLayer.apply]
         rw [hty] at hJ'
         have hl : (List.range (s.numbered.arity cat) ++ (List.range (s.right.arity cat)).map
             (s.numbered.arity cat + s.right.arity cat + 1 + ·) ++
@@ -1409,7 +1413,7 @@ theorem AsofSite.tolerated_wf {cat : Catalog} {tk : String → List Kind} {r : R
           have := List.mem_range.mp hi
           have := hC.ron_lt
           simp only [Expr.refsLt, Rel.arity, List.length_cons, List.length_nil]
-          exact ⟨⟨by omega, hb.2⟩, by omega, trivial⟩
+          exact ⟨⟨by omega, hb, trivial⟩, by omega, trivial⟩
         · intro i hi
           simp only [Rel.arity, List.length_map, List.length_range, List.length_cons,
             List.length_nil]
@@ -1421,7 +1425,10 @@ theorem AsofSite.tolerated_wf {cat : Catalog} {tk : String → List Kind} {r : R
         · intro i hi
           rw [Rel.arity, Rel.arity, hl]
           exact hem' i hi
-  · cases s.type <;> rfl
+  · rw [AsofSite.toRel, hlay, AsofLayer.apply_append pre.reverse]
+    exact AsofLayer.apply_arity_congr (by cases s.type <;> rfl) pre.reverse
+  · rw [AsofLayer.apply_closedB_eq, AsofLayer.apply_closedB_eq]
+    exact Bool.and_eq_true_iff.mpr ⟨hC.clN, hC.clR⟩
 
 omit [Boxes.Ambient] in
 /-- `r` with its node's site in its native form, where it has one: as wide,
