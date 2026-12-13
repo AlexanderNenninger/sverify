@@ -305,3 +305,10 @@ def test_rule_problems_name_bad_rules(tmp_path):
 @needs_repo
 def test_the_explanations_file_is_well_formed():
     assert nightly.rule_problems(nightly.load_rules()) == []
+
+
+def test_a_spark_core_batch_runs_the_written_plans_on_spark(tmp_path):
+    # #3727: `core:spark` runs the written plans on Spark.
+    cmd, _ = nightly.command("core:spark", 3, 60, tmp_path)
+    assert cmd[cmd.index("--engine") + 1] == "spark"
+    assert "--engine" not in nightly.command("core", 3, 60, tmp_path)[0]
