@@ -205,6 +205,9 @@ class SparkBackend(Backend):
 
         return frame.withColumn(WEIGHT, -F.col(WEIGHT))
 
+    def union(self, a: Any, b: Any) -> Any:
+        return a.unionByName(b)
+
     def copies(self, frame: Any, names: Sequence[str]) -> Any:
         from pyspark.sql import functions as F
 

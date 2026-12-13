@@ -9,10 +9,9 @@ writes the change as a new part and leaves the others where they are, so a
 refresh costs the change and not the state. The Lean merge plan (`Runtime.merge`:
 union, group by every column, add the weights, drop zeros) adds the parts up:
 
-- when something reads the table: `view`, `attach`, `to_arrow`, `retire`, and
-  `expanded` or `has_negative` unless the parts alone answer (below). No row
-  and no answer that needs the sum leaves a state whose parts are not added
-  up;
+- when something reads the table: `view`, `attach`, `to_arrow`, `retire`,
+  and `has_negative` unless the parts alone answer (below). No row and no
+  answer that needs the sum leaves a state whose parts are not added up;
 - when the parts passed a bound (`PartsState.needs_compaction`): the rows
   added since the last time hold as many rows as that sum, or there are more
   than `MAX_PARTS` parts. The files on disk then stay within about twice the
@@ -20,8 +19,13 @@ union, group by every column, add the weights, drop zeros) adds the parts up:
 
 An operation that is linear in the weights runs on the parts as they are:
 `negated`, the key filters of `with_keys` and `without_keys` (a filter of an
-added-up state stays added up) and `expanded` where every weight of every part
-is positive (a row is as many copies as its weights add up to). A weight sum
+added-up state stays added up) and `expanded`. Where every weight of every
+part is positive, a row is as many copies as its weights add up to. Otherwise
+`expanded` is computed when read (`Expanded`): the merge plan adds up only
+the rows equal to one with a negative weight, and the rest are copied as they
+lie. A delete of a source's rows stays a part of its own (ruling 459): the
+store checks it against the rows it deletes and marks the part `checked`, so
+`has_negative` answers without adding the parts up. A weight sum
 that leaves 64 bits is raised at the merge that adds the parts up, which can
 be later than the refresh that caused it; no answer that needs the sum comes from such a state.
 The plan is the one definition of row equality: nothing else adds weights.
@@ -231,6 +235,10 @@ class Backend(ABC):
         """`frame` with its weights negated."""
 
     @abstractmethod
+    def union(self, a: Any, b: Any) -> Any:
+        """The rows of the frames `a` and `b` (the same columns) as they lie."""
+
+    @abstractmethod
     def copies(self, frame: Any, names: Sequence[str]) -> Any:
         """The columns `names` of `frame`, each row as many times as its
         weight (every weight is at least 1)."""
@@ -287,10 +295,14 @@ class Part:
         rows: How many rows it holds.
         low: The least weight in it, None if it has no weight column.
         high: The greatest weight in it, None if it has none.
+        checked: A part with a negative weight that was checked against
+            every part before it: added to them, no weight is negative
+            (a delete, ruling 459). It answers `has_negative` only.
     """
 
     def __init__(self, path: str, schema: pa.Schema, backend: Backend):
         self.path = path
+        self.checked = False
         weakref.finalize(self, backend.remove, path)
         weighted = WEIGHT in schema.names
         if "://" not in path:
@@ -390,6 +402,10 @@ class PartsState(Native):
         low, _ = self.range()
         return low is None or low > 0
 
+    def negative_parts(self) -> list[Part]:
+        """The parts that hold a negative weight."""
+        return [p for p in self.parts if p.low is not None and p.low < 0]
+
     def view(self, *_: Any) -> Any:
         """The table as a frame over its files (added up first)."""
         return self.consolidate().raw()
@@ -423,6 +439,65 @@ class PartsState(Native):
 
     def readable(self) -> bool:
         return all(os.path.isdir(p.path) for p in self.parts)
+
+
+class Expanded(Native):
+    """A state's rows, each as many times as its weight, where its parts hold
+    a negative weight: computed when read, from the parts as they are then
+    (ruling 459). Let K be the rows of the parts with a negative weight.
+    Outside K every weight is positive, so the parts give the copies as they
+    lie; the rows in K, few, are added up by the merge plan. A filter by key
+    is linear, so the two are the sum's copies. A weight that adds up
+    negative raises when the rows are read."""
+
+    def __init__(self, state: PartsState, schema: pa.Schema):
+        self.state, self.schema, self.backend = state, schema, state.backend
+        self._frame: Any = None
+
+    def view(self, *_: Any) -> Any:
+        """The rows as a frame."""
+        if self._frame is None:
+            z, b, names = self.state, self.backend, self.schema.names
+            assert z.plan is not None, "parts that are not added up come with their plan"
+            keys = b.read(z.negative_parts(), self.schema)
+            raw = z.raw()
+            with b.sized(z.parts):
+                inside = b.arrow(
+                    b.run(
+                        z.plan,
+                        z.schema,
+                        b.filtered(raw, z.schema, names, keys, anti=False),
+                        b.frame(z.schema.empty_table()),
+                    ),
+                    z.schema,
+                    merged=True,
+                )
+            low = pc.call_function("min", [inside.column(WEIGHT)]).as_py()
+            if low is not None and low < 0:
+                raise ValueError("a bag of rows cannot hold a negative number of copies")
+            rest = b.filtered(raw, z.schema, names, keys, anti=True)
+            self._frame = b.union(b.copies(rest, names), b.copies(b.frame(inside), names))
+        return self._frame
+
+    def to_arrow(self) -> pa.Table:
+        return self.backend.arrow(self.view(), self.schema)
+
+    def attach(
+        self, db: duckdb.DuckDBPyConnection, name: str, *, table: bool = False
+    ) -> Callable[[], None]:
+        kind = "TABLE" if table else "VIEW"
+        held = f"__sverify_rows_{uuid.uuid4().hex}"
+        db.register(held, self.to_arrow())
+        db.execute(f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS SELECT * FROM {_q(held)}")
+        if table:
+            db.unregister(held)
+
+        def drop() -> None:
+            db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
+            if not table:
+                db.unregister(held)
+
+        return drop
 
 
 def _frame_of(z: Any, backend: Backend) -> Any:
@@ -577,19 +652,17 @@ class PartsStore(Runtime[Any]):
             return super().negated(z)
         return Lazy(z.backend.negate(_frame_of(z, z.backend)), z.schema, z.backend)
 
-    def expanded(self, z: State) -> pa.Table | PartsState:
-        """Each row as many times as its weight, as parts of its own (without
-        `WEIGHT`). Where every weight is positive the parts alone give the
-        copies; otherwise the parts are added up first, and a negative weight
-        left is an error."""
+    def expanded(self, z: State) -> pa.Table | PartsState | Expanded:
+        """Each row as many times as its weight (without `WEIGHT`). Where
+        every weight is positive the parts alone give the copies, as parts of
+        their own; otherwise the rows are computed when read (`Expanded`),
+        and a negative weight is an error then."""
         if not isinstance(z, PartsState):
             return super().expanded(z)
         names = [c for c in z.schema.names if c != WEIGHT]
         schema = pa.schema([z.schema.field(c) for c in names])
         if not z.positive():
-            low, _ = z.consolidate().range()
-            if low is not None and low < 0:
-                raise ValueError("a bag of rows cannot hold a negative number of copies")
+            return Expanded(z, schema)
         low, high = z.range()
         if not z.parts or (low == 1 and high == 1):
             return PartsState(z.parts, schema, z.backend)  # every row once: the parts' own files
@@ -602,17 +675,16 @@ class PartsStore(Runtime[Any]):
         if not isinstance(rows, PartsState):
             return None
         out = self.expanded(rows)
-        assert isinstance(out, PartsState)
-        frame = out.backend.read(out.parts, out.schema) if out.parts else None
-        if frame is None:
-            frame = out.backend.frame(out.schema.empty_table())
-        return out.backend.write_files(frame, schema, directory)
+        assert isinstance(out, PartsState | Expanded)
+        return out.backend.write_files(out.view(), schema, directory)
 
     def has_negative(self, z: State) -> bool:
         if not isinstance(z, PartsState):
             return super().has_negative(z)
         if z.positive():
             return False  # weights of one sign add up to that sign
+        if all(p.checked for p in z.negative_parts()):
+            return False  # each was checked against every part before it
         low, _ = z.consolidate().range()
         return low is not None and low < 0
 

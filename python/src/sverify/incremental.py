@@ -3289,15 +3289,23 @@ def _deletes(rows: pa.Table) -> bool:
 def _delete(
     store: profiles.Runtime, state: State, merge: Merger, rows: pa.Table, what: str
 ) -> State:
-    """`state` with the weighted change `rows`, which deletes, added in: the
-    rows equal to the change's, found by a filter of the state, take the
-    change; the rest is kept by the filter's complement. Both stream on the
-    engine, so the driver holds the change's rows, never the whole state added
-    up to look for a negative weight (#4125). Raise `ValueError`, as
-    `_refuse_missing`, if a delete finds no row."""
-    cols = [c for c in merge.schema.names if c != WEIGHT]
+    """`state` with the weighted change `rows`, which deletes, added in. The
+    state's rows equal to the change's, found by a filter that streams on the
+    engine, are added to it in the driver, so the driver holds the change's
+    rows, never the whole state added up to look for a negative weight
+    (#4125). Raise `ValueError`, as `_refuse_missing`, if a delete finds no
+    row. A state of parts then keeps the change as a part of its own, checked
+    (ruling 459): nothing is written but the change. Another state takes the
+    rows left of the matched ones in place of them."""
+    from sverify._parts import PartsState
+
     merged = arrow_of(merge(store.matching(state, rows), rows))
     _refuse_missing(store, merged, what)
+    if isinstance(state, PartsState) and isinstance(tomb := store.kept(rows), PartsState):
+        for part in tomb.parts:
+            part.checked = True
+        return merge(state, tomb, keep=True)
+    cols = [c for c in merge.schema.names if c != WEIGHT]
     left = merged.filter(_call("greater", merged.column(WEIGHT), 0))
     rest = store.without_keys(state, cols, rows.select(cols))
     return merge(rest, store.kept(left), keep=True)
