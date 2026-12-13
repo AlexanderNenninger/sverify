@@ -6,11 +6,13 @@
   "status": "in-force",
   "summary": "`absorbersA` may conjoin the table-free check `Rel.anyValueFree`, sound and stricter than H3′, on the condition that the census counts the plans it keeps out that the table-dependent check would admit.",
   "issues": [
-    2987
+    2987,
+    4007
   ],
   "amends": [
     "F361",
     "F363"
   ],
-  "source": "fable-ruling-361-nolist-general-form.md"
+  "source": "fable-ruling-361-nolist-general-form.md",
+  "note": "Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: the census of the plans `anyValueFree` keeps out was not made; #4007."
 }

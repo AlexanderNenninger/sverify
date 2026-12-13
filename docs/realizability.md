@@ -39,17 +39,17 @@ the tables only. The shim count per engine is D9's measure of few shims.
 
 | Engine | Version | Sound by | Under | Shims | native | observed | observed (tolerance) | precondition | refused | not characterized | Refused functions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 34 | 1 | 4 | 8 | 0 | 16 | 0 |
-| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 22 | 1 | 7 | 12 | 3 | 17 | 5 |
-| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 10 | 32 | 1 | 7 | 5 | 5 | 17 | 0 |
+| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 34 | 1 | 4 | 9 | 0 | 16 | 0 |
+| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 22 | 1 | 7 | 13 | 3 | 17 | 5 |
+| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 10 | 32 | 1 | 7 | 6 | 5 | 17 | 0 |
 
 Rows per evidence level:
 
 | Engine | proof | fuzz | probe | engine_test | source | docs | missing |
 |---|---|---|---|---|---|---|---|
-| DuckDB | 33 | 2 | 22 | 0 | 0 | 0 | 19 |
-| Polars | 46 | 1 | 17 | 0 | 0 | 0 | 17 |
-| Spark | 41 | 9 | 11 | 0 | 0 | 0 | 17 |
+| DuckDB | 34 | 2 | 22 | 0 | 0 | 0 | 19 |
+| Polars | 47 | 1 | 17 | 0 | 0 | 0 | 17 |
+| Spark | 42 | 9 | 11 | 0 | 0 | 0 | 17 |
 
 ## Shims
 
@@ -172,6 +172,7 @@ Rows per evidence level:
 | agg.first | `agg_nulls` | choose | `SKIP` | `KEEP` | shim `agg_nulls` (expression) | proof | proved `Rel.AllowedI.aggShims`; [duckdb-list-functions-nulls](../engines/duckdb/facts/duckdb-list-functions-nulls.json), `../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls`, `../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls`, [duckdb-first-last-rendering](../engines/duckdb/facts/duckdb-first-last-rendering.json) |
 | agg.list | `agg_nulls` | choose | `SKIP` | `KEEP` | shim `collect_nulls_empty` (expression) | proof | proved `Rel.AllowedI.aggShims`; [duckdb-list-functions-nulls](../engines/duckdb/facts/duckdb-list-functions-nulls.json), `../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls`, [duckdb-collect-empty](../engines/duckdb/facts/duckdb-collect-empty.json) |
 | every | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | fuzz | tested: [duckdb-R15-double-arith](../engines/duckdb/facts/duckdb-R15-double-arith.json), [duckdb-double-overflow](../engines/duckdb/facts/duckdb-double-overflow.json) |
+| agg.fsum | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | proof | proved `Shim.sum_unexplained`; [duckdb-sum-partial-overflow](../engines/duckdb/facts/duckdb-sum-partial-overflow.json), [duckdb-double-overflow](../engines/duckdb/facts/duckdb-double-overflow.json) |
 | agg.var | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | probe | tested: [duckdb-double-overflow](../engines/duckdb/facts/duckdb-double-overflow.json) |
 | agg.stat | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | probe | tested: [duckdb-double-overflow](../engines/duckdb/facts/duckdb-double-overflow.json) |
 | every | `null_join_keys` | choose | `NO_MATCH` | `NO_MATCH` | native | probe | tested: [duckdb-null-keys](../engines/duckdb/facts/duckdb-null-keys.json) |
@@ -258,6 +259,7 @@ Rows per evidence level:
 | agg.first | `agg_nulls` | choose | `SKIP` | `KEEP` | shim `agg_nulls` (expression) | proof | proved `Rel.AllowedI.aggShims`; [polars-first-last](../engines/polars/facts/polars-first-last.json) |
 | agg.list | `agg_nulls` | choose | `SKIP` | `KEEP` | shim `collect_nulls_empty` (expression) | proof | proved `Rel.AllowedI.aggShims`; [polars-collect-empty](../engines/polars/facts/polars-collect-empty.json) |
 | every | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | proof | proved `Shim.makes_infinite`; [polars-double-arith](../engines/polars/facts/polars-double-arith.json), [polars-double-divide](../engines/polars/facts/polars-double-divide.json), [polars-nonfinite-aggregates](../engines/polars/facts/polars-nonfinite-aggregates.json) |
+| agg.fsum | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | proof | proved `Shim.sum_unexplained`; [polars-sum-partial-overflow](../engines/polars/facts/polars-sum-partial-overflow.json), [polars-nonfinite-aggregates](../engines/polars/facts/polars-nonfinite-aggregates.json) |
 | agg.var | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | proof | proved `Polars.agg_makes_infinite`; [polars-nonfinite-aggregates](../engines/polars/facts/polars-nonfinite-aggregates.json) |
 | agg.stat | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | proof | proved `Polars.agg_makes_infinite`; [polars-nonfinite-aggregates](../engines/polars/facts/polars-nonfinite-aggregates.json) |
 | every | `null_join_keys` | choose | `NO_MATCH` | `NO_MATCH` | native | probe | tested: [polars-null-keys](../engines/polars/facts/polars-null-keys.json) |
@@ -353,6 +355,7 @@ Refused on Polars, with no expression there:
 | every | `agg_nulls` | choose | `SKIP` | none | not characterized | missing |  |
 | agg.first | `agg_nulls` | choose | `SKIP` | `KEEP` | shim `agg_nulls` (expression) | proof | proved `Rel.AllowedI.aggShims`; [spark-first-last](../engines/spark/facts/spark-first-last.json), [spark-first-last-rendering](../engines/spark/facts/spark-first-last-rendering.json) |
 | every | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | proof | proved `Shim.makes_infinite`; [spark-double-arith](../engines/spark/facts/spark-double-arith.json), [spark-double-divide](../engines/spark/facts/spark-double-divide.json), [spark-nonfinite-aggregates](../engines/spark/facts/spark-nonfinite-aggregates.json) |
+| agg.fsum | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | proof | proved `Shim.sum_unexplained`; [spark-sum-partial-overflow](../engines/spark/facts/spark-sum-partial-overflow.json), [spark-nonfinite-aggregates](../engines/spark/facts/spark-nonfinite-aggregates.json) |
 | agg.var | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | fuzz | tested: [spark-nonfinite-aggregates](../engines/spark/facts/spark-nonfinite-aggregates.json) |
 | agg.stat | `float_overflow` | raise | `ERROR` | `INFINITY` | precondition: no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575) | fuzz | tested: [spark-nonfinite-aggregates](../engines/spark/facts/spark-nonfinite-aggregates.json) |
 | every | `null_join_keys` | choose | `NO_MATCH` | `NO_MATCH` | native | probe | tested: [spark-null-keys](../engines/spark/facts/spark-null-keys.json) |

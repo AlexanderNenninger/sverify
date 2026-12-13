@@ -11,9 +11,12 @@ times of day, lists.
 
 from __future__ import annotations
 
+import functools
+import json
+from importlib import resources
 from typing import Any
 
-from sverify import _plan_read, black_box
+from sverify import _lean_tables, _plan_read, black_box
 from sverify._unsupported import (  # noqa: F401  (re-exported)
     DUCKDB_ONLY,
     MIN_MOD_GUARD,
@@ -30,10 +33,40 @@ def _engines() -> dict[str, Any]:
     return {e: p for e, p in profiles.plugins().items() if p.runtime or p.dialect}
 
 
-def _restricted(field: str) -> frozenset[str]:
-    """The functions some engine lists in `field`: those that run only on the
-    engines that list them."""
-    return frozenset().union(*(getattr(p, field) for p in _engines().values()))
+#: The guards the checker's parser reads beside the model's functions: `AND` and
+#: `OR` that run each operand only where the earlier ones leave the result open
+#: (`Expr.andG`, `Guard.lean`; `plan_json.logical` writes them).
+_GUARDS = frozenset({"sverify_and", "sverify_or"})
+
+
+@functools.cache
+def standard_names() -> frozenset[str]:
+    """The standard functions (ruling 409 R1-4): the model's (`Functions.lean`,
+    through the snapshot, and its guards), and Substrait's extensions'
+    (`_substrait_extensions.json`), less the black boxes. Each runs on every
+    engine unless it is an extra or its engine refuses it; any other name runs
+    only where an engine lists it."""
+    text = resources.files("sverify").joinpath("_substrait_extensions.json").read_text("utf-8")
+    model = {r["name"] for r in _lean_tables.export("functions")} | _GUARDS
+    names = model | set(json.loads(text)["functions"])
+    return frozenset(names - black_box.NAMES)
+
+
+#: The standard functions that some engines run and others don't (ruling 409
+#: R1): each runs only on an engine that lists it (`ProfilePlugin.functions`).
+#: A plugin's list grants a name to its own engine and takes none from another.
+EXTRAS = frozenset(
+    {
+        *("first", "last", "arg_min", "arg_max", "mode", "string_agg", "array_agg"),
+        *("median", "quantile_cont", "quantile_disc", "covar_samp", "covar_pop", "corr"),
+        *("regexp_extract", "regexp_replace", "md5", "sha256", "sverify_pair", "sverify_raise"),
+        *("list_prepend", "list_concat", "list_contains", "list_position", "flatten"),
+    }
+)
+
+#: The functions some engines run over a window and others don't: each runs
+#: over one only on an engine that lists it (`ProfilePlugin.window_functions`).
+WINDOW_EXTRAS = frozenset({"variance", "std_dev", "first", "last", "string_agg"})
 
 
 def _runs(name: str, engine: str, field: str) -> bool:
@@ -42,7 +75,11 @@ def _runs(name: str, engine: str, field: str) -> bool:
         return True
     if name in p.refuses:
         return False
-    return name not in _restricted(field) or name in getattr(p, field)
+    if name in getattr(p, field):
+        return True
+    if field == "window_functions":
+        return name not in WINDOW_EXTRAS
+    return name in standard_names() and name not in EXTRAS
 
 
 def _guard_engines(call: dict) -> frozenset[str] | None:
@@ -131,7 +168,7 @@ def refusal(name: str, engine: str, window: bool = False) -> str:
     """Why `engine` refuses the function `name` (over a window, `window`)."""
     if name in black_box.NAMES:
         return black_box.refusal(name, engine)
-    over = window and name in _restricted("window_functions") and supported(name, engine)
+    over = window and name in WINDOW_EXTRAS and supported(name, engine)
     label = _LABELS.get(f"{name} OVER" if over else name, name)
     field = "window_functions" if over else "functions"
     runs = sorted(e for e in _engines() if _runs(name, e, field))

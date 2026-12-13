@@ -5,6 +5,9 @@
   "scope": "api",
   "status": "in-force",
   "summary": "A black-box aggregate is not closed: postconditions the analysis proves from its laws alone hold over every allowed result, and the `open_measure` message names the kind (quantile or black box) under one reason code.",
+  "issues": [
+    4004
+  ],
   "prs": [
     3112
   ],
@@ -12,5 +15,5 @@
     "F377"
   ],
   "source": "fable-ruling-377-3099-proved-open-measure.md",
-  "note": "Appended to ruling 377's file as its amendment."
+  "note": "Appended to ruling 377's file as its amendment. Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: the report's JSON does not keep the open measure's reason; #4004."
 }
