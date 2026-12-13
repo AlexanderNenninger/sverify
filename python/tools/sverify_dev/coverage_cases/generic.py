@@ -33,7 +33,7 @@ CASES: list[Case] = [
 
 REFUSED: dict[str, dict[str, str]] = {
     # DuckDB only until the generated lowerings (#271).
-    "try_cast": {"snowflake": "Snowflake is out of tree"},
+    "try_cast": {"snowflake": "see the open coverage issues"},
     "try_cast string": STRING_CASTS,
 }
 

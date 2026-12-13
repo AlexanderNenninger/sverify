@@ -36,9 +36,10 @@ from sverify.engines.plan import substrait_json
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import delta_plans
 from sverify.sql import Dialect, Unsupported, to_sql
-from sverify.sql.snowflake import SNOWFLAKE
 from sverify_dev import examples
 from sverify_dev.examples import PIPELINES, create_tables
+
+SNOWFLAKE = pytest.importorskip("sverify_snowflake.dialect").SNOWFLAKE
 
 pytestmark = pytest.mark.backend("snowflake")
 
@@ -602,7 +603,7 @@ def run_differential(
             sql = to_sql(plan, d, rows="sequence")
         except Unsupported as e:
             # `UPPER` and `LOWER` of a column wait for Snowflake's case-mapping facts (D51).
-            if "case mapping is recorded privately" not in str(e):
+            if "case mapping is not stated" not in str(e):
                 raise
             continue
         assert canonical(run(sql)) == canonical(lean_rows(plan, {})), path.stem
@@ -691,7 +692,7 @@ def snowflake_connection():
 
 
 #: The session parameters the written SQL's results depend on (the module
-#: docstring of `sverify.sql.snowflake`), pinned at connect time and asserted.
+#: docstring of `sverify_snowflake.dialect`), pinned at connect time and asserted.
 SESSION = {
     "TIMEZONE": "UTC",
     "TIMESTAMP_TYPE_MAPPING": "TIMESTAMP_NTZ",

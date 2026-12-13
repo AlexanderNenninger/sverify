@@ -32,6 +32,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from _snowflake import needs_snowflake
 from sverify._checker import run_checker
 from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify._unsupported import UnsupportedError
@@ -371,13 +372,14 @@ def test_strings_order_by_code_point(engine, sql):
     assert canonical(tuple(x.values()) for x in got.to_pylist()) == expected
 
 
+@needs_snowflake
 @pytest.mark.parametrize("sql", ORDER_QUERIES)
 def test_dialects_without_an_order_fact_refuse_text_order(sql):
     """Only a dialect with a fact on string and boolean order writes it
     (`Dialect.orders_text`: duckdb-string-order, spark-string-order); Snowflake
     refuses until it has one."""
+    from _snowflake import SNOWFLAKE
     from sverify.sql import to_sql
-    from sverify.sql.snowflake import SNOWFLAKE
 
     con = connect()
     con.create("r", R, [("a", "b", 1)])

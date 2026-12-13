@@ -185,7 +185,7 @@ REFUSED = [
     ("may keep other rows", "refused: threshold rule (#568)"),
     ("not verified: may fail", "refused: may raise"),
     ("runs on duckdb only", "refused: function runs on DuckDB only (#271)"),
-    ("runs on duckdb, polars and spark only", "refused: function not on Snowflake (out of tree)"),
+    ("runs on duckdb, polars and spark only", "refused: function not on Snowflake yet"),
 ]
 
 
