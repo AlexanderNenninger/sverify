@@ -13,7 +13,9 @@ from sverify_dev.coverage_cases._common import (
 )
 
 CASES: list[Case] = [
-    case("math", "sign", V, lambda: t.select(x=t.amount.sign(), y=t.qty.sign())),
+    case("math", "sign", V, lambda: t.select(x=t.amount.sign())),
+    # An integer holds no NaN, so its sign keeps the Ibis oracle (ruling 425, Y3).
+    case("math", "sign of an integer", V, lambda: t.select(y=t.qty.sign())),
     case("math", "sqrt", V, lambda: t.select(x=t.amount.sqrt(), y=t.qty.sqrt())),
     case("math", "exp", V, lambda: t.select(x=t.amount.exp())),
     case("math", "ln", V, lambda: t.select(x=t.amount.ln())),
@@ -74,6 +76,7 @@ APPROXIMATE = {"log10, log2"}
 APPROXIMATE_SPARK = {"exp", "ln", "log(base)", "trigonometry"}
 
 NO_DUCKDB_SQL = {
-    "sign": "DuckDB's sign of NaN is 0, the plan's NaN",
-    "shifts": "DuckDB raises on a left shift of a negative number",
+    "sign": "D74 row 9: DuckDB's sign of NaN is 0, the plan's NaN",
+    # The whole case: its integers may be negative.
+    "shifts": "D74 row 7: DuckDB raises on a left shift of a negative number",
 }
