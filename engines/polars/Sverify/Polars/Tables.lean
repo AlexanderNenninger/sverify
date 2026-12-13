@@ -308,8 +308,9 @@ def Profile.polars.obs : ObsTable := [
   -- (polars-nonfinite-aggregates, #1601); the guard flags it (`Polars.agg_makes_infinite`).
   -- A finite partial sum that overflows beside an infinity is NaN, in an order the morsels
   -- pick (ruling 417, #3802); the guard flags a value the inputs do not explain.
-  (some "agg.fsum", "float_overflow", (ObsRow.native ["polars-sum-partial-overflow"]).proved
-    "Shim.sum_unexplained"),
+  (some "agg.fsum", "float_overflow",
+    (ObsRow.native ["polars-sum-partial-overflow", "polars-nonfinite-aggregates"]).proved
+      "Shim.sum_unexplained"),
   (some "agg.var", "float_overflow", (ObsRow.native ["polars-nonfinite-aggregates"]).proved
     "Polars.agg_makes_infinite"),
   (some "agg.stat", "float_overflow", (ObsRow.native ["polars-nonfinite-aggregates"]).proved

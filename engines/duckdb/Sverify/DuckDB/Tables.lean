@@ -261,8 +261,9 @@ def Profile.duckdb.obs : ObsTable := [
   -- (duckdb-double-overflow, #1601).
   -- A finite partial sum that overflows beside an infinity is NaN (ruling 417, #3802); the
   -- written plan raises where the inputs do not explain the value (`Shim.sum_unexplained`).
-  (some "agg.fsum", "float_overflow", (ObsRow.native ["duckdb-sum-partial-overflow"]).proved
-    "Shim.sum_unexplained"),
+  (some "agg.fsum", "float_overflow",
+    (ObsRow.native ["duckdb-sum-partial-overflow", "duckdb-double-overflow"]).proved
+      "Shim.sum_unexplained"),
   (some "agg.var", "float_overflow", (ObsRow.native ["duckdb-double-overflow"]).tracking 1985),
   (some "agg.stat", "float_overflow", (ObsRow.native ["duckdb-double-overflow"]).tracking 1985),
   -- The string functions are the reference's in `Profile.duckdb`, as the facts
