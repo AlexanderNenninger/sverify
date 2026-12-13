@@ -5542,6 +5542,16 @@
    },
    {
     "choice": {
+     "behaviours": [
+      "DROP_BITS"
+     ],
+     "kind": "oneOf"
+    },
+    "group": null,
+    "option": "shift_range"
+   },
+   {
+    "choice": {
      "kind": "any"
     },
     "class": "refines",
@@ -6689,19 +6699,11 @@
    {
     "choice": {
      "behaviours": [
-      "ERROR",
-      "ZERO",
       "DROP_BITS"
      ],
-     "kind": "loose"
+     "kind": "oneOf"
     },
     "group": null,
-    "open_scope": {
-     "groups": [
-      "int.shift"
-     ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
-    },
     "option": "shift_range"
    },
    {
