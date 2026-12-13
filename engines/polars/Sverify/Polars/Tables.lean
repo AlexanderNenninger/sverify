@@ -122,11 +122,6 @@ def Profile.polars.table : ProfileTable where
     -- `pl.concat_str` without `ignore_nulls` is NULL where an input is
     -- (polars-concat), the form the translation writes for `str_concat` (ruling 282).
     (some "str.concat", "null_handling", .oneOf ["ACCEPT_NULLS"])] ++ uncharacterized prototypeSlice
-  -- What Polars cannot run: `ascii` and `repeat` are renderings of its
-  -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
-  -- literal pattern a regular expression (`test_trusted_base`).
-  missing := (["md5", "sha256", "levenshtein", "like", "ilike"].map
-    (·, ["polars-string-functions-missing"]))
 
 def Profile.polars.obs : ObsTable := [
   -- `concat_str` propagates NULL (polars-concat), the reference's ACCEPT_NULLS (ruling 282).

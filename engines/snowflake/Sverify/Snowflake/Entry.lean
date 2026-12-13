@@ -27,7 +27,8 @@ def snowflake : EngineEntry :=
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
       ("Dialect.canon", .expression), ("null_order", .argument), ("sort on the keys", .sort)],
     -- Snowflake's doubles and their bounds, as its rows state them.
-    sameLibm := Profile.snowflake.rows.sameLibm,
+    alsoProbed := Profile.snowflake.rows.alsoProbed,
+    sameLibm := Profile.snowflake.rows.sameLibm, recheckRoute := Profile.snowflake.rows.recheckRoute,
     elemUlps := Profile.snowflake.rows.elemUlps }
 
 #check_engine_profiles [snowflake]

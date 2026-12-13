@@ -675,9 +675,9 @@ def Rel.aggFns : Rel → List AggFn
 def Rel.functions (r : Rel) : List String :=
   ((r.ctors ++ r.aggFns.map Ctor.agg).filterMap rowOf |>.map (·.name)).eraseDups
 
-/-- The functions of `r` that `t`'s engine has no expression for, with the facts. -/
-def ProfileTable.missingIn (t : ProfileTable) (fns : List String) : List (String × List String) :=
-  fns.filterMap fun f => (t.missing.lookup f).map (f, ·)
+/-- The functions of `fns` that `e` has no expression for, with the facts. -/
+def EngineProfile.missingIn (e : EngineProfile) (fns : List String) : List (String × List String) :=
+  fns.filterMap fun f => (e.missing.lookup f).map (f, ·)
 
 /-! ## The report, for Python
 
