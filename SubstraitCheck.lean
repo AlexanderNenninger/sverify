@@ -22,9 +22,11 @@ def generatedChecked : Bool := generated_checked%
 
 /-- The version of what the checker prints and reads, which `sverify` checks
 at startup (`sverify.engine.PROTOCOL`): bump both when the output of a mode
-changes shape (a JSON field added, renamed or dropped, a new mode), so that a
-stale build fails with a clear message instead of a `KeyError`. -/
-def protocol : Nat := 3
+changes shape (a JSON field added, renamed or dropped, a new mode), when sverify
+starts reading a new key or row of it, or when the plans the checker writes
+change (a shim added or dropped), so that a stale build fails with a clear
+message instead of a `KeyError` or a plan its writers misread (#3843). -/
+def protocol : Nat := 4
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
