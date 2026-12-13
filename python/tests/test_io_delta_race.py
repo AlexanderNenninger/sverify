@@ -257,3 +257,50 @@ def test_a_writer_behind_the_record_does_not_write_over_it(jobs, monkeypatch, en
     assert w.mode == "skipped"
     assert ids(sink) == [1, 2, 3, 4]
     assert DeltaTable(sink).transaction_version("sverify:paid") == 3
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_another_apps_commit_after_the_read_fails_the_write(jobs, monkeypatch, engine):
+    """Another application appends to the sink between `contract()` and the
+    commit (#3687): the commit is conditional on the version read, so it
+    fails rather than land on the foreign row, and the next refresh
+    replaces the table."""
+    src, sink, a, _b = jobs
+    a.refresh(engine=engine)
+    append(src, [3])
+    hold(monkeypatch, a, "contract", lambda: append(sink, [99]))
+    with pytest.raises(ConcurrentWriteError):
+        a.refresh(engine=engine)
+    assert ids(sink) == [1, 2, 99]
+    assert a.refresh(engine=engine).writes[0].mode == "overwrite"
+    assert ids(sink) == [1, 2, 3]
+
+
+def test_a_compaction_after_the_read_fails_a_native_delete(jobs, monkeypatch):
+    """Another process compacts the sink between `contract()` and a native
+    commit that deletes rows (#3745): the commit is conditional on the read
+    version, so the refresh raises `ConcurrentWriteError`, not `KeyError`,
+    and the next one merges."""
+    src, sink, a, _b = jobs
+    a.refresh(engine="duckdb")
+    append(src, [3])
+    a.refresh(engine="duckdb")
+    DeltaTable(src).delete("id = 1")
+    hold(monkeypatch, a, "_opened", lambda: DeltaTable(sink).optimize.compact())
+    with pytest.raises(ConcurrentWriteError):
+        a.refresh(engine="duckdb")
+    assert a.refresh(engine="duckdb").writes[0].mode in ("merge", "overwrite")
+    assert ids(sink) == [2, 3]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_batch_without_output_rows_commits_its_record(jobs, engine):
+    """A batch the node filters out still commits the record (#3756): the
+    table holds the state's epoch, so the next quiet refresh skips."""
+    src, sink, a, _b = jobs
+    a.refresh(engine=engine)
+    write_deltalake(src, pa.table({"id": [9], "amount": [0]}, schema=SCHEMA), mode="append")
+    a.refresh(engine=engine)
+    assert DeltaTable(sink).transaction_version("sverify:paid") == 2
+    assert a.refresh(engine=engine).writes[0].mode == "skipped"
+    assert ids(sink) == [1, 2]

@@ -1,10 +1,11 @@
 # Upgrading
 
 Each breaking change of a release has a migration note below: what to write in
-its place, with an example. [The changelog](CHANGELOG.md) lists the changes,
-and [Stability in 1.x](stability.md#the-python-api) states the rule each break
-follows. Each release's last section names the engine fact or upstream record
-behind its soundness fixes.
+its place, with an example. [The changelog](CHANGELOG.md) lists the changes.
+Before 1.0 a name may go in any release. From 1.0 on a name goes only after
+a deprecation, and its note appears here in the release that deprecates it
+([Deprecations](stability.md#deprecations)). Each release's last section
+names the engine fact or upstream record behind its soundness fixes.
 
 ## After 0.10
 
@@ -23,6 +24,13 @@ portable semantics there, say so: `@sv.transform(..., semantics="portable")`.
 With several engines installed and none marked the default, name the engine a plan
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.
+
+The first refresh after the upgrade computes every node stored in a sink once, and
+writes its table in full: a sink's record now names the conditions that set rows
+aside, and a record from 0.10 or earlier doesn't. The node's `started` says the
+record predates them. A node whose quarantining condition is a callable computes at
+every restart; state the condition as an Ibis deferred (`_.amount >= 0`) or SQL to
+resume it.
 
 ## From 0.9 to 0.10
 

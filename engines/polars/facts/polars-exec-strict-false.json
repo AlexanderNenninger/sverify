@@ -1,7 +1,7 @@
 {
   "id": "polars-exec-strict-false",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Non-raising forms: `strict=False` and `wrap_numerical`",
   "verdict": "`strict=False` gives NULL for an invalid cast; `wrap_numerical` wraps",
   "area": "execution",

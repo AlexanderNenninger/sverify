@@ -2,6 +2,7 @@ import SubstraitLean.ContractCheck
 import Sverify.Polars.Runs
 import Sverify.DuckDB.Runs
 import Sverify.Spark.Runs
+import Sverify.Engines.ProfileReportAssumed
 
 /-!
 # Each plan's branch of D77 (#2987, rulings 342 B3/B4 and 349 D3)
@@ -96,5 +97,81 @@ def _root_.Substrait.Rel.d77BranchJson (r : Rel) (cat : Catalog) (A : String →
     ("duckdb", (Engine.duckdb {} rfl).branchJson Lowering.duckdb Lowering.duckdbFlags cat A F T tk r),
     ("polars", Engine.polars.branchJson Lowering.polars Lowering.polarsFlags cat A F T tk r),
     ("spark", Engine.spark.branchJson Lowering.spark Lowering.sparkFlags cat A F T tk r)]
+
+/-! ## A contract on Polars's own run (#3811, ruling 419)
+
+On branch (i) Polars's run is a result its approximate table allows with Lean's functions
+(`Engine.polars_soundRuns`). Lean's functions are ones any table allows
+(`Impl.lean_within`), so that run is a result the approximate table allows
+(`Rel.AllowedP`), which is what `contract_sound_profile_assumed` and
+`keys_sound_profile_assumed` read, at the table `Engine.polars.table.approx`. -/
+
+section
+variable {cat : Catalog} (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
+  (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
+  (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {K : TableCond} (hK : K.Hold cat)
+  {W : WindowKeys} (hW : W.SoundAllI Engine.polars.table.approx cat) {tk : String → List Kind}
+  (hk : cat.HasKinds tk)
+include hcat hA hF hK hW hk
+
+omit hK in
+/-- **The bridge** (ruling 419): a result Polars runs for `r` on branch (i) (the checker's
+`Engine.branchB`, and the data part) is one its approximate table allows. -/
+theorem Engine.polars_allowedP_of_runs {r : Rel}
+    (hsm : r.SmallAllI Engine.polars.table.approx cat)
+    (hd : Engine.polars.branchB Lowering.polars Lowering.polarsFlags cat A F W tk r = true)
+    {out : Relation} (hrun : Engine.polars.RunsWritten cat r out) :
+    r.AllowedP Engine.polars.table.approx cat out :=
+  ⟨Impl.lean, Impl.lean_within _,
+    Engine.polars_soundRuns (Engine.loweredSide_of_branchB hcat hA hF hW hk hsm hd) hrun⟩
+
+/-- **A contract holds of every result Polars runs for the plan** (#3811, ruling 419): on
+branch (i) (`hd`), where the checker proves the contract (`hproved`, `hrob`) and decides each
+option the approximate table moves at (`hb`, at `Engine.polars.table.approx`), on data on
+which no assumed issue occurs (`Rel.AssumedHold`, checked in the run), rows observed as a
+multiset. -/
+theorem Engine.polars_contract_runs {S : String → List AVal} {pre : String → List Expr}
+    {r : Rel} {es : List Expr} {mp : List Nat}
+    (hS : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (S t) row)
+    (hpre : ∀ t, ∀ row ∈ (cat t).rows, ∀ e ∈ pre t, (e.eval row).isTrue = true)
+    (hwf : r.WF cat) {q : Obs} {ctx : ObsCtx} (hq : q.rows = .multiset)
+    (hsafe : r.FloatOpenSafe q ctx cat) {sh : Nat → Option Shift}
+    (hsh : ∀ i s, sh i = some s → s.Sound q ctx i)
+    (hrob : ∀ j ∈ mp, (postExpr (r.arity cat) es j).robustB q ctx sh = true)
+    (hQ : (Rel.emit (.project r (es.map (·.narrow sh))) mp).WF cat) {W' : WindowKeys}
+    (hW' : W'.SoundAll cat)
+    (hproved : ((Rel.emit (.project r (es.map (·.narrow sh))) mp).aeval cat
+      (fun t => tableEnv (S t) (pre t)) (fun t => (pre t).flatMap Expr.factsOf) W').all
+        AVal.certainlyTrue = true)
+    {T' : WindowKeys} (hT' : T'.SoundAll cat) (hsm : r.SmallAll cat)
+    (hsmI : r.SmallAllI Engine.polars.table.approx cat) (hok : r.AssumedHold cat)
+    (hd : Engine.polars.branchB Lowering.polars Lowering.polarsFlags cat A F W tk r = true)
+    (hb : (r.untransferred Engine.polars.table.approx).all (fun o =>
+      ((r.absorbers cat A F T' tk (r.untransferred Engine.polars.table.approx)).basisAssumed
+        (r.assumedAbsorbs cat A F T' K (r.untransferred Engine.polars.table.approx)) o).isSome) =
+          true)
+    {t : Relation} (hrun : Engine.polars.RunsWritten cat r t) :
+    ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
+      ∀ v ∈ row, v = .bool true :=
+  contract_sound_profile_assumed hcat hA hF hK hS hpre hwf hq hsafe hsh hrob hQ hW' hproved hT'
+    hk hsm hok hb (Engine.polars_allowedP_of_runs hcat hA hF hW hk hsmI hd hrun)
+
+/-- **Keys hold of every result Polars runs for the plan** (#3811, ruling 419): as
+`Engine.polars_contract_runs`, for the keys the checker infers. -/
+theorem Engine.polars_keys_runs {Kc : TableCond} (hKc : Kc.Hold cat) {T' : WindowKeys}
+    (hT' : T'.SoundAll cat) {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat)
+    (hsmI : r.SmallAllI Engine.polars.table.approx cat) (hc : r.closedB = true)
+    (hok : r.AssumedHold cat)
+    (hd : Engine.polars.branchB Lowering.polars Lowering.polarsFlags cat A F W tk r = true)
+    (hb : (r.untransferred Engine.polars.table.approx).all (fun o =>
+      ((r.absorbers cat A F T' tk (r.untransferred Engine.polars.table.approx)).basisAssumed
+        (r.assumedAbsorbs cat A F T' K (r.untransferred Engine.polars.table.approx)) o).isSome) =
+          true)
+    {out : Relation} (hrun : Engine.polars.RunsWritten cat r out) :
+    ∀ k ∈ r.keys cat A F Kc, KeyOn k out :=
+  keys_sound_profile_assumed hcat hA hF hK hKc hT' hk hwf hsm hc hok hb
+    (Engine.polars_allowedP_of_runs hcat hA hF hW hk hsmI hd hrun)
+
+end
 
 end Substrait

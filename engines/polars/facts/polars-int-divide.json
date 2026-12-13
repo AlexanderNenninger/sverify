@@ -1,7 +1,7 @@
 {
   "id": "polars-int-divide",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "Integer `//` floors, `truncdiv` truncates; NULL for a zero divisor",
   "verdict": "`//` floors, `truncdiv` truncates; `x // 0` is NULL; `MIN // -1` wraps",
   "area": "integers",
@@ -29,7 +29,7 @@
     "`Int128` `//` floors too, and gives `NULL` for a zero divisor without failing the query (`Polars.dmulQuot`'s quotients)."
   ],
   "reference": "`divide` on integers truncates toward zero, with `on_division_by_zero: ERROR` when the plan omits it (`NULL` when asked) and `overflow: ERROR` at `MIN / -1`. Polars's `//` differs on every quotient of operands of opposite signs that is not exact (26 of the 121 rows of the `NULL` candidate).",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

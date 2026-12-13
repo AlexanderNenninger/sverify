@@ -5,7 +5,7 @@
   "scope": "engines",
   "status": "in-force",
   "summary": "Spark cross-scale decimal comparison past 38 digits is refused (#1777); an exact FLOOR/CEIL same-scale shim follows before 1.0 after a Spark fact probe; upstream candidate recorded.",
-  "issues": [
+  "prs": [
     1777
   ],
   "amended_by": [

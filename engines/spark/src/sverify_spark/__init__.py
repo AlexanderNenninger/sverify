@@ -29,7 +29,7 @@ from ibis.backends.sql.datatypes import PySparkType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 9:
+if getattr(_profiles, "PLUGIN_API", None) != 11:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -130,32 +130,55 @@ def _run(
     return spark_engine.run(plan, tables, session, deterministic=tie_free, finite=finite)
 
 
-def _table(con: Any, name: str, spark: Any) -> Any:
-    """Table `name` of the connection for Spark: a `Scan` of local files as it is
-    (the session reads it, `sverify_spark.scan`) where this route covers it, any
-    other table as Arrow. A scan it does not cover (a `where`, which is
-    DuckDB SQL, or files that are not local) reads through Arrow on a session that
-    shares the driver's filesystem, and is refused on a Spark Connect or non-local-master session:
-    the server-side read is N12 of #173."""
-    from sverify.engines import Scan
+#: Why a table the connection holds as Arrow is read as Arrow: it was given
+#: as one, or sverify's own reader read it, as for an Iceberg table in object
+#: storage until #3760.
+_GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
+
+
+def _read_route(con: Any, name: str, session: Any) -> tuple[str, str]:
+    """How Spark reads table `name` of the connection (`Runtime.read_route`):
+    a state's parts and a `Scan` of local files where they are (the session
+    reads them, `sverify_spark.scan`), any other table through Arrow. A scan
+    that route does not cover (a `where`, which is DuckDB SQL, or files that
+    are not local) reads through Arrow on a session that shares the driver's
+    filesystem, and is refused on a Spark Connect or non-local-master session:
+    the server-side read is N12 of #173. Deciding that asks `session`; with
+    none, the default session (`sverify_spark.engine.session`), which starts
+    one if none is running."""
+    from sverify.engines import Native, Scan
     from sverify.engines.parts import PartsState
-    from sverify.errors import UnsupportedError as Unsupported
-    from sverify_spark.scan import shares_filesystem
 
     table = con.get(name)
-    if isinstance(table, PartsState):  # a state's files, as they are
-        return table
-    if not isinstance(table, Scan) or not table.readable():
-        return con._arrow[name]
+    if isinstance(table, PartsState):
+        return "native", "a state's Parquet parts"
+    if isinstance(table, Native) and not isinstance(table, Scan):
+        return "arrow", "a table DuckDB holds"
+    if not isinstance(table, Scan):
+        return "arrow", _GIVEN_AS_ARROW
+    if not table.readable():
+        return "arrow", "some of its files are gone"
     if table.where is None and table.local():
-        return table
-    if shares_filesystem(spark):
-        return con._arrow[name]
-    raise Unsupported(
-        f"{name}: a table with a `where` or remote files is read through "
-        "Arrow on a local Spark session only; reading it on a Spark Connect or cluster session "
-        "is N12 of #173"
+        return "native", "local Parquet files"
+    from sverify_spark import engine as spark_engine
+    from sverify_spark.scan import shares_filesystem
+
+    if shares_filesystem(session if session is not None else spark_engine.session()):
+        return "arrow", "a `where` or remote files, read through Arrow on a local session"
+    return "refused", (
+        "a table with a `where` or remote files needs sverify's Arrow read, which a "
+        "Spark Connect or cluster session can't take yet (N12 of #173)"
     )
+
+
+def _table(con: Any, name: str, spark: Any) -> Any:
+    """Table `name` of the connection for Spark, read as `_read_route` says."""
+    from sverify.errors import UnsupportedError as Unsupported
+
+    route, why = _read_route(con, name, spark)
+    if route == "refused":
+        raise Unsupported(f"{name}: {why}; use a local Spark session instead")
+    return con.get(name) if route == "native" else con._arrow[name]
 
 
 def _is_session(obj: Any) -> bool:
@@ -200,6 +223,12 @@ def _dialect() -> Any:
     return SPARK
 
 
+def _fired_check(error: BaseException) -> str | None:
+    from sverify_spark.dialect import fired_check
+
+    return fired_check(error)
+
+
 def _lift(query: str, schemas: Any, semantics: str) -> Any:
     """Spark's SQL lifted to a plan (`sverify_spark.sql`, no JVM), under the
     profile `semantics` names (`"spark"` or `"portable"`)."""
@@ -223,6 +252,7 @@ class SparkRuntime(SparkStore):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    read_route = staticmethod(_read_route)
     session = staticmethod(_is_session)
     modules = ("pyspark",)
     read_settings = staticmethod(_read_settings)
@@ -250,6 +280,7 @@ PLUGIN = ProfilePlugin(
         )
     },
     guards=(RANGE_GUARD, MIN_MOD_GUARD),
+    fired_check=_fired_check,
     # `collect()`, `group_concat` (spark-string-agg), `first` and `last`
     # (spark-first-last), and `QUANTILE_DISC` and `MODE` sorted by its value
     # (spark-quantile, spark-first-last).

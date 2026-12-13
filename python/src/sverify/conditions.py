@@ -10,6 +10,7 @@ layers are in `docs/layers.md`.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections import Counter
@@ -1485,6 +1486,39 @@ def condition_key(cond: Condition) -> Hashable:
     except TypeError:  # an unhashable value inside it
         return _Same(cond)
     return key
+
+
+#: An object's default text inside a deferred's text, which names no value
+#: (`<lambda>`, `<scalar[date]>`, `<function f at 0x…>`); `<` as an operator
+#: has a space after it.
+_OPAQUE = re.compile(r"<[^\s=<]")
+
+
+def condition_text(cond: Condition) -> str | None:
+    """A text that states `cond` the same in every process, or None where
+    there is none: equal texts mean equal conditions. The cases are
+    `condition_key`'s: SQL and inferred bounds by their text, a plan by its
+    plan, a table condition by its kind and text, a deferred by `repr`, which
+    keeps each literal's type (`x > 2**53` is not `x > 2.0**53`), unless it
+    holds a value without a faithful text (a callable, an Ibis value). A
+    callable, a bound Ibis expression and any other condition have none: two
+    lambdas share a name, and so do two closures of one factory (#3087). A
+    sink records the texts of the conditions that set rows aside (#3688)."""
+    if isinstance(cond, str):
+        return json.dumps(["sql", str(cond)])
+    if isinstance(cond, PlannedCondition):
+        return json.dumps(["plan", cond.plan])
+    if isinstance(cond, TableCondition | Lenses):
+        return json.dumps(["table", type(cond).__name__, label(cond)])
+    if isinstance(cond, Approx):
+        inner = condition_text(cond.cond)
+        if inner is None:
+            return None
+        return json.dumps(["approx", inner, repr(cond.rel), repr(cond.abs), repr(cond.ulps)])
+    if isinstance(cond, Deferred):
+        text = repr(cond)
+        return None if _OPAQUE.search(text) else json.dumps(["deferred", text])
+    return None
 
 
 def is_identity(key: Hashable) -> bool:

@@ -204,7 +204,7 @@ def _(dt, tables):
     from sverify.engines.plan import substrait_json, written_plan
     from sverify.engines.plan import to_sql as plan_sql
     from sverify.incremental import arrow_rows
-    from sverify.testing import inline_tables
+    from sverify._lean_eval import inline_tables
     from sverify_polars import engine as polars_engine
     from sverify_spark.dialect import SPARK
 

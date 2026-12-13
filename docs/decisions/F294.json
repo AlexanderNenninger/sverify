@@ -8,6 +8,9 @@
   "amends": [
     "D74"
   ],
+  "amended_by": [
+    "F421"
+  ],
   "source": "fable-ruling-294-ibis-floordiv-exception.md",
-  "note": "The differential test's exclusions are D74's exceptions and nothing else (H3). Recorded by the audit of 2026-12-12 (F410)."
+  "note": "The differential test's exclusions are D74's exceptions and nothing else (H3). Recorded by the audit of 2026-12-12 (F410). F421 extends H3 to every test of the frontend, in the differential fuzz and outside it."
 }
