@@ -33,7 +33,7 @@ from ibis import _
 
 import sverify as sv
 from sverify._checker import run_checker
-from sverify._lean_eval import LeanRaised
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify._unsupported import UnsupportedError
 from sverify.engine import (
     connect,
@@ -43,7 +43,7 @@ from sverify.engine import (
     written_plan,
 )
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import canonical, duckdb_ibis, duckdb_sql, inline_tables, lean_values
+from sverify.testing import canonical, duckdb_ibis, duckdb_sql
 
 R = ibis.schema({"s": "string", "t": "string", "a": "int64"})
 

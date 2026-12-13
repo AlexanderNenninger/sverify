@@ -102,8 +102,8 @@ def same_rows(a: pa.Table, b: pa.Table, keys: list[int] | None, fmt: slt.Formatt
 
 def check(query: str, tables: Mapping[str, pa.Table], semantics: str = "duckdb") -> Check:
     """The eval and round-trip checks on `query` over `tables` (Arrow tables by name)."""
+    from sverify._lean_eval import lean_values
     from sverify.engine import run_checker, writer_plan, written_plan
-    from sverify.testing import lean_values
     from sverify_duckdb import engine as duckdb_engine
     from sverify_duckdb.sql import lift_duckdb as lift
 

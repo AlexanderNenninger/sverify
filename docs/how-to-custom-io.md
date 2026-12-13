@@ -213,7 +213,7 @@ Either way, a restarted job computes the node again from its sources: the sink's
 
 ## Passing credentials
 
-Name the secrets a source or sink uses, and read their values where you open the connection. Reports, contracts and logs then show the names only. The helpers and `Source` take `credentials=`. Read the value inside the function with `Secret(name).value()`:
+Name the secrets a source or sink uses, and read their values where you open the connection. Reports, contracts and logs then show the names only. The helpers, `Source` and `Sink` take `credentials=`. Read the value inside the function with `Secret(name).value()`:
 
 ```python
 from sverify.io import Secret, Storage
@@ -233,16 +233,16 @@ for use in secured.credentials():
 # writes big_payments (big_payments) with warehouse
 ```
 
-A source or sink that reaches an object store holds a `Storage` as its `storage_options` attribute, as the Delta source and sink do, and calls `options()` when it opens a table. `Storage` resolves the secrets by name each time, and `node.credentials()` lists it:
+A source or sink that reaches an object store passes a `Storage` as `credentials=`, and calls its `options()` when it opens a table. `Storage` resolves the secrets by name each time. `node.credentials()` lists what each source and sink declares, with the scope its `reads=` and `writes=` give; sverify doesn't see what your code opens:
 
 ```python
 class ObjectStoreSink(Sink):
     def __init__(self, uri):
-        super().__init__("exports", location=uri)
-        self.storage_options = Storage(credentials="lake")
+        self.lake = Storage(credentials="lake")
+        super().__init__("exports", location=uri, credentials=self.lake)
 
     def write(self, change):
-        options = self.storage_options.options()  # resolved now, never stored
+        options = self.lake.options()  # resolved now, never stored
         ...
 
 

@@ -18,9 +18,11 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 from collections.abc import Callable
 from fractions import Fraction
 from pathlib import Path
+from typing import Any
 
 from sverify import _proof_cache, _stages
 from sverify._meta import PROTOCOL
@@ -121,6 +123,24 @@ def generated_proofs() -> bool | None:
     return _generated_proofs(path, _build(path))
 
 
+def checker_record() -> dict[str, Any]:
+    """Which checker gives this process's verdicts, as a report records it
+    (#3705): `generated_proofs`, the binary's `sha256`, and its `source`:
+    `"env"` (`SVERIFY_CHECKER`), the package (`name==version`) of the
+    installed engine profile that names it, or `"bundled"`, in that order of precedence. No path: a
+    report reads the same on every machine that ran the same checker."""
+    path, source = _checker_source()
+    if source not in ("env", "bundled"):  # an engine's name: its package names it
+        from sverify import profiles
+
+        source = profiles.runtime(source)["package"] or source
+    try:
+        sha256: str | None = _proof_cache.binary_hash(str(path))
+    except OSError:
+        sha256 = None
+    return {"generated_proofs": generated_proofs(), "sha256": sha256, "source": source}
+
+
 def checker_path() -> Path:
     """`$SVERIFY_CHECKER` if set, else the checker an installed engine
     profile from outside names (`sverify.profiles`), else the
@@ -136,15 +156,64 @@ def _checked() -> tuple[str, _Build]:
     path = str(_checker_file())
     build = _build(path)
     _check_protocol(path, build)
+    _check_sources(path, build, _REPO_ROOT)
     return path, build
+
+
+#: The repository's root when sverify runs from a checkout of it, else None.
+_REPO = Path(__file__).resolve().parents[3]
+_REPO_ROOT = _REPO if (_REPO / "lakefile.lean").is_file() else None
+
+
+@functools.cache
+def _check_sources(path: str, build: _Build, root: Path | None) -> None:
+    """In a repository checkout, warn once when the checker at `path` was built
+    from other Lean sources than the checkout's (#3843): `--sources` lists the
+    git blob id of each, which this compares with the files in `root`. A
+    development aid only: without git, a checkout or an answer, it says
+    nothing, and it never fails a run."""
+    if root is None:
+        return
+    try:
+        out = subprocess.run([path, "--sources"], capture_output=True, text=True, timeout=60)
+        lines = (line.partition(" ") for line in out.stdout.splitlines())
+        built = {f: blob for blob, _, f in lines if f}
+        if out.returncode != 0 or not built:
+            return
+        files = [f for f in built if (root / f).is_file()]
+        here = subprocess.run(
+            ["git", "-C", str(root), "hash-object", "--", *files],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if here.returncode != 0:
+            return
+        now = dict(zip(files, here.stdout.split(), strict=False))
+        differs = next((f for f in built if now.get(f) != built[f]), None)
+    except Exception:  # noqa: BLE001 - a development aid never fails a run
+        return
+    if differs is not None:
+        warnings.warn(
+            f"the checker at {path} was built from other Lean sources than this "
+            f"checkout's ({differs} differs, of {len(built)}); rebuild it with "
+            "`lake build substrait-check`",
+            stacklevel=4,
+        )
 
 
 def _checker_file() -> Path:
     """`checker_path` without the protocol check: the cache's answers were
     given by a checker of this protocol (`sverify._proof_cache`), so a hit
     needs no process."""
+    return _checker_source()[0]
+
+
+def _checker_source() -> tuple[Path, str]:
+    """The checker in use and where it comes from: `"env"`, the engine
+    whose profile names it, or `"bundled"`."""
     if env := os.environ.get("SVERIFY_CHECKER"):
-        return Path(env)
+        return Path(env), "env"
     from sverify import profiles
 
     # A profile from outside ships a checker over the built-in profiles and its own.
@@ -154,7 +223,7 @@ def _checker_file() -> Path:
     path = Path(__file__).parent / "_bin" / name
     if not path.exists():
         raise FileNotFoundError(f"{path} is missing; reinstall sverify or set SVERIFY_CHECKER")
-    return path
+    return path, "bundled"
 
 
 class CheckerMemoryError(MemoryLimitError):

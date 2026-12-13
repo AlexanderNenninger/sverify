@@ -25,10 +25,12 @@ import ibis
 import pyarrow as pa
 import pytest
 
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
+from sverify._lean_tables import issue_name
 from sverify.engine import connect, plan_json, put_table, run_plan, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import arrow_rows
-from sverify.testing import inline_tables, lean_values
+from sverify_polars import engine as polars_engine
 
 #: Doubles `lean_values` reads back (it prints six decimals).
 DOUBLES = [None, math.nan, -math.nan, 0.0, -0.0, math.inf, -math.inf, 1.0, -1.0, 2.5]
@@ -185,13 +187,16 @@ def test_p3_integer_power(b):
     con = connect()
     for e in EXPONENTS:
         plan = _ipow_plan(con, b, e)
+        written = written_plan(plan)
         try:
             want = lean_values(json.dumps(inline_tables(json.loads(plan), {"r": [(b, e)]})))
-        except Exception:  # noqa: BLE001 - the reference raises: Polars must too
-            with pytest.raises(Exception):  # noqa: B017
-                run_plan(con, written_plan(plan), "polars")
+        except LeanRaised as raised:
+            # The reference raises: Polars must raise the same issue (#3736).
+            with pytest.raises(polars_engine.RuntimeIssue) as got:
+                run_plan(con, written, "polars")
+            assert got.value.issue == issue_name(str(raised).rsplit(".", 1)[-1]), (b, e)
             continue
-        got = run_plan(con, written_plan(plan), "polars").column("o").to_pylist()
+        got = run_plan(con, written, "polars").column("o").to_pylist()
         assert got == [want[0][0]], (b, e)
 
 

@@ -29,10 +29,11 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, put_table, run_plan, written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import Unsupported
-from sverify.testing import canonical, duckdb_ibis, inline_tables, lean_values
+from sverify.testing import canonical, duckdb_ibis
 
 R = ibis.schema({"s": "string"})
 
