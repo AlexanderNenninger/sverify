@@ -164,6 +164,15 @@ class Dialect:
         name: The engine's name, used in `Unsupported` messages.
     """
 
+    spellings: ClassVar[Mapping[str, str]] = {}
+    """The engine's own SQL of a function of the table (`sverify._functions`),
+    by the function's name, with `{0}`, `{1}` for the operands: where it is not
+    the table's (`Fn.sql`), or where the table has none."""
+
+    refusals: ClassVar[Mapping[str, str]] = {}
+    """The functions of the table the engine does not write, by name, with
+    the reason its refusal gives (`Dialect.fn`)."""
+
     smallest_modes: ClassVar[bool] = False
     """The engine has a `MODE` that keeps the smallest of the tied values
     (`smallest_mode`): a measure sorted by its own value ascending first needs
@@ -254,12 +263,12 @@ class Dialect:
         return Unsupported(_support.refusal(fn, self.name))
 
     def fn(self, name: str, *args: str) -> str:
-        """The function `name` of `args` (SQL text), as the function table
-        writes it for this dialect (`sverify._functions`)."""
+        """The function `name` of `args` (SQL text), as this dialect spells it
+        (`spellings`) or else as the function table does (`sverify._functions`)."""
         row = _functions.BY_NAME[name]
-        sql = _functions.sql(row, self.name)
-        if isinstance(sql, _functions.No):
-            raise WriterUnsupported(sql.reason)
+        if (reason := self.refusals.get(row.name)) is not None:
+            raise WriterUnsupported(reason)
+        sql = self.spellings.get(row.name, row.sql)
         if sql is None:
             raise self.refused(row.name)
         return sql.format(*args)
@@ -975,7 +984,8 @@ class Dialect:
     ) -> str:
         """`a = b` or `a < b` (`op` is `eq` or `lt`) of decimals or integers, exactly, at
         any scales (#27). The engine's own comparison casts both sides to one
-        type, which raises where a value does not fit it (#1498); a dialect
+        type, which raises where a value does not fit it (#1498; DuckDB's
+        `DECIMAL(38, s)`, duckdb-coerce-int-decimal); a dialect
         that does so writes the comparison without the cast. `lits` says which
         side is a constant, as its unscaled value and scale (`_literal`)."""
         self.decimal_pair("comparison", ka, kb)
@@ -3164,6 +3174,8 @@ class _Parser:
                 if target == "tod" and k == "time":
                     return Un("time_of_day", e)
                 # The conversion at UTC (D53): the same microseconds, the other kind.
+                # Written out, so no comparison mixes the two kinds, which DuckDB
+                # decides in its session's TimeZone (duckdb-coerce-date-timestamptz).
                 if target == "instant" and k == "time":
                     return Un("to_instant", e)
                 if target == "time" and k == "instant":
@@ -3506,6 +3518,8 @@ class _Parser:
         st = _field(schema, "struct")
         arity = len(_arr(st, "types")) if st is not None else len(_arr(schema, "names"))
         types = _schema_types(schema)
+        # A struct compares as DuckDB's own equality and order
+        # (duckdb-struct-equality), which no profile states yet.
         if any(isinstance(t, dict) and "struct" in t for t in types):
             raise Unsupported("struct columns have no SQL form yet (#94)")
         sql_kinds = tuple(_type_kinds(t)[1] for t in types) + (None,) * (arity - len(types))
