@@ -130,7 +130,7 @@ def Profile.spark.obs : ObsTable := [
   -- A finite partial sum that overflows beside an infinity is NaN, as on DuckDB (ruling 417,
   -- #3802); the written plan raises where the inputs do not explain the value.
   (some "agg.fsum", "float_overflow",
-    (ObsRow.native ["spark-sum-partial-overflow"]).proved
+    (ObsRow.native ["spark-sum-partial-overflow", "spark-nonfinite-aggregates"]).proved
       "Shim.sum_unexplained"),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (spark-nonfinite-aggregates, #1601). `Shim.makes_infinite` is about binary

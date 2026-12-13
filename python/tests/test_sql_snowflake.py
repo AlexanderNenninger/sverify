@@ -323,7 +323,8 @@ def test_moving_window_sums_of_doubles_add_the_frame_anew(label, native):
         r"ARRAY_AGG\(s\d+\.\"c2\"\) OVER \([^)]*ROWS BETWEEN 2 PRECEDING AND CURRENT ROW\)"
     )
     reduce = re.compile(
-        r"REDUCE\([^,]+, CAST\(0 AS FLOAT\), \(acc FLOAT, x VARIANT\) -> acc \+ CAST\(x AS FLOAT\)\)"
+        r"REDUCE\([^,]+, CAST\(0 AS FLOAT\),"
+        r" \(acc FLOAT, x VARIANT\) -> acc \+ CAST\(x AS FLOAT\)\)"
     )
     assert bool(collect.search(sql)) is not native
     assert bool(reduce.search(sql)) is not native

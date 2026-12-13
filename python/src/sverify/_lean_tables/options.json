@@ -2286,6 +2286,34 @@
     },
     "class": "refines",
     "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "duckdb-sum-partial-overflow",
+     "duckdb-double-overflow"
+    ],
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-sum-partial-overflow",
+     "duckdb-double-overflow"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Shim.sum_unexplained",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "INFINITY"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
     "evidence": "tested",
     "facts": [
      "duckdb-double-overflow"
@@ -4264,6 +4292,34 @@
     ],
     "rerun_issue": 2544,
     "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "INFINITY"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "polars-sum-partial-overflow",
+     "polars-nonfinite-aggregates"
+    ],
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-sum-partial-overflow",
+     "polars-nonfinite-aggregates"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Shim.sum_unexplained",
     "version": "2.2.0"
    },
    {
@@ -6964,6 +7020,34 @@
     },
     "class": "refines",
     "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "spark-sum-partial-overflow",
+     "spark-nonfinite-aggregates"
+    ],
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-sum-partial-overflow",
+     "spark-nonfinite-aggregates"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Shim.sum_unexplained",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "INFINITY"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
     "evidence": "tested",
     "facts": [
      "spark-nonfinite-aggregates"
@@ -9634,6 +9718,31 @@
     }
    },
    {
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "duckdb-sum-partial-overflow",
+       "duckdb-double-overflow"
+      ],
+      "proved": "Shim.sum_unexplained"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": "agg.var",
     "option": "float_overflow",
     "row": {
@@ -11083,6 +11192,31 @@
        "polars-nonfinite-aggregates"
       ],
       "proved": "Shim.makes_infinite"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "polars-sum-partial-overflow",
+       "polars-nonfinite-aggregates"
+      ],
+      "proved": "Shim.sum_unexplained"
      },
      "q": {
       "decimals": "exact",
@@ -12746,6 +12880,31 @@
        "spark-nonfinite-aggregates"
       ],
       "proved": "Shim.makes_infinite"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "spark-sum-partial-overflow",
+       "spark-nonfinite-aggregates"
+      ],
+      "proved": "Shim.sum_unexplained"
      },
      "q": {
       "decimals": "exact",
