@@ -29,26 +29,13 @@ from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
 from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
+from sverify_spark.engine import setting
 
 #: The bytes of state one shuffle partition of a consolidation holds.
 PARTITION_BYTES = 128 * 2**20
 
 #: The most shuffle partitions a consolidation asks for.
 MAX_PARTITIONS = 4096
-
-
-@contextlib.contextmanager
-def _conf(spark: Any, key: str, value: str) -> Iterator[None]:
-    """The session's setting `key` at `value` for a write, then as it was."""
-    before = spark.conf.get(key, None)
-    spark.conf.set(key, value)
-    try:
-        yield
-    finally:
-        if before is None:
-            spark.conf.unset(key)
-        else:
-            spark.conf.set(key, before)
 
 
 def _files(directory: str) -> list[str]:
@@ -99,19 +86,12 @@ class SparkBackend(Backend):
         """Sets `spark.sql.shuffle.partitions` on the session while the parts are added
         up and restores it after. The session is shared: a query that runs at the
         same time sees the setting too."""
-        key = "spark.sql.shuffle.partitions"
         n = self.shuffle_partitions(parts)
-        before = self.spark.conf.get(key, None)
-        if n is not None:
-            self.spark.conf.set(key, str(n))
-        try:
+        if n is None:
             yield
-        finally:
-            if n is not None:
-                if before is None:
-                    self.spark.conf.unset(key)
-                else:
-                    self.spark.conf.set(key, before)
+            return
+        with setting(self.spark, "spark.sql.shuffle.partitions", str(n)):
+            yield
 
     def write(self, frame: Any, schema: pa.Schema, path: str, *, merged: bool = False) -> None:
         # `coalesce` keeps the writer to a few files: a change from Arrow has a
@@ -153,7 +133,7 @@ class SparkBackend(Backend):
         out = out.coalesce(self.spark.sparkContext.defaultParallelism)
         # Microsecond timestamps: Spark's default writes an instant as INT96,
         # which no Delta or Iceberg reader takes for it (`spark-parquet-writer`).
-        with _conf(self.spark, "spark.sql.parquet.outputTimestampType", "TIMESTAMP_MICROS"):
+        with setting(self.spark, "spark.sql.parquet.outputTimestampType", "TIMESTAMP_MICROS"):
             # The default mode refuses a directory that exists: never
             # `overwrite`, which would clear it.
             out.write.parquet(directory)

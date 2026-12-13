@@ -8,10 +8,3 @@
   ([spark-asof-join-scan](../engines/spark/facts/spark-asof-join-scan.json),
   [#3933](https://github.com/AlexanderNenninger/sverify/issues/3933)). Your
   own Spark session no longer needs `spark.sql.join.asofJoin.enabled`.
-- Known limit on Spark: over Arrow tables of about a million rows a side,
-  an as-of join runs out of the default 1 GB heap of sverify's session.
-  Spark computes the join's first step on the driver for a table the driver
-  holds
-  ([#4117](https://github.com/AlexanderNenninger/sverify/issues/4117)). Set
-  `SVERIFY_MEMORY_LIMIT` to raise it. A table Spark reads from files is not
-  affected.
