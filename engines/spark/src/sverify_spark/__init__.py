@@ -138,14 +138,16 @@ _GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
 
 def _read_route(con: Any, name: str, session: Any) -> tuple[str, str]:
     """How Spark reads table `name` of the connection (`Runtime.read_route`):
-    a state's parts and a `Scan` of local files where they are (the session
-    reads them, `sverify_spark.scan`), any other table through Arrow. A scan
-    that route does not cover (a `where`, which is DuckDB SQL, or files that
-    are not local) reads through Arrow on a session that shares the driver's
-    filesystem, and is refused on a Spark Connect or non-local-master session:
-    the server-side read is N12 of #173. Deciding that asks `session`; with
-    none, the default session (`sverify_spark.engine.session`), which starts
-    one if none is running."""
+    a state's parts and a `Scan` the session reads itself
+    (`sverify_spark.scan.reads`) where they are, wherever its files are; any
+    other table through Arrow. A scan the session doesn't read itself (one
+    with a `where`, which is DuckDB SQL, one in an object store it has no
+    filesystem for, one by field id without that setting) reads through Arrow
+    on a session that shares the driver's filesystem. A Spark Connect or
+    cluster session gets the scan, and `spark_scan` names what it lacks; a
+    `where` is refused there, since no table reaches such a session through
+    the driver. Deciding that asks `session`; with none, the default session
+    (`sverify_spark.engine.session`), which starts one if none is running."""
     from sverify.engines import Native, Scan
     from sverify.engines.parts import PartsState
 
@@ -158,16 +160,22 @@ def _read_route(con: Any, name: str, session: Any) -> tuple[str, str]:
         return "arrow", _GIVEN_AS_ARROW
     if not table.readable():
         return "arrow", "some of its files are gone"
-    if table.where is None and table.local():
-        return "native", "local Parquet files"
     from sverify_spark import engine as spark_engine
-    from sverify_spark.scan import shares_filesystem
+    from sverify_spark.scan import reads, shares_filesystem, why_not
 
-    if shares_filesystem(session if session is not None else spark_engine.session()):
-        return "arrow", "a `where` or remote files, read through Arrow on a local session"
+    spark = session if session is not None else spark_engine.session()
+    shares = shares_filesystem(spark)
+    if table.where is None and (reads(spark, table) or not shares):
+        return "native", (
+            "local Parquet files" if table.local() else "Parquet files in object storage"
+        )
+    if shares:
+        lacks = why_not(spark, table)
+        what = "a `where`" if lacks is None else f"a session without {lacks}"
+        return "arrow", f"{what}, read through Arrow on a local session"
     return "refused", (
-        "a table with a `where` or remote files needs sverify's Arrow read, which a "
-        "Spark Connect or cluster session can't take yet (N12 of #173)"
+        "its `where` is DuckDB SQL, which Spark doesn't read, and a Spark Connect or "
+        "cluster session reads no table through the driver"
     )
 
 
@@ -177,7 +185,19 @@ def _table(con: Any, name: str, spark: Any) -> Any:
 
     route, why = _read_route(con, name, spark)
     if route == "refused":
-        raise Unsupported(f"{name}: {why}; use a local Spark session instead")
+        raise Unsupported(f"{name}: {why}; read the source without a `where`")
+    if route == "arrow" and why.startswith("a session without"):
+        import warnings
+
+        from sverify.errors import EngineSettingsWarning
+        from sverify_spark.scan import why_not
+
+        warnings.warn(  # once per process: the text names no table
+            "Spark reads a table through Arrow in the driver where its session lacks "
+            f"{why_not(spark, con.get(name))}; with it, Spark reads the table's files itself",
+            EngineSettingsWarning,
+            stacklevel=2,
+        )
     return con.get(name) if route == "native" else con._arrow[name]
 
 
