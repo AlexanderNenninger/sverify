@@ -260,20 +260,79 @@ def AVal.has (a : AVal) (c : Int) : Bool := a.int.any fun b => b.lo.all (· ≤ 
 def AVal.negFinite (a : AVal) : Bool :=
   a.int.any fun b => b.lo.all (· < 0) && b.hi.all (FloatCode.negInf < ·)
 
+/-- Operations of doubles whose only domain error is a NaN case (`nanCase`). -/
+def BinFn.nanOnly : BinFn → Bool
+  | .fadd | .fsub | .fmul | .fdiv | .fdivIeee | .fmod => true
+  | _ => false
+
+/-- May the inputs be a `nanCase` of `f`, for the operations `BinFn.nanOnly` names,
+where `pa k` and `pb k` say whether each input may be the code `k`? Any other
+operation may be (`true`): callers ask only of the six. -/
+def BinFn.mayNanBy (f : BinFn) (pa pb : Int → Bool) : Bool :=
+  let inf (p : Int → Bool) := p FloatCode.posInf || p FloatCode.negInf
+  match f with
+  | .fadd => (pa FloatCode.posInf && pb FloatCode.negInf) ||
+      (pa FloatCode.negInf && pb FloatCode.posInf)
+  | .fsub => (pa FloatCode.posInf && pb FloatCode.posInf) ||
+      (pa FloatCode.negInf && pb FloatCode.negInf)
+  | .fmul => (pa 0 && inf pb) || (inf pa && pb 0)
+  | .fdiv | .fdivIeee => inf pa && inf pb
+  | .fmod => inf pa
+  | _ => true
+
+omit [Boxes.Ambient] in
+/-- The predicates read canonical codes, as the analysis does: `-0.0` is
+`0.0` there. -/
+theorem BinFn.mayNanBy_sound {f : BinFn} {pa pb : Int → Bool} {a b : Int}
+    (ha : pa (FloatCode.canon a) = true) (hb : pb (FloatCode.canon b) = true)
+    (h : nanCase f a b = true) : f.mayNanBy pa pb = true := by
+  have hAp : a = FloatCode.posInf → pa FloatCode.posInf = true := fun e => by
+    rwa [e, FloatCode.canon_posInf] at ha
+  have hAn : a = FloatCode.negInf → pa FloatCode.negInf = true := fun e => by
+    rwa [e, FloatCode.canon_negInf] at ha
+  have hBp : b = FloatCode.posInf → pb FloatCode.posInf = true := fun e => by
+    rwa [e, FloatCode.canon_posInf] at hb
+  have hBn : b = FloatCode.negInf → pb FloatCode.negInf = true := fun e => by
+    rwa [e, FloatCode.canon_negInf] at hb
+  have z0 : FloatCode.canon FloatCode.negZero = 0 := FloatFormat.canon_negZero fp64
+  have hA0 : a = 0 ∨ a = FloatCode.negZero → pa 0 = true := fun e => by
+    rcases e with e | e <;> rw [e] at ha
+    · rwa [FloatCode.canon_zero] at ha
+    · rwa [z0] at ha
+  have hB0 : b = 0 ∨ b = FloatCode.negZero → pb 0 = true := fun e => by
+    rcases e with e | e <;> rw [e] at hb
+    · rwa [FloatCode.canon_zero] at hb
+    · rwa [z0] at hb
+  cases f <;> simp only [nanCase, Bool.false_eq_true] at h <;>
+    simp only [BinFn.mayNanBy, isInfCode, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
+      bne_iff_ne, ne_eq] at h ⊢
+  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · exact .inl ⟨hAp h1, hBn h2⟩
+    · exact .inr ⟨hAn h1, hBp h2⟩
+  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · exact .inl ⟨hAp h1, hBp h2⟩
+    · exact .inr ⟨hAn h1, hBn h2⟩
+  · rcases h with ⟨h1, h2 | h2⟩ | ⟨h1 | h1, h2⟩
+    · exact .inl ⟨hA0 h1, .inl (hBp h2)⟩
+    · exact .inl ⟨hA0 h1, .inr (hBn h2)⟩
+    · exact .inr ⟨.inl (hAp h1), hB0 h2⟩
+    · exact .inr ⟨.inr (hAn h1), hB0 h2⟩
+  · obtain ⟨h1 | h1, h2 | h2⟩ := h
+    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
+      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
+  · obtain ⟨h1 | h1, h2 | h2⟩ := h
+    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
+      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
+  · obtain ⟨h1 | h1, _⟩ := h
+    · exact .inl (hAp h1)
+    · exact .inr (hAn h1)
+
 /-- May the inputs be a `nanCase` of `f`? -/
 def BinFn.mayNan (f : BinFn) (aa ab : AVal) : Bool :=
-  let inf (x : AVal) := x.has FloatCode.posInf || x.has FloatCode.negInf
   match f with
-  | .fadd => (aa.has FloatCode.posInf && ab.has FloatCode.negInf) ||
-      (aa.has FloatCode.negInf && ab.has FloatCode.posInf)
-  | .fsub => (aa.has FloatCode.posInf && ab.has FloatCode.posInf) ||
-      (aa.has FloatCode.negInf && ab.has FloatCode.negInf)
-  | .fmul => (aa.has 0 && inf ab) || (inf aa && ab.has 0)
-  | .fdiv | .fdivIeee => inf aa && inf ab
-  | .fmod => inf aa
   -- An integer exponent (`x ** 2`) is fine.
   | .fpow => aa.negFinite && !(ab.int.any fun b => b.point.any fun k => FloatCode.floor k == k)
-  | _ => false
+  | f => f.nanOnly && f.mayNanBy aa.has ab.has
 
 omit [Boxes.Ambient] in
 theorem AVal.has_of_mem {a : AVal} {k : NumKind} {i : Int} (h : a.MemNum k i) :
@@ -312,51 +371,12 @@ omit [Boxes.Ambient] in
 /-- An IEEE NaN case of the inputs is one `BinFn.mayNan` reports. -/
 theorem BinFn.mayNan_sound {f : BinFn} {aa ab : AVal} {a b : Int} (ha : aa.Mem (.float a))
     (hb : ab.Mem (.float b)) (h : nanCase f a b = true) : BinFn.mayNan f aa ab = true := by
-  -- The analysis bounds canonical codes: `-0.0` is `0.0` there.
-  have hA' := AVal.has_of_mem ha
-  have hB' := AVal.has_of_mem hb
-  rw [NumKind.norm_float] at hA' hB'
-  have hAp : a = FloatCode.posInf → aa.has FloatCode.posInf = true := fun e => by
-    rwa [e, FloatCode.canon_posInf] at hA'
-  have hAn : a = FloatCode.negInf → aa.has FloatCode.negInf = true := fun e => by
-    rwa [e, FloatCode.canon_negInf] at hA'
-  have hBp : b = FloatCode.posInf → ab.has FloatCode.posInf = true := fun e => by
-    rwa [e, FloatCode.canon_posInf] at hB'
-  have hBn : b = FloatCode.negInf → ab.has FloatCode.negInf = true := fun e => by
-    rwa [e, FloatCode.canon_negInf] at hB'
-  have z0 : FloatCode.canon FloatCode.negZero = 0 := FloatFormat.canon_negZero fp64
-  have hA0 : a = 0 ∨ a = FloatCode.negZero → aa.has 0 = true := fun e => by
-    rcases e with e | e <;> rw [e] at hA'
-    · rwa [FloatCode.canon_zero] at hA'
-    · rwa [z0] at hA'
-  have hB0 : b = 0 ∨ b = FloatCode.negZero → ab.has 0 = true := fun e => by
-    rcases e with e | e <;> rw [e] at hB'
-    · rwa [FloatCode.canon_zero] at hB'
-    · rwa [z0] at hB'
-  cases f <;> simp only [nanCase, Bool.false_eq_true] at h
-  all_goals simp only [BinFn.mayNan, isInfCode, Bool.or_eq_true, Bool.and_eq_true,
-    beq_iff_eq, bne_iff_ne, ne_eq] at h ⊢
-  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact .inl ⟨hAp h1, hBn h2⟩
-    · exact .inr ⟨hAn h1, hBp h2⟩
-  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact .inl ⟨hAp h1, hBp h2⟩
-    · exact .inr ⟨hAn h1, hBn h2⟩
-  · rcases h with ⟨h1, h2 | h2⟩ | ⟨h1 | h1, h2⟩
-    · exact .inl ⟨hA0 h1, .inl (hBp h2)⟩
-    · exact .inl ⟨hA0 h1, .inr (hBn h2)⟩
-    · exact .inr ⟨.inl (hAp h1), hB0 h2⟩
-    · exact .inr ⟨.inr (hAn h1), hB0 h2⟩
-  · obtain ⟨h1 | h1, h2 | h2⟩ := h
-    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
-      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
-  · obtain ⟨h1 | h1, h2 | h2⟩ := h
-    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
-      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
-  · obtain ⟨h1 | h1, _⟩ := h
-    · exact .inl (hAp h1)
-    · exact .inr (hAn h1)
-  · obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
+  cases f
+  case fpow =>
+    simp only [nanCase] at h
+    simp only [BinFn.mayNan, isInfCode, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
+      bne_iff_ne, ne_eq] at h ⊢
+    obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
     simp only [decide_eq_true_eq] at h1 h2 h3 h4
     have hp0 : (0 : Int) < FloatCode.posInf := FloatFormat.zero_lt_posInf fp64
     have hca : FloatCode.canon a = a := FloatCode.canon_of_bounds ⟨h1, by omega⟩
@@ -373,6 +393,11 @@ theorem BinFn.mayNan_sound {f : BinFn} {aa ab : AVal} {a b : Int} (ha : aa.Mem (
       rw [NumKind.norm_float, hcb] at this
       subst this
       simpa using h5
+  -- The analysis bounds canonical codes: `-0.0` is `0.0` there.
+  all_goals first
+    | (simp only [nanCase, Bool.false_eq_true] at h; done)
+    | exact BinFn.mayNanBy_sound (pa := aa.has) (pb := ab.has) (AVal.has_of_memFloat ha)
+        (AVal.has_of_memFloat hb) h
 
 /-- May the inputs be a `negInfPow`? Where the base may be `-∞` and the
 exponent is not a constant integer. -/
@@ -921,11 +946,6 @@ their abstract values and the assumptions `x ≠ k`. This is how the DuckDB
 lift's `+`, `-`, `*` and `/` of doubles, which give NaN as DuckDB does, are
 shown not to raise. -/
 
-/-- Operations of doubles whose only domain error is a NaN case (`nanCase`). -/
-def BinFn.nanOnly : BinFn → Bool
-  | .fadd | .fsub | .fmul | .fdiv | .fdivIeee | .fmod => true
-  | _ => false
-
 theorem BinFn.nanCase_of_issue {f : BinFn} (hf : f.nanOnly = true) {v w : Value}
     (h : f.issue v w = some .domain) : ∃ a b, v = .float a ∧ w = .float b ∧ nanCase f a b = true := by
   cases f <;> simp only [BinFn.nanOnly, Bool.false_eq_true] at hf <;>
@@ -934,67 +954,6 @@ theorem BinFn.nanCase_of_issue {f : BinFn} (hf : f.nanOnly = true) {v w : Value}
     (try (split at h <;> simp_all)) <;>
     -- IEEE division's NaN case is `/`'s (D76), within its own.
     simp_all [nanCase]
-
-/-- `BinFn.mayNan` of the operations `nanOnly` names, where `pa k` and `pb k`
-say whether each input may be the code `k`. -/
-def BinFn.mayNanBy (f : BinFn) (pa pb : Int → Bool) : Bool :=
-  let inf (p : Int → Bool) := p FloatCode.posInf || p FloatCode.negInf
-  match f with
-  | .fadd => (pa FloatCode.posInf && pb FloatCode.negInf) ||
-      (pa FloatCode.negInf && pb FloatCode.posInf)
-  | .fsub => (pa FloatCode.posInf && pb FloatCode.posInf) ||
-      (pa FloatCode.negInf && pb FloatCode.negInf)
-  | .fmul => (pa 0 && inf pb) || (inf pa && pb 0)
-  | .fdiv | .fdivIeee => inf pa && inf pb
-  | .fmod => inf pa
-  | _ => true
-
-omit [Boxes.Ambient] in
-/-- The predicates read canonical codes, as the analysis does: `-0.0` is
-`0.0` there. -/
-theorem BinFn.mayNanBy_sound {f : BinFn} {pa pb : Int → Bool} {a b : Int}
-    (ha : pa (FloatCode.canon a) = true) (hb : pb (FloatCode.canon b) = true)
-    (h : nanCase f a b = true) : f.mayNanBy pa pb = true := by
-  have hAp : a = FloatCode.posInf → pa FloatCode.posInf = true := fun e => by
-    rwa [e, FloatCode.canon_posInf] at ha
-  have hAn : a = FloatCode.negInf → pa FloatCode.negInf = true := fun e => by
-    rwa [e, FloatCode.canon_negInf] at ha
-  have hBp : b = FloatCode.posInf → pb FloatCode.posInf = true := fun e => by
-    rwa [e, FloatCode.canon_posInf] at hb
-  have hBn : b = FloatCode.negInf → pb FloatCode.negInf = true := fun e => by
-    rwa [e, FloatCode.canon_negInf] at hb
-  have z0 : FloatCode.canon FloatCode.negZero = 0 := FloatFormat.canon_negZero fp64
-  have hA0 : a = 0 ∨ a = FloatCode.negZero → pa 0 = true := fun e => by
-    rcases e with e | e <;> rw [e] at ha
-    · rwa [FloatCode.canon_zero] at ha
-    · rwa [z0] at ha
-  have hB0 : b = 0 ∨ b = FloatCode.negZero → pb 0 = true := fun e => by
-    rcases e with e | e <;> rw [e] at hb
-    · rwa [FloatCode.canon_zero] at hb
-    · rwa [z0] at hb
-  cases f <;> simp only [nanCase, Bool.false_eq_true] at h <;>
-    simp only [BinFn.mayNanBy, isInfCode, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
-      bne_iff_ne, ne_eq] at h ⊢
-  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact .inl ⟨hAp h1, hBn h2⟩
-    · exact .inr ⟨hAn h1, hBp h2⟩
-  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact .inl ⟨hAp h1, hBp h2⟩
-    · exact .inr ⟨hAn h1, hBn h2⟩
-  · rcases h with ⟨h1, h2 | h2⟩ | ⟨h1 | h1, h2⟩
-    · exact .inl ⟨hA0 h1, .inl (hBp h2)⟩
-    · exact .inl ⟨hA0 h1, .inr (hBn h2)⟩
-    · exact .inr ⟨.inl (hAp h1), hB0 h2⟩
-    · exact .inr ⟨.inr (hAn h1), hB0 h2⟩
-  · obtain ⟨h1 | h1, h2 | h2⟩ := h
-    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
-      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
-  · obtain ⟨h1 | h1, h2 | h2⟩ := h
-    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
-      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
-  · obtain ⟨h1 | h1, _⟩ := h
-    · exact .inl (hAp h1)
-    · exact .inr (hAn h1)
 
 /-- May `x` be the double with code `k`? Its abstract value may hold `k`,
 no assumption says `x ≠ k`, and for `0`, `Expr.nonZero` does not rule it out. -/
