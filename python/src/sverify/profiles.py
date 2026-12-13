@@ -58,7 +58,13 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
-from importlib.metadata import PackageNotFoundError, entry_points, packages_distributions, version
+from importlib.metadata import (
+    PackageNotFoundError,
+    distribution,
+    entry_points,
+    packages_distributions,
+    version,
+)
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
@@ -843,10 +849,12 @@ def read_by(dialect: str) -> Reading:
     top = module.partition(".")[0]
     dist = next(iter(_distributions().get(top, [])), top)
     try:
-        found: str | None = version(dist)
+        meta = distribution(dist).metadata
     except PackageNotFoundError:
-        found = None
-    return Reading(dialect, dist, found, front.assumes)
+        return Reading(dialect, dist, None, front.assumes)
+    # The project's name as it publishes it (`sverify-duckdb`), not as the
+    # installer spells its directory (`sverify_duckdb`).
+    return Reading(dialect, meta["Name"], meta["Version"], front.assumes)
 
 
 def find(engine: Any) -> ProfilePlugin | None:
