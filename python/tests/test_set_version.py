@@ -23,6 +23,13 @@ def _script():
     return mod
 
 
+def _copy(mod, root: Path) -> None:
+    """The files `set_version` writes, copied under `root`."""
+    for name in (*mod.PINS, *mod.ACTION):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO / name, root / name)
+
+
 def _versions(root: Path) -> set[str]:
     """Every version string and `sverify…==` pin of the packages' pyprojects."""
     found = set()
@@ -44,9 +51,7 @@ def test_the_packages_carry_one_version():
 @pytest.mark.parametrize("version", ["0.9.0", "0.10.0.dev0", "1.0.0rc1"])
 def test_set_version_moves_every_place_at_once(tmp_path, version):
     mod = _script()
-    for name in mod.PINS:
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(REPO / name, tmp_path / name)
+    _copy(mod, tmp_path)
     mod.set_version(version, tmp_path)
     assert _versions(tmp_path) == {version}
 
@@ -86,9 +91,7 @@ def test_check_passes_on_the_repository():
 def test_a_nightly_version_is_set_and_checked(tmp_path):
     """The Wheels workflow's nightly: a dev release with a local part."""
     mod = _script()
-    for name in mod.PINS:
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(REPO / name, tmp_path / name)
+    _copy(mod, tmp_path)
     nightly = "0.12.0.dev4321+gabc1234"
     assert mod.check(nightly, tmp_path)
     mod.set_version(nightly, tmp_path)
@@ -99,10 +102,61 @@ def test_a_nightly_version_is_set_and_checked(tmp_path):
 @needs_repo
 def test_check_names_a_pin_left_behind(tmp_path):
     mod = _script()
-    for name in mod.PINS:
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(REPO / name, tmp_path / name)
+    _copy(mod, tmp_path)
     mod.set_version("1.0.0", tmp_path)
     dbt = tmp_path / "dbt" / "pyproject.toml"
     dbt.write_text(dbt.read_text().replace('"sverify==1.0.0"', '"sverify==0.9.0"'))
     assert mod.check(root=tmp_path) == ["dbt/pyproject.toml: 0.9.0 where 1.0.0 was expected"]
+
+
+@needs_repo
+def test_a_release_moves_the_action_tag_and_a_dev_version_keeps_it(tmp_path):
+    """A release names its own tag in every file that names the action
+    (#3707); reopening main at a `.dev0` keeps the release's tag, since
+    `@main` is no pin."""
+    mod = _script()
+    _copy(mod, tmp_path)
+    mod.set_version("1.0.0", tmp_path)
+    assert mod.action_tags(tmp_path) == {name: {"1.0.0"} for name in mod.ACTION}
+    assert mod.check("1.0.0", tmp_path) == []
+    mod.set_version("1.1.0.dev0", tmp_path)
+    assert mod.action_tags(tmp_path) == {name: {"1.0.0"} for name in mod.ACTION}
+    assert mod.check("1.1.0.dev0", tmp_path) == []
+
+
+@needs_repo
+def test_check_names_an_action_tag_left_behind(tmp_path):
+    mod = _script()
+    _copy(mod, tmp_path)
+    mod.set_version("1.0.0", tmp_path)
+    guide = tmp_path / "docs" / "how-to-command-line.md"
+    guide.write_text(guide.read_text().replace("github-action@v1.0.0", "github-action@v0.9.0", 1))
+    assert mod.check("1.0.0", tmp_path) == [
+        "docs/how-to-command-line.md: 0.9.0 where 1.0.0 was expected"
+    ]
+
+
+@needs_repo
+def test_every_file_that_names_the_action_at_a_tag_is_listed():
+    """`ACTION` is every tracked file that pins the check action, so a new
+    guide or template moves with the release."""
+    import subprocess
+
+    out = subprocess.run(
+        [
+            "git",
+            "grep",
+            "-l",
+            "-E",
+            "distribution/github-action@v[0-9]",
+            "--",
+            ".",
+            ":!docs/CHANGELOG.md",
+            ":!docs/changelog.d",
+        ],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    assert set(out) == set(_script().ACTION)

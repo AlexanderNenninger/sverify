@@ -60,7 +60,7 @@ For a dbt project, the findings join the SARIF with their paths from the reposit
 
 ## Versions and pinning
 
-The action lives in the sverify repository, so each release tag holds the action as released with that version: `v0.10.1` with sverify 0.10.1. The repository has the fixed tags of [its releases](https://github.com/AlexanderNenninger/sverify/tags) and no moving tag such as `v0` or `v0.10`. A workflow that pins `@v0.10.1` gets the same action each run. A full commit SHA pins it as tightly as GitHub allows. The action pins its own steps, `actions/setup-python` and `github/codeql-action/upload-sarif`, to commit SHAs.
+The action lives in the sverify repository, so each release tag holds the action as released with that version: the tag `v<version>` holds the action of sverify `<version>`. The repository has the fixed tags of [its releases](https://github.com/AlexanderNenninger/sverify/tags) and no moving tag such as `v0` or `v0.10`. A workflow that pins a release tag gets the same action each run. A full commit SHA pins it as tightly as GitHub allows. The action pins its own steps, `actions/setup-python` and `github/codeql-action/upload-sarif`, to commit SHAs.
 
 The `version` input is separate. Left empty, the action installs the latest sverify from PyPI, whichever tag the workflow names; set it to the tag's version to freeze both. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release's own tag.
 
