@@ -124,6 +124,7 @@ every page by its kind.
 | [Install](how-to-install.md) | The extras, the wheels and the nightly builds |
 | [Contracts](how-to-contracts.md) | State what a transform assumes and promises, and read the report |
 | [Runtime errors and guards](how-to-guards.md) | Division by zero, overflow and bad casts, and the guards that rule them out |
+| [Lenses](how-to-lenses.md) | Read what a verification observes, and name the lenses a result is compared under |
 | [Bounds, row caps and suggested preconditions](how-to-bounds.md) | Inferred bounds, row caps, non-overlapping ranges and rows per key |
 | [Checking without running, and the command line](how-to-command-line.md) | `sverify check`, its formats and exit codes, and the environment variables |
 | [Nodes and composing contracts](how-to-nodes.md) | Pipe transforms into nodes, refresh them from changes, store the results |

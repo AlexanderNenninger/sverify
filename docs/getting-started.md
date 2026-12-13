@@ -197,92 +197,6 @@ An `AND` or `OR` evaluates both operands, as DuckDB and Polars do
 the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`, is
 proved without it.
 
-## Lenses: what a verification observes
-
-Here you check what sverify compares when it calls two results equal, and
-make it compare the order of the rows too. A lens says which differences
-between two results don't count. Sverify proves a plan up to its lenses: an
-engine's result is correct when it equals, up to them, a result the
-reference allows. `report.lenses` prints them.
-
-By default sverify ignores the order of rows and the sign of a zero, and
-compares doubles within the plan's bound
-([the default observation](core-semantics.md#the-default-observation) lists
-each component). To compare the order, name `rows="sequence"` with
-`sv.equivalent(...)` in `ensures`. The order is then part of the result, so
-the plan needs a sort on a unique key, here `id`:
-
-```python
-print(declared.lenses)
-# OUTPUT1
-a = pa.table({"id": [1, 2], "unit": [25, 50]})
-b = pa.table({"id": [2, 1], "unit": [50, 25]})
-print(declared.lenses.equal(a, b))
-# OUTPUT2
-in_order = sv.verify(
-    t.select(t.id, unit=t.total // t.qty).order_by("id"),
-    requires={"orders": [_.qty != 0, _.total >= 0, sv.unique("id")]},
-    ensures=[sv.equivalent(rows="sequence")],
-)
-print(in_order.verdict)
-# OUTPUT3
-print(in_order.lenses)
-# OUTPUT3B
-print(in_order.lenses.equal(a, b))
-# OUTPUT4
-```
-
-`a` and `b` hold the same rows in another order, so the defaults find them
-equal and `rows="sequence"` doesn't. `sv.equivalent` makes each component
-you leave out exact, doubles included: name `floats="plan"` too to keep the
-plan's bound on doubles.
-
-Lenses are ordered. A lens refines another when it observes at least what
-the other does, so two results equal under the first are equal under the
-second ([`Relation.Equiv_mono`](../core/Sverify/Core/ObsEquiv.lean)). Each
-column orders one component, finest at the bottom, and a lens refines
-another when it sits at or below it in every column:
-
-<img src="https://raw.githubusercontent.com/AlexanderNenninger/sverify/main/python/assets/lens-order.svg" alt="The lenses ordered by refinement, one column per component, finest at the bottom" width="640">
-
-<!--
-Each edge of python/assets/lens-order.svg, with what proves it. An edge X to Y
-reads "X refines Y": `Obs.le X Y` (core/Sverify/Core/Observations.lean), and
-`Relation.Equiv_mono` (core/Sverify/Core/ObsEquiv.lean) proves that equality up
-to X is equality up to Y. Python's names map to Lean's in `Seen.ofJson?`
-(SubstraitLean/Realize.lean).
-- rows: sequence to ties permuted to multiset. `RowsObs.le`; the lemma above.
-- elements: sequence to multiset. `ElemsObs.le`; `Value.Equiv.mono`.
-- floats: exact to plan, exact to within. `FloatObs.le`; `IntEquiv.mono`. A
-  tolerance against a wider one: `Fl.refines` (Realize.lean) and Python's
-  `Within.refines` order them, but no lemma proves the order, so no edge. plan
-  and a tolerance: incomparable (`Fl.refines`), no common coarser level.
-- zeros: exact to canon. `ZeroNaNObs.le`; `IntEquiv.mono`.
-- timestamps: ns (Lean's `TimeObs.exact`) to us to ms to s. `TimeObs.le`;
-  `IntEquiv.mono` with `TimeUnit.trunc_trunc`.
-- strings: exact to nfc to casefold to ascii. `StringObs.rank`; `StrEquiv.mono`,
-  which rests on `ObsCtx.WF.str_mono`, a hypothesis that each level coarsens
-  the one before (`tests/test_observation.py` checks the keys).
-- decimals: exact to value. `DecObs.le`; `Value.Equiv.mono`.
-- errors: not drawn. `ErrorObs.rank` orders exact, kind and raises, but
-  `Relation.Equiv` reads no errors, so no lemma proves what the order means.
-- Named lenses: equivalent(rows="sequence") to equivalent() to the default,
-  each a componentwise step above (`Obs.le_trans`); the default is the
-  ruling U-2026-11-19-default-observation.
-- Not a lattice: plan and a tolerance have no common coarser level
-  (`Fl.refines`), and comparing plans up to a lens (ruling
-  U-2026-12-05-same-composes-with-lenses, not yet in the API) adds none.
--->
-
-
-`plan` and a tolerance have no common coarser level, so two lenses don't
-always have one either. Two edges are left out because no lemma proves
-them: a tolerance against a wider one, and the levels of `errors`.
-
-Step 5 uses the lenses on doubles, and
-[Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)
-lists every component and its levels.
-
 ## 4. The same plan on Polars, by a route
 
 `route="auto"` chooses how the proof reaches the engine, and refuses the
@@ -318,7 +232,7 @@ each engine.
 DuckDB and Polars add doubles in different orders, so a mean's last bits may
 differ. The checker proves how far they can differ: a bound on each double
 the plan computes ([float bounds](float-bounds.md)). A lens says what a
-comparison of two results observes. With no lenses in `ensures`, a run
+comparison of two results observes ([Lenses](how-to-lenses.md)). With no lenses in `ensures`, a run
 accepts doubles within the plan's bound, as `sv.equivalent(floats="plan")`
 does. The report prints the bound.
 
