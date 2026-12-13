@@ -31,7 +31,7 @@ from sverify import _engines
 from sverify.ibis_substrait._base import _REFUSED
 from sverify.ibis_substrait._constructs import op_construct, op_label
 from sverify.plan_json import ProducerUnsupported, Unsupported
-from sverify.profiles import SQL_DIALECT, sql_front_end
+from sverify.profiles import SQL_DIALECT, lift_sql, sql_front_end
 from sverify.sql_lift._base import CONTEXT, CONTEXT_WORDS, context_column, context_schema
 
 __all__ = [
@@ -325,7 +325,7 @@ def _types(dialect: str, semantics: str) -> Mapping[str, Any] | None:
     """The types of the context's columns in `dialect`'s SQL: a fact of the
     front-end, which its lift carries (`Lifted.context`, D80)."""
     try:
-        return sql_front_end(dialect)[1].lift(_READS_BOTH, {}, semantics).context
+        return lift_sql(dialect, _READS_BOTH, {}, semantics).context
     except ValueError:  # a dialect whose SQL reads no context
         return None
 
