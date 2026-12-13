@@ -142,9 +142,9 @@ logarithm of zero (R15). -/
 def duckUn (s : DuckDBSettings) : UnFn → Int → Option Outcome
   | .fmath f, x =>
     if s.ieeeOps ∧ f.apply x = none then some (.ok (.float (duckElementary f x))) else none
-  -- `round`, `round_even`, `ceil` and `round(x, d)` are the reference's: a negative
-  -- value that rounds to zero is IEEE's `-0.0` on both (duckdb-R15-round,
-  -- duckdb-round-digits-2, D75).
+  -- `round`, `round_even`, `ceil` and `round(x, d)` are the reference's, `round(x, d)`
+  -- as the SQL printer writes it (the formula at 1 to 22 digits, duckdb-round-digits-3):
+  -- a negative value that rounds to zero is IEEE's `-0.0` on both (duckdb-R15-round, D75).
   -- `CAST` of a double to an integer rounds half to even (duckdb-R9, ruling 284
   -- D2), where the reference truncates: the lowering truncates first.
   | .ftoi, x => some (DuckDBSQL.castOut (FloatCode.roundEven x))
