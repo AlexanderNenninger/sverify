@@ -25,6 +25,7 @@ from sverify._meta import VERSION
 if TYPE_CHECKING:
     import pyarrow as pa
 
+    from sverify._proposal import Proposal
     from sverify.conditions import Postcondition
     from sverify.observation import Lenses
     from sverify.report import ColumnFacts, Issue, Needed, Report
@@ -558,6 +559,13 @@ def to_json(report: Report) -> Json:
             "rules": list(report._rewrite_rules),
             "gate": report._run_gate,
             "runs": dict(report._run_gates),
+            # Written only where there are proposals: a report without one
+            # writes the format-6 shape it wrote before (#2245).
+            **(
+                {"proposals": [_proposal_json(p) for p in report._proposals]}
+                if report._proposals
+                else {}
+            ),
         },
         "fk_joins": [list(j) for j in report._fk_joins],
         "implied": dict(report._implied),
@@ -571,11 +579,12 @@ def to_json(report: Report) -> Json:
         "checker": {"generated_proofs": None, **report._checker},
         "depends": report._depends,
         # What a run checks on the data (#1863): a report read back prints the
-        # same checks and keeps the as-of join's cap.
+        # same checks. `asof_max_pairs` is a key of the format that holds
+        # nothing since #3824: an as-of join runs as the engine's own.
         "run_checks": {
             "margin": list(report._margin_checks),
             "asof": list(report._asof_checks),
-            "asof_max_pairs": report._asof_max_pairs,
+            "asof_max_pairs": None,
         },
         "black_boxes": black_boxes_json(report.black_boxes),
         # The profile the verdict is under, where it is not the reference's
@@ -640,6 +649,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _fk_joins=[(j[0], j[1], j[2], j[3], bool(j[4])) for j in d.get("fk_joins", [])],
         _run_gate=rewrites["gate"],
         _run_gates=dict(rewrites["runs"]),
+        _proposals=_proposals(rewrites.get("proposals") or []),
         dialect_differences=tuple(DialectDifference(**x) for x in d.get("dialect_differences", [])),
         rows=d.get("rows"),
         semantics=_portable(d.get("semantics", "portable"), fmt < 4),
@@ -658,7 +668,6 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _depends=d.get("depends"),
         _margin_checks=list((d.get("run_checks") or {}).get("margin") or []),
         _asof_checks=list((d.get("run_checks") or {}).get("asof") or []),
-        _asof_max_pairs=(d.get("run_checks") or {}).get("asof_max_pairs"),
         black_boxes=black_boxes_from_json(d.get("black_boxes")),
         routes={e: route(r, fmt) for e, r in (d.get("routes") or {}).items()},
         _transfer=d.get("transfer"),
@@ -685,6 +694,38 @@ def _rewrites(d: Mapping[str, Any], fmt: int) -> Json:
     gate = d.get("run_gate")
     rules = [] if gate is not None else _rule_ids(d.get("rewrites") or [])
     return {"rules": rules, "gate": gate, "runs": {}}
+
+
+def _proposal_json(p: Proposal) -> Json:
+    """A proposal in `rewrites.proposals`: its proposer and the checker's
+    verdict, in the keys of `Confirmation` and of `--confirm`'s answer. The
+    script and the plan stay out: both come from outside the trusted base."""
+    v = p.verdict
+    assert v is not None, "a recorded proposal has its verdict"
+    return {
+        "proposer": p.proposer,
+        "code": v.code,
+        "proved_by": list(v.proved_by),
+        "reason": v.reason,
+        "bound": v.bound,
+    }
+
+
+def _proposals(rows: Sequence[Mapping[str, Any]]) -> list[Proposal]:
+    """`rewrites.proposals` read back: each `Proposal` with its verdict and
+    neither its value nor its result."""
+    from sverify._proposal import Confirmation, Proposal
+
+    return [
+        Proposal(
+            r["proposer"],
+            None,
+            Confirmation(
+                r["code"], tuple(r.get("proved_by") or ()), r.get("reason"), r.get("bound")
+            ),
+        )
+        for r in rows
+    ]
 
 
 def _plan_bound() -> Lenses:

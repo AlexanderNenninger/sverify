@@ -121,7 +121,14 @@ DEFAULTS: Mapping[str, str] = {
 
 
 def _run(
-    con: Any, plan_json: str, session: Any, *, keep: bool, finite: Finite, tie_free: bool
+    con: Any,
+    plan_json: str,
+    session: Any,
+    *,
+    keep: bool,
+    finite: Finite,
+    tie_free: bool,
+    issue_free: bool = False,
 ) -> Any:
     from sverify.engines.plan import read_tables, rename_tables
     from sverify_spark import engine as spark_engine
@@ -135,9 +142,13 @@ def _run(
     if keep:
         from sverify_spark.store import lazy_plan
 
-        df = spark_engine.run_df(plan, tables, spark, deterministic=tie_free, finite=finite)
+        df = spark_engine.run_df(
+            plan, tables, spark, deterministic=tie_free, finite=finite, issue_free=issue_free
+        )
         return lazy_plan(df, spark)
-    return spark_engine.run(plan, tables, session, deterministic=tie_free, finite=finite)
+    return spark_engine.run(
+        plan, tables, session, deterministic=tie_free, finite=finite, issue_free=issue_free
+    )
 
 
 #: Why a table the connection holds as Arrow is read as Arrow: it was given
@@ -282,6 +293,7 @@ class SparkRuntime(SparkStore):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    issue_free = True
     read_route = staticmethod(_read_route)
     session = staticmethod(_is_session)
     modules = ("pyspark",)

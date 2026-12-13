@@ -25,6 +25,22 @@ With several engines installed and none marked the default, name the engine a pl
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.
 
+`sv.asof_join` has no `max_pairs`: remove the argument. Every engine runs the join as
+its own sorted as-of join
+([#3824](https://github.com/AlexanderNenninger/sverify/issues/3824)). No run counts
+pairs or refuses a join for their number.
+`sv.asof_join(left, right, on="ts", by="device", max_pairs=None)` becomes
+`sv.asof_join(left, right, on="ts", by="device")`. A run on your own Spark session
+needs `spark.conf.set("spark.sql.join.asofJoin.enabled", "true")`.
+
+A join with a `tolerance` runs on DuckDB as before. On Polars and Spark it runs under a
+bound on its `on` column, which keeps `on - tolerance` from overflowing. `verify` names
+the bound; state it in `requires`, as in
+`sv.verify(joined, requires={"trades": [_.ts >= datetime(2000, 1, 1)]})`. A run that
+keeps the check of `on - tolerance`, such as one with `unverified=True`, is refused
+there. On Spark the plan must also have no other runtime check left, until
+[#3833](https://github.com/AlexanderNenninger/sverify/issues/3833).
+
 The first refresh after the upgrade computes every node stored in a sink once, and
 writes its table in full: a sink's record now names the conditions that set rows
 aside, and a record from 0.10 or earlier doesn't. The node's `started` says the

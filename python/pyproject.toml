@@ -12,6 +12,16 @@ authors = [
     { name = "Alexander Nenninger" }
 ]
 requires-python = ">=3.12"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
 dependencies = [
     # DuckDB's engine package (`engines/duckdb/`, #1189), released with sverify
     # at its version, without DuckDB itself: it writes DuckDB's SQL, which

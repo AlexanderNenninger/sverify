@@ -10,6 +10,7 @@
 :root {
   --sv-ink: #16181D;
   --sv-cobalt: #1D4ED8;
+  --sv-cobalt-dark: #60A5FA;
   --sv-amber: #F59E0B;
   --sv-ground: #F6F6F2;
   --sv-ink-dark: #F1F1EC;
@@ -61,12 +62,12 @@ body :not(pre) > code:not(.sourceCode) {
 body a > code:not(.sourceCode) { color: var(--gd-link-color); }
 /* Great Docs sets the navbar's colours in a `<style>` after this file, so these go a step deeper.
    They include the items of the navbar's menus (`scripts/ci/docs_navbar.py`). */
-html.quarto-light body .navbar :is(.navbar-title, .nav-link, .nav-link:hover, .dropdown-item),
-:root[data-bs-theme="light"] body .navbar :is(.navbar-title, .nav-link, .nav-link:hover, .dropdown-item) {
+html.quarto-light body .navbar :is(.navbar-title, .nav-link, .dropdown-item),
+:root[data-bs-theme="light"] body .navbar :is(.navbar-title, .nav-link, .dropdown-item) {
   color: var(--sv-ink) !important;
 }
-html.quarto-dark body .navbar :is(.navbar-title, .nav-link, .nav-link:hover, .dropdown-item),
-:root[data-bs-theme="dark"] body .navbar :is(.navbar-title, .nav-link, .nav-link:hover, .dropdown-item) {
+html.quarto-dark body .navbar :is(.navbar-title, .nav-link, .dropdown-item),
+:root[data-bs-theme="dark"] body .navbar :is(.navbar-title, .nav-link, .dropdown-item) {
   color: var(--sv-ink-dark) !important;
 }
 
@@ -74,18 +75,18 @@ html.quarto-dark body .navbar :is(.navbar-title, .nav-link, .nav-link:hover, .dr
    which `accent_color` doesn't set, and in light mode with fixed colours (black links, an
    orange current page). Amber stays for counterexamples. */
 :root {
-  --gd-link-color: #1D4ED8;
-  --gd-active-link: #1D4ED8;
-  --gd-citation-color: #1D4ED8;
-  --bs-link-color: #1D4ED8;
-  --bs-link-color-rgb: 29, 78, 216;
+  --gd-link-color: var(--sv-cobalt);
+  --gd-active-link: var(--sv-cobalt);
+  --gd-citation-color: var(--sv-cobalt);
+  --bs-link-color: var(--sv-cobalt);
+  --bs-link-color-rgb: 29, 78, 216; /* --sv-cobalt in decimal: keep the two equal */
 }
 html.quarto-dark, body.quarto-dark {
-  --gd-link-color: #60A5FA;
-  --gd-active-link: #60A5FA;
-  --gd-citation-color: #60A5FA;
-  --bs-link-color: #60A5FA;
-  --bs-link-color-rgb: 96, 165, 250;
+  --gd-link-color: var(--sv-cobalt-dark);
+  --gd-active-link: var(--sv-cobalt-dark);
+  --gd-citation-color: var(--sv-cobalt-dark);
+  --bs-link-color: var(--sv-cobalt-dark);
+  --bs-link-color-rgb: 96, 165, 250; /* --sv-cobalt-dark in decimal: keep the two equal */
 }
 p a, li a { color: var(--gd-link-color); }
 #quarto-sidebar a.sidebar-item-text.sidebar-link.active { color: var(--gd-active-link); }
@@ -100,8 +101,8 @@ p a, li a { color: var(--gd-link-color); }
    layout then squeezes its width to about 13px. A fixed square keeps it legible beside the
    wordmark, in both modes (`.light-content` and `.dark-content`), and within the navbar's height. */
 .navbar-brand .navbar-logo {
-  height: 32px;
-  width: 32px;
+  height: 40px;
+  width: 40px;
   max-height: none;
   max-width: none;
   flex-shrink: 0;
@@ -124,12 +125,58 @@ p a, li a { color: var(--gd-link-color); }
   /* Great Docs lets the links scroll sideways instead, and that scroll box clipped the menus. */
   .navbar #navbarCollapse > ul.navbar-nav.navbar-nav-scroll.me-auto { overflow: visible !important; }
 }
-/* The menus on Ground, the item under the pointer and the current page marked by its ground. */
+/* The navbar's links and menus in the accent. Great Docs paints a link under the pointer orange
+   (white on grey in dark mode), Bootstrap rings a focused link in a heavy dark box, and a menu
+   was a grey-bordered box on the page's ground. Here a link or entry under the pointer, and an
+   open menu's title, are in the accent on its tint, the title underlined; the focus ring is the
+   accent's; and a menu is a card on the landing page's panel fill (`landing.css`), rounded as its
+   boxes are, each entry with a line under its name (`scripts/ci/docs_navbar.py`). */
+:root {
+  --sv-surface: #FFFFFF;
+  --sv-muted: #555A64;
+  --sv-shadow: 0 10px 28px rgba(22, 24, 29, 0.14);
+}
+html.quarto-dark, body.quarto-dark {
+  --sv-surface: #1C1F25;
+  --sv-muted: #A3A9B4;
+  --sv-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+:root { --sv-tint: color-mix(in srgb, var(--gd-link-color) 13%, transparent); }
+html body .navbar .navbar-nav .nav-item .nav-link:is(:hover, .show) {
+  color: var(--gd-link-color) !important;
+  background-color: var(--sv-tint) !important;
+  border-radius: 6px;
+}
+.navbar .navbar-nav .nav-link.show { box-shadow: inset 0 -2px 0 var(--gd-link-color); }
+.navbar :is(.nav-link, .navbar-brand, .dropdown-item):focus-visible {
+  outline: 2px solid var(--gd-link-color);
+  outline-offset: 2px;
+  border-radius: 6px;
+  box-shadow: none;
+}
 .navbar .dropdown-menu {
-  --bs-dropdown-bg: var(--gd-bg-primary);
-  --bs-dropdown-border-color: var(--bs-border-color);
-  --bs-dropdown-link-hover-bg: var(--gd-code-bg);
-  --bs-dropdown-link-active-bg: var(--gd-code-bg);
+  --bs-dropdown-bg: var(--sv-surface);
+  --bs-dropdown-border-color: color-mix(in srgb, var(--gd-text-primary) 16%, transparent);
+  --bs-dropdown-border-radius: 0.5rem;
+  --bs-dropdown-link-hover-bg: var(--sv-tint);
+  --bs-dropdown-link-active-bg: var(--sv-tint);
+  min-width: 17rem;
+  padding: 6px;
+  box-shadow: var(--sv-shadow);
+}
+.navbar .dropdown-menu .dropdown-item {
+  padding: 0.45rem 0.75rem;
+  border-radius: 6px;
+  white-space: normal;
+}
+html body .navbar .dropdown-menu .dropdown-item:is(:hover, :focus-visible, .active) {
+  color: var(--gd-link-color) !important;
+}
+.navbar .dropdown-item .nav-about {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.8125rem;
+  color: var(--sv-muted);
 }
 @media (min-width: 992px) and (max-width: 1399.98px) {
   #github-widget .gh-stats { display: none; }
@@ -159,6 +206,49 @@ a.sidebar-item-text.sidebar-link.text-start > span {
 .gd-ref-sidebar #quarto-sidebar .sidebar-item-text { font-family: var(--bs-font-monospace); }
 .gd-ref-sidebar #quarto-sidebar a.sidebar-item-text[href$="/"] {
   font-family: "Inter", system-ui, sans-serif !important;
+}
+
+/* The site's name beside the mark, without the box Great Docs draws round it. */
+.navbar .navbar-title { border: 0; padding: 0; font-size: 1.4rem; }
+/* Tables in a thin rounded frame on the fill of the landing page's boxes (`--sv-surface`),
+   with a bold header over a heavier rule and faint rules between rows. Great Docs extends every table with
+   Bootstrap's `.table-bordered`, a border on every cell, and in dark mode paints the header in the
+   page's ground. The rules mix from the text colour, so they serve both modes. Links keep Great
+   Docs' style, and its API listings (`.gd-summary-table`) and Great Tables keep their own look. */
+#quarto-content .table:not(.gd-summary-table, .gt_table) {
+  --bs-table-bg: var(--sv-surface);
+  background-color: var(--sv-surface);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 0.5rem;
+  overflow: clip;
+  /* Great Docs fixes the layout, which gives every column the same width: a one-digit
+     column as wide as a sentence, and long names broken mid-word. Auto sizes each column
+     to its content, and cells break between words only (below); a table wider than the
+     page scrolls in Great Docs' `.gd-table-scroll`. */
+  table-layout: auto;
+}
+#quarto-content .table:not(.gd-summary-table, .gt_table) > :not(caption) > * > * {
+  border-width: 0 0 1px;
+  border-color: color-mix(in srgb, currentColor 12%, transparent);
+  padding: 0.45rem 0.85rem;
+  overflow-wrap: normal;
+}
+#quarto-content .table:not(.gd-summary-table, .gt_table) > thead > tr > th {
+  background-color: var(--sv-surface);
+  border-bottom: 2px solid color-mix(in srgb, currentColor 32%, transparent);
+  font-weight: 600;
+  vertical-align: bottom;
+}
+#quarto-content .table:not(.gd-summary-table, .gt_table) > :is(thead, tbody) { border-top: 0; }
+#quarto-content .table:not(.gd-summary-table, .gt_table) > tbody > tr:last-child > * { border-bottom: 0; }
+/* On a narrow screen a wide table scrolls inside its frame instead of widening the page. */
+@media (max-width: 767.98px) {
+  #quarto-content .table:not(.gd-summary-table, .gt_table) {
+    display: block;
+    overflow-x: auto;
+  }
 }
 
 /* The narrow layout's breadcrumb bar on the page's ground, where Quarto paints it white. */
@@ -197,7 +287,7 @@ nav.quarto-secondary-nav { background-color: var(--gd-bg-primary); }
 }
 html.quarto-dark, body.quarto-dark {
   --sv-syn-text: var(--sv-ink-dark);
-  --sv-syn-accent: #60A5FA;
+  --sv-syn-accent: var(--sv-cobalt-dark);
   --sv-syn-quiet: #C9CBD1;
 }
 :root div.sourceCode, :root .doc-signature > div:first-child {

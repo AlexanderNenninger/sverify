@@ -2275,12 +2275,12 @@ quotient that is not an integer is at least `1/|b|` from the nearest integer, wh
 the division's rounding error. Where Ibis on DuckDB gives a decimal sum, difference or product,
 its value is the frontend's (`2.00 * 3.00` is `6.00` on both). `tests/test_ibis_vs_duckdb.py`
 tests the statement with random expressions over tables with NULLs and edge values. They leave
-out the first two exceptions and generate no cast to a timestamp. They skip a case where Ibis on
+out rows 1 and 2 and generate no cast to a timestamp (row 4). They skip a case where Ibis on
 DuckDB raises only when the reference raises too, or when the expression holds a decimal `+`,
-`-` or `*` and the message is one of the third row's. Tests of their own take `//` at
+`-` or `*` and the message is one of row 3's. Tests of their own take `//` at
 2⁵³ − 1, 2⁵³ and 2⁵³ + 1 on each side, and decimals within Ibis's type, past it, and at
-products of 18 and 19 digits; `tests/test_timestamp_precisions.py` asserts both values of the
-fourth row, from a double, a timestamp and a string. `test_ibis_vs_duckdb.py` compares doubles rounded to six decimal places, with one zero and one NaN (`round(float(v), 6) + 0.0`), so the statement is
+products of 18 and 19 digits; `tests/test_timestamp_precisions.py` asserts both values of row
+4, from a double, a timestamp and a string. `test_ibis_vs_duckdb.py` compares doubles rounded to six decimal places, with one zero and one NaN (`round(float(v), 6) + 0.0`), so the statement is
 tested at that precision.
 
 `isnan()` of NULL is NULL, the reference's `is_nan`, in plans and in contracts. A filter on
@@ -2290,13 +2290,13 @@ rejects the NULL rows, and an `ensures` of it is not proved. Written
 NOT NULL, `~_.v.isnan()` stays as it is. `find_in_set` of NULL is NULL.
 
 Amended 2026-12-12 (ruling 421, [#3827](https://github.com/AlexanderNenninger/sverify/issues/3827)):
-the fourth row. Refusing the cast is declined: `cast("timestamp(3)")` is an ordinary Ibis
+row 4. Refusing the cast is declined: `cast("timestamp(3)")` is an ordinary Ibis
 spelling, and the values differ only below the target's unit. The SQL lift still refuses the
 same cast, since lifted SQL means its engine's value (D54, D73). A test that leaves the Ibis
 oracle out names its row of this table, in the differential fuzz and outside it.
 
 Amended 2026-12-13 (ruling 425, [#3831](https://github.com/AlexanderNenninger/sverify/issues/3831)):
-rows five to ten, each from a case the coverage tests' Ibis oracle skipped, and each asserted on
+rows 5 to 10, each from a case the coverage tests' Ibis oracle skipped, and each asserted on
 both sides by `tests/test_ibis_d74_rows.py`. `find` from a start takes a non-negative integer
 literal: the two differ only at a negative start, to which no decision gives a meaning, so a
 negative or computed start is refused. `epoch_seconds` and `find_in_set` need no row: Ibis's

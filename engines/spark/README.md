@@ -7,7 +7,7 @@ results.
 Spark is an engine of [sverify](https://alexandernenninger.github.io/sverify/).
 Sverify writes a proved plan as Spark SQL, with a shim where Spark differs
 from the reference, and runs it on a Spark session under ANSI mode. Tests
-cover the shims ([what a proved run covers](../../docs/trusted-base.md#what-a-proved-engine-run-covers)).
+cover the shims ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/main/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
 `pip install sverify[spark]` installs the package with PySpark.
 `sverify-spark` alone writes Spark SQL (`sverify_spark.dialect.SPARK`)
@@ -19,11 +19,11 @@ The directory holds the whole engine package:
 - `src/sverify_spark/`: the plugin (`PLUGIN`), the dialect (`dialect`:
   `SPARK`, `SPARK_CONF`) and the runner on a Spark session (`engine`).
 - `facts/`: what Spark does at each of the core's options, the evidence for
-  `Profile.spark` ([Spark's characterization](facts/README.md)).
+  `Profile.spark` ([Spark's characterization](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md)).
 - `probes/`: the probes' and the fuzzer's recordings the facts cite.
 - `tests/`: its tests, which run in sverify's test session
   (`python/pyproject.toml`'s `testpaths`).
 - `Sverify/Spark/` and `lakefile.lean`: its Lean half, the Lake package
   `sverify-spark`, on the core, the analysis and engines-common alone
-  ([the proof map](../../docs/proofs.md)). It holds the choice table, the
+  ([the proof map](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md)). It holds the choice table, the
   shims and their lemmas, `Profile.spark` and the `Engine` value.

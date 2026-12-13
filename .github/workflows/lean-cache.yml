@@ -1,13 +1,13 @@
 name: Lean cache
 
-# Main's Lean cache, built as CI's `lean` job builds: each package, then the
-# root, with the generated proofs checked (`-Kcheck_generated=true`). A pull
-# request's first run sees only main's caches, so a cache with the generated
-# modules unchecked made every Lean pull request check all of them again.
-# CI's own run on main is often cancelled by the next push before `lean`
-# saves, and the other workflows that restore this cache on main save
-# nothing (`generated.yml`, `outside-engine.yml`), since their builds take
-# the generated proofs as given.
+# Main's Lean cache, the only one: every other job restores it and saves
+# nothing (.github/actions/setup-lean). Built as CI's `lean` job builds: each
+# package, then the root, with the generated proofs checked
+# (`-Kcheck_generated=true`), since a cache with the generated modules
+# unchecked made every Lean pull request check all of them again. A pull
+# request restores main's newest and rebuilds what its change touches; the
+# 10 GB the repository's caches share holds no 1.1 GB cache per pull request.
+# cache-cleanup.yml deletes main's older ones after this runs.
 #
 # It runs on pushes to main that change a Lean input or the cache's
 # definition. A run in progress finishes and saves; a newer push waits for
@@ -42,6 +42,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-lean
+        with:
+          save: "true"
       - run: |
           for d in $(python3 python/scripts/lean/packages.py); do
             echo "::group::$d"

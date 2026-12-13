@@ -41,7 +41,7 @@ sverify-dbt check .
 ```
 
 Here is one model's block of the report on the sample project in
-[`examples/shop`](examples/shop):
+[`examples/shop`](https://github.com/AlexanderNenninger/sverify/tree/main/dbt/examples/shop):
 
 ```text
 stg_orders (models/staging/stg_orders.sql)
@@ -90,9 +90,9 @@ this checkout (`../python`), with the checker its build hook links or
 builds.
 
 The tests compile the sample project and a few small ones with dbt's own
-runner. CI's `dbt` job ([ci.yml](../.github/workflows/ci.yml)) runs them.
+runner. CI's `dbt` job ([ci.yml](https://github.com/AlexanderNenninger/sverify/blob/main/.github/workflows/ci.yml)) runs them.
 It then checks `examples/shop` and runs `dbt build` without the proved
 tests. `python -m sverify_dbt.replay` re-records the replay of dbt's suites
-in [`replay/`](replay/).
-[The notes on sverify's API](API-NOTES.md) list what building on sverify's
+in [`replay/`](https://github.com/AlexanderNenninger/sverify/tree/main/dbt/replay).
+[The notes on sverify's API](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/API-NOTES.md) list what building on sverify's
 public API showed.

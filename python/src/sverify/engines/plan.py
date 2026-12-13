@@ -22,6 +22,8 @@ this form:
 * `engine_plan` is the plan with the engine's own shims written in, the form
   the engine's translation takes (each route to a SQL writer already passes
   through it).
+* `asof_joins` lists the as-of joins of such a plan, for a translation that
+  runs each as the engine's own as-of join (a SQL writer does so itself).
 
 For an engine that reads the plan itself, outside SQL:
 
@@ -36,7 +38,6 @@ from __future__ import annotations
 
 import importlib
 import json
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 from sverify._decimals import avg_digits, mod_digits, sum_digits
@@ -45,6 +46,7 @@ from sverify._plan_read import function_names, objects, quantile_fraction
 if TYPE_CHECKING:
     from sverify.engine import engine_plan, read_tables, substrait_json, written_plan
     from sverify.incremental import delta_plans
+    from sverify.sql.core import asof_joins
 
 # The names that load the engine and the SQL writer, imported on first use
 # (PEP 562): an engine that only reads plans (`function_names`, the decimal
@@ -55,6 +57,7 @@ _LAZY = {
     "substrait_json": "sverify.engine",
     "written_plan": "sverify.engine",
     "delta_plans": "sverify.incremental",
+    "asof_joins": "sverify.sql.core",
 }
 
 
@@ -73,7 +76,6 @@ def to_sql(
     deterministic: bool = False,
     finite: bool = True,
     rows: Literal["sequence", "multiset"] | None = None,
-    asof: Sequence[dict] = (),
 ) -> str:
     """SQL for a plan in sverify's internal form, with the semantics
     `Rel.eval` gives it, every run-time check written.
@@ -95,8 +97,6 @@ def to_sql(
         rows: `"multiset"` leaves the order of rows open where the reference
             does; `"sequence"` writes the reference's order. Default: what the
             engine's runner writes.
-        asof: The plan's as-of join sites, as a contract report gives them.
-            Default: none.
 
     Returns:
         One SQL query in the dialect, reading the plan's tables by their
@@ -114,7 +114,7 @@ def to_sql(
     from sverify.sql.core import to_sql as _to_sql
 
     plan = writer_plan(plan if isinstance(plan, str) else json.dumps(plan), dialect)
-    return _to_sql(plan, dialect, deterministic=deterministic, finite=finite, rows=rows, asof=asof)
+    return _to_sql(plan, dialect, deterministic=deterministic, finite=finite, rows=rows)
 
 
 def rename_tables(plan: dict, names: dict[str, str]) -> None:
@@ -127,6 +127,7 @@ def rename_tables(plan: dict, names: dict[str, str]) -> None:
 
 
 __all__ = [
+    "asof_joins",
     "avg_digits",
     "mod_digits",
     "sum_digits",
