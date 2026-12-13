@@ -1291,7 +1291,11 @@ class Dialect:
     """The dialect's `asof_join` takes the two sides' aliases and the kinds
     their keys and `on` columns are compared at (`aliases`, `kinds`): it
     writes the join as a relation of its own over both sides, where an
-    engine's own join needs neither."""
+    engine's own join needs neither.
+
+    The flag keeps the hook's change additive (F416): a dialect without it is
+    called as before. It goes at the next `PLUGIN_API` bump, when `asof_join`
+    takes the two parameters for every dialect (#3872)."""
 
     def asof_join(
         self,
