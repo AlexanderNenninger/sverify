@@ -32,11 +32,11 @@ uri() { local p; p=$(abs "$1"); echo "file:///${p#/}"; }
 here=$(cd "$(dirname "$0")/../.." && pwd)
 #: The engine packages whose tests run here (`python/pyproject.toml`'s `testpaths`).
 engines=(polars spark duckdb)
-install=() python=() select=() wheel=
+install=() python=() select=() wheel= engine_wheels=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --wheel) install+=(--with "sverify[all] @ $(uri "$2")"); wheel=$(uri "$2"); shift 2 ;;
-    --engine-wheel) install+=(--with "$(abs "$2")"); shift 2 ;;
+    --engine-wheel) install+=(--with "$(abs "$2")"); engine_wheels+=(--with "$(abs "$2")"); shift 2 ;;
     --editable)
       install+=(--with-editable "$(cd "$2" && pwd)[all]")
       for e in "${engines[@]}"; do install+=(--with-editable "$here/../engines/$e"); done
@@ -53,8 +53,11 @@ done
 # `-Kcheck_generated=true` would ship them as `sorry`. An editable install
 # builds them unchecked (python/hatch_build.py), so `--editable` skips this.
 if [ -n "$wheel" ]; then
-  # Without `SVERIFY_CHECKER`, so the wheel's own checker answers.
-  env -u SVERIFY_CHECKER uv run --isolated --no-project ${python[@]+"${python[@]}"} --with "sverify @ $wheel" python -c '
+  # Without `SVERIFY_CHECKER`, so the wheel's own checker answers. The engine
+  # wheels go along: sverify pins `sverify-duckdb` at its own version, which
+  # PyPI has only after the release.
+  env -u SVERIFY_CHECKER uv run --isolated --no-project ${python[@]+"${python[@]}"} --with "sverify @ $wheel" \
+    ${engine_wheels[@]+"${engine_wheels[@]}"} python -c '
 import sys
 from sverify._checker import generated_proofs
 if not generated_proofs():
