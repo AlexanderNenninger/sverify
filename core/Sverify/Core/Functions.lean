@@ -349,7 +349,7 @@ def aggregates : List FnRow := [
     pretty := "STDDEV_POP" },
   -- The first and last value in the measure's sort order (#55). Their own
   -- group: an engine may keep a NULL here and skip it in `arg_min` (D78,
-  -- duckdb-list-functions-nulls, duckdb-arg-min-nulls).
+  -- duckdb-agg-keeps-nulls, duckdb-arg-min-nulls).
   { name := "first", anchor := 505, group := "agg.first", ctor := some (.agg (.pick false)),
     pretty := "FIRST" },
   { name := "last", anchor := 506, group := "agg.first", ctor := some (.agg (.pick true)),

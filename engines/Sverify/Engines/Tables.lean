@@ -437,7 +437,7 @@ def degenerateFacts : List (String × AggFn × List Value × Bool × Bool) :=
     ("polars-var-pop-one-nan-2", .var false false, [inf], true, false),
     ("polars-var-pop-one-nan-2", .var false false, [nan, d 1], false, false),
     -- A sample of one is NULL, as in the reference.
-    ("polars-var-std", .var true false, [d 3], true, false),
+    ("polars-var-std-streaming", .var true false, [d 3], true, false),
     -- Spark: NaN for one NaN, NULL for one pair or a constant side, as in the reference.
     ("spark-var-pop-one-nan", .var false false, [nan], true, false),
     ("spark-var-pop-one-nan", .var false false, [nan, d 1], false, false),
