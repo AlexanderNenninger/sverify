@@ -287,9 +287,7 @@ theorem keyReads_written : AllWritten keyReads :=
     rcases hp with rfl | rfl <;> simp [sortOptions]
 
 omit [Boxes.Ambient] in
-theorem joinReads_written : AllWritten joinReads :=
-  keyReads_written.append (AllWritten.off fun p hp => by
-    simp only [List.mem_singleton] at hp; subst hp; simp [sortOptions])
+theorem joinReads_written : AllWritten joinReads := keyReads_written
 
 omit [Boxes.Ambient] in
 theorem Measure.reads_writeSorts (m : Measure) : AllWritten m.writeSorts.reads := by
