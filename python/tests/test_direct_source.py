@@ -129,6 +129,53 @@ def test_a_delete_of_a_missing_row_is_refused_and_changes_nothing(engine):
     assert input_ids(node) == [1, 2, 3, 4]
 
 
+@pytest.mark.parametrize("engine", ["polars", "spark"])
+def test_a_delete_keeps_the_input_as_it_lies(engine, monkeypatch):
+    """A delete from an input the engine holds as files filters the files
+    for the deleted rows and their complement: it never adds the whole
+    input up, which held it all in the driver on Polars (#4125). A row held
+    twice loses one copy."""
+    from sverify._parts import PartsState
+
+    src = Direct()
+    src.n = 50
+    node = total(src)
+    node.refresh(engine=engine)
+    src.n = 51
+    src.deletes = Direct.make(7, 8)
+    node.refresh(engine=engine)
+    assert rows(node) == [(49, sum(i * 10 for i in range(1, 52)) - 150)]
+    # A second copy of row 5, then one copy deleted.
+    twice = Direct.make(5, 5)
+
+    class Again(Direct):
+        def changes(self, since, until=None):
+            end = self.n if until is None else until
+            if end == since:
+                return SourceBatch.unchanged(since)
+            if end == 52:
+                return SourceBatch.from_changes(since, end, inserts=twice, assumes="Δ")
+            return SourceBatch.from_changes(since, end, deletes=twice, assumes="Δ")
+
+    src.__class__ = Again
+    src.n = 52
+    node.refresh(engine=engine)
+    sizes: list[int] = []
+    added_up = PartsState.consolidate
+
+    def consolidate(self):
+        if not self.consolidated:  # one that adds parts up, not a no-op
+            sizes.append(sum(p.rows for p in self.parts))
+        return added_up(self)
+
+    monkeypatch.setattr(PartsState, "consolidate", consolidate)
+    src.n = 53
+    node.refresh(engine=engine)
+    assert input_ids(node) == [i for i in range(1, 52) if i not in (7, 8)]
+    assert rows(node) == [(49, sum(i * 10 for i in range(1, 52)) - 150)]
+    assert all(n < 49 for n in sizes), sizes  # never the whole input
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_refresh_that_fails_after_the_input_changed_leaves_it_as_it_was(engine, monkeypatch):
     src = Direct()
