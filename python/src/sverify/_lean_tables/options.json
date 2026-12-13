@@ -109,7 +109,8 @@
      "behaviours": [
       "NAN",
       "ERROR",
-      "MINUS_INFINITY"
+      "MINUS_INFINITY",
+      "NULL"
      ],
      "kind": "loose"
     },
@@ -1921,7 +1922,8 @@
      "behaviours": [
       "NAN",
       "ERROR",
-      "MINUS_INFINITY"
+      "MINUS_INFINITY",
+      "NULL"
      ],
      "kind": "loose"
     },
@@ -3909,7 +3911,8 @@
      "behaviours": [
       "NAN",
       "ERROR",
-      "MINUS_INFINITY"
+      "MINUS_INFINITY",
+      "NULL"
      ],
      "kind": "loose"
     },
@@ -5570,29 +5573,23 @@
     "choice": {
      "kind": "any"
     },
-    "class": "refines",
+    "class": "shim",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
-     "spark-math-domain",
-     "spark-double-divide",
-     "spark-int-divide",
      "spark-int-pow"
     ],
     "group": "int.pow",
+    "issue": 2544,
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-math-domain",
-     "spark-double-divide",
-     "spark-int-divide",
      "spark-int-pow"
     ],
-    "rerun_issue": 3638,
-    "shim": null,
-    "theorem": "Rel.spark_sound",
+    "rerun_issue": 2544,
+    "shim": "integer power as checked products",
     "version": "4.3.0"
    },
    {
@@ -5750,7 +5747,8 @@
    {
     "choice": {
      "behaviours": [
-      "TIE_AWAY_FROM_ZERO"
+      "TIE_AWAY_FROM_ZERO",
+      "TIE_TO_EVEN"
      ],
      "default": [
       "TIE_AWAY_FROM_ZERO"
@@ -5764,7 +5762,7 @@
      "spark-round"
     ],
     "group": "fp.round",
-    "note": "round(x) rounds halves away from zero; round(x, d) rounds the double's shortest decimal text (round(2.675, 2) is 2.68), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the reference does (FloatCode.roundTo) and never calls it.",
+    "note": "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the reference's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the reference does (FloatCode.roundTo) and never calls it.",
     "option": "rounding",
     "q": {},
     "rerun": {},
@@ -6711,7 +6709,8 @@
      "behaviours": [
       "NAN",
       "ERROR",
-      "MINUS_INFINITY"
+      "MINUS_INFINITY",
+      "NULL"
      ],
      "kind": "loose"
     },
@@ -6898,6 +6897,62 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR"
+     ],
+     "default": [
+      "ERROR"
+     ],
+     "kind": "asked"
+    },
+    "class": "shim",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-int-pow"
+    ],
+    "group": "int.pow",
+    "issue": 2544,
+    "option": "overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-int-pow"
+    ],
+    "rerun_issue": 2544,
+    "shim": "integer power as checked products",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NAN",
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "shim",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-math-domain"
+    ],
+    "group": "fp.log",
+    "issue": 2544,
+    "option": "on_domain_error",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-math-domain"
+    ],
+    "rerun_issue": 2544,
+    "shim": "log(b, x) domain guard",
     "version": "4.3.0"
    },
    {
@@ -12511,6 +12566,78 @@
     }
    },
    {
+    "group": "int.pow",
+    "option": "overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-int-pow"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "integer power as checked products"
+    }
+   },
+   {
+    "group": "int.pow",
+    "option": "on_domain_error",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-int-pow"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "integer power as checked products"
+    }
+   },
+   {
+    "group": "fp.log",
+    "option": "on_domain_error",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-math-domain"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "log(b, x) domain guard"
+    }
+   },
+   {
     "group": null,
     "option": "division_type",
     "row": {
@@ -14008,9 +14135,15 @@
    "core": [
     "NAN",
     "ERROR",
-    "MINUS_INFINITY"
+    "MINUS_INFINITY",
+    "NULL"
    ],
-   "extra": [],
+   "extra": [
+    [
+     "NULL",
+     "spark-math-domain"
+    ]
+   ],
    "id": "on_log_zero",
    "substrait": "on_log_zero",
    "yaml": [
@@ -14646,7 +14779,7 @@
    "shims": {
     "duckdb": 1,
     "polars": 0,
-    "spark": 2
+    "spark": 3
    },
    "tool": "raise"
   },
@@ -14716,7 +14849,7 @@
    "shims": {
     "duckdb": 2,
     "polars": 0,
-    "spark": 0
+    "spark": 2
    },
    "tool": "raise"
   },
