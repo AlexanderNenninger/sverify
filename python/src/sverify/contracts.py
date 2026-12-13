@@ -569,7 +569,7 @@ def _hint(
     parts = []
     for t, cs in conds.items():
         if t in assumable:
-            parts.append(f"{code(cs)} in the requires of {t!r}")
+            parts.append(_context.where(t, code(cs)))
         else:
             parts.append(f"{code(cs)} in the ensures of {t!r}")
     lead = "no single bound rules it out; for example, state " if bound["split"] else "state "
@@ -768,8 +768,10 @@ def verify(
             variable, else 200 (`default_counterexamples`).
         params: Values for the `ibis.param`s of an Ibis transform, as Ibis's
             `execute(params=...)` takes them. The report is about the
-            transform with these values (`bind_params`); an unbound parameter
-            is refused.
+            transform with these values (`bind_params`). A parameter left
+            out is any value of its type, NULL included unless the type is
+            non-null (`ibis.param("!int64")`), and each run binds it
+            (`Report.run(params=...)`).
         semantics: What the SQL `verify` lifts means, the transformation
             if it is a SQL string and every SQL condition: `"portable"`
             (the default), sverify's portable semantics (the reference profile), where an
@@ -865,10 +867,13 @@ def verify(
     if semantics is None:
         semantics = _expr_semantics(transform)
     # The run's environment values, read from the context source (D80).
+    # An `ibis.param` left unbound is an unknown of its type, read from the
+    # context too: a run binds it (ruling 434).
+    unbound: dict[Any, str] = {}
     if isinstance(transform, str):
         context = _context.of_sql(transform, semantics)
     else:
-        transform, context = _context.of_ibis(transform, semantics)
+        transform, context, unbound = _context.of_ibis(transform, semantics, len(bound) + 1)
     _refuse_context_named(tables, requires, ensures)
     by_input = requires_by_input(requires, inputs)
     ensures = expand_keys(ensures)
@@ -889,6 +894,7 @@ def verify(
     )
     if context is not None:
         report._context = context.to_pyarrow()
+        report._unbound = unbound
     return report
 
 
@@ -1433,7 +1439,7 @@ def _key_reasons(
                 again = once(widened, 0)[0]
                 if any(e.label == c.label and e.proved for e in again.ensures):
                     code = "sv.unique(" + ", ".join(repr(b) for b in base) + ")"
-                    reason = f"{came}: declare `{code}` in the requires of {t!r}"
+                    reason = f"{came}: declare " + _context.where(t, f"`{code}`")
                 else:
                     reason = (
                         f"{came}, and a key there does not make it one here: a join or a "
@@ -1855,6 +1861,8 @@ def _prove_once(
                         "budget": counterexamples,
                         "references": foreign_keys,
                         "output_types": out_types,
+                        "rows": min_rows,
+                        "shown": _context.column_types(schemas),
                     },
                 )
             )
@@ -2248,7 +2256,7 @@ def _issues(
             text = (
                 "bound the columns it reads: state "
                 + " and ".join(
-                    f"{', '.join(f'`{label(c)}`' for c in cs)} in the requires of {t!r}"
+                    _context.where(t, ", ".join(f"`{label(c)}`" for c in cs))
                     for t, cs in guessed.items()
                 )
                 + " (or tighter bounds your data keeps)"
