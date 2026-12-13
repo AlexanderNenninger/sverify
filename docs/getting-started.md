@@ -292,9 +292,10 @@ A sink commits each epoch once, so a rerun must give the same result. The
 sink's `reproducible=` says what "the same" means
 ([two lenses per output](how-to-production.md#reproducible-sinks)). Sverify
 refuses a refresh where the engine's run-to-run variation does not refine
-it. Polars's streaming `SUM` of doubles may add in another order each run.
-On Polars, a sink that asks for exact bits (`reproducible=sv.equivalent()`)
-is therefore refused, and one that accepts the plan's float bound is not:
+it. Polars's streaming `SUM` of doubles may add in another order each run,
+and any engine's sum of zeros may come out as `-0.0` or `0.0`. On Polars, a
+sink that asks for exact bits (`reproducible=sv.equivalent()`) is therefore
+refused for both, and one that accepts the plan's float bound is not:
 
 ```python
 from sverify.io import Changes, DeltaSink
@@ -316,7 +317,7 @@ try:
     readings.pipe(sums).write(exact).refresh(engine="polars", route="auto")
 except RouteError as e:
     print(e)
-# refused on polars: sums (stored as sums_exact): a rerun must give the same result: agg.fsum's sum_order: ... a rerun must reproduce exact doubles: pass reproducible=...
+# refused on polars: sums (stored as sums_exact): a rerun must give the same result: equivalent() reads the members of a class of doubles, ... agg.fsum's sum_order: ...
 
 totals = readings.pipe(sums).write(
     DeltaSink("sums", reproducible=sv.equivalent(floats=sv.within(abs=1e-6)))
