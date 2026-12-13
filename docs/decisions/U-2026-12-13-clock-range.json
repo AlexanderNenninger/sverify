@@ -1,0 +1,16 @@
+{
+  "id": "U-2026-12-13-clock-range",
+  "date": "2026-12-13",
+  "decided_by": "user",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "The clock of the context source has a built-in range: `today` lies in 1900-01-01 … 2999-12-31 and `now` in the same days, and each run checks its binding against it. D80's sentence that every theorem holds for every binding reads from now on: for every binding in that range. SQL that sverify writes for the user to run assumes the range.",
+  "issues": [
+    4109
+  ],
+  "amends": [
+    "D80"
+  ],
+  "source": "The maintainer's answer of 2026-12-13, 'Yes, 1900–2999', given in the coordinator's session and relayed by the coordinator, to the question ruling 448 put (fable-ruling-448-4109-clock-range.md).",
+  "note": "The question as put: may the clock carry a built-in range of 1900 to 2999 that each run checks, with written SQL assuming it and D80's sentence changed. The reason given: D32 bounds every DATE and TIMESTAMP to 0001-01-01 … 9999-12-31 and a result outside raises, so a clock with the type's whole range leaves no room, `CURRENT_DATE + 1 day` may raise, and no contract can state a condition on the clock (F386). The window leaves 1,899 years below and 7,000 above. The theory advisor did not see the answer itself. The design is F448's, and #4109 builds it."
+}
