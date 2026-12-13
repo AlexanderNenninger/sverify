@@ -2041,6 +2041,14 @@ which image, and equality of two outputs in the model is equality of the engines
 values. The law is that a plan commutes with every injective renaming of that sort. It
 lifts a refusal: sverify carries such a column and states nothing about its content.
 
+Amended (2026-12-13, ruling 438; [#3906](https://github.com/AlexanderNenninger/sverify/issues/3906)):
+where the store's merge plan is refused, the store adds a view's weighted states up
+outside any plan, and compares an opaque column's carried values for sameness. That
+states nothing about the column's content: the view's plan never compares it, so the
+state holds the plan's rows and counts as long as the engine gives the same carried
+value for the same row each time, which the carry facts show for binary. An opaque
+column as a grouping key of a plan stays refused. Recomputes sinks: no.
+
 ### D69. A calendar function of a UTC instant in Ibis reads its UTC wall clock
 
 Decided 2026-11-20 (theory advisor, ruling 193; [#1725](https://github.com/AlexanderNenninger/sverify/issues/1725)).

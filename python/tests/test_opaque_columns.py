@@ -3,16 +3,20 @@ unchanged, and `IS NULL` reads it; every other use is refused, naming the use.
 Facts: `duckdb-opaque-carry`, `polars-opaque-carry`, `spark-opaque-carry`."""
 
 import json
+import warnings
 
 import ibis
 import pyarrow as pa
+import pyarrow.compute as pc
 import pytest
+from deltalake import DeltaTable, write_deltalake
 
 import sverify as sv
 from _engines import PROFILED
 from sverify._lean_eval import inline_tables
 from sverify._unsupported import Unsupported
 from sverify.ibis_substrait import to_substrait_json
+from sverify.io import DeltaSink, DeltaSource
 
 T = ibis.table({"i": "!int64", "b": "binary", "m": "map<string, int64>"}, name="t")
 BLOBS = [b"\x00", b"", None, b"x" * 100_000]
@@ -95,3 +99,60 @@ def test_the_reference_evaluator_refuses_an_opaque_column():
     plan = json.loads(to_substrait_json(T.select("i", "b")))
     with pytest.raises(TypeError, match="opaque column"):
         inline_tables(plan, {"t": [(1, b"x", None)]})
+
+
+def rows(table):
+    """The rows of a table with `i`, `b` and maybe `m`, in order, maps as sorted pairs."""
+    m = maps(table.column("m")) if "m" in table.column_names else [None] * table.num_rows
+    return sorted(
+        zip(table.column("i").to_pylist(), table.column("b").to_pylist(), m, strict=True),
+        key=repr,
+    )
+
+
+def maintain(engine, tmp_path, data):
+    """Refresh a view of `data` with a sink through an insert that repeats every
+    row, an update and a delete; after each, the sink equals a recompute. The
+    messages that name the driver-side merge."""
+    tmp_path.mkdir(exist_ok=True)
+    src, out = str(tmp_path / "src"), str(tmp_path / "out")
+    write_deltalake(src, data, configuration={"delta.enableChangeDataFeed": "true"})
+    node = DeltaSource(src).pipe(lambda o: o.filter(o.i > 1)).write(DeltaSink(out))
+    steps = [
+        lambda: None,
+        lambda: write_deltalake(src, data, mode="append"),
+        lambda: DeltaTable(src).update({"i": "i + 10"}, predicate="i = 2"),
+        lambda: DeltaTable(src).delete("i = 4"),
+    ]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for step in steps:
+            step()
+            node.refresh(engine=engine)
+            want = DeltaTable(src).to_pyarrow_table().filter(pc.field("i") > 1)
+            assert rows(DeltaTable(out).to_pyarrow_table()) == rows(want)
+    named = [str(w.message) for w in caught if "driver's memory" in str(w.message)]
+    # Said when the refresh builds the view's state, never per merge.
+    assert 1 <= len(named) <= len(steps), named
+    return named
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_maintained_view_adds_up_its_opaque_columns_in_the_driver(engine, tmp_path):
+    """Ruling 438: no plan adds up the state of a view with an opaque column
+    (D67 refuses one as a grouping key), so the store adds it up in the
+    driver's memory and the refresh says so, naming the column; equal binary
+    and map values add up, and retractions cancel. Spark compares no map
+    values, so a view with a map column is refused there by name (C2)."""
+    data = DATA
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+        with pytest.raises(Unsupported, match="column `m`.*map"):
+            maintain(engine, tmp_path / "map", DATA)
+        data = DATA.drop_columns(["m"])
+    named = maintain(engine, tmp_path / "view", data)
+    # The view says so; a source sealed as rows (its own `Merger`) may too.
+    assert any(m.startswith("view `out`:") for m in named), named
+    assert all("column `b` (" in m and "binary)" in m for m in named), named
