@@ -346,6 +346,40 @@ def test_sink_deletes_one_copy_of_a_duplicate(catalog):
     assert [tuple(r.values()) for r in got] == rows(names) == [("bob", 7)]
 
 
+def test_positions_match_rows_as_the_model_compares_them(catalog):
+    """#4062: positions come from Arrow compute, matching rows as `row_key`
+    does (one NaN, one zero, nulls equal), the first copies in file order,
+    across files."""
+    from sverify.io.iceberg import _positions
+
+    schema = pa.schema([("k", pa.int64()), ("x", pa.float64())])
+    t = catalog.create_table("db.pos", schema=schema)
+    nan = float("nan")
+    t.append(pa.table({"k": [1, 1, 2, None, 1], "x": [0.0, 0.0, nan, 5.0, 0.0]}, schema=schema))
+    t.append(pa.table({"k": [None, 1, 3], "x": [5.0, -0.0, None]}, schema=schema))
+    t = catalog.load_table("db.pos")
+    removed = pa.table(
+        {"k": [1, 1, 1, 1, 2, None, None, 3], "x": [-0.0, 0.0, 0.0, 0.0, nan, 5.0, 5.0, None]},
+        schema=schema,
+    )
+    found = _positions(t, schema, removed)
+    assert found is not None
+    # Each file by its row count: both are read whole.
+    by_file = {found[1][p].record_count: sorted(pos) for p, pos in found[0].items()}
+    assert by_file == {5: [0, 1, 2, 3, 4], 3: [0, 1, 2]}
+    # Two of the four copies of (1, 0): the first two in the order the files are read.
+    from sverify.io.iceberg import _tasks
+
+    first = next(iter(_tasks(t, t.current_snapshot()).values())).file
+    two = _positions(t, schema, removed.slice(0, 2))
+    assert two is not None
+    got = {two[1][p].record_count: pos for p, pos in two[0].items()}
+    assert got == ({5: [0, 1]} if first.record_count == 5 else {3: [1], 5: [0]})
+    # One copy too many: the table doesn't hold them all.
+    more = pa.concat_tables([removed, removed.slice(4, 1)])
+    assert _positions(t, schema, more) is None
+
+
 def test_reading_a_table_with_position_deletes(catalog):
     """Merge-on-read: a downstream job reads the sink, whose data files now
     have delete files. Their statistics still describe all physical rows, a

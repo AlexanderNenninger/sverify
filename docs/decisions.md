@@ -1013,7 +1013,7 @@ never narrower; one not pinned down yet is every call.
 | `on_domain_error`, `on_log_zero`, `substring_range`, `cast_failure`, `date_range` | the reference reports the issue at the call (a domain error, a failed cast, a date out of range) |
 | `negative_start` | a negative start |
 | `null_handling` | an argument is NULL |
-| `empty_group_aggregates` | an aggregate of no values |
+| `empty_group_aggregates` | a `SUM`, `array_agg` or integer `AVG` of no values (`emptyReads`; a double `AVG` is narrowed out, 2026-12-12, ruling 414) |
 | `avg_int_result` | an `AVG` with an integer result (`AggFn.iavg`); a `SUM` never meets it |
 | `stat_degenerate` | the reference's statistic is NULL for too few values or a constant side, or a population variance or deviation of exactly one value that is NaN or infinite (`AggFn.degenerate`) |
 | the others (`rounding`, `sum_order`, `stat_algo`, `tie_*`, `shift_range`, …) | every call |
@@ -2506,6 +2506,14 @@ the same. A Delta or Iceberg sink keeps its stored column type there: the
 narrower values cast up into it (ruling 339, `kept_schema`). A new sink takes the narrower type.
 
 ### D80. Environment values are inputs: the context source
+
+Amended 2026-12-13 (ruling 448, [#4109](https://github.com/AlexanderNenninger/sverify/issues/4109);
+the maintainer's answer, "Yes, 1900–2999", as the coordinator relayed it): the clock has a range.
+`today` lies in 1900-01-01 … 2999-12-31 and `now` in the same days. Each run checks its binding
+against it, and SQL that sverify writes for the user to run assumes it. "Every theorem holds for
+every binding" below reads: for every binding in that range. The reference bounds a DATE and a
+TIMESTAMP to 0001-01-01 … 9999-12-31 (D32), so a clock with the type's whole range left no room
+for `CURRENT_DATE + 1 day`. #4109 builds it. Recomputes sinks: no.
 
 Amended 2026-12-12 (ruling 434, [#354](https://github.com/AlexanderNenninger/sverify/issues/354)):
 a parameter of the transformation is an input of the same kind: a column of the context source,

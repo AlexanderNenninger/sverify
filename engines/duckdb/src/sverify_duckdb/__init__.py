@@ -178,8 +178,8 @@ SETTINGS: tuple[Setting, ...] = (
 
 
 #: Why a table the connection holds as Arrow is read as Arrow: it was given
-#: as one, or sverify's own reader read it, as for an Iceberg table in object
-#: storage until #3760.
+#: as one, or sverify's own reader read it, as for an Iceberg table in an
+#: object store other than S3 (#3760).
 _GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
 
 

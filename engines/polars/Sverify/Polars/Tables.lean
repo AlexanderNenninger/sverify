@@ -122,11 +122,6 @@ def Profile.polars.table : ProfileTable where
     -- `pl.concat_str` without `ignore_nulls` is NULL where an input is
     -- (polars-concat), the form the translation writes for `str_concat` (ruling 282).
     (some "str.concat", "null_handling", .oneOf ["ACCEPT_NULLS"])] ++ uncharacterized prototypeSlice
-  -- What Polars cannot run: `ascii` and `repeat` are renderings of its
-  -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
-  -- literal pattern a regular expression (`test_trusted_base`).
-  missing := (["md5", "sha256", "levenshtein", "like", "ilike"].map
-    (·, ["polars-string-functions-missing"]))
 
 def Profile.polars.obs : ObsTable := [
   -- `concat_str` propagates NULL (polars-concat), the reference's ACCEPT_NULLS (ruling 282).
@@ -365,8 +360,8 @@ def Profile.polars.reruns : RerunTable := [
   (some "agg.stat", "stat_degenerate", .upTo Obs.exact,
     .proved "Polars.corr_degenerate_null" ["polars-corr-2", "polars-corr-degenerate-ungrouped"]),
   rerunExactOn (some "agg.var") "stat_degenerate"
-    ["polars-var-std", "polars-corr-degenerate-ungrouped"],
-  rerunExactOn (some "agg.var") "distribution" ["polars-var-std"],
+    ["polars-var-std-streaming", "polars-corr-degenerate-ungrouped"],
+  rerunExactOn (some "agg.var") "distribution" ["polars-var-std-streaming"],
   rerunExactOn (some "time.arith") "date_range" ["polars-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["polars-month-arith"],
   rerunExactOn (some "fp.floor") "float_to_int" ["polars-cast-double-to-int"],

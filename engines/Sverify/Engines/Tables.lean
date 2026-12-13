@@ -207,11 +207,24 @@ structure EngineProfile where
   /-- Where the engine executes, as `--options` reports it (`"streaming"`,
   `"batch"`), or empty. -/
   executes : String := ""
+  /-- Later versions the profile holds at (D70, ruling 199): each version's record exists, and
+  every fact that a lowering, a shim or a check reads matched there or is superseded on the error
+  side. The first of `table.version :: alsoProbed` is the one the tables were written at. -/
+  alsoProbed : List String := []
+  /-- Functions the engine has no expression for, by Substrait name, with the
+  facts that say so: a plan that calls one is refused there. -/
+  missing : List (String × List String) := []
   /-- Do the engine's doubles call the reference's `libm`? Then every
   elementary function without an entry in `elemUlps` is the reference's value,
   bit for bit; otherwise it has no bound (`Epsilon.opExtra`). No default: every
   engine's rows state it, from a fact (ruling 409). -/
   sameLibm : Bool
+  /-- Does a run under the engine's own profile (`semantics="<engine>"`) take the re-check
+  route, for a plan on D77's branch (i) (#3811, ruling 419)? Then the written plan reaches
+  only the engine's own functions. An engine states true only with a theorem that its run on
+  that branch meets the contract (`Engine.polars_contract_runs` for Polars). No default: each
+  engine states it (ruling 419, 1c). -/
+  recheckRoute : Bool
   /-- The engine's elementary functions that are not the reference's: for
   `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
   `acos` and `atan`, S + R in ulps, the engine's distance from the exact value
@@ -437,7 +450,7 @@ def degenerateFacts : List (String × AggFn × List Value × Bool × Bool) :=
     ("polars-var-pop-one-nan-2", .var false false, [inf], true, false),
     ("polars-var-pop-one-nan-2", .var false false, [nan, d 1], false, false),
     -- A sample of one is NULL, as in the reference.
-    ("polars-var-std", .var true false, [d 3], true, false),
+    ("polars-var-std-streaming", .var true false, [d 3], true, false),
     -- Spark: NaN for one NaN, NULL for one pair or a constant side, as in the reference.
     ("spark-var-pop-one-nan", .var false false, [nan], true, false),
     ("spark-var-pop-one-nan", .var false false, [nan, d 1], false, false),

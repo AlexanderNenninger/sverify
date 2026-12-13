@@ -12,8 +12,9 @@ fact that [the trusted base](../trusted-base.md) lists as trusted.
 ## What it says
 
 DuckDB is the engine Sverify runs by default. This theorem says that for a
-proved plan, DuckDB's functions as the SQL printer writes them (`MIN % -1`
-and `<<` written out, decimals as the profile states them) give the
+proved plan, DuckDB's functions as the SQL printer writes them (`MIN % -1`,
+`<<` and a double cast to an integer through their entries in DuckDB's
+lowering, decimals as the profile states them) give the
 reference's rows, under DuckDB's IEEE operations. It carries a size
 hypothesis, and it trusts that DuckDB's aggregates are the Lean model's: a
 double `SUM` or `AVG` is within the reference's error bound of the model, and
@@ -50,7 +51,10 @@ theorem Rel.duckdb_sound (s : DuckDBSettings) (hieee : s.ieeeOps = true) {cat : 
 - `s`, `hieee`: DuckDB's settings, and the assumption that its operations on
   doubles are IEEE's, which is the default.
 - The conclusion: evaluating the plan with DuckDB's functions as the printer
-  writes them gives the same rows as the reference's `Rel.eval`.
+  writes them gives the same rows as the reference's `Rel.eval`. Where the
+  printer writes a function through the lowering, the lowering's entry gives
+  the reference's value wherever the reference does not raise
+  (`Lowering.duckdbBin_val`, `Lowering.duckdbUn_val`).
 
 ## What it rules out
 

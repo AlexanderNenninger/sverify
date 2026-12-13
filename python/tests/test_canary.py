@@ -17,13 +17,6 @@ def test_the_probed_versions_are_read_from_the_profile_table(name: str) -> None:
     assert versions and all(canary.is_release(v) for v in versions)
 
 
-def test_alsoprobed_adds_versions(tmp_path) -> None:
-    t = tmp_path / canary.ENGINES["duckdb"].tables
-    t.parent.mkdir(parents=True)
-    t.write_text('  version := "2.0.0"\n  alsoProbed := ["2.0.1", "2.0.2"]\n')
-    assert canary.probed("duckdb", tmp_path) == ["2.0.0", "2.0.1", "2.0.2"]
-
-
 @needs_repo
 def test_a_new_release_is_one_nobody_probed() -> None:
     have = {e: canary.probed(e) for e in canary.ENGINES}

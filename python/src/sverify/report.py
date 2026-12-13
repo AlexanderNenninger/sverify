@@ -646,7 +646,8 @@ class Report:
     """
 
     requires: dict[str, list[str]]
-    """The preconditions that were assumed, as labels, per input table."""
+    """The preconditions that were assumed, as labels, per input table; those
+    on unbound parameters under `sverify_context`, the context's name."""
     ensures: list[Postcondition]
     """Each postcondition, in the order given: its label, whether it was
     proved, what the checker established about it, and a counterexample if one was
@@ -1667,6 +1668,17 @@ class Report:
                 continue
             table = con.table(t)
             for c, n, error in violation_counts(table, conds, engine):
+                if (n or error) and isinstance(c, _context.ClockRange):
+                    # The run's clock is outside the range verify proved under (ruling 448).
+                    at = self._context_bound
+                    clock = ", ".join(f"{col} = {at[col]}" for col in _context.CLOCK if col in at)
+                    raise PreconditionError(
+                        f"the run's clock, {clock}, breaks {label(c)}, the "
+                        "range the plan was proved under: refused before the run",
+                        source=t,
+                        condition=c,
+                        rows=violating_rows(table, c),
+                    )
                 if (n or error) and t == _context.CONTEXT:
                     # A parameter's value: the binding breaks it, not a row.
                     types = self._param_types()
@@ -2516,7 +2528,8 @@ class Report:
         ready to pass to `verify` or to paste into a contract."""
         out: dict[str, list[Condition]] = {}
         for t, cs in self._conditions.items():
-            out[t] = [c for c in cs if not isinstance(c, Inferred)]
+            # The clock's range is verify's own, never the caller's (ruling 448).
+            out[t] = [c for c in cs if not isinstance(c, (Inferred, _context.ClockRange))]
         # The bounds a hint names, which a proof confirmed (`_confirm_hints`).
         extra = [(n.table, n.condition, n.label) for n in self._inferred_needs()]
         for i in self.issues:
@@ -2538,14 +2551,15 @@ class Report:
     def _needs_text(self, table: str, labs: Sequence[str]) -> str:
         """Needed preconditions on one table that come from one operation,
         where they come from, and the fixes."""
-        table = self._table_params.get(table, table)
+        table = self._input_name(table)
         issues = [i for lab in labs if (i := self._inferred_from.get(lab)) is not None]
         kinds = " or ".join(dict.fromkeys(i.kind for i in issues))
         where = f", inferred from `{issues[0].what}` ({kinds} otherwise)" if issues else ""
         both = " and ".join(labs)
         if table == _context.CONTEXT:
             stated = _context.where(table, ", ".join(f"`{lab}`" for lab in labs))
-            return f"{both}{where}: state {stated}"
+            verb = "" if stated == _context.ON_CLOCK else "state "
+            return f"{both}{where}: {verb}{stated}"
         it = "it" if len(labs) == 1 else "them"
         cond = labs[0] if len(labs) == 1 else " & ".join(labs)
         return (
@@ -2748,8 +2762,8 @@ class Report:
 
     def _input_name(self, table: str) -> str:
         """An input as the report names it: the context's stated conditions
-        are on its parameters (ruling 434, C5)."""
-        return "parameters" if table == _context.CONTEXT else self._table_params.get(table, table)
+        are listed under its name, `sverify_context` (ruling 436)."""
+        return self._table_params.get(table, table)
 
     def _rows_line(self) -> str:
         """The output's row bound, with its data size where Lean bounds a
@@ -2976,7 +2990,7 @@ def _would_hold(c: Postcondition) -> str | None:
 
 PARAMS_NOTE = "proved for these parameter values only"
 #: The note on the parameters `verify` left unbound (ruling 434).
-UNBOUND_NOTE = "proved for every value of these parameters, which each run binds"
+UNBOUND_NOTE = "proved for every value of these parameters, which each run binds in sverify_context"
 
 #: The connection a `Report.run` has bound the context in, for the run it
 #: makes inside that binding (D80).
@@ -3114,8 +3128,11 @@ class ColumnFacts:
 
 
 def _beyond(k: int, span: tuple[int, int], upper: bool) -> bool:
-    """Whether a bound reaches the edge of `span` on its own side."""
-    return k >= span[1] if upper else k <= span[0]
+    """Whether a bound reaches the edge of `span` on its own side, or lies
+    past its other edge, where no value of the type is (an output that always
+    raises, such as `now() + 10**12` seconds, ruling 436 V1)."""
+    lo, hi = span
+    return (k >= hi or k < lo) if upper else (k <= lo or k > hi)
 
 
 def _bound_value(k: int | None, abstract: Mapping[str, Any], dtype: Any, upper: bool) -> Any:
@@ -3273,7 +3290,8 @@ class Needed:
     which an unproved postcondition is proved."""
 
     table: str
-    """The input table."""
+    """The input table, or `sverify_context` for a bound on an unbound
+    parameter or the clock."""
     column: str | None
     """The input column it is on."""
     op: str | None
