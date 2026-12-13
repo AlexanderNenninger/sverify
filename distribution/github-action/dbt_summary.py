@@ -22,8 +22,10 @@ def proved(path: str) -> list[str]:
 
 
 def fqn(term: dict) -> str:
-    """A union term's test: `{intersection: [{resource_type: test}, {fqn: NAME}]}`."""
-    return next(d["value"] for d in term["intersection"] if d["method"] == "fqn")
+    """A union term's test: `{intersection: [{resource_type: test}, {fqn: NAME}]}`,
+    or `{fqn: NAME}` as sverify-dbt 0.10 writes it (the action runs older releases)."""
+    terms = term.get("intersection", [term])
+    return next(d["value"] for d in terms if d["method"] == "fqn")
 
 
 def main(argv: list[str]) -> int:
