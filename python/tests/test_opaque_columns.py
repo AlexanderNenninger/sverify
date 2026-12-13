@@ -153,4 +153,6 @@ def test_a_maintained_view_adds_up_its_opaque_columns_in_the_driver(engine, tmp_
             maintain(engine, tmp_path / "map", DATA)
         data = DATA.drop_columns(["m"])
     named = maintain(engine, tmp_path / "view", data)
-    assert all("view `out`" in m and "column `b` (" in m and "binary)" in m for m in named)
+    # The view says so; a source sealed as rows (its own `Merger`) may too.
+    assert any(m.startswith("view `out`:") for m in named), named
+    assert all("column `b` (" in m and "binary)" in m for m in named), named
