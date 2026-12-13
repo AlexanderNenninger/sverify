@@ -38,6 +38,12 @@ def decimal_literal(v: Decimal, precision: int = 38, scale: int | None = None) -
     return {"literal": {"decimal": {"value": value, "precision": precision, "scale": scale}}}
 
 
+def _micros(v: dt.datetime) -> int:
+    """A datetime's microseconds since the epoch, an aware one's at UTC."""
+    epoch = EPOCH if v.tzinfo is None else EPOCH.replace(tzinfo=dt.UTC)
+    return (v - epoch) // dt.timedelta(microseconds=1)
+
+
 def literal(v: object) -> dict:
     if isinstance(v, Decimal):
         return decimal_literal(v)
@@ -49,12 +55,9 @@ def literal(v: object) -> dict:
         return {"literal": {"i64": str(v)}}
     if isinstance(v, str):
         return {"literal": {"string": v}}
-    if isinstance(v, dt.datetime) and v.tzinfo is not None:
-        micros = (v - EPOCH.replace(tzinfo=dt.UTC)) // dt.timedelta(microseconds=1)
-        return {"literal": {"precisionTimestampTz": {"precision": 6, "value": str(micros)}}}
     if isinstance(v, dt.datetime):
-        micros = (v - EPOCH) // dt.timedelta(microseconds=1)
-        return {"literal": {"precisionTimestamp": {"precision": 6, "value": str(micros)}}}
+        tag = "precisionTimestamp" if v.tzinfo is None else "precisionTimestampTz"
+        return {"literal": {tag: {"precision": 6, "value": str(_micros(v))}}}
     if isinstance(v, dt.date):
         return {"literal": {"date": (v - EPOCH.date()).days}}
     if isinstance(v, dt.time):
@@ -77,12 +80,23 @@ def literal(v: object) -> dict:
     raise TypeError(f"no literal for {v!r}")
 
 
+def _nanos(t: dict) -> bool:
+    """Whether the column type `t` is a timestamp in nanoseconds (D61)."""
+    body = t.get("precisionTimestamp") or t.get("precisionTimestampTz")
+    return isinstance(body, dict) and body.get("precision") == 9
+
+
 def typed_code(t: dict, v: int) -> dict:
-    """An integer given as a column's code: a timestamp's or a time's
-    microseconds, a date's days, a double's code (`core/Sverify/Core/Float.lean`),
-    a decimal's unscaled integer; an integer elsewhere. The model's values
-    have their kinds, so a code alone is an integer (#923)."""
+    """An integer given as a column's code: a timestamp's count in its
+    column's unit (microseconds, or nanoseconds at precision 9, ruling 457), a
+    time's microseconds, a date's days, a double's code
+    (`core/Sverify/Core/Float.lean`), a decimal's unscaled integer; an integer
+    elsewhere. The model's values have their kinds, so a code alone is an
+    integer (#923)."""
     if "precisionTimestamp" in t or "timestamp" in t or "precisionTimestampTz" in t:
+        if _nanos(t):
+            tag = "precisionTimestampTz" if "precisionTimestampTz" in t else "precisionTimestamp"
+            return {"literal": {tag: {"precision": 9, "value": str(v)}}}
         return {"literal": {"precisionTimestamp": {"precision": 6, "value": str(v)}}}
     if "date" in t:
         return {"literal": {"date": v}}
@@ -152,6 +166,8 @@ def _typed(t: object, names: Iterator[str]) -> Callable[[object], dict]:
 
         return struct
 
+    nanos = _nanos(t)
+
     def scalar(v: object) -> dict:
         if v is None:
             return null()
@@ -160,6 +176,9 @@ def _typed(t: object, names: Iterator[str]) -> Callable[[object], dict]:
         if isinstance(v, int) and not isinstance(v, bool):
             # A value given by its code takes its column's kind (#923).
             return typed_code(t, v)["literal"]
+        if nanos and isinstance(v, dt.datetime):
+            # A nanosecond column's cell is a count of nanoseconds (ruling 457).
+            return typed_code(t, _micros(v) * 1000)["literal"]
         return literal(v)["literal"]
 
     return scalar
