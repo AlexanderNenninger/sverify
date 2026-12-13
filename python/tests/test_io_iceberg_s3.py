@@ -161,7 +161,12 @@ def test_a_spark_cluster_refuses_positions_too_many_for_the_plan(tmp_path, lake)
     pytest.importorskip("pyspark")
     from dataclasses import replace
 
-    from sverify_spark.scan import POSITIONS_IN_PLAN, positions_off_driver, spark_scan
+    from sverify_spark.scan import (
+        POSITIONS_IN_PLAN,
+        POSITIONS_IN_PLANS,
+        positions_off_driver,
+        spark_scan,
+    )
 
     scan = native(orders(catalog(tmp_path, lake)))
     cluster = SimpleNamespace(sparkContext=SimpleNamespace(master="spark://h:7077"))
@@ -173,6 +178,21 @@ def test_a_spark_cluster_refuses_positions_too_many_for_the_plan(tmp_path, lake)
     assert positions_off_driver(local, big) is None
     with pytest.raises(UnsupportedError, match="compact the table"):
         spark_scan(cluster, big)
+    # In all: ten files at the bound fit, eleven don't.
+    files = [f"s3://b/t/{i}.parquet" for i in range(11)]
+    each = pa.array(range(POSITIONS_IN_PLAN), pa.int64())
+
+    def spread(k):
+        return pa.table(
+            {
+                "file": [f for f in files[:k] for _ in range(POSITIONS_IN_PLAN)],
+                "pos": pa.concat_arrays([each] * k),
+            }
+        )
+
+    assert 10 * POSITIONS_IN_PLAN <= POSITIONS_IN_PLANS < 11 * POSITIONS_IN_PLAN
+    assert positions_off_driver(cluster, replace(scan, deleted=spread(10))) is None
+    assert positions_off_driver(cluster, replace(scan, deleted=spread(11))) is not None
 
 
 def test_only_s3_files_are_read_in_place():
