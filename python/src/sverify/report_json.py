@@ -25,6 +25,7 @@ from sverify._meta import VERSION
 if TYPE_CHECKING:
     import pyarrow as pa
 
+    from sverify._proposal import Proposal
     from sverify.conditions import Postcondition
     from sverify.observation import Lenses
     from sverify.report import ColumnFacts, Issue, Needed, Report
@@ -558,6 +559,13 @@ def to_json(report: Report) -> Json:
             "rules": list(report._rewrite_rules),
             "gate": report._run_gate,
             "runs": dict(report._run_gates),
+            # Written only where there are proposals: a report without one
+            # writes the format-6 shape it wrote before (#2245).
+            **(
+                {"proposals": [_proposal_json(p) for p in report._proposals]}
+                if report._proposals
+                else {}
+            ),
         },
         "fk_joins": [list(j) for j in report._fk_joins],
         "implied": dict(report._implied),
@@ -640,6 +648,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _fk_joins=[(j[0], j[1], j[2], j[3], bool(j[4])) for j in d.get("fk_joins", [])],
         _run_gate=rewrites["gate"],
         _run_gates=dict(rewrites["runs"]),
+        _proposals=_proposals(rewrites.get("proposals") or []),
         dialect_differences=tuple(DialectDifference(**x) for x in d.get("dialect_differences", [])),
         rows=d.get("rows"),
         semantics=_portable(d.get("semantics", "portable"), fmt < 4),
@@ -685,6 +694,38 @@ def _rewrites(d: Mapping[str, Any], fmt: int) -> Json:
     gate = d.get("run_gate")
     rules = [] if gate is not None else _rule_ids(d.get("rewrites") or [])
     return {"rules": rules, "gate": gate, "runs": {}}
+
+
+def _proposal_json(p: Proposal) -> Json:
+    """A proposal in `rewrites.proposals`: its proposer and the checker's
+    verdict, in the keys of `Confirmation` and of `--confirm`'s answer. The
+    script and the plan stay out: both come from outside the trusted base."""
+    v = p.verdict
+    assert v is not None, "a recorded proposal has its verdict"
+    return {
+        "proposer": p.proposer,
+        "code": v.code,
+        "proved_by": list(v.proved_by),
+        "reason": v.reason,
+        "bound": v.bound,
+    }
+
+
+def _proposals(rows: Sequence[Mapping[str, Any]]) -> list[Proposal]:
+    """`rewrites.proposals` read back: each `Proposal` with its verdict and
+    neither its value nor its result."""
+    from sverify._proposal import Confirmation, Proposal
+
+    return [
+        Proposal(
+            r["proposer"],
+            None,
+            Confirmation(
+                r["code"], tuple(r.get("proved_by") or ()), r.get("reason"), r.get("bound")
+            ),
+        )
+        for r in rows
+    ]
 
 
 def _plan_bound() -> Lenses:
