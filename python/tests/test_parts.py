@@ -6,6 +6,7 @@ import gc
 import os
 import sys
 
+import duckdb
 import pyarrow as pa
 import pytest
 
@@ -365,6 +366,10 @@ def test_a_delete_stays_a_part_and_the_table_is_the_sum(store, sequence):
         assert not state.consolidated  # the marks answered
         assert bag(rows_of(store.expanded(state))) == bag(arrow.expanded(expected))
     assert len(state.parts) == 1 + len(sequence)
+    db = duckdb.connect()  # DuckDB reads the table where it is written once
+    drop = store.expanded(state).attach(db, "t")
+    assert bag(db.sql("SELECT * FROM t").to_arrow_table()) == bag(arrow.expanded(expected))
+    drop()
     with pytest.raises(ValueError, match="cannot delete: no such row"):
         _change(store, merge, state, weighted([(*AWKWARD[1][1], -4)]))
 

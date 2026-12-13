@@ -450,9 +450,23 @@ class Expanded(Native):
     is linear, so the two are the sum's copies. A weight that adds up
     negative raises when the rows are read."""
 
+    #: Its rows carry no weight: nothing is left to add up.
+    consolidated = True
+
     def __init__(self, state: PartsState, schema: pa.Schema):
         self.state, self.schema, self.backend = state, schema, state.backend
         self._frame: Any = None
+        self._written: PartsState | None = None
+
+    def raw(self) -> Any:
+        return self.view()
+
+    def written(self) -> PartsState:
+        """The rows written once, as a part of their own."""
+        if self._written is None:
+            part = write_part(self.backend, self.view(), self.schema)
+            self._written = PartsState((part,) if part.rows else (), self.schema, self.backend)
+        return self._written
 
     def view(self, *_: Any) -> Any:
         """The rows as a frame."""
@@ -485,19 +499,16 @@ class Expanded(Native):
     def attach(
         self, db: duckdb.DuckDBPyConnection, name: str, *, table: bool = False
     ) -> Callable[[], None]:
-        kind = "TABLE" if table else "VIEW"
-        held = f"__sverify_rows_{uuid.uuid4().hex}"
-        db.register(held, self.to_arrow())
-        db.execute(f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS SELECT * FROM {_q(held)}")
-        if table:
-            db.unregister(held)
+        """The rows written once as a part, which DuckDB reads where it is:
+        none of them pass through the driver. The part lives as long as the
+        view: the function that drops it holds it."""
+        written = self.written()
+        drop = written.attach(db, name, table=table)
 
-        def drop() -> None:
-            db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
-            if not table:
-                db.unregister(held)
+        def release(held: PartsState = written) -> None:  # noqa: ARG001 - held, kept alive
+            drop()
 
-        return drop
+        return release
 
 
 def _frame_of(z: Any, backend: Backend) -> Any:
@@ -529,7 +540,7 @@ class PartsRows:
     serves too. A store mixes it in before those operations."""
 
     def _near(
-        self, z: PartsState, rows: pa.Table, cols: Sequence[str], *, added: bool = True
+        self, z: PartsState | Expanded, rows: pa.Table, cols: Sequence[str], *, added: bool = True
     ) -> pa.Table:
         """The rows of `z` whose `cols` equal those of some row of `rows`:
         the parts filtered as they lie, then, with `added`, the few rows
@@ -559,31 +570,32 @@ class PartsRows:
         return super().weights_in(near, rows)  # type: ignore[misc]
 
     def missing(self, table: Any, change: pa.Table) -> pa.Table:
-        if not isinstance(table, PartsState):
+        if not isinstance(table, PartsState | Expanded):
             return super().missing(table, change)  # type: ignore[misc]
         deletes = change.filter(pc.call_function("less", [change.column(WEIGHT), 0]))
         cols = [c for c in change.schema.names if c != WEIGHT]
         return super().missing(self._near(table, deletes, cols), change)  # type: ignore[misc]
 
     def duplicate_keys(self, table: Any, cols: Sequence[str], among: pa.Table | None = None) -> int:
-        if not isinstance(table, PartsState):
+        if not isinstance(table, PartsState | Expanded):
             return super().duplicate_keys(table, cols, among)  # type: ignore[misc]
         if among is None:
-            return table.backend.duplicates(table.consolidate().raw(), table.schema, cols, 0)[0]
+            return table.backend.duplicates(table.view(), table.schema, cols, 0)[0]
         return super().duplicate_keys(self._near(table, among, cols), cols, among)  # type: ignore[misc]
 
     def duplicate_key_rows(
         self, table: Any, cols: Sequence[str], among: pa.Table | None, limit: int
     ) -> pa.Table:
-        if not isinstance(table, PartsState):
+        if not isinstance(table, PartsState | Expanded):
             return super().duplicate_key_rows(table, cols, among, limit)  # type: ignore[misc]
         if among is None:
-            z = table.consolidate()
-            return z.backend.duplicates(z.raw(), z.schema, cols, limit)[1]
+            return table.backend.duplicates(table.view(), table.schema, cols, limit)[1]
         near = self._near(table, among, cols)
         return super().duplicate_key_rows(near, cols, among, limit)  # type: ignore[misc]
 
     def row_count(self, table: Any) -> int:
+        if isinstance(table, Expanded):
+            table = table.written()
         if not isinstance(table, PartsState):
             return super().row_count(table)  # type: ignore[misc]
         # Each part's footers count its rows; a weighted state is added up first.
