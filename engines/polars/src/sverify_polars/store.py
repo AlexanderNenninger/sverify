@@ -85,8 +85,8 @@ class PolarsBackend(Backend):
             if mine:
                 with _capping:
                     _capped -= 1
-                    if not _capped:
-                        del os.environ[PREFETCH]
+                    if not _capped and os.environ.get(PREFETCH) == str(PREFETCH_ROW_GROUPS):
+                        del os.environ[PREFETCH]  # unless the user set it meanwhile
 
     def write(
         self, frame: pl.LazyFrame, schema: pa.Schema, path: str, *, merged: bool = False

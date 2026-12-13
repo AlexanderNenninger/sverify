@@ -129,6 +129,9 @@ def test_the_store_caps_the_read_ahead_of_its_own_runs(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError), backend.sized():
         raise RuntimeError
     assert var not in os.environ
+    with backend.sized():
+        os.environ[var] = "8"  # the user sets it while the store runs
+    assert os.environ[var] == "8"
     monkeypatch.setenv(var, "64")  # the user's own value
     seen.clear()
     backend.arrow(backend.frame(table), table.schema)
