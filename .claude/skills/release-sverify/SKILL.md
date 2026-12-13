@@ -63,10 +63,11 @@ The version bump is a PR into the release branch:
 git switch -c release-<version> origin/release/<major>.<minor>
 poe release-set-version <version>
 #   every place (the version of python/, dbt/ and each engine package, and
-#   the `==` pins between them); main carries `<next minor>.0.dev0` (#1606)
+#   the `==` pins between them, and the check action's @v<version> in the
+#   guides, CONTRIBUTING.md, the pipeline template and the dbt example);
+#   main carries `<next minor>.0.dev0` (#1606)
 # the READMEs of python/, dbt/ and engines/<engine>/ (the PyPI pages): poe release-pin-links <version>
 #   points their blob/main and tree/main links, or an earlier tag's, at the tag
-# docs/templates/pipelines/.github/workflows/check.yml: the sverify action's @v<version>
 # docs/CHANGELOG.md: rename "## Unreleased" to "## <version> (<YYYY-MM-DD>)", append the
 #   docs/changelog.d/*.md fragments (file-name order) under it, then git rm the fragments
 #   (keep docs/changelog.d/README.md)

@@ -114,7 +114,7 @@ def instants(micros):
 @pytest.mark.parametrize("source", SOURCES)
 @pytest.mark.parametrize(("ty", "per"), [("timestamp(3)", 1000), ("timestamp(0)", 1_000_000)])
 def test_a_narrowing_cast_floors_where_ibis_keeps_or_rounds(source, ty, per):
-    """D74's listed exception for a cast to a second or millisecond timestamp
+    """D74 row 4, a cast to a second or millisecond timestamp
     (D61, ruling 421): the frontend floors from every source, where Ibis on
     DuckDB keeps a double's microseconds and rounds the others. A string runs
     unverified: it may not parse, so the plan is not proved."""

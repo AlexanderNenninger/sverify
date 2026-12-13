@@ -425,7 +425,8 @@ states the cast's `failureBehavior`
 
 Each engine's profile states its own rounding for these casts. For `ftod`,
 Polars rounds the product half to even. Spark's native cast rounds the
-double's shortest decimal text, within one unit of the product's rounding.
+double's shortest decimal text half up, and its profile states no bound
+against the product's rounding (ruling 414).
 For `dround`, Polars rounds half to even too, and DuckDB and Spark round
 half away from zero, as the reference does (ruling 278's addendum,
 [#2566](https://github.com/AlexanderNenninger/sverify/issues/2566)).
@@ -1272,8 +1273,9 @@ drops the shims the inferred bounds rule out.
 ### The default observation
 
 Where `ensures` names no observation, a result's consumer observes
-`PLAN_BOUND` (`sverify.observation`, `Report.lenses`). It reads the rows as
-a bag, doubles within the plan's bound, and everything else exactly. The
+`PLAN_BOUND` (`sverify.observation`, `Report.lenses`). It reads the rows and
+a list's elements as multisets, doubles within the plan's bound, `-0.0` and
+`0.0` as one value and every NaN as one, and everything else exactly. The
 table gives each component with its default and the reason (#1285):
 
 | Component | Default | Why |

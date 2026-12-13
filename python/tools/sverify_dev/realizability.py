@@ -194,6 +194,7 @@ SHIM_NOTES = {
     "MIN % -1 written out": "writes the remainder of the smallest integer by -1 as the "
     "reference states it",
     "log(b, x) domain guard": "guards a logarithm's domain",
+    "shift count range check": "raises on a shift count outside 0 to 63, as the reference does",
     "list_lt": "writes list comparison as the reference states it",
     "nan_through": "writes variances of doubles with NaN as the reference states them",
     "decimal_cast": "writes a double-to-decimal cast as the reference rounds it",

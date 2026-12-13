@@ -6,7 +6,8 @@
   "status": "in-force",
   "summary": "Accepts P1b's class-level predicate Relation.DoublesKinded and the bridge lemma; core has the typing fact (Rel.kinds_sound), so the discharge is follow-up P1c; ObsCtx.ofRelation is dropped in favour of an example.",
   "issues": [
-    1285
+    1285,
+    4008
   ],
   "prs": [
     1828
@@ -15,5 +16,5 @@
     "F154"
   ],
   "source": "fable-ruling-153-1285-p1b-predicate.md",
-  "note": "Amended by ruling 154 before delivery: Kind.hasDouble renamed Kind.mayDouble ('that name is withdrawn'); Value.hasDouble shared with #1829 and F3. No D-number."
+  "note": "Amended by ruling 154 before delivery: Kind.hasDouble renamed Kind.mayDouble ('that name is withdrawn'); Value.hasDouble shared with #1829 and F3. No D-number. Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: what this ruling left to do is still open, listed in #4008, After 1.0."
 }

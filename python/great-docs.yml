@@ -11,12 +11,14 @@ display_name: "sverify"
 
 # The brand (Ink & Cobalt): the lineage mark, two sources joined into one plan
 # and routed to three targets, blue where proved and amber for a
-# counterexample. The mark stands beside the "sverify" title. `brand.css` sets
-# the fonts, self-hosted under `assets/fonts/` with their OFL licences, so the
-# site makes no request to a font CDN.
+# counterexample. In the navbar the mark stands on a dark tile beside the
+# "sverify" title (`logo-navbar*.svg`), so it reads on either ground; the READMEs
+# use `logo.svg` and `logo-dark.svg`. `brand.css` sets the fonts, self-hosted
+# under `assets/fonts/` with their OFL licences, so the site makes no request to
+# a font CDN.
 logo:
-  light: assets/logo.svg
-  dark: assets/logo-dark.svg
+  light: assets/logo-navbar.svg
+  dark: assets/logo-navbar-dark.svg
   show_title: true
 
 favicon: assets/favicon.svg
@@ -84,6 +86,7 @@ reference:
       - approx
       - threshold
       - DATASET_KINDS
+      - label
       - within
       - equivalent
       - types.Unique
@@ -350,10 +353,12 @@ reference:
       - errors.SQLError
       - errors.ExportError
       - errors.MemoryLimitError
+      - errors.NotShardable
       - errors.CheckerVersionError
       - errors.EngineMissingError
       - errors.EngineVersionError
       - errors.EngineSettingsError
+      - errors.PluginConflictError
       - errors.SecretError
 
   - title: Warnings

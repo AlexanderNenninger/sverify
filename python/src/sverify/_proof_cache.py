@@ -33,6 +33,7 @@ import functools
 import hashlib
 import json
 import os
+import platform
 import shutil
 import stat
 import tempfile
@@ -90,11 +91,34 @@ def _build_dir(root: Path, binary: str) -> Path:
     return root / "checker" / f"{binary[:32]}-p{PROTOCOL}-{_version()}"
 
 
+@functools.cache
+def host_record() -> dict[str, str | None]:
+    """The host the checker runs on, which is this process's (#3794): its
+    `platform`, the system and machine such as `"Linux-x86_64"`, and its
+    `libm`, the C library the checker's elementary functions come from, such
+    as `"glibc 2.39"` or `"libSystem 15.2"` (macOS's, by its OS version), or
+    None where Python can't tell. A zero error bound from `sameLibm` holds on
+    this host only (`docs/trusted-base.md`), so the host is part of each
+    entry's `key`: a proof cached before an OS update changed the libm is
+    not read back under the new one."""
+    system = platform.system()
+    libm: str | None = None
+    if system == "Darwin":
+        libm = f"libSystem {platform.mac_ver()[0]}" if platform.mac_ver()[0] else None
+    else:
+        lib, version = platform.libc_ver()
+        libm = f"{lib} {version}" if lib and version else None
+    return {"platform": f"{system}-{platform.machine()}", "libm": libm}
+
+
 def key(binary: str, flags: tuple[str, ...], stdin: str) -> str:
     """The entry's key: a SHA-256 of the request and everything its answer
-    depends on (`binary`: the checker's `binary_hash`)."""
+    depends on (`binary`: the checker's `binary_hash`; the host's platform
+    and libm, `host_record`)."""
     h = hashlib.sha256()
-    for part in (str(PROTOCOL), _version(), binary, " ".join(flags) or "-"):
+    host = host_record()
+    parts = (str(PROTOCOL), _version(), binary, host["platform"] or "-", host["libm"] or "-")
+    for part in (*parts, " ".join(flags) or "-"):
         h.update(part.encode())
         h.update(b"\0")
     h.update(stdin.encode())

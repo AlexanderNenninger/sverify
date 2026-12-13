@@ -1,0 +1,17 @@
+{
+  "id": "U-2026-12-13-d50-cap-shapes",
+  "date": "2026-12-13",
+  "decided_by": "user",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "D50's depth cap is a stated limit also for three shapes beyond the two approved on 2026-11-19: a filter whose condition holds a subquery, a projection with a window function, and an aggregate's expressions. Below the top three levels there, AND and OR are read eagerly, so a guarded operation is reported as needing a precondition; no result is wrong. A projection that holds a subquery is the exception: the maintainer made binding it 1.0 work, so D50-d's binder extends to it.",
+  "issues": [
+    1719
+  ],
+  "amends": [
+    "U-2026-11-19-d50-cap",
+    "D50"
+  ],
+  "source": "The maintainer's answer of 2026-12-13, 'Stated limit', in the theory advisor's session, to the question the decision audits' close-out left (fable-decision-audit-closeout-2026-12-13.md).",
+  "note": "The decision audits found that the code caps these three shapes as well (`Parse.capChains`; D50-d's binder takes a filter's condition without a subquery and a projection without a subquery or window function), which U-2026-11-19-d50-cap did not name. The theory advisor recommended the stated limit: the cap only adds 'may raise' reports and never changes a value (`Expr.andLift_refines`). D50's section names the five capped places. The code caps a projection that holds a subquery the same way; the first question named only a filter's condition, so the theory advisor put that case to the maintainer separately, the same day. Their answer: 'No, 1.0 work'."
+}

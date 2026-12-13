@@ -3,12 +3,12 @@
   "date": "2026-11-19",
   "decided_by": "fable",
   "scope": "reference-semantics",
-  "status": "superseded",
+  "status": "in-force",
   "summary": "Z4: the conversion is AT TIME ZONE 'UTC' in SQL and the timestamp('UTC')/timestamp cast in Ibis, and needs no new function in Rel.eval.",
   "issues": [
     1725
   ],
-  "superseded_by": [
+  "amended_by": [
     "F101"
   ],
   "source": "fable-ruling-utc-timestamps.md",

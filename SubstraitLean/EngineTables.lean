@@ -45,7 +45,12 @@ def polarsRows : EngineProfile :=
     sameLibm := true,
     -- `ln x / ln b`: within 2.1 ulp for `log10` and `log2` of the exact `ln x / ln b`
     -- (`polars-ulp-libm`), plus the reference's 2; `log(b, x)` is the reference's formula twice.
-    elemUlps := [("log10", 2.1 + 2.0), ("log2", 2.1 + 2.0), ("logb", 2.5 + 2.5)] }
+    -- `x ** n` for a literal `n` from 2 to 9 is `n - 1` products, up to `n - 1` ulp from the
+    -- exact power (polars-ulp-arith, #3692), so 8 at `n = 9`, plus the reference's libm `pow`,
+    -- 1 ulp (glibc's bound, polars-ulp-libm). A plan does not show whether an exponent is
+    -- such a literal, so every `pow` takes it.
+    elemUlps := [("log10", 2.1 + 2.0), ("log2", 2.1 + 2.0), ("logb", 2.5 + 2.5),
+      ("pow", 8.0 + 1.0)] }
 
 /-- Spark's tables, as the reports read them. -/
 def sparkRows : EngineProfile :=

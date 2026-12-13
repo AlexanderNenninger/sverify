@@ -706,7 +706,10 @@ def winRatioFacts (g : Nat) (env : List AVal) (fs : List Fact) (fns : List WinFn
 /-- The right side's columns of a left join (ruling 391): its own description
 where every left row meets one of its rows, that is where the condition is the
 literal `TRUE` and it has at least `min ≥ 1` rows, as a scalar subquery's
-aggregate does; else nullable, for the left rows the join pads. -/
+aggregate does; else nullable, for the left rows the join pads. The bound
+`min` is trusted on strict plans only: a loose plan's right side may have lost
+the filter that empties it, so `Rel.loose` puts that side under a filter by
+`TRUE`, whose `minRows` is 0 (ruling 442). -/
 def leftJoinRight (on : Expr) (min : Nat) (env : List AVal) : List AVal :=
   match on with
   | .lit (.bool true) => if 1 ≤ min then env else env.map AVal.nullable
