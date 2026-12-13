@@ -489,3 +489,7 @@ One gap stays. `verify`'s SQL conditions are DuckDB's SQL whatever the transform
 A refusal keeps its hint, the rewrite it suggests, as `UnsupportedError.hint`, beside `construct` and `issue`; the SQL lift and the Ibis producer set it. sverify-dbt replaces the lift's hint for a clock function (`CURRENT_TIME`, `NOW()`) with dbt's `run_started_at` from that field, where it matched the message with a regular expression.
 
 `sv.sql` raises the lift's refusal again as `sverify.sql.Unsupported`, with its `construct`, `sql`, `hint` and `issue` ([substrait-lean#3682](https://github.com/AlexanderNenninger/sverify/issues/3682)), so the adapters that lift through `sv.sql` read the same fields as the DuckDB adapter.
+
+### A condition's label is `sverify.label` (#4003)
+
+sverify-dbt matches a condition with its key in `ConditionError.errors` by `sverify.label(cond)`, which takes a SQL string or a condition. sverify exports it for this: a table condition's own `label` became `_label` with the rest of its machinery (ruling 180), and the text a condition is reported under had no public name.

@@ -3491,11 +3491,11 @@ def _table_counts(
         # on a connection's tables).
         backend = ibis.get_backend(table)
         return [
-            c.settle(c.count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())
+            c._settle(c._count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())
             for c in conds
         ]
     on = engine or con.engine
-    queries = [c.count_query(table, con.table) for c in conds]
+    queries = [c._count_query(table, con.table) for c in conds]
     if len(queries) > 1:
         tagged = [
             q.select(i=ibis.literal(i, "int64"), v=q.v.cast("int64")) for i, q in enumerate(queries)
@@ -3507,9 +3507,9 @@ def _table_counts(
             pass  # a writer that takes one count at a time, below
         else:
             got = dict(zip(out.column(0).to_pylist(), out.column(1).to_pylist(), strict=True))
-            return [c.settle(got[i]) for i, c in enumerate(conds)]
+            return [c._settle(got[i]) for i, c in enumerate(conds)]
     return [
-        c.settle(run_plan(con, written_plan(plan_json(con, q)), on).column(0)[0].as_py())
+        c._settle(run_plan(con, written_plan(plan_json(con, q)), on).column(0)[0].as_py())
         for c, q in zip(conds, queries, strict=True)
     ]
 
