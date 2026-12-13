@@ -9,6 +9,7 @@ the table's earlier files and log, no files of a write that was refused, and
 footer bounds that bound the values."""
 
 import glob
+import json
 import math
 import warnings
 
@@ -25,6 +26,7 @@ from _engines import PROFILED
 from sverify._state import store_for
 from sverify.io import DeltaSink, DeltaSource, IcebergSink, StaticSource
 from sverify.io._sink import SinkChange
+from sverify.io.delta import _bound, footer_stats
 from test_io_engine_sinks import add_check_unchecked
 
 ROWS = pa.table({"id": pa.array([1, 2, 3, 3], pa.int64()), "x": [0.5, 2.0, 1.0, 1.0]})
@@ -117,20 +119,44 @@ def test_a_refused_replace_leaves_no_files(tmp_path, monkeypatch, engine):
 
 
 @pytest.mark.parametrize("engine", PROFILED)
-def _order(v, signed_zero: bool):
-    """Delta compares -0.0 and 0.0 equal; Iceberg orders -0.0 below 0.0."""
-    if signed_zero and isinstance(v, float):
+def _order(v):
+    """-0.0 below 0.0, as Iceberg and arrow-rs's kernels (delta-rs, DataFusion)
+    order doubles: every reader that skips files must find the file."""
+    if isinstance(v, float):
         return (v, math.copysign(1.0, v))
     return v
 
 
-@pytest.mark.parametrize("signed_zero", [False, True], ids=["delta", "iceberg"])
+def _recorded(fmt: str, f: str, schema: pa.Schema, bounded) -> dict:
+    """The bounds a sink records for the file `f`, per column: Delta's from
+    `footer_stats` (JSON, timestamps as text), Iceberg's the footer's own."""
+    if fmt == "delta":
+        stats = json.loads(footer_stats(f, schema, bounded))
+        lo, hi = stats.get("minValues", {}), stats.get("maxValues", {})
+        return {c: (lo[c], hi[c]) for c in lo}
+    meta = pq.ParquetFile(f).metadata
+    leaves = {meta.schema.column(j).path: j for j in range(meta.num_columns)}
+    out = {}
+    for field in schema:
+        if not bounded(field.type):
+            continue
+        j = leaves[field.name]
+        groups = [meta.row_group(g).column(j).statistics for g in range(meta.num_row_groups)]
+        ranged = [st for st in groups if st is not None and st.has_min_max]
+        if ranged and len(ranged) == len(groups):
+            out[field.name] = (
+                min((st.min for st in ranged), key=_order),
+                max((st.max for st in ranged), key=_order),
+            )
+    return out
+
+
+@pytest.mark.parametrize("fmt", ["delta", "iceberg"])
 @pytest.mark.parametrize("engine", PROFILED)
-def test_footer_bounds_bound_the_values(tmp_path, engine, signed_zero):
-    """Every bound a sink takes from a footer bounds the values of its file,
-    in the order the table format compares them, for every type the engine's
-    runtime takes bounds of (`footer_bounds`, the engine's `parquet-writer`
-    fact)."""
+def test_footer_bounds_bound_the_values(tmp_path, engine, fmt):
+    """Every bound a sink records from a footer bounds the values of its
+    file, -0.0 below 0.0, for every type the engine's runtime takes bounds
+    of (`footer_bounds`, the engine's `parquet-writer` fact)."""
     nan = float("nan")
     table = pa.table(
         {
@@ -149,20 +175,12 @@ def test_footer_bounds_bound_the_values(tmp_path, engine, signed_zero):
     files = store.write_files(state, table.schema, str(tmp_path / "w"))
     assert files
     for f in files:
-        meta = pq.ParquetFile(f).metadata
         back = pq.read_table(f)
-        leaves = {meta.schema.column(j).path: j for j in range(meta.num_columns)}
-        for field in table.schema:
-            if not store.footer_bounds(field.type, signed_zero=signed_zero):
-                continue
-            j = leaves[field.name]
-            stats = [meta.row_group(g).column(j).statistics for g in range(meta.num_row_groups)]
-            ranged = [st for st in stats if st is not None and st.has_min_max]
-            if not ranged:
-                continue
-            lo = min((st.min for st in ranged), key=lambda v: _order(v, signed_zero))
-            hi = max((st.max for st in ranged), key=lambda v: _order(v, signed_zero))
-            assert lo == lo and hi == hi, (field.name, lo, hi)  # no NaN bound
-            values = [v for v in back.column(field.name).to_pylist() if v is not None and v == v]
-            key = lambda v: _order(v, signed_zero)  # noqa: E731
-            assert all(key(lo) <= key(v) <= key(hi) for v in values), (field.name, lo, hi)
+        for c, (lo, hi) in _recorded(fmt, f, table.schema, store.footer_bounds).items():
+            t = table.schema.field(c).type
+            assert store.footer_bounds(t)
+            assert lo == lo and hi == hi, (c, lo, hi)  # no NaN bound
+            values = [v for v in back.column(c).to_pylist() if v is not None and v == v]
+            if fmt == "delta":  # as Delta's JSON writes them
+                values = [_bound(v, t) for v in values]
+            assert all(_order(lo) <= _order(v) <= _order(hi) for v in values), (c, lo, hi)

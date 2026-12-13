@@ -57,25 +57,24 @@ COLUMNS: dict[str, tuple[pa.DataType, list[Any]]] = {
 }
 
 
-def _key(v: Any, signed_zero: bool = False) -> Any:
+def _key(v: Any) -> Any:
     if isinstance(v, datetime) and v.tzinfo:
         return v.replace(tzinfo=None)
-    if signed_zero and isinstance(v, float):
+    if isinstance(v, float):
         return (v, math.copysign(1.0, v))  # -0.0 < 0.0
     return v
 
 
-def _holds(lo: Any, hi: Any, values: list[Any], signed_zero: bool = False) -> bool:
-    """Whether [lo, hi] holds every non-NULL, non-NaN value. Delta compares
-    -0.0 and 0.0 equal; Iceberg orders -0.0 below 0.0 (`signed_zero`), so a
-    maximum of -0.0 over a file holding 0.0 would let its readers skip the
-    file."""
+def _holds(lo: Any, hi: Any, values: list[Any]) -> bool:
+    """Whether [lo, hi] holds every non-NULL, non-NaN value, -0.0 below 0.0
+    as Iceberg and arrow-rs's kernels order them: a maximum of -0.0 over a
+    file holding 0.0 would let a reader skip the file."""
     for v in values:
         if v is None or (isinstance(v, float) and math.isnan(v)):
             continue
         if isinstance(lo, float) and math.isnan(lo) or isinstance(hi, float) and math.isnan(hi):
             return False
-        if not (_key(lo, signed_zero) <= _key(v, signed_zero) <= _key(hi, signed_zero)):
+        if not (_key(lo) <= _key(v) <= _key(hi)):
             return False
     return True
 
@@ -134,9 +133,6 @@ def main(engine: str) -> None:
                 "lo": repr(lo),
                 "hi": repr(hi),
                 "bounded": None if lo is None else all(_holds(*p) for p in per_file),
-                "bounded_iceberg": None
-                if lo is None
-                else all(_holds(*p, signed_zero=True) for p in per_file),
                 "read_back_equal": repr(values) == repr(table.column(name).to_pylist()),
             }
     print(json.dumps(out, indent=2))

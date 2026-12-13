@@ -214,7 +214,7 @@ def lazy_plan(lf: pl.LazyFrame) -> Lazy:
 class PolarsStore(PartsRows, WeightedSQL, PartsStore):
     """A view's state as parts of Parquet files that Polars writes."""
 
-    def footer_bounds(self, t: pa.DataType, *, signed_zero: bool = False) -> bool:
+    def footer_bounds(self, t: pa.DataType) -> bool:
         # `polars-parquet-writer`: every probed type; NaN is left out of a
         # double's bounds, and -0.0 sits below 0.0 in them.
         return probed_footer_type(t)

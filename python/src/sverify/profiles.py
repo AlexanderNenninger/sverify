@@ -412,13 +412,14 @@ class Runtime[S](ABC):
         sink writes the Arrow tables through delta-rs or pyiceberg."""
         return None
 
-    def footer_bounds(self, t: pa.DataType, *, signed_zero: bool = False) -> bool:
+    def footer_bounds(self, t: pa.DataType) -> bool:
         """Whether the footers of the files `write_files` writes bound the
-        values of a column of type `t`, NaN left out, as the engine's Parquet
-        writer fact says: only then does a sink record a footer's bounds,
-        which every reader that skips files trusts (ruling 449). With
-        `signed_zero`, in the order Iceberg compares doubles, -0.0 below
-        0.0; else with the two equal. Default: False."""
+        values of a column of type `t`, NaN left out and -0.0 below 0.0, as
+        the engine's Parquet writer fact says: only then does a sink record
+        a footer's bounds, which every reader that skips files trusts
+        (ruling 449). -0.0 sits below 0.0 because Iceberg orders doubles so,
+        and arrow-rs's kernels, through which delta-rs and DataFusion prune,
+        do too. Default: False."""
         return False
 
     @abstractmethod

@@ -255,7 +255,7 @@ def lazy_plan(df: Any, spark: Any) -> Lazy:
 class SparkStore(PartsRows, WeightedSQL, PartsStore):
     """A view's state as parts of Parquet files that Spark writes."""
 
-    def footer_bounds(self, t: pa.DataType, *, signed_zero: bool = False) -> bool:
+    def footer_bounds(self, t: pa.DataType) -> bool:
         # `spark-parquet-writer`: a double column's footer has NaN as its
         # maximum where it holds one, so no double bounds.
         return probed_footer_type(t) and not pa.types.is_floating(t)

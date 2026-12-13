@@ -318,8 +318,8 @@ The statistics come from the files' footers: row and NULL counts always, and
 a column's bounds only where the engine's Parquet writer fact says its
 footers bound the values (`<engine>-parquet-writer`). Spark's footers give
 NaN as a double's maximum, so a Spark-written sink has no double bounds.
-DuckDB's take -0.0 and 0.0 as one value, which Iceberg orders apart, so a
-DuckDB-written Iceberg sink has none either.
+DuckDB's take -0.0 and 0.0 as one value, which readers that skip files
+order apart, so a DuckDB-written sink has none either.
 
 Readers of the sink's change feed see the rewritten files as deleted and
 added, which nets to the change. `python/tests/test_io_engine_sinks.py`

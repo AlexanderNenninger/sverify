@@ -121,14 +121,13 @@ APP = "sverify.app"
 def _data_file(io: Any, metadata: Any, uri: str, change: SinkChange) -> DataFile:
     """The data file at `uri`, its metrics read from its footer by
     pyiceberg; its bounds only where the engine's writer fact says the
-    footer's bound the values in Iceberg's order, -0.0 below 0.0
-    (`Runtime.footer_bounds`, ruling 449)."""
+    footer's bound the values (`Runtime.footer_bounds`, ruling 449)."""
     f = parquet_file_to_data_file(io, metadata, uri)
     types = {field.name: field.type for field in change.schema}
     bounded = change._view.store.footer_bounds
     for field in metadata.schema().fields:
         t = types.get(field.name)
-        if t is None or not bounded(t, signed_zero=True):
+        if t is None or not bounded(t):
             f.lower_bounds.pop(field.field_id, None)
             f.upper_bounds.pop(field.field_id, None)
     return f

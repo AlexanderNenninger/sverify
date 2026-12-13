@@ -11,6 +11,6 @@
 - `Runtime` gains `write_files` and `footer_bounds`, and the engine
   packages import `sverify.profiles.probed_footer_type`. `PLUGIN_API` is
   15: engine packages need the same release.
-- A DuckDB-written Iceberg sink records no bounds for double columns:
-  DuckDB takes -0.0 and 0.0 as equal, so its maximum over both may be -0.0,
-  which Iceberg orders below 0.0.
+- A DuckDB-written sink records no bounds for double columns: DuckDB takes
+  -0.0 and 0.0 as equal, so its maximum over both may be -0.0, which Iceberg
+  and delta-rs order below 0.0.
