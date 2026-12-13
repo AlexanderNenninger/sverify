@@ -854,7 +854,7 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
   have hpad : ∀ xr ∈ x, nn (xr ++ List.replicate m .null) = false := by
     intro xr h
     rw [hnn, ← (hxr xr h).1, getD_append_right']
-    simp [List.getD_eq_getElem?_getD, List.getElem?_replicate, hC.ron_lt]
+    simp [List.getD_eq_getElem?_getD, hC.ron_lt]
   have hshape : ∀ z ∈ s', ∃ xr ∈ x, ∃ t : Row, t.length = m ∧ z = xr ++ t ∧
       z ∈ leftJoinRow plain m y xr := by
     intro z hz
@@ -1079,14 +1079,14 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
       · rw [List.isEmpty_iff.mp he]
         simp [hkeep, hpad xr hx']
     rw [flatMap_congr_mem hper]
-    refine List.Perm.trans ?_ (flatMap_append_perm x _ _).symm
+    refine List.Perm.trans ?_ (flatMap_append_perm x _ _)
     rw [flatMap_ite_singletonB, ← List.filter_flatMap]
     exact ((hs'.trans hj).filter keep).append (List.Perm.refl _)
   have hNnull : ∀ p ∈ (x.filter Q).map (· ++ List.replicate m .null), p.getD k.col .null = .null := by
     intro p hp
     obtain ⟨xa, hxa, rfl⟩ := List.mem_map.mp hp
     rw [hC.kcol, ← (hxr xa (List.mem_filter.mp hxa).1).1, getD_append_right']
-    simp [List.getD_eq_getElem?_getD, List.getElem?_replicate, hC.ron_lt]
+    simp [List.getD_eq_getElem?_getD, hC.ron_lt]
   obtain ⟨sO, hsO, hsortO, hFO, hsOm⟩ : ∃ sO : List Row,
       List.Perm sO (x.flatMap (leftJoinRow on m y)) ∧ sO.Pairwise (sortLe [k] · · = true) ∧
       List.Perm ((firstsOf [c] [] s').map mask0) (firstsOf [c] [] sO) ∧
@@ -1109,7 +1109,8 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
         exact List.pairwise_of_forall_mem_list fun a ha b _ => sortLe_null.2 (hNnull a ha) hf
       · rw [firstsOf_append, List.nil_append,
           firstsOf_fresh [c] (pre := []) _ (fun _ _ _ h' => by simp at h') hNp,
-          firstsOf_congr [c] (q := []) _ ?_, hfS]
+          firstsOf_congr [c] (p := (x.filter Q).map (· ++ List.replicate m .null)) (q := [])
+            (s'.filter keep) ?_, hfS]
         · exact hmaskP
         · intro z hz
           rw [List.filter_nil]
