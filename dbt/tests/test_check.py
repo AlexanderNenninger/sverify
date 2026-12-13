@@ -1458,7 +1458,7 @@ def test_a_python_model_is_refused_and_its_tests_left_to_dbt(make_project) -> No
 )
 def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None:
     """A refusal of another function whose name holds a clock's word keeps
-    its own hint (`check._CLOCKS`)."""
+    its own hint (`UnsupportedError.reads_clock`, #3681)."""
     from sverify.errors import UnsupportedError
 
     from sverify_dbt.check import _refusal
