@@ -67,10 +67,7 @@ class SqlUnsupported(Unsupported):
             where = f" ({_ISSUES}/{issue})" if issue else ""
             tracked = f"tracked in #{issue}{where}; until then, " if issue else ""
             message = f"{message}; {tracked}write this step in Ibis"
-        super().__init__(message, construct=construct, sql=sql, issue=issue)
-        self.hint = hint
-        """The rewrite the lift supports, which ends the message; None where the
-        site has none."""
+        super().__init__(message, construct=construct, sql=sql, issue=issue, hint=hint)
 
 
 class ProducerUnsupported(Unsupported):
@@ -92,9 +89,7 @@ class ProducerUnsupported(Unsupported):
             message = f"{message}; {hint}"
         elif issue is None and "#" not in message:
             message = f"{message}; rewrite it with a supported operation or column type"
-        super().__init__(message, construct=construct, issue=issue)
-        self.hint = hint
-        """The site's reason or rewrite, which ends the message; None where it has none."""
+        super().__init__(message, construct=construct, issue=issue, hint=hint)
 
 
 # --------------------------------------------------------------------------
@@ -238,6 +233,12 @@ def _instant(value: dt_.datetime) -> str:
 
 
 def literal(value: Any, dtype: Any) -> Json:
+    """The plan's literal of `value` at the Ibis type `dtype`.
+
+    Raises:
+        UnsupportedError: The model has no literal of the type (a binary
+            value, a timestamp in nanoseconds, a time with a time zone).
+    """
     if dtype.is_binary():
         raise ProducerUnsupported(
             "sverify reads no binary values (#1918): it carries a binary column, but a binary "

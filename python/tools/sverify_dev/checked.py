@@ -23,6 +23,8 @@ TAGS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("integer overflow in SUM", ("SUM overflow",), ("sumWraps", "SUM overflow")),
     ("list_sum out of range", ("domain error",), ("domain",)),
     ("CAST to", ("overflow", "cast out of range"), ("wraps", "badCast")),
+    # Before "overflow", which it starts with.
+    ("overflow to infinity", ("overflow to infinity",), ("infinite", "overflow to infinity")),
     ("overflow", ("overflow",), ("overflow", "wraps")),
 )
 

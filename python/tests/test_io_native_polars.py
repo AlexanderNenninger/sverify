@@ -34,11 +34,14 @@ def plan_of(schema: pa.Schema) -> str:
     return to_substrait_json(t.select(*t.columns))
 
 
+def key(v):
+    if isinstance(v, float) and v != v:
+        return "nan"
+    return tuple(map(key, v)) if isinstance(v, list) else v
+
+
 def bag(t: pa.Table) -> Counter:
-    return Counter(
-        tuple("nan" if isinstance(v, float) and v != v else v for v in r.values())
-        for r in t.to_pylist()
-    )
+    return Counter(tuple(map(key, r.values())) for r in t.to_pylist())
 
 
 def ordered(t: pa.Table) -> list:
@@ -136,6 +139,29 @@ def test_a_type_that_does_not_widen_raises(tmp_path):
     scan = Scan((str(f),), pa.schema([("id", pa.int64())]))
     with pytest.raises(Unsupported, match="column 'id'"):
         lazy_scan(scan)
+
+
+def test_an_iceberg_table_with_binary_and_list_columns_is_read_natively(tmp_path):
+    """pyiceberg's schema has `large_binary` and `large_list` where the files say
+    `binary` and `list`; a Parquet file stores no offset width, so `Scan.widens`
+    takes them as one type (ruling 420 amendment A) and Polars reads the files."""
+    from sverify.io import IcebergSource
+
+    warnings.filterwarnings("ignore", module="pyiceberg")
+    cat = SqlCatalog("test", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}")
+    cat.create_namespace("db")
+    table = pa.table(
+        {
+            "id": pa.array([1, 2, 3], pa.int64()),
+            "b": pa.array([b"", b"\x00\xff", None], pa.binary()),
+            "tags": pa.array([[1, None], [], None], pa.list_(pa.int64())),
+        }
+    )
+    cat.create_table("db.t", schema=table.schema).append(table)
+    snap = IcebergSource(cat, "db.t")._native()
+    assert snap is not None
+    assert pa.types.is_large_binary(snap.scan.schema.field("b").type)
+    agree(snap.scan)
 
 
 def test_a_narrower_integer_widens(tmp_path):

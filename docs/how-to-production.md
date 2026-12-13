@@ -60,9 +60,10 @@ sverify refuses `sv.equivalent()` over a double `SUM` or `AVG`. The default
 the reference leaves the class open
 ([D47](decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine
 may give either zero. Where the engine's zero can change from run to run,
-sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX` and
-keys of doubles on every engine. On Polars it also covers `+` and `-` of
-doubles, whose literal kernels pick the zero by morsel.
+sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`,
+keys of doubles, and a double `SUM`, `AVG` or `QUANTILE_CONT`, on every
+engine. On Polars it also covers `+` and `-` of doubles, whose literal kernels
+pick the zero by morsel.
 
 `zeros="canon"` meets these cases. `zeros="exact"` meets them once a
 tie-down above the pick fixes its member on the engine

@@ -15,12 +15,12 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import written_plan
 from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql.core._base import to_sql
 from sverify.sql.lowering import rendered
-from sverify.testing import inline_tables, lean_values
 
 T = ibis.table({"x": "float64"}, name="t")
 # Midpoint products whose stored double is below or above the midpoint.

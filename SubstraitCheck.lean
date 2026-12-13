@@ -22,9 +22,49 @@ def generatedChecked : Bool := generated_checked%
 
 /-- The version of what the checker prints and reads, which `sverify` checks
 at startup (`sverify.engine.PROTOCOL`): bump both when the output of a mode
-changes shape (a JSON field added, renamed or dropped, a new mode), so that a
-stale build fails with a clear message instead of a `KeyError`. -/
-def protocol : Nat := 3
+changes shape (a JSON field added, renamed or dropped, a new mode), when sverify
+starts reading a new key or row of it, or when the plans the checker writes
+change (a shim added or dropped), so that a stale build fails with a clear
+message instead of a `KeyError` or a plan its writers misread (#3843). -/
+def protocol : Nat := 4
+
+open Lean Elab in
+/-- The git blob id of each source a checker is built from, one `<blob> <path>`
+line each, the path from the repository's root: the file that uses it, the
+modules of its import closure inside the repository, their packages'
+lakefiles, `lean-toolchain` and `lake-manifest.json`. `Main.lean` prints it for
+`--sources`, and sverify, in a repository checkout, warns when a file there
+differs: a checker built from other sources than the checkout's (#3843). Empty
+without git or outside a repository. -/
+elab "checker_sources%" : term => do
+  let git (args : Array String) : IO (Option String) := do
+    try
+      let out ← IO.Process.output { cmd := "git", args }
+      return if out.exitCode == 0 then some out.stdout else none
+    catch _ => return none
+  let some top ← git #["rev-parse", "--show-toplevel"] | return mkStrLit ""
+  let root := (← IO.FS.realPath (System.FilePath.mk top.trimAscii.toString)).toString ++ "/"
+  let rel (p : System.FilePath) : IO (Option String) := do
+    if !(← p.pathExists) then return none
+    let s := (← IO.FS.realPath p).toString
+    return if s.startsWith root then some (toString (s.drop root.length)) else none
+  let mut files : Array String := #["lean-toolchain", "lake-manifest.json"]
+  if let some f ← rel (System.FilePath.mk (← readThe Core.Context).fileName) then
+    files := files.push f
+  for m in (← getEnv).header.moduleNames do
+    let some olean ← (try some <$> findOLean m catch _ => pure none) | continue
+    -- `<package>/.lake/build/lib/lean/<A/B/C>.olean`; a dependency's sources
+    -- under `.lake/packages` are pinned by the manifest instead.
+    let [pkg, mod] := olean.toString.splitOn "/.lake/build/lib/lean/" | continue
+    if (pkg.splitOn "/.lake/packages/").length > 1 then continue
+    let lean := s!"{pkg}/{(mod.dropEnd ".olean".length).toString}.lean"
+    for src in [lean, s!"{pkg}/lakefile.lean", s!"{pkg}/lakefile.toml"] do
+      if let some f ← rel (System.FilePath.mk src) then
+        if !files.contains f then files := files.push f
+  let some out ← git (#["-C", root, "hash-object", "--"] ++ files) | return mkStrLit ""
+  let blobs := (out.splitOn "\n").filter (· ≠ "")
+  if blobs.length ≠ files.size then return mkStrLit ""
+  return mkStrLit (String.join ((blobs.zip files.toList).map fun (b, f) => s!"{b} {f}\n"))
 
 /-- Shared static checks; `none` means the plan passed. -/
 def checkPlan (plan : Plan) : Option (UInt32 × String) :=
@@ -636,6 +676,13 @@ def shard (input : String) : IO UInt32 := do
     | .error e => IO.eprintln e; return 5
     | .ok out => IO.println out.compress; return 0
 
+/-- `--confirm`: whether the checker confirms a proposal for a contract
+request (`SubstraitLean/Confirm.lean`, #2245). -/
+def confirm (input : String) : IO UInt32 := do
+  match Lean.Json.parse input >>= ContractCheck.confirmJson with
+  | .error e => IO.eprintln s!"error: {e}"; return 1
+  | .ok out => IO.println out.compress; return 0
+
 /-- `mode` on the plan the input parses to. -/
 def onPlan (mode : Plan → IO UInt32) (input : String) : IO UInt32 :=
   match parsePlan input with
@@ -744,6 +791,9 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
   { flag := "--contract", group := .check, arg := "<contract.json>",
     help := "prove a contract's postconditions; a JSON report, exit 4 if one fails",
     run := contract es },
+  { flag := "--confirm", group := .check, arg := "<request.json>",
+    help := "confirm a proposal for a contract request: a rewrite script, replayed (#2245)",
+    run := confirm },
   { flag := "--shard", group := .check, arg := "<request.json>",
     help := "split a plan for evaluation on shards, or say why not (exit 5)", run := shard },
   planMode "--dependencies" .check "the options the plan meets and the transfer check (#444)"

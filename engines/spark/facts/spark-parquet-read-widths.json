@@ -1,0 +1,76 @@
+{
+  "id": "spark-parquet-read-widths",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "Parquet read at the table's types: the pairs `Scan.widens` accepts read the reference's values; some others read other values silently",
+  "verdict": "workaround: read at the table's types, claimed only under `Scan`'s precondition; outside it, 133 of 565 pairs read other values without an error",
+  "area": "io",
+  "layer": "io",
+  "constructs": [
+    "spark.read.schema",
+    "spark.sql.parquet.enableVectorizedReader",
+    "spark.sql.parquet.fieldId.read.enabled"
+  ],
+  "settings": {
+    "spark.sql.parquet.enableVectorizedReader": [
+      true,
+      false
+    ],
+    "spark.sql.parquet.fieldId.read.enabled": [
+      true,
+      false
+    ]
+  },
+  "description": [
+    "`sverify_spark.scan` reads a scan's files with `spark.read.schema(...)`, each column at the table's type (an unsigned 64-bit column as `DECIMAL(20,0)`), and doesn't compare each file's own types with the table's. The probe writes one Parquet file per pair of file type and table type (599 pairs: 26 file types under 24 table types), each holding the file type's edge values, and reads it four ways: the vectorized reader on and off, the column found by name and by field id.",
+    "The 34 pairs `Scan.widens` accepts: 33 read the values `Scan.to_arrow` gives in all four ways. The one other, `uint64` under `uint64`, raises `CAST_OVERFLOW` on 2^64-1 in all four ways, as the Arrow route does; read as `BIGINT` instead, Spark wraps it to -1.",
+    "The 565 pairs `widens` refuses: 389 raise in all four ways, among them every file column wider than the table's (`int64` under `int32`, `float64` under `float32`, `decimal(10,2)` under `decimal(8,2)`, `timestamp[us]` under `date32`). 21 read the reference's values in all four ways (a narrower integer under a wider one of the other signedness, an integer under `float64` or `decimal(18,0)`, `date32` under `timestamp[us]`, `timestamp[ms]` under `timestamp[us]`), and 22 raise in some ways and read them in the others.",
+    "133 refused pairs read other values without an error: 50 in all four ways, 82 with the vectorized reader off only (with it on they raise), and `large_string` under `binary` by name only. Spark follows the file's physical type: `int16` under `int8` reads -32768 as -1; `uint16` under `int16` reads 65535 as -1; `uint32` under `float64` reads 4294967295 as -1.0; `date32` under `int32` reads the day count; `timestamp[us]` under `int64` reads the microseconds; `timestamp[us, UTC]` under `timestamp[us]` reads 1970-01-01 00:00 where the reference reads 01:00; a `decimal(10,2)` under `binary` reads its unscaled bytes. The reference reader raises on each of these or reads other values.",
+    "Spark's own writer, at its defaults, writes 19 of the 23 table types it was given; the unsigned integers it refuses (`UNSUPPORTED_DATA_TYPE_FOR_ARROW_CONVERSION`). It stores `decimal(8,2)` as `INT32`, the decimals of 10 and 18 digits as `INT64`, and `large_string` as `string`. Read back at its table type, each of the 19 reads the values written, with the vectorized reader on and off.",
+    "`date32` under `timestamp[ns]`, the promotion Iceberg's format version 3 adds, raises in all four ways: Spark holds no nanosecond timestamps (`spark-timestamp-precision`). `time64[us]` reads its values at its own type."
+  ],
+  "reference": [
+    "`Scan.to_arrow` reads each file column at its own type and casts it to the table's, which raises where the cast loses a value. `Scan`'s precondition (ruling 420) is that each file stores each column at the table's type or at one `Scan.widens` accepts; Delta's and Iceberg's sources meet it through their protocols, which sverify trusts (docs/trusted-base.md).",
+    "Workaround (#3684, ruling 420): sverify claims Spark's read only for files that meet the precondition, where it reads the reference's values. Before #3684 the driver opened each file's footer and refused a file whose types `widens` refused; the pairs above that read other values are why the read is claimed only under the precondition."
+  ],
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "#3684 session: engines/spark/probes/parquet_read_widths.py on homelab (homelab-run 1212-162249-6aab70 at f04ac08bc, and 1212-162631-042f46 for date32 under timestamp[ns]), Spark 4.3.0, Java 21, Linux x86_64",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/parquet-read-widths.json",
+          "note": "every pair, each of its four reads, and the Spark-written files; the values or error behind each outcome but `same`"
+        },
+        {
+          "sql": "spark.read.schema(StructType([v: tinyint])).parquet(file of int16 [-32768, 32767, 0, NULL])",
+          "observed": "[-1, 0, NULL] (vectorized on, by name); the reference raises: INT16 -32768 out of range for INT8",
+          "note": "a file column wider than the table's, of the same physical type, reads other values"
+        },
+        {
+          "sql": "spark.read.schema(StructType([v: double])).parquet(file of uint32 [0, 4294967295, NULL])",
+          "observed": "[-1.0, 0.0, NULL]; the reference reads [0.0, 4294967295.0, NULL]",
+          "note": "Spark reads the INT32 column as signed"
+        },
+        {
+          "sql": "spark.read.schema(StructType([v: decimal(20,0)])).parquet(file of uint64 [0, 2^64-1, NULL]), cast to BIGINT",
+          "observed": "raises CAST_OVERFLOW: 18446744073709551615 of DECIMAL(20,0) cannot be cast to BIGINT",
+          "note": "uint64 under uint64, all four ways (ruling 420 T4)"
+        }
+      ],
+      "notes": [
+        "The probe compares with `Scan.to_arrow`, which reads through DuckDB's checked casts. With the vectorized reader on, Spark's reader raises on more pairs than with it off. Polars's scan, and Spark's before #3684, check each file's footer against `widens` in the driver and refuse what it refuses."
+      ]
+    }
+  ],
+  "issues": [
+    3684,
+    173
+  ],
+  "prs": [
+    3767
+  ]
+}

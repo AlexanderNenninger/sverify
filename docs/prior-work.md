@@ -1,6 +1,6 @@
 # Prior work and credits
 
-Sverify builds on other people's work: the projects it runs on, the ideas behind its design, and the research it learned from, and places sverify next to related tools. The survey reflects what we found in November 2026; corrections are welcome.
+Sverify builds on the projects it runs on, the ideas behind its design and the research it learned from. [Related tools](#related-tools) places sverify next to tools that do similar work. The survey reflects what we found in November 2026; corrections are welcome.
 
 ## What sverify builds on
 
@@ -21,7 +21,7 @@ Sverify builds on other people's work: the projects it runs on, the ideas behind
 
 ### Engine testing
 
-Sverify's replay and its differential oracle follow the idea of checking an engine against a reference, from:
+Sverify's replay and its differential oracle check an engine against a reference, an idea they take from this work:
 
 - P. Guagliardo, L. Libkin, "A Formal Semantics of SQL Queries, Its Validation, and Applications", PVLDB 11(1), 2017, which validates a formal semantics against real engines by random testing.
 - M. Rigger, Z. Su: "Testing Database Engines via Pivoted Query Synthesis", OSDI 2020; "Detecting Optimization Bugs in Database Engines via Non-Optimizing Reference Engine Construction", ESEC/FSE 2020; "Finding Bugs in Database Systems via Query Partitioning", OOPSLA 2020. [SQLancer](https://github.com/sqlancer/sqlancer)
@@ -87,11 +87,11 @@ a check over finite choice tables (`decide`), with no general theorem
 proving.
 
 WebAssembly's spec is the closest precedent for profiles of one language
-[Wasm, Profiles]. Its full profile holds every behaviour, a NaN result is any
-element of a set the spec defines (`nans_N`), and Wasm's deterministic profile
+[Wasm, Profiles]. Its full profile holds every behaviour: a NaN result is any
+element of a set the spec defines (`nans_N`). Wasm's deterministic profile
 removes the rules that allow more than one, so that every NaN an operation
-creates is the positive canonical one; every profile is a subset of the full
-one. The core is the full profile. The reference fixes the values Wasm's
+creates is the positive canonical one, and every profile is a subset of the
+full one. The core is the full profile. The reference fixes the values Wasm's
 deterministic profile fixes, NaNs among them, and leaves the order of ties
 open; sverify proves a plan's result determined where no order is left open
 ([D24](decisions.md#d24-tie-order-is-open-and-determinism-is-proved)), up to
@@ -140,7 +140,7 @@ that a sentence holds of a translated model exactly when its translation
 holds [GR02], and comorphisms compose; within one logic, a refinement is a
 theory morphism [GB92]. A translation `T : P → Q` has this shape: plans go
 forward, `Q`'s results are read back as results of `P`, and a theorem about
-`Allowed_P(r)` holds of what `Q` returns for `T r`. sverify uses only the
+`Allowed_P(r)` holds of what `Q` returns for `T r`. Sverify uses only the
 preorder: every profile shares the core's values, so the map back is the
 identity, or `canon` where `Q` keeps two zeros. A translation into a profile
 with other values (DuckDB's `HUGEINT` sums) reads them back by a cast in the

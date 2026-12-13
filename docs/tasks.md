@@ -108,8 +108,9 @@ first.to_sql("snowflake")
 
 Sverify refuses some operations for now, among those
 [the Ibis coverage table](coverage.md) marks ✗. They include correlated
-scalar subqueries in Ibis, unbound parameters, `sample` and `random()`.
-`sv.verify(expr, params={p: 10})` checks an `ibis.param` with its value.
+scalar subqueries in Ibis, `sample` and `random()`. An `ibis.param` is
+proved for every value and bound at each run, `report.run(con, params={p: 10})`
+([parameters](reference-semantics.md#parameters)).
 
 [How it works](how-it-works.md) says what is proved and what is trusted.
 

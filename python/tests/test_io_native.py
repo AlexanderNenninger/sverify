@@ -626,6 +626,14 @@ def test_widening_is_the_one_conversion_table():
         (pa.decimal128(10, 2), pa.decimal128(12, 2)),
         (pa.list_(pa.int32()), pa.list_(pa.int64())),
         (pa.string(), pa.string()),
+        # One family, whatever Arrow's offset width (ruling 420 amendment A).
+        (pa.string(), pa.large_string()),
+        (pa.large_string(), pa.string()),
+        (pa.binary(), pa.large_binary()),
+        (pa.large_binary(), pa.binary()),
+        (pa.list_(pa.int64()), pa.large_list(pa.int64())),
+        (pa.large_list(pa.int64()), pa.list_(pa.int64())),
+        (pa.large_list(pa.int32()), pa.list_(pa.int64())),
     ]
     refused = [
         (pa.int64(), pa.int32()),
@@ -636,6 +644,8 @@ def test_widening_is_the_one_conversion_table():
         (pa.decimal128(10, 2), pa.decimal128(12, 3)),
         (pa.decimal128(12, 2), pa.decimal128(10, 2)),
         (pa.string(), pa.int64()),
+        (pa.binary(), pa.string()),
+        (pa.large_list(pa.int64()), pa.list_(pa.int32())),
     ]
     assert all(widens(a, e) for a, e in ok)
     assert not any(widens(a, e) for a, e in refused)
