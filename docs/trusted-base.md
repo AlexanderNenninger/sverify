@@ -185,6 +185,7 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | Spark | `BinFn.substr` | `substring` | [spark-substring](../engines/spark/facts/spark-substring.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.bucket` | `date_bin` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.strftime` | `strftime` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | `engines/spark/tests/test_spark_renderings.py` |
+| Spark | `UnFn.ftod` | `decimal_cast` | [spark-double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json) | `engines/spark/tests/test_spark_decimal.py` |
 
 ### Named renderings with no lowering row
 
