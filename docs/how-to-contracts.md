@@ -157,7 +157,7 @@ Where several ranges would do, the report shows one of them. For
 
 ## Using what the checker tracks
 
-* Per column: whether it can be NULL, integer, double
+* _Per column:_ whether it can be NULL, integer, double
   and timestamp ranges, which booleans it can be, and whether it can be a
   string. Filters (`amount > 10`, `x IN (1, 2, 3)`, `x IS NOT NULL`) refine
   those facts. Arithmetic, `CASE`, `COALESCE`, joins and `UNION ALL` carry
@@ -167,11 +167,13 @@ Where several ranges would do, the report shows one of them. For
   it.
   `report.output` types the output columns the checker shows are never NULL
   as not nullable (`count(*)` is `!int64`).
-* Relations between columns: join and filter conditions such as
+
+* _Relations between columns:_ join and filter conditions such as
   `w1.ts = w0.ts + 60`, `a.ts = b.ts`, `t0 < t1` or `value != -9999` become
   facts about each row, so postconditions like `t1 - t0 == 60` or
   `first_txn < duplicate_txn` follow.
-* Conditions kept whole: each precondition and filter condition, of
+
+* _Conditions kept whole:_ each precondition and filter condition, of
   any shape, is also a fact about each row, as stated. A postcondition that
   restates such a condition is proved where the plan keeps the condition.
   The plan keeps it through projections that keep its columns (renamed or
@@ -188,7 +190,8 @@ Where several ranges would do, the report shows one of them. For
   products and facts through aggregates are not facts yet
   ([issue #597](https://github.com/AlexanderNenninger/sverify/issues/597),
   [the tests](../python/tests/test_relational_preconditions.py)).
-* Keys: `sv.unique("user_id", "ts")` says there is at most one row per
+
+* _Keys:_ `sv.unique("user_id", "ts")` says there is at most one row per
   key. In `requires` it is checked on the data. In `ensures` it is proved:
   keys survive filters, projections, aggregates, and joins whose condition
   pins down the other side's key. An Arrow column is nullable unless its
@@ -197,7 +200,8 @@ Where several ranges would do, the report shows one of them. For
   `sv.unique("id")` leaves a nullable `id` able to be NULL. `sv.key("id")`
   is a primary key: `sv.unique("id")` and `'"id" IS NOT NULL'`, which the
   report lists in its place.
-* Foreign keys: `sv.references("cust", to=customers.id)` in `requires`
+
+* _Foreign keys:_ `sv.references("cust", to=customers.id)` in `requires`
   says every non-NULL `cust` occurs in `customers.id` (checked on the data,
   like `unique`). `to` also takes a pair of names, `("customers", "id")`.
   Nothing proves a foreign key in `ensures`, so it stays an assumption.
@@ -207,7 +211,8 @@ Where several ranges would do, the report shows one of them. For
   over a group. The report says "left join on a foreign key", and the step
   is conditional on the reference. Without the foreign key, the column stays
   unproved, and the report proposes the `sv.references` that would prove it.
-* Windows: `LAG`, `LEAD` and `ROW_NUMBER` over `PARTITION BY … ORDER BY`.
+
+* _Windows:_ `LAG`, `LEAD` and `ROW_NUMBER` over `PARTITION BY … ORDER BY`.
   If rows can tie in the order, the engine decides which comes first. Then
   `verify` proves the postconditions that hold for every order of the ties,
   and `report.deterministic` is `False`. `str(report)` names the window, and
@@ -216,24 +221,29 @@ Where several ranges would do, the report shows one of them. For
   A key on the partition and order columns makes the order total. Facts
   such as `prev_ts < ts` need a total order, and so does a rerun that must
   give the same rows.
-* ASOF joins: `sv.asof_join(left, right, on="ts", by="device",
+
+* _ASOF joins:_ `sv.asof_join(left, right, on="ts", by="device",
   tolerance=...)` matches each row with the latest earlier row of the other
   table. It is built from a range join and `ROW_NUMBER`, and the checker
   checks it like any plan.
-* Doubles and time: comparisons with constants are exact, including
+
+* _Doubles and time:_ comparisons with constants are exact, including
   sentinels like `-9999.0`, `isnan()` and intervals; doubles compare as SQL
   engines compare them, with one zero and one NaN above every number
   ([Overrides](reference-semantics.md#overrides)).
-* Sums and means of doubles round once. Their signs are exact, and a mean
-  of values in `[0, 100]` is in `[0, 100]`. With a row cap in `requires`,
+
+* _Rounding:_ sums and means of doubles round once. Their signs are exact,
+  and a mean of values in `[0, 100]` is in `[0, 100]`. With a row cap in `requires`,
   such as `sv.max_rows(10_000_000)` (checked on the data), a sum of values
   in `[0, 100]` is in `[0, 10⁹]` ([float bounds](float-bounds.md)).
   `sv.approx(_.total <= 1e9)` states a postcondition up to rounding. The
   report suggests `sv.approx` when an exact claim misses only by rounding.
-* Strings: a column's strings while they are few (up to 64), from constants,
+
+* _Strings:_ a column's strings while they are few (up to 64), from constants,
   `IN` lists, `=` and `<>` filters, `CASE`, `COALESCE` and `UNION ALL`.
   Tracking them proves dbt's `accepted_values`, and keys over `UNION ALL`
   branches tagged by a constant.
-* Not tracked yet: what is inside a string (`LIKE`, lengths) and counts
+
+* _Not tracked yet:_ what is inside a string (`LIKE`, lengths) and counts
   across rows (so
   `COUNT(*) >= 1` in a group is not known).

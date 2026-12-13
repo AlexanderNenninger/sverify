@@ -13,10 +13,11 @@ editable install builds with the checkout's current setting.
 `SVERIFY_PREBUILT_CHECKER=<path>` makes an editable install link that binary
 and skip lake (CI builds the checker once per run and shares it).
 
-PyPI carries wheels for Linux (x86_64, aarch64) and macOS on Apple silicon. On
-any other platform `pip install sverify` falls back to the sdist, and building
-that needs elan and a full `lake build`: it stops with a message instead,
-unless `SVERIFY_BUILD_FROM_SOURCE=1` asks for the build (#1485).
+PyPI carries wheels for Linux with glibc 2.17 or newer (x86_64, aarch64) and
+macOS on Apple silicon. On any other platform, musl Linux (Alpine) included,
+`pip install sverify` falls back to the sdist, and building that needs elan
+and a full `lake build`: it stops with a message instead, unless
+`SVERIFY_BUILD_FROM_SOURCE=1` asks for the build (#1485, #3716).
 """
 
 from __future__ import annotations
@@ -26,9 +27,11 @@ import platform
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 from hatchling.builders.hooks.plugin.interface import BuildHookInterface
+from packaging import tags
 
 # Windows runs `.exe` files only. A Windows wheel is not on PyPI yet
 # (`WHEEL_PLATFORMS`): it builds with SVERIFY_BUILD_FROM_SOURCE=1 (#183).
@@ -37,17 +40,30 @@ BINARY = TARGET + (".exe" if sys.platform == "win32" else "")
 
 # The (sys.platform, machine) pairs that have a wheel on PyPI.
 WHEEL_PLATFORMS = {("linux", "x86_64"), ("linux", "aarch64"), ("darwin", "arm64")}
+# The Linux wheels' glibc floor: `auditwheel repair --plat` in wheels.yml.
+MANYLINUX = "manylinux_2_17"
 
 
-def no_wheel_message(plat: str, machine: str) -> str | None:
-    """Why a build on this platform is refused, or None when it has a wheel."""
-    if (plat, machine.lower()) in WHEEL_PLATFORMS:
+def no_wheel_message(plat: str, machine: str, platform_tags: Iterable[str]) -> str | None:
+    """Why a build on this platform is refused, or None when a wheel installs here.
+
+    `platform_tags` are the interpreter's (`packaging.tags.platform_tags()`). On
+    Linux the wheel installs only where they include its manylinux tag: not on
+    musl (Alpine), nor on a glibc older than the floor.
+    """
+    machine = machine.lower()
+    if (plat, machine) not in WHEEL_PLATFORMS:
+        where = f"{plat} on {machine}"
+    elif plat == "linux" and f"{MANYLINUX}_{machine}" not in set(platform_tags):
+        where = f"{plat} on {machine} without glibc 2.17 or newer (musl, as on Alpine, has none)"
+    else:
         return None
     return (
-        f"sverify has no wheel for {plat} on {machine}: PyPI carries Linux (x86_64, aarch64) "
-        "and macOS on Apple silicon. Use one of those (WSL2 on Windows, or a Linux container), "
-        "or build from source with SVERIFY_BUILD_FROM_SOURCE=1, which needs elan "
-        "(https://github.com/leanprover/elan) and a full `lake build` of the Lean project."
+        f"sverify has no wheel for {where}: PyPI carries Linux with glibc 2.17 or newer "
+        "(x86_64, aarch64) and macOS on Apple silicon. Use one of those (WSL2 on Windows, "
+        "or a glibc Linux container), or build from source with SVERIFY_BUILD_FROM_SOURCE=1, "
+        "which needs elan (https://github.com/leanprover/elan) and a full `lake build` of the "
+        "Lean project."
     )
 
 
@@ -74,7 +90,9 @@ class LakeBuildHook(BuildHookInterface):
         if (
             version != "editable"
             and not os.environ.get("SVERIFY_BUILD_FROM_SOURCE")
-            and (message := no_wheel_message(sys.platform, platform.machine()))
+            and (
+                message := no_wheel_message(sys.platform, platform.machine(), tags.platform_tags())
+            )
         ):
             raise RuntimeError(message)
         build_data["pure_python"] = False
