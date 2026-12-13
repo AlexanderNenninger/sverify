@@ -28,6 +28,31 @@ def test_the_facts_agree_with_their_rows():
     assert facts.profile_problems(facts.load()) == []
 
 
+def test_no_table_cites_a_superseded_fact():
+    """A Lean table cites the fact that holds at its profile's versions, not one a later
+    fact superseded (#3601)."""
+    assert facts.superseded_citations(facts.load()) == []
+
+
+def test_superseded_citations_finds_a_stale_one():
+    """A cited fact superseded at a version the profile was probed at is stale; one
+    superseded at a version the profile was not probed at is not."""
+    docs = facts.load()
+    old = next(f for f in docs.values() if f["id"] == "duckdb-agg-keeps-nulls")
+
+    def superseded(version):
+        new = {"id": "duckdb-y", "engine": "duckdb", "engine_version": version}
+        return {**docs, facts.ROOT / "y.json": new,
+                facts.ROOT / "x.json": {**old, "superseded_by": "duckdb-y"}}  # fmt: skip
+
+    found = facts.superseded_citations(superseded("2.0.1"))
+    assert found and all(
+        p.endswith("cites duckdb-agg-keeps-nulls, superseded by duckdb-y") for p in found
+    )
+    assert any(p.startswith("engines/duckdb/Sverify/DuckDB/Tables.lean:") for p in found)
+    assert facts.superseded_citations(superseded("9.9.9")) == []
+
+
 def test_profile_problems_finds_each_disagreement(monkeypatch):
     path = facts.ROOT / "duckdb" / "facts" / "duckdb-x.json"
 

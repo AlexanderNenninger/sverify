@@ -1151,7 +1151,7 @@
     "evidence": "proved",
     "facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2",
+     "duckdb-round-digits-3",
      "duckdb-R15-atan2",
      "duckdb-float-round-floor-fp32"
     ],
@@ -1162,7 +1162,7 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2",
+     "duckdb-round-digits-3",
      "duckdb-R15-atan2",
      "duckdb-float-round-floor-fp32"
     ],
@@ -1183,7 +1183,7 @@
     "evidence": "proved",
     "facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2",
+     "duckdb-round-digits-3",
      "duckdb-R15-atan2",
      "duckdb-float-round-floor-fp32"
     ],
@@ -1194,7 +1194,7 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2",
+     "duckdb-round-digits-3",
      "duckdb-R15-atan2",
      "duckdb-float-round-floor-fp32"
     ],
@@ -1556,7 +1556,6 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
      "duckdb-first-last-rendering",
@@ -1568,7 +1567,6 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
      "duckdb-first-last-rendering",
@@ -1590,7 +1588,6 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
      "duckdb-collect-empty",
      "duckdb-agg-keeps-nulls"
@@ -1601,7 +1598,6 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
      "duckdb-collect-empty",
      "duckdb-agg-keeps-nulls"
@@ -9251,7 +9247,7 @@
      "evidence": {
       "facts": [
        "duckdb-R15-round",
-       "duckdb-round-digits-2",
+       "duckdb-round-digits-3",
        "duckdb-R15-atan2",
        "duckdb-float-round-floor-fp32"
       ],
@@ -9611,7 +9607,6 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "duckdb-list-functions-nulls",
        "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
        "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
        "duckdb-first-last-rendering",
@@ -9639,7 +9634,6 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "duckdb-list-functions-nulls",
        "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
        "duckdb-collect-empty",
        "duckdb-agg-keeps-nulls"
