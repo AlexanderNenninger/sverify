@@ -105,7 +105,7 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagree, 9055 refused, 6394 skipped; skipped by reason: settings 4304, setup 1879, nondeterministic 118, ties 54, error 39; refused by what each waits on: #3499 7651, design 955, #1725 265, #27 103, #320 33, SG-12 31, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 798 of the 840 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagree, 9200 refused, 6249 skipped; skipped by reason: settings 4152, setup 1883, nondeterministic 121, ties 54, error 39; refused by what each waits on: #3499 7653, design 1098, #1725 265, #27 103, #320 33, SG-12 31, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 798 of the 840 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|

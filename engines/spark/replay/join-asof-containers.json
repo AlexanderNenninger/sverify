@@ -6,8 +6,8 @@
  "summary": {
   "agree": 0,
   "disagree": 0,
-  "refused": 0,
-  "skipped": 8
+  "refused": 4,
+  "skipped": 4
  },
  "agree_ambiguous": 0,
  "results": [
@@ -15,49 +15,53 @@
    "line": 38,
    "query": "f961bba27b7ed038",
    "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "reason": "setup: no table asof_matched_v"
   },
   {
    "line": 90,
    "query": "48e9bcd8e259ae02",
    "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "reason": "setup: no table asof_perm_v"
   },
   {
    "line": 98,
    "query": "287de9c195151c3a",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 112,
    "query": "24f19e7c14e7c3a6",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "SQL SYNTAX (SQLGlot)",
+   "design": "SQL that SQLGlot's Spark dialect does not parse"
   },
   {
    "line": 144,
    "query": "e7ea36f0c06b688d",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "function asof_match_count",
+   "issue": 3499
   },
   {
    "line": 166,
    "query": "f82aa7def3335d6e",
-   "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "cls": "refused",
+   "construct": "function asof_matches",
+   "issue": 3499
   },
   {
    "line": 194,
    "query": "ea2749cf31a82639",
    "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "reason": "setup: no table asof_ctas_tgt"
   },
   {
    "line": 230,
    "query": "ef88666d9a3e0a2f",
    "cls": "skipped",
-   "reason": "settings: not reproduced by the control"
+   "reason": "setup: asof_insert_tgt not read"
   }
  ]
 }

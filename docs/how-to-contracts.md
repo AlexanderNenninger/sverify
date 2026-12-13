@@ -225,7 +225,10 @@ Where several ranges would do, the report shows one of them. For
 * _ASOF joins:_ `sv.asof_join(left, right, on="ts", by="device",
   tolerance=...)` matches each row with the latest earlier row of the other
   table. It is built from a range join and `ROW_NUMBER`, and the checker
-  checks it like any plan.
+  checks it like any plan. Each engine runs it as its own sorted as-of join
+  ([duckdb-asof-join](../engines/duckdb/facts/duckdb-asof-join.json),
+  [polars-join-asof](../engines/polars/facts/polars-join-asof.json),
+  [spark-asof-join](../engines/spark/facts/spark-asof-join.json)).
 
 * _Doubles and time:_ comparisons with constants are exact, including
   sentinels like `-9999.0`, `isnan()` and intervals; doubles compare as SQL
