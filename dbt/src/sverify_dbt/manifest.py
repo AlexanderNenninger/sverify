@@ -49,6 +49,9 @@ class Relation:
     unique_key: list[str] | None = None
     """An incremental model's `unique_key`, as a list."""
     incremental_strategy: str | None = None
+    post_hook: list[str] = field(default_factory=list)
+    """The model's post-hooks, as written: SQL dbt runs on the built table
+    before its tests."""
     depends_on: list[str] = field(default_factory=list)
     contract: bool = False
     constraints: list[dict[str, Any]] = field(default_factory=list)
@@ -120,6 +123,13 @@ class Test:
     dialect: str = "duckdb"
     """The SQL its arguments are written in (`expression`, `where`): the
     adapter's."""
+    macro: str | None = None
+    """The macro dbt runs for a generic test, from its `depends_on.macros`:
+    `macro.dbt.test_not_null`, or a project's or package's own
+    `test_not_null` that overrides it, or the root project's
+    `default__test_not_null` it dispatches to; `""` where the manifest names
+    none.
+    None for a test built by hand, taken to run the macro its `kind` names."""
     fqn: list[str] = field(default_factory=list)
     """Its package, directories and name, as dbt's `fqn` selector reads them."""
 
@@ -175,6 +185,13 @@ class Test:
         named = self.columns if listed else None
         cols = named or ((self.column,) if self.column else ())
         return f"{what}({', '.join(cols)})" if cols else what
+
+
+def _dispatched(macro: str, overrides: dict[str, str]) -> str:
+    """The macro dbt runs for a test macro `macro`: the root project's
+    `<adapter>__test_<name>` or `default__test_<name>`, where it has one, else
+    `macro` itself."""
+    return overrides.get(macro.rpartition(".")[2], macro)
 
 
 def _norm(s: str) -> str:
@@ -294,12 +311,26 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
                 else None
             ),
             incremental_strategy=config.get("incremental_strategy"),
+            post_hook=[
+                h["sql"] if isinstance(h, dict) else str(h)
+                for h in config.get("post-hook") or []
+                if (h.get("sql") if isinstance(h, dict) else h)
+            ],
             depends_on=list((n.get("depends_on") or {}).get("nodes") or []),
             contract=bool(contract),
             constraints=list(n.get("constraints") or []),
             version=n.get("version"),
             header=_header(root, n) if kind == "seed" else None,
         )
+    # A generic test's macro dispatches to `<adapter>__test_<name>` or
+    # `default__test_<name>`, which dbt looks for in the root project first.
+    project = meta.get("project_name")
+    overrides = {
+        name.split("__", 1)[1]: uid
+        for uid in manifest.get("macros") or {}
+        for pkg, _, name in [uid.removeprefix("macro.").partition(".")]
+        if pkg == project and re.fullmatch(rf"(?:default|{adapter})__test_\w+", name)
+    }
     tests = {}
     for uid, n in manifest["nodes"].items():
         if n["resource_type"] != "test":
@@ -312,6 +343,8 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             ns = meta_.get("namespace")
             kind = f"{ns}.{meta_['name']}" if ns else meta_["name"]
         depends = list((n.get("depends_on") or {}).get("nodes") or [])
+        macros = (n.get("depends_on") or {}).get("macros") or []
+        suffix = f".test_{meta_.get('name')}"
         tests[uid] = Test(
             unique_id=uid,
             name=n["name"],
@@ -327,6 +360,9 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             warn_if=config.get("warn_if") or "!= 0",
             fail_calc=config.get("fail_calc") or "count(*)",
             dialect=adapter,
+            macro=_dispatched(next((m for m in macros if m.endswith(suffix)), ""), overrides)
+            if meta_
+            else None,
         )
     return Project(
         root=root,

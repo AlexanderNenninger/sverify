@@ -21,7 +21,12 @@ def Profile.polars.table : ProfileTable where
     (none, "overflow", .oneOf ["SILENT"]),
     (none, "on_division_by_zero", .oneOf ["NULL"]),
     (some "fp.div", "on_division_by_zero", .oneOf ["IEEE"]),
+    -- `%` of doubles by a zero is NaN, IEEE's (polars-double-modulus).
+    (some "fp.mod", "on_division_by_zero", .oneOf ["IEEE"]),
     (none, "on_domain_error", .oneOf ["NAN"]),
+    -- `arctan2(0, 0)` is 0 and `arctan2(±0, x < 0)` is `±π` (polars-atan2), a finite
+    -- value no behaviour of the option names: uncharacterized.
+    (some "fp.atan2", "on_domain_error", .loose ["NAN", "NULL", "ERROR"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "division_type", .oneOf ["FLOOR"]),
@@ -217,8 +222,9 @@ def Profile.polars.obs : ObsTable := [
   -- DuckDB's `lo · (1 - w) + hi · w` has neither.
   (none, "quantile_interp",
     { ObsRow.quantGuard "Polars's" "polars-quantile" with engine := some "in-memory" }),
-  -- `max` is NaN where the group holds one; `min`, which skips NaN, agrees
-  -- with NaN as the greatest double (`Polars.min_ignore_nan`).
+  -- `min` and `max` skip NaN unless every value is NaN (polars-min-max-nan): `min`
+  -- agrees with NaN as the greatest double (`Polars.min_ignore_nan`), and the
+  -- `max_nan_greatest` shim makes `max` NaN where the group holds one.
   (some "agg.order", "nan_order", ({ ObsRow.shimmed "max_nan_greatest"
       "MAX written as NaN where the group holds one" ["polars-min-max-nan"] with
     note := "MIN and MAX. Over a window, the fold skips NaN and `shims.min_ignore_nan` reads NaN where every value of the frame is NaN (`Polars.min_ignore_nan`); MAX reads `shims.max_nan_greatest` of the frame." }).proved
@@ -280,6 +286,11 @@ def Profile.polars.obs : ObsTable := [
   (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
     precondition := "every divisor of a double division is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
     note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. The plan does not show a divisor's length (#3690), so the plan's bound is the reciprocal's, `rule_div_recip`, for every double division, IEEE division included (#3691); it is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
+  -- `x ** n` with a literal `n` from 2 to 9 is `n - 1` chained products (polars-ulp-arith,
+  -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
+  -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).
+  (some "fp.pow", "rounding", ({ ObsRow.approxWithin "plan" ["polars-ulp-arith", "polars-elem-rounding", "polars-ulp-libm"] with
+    note := "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the reference's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved." }).tracking 2544),
   -- `log10` and `log2` are `ln x / ln b` (polars-log-base), where the
   -- reference takes the platform's `libm`: within 2.1 ulp (polars-ulp-libm),
   -- which the plan's bound adds per call (`Epsilon.opExtra`). Tested, not
