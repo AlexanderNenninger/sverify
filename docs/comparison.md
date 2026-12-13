@@ -18,8 +18,7 @@ project's tests as preconditions and postconditions and reports which
 hold on every run. Many tests hold by construction (`unique` on a `GROUP BY`
 key, `not_null` on a filtered column), and those are the cheap ones to prove.
 On jaffle_shop with its seeds' keys and relationships declared, sverify-dbt
-proves 16 of the 36 declared tests. `dbt build` then skips their queries,
-0.96 of the 2.33 s its tests take on DuckDB
+proves 15 of the 36 declared tests, and `dbt build` skips their queries
 ([jaffle_shop's measurements](dbt-measurements.md#jaffle_shop-with-source-assumptions)).
 
 Pandera states a dataframe's schema in Python: column types, nullability and

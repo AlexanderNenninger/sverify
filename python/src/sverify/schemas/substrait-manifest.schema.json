@@ -46,7 +46,7 @@
       "additionalProperties": {"type": "string"}
     },
     "checker_contract": {
-      "description": "The checker's entries for the table conditions (keys, ensures_keys, references, max_rows, rows_per), which sv.Report.from_substrait sends back to the checker. A references entry is [[<col>, ...], \"<table>\", [<col>, ...]] by column position; a bare position, as 0.x wrote, reads as a list of one.",
+      "description": "The facts of the checker's request as sv.verify sent it (keys, ensures_keys, references, max_rows, min_rows, rows_per, ranges, columns, text, observation, rules, engines), which sv.Report.from_substrait sends back to the checker. An older export holds fewer, and the checker reads each one it lacks as empty. A references entry is [[<col>, ...], \"<table>\", [<col>, ...]] by column position; a bare position, as 0.x wrote, reads as a list of one.",
       "type": "object"
     }
   },

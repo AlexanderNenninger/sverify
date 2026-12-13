@@ -289,21 +289,37 @@ Two exceptions:
 
 ### Sinks
 
-A node on DuckDB has DuckDB write its Delta and Iceberg sinks
-(`sverify_duckdb.sink`, its runtime's `sink_writer`). DuckDB writes the Parquet files of the state or of
-the change, cast to the sink's schema. To find the rows a change deletes,
-DuckDB joins the sink's scan to the deleted rows by the model's row
-equality. The scan carries each row's file and position, and the join takes
-one position per deleted copy.
+A sink's first write, and every write that replaces its rows, commits
+Parquet files the node's engine writes: DuckDB, Polars and Spark each write
+the state, cast to the sink's schema with its NOT NULL columns and Iceberg's
+field ids, in a new directory of the table's (the runtime's `write_files`).
+The state never comes back to the Python process. Before the commit, the
+engine checks the rows against each constraint the sink adds, by the
+guarantee's plan, and the footers' NULL counts give the NOT NULL columns. A
+refused write removes its files.
+
+A change, on DuckDB, is written by DuckDB too (`sverify_duckdb.sink`, its
+runtime's `sink_writer`): the rows the change inserts, cast to the sink's
+schema. To find the rows a change deletes, DuckDB joins the sink's scan to
+the deleted rows by the model's row equality. The scan carries each row's
+file and position, and the join takes one position per deleted copy. On
+Polars and Spark a change goes through delta-rs and pyiceberg, since it is
+the size of the change.
 
 Sverify then commits the files:
 
-- For Delta, it commits add and remove actions in one transaction, with
-  statistics as delta-rs writes them and the transaction
-  `(app_id, epoch)`. The files holding deleted rows are rewritten without
-  them.
+- For Delta, it commits add and remove actions in one transaction, with the
+  transaction `(app_id, epoch)`. The files holding deleted rows are
+  rewritten without them.
 - For Iceberg, it commits a data file with the table's field ids and a
   position delete file, in one snapshot.
+
+The statistics come from the files' footers: row and NULL counts always, and
+a column's bounds only where the engine's Parquet writer fact says its
+footers bound the values (`<engine>-parquet-writer`). Spark's footers give
+NaN as a double's maximum, so a Spark-written sink has no double bounds.
+DuckDB's take -0.0 and 0.0 as one value, which readers that skip files
+order apart, so a DuckDB-written sink has none either.
 
 Readers of the sink's change feed see the rewritten files as deleted and
 added, which nets to the change. `python/tests/test_io_engine_sinks.py`

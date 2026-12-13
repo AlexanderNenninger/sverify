@@ -1,0 +1,13 @@
+{
+  "id": "F451",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#3573: `Request.underReference` says that the request's plan is read under the reference and that its run is the portable route. It stays false under the DuckDB lens, where a scalar double operation's overflow to ±∞ is a value and no issue, and under Substrait's own report. What decides it is whose verdict the run realizes, which a profile's table cannot say. The fix is docstrings, one Lean definition of the lifted names with Python's `NATIVE_VERDICT` pinned to it, and a test; no behaviour changes.",
+  "issues": [
+    3573
+  ],
+  "source": "fable-ruling-451-3573-underreference.md",
+  "note": "Asked by the session on #3573, which proposed listing the overflow under every profile but Substrait. Declined for three reasons. The maintainer ruled that `semantics=\"duckdb\"` models NaN and infinity as DuckDB computes them (U-2026-11-02-duckdb-mode-models-nan), and Python keeps the checker's issue list under that semantics, so the change would have listed the overflow and written its check. The flag also shuts the rewrite gates (`Confirm.lean`, `RunPlan.lean`), which F152 opens for a lifted plan only on its conditions. And `check_proved_on` takes the flag as a hypothesis. Polars's and Spark's tables choose `INFINITY` too and keep the issue, because their run is the portable route (F152's finding, F308); under the DuckDB lens the verdict is the checker's under `Profile.duckdb` and the run is native (F375). The checker's top-level report keeps the label `reference` under the lens, which F375's label check reads, and `underProfile`'s docstring says that the issues listed there are the lens's. No field is added to the engine's entry: an engine from outside has no verdict of its own that a native run realizes in 1.0. The table condition as a second conjunct waits for a second lifted semantics. Nothing was run when ruled. No D-number."
+}

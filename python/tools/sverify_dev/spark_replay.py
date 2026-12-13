@@ -779,10 +779,17 @@ def replay_file(
 
 # -- the control: sverify's Spark session reproduces the golden output ------------------
 
+#: Settings of the control's session beside sverify's. Spark 4.3 reads its own
+#: `ASOF JOIN` only with this one, and no SQL sverify writes reads it
+#: (spark-asof-join-scan, ruling 440), so `SPARK_CONF` leaves it alone: the
+#: control turns it on to reproduce the golden results of the `join-asof-*` files.
+CONTROL_CONF = {"spark.sql.join.asofJoin.enabled": "true"}
+
 
 def control(root: Path, names: Sequence[str]) -> dict[str, dict[str, bool]]:
     """For each golden file, whether a session with sverify's `SPARK_CONF`
-    reproduces each query's golden output (H1). Needs a JVM: homelab."""
+    (and `CONTROL_CONF`) reproduces each query's golden output (H1). Needs a
+    JVM: homelab."""
     import tempfile
 
     from pyspark.sql import SparkSession
@@ -796,6 +803,7 @@ def control(root: Path, names: Sequence[str]) -> dict[str, dict[str, bool]]:
             conf = {
                 **spark_tests.SUITE_CONF,
                 **SPARK_CONF,
+                **CONTROL_CONF,
                 "spark.sql.warehouse.dir": f"{tmp}/warehouse",
             }
             for k, v in conf.items():
@@ -880,6 +888,7 @@ def _session_for_replay() -> Any:
     conf = {
         **spark_tests.SUITE_CONF,
         **SPARK_CONF,
+        **CONTROL_CONF,
         "spark.sql.warehouse.dir": f"{tempfile.mkdtemp(prefix='spark-replay-')}/warehouse",
     }
     for k, v in conf.items():

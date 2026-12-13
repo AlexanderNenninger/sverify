@@ -321,6 +321,7 @@ reference:
       - profiles.plugins
       - profiles.PLUGIN_API
       - profiles.Finite
+      - profiles.probed_footer_type
       - engines.parts.PartsStore
       - engines.parts.PartsRows
       - engines.parts.Backend

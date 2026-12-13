@@ -103,6 +103,7 @@ __all__ = [
     "SQLFrontEnd",
     "Setting",
     "plugins",
+    "probed_footer_type",
 ]
 
 
@@ -253,6 +254,25 @@ class Profile:
     otherwise. None: the profile refuses no plan."""
 
 
+def probed_footer_type(t: pa.DataType) -> bool:
+    """The types the Parquet writer facts probe for footer bounds
+    (`python/scripts/probes/parquet_writer_bounds.py`): integers, doubles,
+    strings, booleans, dates, microsecond timestamps and decimals. A
+    runtime's `footer_bounds` takes at most these."""
+    import pyarrow as pa
+
+    return (
+        pa.types.is_integer(t)
+        or pa.types.is_float64(t)
+        or pa.types.is_string(t)
+        or pa.types.is_large_string(t)
+        or pa.types.is_boolean(t)
+        or pa.types.is_date32(t)
+        or (pa.types.is_timestamp(t) and t.unit == "us")
+        or pa.types.is_decimal(t)
+    )
+
+
 class Runtime[S](ABC):
     """Runs plans on an engine and keeps an incremental pipeline's state there
     (#1189): the part of a plugin that holds data. The plugin names the class;
@@ -380,6 +400,28 @@ class Runtime[S](ABC):
         `_SinkWriter`). Default: None, and a sink writes the Arrow tables
         through delta-rs or pyiceberg."""
         return None
+
+    def write_files(
+        self, rows: S | pa.Table, schema: pa.Schema, directory: str
+    ) -> list[str] | None:
+        """The rows of the weighted state `rows`, each as many times as its
+        weight, written by the engine as Parquet files in `directory`, which
+        it creates and which must not exist: a sink's files (#3746, ruling
+        449). The files take `schema`'s columns and types, NOT NULL where its
+        fields are, and Iceberg's field ids where its fields' metadata has
+        `PARQUET:field_id`. Returns the files written. Default: None, and a
+        sink writes the Arrow tables through delta-rs or pyiceberg."""
+        return None
+
+    def footer_bounds(self, t: pa.DataType) -> bool:
+        """Whether the footers of the files `write_files` writes bound the
+        values of a column of type `t`, NaN left out and -0.0 below 0.0, as
+        the engine's Parquet writer fact says: only then does a sink record
+        a footer's bounds, which every reader that skips files trusts
+        (ruling 449). -0.0 sits below 0.0 because Iceberg orders doubles so,
+        and arrow-rs's kernels, through which delta-rs and DataFusion prune,
+        do too. Default: False."""
+        return False
 
     @abstractmethod
     def merge(self, plan: str, schema: pa.Schema, a: S, b: S, *, keep: bool) -> S | pa.Table:

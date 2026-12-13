@@ -117,3 +117,18 @@ def test_a_bound_at_the_types_edge_is_none_on_its_own_side() -> None:
     assert str(_bound_value(99999, dec, dt.Decimal(5, 2), upper=False)) == "999.99"
     utc = _bound_value(0, {}, dt.Timestamp(timezone="UTC"), upper=False)
     assert utc == datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def test_a_bound_past_the_types_other_edge_is_none() -> None:
+    """A lower bound past the type's greatest value, or an upper bound below
+    its least, holds of no value of the type (an output that always raises,
+    `now() + 10**12` seconds): it is None, never an overflow (ruling 436 V1)."""
+    import ibis.expr.datatypes as dt
+
+    from sverify.report import _bound_value
+
+    past = 937864403200000000  # microseconds: past 9999-12-31
+    assert _bound_value(past, {}, dt.Timestamp(), upper=False) is None
+    assert _bound_value(-past, {}, dt.Timestamp(), upper=True) is None
+    assert _bound_value(10**7, {}, dt.date, upper=False) is None  # days
+    assert _bound_value(-(10**7), {}, dt.date, upper=True) is None

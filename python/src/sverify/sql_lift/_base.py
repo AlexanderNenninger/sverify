@@ -781,23 +781,12 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     _resolve_tables(tree, schemas)
     _check_aliases(tree, schemas)
     _check_using(tree, schemas)
-    _check_set_precedence(tree)
     _check_predicate_precedence(s, tree, query)
     _check_export_state(tree)
     catalog: dict[str, object] = {
         name: {col: _sql_type(s, t) for col, t in schema.items()}
         for name, schema in schemas.items()
     }
-    # `qualify` fails on a semi or anti join's USING key named without its table (SG-13),
-    # after it rewrites the join: found first.
-    semi = next(
-        (
-            j
-            for j in tree.find_all(sge.Join)
-            if (j.kind or "").upper() in ("SEMI", "ANTI") and j.args.get("using")
-        ),
-        None,
-    )
     _keep_case(tree)
     _name_unnest_columns(tree)
     try:
@@ -820,14 +809,6 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
             f"cannot resolve the SQL's names: {message}",
             hint="check the table and column names against the schemas you declared" + close,
             construct="NAME RESOLUTION",
-        ) from e
-    except ValueError as e:
-        if semi is None:
-            raise
-        raise Unsupported(
-            f"{semi.kind.upper()} JOIN … USING with its key unqualified is not supported yet; "
-            "write it with ON a.k = b.k",
-            construct="JOIN USING",
         ) from e
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
@@ -2876,11 +2857,7 @@ class _Lift:
         distinct = isinstance(arg, sge.Distinct)
         q = node.args.get("quantile") or node.expression
         if distinct:
-            if len(arg.expressions) == 2 and q is None and name.startswith("quantile_"):
-                # SQLGlot up to 30.8 reads `quantile_cont(DISTINCT x, 0.9)` with
-                # the fraction inside the DISTINCT.
-                q = arg.expressions[1]
-            elif len(arg.expressions) != 1:
+            if len(arg.expressions) != 1:
                 raise SqlUnsupported(
                     f"{_shown(node)}: DISTINCT of several values is not supported",
                     construct=_function(node),
@@ -3696,12 +3673,8 @@ def _grouping_sets(
             return [[index(item.this)]]
         return [[index(item)]]
 
-    # SQLGlot before 30.18 keeps ROLLUP, CUBE and GROUPING SETS in their own
-    # arguments; later versions list them with the keys (#442).
-    items = [] if group is None else [
-        *group.expressions,
-        *(x for a in ("grouping_sets", "cube", "rollup") for x in group.args.get(a) or []),
-    ]  # fmt: skip
+    # SQLGlot lists ROLLUP, CUBE and GROUPING SETS with the keys.
+    items = [] if group is None else group.expressions
     sets: list[list[int]] = [[]]
     for item in items:
         sets = [a + [k for k in b if k not in a] for a in sets for b in sets_of(item)]
@@ -3748,22 +3721,6 @@ def _check_export_state(tree: Any) -> None:
                 f"{_shown(a)}: EXPORT_STATE is not supported (SG-9); drop it to read the "
                 "aggregate's value",
                 construct="EXPORT STATE",
-            )
-
-
-def _check_set_precedence(tree: Any) -> None:
-    """Refuse `a UNION b INTERSECT c` (and with EXCEPT): SQLGlot reads the
-    chain left to right, `(a UNION b) INTERSECT c`, where SQL, DuckDB and
-    Spark bind INTERSECT first, `a UNION (b INTERSECT c)`
-    (docs/upstream/bugs/SG-11.json). A parenthesised operand is a subquery to
-    SQLGlot, and is read as written."""
-    for node in tree.find_all(sge.Intersect):
-        if isinstance(node.this, sge.Union | sge.Except):
-            raise SqlUnsupported(
-                f"INTERSECT after {_keywords(node.this)} without parentheses: SQLGlot reads "
-                "it left to right, where INTERSECT binds first (SG-11)",
-                hint="write the INTERSECT in parentheses: a UNION (b INTERSECT c)",
-                construct="INTERSECT",
             )
 
 
