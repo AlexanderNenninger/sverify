@@ -93,7 +93,7 @@ def test_an_alias_names_the_column_as_written() -> None:
         "(WITH monthly_sales AS (SELECT empid, dept, Jan AS jan, Feb AS feb FROM monthly_sales) "
         "SELECT empid, dept, 'x', 0 FROM monthly_sales)",
         # A recursive WITH: not read.
-        "WITH RECURSIVE s AS (SELECT empid, Jan AS jan, Feb AS feb FROM monthly_sales) "
+        "WITH RECURSIVE s AS (SELECT empid, Jan AS jAN, Feb AS fEB FROM monthly_sales) "
         "SELECT * FROM s UNPIVOT(sales FOR month IN (jan, feb))",
     ],
 )
