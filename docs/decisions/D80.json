@@ -9,7 +9,8 @@
     1098
   ],
   "amended_by": [
-    "F434"
+    "F434",
+    "U-2026-12-13-clock-range"
   ],
   "source": "docs/decisions.md",
   "note": "Rulings 385 and 386 (2026-12-10), on the maintainer's milestone decision of 2026-12-10 (\"Bring it into M4\"). #1098's body calls it D32 and later reserved D33; neither is its number."
