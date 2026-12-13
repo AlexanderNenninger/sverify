@@ -3363,7 +3363,6 @@ class ContractedTransform:
         """The `Report` of the proof of the postconditions in the last call,
         or None before the first call: the report of this transform, as a
         node's `report` is the node's."""
-        self._counterexamples: int | None = None
         self._cache: dict[tuple, Report] = {}
         functools.update_wrapper(self, fn)
 
@@ -3410,6 +3409,7 @@ class ContractedTransform:
         inputs: Collection[str] = (),
         infer: bool = False,
         unread: Mapping[str, ibis.Schema] | None = None,
+        counterexamples: int | None = None,
     ) -> Report:
         """Prove `ensures` of `body`, inferring bounds on the tables in
         `inputs` with `infer` (`infer_bounds`). `unread` holds the schemas
@@ -3429,9 +3429,7 @@ class ContractedTransform:
                 "ibis.literal(...)"
             )
         inputs = frozenset(inputs)
-        budget = (
-            default_counterexamples() if self._counterexamples is None else self._counterexamples
-        )
+        budget = default_counterexamples() if counterexamples is None else counterexamples
         key = (
             tag,
             inputs,
@@ -3486,6 +3484,7 @@ class ContractedTransform:
         conds: list[Condition],
         found: list[Discharged],
         entry: Collected | None = None,
+        counterexamples: int | None = None,
     ) -> _Abstraction:
         """Discharge this transformation's preconditions on a derived input by
         proving them from what produced it (assume-guarantee composition).
@@ -3511,7 +3510,13 @@ class ContractedTransform:
         )
         if not needed:
             return out
-        report = self._verify(inner.body, inner.assumptions, needed, f"link {param}")
+        report = self._verify(
+            inner.body,
+            inner.assumptions,
+            needed,
+            f"link {param}",
+            counterexamples=counterexamples,
+        )
         unproved = [c for c, e in _paired(needed, report) if not e.proved]
         if not unproved:
             return out
@@ -3601,6 +3606,9 @@ class ContractedTransform:
             counterexamples: Inputs tried per unproved postcondition for one
                 that breaks it (`sverify.counterexample`); 0 skips the
                 search. Default: `default_counterexamples()`, as a call uses.
+                A transform with an input of that name takes it as the input,
+                and searches with the default, unless the input is given by
+                position.
             **kwargs: The inputs by parameter name, likewise.
 
         Returns:
@@ -3611,6 +3619,12 @@ class ContractedTransform:
                 one is no table or schema (a source or a node: check the
                 transform on its `schema` instead).
         """
+        if (
+            counterexamples is not None
+            and "counterexamples" in self.signature.parameters
+            and "counterexamples" not in self.signature.bind_partial(*args).arguments
+        ):
+            kwargs["counterexamples"], counterexamples = counterexamples, None
         bound = self.signature.bind(*args, **kwargs)
         for name, value in bound.arguments.items():
             if isinstance(value, ir.Table):
@@ -3623,14 +3637,16 @@ class ContractedTransform:
                     f"not {type(value).__name__}"
                 )
             bound.arguments[name] = ibis.table(value, name=name)
-        before = self._counterexamples
-        self._counterexamples = counterexamples
         try:
-            self._build(bound.args, bound.kwargs, node=False, raise_unproved=False)
+            self._build(
+                bound.args,
+                bound.kwargs,
+                node=False,
+                raise_unproved=False,
+                counterexamples=counterexamples,
+            )
         except _VerificationError as e:  # from a link of a composed input
             self.report = e.report
-        finally:
-            self._counterexamples = before
         assert self.report is not None
         return self.report
 
@@ -3641,6 +3657,7 @@ class ContractedTransform:
         *,
         node: bool,
         raise_unproved: bool = True,
+        counterexamples: int | None = None,
     ) -> ir.Table:
         """The result and its proof. A `node` result (`nodes.derive`, on
         placeholder tables) has its runtime-checked postconditions checked
@@ -3675,7 +3692,7 @@ class ContractedTransform:
                 if self.check_requires:
                     self._check_on_data(value, param, conds, found)
                 continue
-            link = self._link(param, value, conds, found, entry)
+            link = self._link(param, value, conds, found, entry, counterexamples)
             _merge(external, link.external)
             _merge_policies(policies, link.policies)
             unproved_links += link.unproved_links
@@ -3708,6 +3725,7 @@ class ContractedTransform:
             {*base, *plain},
             self.on_inferred != "off",
             unread,
+            counterexamples,
         )
         # Inferred bounds on the inputs are preconditions like the rest:
         # checked on the data (or proved from metadata) and passed on,
