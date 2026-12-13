@@ -20,7 +20,7 @@ documentation they rest on:
   no `IS TRUE`, so it is `COALESCE(x, FALSE)`.
 * **Floats** are IEEE doubles; all NaNs are equal and NaN is above `'inf'`
   (documented), as in the model, which has one NaN. Values stay raw (D31,
-  #1461); Snowflake's treatment of the sign of a zero is for its recordings.
+  #1461); Snowflake's treatment of the sign of a zero is its profile's.
 * **Timestamps** are `TIMESTAMP_NTZ(6)`: wall-clock microseconds like Lean.
   Plain `TIMESTAMP` follows `TIMESTAMP_TYPE_MAPPING` and defaults to
   nanoseconds; `LTZ` would depend on the session time zone. There is no
@@ -31,12 +31,12 @@ documentation they rest on:
 * **Strings**: a backslash is an escape character in a quoted literal, so
   it is doubled. Without a collation, strings compare by UTF-8 bytes, which
   is Lean's code point order; `LENGTH`, `POSITION` and `SUBSTR` count
-  characters; `POSITION('' IN s)` is 1, as probed (it is not documented).
+  characters; `POSITION('' IN s)` is 1, which is not documented.
   Regular expressions are POSIX extended with Perl's `\\d`,
   `\\w` and `\\s` (black boxes in Lean); a search is `REGEXP_COUNT(s, p) > 0`,
   where `REGEXP_LIKE` would match the whole string and `REGEXP_INSTR` of the
-  empty string is 0 even for a pattern that matches it (Snowflake behaviour
-  recorded privately). `SUBSTR` wraps positions and
+  empty string is 0 even for a pattern that matches it (Snowflake differs
+  here). `SUBSTR` wraps positions and
   lengths at 32 bits, so they are clamped below 2^31 and raise from 2^32 on.
   `UPPER`, `LOWER` and patterns
   with `\\d`, `\\w` or `\\s` raise on non-ASCII text, where Snowflake's
@@ -45,7 +45,7 @@ documentation they rest on:
   session's `WEEK_START` and `WEEK_OF_YEAR_POLICY`, so the SQL uses the ISO
   forms (`DAYOFWEEKISO`, `WEEKISO`) and truncates to Monday itself. There is
   no sub-minute millisecond part: it is `SECOND` and `NANOSECOND` combined.
-  `TIMESTAMP_NTZ` holds years 0 to 302024 (snowflake-date-range), so the
+  `TIMESTAMP_NTZ` holds years 0 to 302024, so the
   writer raises outside the reference's timestamps, 0001-01-01 to
   9999-12-31, before `date_part` (D32). `DATEADD(MONTH, …)`
   clamps to the end of a shorter month, as `Time.addMonths` does.
@@ -63,8 +63,7 @@ documentation they rest on:
   no such shift yet and is refused.
 * **Identifiers** fold to upper case unless quoted; every one is quoted.
 
-The Snowflake behaviour behind these was probed on Snowflake 10.40.102 and is
-recorded privately.
+`sverify_snowflake`'s profile states the versions these hold for.
 """
 
 from __future__ import annotations
@@ -75,10 +74,23 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
-from sverify import _functions
-from sverify._plan_read import SUBSTR_MAX
-from sverify._unsupported import ISSUE_1725, SNOWFLAKE_OUT_OF_TREE
-from sverify.sql.core import Dec, Dialect, GuardIssue, Kind, Lst, Unsupported, _timestamp_text
+from sverify.sql.core import (
+    BITWISE,
+    FMATH,
+    Dec,
+    Dialect,
+    GuardIssue,
+    Kind,
+    Lst,
+    Unsupported,
+    _timestamp_text,
+)
+
+#: Where #1725 is: a UTC-zoned timestamp (an instant), which the writer has no map for yet.
+ISSUE_1725 = "see #1725, https://github.com/AlexanderNenninger/sverify/issues/1725"
+#: The plan language's bound on a substring's start and length
+#: (`Text.substrInRange`), as the core's plan reader holds it.
+SUBSTR_MAX = 2**32
 
 I64_MIN, I64_MAX = -(2**63), 2**63 - 1
 INT32_MAX = 2**31 - 1
@@ -113,19 +125,13 @@ class SnowflakeDialect(Dialect):
     # the Lean model uses, and its bit shifts are not 64-bit.
     refusals: ClassVar[Mapping[str, str]] = {
         **{
-            f.name: f"Snowflake's {f.name.upper()} is not documented to be C's libm, "
+            f: f"Snowflake's {f.upper()} is not documented to be C's libm, "
             "which the Lean model uses"
-            for f in _functions.FUNCTIONS
-            if f.op == "fmath"
+            for f in FMATH
         },
         "atan2": "Snowflake's ATAN2 is not documented to be C's libm",
-        **{
-            f.name: f"Snowflake's bit shifts are not 64-bit ({f.name})"
-            for f in _functions.FUNCTIONS
-            if f.op == "bit" and "shift" in f.name
-        },
+        **{f: f"Snowflake's bit shifts are not 64-bit ({f})" for f in BITWISE if "shift" in f},
     }
-    not_yet = SNOWFLAKE_OUT_OF_TREE
     # Snowflake tables have no row order, so ties and the rows of a `LIMIT` are open.
     rows = "multiset"
 
@@ -157,8 +163,7 @@ class SnowflakeDialect(Dialect):
         has no RAISE function, but casting a non-numeric (non-boolean) string
         is an error that quotes the string. It depends on `dep` so it cannot
         be folded at compile time, and is NULL when `dep` is. A cast to
-        `VARCHAR` never fails, so a string's raise goes through a `NUMBER`
-        (Snowflake behaviour recorded privately)."""
+        `VARCHAR` never fails, so a string's raise goes through a `NUMBER`."""
         msg = self.str_lit(f"sverify: {message}: ")
         if kind == "str":
             return f"TO_VARCHAR(CAST({msg} || TO_VARCHAR({dep}) AS NUMBER(38,0)))"
@@ -198,8 +203,7 @@ class SnowflakeDialect(Dialect):
 
     def range_time_key(self, x: str) -> str:
         # A RANGE offset over a timestamp: the key as microseconds since the
-        # epoch takes any offset exactly (Snowflake behaviour recorded
-        # privately).
+        # epoch takes any offset exactly.
         return f"DATE_PART(EPOCH_MICROSECOND, {x})"
 
     # Integers: exact NUMBER(38,0) arithmetic, then the i64 range check.
@@ -271,8 +275,7 @@ class SnowflakeDialect(Dialect):
         return f"({a} = {b})"
 
     def not_distinct(self, a: str, b: str) -> str:
-        # Equality with NULL equal to NULL, as the CASE gives it (Snowflake
-        # behaviour recorded privately).
+        # Equality with NULL equal to NULL, as the CASE gives it.
         return f"EQUAL_NULL({a}, {b})"
 
     def float_lt(self, a: str, b: str) -> str:
@@ -346,7 +349,7 @@ class SnowflakeDialect(Dialect):
 
     def window_float_sum(self, v: str, over: str, moving: bool) -> str:
         # Snowflake's own SUM over a moving frame can fall outside the plan's
-        # bound (Snowflake behaviour recorded privately). A moving frame's
+        # bound: Snowflake differs here. A moving frame's
         # values are collected and added anew: some order of the frame's own
         # values, within the plan's bound. ARRAY_AGG skips NULLs, as SUM does.
         if not moving:
@@ -362,14 +365,13 @@ class SnowflakeDialect(Dialect):
     def float_mod(self, a: str, b: str) -> str:
         raise self.to_duckdb(
             "Snowflake's MOD of doubles is a - b * TRUNC(a / b) with each step rounded, which "
-            "differs from the reference's fmod where the quotient is large (Snowflake behaviour "
-            "recorded privately)",
+            "differs from the reference's fmod where the quotient is large",
             "see #852",
         )
 
     def stat_input(self, x: str, partition: Sequence[str]) -> str | None:
         # Snowflake's VAR_* and STDDEV_* of doubles cancel catastrophically on
-        # values far from their mean (Snowflake behaviour recorded privately).
+        # values far from their mean: Snowflake differs here.
         # On values shifted by their group's mean its formula is the
         # corrected two-pass algorithm of Chan, Golub and LeVeque (#1023);
         # the shift keeps the reference's value (`momentNum_shift`).
@@ -401,8 +403,7 @@ class SnowflakeDialect(Dialect):
 
     def substring(self, s: str, start: str, length: str | None) -> str:
         """`SUBSTR` reads its start and length as 32-bit integers, wrapping
-        larger ones (Snowflake behaviour recorded privately): a start of 2^32 + 2 is 2, a
-        length of 2^31 is negative. No string is 2^31 - 1 characters long
+        larger ones: Snowflake differs here. No string is 2^31 - 1 characters long
         (128 MiB at most), so anything from there on is clamped to it. From
         2^32 on, outside `Text.substrInRange`, the SQL raises as the other
         engines do. `Lowering.substring` passes a start of at least 1, and a
@@ -443,15 +444,15 @@ class SnowflakeDialect(Dialect):
 
     def regex_search(self, s: str, pattern: str) -> str:
         # REGEXP_COUNT, not REGEXP_INSTR: a search of '' for `^$` or `x*`
-        # holds, and REGEXP_INSTR('', p) is 0 (Snowflake behaviour recorded privately).
+        # holds, where REGEXP_INSTR('', p) differs.
         return f"(REGEXP_COUNT({s}, {self.str_lit(pattern)}) > 0)"
 
     def case_differs(self, s: str, which: Literal["upper", "lower"]) -> str:
-        # Snowflake's case mapping is recorded privately; until its table is, `UPPER` and
-        # `LOWER` of anything but a literal are refused (D51).
+        # Snowflake's case mapping differs from the reference's; until its table is
+        # stated, `UPPER` and `LOWER` of anything but a literal are refused (D51).
         raise self.to_duckdb(
             f"the snowflake writer does not run {which.upper()} on non-literal text yet: "
-            "Snowflake's case mapping is recorded privately (D51)"
+            "Snowflake's case mapping is not stated (D51)"
         )
 
     # Logic
@@ -461,8 +462,7 @@ class SnowflakeDialect(Dialect):
 
     def where(self, a: str) -> str:
         # A `WHERE` drops NULL as it drops FALSE. Snowflake cannot evaluate a
-        # correlated `EXISTS` whose correlation sits inside `COALESCE`
-        # (002031 "Unsupported subquery type"; Snowflake behaviour recorded privately).
+        # correlated `EXISTS` whose correlation sits inside `COALESCE`.
         return a
 
     # Windows

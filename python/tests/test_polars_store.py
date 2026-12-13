@@ -91,3 +91,48 @@ def _merge_plan(schema: pa.Schema) -> str:
     plan = m.plan()
     assert plan is not None
     return plan
+
+
+def test_the_store_caps_the_read_ahead_of_its_own_runs(monkeypatch, tmp_path):
+    """#4125, ruling 453: the store caps Polars's Parquet read-ahead while it
+    runs a query over its parts (`polars-streaming-parquet-memory`), and puts
+    back what was there after, on failure too; a value the user set wins."""
+    import os
+
+    from sverify_polars import engine
+
+    backend = polars_store.BACKEND
+    var, cap = polars_store.PREFETCH, str(polars_store.PREFETCH_ROW_GROUPS)
+    seen: list[str | None] = []
+    collect, sink = engine.collect, engine.sink_parquet
+
+    def watched(run):
+        def run_and_see(*a, **k):
+            seen.append(os.environ.get(var))
+            return run(*a, **k)
+
+        return run_and_see
+
+    monkeypatch.setattr(engine, "collect", watched(collect))
+    monkeypatch.setattr(engine, "sink_parquet", watched(sink))
+    monkeypatch.delenv(var, raising=False)
+    table = weighted([(1, "a", 1.5, 1)])
+    backend.write(backend.frame(table), table.schema, str(tmp_path / "part"))
+    backend.arrow(backend.frame(table), table.schema)
+    assert seen == [cap, cap]  # the sink and the collect ran capped
+    assert var not in os.environ  # and the cap is gone after
+    with backend.sized():
+        with backend.sized():  # nested: the inner end keeps the outer's cap
+            pass
+        assert os.environ[var] == cap
+    assert var not in os.environ
+    with pytest.raises(RuntimeError), backend.sized():
+        raise RuntimeError
+    assert var not in os.environ
+    with backend.sized():
+        os.environ[var] = "8"  # the user sets it while the store runs
+    assert os.environ[var] == "8"
+    monkeypatch.setenv(var, "64")  # the user's own value
+    seen.clear()
+    backend.arrow(backend.frame(table), table.schema)
+    assert seen == ["64"] and os.environ[var] == "64"

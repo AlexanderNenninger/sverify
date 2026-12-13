@@ -41,14 +41,16 @@ CHANGE = 1_000
 
 
 def rows(lo: int, hi: int) -> pa.Table:
+    """The rows with ids `lo..hi`, each a function of its id alone, so that
+    any range is made without the rows before it (#4125)."""
     ids = np.arange(lo, hi, dtype=np.int64)
-    rng = np.random.default_rng(lo)
+    mixed = ids.astype(np.uint64) * np.uint64(0x9E3779B97F4A7C15)  # wraps: a hash
     return pa.table(
         {
             "id": ids,
-            "cust": rng.integers(0, 1000, ids.size),
-            "amount": rng.random(ids.size) + 1,
-            "qty": rng.integers(1, 9, ids.size),
+            "cust": (mixed % np.uint64(1000)).astype(np.int64),
+            "amount": (mixed >> np.uint64(11)).astype(np.float64) / 2.0**53 + 1,
+            "qty": (ids % 8 + 1).astype(np.int64),
         }
     )
 
@@ -60,8 +62,9 @@ def inserted(n: int) -> pa.Table:
 
 def deleted(n: int) -> pa.Table:
     """The rows a delete removes from an input of `n` rows: its first
-    `CHANGE`, as the input holds them."""
-    return rows(0, n).slice(0, CHANGE)
+    `CHANGE`, made alone. Slicing them from the whole input built it in the
+    driver, which was most of the delete's measured peak (#4125)."""
+    return rows(0, min(n, CHANGE))
 
 
 class Direct:

@@ -149,14 +149,14 @@ def test_a_sorted_root_sorts_by_its_keys_under_a_multiset(case):
     """Under `rows="multiset"` a root sort, or a top-N, sorts the result by its
     own keys and numbers no rows, in every dialect (#2186, ruling 217 S3);
     ties stay open, so on DuckDB the rows are the sequence run's up to ties."""
-    from sverify.sql.snowflake import SNOWFLAKE
+    from _snowflake import SNOWFLAKE
     from sverify_spark.dialect import SPARK
 
     expr, key = SORTED[case]
     report = sv.verify(expr)
     assert report.internal_plan is not None
     plan = written_plan(report.internal_plan)
-    for d in (DUCKDB, SPARK, SNOWFLAKE):
+    for d in (x for x in (DUCKDB, SPARK, SNOWFLAKE) if x is not None):
         sql = to_sql(plan, d, rows="multiset")
         assert "ROW_NUMBER" not in sql.upper(), (d.name, sql)
     import duckdb
