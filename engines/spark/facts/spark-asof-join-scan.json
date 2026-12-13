@@ -1,0 +1,76 @@
+{
+  "id": "spark-asof-join-scan",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "`ASOF JOIN` scans a key group from its start for each left row",
+  "verdict": "quadratic in the rows of a key group; sverify does not write `ASOF JOIN` at 4.3",
+  "area": "execution",
+  "options": [],
+  "constructs": [
+    "ASOF JOIN",
+    "LEFT ASOF JOIN"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": [
+      "true"
+    ],
+    "spark.sql.join.asofJoin.enabled": [
+      "true"
+    ]
+  },
+  "description": [
+    "Spark 4.3.0 runs `l [LEFT] ASOF JOIN r MATCH_CONDITION (l.t >= r.t) ON l.k = r.k` as `SortMergeAsOfJoin` over both sides sorted by the keys and `t`. For each left row the operator opens a new iterator on the buffered right rows of the row's key group and reads them from the group's start until the condition turns false (`SortMergeAsOfJoinScanner.findBestBackwardForward`). A left row late in its group reads most of the group, so a group of m rows a side costs about m²/2 steps, whatever the number of groups.",
+    "Measured with two key groups: doubling the rows of a group takes about four times as long, where the union and the window of spark-asof-union-window stay flat. The time depends on the rows of the largest groups, not on the rows in all.",
+    "Spark's master branch has a scan that reads the right side once (the cursor scan of `SortMergeAsOfJoinExec` there, behind `sortMergeAsOfJoinCursorScanEnabled`); 4.3.0 has none.",
+    "So sverify writes no `ASOF JOIN` for Spark at this version (ruling 440): a quadratic algorithm is no route for user data. When the pinned minor changes (D70) this fact is probed again, and writing `ASOF JOIN` on a version whose operator reads the right side once is a new decision."
+  ],
+  "reference": [
+    "The reference states no cost. `sverify.asof_join` is run by one sorted pass on each engine (#3824); on Spark that pass is the union and the window (spark-asof-union-window), not this operator."
+  ],
+  "status": "decided",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-13",
+      "method": "source-reading",
+      "checked_by": "Claude session for #3933",
+      "evidence": [
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/core/src/main/scala/org/apache/spark/sql/execution/joins/SortMergeAsOfJoinExec.scala#L385-L409",
+          "note": "`findBestBackwardForward`: `val iter = rightGroupBuffer.generateIterator()` per left row, then a loop over the group that returns at the first row past the condition"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/joins/SortMergeAsOfJoinExec.scala",
+          "note": "master, read on 2026-12-13: a cursor scan that reads the right side once and never steps back; not in v4.3.0"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-13",
+      "method": "probe",
+      "checked_by": "Claude session for #3933 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/asof_window.py",
+          "note": "the last lines: n rows a side in two key groups, each form's time for `SELECT count(*), count(v), sum(v), sum(rt)` over the join: python engines/spark/probes/asof_window.py 20000 40000 80000"
+        },
+        {
+          "sql": "asof_window.py: timing",
+          "observed": "20000 rows a side, 10000 a group: ASOF JOIN 2.86 s, union and window 0.15 s, same result: True"
+        },
+        {
+          "sql": "asof_window.py: timing",
+          "observed": "40000 rows a side, 20000 a group: ASOF JOIN 10.73 s, union and window 0.13 s, same result: True"
+        },
+        {
+          "sql": "asof_window.py: timing",
+          "observed": "80000 rows a side, 40000 a group: ASOF JOIN 41.03 s, union and window 0.19 s, same result: True"
+        }
+      ],
+      "notes": "One run on a laptop that ran other work: the times are for their ratio, not for their size. #3933 has the numbers of a quiet machine."
+    }
+  ],
+  "issues": [
+    3933
+  ]
+}
