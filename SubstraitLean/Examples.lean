@@ -266,6 +266,7 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.mayIssues_sound_all
 #print axioms Substrait.Rel.noIssue_of_sumsFit
 #print axioms Substrait.floatSumCR_mem
+#print axioms Substrait.floatAvgCR_within
 #print axioms Substrait.floatAvgCR_mem
 #print axioms Substrait.floatSumCR_sign
 #print axioms Substrait.floatSumCR_perm
