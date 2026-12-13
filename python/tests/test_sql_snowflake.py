@@ -317,10 +317,15 @@ def test_moving_window_sums_of_doubles_add_the_frame_anew(label, native):
     case = next(c for c in coverage.CASES if c.label == label)
     plan = json.loads(written_plan(to_substrait_json(case.build())))
     sql = to_sql(plan, SNOWFLAKE, deterministic=True, rows="sequence")
-    reduce = re.compile(
-        r"REDUCE\(ARRAY_AGG\(s\d+\.\"c2\"\) OVER \([^)]*ROWS BETWEEN 2 PRECEDING AND CURRENT ROW\),"
-        r" CAST\(0 AS FLOAT\), \(acc FLOAT, x VARIANT\) -> acc \+ CAST\(x AS FLOAT\)\)"
+    # The frame's values, collected (the writer may name the window a column
+    # of its own, which `REDUCE` reads), and added anew.
+    collect = re.compile(
+        r"ARRAY_AGG\(s\d+\.\"c2\"\) OVER \([^)]*ROWS BETWEEN 2 PRECEDING AND CURRENT ROW\)"
     )
+    reduce = re.compile(
+        r"REDUCE\([^,]+, CAST\(0 AS FLOAT\), \(acc FLOAT, x VARIANT\) -> acc \+ CAST\(x AS FLOAT\)\)"
+    )
+    assert bool(collect.search(sql)) is not native
     assert bool(reduce.search(sql)) is not native
     assert ("SUM(" in sql) is native
     sqlglot.parse_one(sql, read="snowflake")
