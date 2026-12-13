@@ -1064,10 +1064,10 @@ rewrite and ASOF differential tests run on DuckDB too.
 Sverify itself holds no Snowflake writer or profile. The
 `sverify-snowflake` package in
 [`engines/snowflake/`](../engines/snowflake/README.md) (`sverify[snowflake]`)
-brings the SQL writer, the profile (`semantics="snowflake"`), its Lean
-proofs, built into a checker of its own, and a runner on a Snowflake
-connection. Its evidence is private. The checks in this section run the
-package's writer on an emulator,
+brings the SQL writer, the profile (`semantics="snowflake"`), its Lean proofs,
+built into a checker of its own,
+and a runner on a Snowflake connection. Its evidence is private. The checks
+in this section run the package's writer on an emulator,
 [fakesnow](https://github.com/tekumara/fakesnow).
 
 `to_sql(plan, SNOWFLAKE)` (from `sverify_snowflake.dialect`, in
