@@ -473,6 +473,16 @@ def _result_schema(transform: Transform, schemas: Mapping[str, Any], semantics: 
     return transform.schema()
 
 
+def _stated_labels(requires: Mapping[str, Sequence[Condition]]) -> dict[str, list[str]]:
+    """The labels of the preconditions the caller stated, by input: on the
+    context only those on its parameters, not its key (D80)."""
+    out = {
+        t: [label(c) for c in cs if t != _context.CONTEXT or isinstance(c, _context.Stated)]
+        for t, cs in requires.items()
+    }
+    return {t: labs for t, labs in out.items() if labs or t != _context.CONTEXT}
+
+
 def _request_labels(
     requires: Mapping[str, Sequence[Condition]],
     planned: Sequence[tuple[str, Condition]],
@@ -594,6 +604,16 @@ def bind_params(expr: ir.Table, params: Mapping[ir.Scalar, Any]) -> ir.Table:
         TypeError: A key is not an `ibis.param`, or a value does not fit its
             type.
     """
+    return expr.op().replace(_literals(params)).to_expr()
+
+
+def _literals(params: Mapping[ir.Scalar, Any]) -> dict[Any, Any]:
+    """Each `ibis.param` node in `params` with its value's literal node.
+
+    Raises:
+        TypeError: A key is not an `ibis.param`, or a value does not fit its
+            type.
+    """
     mapping: dict[Any, Any] = {}
     for p, value in params.items():
         op = p.op() if isinstance(p, ir.Expr) else None
@@ -604,7 +624,7 @@ def bind_params(expr: ir.Table, params: Mapping[ir.Scalar, Any]) -> ir.Table:
         except Exception as e:  # noqa: BLE001 - Ibis raises several kinds
             raise TypeError(f"{value!r} is not a value of the parameter's type {op.dtype}") from e
         mapping[op] = lit.op()
-    return expr.op().replace(mapping).to_expr()
+    return mapping
 
 
 def _refuse_context_named(tables: Mapping[str, Any] | None, *conditions: Any) -> None:
@@ -710,7 +730,7 @@ def verify(
     query: Transform | Query,
     /,
     *,
-    requires: Mapping[str, Sequence[Condition]] | Sequence[Condition] | None = None,
+    requires: Mapping[Any, Sequence[Condition]] | Sequence[Condition] | None = None,
     ensures: Sequence[Condition] = (),
     tables: Mapping[str, ibis.Schema | ir.Table] | None = None,
     counterexamples: int | None = None,
@@ -752,7 +772,10 @@ def verify(
         requires: Preconditions, as a mapping from input table name to its
             conditions (Ibis expressions, SQL snippets, `unique` or
             `references`), or, for a transformation with one input, a list
-            of its conditions. They are assumed, not checked. Default: none.
+            of its conditions. An unbound `ibis.param` is a key too, with
+            Ibis conditions over parameters, where `_` is the parameter
+            (`{threshold: [_ > 0]}`). They are assumed, not checked.
+            Default: none.
         ensures: Postconditions on the output to prove, including `unique`
             keys. Default: none, which still reports the facts and possible
             runtime errors.
@@ -811,7 +834,9 @@ def verify(
 
     Raises:
         ValueError: `requires` names an unknown table, `unique` or
-            `references` names an unknown column or table, or the checker
+            `references` names an unknown column or table, a parameter's
+            condition is refused (`_context.stated`), a condition on a table
+            or a postcondition reads an unbound parameter, or the checker
             fails on the request (for example on a plan outside the Lean
             model).
 
@@ -874,13 +899,18 @@ def verify(
         context = _context.of_sql(transform, semantics)
     else:
         transform, context, unbound = _context.of_ibis(transform, semantics, len(bound) + 1)
+    # A parameter is an input too: `requires` may key its conditions by
+    # it (ruling 434, C1), and they become the context's.
+    requires, by_param = _context.keyed(requires)
+    stated = _context.stated(by_param, unbound, _literals(params or {}))
+    _context.refuse_reads(unbound, requires, ensures)
     _refuse_context_named(tables, requires, ensures)
     by_input = requires_by_input(requires, inputs)
     ensures = expand_keys(ensures)
     _distinct(by_input, ensures)
     if context is not None:
         tables = {**(tables or {}), _context.CONTEXT: context}
-        by_input = {**by_input, _context.CONTEXT: [_unique()]}
+        by_input = {**by_input, _context.CONTEXT: [_unique(), *stated]}
     report = infer_bounds(
         transform,
         requires=by_input,
@@ -1008,7 +1038,13 @@ def infer_bounds(
         observed or _observation.PLAN_BOUND,
     )
     # The context's key holds by construction: a run binds one row (D80).
-    conditions = {t: list(cs) for t, cs in requires.items() if t != _context.CONTEXT}
+    # A condition stated on a parameter is checked on the binding (ruling
+    # 434, C5).
+    conditions = {
+        t: [c for c in cs if t != _context.CONTEXT or isinstance(c, _context.Stated)]
+        for t, cs in requires.items()
+    }
+    conditions = {t: cs for t, cs in conditions.items() if cs or t != _context.CONTEXT}
     _merge(conditions, report._inferred)
     report._conditions = conditions
     out = _observed(report, observed or _observation.PLAN_BOUND, ensures)
@@ -1963,8 +1999,9 @@ def _prove_once(
         request=contract,
         semantics=semantics,
         _dialect=dialect,
-        # The context's key is sverify's, not the user's (D80).
-        requires={t: [label(c) for c in cs] for t, cs in requires.items() if t != _context.CONTEXT},
+        # The context's key is sverify's, not the user's (D80); a condition
+        # stated on a parameter is the user's (ruling 434, C5).
+        requires=_stated_labels(requires),
         ensures=checked,
         facts=facts,
         issues=_issues(
