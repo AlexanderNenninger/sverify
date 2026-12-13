@@ -28,9 +28,11 @@ without groups at the root, which every engine computes and returns.
 * `assumedCheck`: the sites of a list of issues as one plan, and the issue
   each column checks.
 
-A theorem (the check passes only where `Rel.AssumedHold` holds) can follow;
-the report and `Report._check_assumed` rest on the plan's output values,
-never on an optimizer setting.
+On expressions the flags are sound: where evaluating `e` overflows to `±∞`
+on a row, `e.assumedFlag p` holds on that row (`Expr.assumedFlag_of_issue`).
+Carrying this through the plan's sites to the check's row is #4020's next
+step. The report and `Report._check_assumed` rest on the plan's output
+values, never on an optimizer setting.
 -/
 
 namespace Substrait
