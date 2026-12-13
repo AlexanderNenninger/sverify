@@ -207,15 +207,24 @@ def test_a_scan_by_field_id_needs_the_session_s_settings(tmp_path, off):
     assert spark_scan(spark, scan).toArrow().column("id").to_pylist() == [7]
 
 
-def test_doubles_are_as_the_model_has_them(tmp_path):
+def test_doubles_are_read_raw(tmp_path):
     f = tmp_path / "a.parquet"
     pq.write_table(pa.table({"x": pa.array([-0.0, float("nan"), None, 1.5])}), f)
     got = spark_scan(session(), Scan((str(f),), pa.schema([("x", pa.float64())]))).toArrow()
-    assert sorted(str(v) for v in got.column("x").to_pylist() if v == v and v is not None) == [
-        "0.0",
-        "1.5",
-    ]
-    assert str(got.column("x").to_pylist()[0]) in ("0.0", "nan")
+    xs = sorted((v for v in got.column("x").to_pylist() if v == v and v is not None), key=str)
+    assert [str(v) for v in xs] == ["-0.0", "1.5"]
+
+
+def test_nans_beyond_the_file_statistics(tmp_path):
+    """Parquet statistics leave NaN out (min = max = 0.5 here), and Spark skips
+    row groups by them on a bare column (docs/upstream/bugs/DD-4.json): the scan's
+    columns hide them, so a NaN stays above every double."""
+    from pyspark.sql import functions as F
+
+    f = tmp_path / "a.parquet"
+    pq.write_table(pa.table({"x": pa.array([0.5, float("nan")])}), f)
+    got = spark_scan(session(), Scan((str(f),), pa.schema([("x", pa.float64())])))
+    assert got.filter(F.col("x") > 100.0).count() == 1
 
 
 def test_a_where_is_duckdb_sql_and_stays_on_the_arrow_route(tmp_path):
