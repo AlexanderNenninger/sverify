@@ -103,13 +103,13 @@ except UnsupportedError as e:
 
 ## Registering the plugin
 
-Check the interface before anything else, as [Register the plugin](how-to-engine-from-outside.md#register-the-plugin) explains, and state the plugin:
+Check the interface before anything else, as [Register the plugin](how-to-engine-from-outside.md#register-the-plugin) explains, and state the plugin. `BUILT_FOR` is the value of `sverify.profiles.PLUGIN_API` in the sverify release you build against:
 
 ```python
-# skip: the value changes with each release; your package names the one it was built for
+# skip: BUILT_FOR is your package's own constant
 from sverify.profiles import PLUGIN_API
 
-if PLUGIN_API != 9:
+if PLUGIN_API != BUILT_FOR:
     raise ImportError("sverify-toysql needs the sverify it was built for")
 ```
 
