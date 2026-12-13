@@ -282,8 +282,8 @@ theorem Rel.looseExact_mem {cat : Catalog} :
     simp only [loose, eval, List.mem_append, looseExact_mem h.1, looseExact_mem h.2]
   | .join a b .left on, h, row => by
     simp only [looseExact, Bool.and_eq_true] at h
-    simp only [loose, eval, List.mem_flatMap, mem_leftJoinRow, loose_arity, looseExact_mem h.1,
-      looseExact_mem h.2]
+    simp only [loose, ↓eval_filter_true, ↓arity_filter, eval, List.mem_flatMap, mem_leftJoinRow,
+      loose_arity, looseExact_mem h.1, looseExact_mem h.2]
 
 theorem Rel.mem_loose {cat : Catalog} :
     ∀ {r : Rel}, r.looseSub = true → ∀ row ∈ r.eval cat, row ∈ r.loose.eval cat
@@ -329,8 +329,8 @@ theorem Rel.mem_loose {cat : Catalog} :
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [eval, List.mem_flatMap] at h
     obtain ⟨x, hx, h⟩ := h
-    simp only [loose, eval, List.mem_flatMap, loose_arity, mem_leftJoinRow,
-      looseExact_mem hs.2]
+    simp only [loose, ↓eval_filter_true, ↓arity_filter, eval, List.mem_flatMap, loose_arity,
+      mem_leftJoinRow, looseExact_mem hs.2]
     exact ⟨x, mem_loose hs.1 x hx, mem_leftJoinRow.mp h⟩
 
 omit [Boxes.Ambient] in
