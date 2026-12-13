@@ -1269,16 +1269,6 @@ where
 
 end Request
 
-/-- The arguments of the plan's aggregate and window measures: where an
-overflow to `±∞` is an issue under every profile (`Request.underReference`). -/
-def _root_.Substrait.Rel.aggArgs : Rel → List Expr
-  | .read _ | .values _ _ => []
-  | .fetch r _ _ | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .distinct r
-  | .unnest r _ => r.aggArgs
-  | .window r _ _ fns => r.aggArgs ++ (WinFn.aggs fns).map (·.arg)
-  | .aggregate r _ ms => r.aggArgs ++ ms.map (·.arg)
-  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.aggArgs ++ b.aggArgs
-
 namespace Request
 
 variable (R : Request)
