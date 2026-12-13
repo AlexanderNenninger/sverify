@@ -1,0 +1,20 @@
+{
+  "id": "F434",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "An unbound `ibis.param` is an unknown of its type (#354): a column `param{k}` of the context source, nullable as its type is, bound once per run by the caller through `Report.run(params=...)`; no engine fact gates it, so it runs on every engine; every unbound parameter needs a value and an extra or already-bound key is refused before the run; one rendering everywhere (`param1 (int64) = 5`), counterexamples included; `to_sql`, transforms, pipelines and sinks refuse an unbound parameter; unsupported types are refused by name; a `requires` keyed by a parameter may come in a second PR.",
+  "issues": [
+    354,
+    1098
+  ],
+  "amends": [
+    "F210",
+    "F386",
+    "F391",
+    "D80"
+  ],
+  "source": "fable-ruling-434-354-ibis-param-unknown.md",
+  "note": "Asked by the #354 session after ruling 210's parameter channel no longer fitted the context source. Amends F210 (its two sentences on #354), F386 (K4 read per column; K1's milestone by the maintainer's word as relayed), F391 (M5) and D80 (a dated line). No D-number, no change to Rel.eval or Rel.Allowed."
+}

@@ -1,0 +1,179 @@
+"""An `ibis.param` that `verify` leaves unbound is any value of its type, read
+from the context, and each run binds it (#354, ruling 434)."""
+
+import datetime as dt
+import re
+
+import ibis
+import ibis.expr.types as ir
+import pyarrow as pa
+import pytest
+from ibis import _
+
+import sverify as sv
+from _engines import PROFILED
+from sverify.errors import PreconditionError
+from sverify.plan_json import Unsupported
+
+
+def param(ty: str) -> ir.Scalar:
+    """`ibis.param` of the type spelled `ty`."""
+    return ibis.param(ibis.dtype(ty))
+
+
+ROWS = pa.table({"id": pa.array([1, 2, 3], pa.int64()), "x": pa.array([1, 5, None], pa.int64())})
+
+
+#: Values without NULL, for bounds that a NULL would break.
+FULL = pa.table({"id": pa.array([1, 2, 3], pa.int64()), "x": pa.array([1, 5, 7], pa.int64())})
+
+
+@pytest.fixture
+def con():
+    c = sv.connect()
+    c.put("t", ROWS)
+    c.put("u", FULL)
+    return c
+
+
+def rows(table: pa.Table) -> list[dict]:
+    return sorted(table.to_pylist(), key=lambda r: r["id"])
+
+
+# T1: proved with the parameter unbound, and a run binds it as verify would have.
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("value", [None, -1, 2, 5])
+def test_a_run_binds_what_verify_would_have_bound(con, engine, value):
+    t = con.table("t")
+    p = param("int64")
+    expr = t.filter(t.x > p).select("id", "x")
+    report = sv.verify(expr, requires={"t": [sv.unique("id")]}, ensures=[sv.unique("id")])
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+    bound = sv.verify(expr, params={p: value}, requires={"t": [sv.unique("id")]})
+    assert rows(report.run(con, engine, params={p: value})) == rows(bound.run(con, engine))
+
+
+# T2: the parameter's type decides whether it may be NULL (N1).
+def test_a_non_null_parameter_proves_not_null(con):
+    t = con.table("t")
+    for ty, verdict in [("int64", sv.Verdict.UNPROVED), ("!int64", sv.Verdict.PROVED)]:
+        p = param(ty)
+        report = sv.verify(t.select("id", y=p), ensures=[_.y.notnull()], counterexamples=0)
+        assert report.verdict == verdict, (ty, str(report))
+    with pytest.raises(ValueError, match=r"param1 \(!int64\) = None.*non-null"):
+        report.run(con, params={p: None})
+
+
+# T4: the refusals, each by name.
+def test_a_run_needs_a_value_for_each_unbound_parameter_and_no_other(con):
+    t = con.table("t")
+    p, q, other = param("int64"), param("int64"), param("int64")
+    report = sv.verify(t.filter(t.x > p).select("id"))
+    with pytest.raises(ValueError, match=r"no value for param1 \(int64\)"):
+        report.run(con)
+    with pytest.raises(ValueError, match="verify bound it, or the plan does not read it"):
+        report.run(con, params={p: 1, other: 2})
+    with pytest.raises(TypeError, match="parameter's type int64"):
+        report.run(con, params={p: "one"})
+    with pytest.raises(TypeError, match="ibis.param expressions"):
+        report.run(con, params={t.x: 1})
+    # One `verify` bound is no parameter of the run's.
+    both = sv.verify(t.filter((t.x > p) & (t.x < q)).select("id"), params={q: 9})
+    with pytest.raises(ValueError, match="verify bound it"):
+        both.run(con, params={p: 1, q: 2})
+    assert rows(both.run(con, params={p: 1})) == [{"id": 2}]
+    assert "param1 (int64) = 9" in str(both)
+    assert "param2 (int64) (the last run bound 1)" in str(both)
+
+
+def test_to_sql_and_transform_refuse_an_unbound_parameter(con):
+    t = con.table("t")
+    p = param("int64")
+    with pytest.raises(ValueError, match=r"param1 \(int64\) unbound.*to_sql writes no parameters"):
+        sv.verify(t.filter(t.x > p)).to_sql("duckdb")
+
+    @sv.transform()
+    def above(s):
+        return s.filter(s.x > p)
+
+    with pytest.raises(TypeError, match="does not bind parameters yet"):
+        above(t)
+
+
+@pytest.mark.parametrize("ty", ["time", "timestamp('UTC')", "binary", "array<int64>"])
+def test_a_parameter_type_the_context_cannot_hold_is_refused(con, ty):
+    t = con.table("t")
+    with pytest.raises(Unsupported, match=re.escape(f"param({ty}) is not supported unbound")):
+        sv.verify(t.select("id", v=param(ty)))
+
+
+@pytest.mark.parametrize(
+    ("ty", "value"),
+    [
+        ("int8", 3),
+        ("float64", 1.5),
+        ("decimal(10, 2)", 1.25),
+        ("string", "a"),
+        ("boolean", True),
+        ("date", dt.date(2024, 1, 2)),
+        ("timestamp", dt.datetime(2024, 1, 2, 3)),
+    ],
+)
+def test_each_type_the_context_holds_runs(con, ty, value):
+    t = con.table("t")
+    p = param(ty)
+    report = sv.verify(t.select("id", v=p))
+    got = report.run(con, params={p: value}).column("v").to_pylist()
+    want = ibis.literal(value, type=ty).op().value  # pyrefly: ignore[missing-attribute]
+    assert got == [want] * 3
+
+
+# T5: no engine fact gates a parameter, while `ibis.now()` stays refused on Polars.
+def test_polars_runs_a_parameter_and_refuses_the_clock(con):
+    t = con.table("u")
+    p = param("!int64")
+    report = sv.verify(
+        t.select("id", y=t.x + p),
+        requires={"u": [_.x >= 0, _.x <= 10]},
+        semantics="polars",
+        on_inferred="warn",
+    )
+    assert report.verdict in (sv.Verdict.PROVED, sv.Verdict.PROVED_WITH_CHECKS), str(report)
+    assert rows(report.run(con, "polars", params={p: 1}))[1] == {"id": 2, "y": 6}
+    with pytest.raises(Unsupported, match="its own"):
+        sv.verify(t.select("id", n=ibis.now()), semantics="polars")
+
+
+# T6: a counterexample shows the parameter's value, from the context's one row.
+def test_a_counterexample_shows_the_parameter():
+    t = ibis.table({"id": "!int64", "x": "!int64"}, name="t")
+    p = param("!int64")
+    report = sv.verify(
+        t.select("id", y=t.x - p),
+        requires={"t": [_.x >= 0, _.x < 100]},
+        ensures=[_.y >= 0],
+        on_inferred="ignore",
+    )
+    (c,) = report.unproved
+    assert c.counterexample is not None
+    assert "param1 (!int64) = " in str(c.counterexample)
+    assert "sverify_context(" not in str(c.counterexample)
+
+
+# T7: an overflow bound lands on the parameter: the report names the fixes
+# there are (C8), and under on_inferred="warn" a run checks it on the binding.
+def test_an_inferred_bound_on_a_parameter_is_checked_on_the_binding(con):
+    t = con.table("u")
+    p = param("!int64")
+    expr = t.select("id", y=t.x + p)
+    requires = {"u": [_.x >= 0, _.x <= 10]}
+    needs = sv.verify(expr, requires=requires)
+    assert needs.verdict == sv.Verdict.UNPROVED
+    (n,) = needs.needs
+    assert (n.table, n.column) == ("sverify_context", "param1")
+    assert "bind it at verify (params=), or take on_inferred='warn'" in n.text
+    assert "sverify_context" not in needs.suggested_requires
+    warned = sv.verify(expr, requires=requires, on_inferred="warn")
+    assert rows(warned.run(con, params={p: 5}))[0] == {"id": 1, "y": 6}
+    with pytest.raises(PreconditionError, match=r"param1 \(!int64\) = 9223372036854775807"):
+        warned.run(con, params={p: 2**63 - 1})
