@@ -73,7 +73,7 @@ from sverify.profiles import Lifted
 from sverify.report import Report
 from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql
-from sverify_dev.checked import checked
+from sverify_dev.checked import checked, tag_of
 from sverify_polars import engine as polars_engine
 
 INT, DOUBLE, STRING, BOOL, TS = "int", "double", "string", "bool", "ts"
@@ -87,6 +87,13 @@ SCHEMAS = {
     name: ibis.schema({c: IBIS_TYPES[ty] for c, ty in cols.items()})
     for name, cols in TABLES.items()
 }
+
+#: The semantics each query is lifted, verified and reported under: DuckDB's,
+#: as the queries are DuckDB's SQL and DuckDB is the oracle. The report an
+#: oracle reads must be of the plan it runs: the reference lifts `AVG` of
+#: integers as a mean of doubles, DuckDB's as an exact `SUM` and `COUNT`,
+#: whose written plan checks the `SUM` (#4147).
+SEMANTICS = "duckdb"
 
 Scope = dict[str, str]
 """Column name to type, for the relation an expression is over."""
@@ -517,9 +524,9 @@ STORED = {name: ibis.Schema.from_pyarrow(schema.to_pyarrow()) for name, schema i
 
 @functools.lru_cache(maxsize=256)
 def lifted(sql: str) -> Lifted:
-    """The lift of the query under `semantics="duckdb"`, once per query: the
-    plan a `Session` checks and the schema the lift declares for it."""
-    return lift_sql_plan(sql, STORED, "duckdb")
+    """The lift of the query under `SEMANTICS`, once per query: the plan a
+    `Session` checks and the schema the lift declares for it."""
+    return lift_sql_plan(sql, STORED, SEMANTICS)
 
 
 @functools.lru_cache(maxsize=256)
@@ -527,7 +534,7 @@ def report_of(sql: str) -> Report:
     """`verify`'s report on the query, once per query: the oracles below each
     read it. It states no postcondition, so there is no counterexample to
     search for."""
-    return verify(sql, tables=SCHEMAS, counterexamples=0)
+    return verify(sql, tables=SCHEMAS, semantics=SEMANTICS, counterexamples=0)
 
 
 def listed_issues(sql: str) -> list[str]:
@@ -651,8 +658,10 @@ def check(
             except Exception as e:  # noqa: BLE001 - recorded
                 # The written plan's own check of a reported assumption: the
                 # report lists it and Lean finds it on this data (#2162). An
-                # engine's typed raise names its issue (`RuntimeIssue.issue`).
-                message = f"sverify: {issue}: {e}" if (issue := named_issue(e)) else str(e)
+                # engine's typed raise names its issue (`RuntimeIssue.issue`),
+                # and stands for its tag.
+                issue = named_issue(e)
+                message = f"sverify: {tag_of(issue) or issue}: {e}" if issue else str(e)
                 if "sverify:" in message and checked(
                     message, listed_issues(query.sql), s.written_with_data(plan)
                 ):
@@ -699,7 +708,9 @@ def check_contract(
     s.plan(query.sql)
     requires = {"t": [pre]} if pre else {}
     try:
-        report = verify(query.sql, requires=requires, ensures=[post], tables=SCHEMAS)
+        report = verify(
+            query.sql, requires=requires, ensures=[post], tables=SCHEMAS, semantics=SEMANTICS
+        )
     except Exception as e:  # noqa: BLE001 - e.g. the producer refusing the condition query
         raise Refused(f"verify: {e}") from e
     if not report.ensures[0].proved:

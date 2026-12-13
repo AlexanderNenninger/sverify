@@ -61,14 +61,21 @@ def Expr.unflagged {p : Profile} {L : Lowering p} (Fl : L.LeanFlags) : Expr → 
   | .hof _ l b => l.unflagged Fl ++ b.unflagged Fl
 
 /-- Why a plan stays on branch (ii): the parts of `Engine.branchB` that fail, in the
-report's words. -/
+report's words. "table-free any-value check" names the options without a basis that the
+no-list basis would cover with the table-dependent `Rel.anyValueIn` in place of
+`absorbersA`'s table-free `Rel.anyValueFree`: the plans ruling 364 has the census count.
+It adds a reason and changes no branch. -/
 def Engine.branchReasons (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFlags)
     (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (tk : String → List Kind) (r : Rel) : List String :=
   let lowered := r.mapExprs L.lowerE
-  let os := lowered.untransferredA (E.table.refSorts.refAt aggShimOptions)
+  let u := E.table.refSorts.refAt aggShimOptions
+  let os := lowered.untransferredA u
   let a := lowered.absorbersA cat A F T tk os
   let unbased := os.filter fun o => (a.basis o).isNone
+  let lists := unbased.filter (· ∈ listOptions)
+  let freeOnly := if !lists.isEmpty && !lowered.anyValueFree && !lowered.mayList cat tk &&
+      !lowered.anyValueIn u.approx then lists else []
   let unflagged := (r.mappedExprs.flatMap (Expr.unflagged Fl)).eraseDups
   (if r.mappedExprs.all (fun e => (L.lower e).isSome) then [] else ["not lowered"]) ++
   (if unflagged.isEmpty then [] else [s!"correcting entries: {", ".intercalate unflagged}"]) ++
@@ -77,7 +84,8 @@ def Engine.branchReasons (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.Lea
   (if (r.mayIssuesA cat A F T true false).all (·.1.assumed) then []
     else ["an unassumed issue on the approximate results"]) ++
   (if lowered.checkWF cat then [] else ["the lowered plan is not well-formed"]) ++
-  (if unbased.isEmpty then [] else [s!"no basis: {", ".intercalate unbased}"])
+  (if unbased.isEmpty then [] else [s!"no basis: {", ".intercalate unbased}"]) ++
+  (if freeOnly.isEmpty then [] else [s!"table-free any-value check: {", ".intercalate freeOnly}"])
 
 open Lean (Json toJson) in
 /-- The branch an engine takes for the plan, and why it stays on (ii). -/

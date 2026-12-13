@@ -17,6 +17,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 
 from sverify_dev import fuzz
+from sverify_dev.checked import tag_of
 from sverify_dev.fuzz import Finding, Query, Refused, check, check_contract, same_rows
 
 # The same examples on every run, so that CI is not flaky; `poe fuzz-queries` explores.
@@ -203,6 +204,24 @@ def test_a_tagged_raise_of_a_reported_assumption_is_not_a_finding():
     engines = ("rows", "engines")
     assert check(q, {"t": [row, row, row], "u": []}, engines) == []
     assert check(q, {"t": [(1, None, None, None, None, None)], "u": []}, engines) == []
+
+
+def test_a_checked_sum_under_an_integer_avg_is_not_a_finding():
+    # DuckDB's semantics lifts AVG of integers as an exact SUM and COUNT; the
+    # written plans check the SUM's 64 bits, and the report of that plan, under
+    # the same semantics, lists it (#4147). The reference's report, of a mean
+    # of doubles, lists nothing.
+    q = Query("SELECT AVG(i) AS c0 FROM t AS q", {"c0": fuzz.DOUBLE})
+    row = (2**63 - 1, None, None, None, None, None)
+    assert check(q, {"t": [row, row], "u": []}, ("rows", "engines")) == []
+
+
+def test_a_typed_raise_stands_for_the_tag_of_its_kind():
+    # Polars raises `SumOverflow`, of kind "SUM overflow" (#4147).
+    assert tag_of("SUM overflow") == "integer overflow in SUM"
+    assert tag_of("overflow") == "overflow"
+    assert tag_of("cast out of range") == "CAST to"
+    assert tag_of("no such kind") is None
 
 
 def test_a_checked_double_sum_overflow_is_not_a_finding():
