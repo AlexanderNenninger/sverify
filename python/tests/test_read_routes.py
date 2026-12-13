@@ -78,7 +78,7 @@ def test_spark_reads_a_where_through_arrow_or_refuses_it(shares, tmp_path, monke
     assert read(con, "u", session) == ("arrow", ARROW)
     route, why = read(con, "t", session)
     assert route == ("arrow" if shares else "refused")
-    assert ("local session" in why) if shares else ("N12 of #173" in why)
+    assert ("local session" in why) if shares else ("`where` is DuckDB SQL" in why)
     assert read(_con(tmp_path), "t", session) == ("native", "local Parquet files")
 
 
