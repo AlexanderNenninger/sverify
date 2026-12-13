@@ -9,6 +9,9 @@
     900,
     3826
   ],
+  "amends": [
+    "F23"
+  ],
   "source": "fable-ruling-900-position-band.md",
   "note": "File ruling-900-position-band.md. Corrects the error bound and notes the bypassed domain raise. Fable ran an exact simulation and DuckDB probes. The DuckDB table's `quantile_interp` row still states the earlier 2^52 precondition; #3826 tracks that string."
 }

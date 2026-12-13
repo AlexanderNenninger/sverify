@@ -157,11 +157,12 @@ def test_shim_counts(table):
     NULLs, the checker's `agg_nulls`. Polars 2.2 dropped Polars's `nan_through`, its variance of one
     non-finite value (ruling 332). Spark's `writer_sort`, the sort in its ordered `first`,
     `last` and `array_agg` (#2824). Polars's `corr_degenerate_null`, the NULL and NaN cases
-    of `COVAR_*` and `CORR` (ruling 374)."""
+    of `COVAR_*` and `CORR` (ruling 374). Spark's integer `power` and `log(b, x)` domain
+    guards (#3740)."""
     assert {k: len(e["shims"]) for k, e in table.items()} == {
         "duckdb": 12,
         "polars": 16,
-        "spark": 10,
+        "spark": 12,
     }
 
 

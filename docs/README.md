@@ -54,6 +54,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [tasks.md](tasks.md) | The index of the how-to pages, with the setup their examples share | Getting started |
 | [how-to-contracts.md](how-to-contracts.md) | State what a transform assumes and promises, and read the report | Getting started |
 | [how-to-guards.md](how-to-guards.md) | Runtime errors and the guards that rule them out | Getting started |
+| [how-to-lenses.md](how-to-lenses.md) | Lenses: what a verification observes, naming them, and how they are ordered | Getting started |
 | [how-to-bounds.md](how-to-bounds.md) | Inferred bounds, row caps, non-overlapping ranges, rows per key and suggested preconditions | Getting started |
 | [how-to-command-line.md](how-to-command-line.md) | Checking without running, `sverify check`, its formats and exit codes, the environment variables | Getting started |
 | [how-to-nodes.md](how-to-nodes.md) | Nodes, composing contracts, refresh | Getting started |
@@ -78,7 +79,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | Page | Job | Site |
 |---|---|---|
 | [The API reference](https://alexandernenninger.github.io/sverify/reference/) | Every public function and class, from the docstrings | Reference |
-| [reference-semantics.md](reference-semantics.md) | What a plan means, row by row: the open choices, every option's value, the Ibis frontend and how the model holds a plan | Semantics |
+| [reference-semantics.md](reference-semantics.md) | What a plan means under the reference, construct by construct: allowed results, open choices and ties, errors, each type's rules, aggregates and relations, the SQL and Ibis frontends, every option's value and how the model holds a plan | Semantics |
 | [stability.md](stability.md) | What 1.x keeps: the formats, the proofs, the API, the engines | Semantics |
 | [upgrading.md](upgrading.md) | Upgrading from 0.9 to 0.10 and from 0.8 to 0.9: a migration note with an example for each breaking change, and the evidence of each soundness fix | Semantics |
 | [engine-duckdb.md](engine-duckdb.md) | DuckDB: when you need it, install and version, what is proved, shims, known differences, settings, limits | Engines |

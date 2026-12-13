@@ -41,6 +41,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from sverify import _meta
 from sverify._plan_read import function_names
 from sverify._unsupported import SverifyError
+from sverify._verdict import contract_facts, contract_request
 from sverify.plan_json import field_ref
 
 if TYPE_CHECKING:
@@ -1768,19 +1769,9 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
         # join runs as the engine's own, with no cap on its pairs.
         "asof_max_pairs": None,
         "output": {k: str(v) for k, v in report.output.items()},
-        "checker_contract": {
-            k: report._contract[k]
-            for k in (
-                "keys",
-                "ensures_keys",
-                "references",
-                "max_rows",
-                "rows_per",
-                "ranges",
-                "text",
-            )
-            if k in report._contract
-        },
+        # Everything the request held but its plans, so that the recheck asks
+        # what verify asked (#3597).
+        "checker_contract": contract_facts(report._contract),
     }
     s = struct_pb2.Struct()
     s.update(json.loads(json.dumps(manifest)))
@@ -1944,7 +1935,7 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
             # A key proved on every allowed result proves its condition there
             # too, as in `verify` (D1).
             key_allowed[0] = False
-            checked.append(_table_condition(e["entry"]).ensured(out, next_key))
+            checked.append(_table_condition(e["entry"])._ensured(out, next_key))
             if key_allowed[0] and checked[-1].proved:
                 checked[-1] = dataclasses.replace(checked[-1], allowed=True)
     requires: dict[str, list[str]] = {}
@@ -1996,22 +1987,19 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
 def _request(imp: Imported, ensures: list[Json], *, keys: bool) -> Json:
     """The checker's `--contract` request for the plan of `imp`, under its
     preconditions, proving `ensures` and, with `keys`, its key postconditions."""
-    stored = imp.manifest.get("checker_contract") or {}
-    request: Json = {
-        "requires": [_lean_plan(r["plan"]) for r in imp.requires if r.get("kind") == "row"],
-        "ensures": ensures,
-        "transform": _lean_plan(imp.plan),
-        "keys": stored.get("keys", {}),
-        "ensures_keys": stored.get("ensures_keys", []) if keys else [],
-        "references": stored.get("references", {}),
-        "max_rows": _ints(stored.get("max_rows", {})),
-        "rows_per": stored.get("rows_per", {}),
-        "ranges": stored.get("ranges", {}),
-        "text": stored.get("text", {}),
-    }
+    request = contract_request(
+        [_lean_plan(r["plan"]) for r in imp.requires if r.get("kind") == "row"],
+        ensures,
+        _lean_plan(imp.plan),
+        imp.manifest.get("checker_contract") or {},
+    )
+    # The manifest's numbers are doubles (`Struct`): whole ones go back as ints.
     request = json.loads(json.dumps(request), parse_float=_num)
-    request["ensures_keys"] = [[int(x) for x in k] for k in request["ensures_keys"]]
-    request["keys"] = {t: [[int(x) for x in k] for k in ks] for t, ks in request["keys"].items()}
+    if not keys:
+        # Other postconditions than the stored ones: no key, and no observation,
+        # which describes the stored postconditions one by one.
+        request["ensures_keys"] = []
+        request.pop("observation", None)
     if imp.manifest.get("semantics") == "substrait":
         request["profile"] = "substrait"
     return request
@@ -2071,10 +2059,6 @@ def assumable(
 def _num(s: str) -> Any:
     f = float(s)
     return int(f) if f.is_integer() else f
-
-
-def _ints(d: Mapping[str, Any]) -> dict[str, int]:
-    return {k: int(v) for k, v in d.items()}
 
 
 def _skeleton(rel: Json) -> Json:

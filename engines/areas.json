@@ -76,7 +76,7 @@
       "items": [
         {"id": "null_handling", "kind": "option", "question": "`concat` and other functions given a NULL: NULL or skip."},
         {"id": "three_valued_logic", "kind": "extra", "question": "`and`, `or`, `not` with NULLs; `bool_and`, `bool_or` over NULLs."},
-        {"id": "null_join_keys", "kind": "option", "question": "Do NULL keys match in joins, and how `IS NOT DISTINCT FROM` is spelled."}
+        {"id": "null_join_keys", "kind": "extra", "question": "Do NULL keys match in joins, and how `IS NOT DISTINCT FROM` is spelled."}
       ]
     },
     {
@@ -105,7 +105,7 @@
     {
       "id": "windows",
       "items": [
-        {"id": "ntile_spread", "kind": "option", "question": "How `NTILE` spreads the remainder."},
+        {"id": "ntile_spread", "kind": "extra", "question": "How `NTILE` spreads the remainder."},
         {"id": "window_sum_algo", "kind": "option", "question": "How a windowed double `SUM`, `AVG` sums its frame: anew, a tree, a running sum, or adding and subtracting as the frame slides."},
         {"id": "default_window_frame", "kind": "extra", "question": "The frame when none is given, with and without an order; rank functions over ties and NULLs."}
       ]

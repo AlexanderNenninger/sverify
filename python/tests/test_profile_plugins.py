@@ -7,8 +7,7 @@ check and `semantics=` take it in. The Lean side, a checker over `builtinEntries
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from importlib.metadata import entry_points
+from collections.abc import Callable
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
@@ -48,31 +47,15 @@ DUMMY = ProfilePlugin(
 )
 
 
-class _EntryPoint:
-    def __init__(self, name: str, value: object) -> None:
-        self.name = name
-        self._value = value
-
-    def load(self) -> object:
-        if isinstance(self._value, Exception):
-            raise self._value
-        return self._value
-
-
 @pytest.fixture
-def installed(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def installed(install_plugins: Callable[..., None]) -> None:
     """The dummy profile installed, beside a broken entry point and one that
     loads something else."""
-    found = [
-        *entry_points(group=profiles.GROUP),
-        _EntryPoint("dummy", DUMMY),
-        _EntryPoint("broken", ImportError("no module named dummy_broken")),
-        _EntryPoint("other", object()),
-    ]
-    monkeypatch.setattr(profiles, "entry_points", lambda group: found)
-    profiles.plugins.cache_clear()
-    yield
-    profiles.plugins.cache_clear()
+    install_plugins(
+        ("dummy", DUMMY),
+        ("broken", ImportError("no module named dummy_broken")),
+        ("other", object()),
+    )
 
 
 def test_no_profile_from_outside_by_default() -> None:
@@ -129,16 +112,8 @@ NO_PROFILE = ProfilePlugin(engine="bare", sql=SQLFrontEnd("bare", _toy_lift))
 
 
 @pytest.fixture
-def sql_dialects(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    found = [
-        *entry_points(group=profiles.GROUP),
-        _EntryPoint("toy", TOY),
-        _EntryPoint("bare", NO_PROFILE),
-    ]
-    monkeypatch.setattr(profiles, "entry_points", lambda group: found)
-    profiles.plugins.cache_clear()
-    yield
-    profiles.plugins.cache_clear()
+def sql_dialects(install_plugins: Callable[..., None]) -> None:
+    install_plugins(("toy", TOY), ("bare", NO_PROFILE))
 
 
 def test_duckdb_reads_sql_through_the_same_registry_entry() -> None:
@@ -229,83 +204,67 @@ def test_snowflake_sql_without_a_profile_is_the_reference_translation() -> None:
 
 
 def test_an_installed_record_replaces_the_built_in_one_whole(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    install_plugins: Callable[..., None], tmp_path: Path
 ) -> None:
     """One engine has one record (#3396): a package's record for an engine
     sverify writes the SQL of (Snowflake) replaces the built-in one whole."""
     private = ProfilePlugin("snowflake", profile=Profile(checker=tmp_path / "substrait-check-sf"))
-    builtins = list(entry_points(group=profiles.GROUP))
-    found = [_EntryPoint("snowflake", private), *builtins]
-    monkeypatch.setattr(profiles, "entry_points", lambda group: found)
-    profiles.plugins.cache_clear()
-    try:
-        assert profiles.plugins()["snowflake"] is private
-    finally:
-        profiles.plugins.cache_clear()
+    install_plugins(("snowflake", private), first=True)
+    assert profiles.plugins()["snowflake"] is private
 
 
 @pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
-def test_an_engine_two_records_claim_is_refused_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_engine_two_records_claim_is_refused_by_name(
+    install_plugins: Callable[..., None],
+) -> None:
     """Two installed records of one engine register neither (ruling 403,
     amendment B): any use of the name raises, naming both, and the reference
     and the other engines work as before. So does an engine whose record did
     not load."""
-    found = [
-        *entry_points(group=profiles.GROUP),
-        _EntryPoint("twin", ProfilePlugin("twin", title="One")),
-        _EntryPoint("twin2", ProfilePlugin("twin", title="Two")),
-        _EntryPoint("gone", ImportError("no module named gone_engine")),
-    ]
-    monkeypatch.setattr(profiles, "entry_points", lambda group: found)
-    profiles.plugins.cache_clear()
-    try:
-        with pytest.warns(profiles.ProfilePluginWarning, match="both register the engine 'twin'"):
-            profiles.plugins()
-        assert "twin" not in profiles.plugins()
-        for use in (
-            lambda: profiles.find("twin"),
-            lambda: profiles.sql_front_end("twin"),
-            lambda: sv.verify(ibis.table({"a": "int64"}, name="t"), semantics="twin"),  # type: ignore[arg-type]
-        ):
-            with pytest.raises(ValueError, match="both register the engine 'twin'.*uninstall one"):
-                use()
-        with pytest.raises(UsageError, match="both register the engine 'twin'"):
-            _sql.read_query(Path("q.sql"), "twin")  # sverify check --dialect twin
-        with pytest.raises(ValueError, match="'gone'.*did not load: no module named gone_engine"):
-            profiles.find("gone")
-        assert profiles.find("duckdb") is not None
-        sv.verify(ibis.table({"a": "int64"}, name="t"))
-    finally:
-        profiles.plugins.cache_clear()
+    install_plugins(
+        ("twin", ProfilePlugin("twin", title="One")),
+        ("twin2", ProfilePlugin("twin", title="Two")),
+        ("gone", ImportError("no module named gone_engine")),
+    )
+    with pytest.warns(profiles.ProfilePluginWarning, match="both register the engine 'twin'"):
+        profiles.plugins()
+    assert "twin" not in profiles.plugins()
+    for use in (
+        lambda: profiles.find("twin"),
+        lambda: profiles.sql_front_end("twin"),
+        lambda: sv.verify(ibis.table({"a": "int64"}, name="t"), semantics="twin"),  # type: ignore[arg-type]
+    ):
+        with pytest.raises(ValueError, match="both register the engine 'twin'.*uninstall one"):
+            use()
+    with pytest.raises(UsageError, match="both register the engine 'twin'"):
+        _sql.read_query(Path("q.sql"), "twin")  # sverify check --dialect twin
+    with pytest.raises(ValueError, match="'gone'.*did not load: no module named gone_engine"):
+        profiles.find("gone")
+    assert profiles.find("duckdb") is not None
+    sv.verify(ibis.table({"a": "int64"}, name="t"))
 
 
-def test_a_dialect_two_engines_read_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_dialect_two_engines_read_is_refused(install_plugins: Callable[..., None]) -> None:
     """Two installed engines that read one SQL dialect register neither
     front-end (#3605): reading it raises, naming both, whichever order the
     registry holds them in, and the other dialects read as before."""
     from sverify.errors import PluginConflictError
 
     def front(read: str) -> SQLFrontEnd:
-        return SQLFrontEnd(read=read, lift=lambda query, schemas, semantics: None)
+        return SQLFrontEnd(read=read, lift=_toy_lift)
 
-    found = [
-        *entry_points(group=profiles.GROUP),
-        _EntryPoint("one", ProfilePlugin("one", sql=front("twinql"))),
-        _EntryPoint("two", ProfilePlugin("two", sql=front("twinql"))),
-    ]
-    monkeypatch.setattr(profiles, "entry_points", lambda group: found)
-    profiles.plugins.cache_clear()
-    try:
-        with pytest.warns(profiles.ProfilePluginWarning, match="'one' and 'two' both read"):
-            profiles.plugins()
-        assert "twinql" not in profiles.sql_front_ends()
-        with pytest.raises(PluginConflictError, match="'one' and 'two' both read.*'twinql'"):
-            profiles.sql_front_end("twinql")
-        assert PluginConflictError.code == "plugin_conflict"
-        assert issubclass(PluginConflictError, ValueError)
-        assert profiles.sql_front_end("duckdb")[0].engine == "duckdb"
-    finally:
-        profiles.plugins.cache_clear()
+    install_plugins(
+        ("one", ProfilePlugin("one", sql=front("twinql"))),
+        ("two", ProfilePlugin("two", sql=front("twinql"))),
+    )
+    with pytest.warns(profiles.ProfilePluginWarning, match="'one' and 'two' both read"):
+        profiles.plugins()
+    assert "twinql" not in profiles.sql_front_ends()
+    with pytest.raises(PluginConflictError, match="'one' and 'two' both read.*'twinql'"):
+        profiles.sql_front_end("twinql")
+    assert PluginConflictError.code == "plugin_conflict"
+    assert issubclass(PluginConflictError, ValueError)
+    assert profiles.sql_front_end("duckdb")[0].engine == "duckdb"
 
 
 def test_the_state_store_is_the_engine_s(installed: None) -> None:
@@ -360,7 +319,7 @@ def test_an_engine_beside_a_sverify_of_another_build_says_which_to_align(engine)
 
 #: PLUGIN_API and ProfilePlugin's fields; change both together.
 PINNED = (
-    13,
+    16,
     (
         "engine",
         "title",
@@ -383,6 +342,7 @@ PINNED = (
 PINNED_PARTS = {
     "Setting": ("name", "expected", "action", "affects", "options"),
     "SQLFrontEnd": ("read", "lift", "assumes", "types"),
+    "Lifted": ("plan", "schema", "differences", "context", "partial_sums"),
     "Profile": (
         "checker",
         "versions",
@@ -416,6 +376,7 @@ PINNED_PARTS = {
         "duplicate_key_rows",
         "duplicate_keys",
         "expanded",
+        "footer_bounds",
         "has_negative",
         "ibis",
         "kept",
@@ -437,6 +398,7 @@ PINNED_PARTS = {
         "widen",
         "with_keys",
         "without_keys",
+        "write_files",
     ),
 }
 
@@ -448,13 +410,13 @@ def test_plugin_api_is_bumped_with_the_plugin_fields():
     import dataclasses
 
     from sverify import _meta
-    from sverify.profiles import Profile, ProfilePlugin, Runtime, Setting, SQLFrontEnd
+    from sverify.profiles import Lifted, Profile, ProfilePlugin, Runtime, Setting, SQLFrontEnd
 
     fields = tuple(f.name for f in dataclasses.fields(ProfilePlugin))
     assert (_meta.PLUGIN_API, fields) == PINNED
     parts = {
         c.__name__: tuple(f.name for f in dataclasses.fields(c))
-        for c in (Setting, SQLFrontEnd, Profile)
+        for c in (Setting, SQLFrontEnd, Lifted, Profile)
     }
     parts["Runtime attributes"] = tuple(sorted(vars(Runtime)["__annotations__"]))
     parts["Runtime methods"] = tuple(
@@ -465,14 +427,78 @@ def test_plugin_api_is_bumped_with_the_plugin_fields():
 
 @pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
 def test_the_report_names_the_front_end_that_read_the_sql(sql_dialects: None) -> None:
+    """Ruling 427, amendment A (Q7): `Report.sql_front_ends` holds one record
+    per dialect, DuckDB's included, in the report and in its JSON; the text
+    names the others'. A transformation without SQL has none."""
+    from sverify.types import Reading
+
     t = ibis.table({"a": "int64"}, name="t")
     toy = sv.verify(
         sv.sql("SELECT a AS b FROM t", dialect="toy", tables={"t": t}), on_inferred="off"
     )
-    assert toy._sql_front_ends == ("test_profile_plugins (toy)",)
+    assert toy.sql_front_ends == (Reading("toy", "test_profile_plugins", None, ""),)
     assert "sql read by test_profile_plugins (toy)" in toy.notes
+    back = sv.Report.from_json(toy.to_json())
+    assert back.sql_front_ends == toy.sql_front_ends
     duck = sv.verify(sv.sql("SELECT a AS b FROM t", tables={"t": t}), on_inferred="off")
-    assert duck._sql_front_ends == ()
+    [read] = duck.sql_front_ends
+    assert (read.dialect, read.package) == ("duckdb", "sverify-duckdb") and read.version
+    assert not any(n.startswith("sql read by") for n in duck.notes)
+    assert sv.verify(t.select(b=t.a), on_inferred="off").sql_front_ends == ()
+
+
+def test_a_lifted_query_needs_its_plan_and_schema_only() -> None:
+    """Ruling 427 (Q1): `Lifted` is part of the plugin interface, one class
+    that `sverify.sql_lift` re-exports, and each optional field claims
+    nothing by default."""
+    from sverify import sql_lift
+    from sverify.profiles import Lifted
+
+    assert "Lifted" in profiles.__all__ and sql_lift.Lifted is Lifted
+    lifted = Lifted({"relations": []}, ibis.schema({"a": "int64"}))
+    assert (lifted.differences, lifted.context, dict(lifted.partial_sums)) == ((), None, {})
+
+
+@pytest.mark.parametrize("dialect", sorted(profiles.sql_front_ends()))
+def test_the_core_refuses_another_engine_s_semantics(dialect: str) -> None:
+    """Ruling 427 (Q2): a dialect's text is read under its engine's semantics
+    or the portable one. The core refuses any other before the lift, by
+    `sverify.sql` and by the lift itself."""
+    plugin, _ = profiles.sql_front_end(dialect)
+    other = next(e for e in ("duckdb", "spark", "polars") if e != plugin.engine)
+    with pytest.raises(ValueError, match=f"semantics must be .*, not '{other}'"):
+        sv.sql("SELECT 1 AS a FROM t", dialect=dialect, semantics=other)  # type: ignore[call-overload]
+    with pytest.raises(ValueError, match=f"read under semantics '{plugin.engine}' or 'portable'"):
+        profiles.lift_sql(dialect, "SELECT 1 AS a", {}, other)
+
+
+@pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
+def test_the_lift_is_not_called_for_another_engine_s_semantics(
+    install_plugins: Callable[..., None], tmp_path: Path
+) -> None:
+    """Ruling 427 (Q2): a front-end that forgot to refuse another engine's
+    semantics is never asked to lift under it, here or from the CLI."""
+    from sverify.cli import main
+
+    calls: list[str] = []
+
+    def lift(query: str, schemas: Any, semantics: str) -> Any:
+        calls.append(semantics)
+        return _toy_lift(query, schemas, semantics)
+
+    install_plugins(("lax", ProfilePlugin("lax", profile=Profile(), sql=SQLFrontEnd("lax", lift))))
+    with pytest.raises(ValueError, match="read under semantics 'lax' or 'portable', not 'duckdb'"):
+        profiles.lift_sql("lax", "SELECT 1 AS a", {}, "duckdb")
+    t = ibis.table({"a": "int64"}, name="t")
+    with pytest.raises(ValueError, match="semantics must be 'lax' or 'portable', not 'duckdb'"):
+        sv.sql("SELECT a FROM t", dialect="lax", semantics="duckdb", tables={"t": t})  # type: ignore[call-overload]
+    (tmp_path / "q.sql").write_text("SELECT a FROM t")
+    (tmp_path / "s.yaml").write_text("t:\n  a: BIGINT\n")
+    argv = ["check", str(tmp_path / "q.sql"), "--schema", str(tmp_path / "s.yaml")]
+    assert main([*argv, "--dialect", "lax", "--semantics", "duckdb"]) == 2
+    assert calls == []
+    sv.sql("SELECT a FROM t", dialect="lax", semantics="portable", tables={"t": t})
+    assert calls and set(calls) == {"portable"}
 
 
 # An engine from outside that runs plans (#852): a runtime and the secrets
@@ -498,13 +524,9 @@ TOY_RUNNER = ProfilePlugin(engine="toyrun", runtime=ToyRuntime)
 
 
 @pytest.fixture
-def toy_runner(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    found = [*entry_points(group=profiles.GROUP), _EntryPoint("toyrun", TOY_RUNNER)]
-    monkeypatch.setattr(profiles, "entry_points", lambda group: found)
-    profiles.plugins.cache_clear()
+def toy_runner(install_plugins: Callable[..., None]) -> None:
+    install_plugins(("toyrun", TOY_RUNNER))
     _GIVEN.clear()
-    yield
-    profiles.plugins.cache_clear()
 
 
 @sv.transform()

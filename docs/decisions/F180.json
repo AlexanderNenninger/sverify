@@ -7,7 +7,8 @@
   "summary": "#1935 (public API closure) is signed after R1-R6: hints not dropped silently, walk covers MRO, sverify candidate wins, MACHINERY set in tests, CLIENT_VERSION unlisted, nodes.Sink protocol deleted; 12 TableCondition names get underscores later.",
   "issues": [
     886,
-    1288
+    1288,
+    4003
   ],
   "prs": [
     1935,
@@ -18,5 +19,5 @@
     "F175"
   ],
   "source": "fable-ruling-180-1935-public-api-review.md",
-  "note": "Reviews ruling 175 as applied; waives ruling 175's rule 8 ('document them meanwhile') for the 12 machinery names. No D-number."
+  "note": "Reviews ruling 175 as applied; waives ruling 175's rule 8 ('document them meanwhile') for the 12 machinery names. No D-number. Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: the twelve machinery names are still public; #4003."
 }

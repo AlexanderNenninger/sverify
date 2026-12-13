@@ -6,12 +6,15 @@
 One release is one version, in several strings: the `version` of `python/`,
 `dbt/` and each `engines/<engine>/pyproject.toml`, and the `==` pins that tie
 them together (`sverify==` in `dbt/` and the engines, `sverify-<engine>[run]==`
-in `python/` for the engines it has an extra of). The release bump and the step
-that reopens main (a `.dev0` of the next minor, so a build from main is never
-taken for a release) both run this; `uv.lock` and `python/README.md`'s links
-follow as the release skill says. The Wheels workflow sets a nightly's
-version (`0.10.0.dev42+gabc1234`) with it, and `--check` is its check that
-every place carries one version (`VERSION`, else `python/`'s).
+in `python/` for the engines it has an extra of). A release's version (no
+`.dev` or local part) also moves the check action's tag, `@v<version>`, in
+each file of `ACTION` (#3707). The release bump and the step that reopens
+main (a `.dev0` of the next minor, so a build from main is never taken for a
+release) both run this, and the reopening leaves the action at the release;
+`uv.lock` and the READMEs' links follow as the release skill says. The Wheels
+workflow sets a nightly's version (`0.10.0.dev42+gabc1234`) with it, and
+`--check` is its check that every place carries one version (`VERSION`, else
+`python/`'s), the action's tag included for a release.
 """
 
 from __future__ import annotations
@@ -38,6 +41,17 @@ PINS = {
         for e in (*ENGINES, "fabric")
     },
 }
+#: The files that name the check action at a release tag: the guides, the
+#: contributing guide, the pipeline template and the dbt example.
+ACTION = (
+    "CONTRIBUTING.md",
+    "dbt/examples/jaffle_shop_ci/check.yml",
+    "docs/action-check.md",
+    "docs/how-to-command-line.md",
+    "docs/templates/pipelines/.github/workflows/check.yml",
+)
+_ACTION_TAG = re.compile(r"(AlexanderNenninger/sverify/distribution/github-action@v)([^\s]+)")
+_RELEASE = re.compile(r"[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?")
 _VERSION = re.compile(
     r"[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?(\.dev[0-9]+)?(\+[a-z0-9]+(\.[a-z0-9]+)*)?"
 )
@@ -69,14 +83,27 @@ def versions(root: Path = ROOT) -> dict[str, set[str]]:
     return found
 
 
+def action_tags(root: Path = ROOT) -> dict[str, set[str]]:
+    """The versions each file of `ACTION` names the check action at."""
+    return {
+        name: {m[2] for m in _ACTION_TAG.finditer((root / name).read_text(encoding="utf-8"))}
+        or {"no action tag"}
+        for name in ACTION
+    }
+
+
 def check(version: str | None = None, root: Path = ROOT) -> list[str]:
-    """The files whose version or pins are not `version` (default: `python/`'s)."""
+    """The files whose version or pins are not `version` (default: `python/`'s),
+    and for a release the files that name the action at another tag."""
     if version is None:
         own = _OWN.search((root / "python" / "pyproject.toml").read_text(encoding="utf-8"))
         version = own[1] if own else "(none)"
+    found = versions(root)
+    if _RELEASE.fullmatch(version):
+        found |= action_tags(root)
     return [
         f"{name}: {', '.join(sorted(found - {version}))} where {version} was expected"
-        for name, found in versions(root).items()
+        for name, found in found.items()
         if found != {version}
     ]
 
@@ -87,6 +114,13 @@ def set_version(version: str, root: Path = ROOT) -> None:
     for name, pins in PINS.items():
         path = root / name
         path.write_text(rewrite(path.read_text(), version, pins))
+    if _RELEASE.fullmatch(version):
+        for name in ACTION:
+            path = root / name
+            text, n = _ACTION_TAG.subn(rf"\g<1>{version}", path.read_text(encoding="utf-8"))
+            if not n:
+                raise ValueError(f"{name}: no action tag")
+            path.write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

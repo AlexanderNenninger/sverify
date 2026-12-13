@@ -5,8 +5,8 @@ and the table store (`DuckDBStore`),
 registered as the `ProfilePlugin` `PLUGIN` under the entry-point group
 `sverify.profiles`. DuckDB is sverify's default engine.
 
-DuckDB's settings: sverify runs each plan on a cursor of its own on the
-process's database (`sverify_duckdb.engine`), so a session's `SET` on another
+DuckDB's settings (duckdb-exec-settings): sverify runs each plan on a cursor
+of its own on the process's database (`sverify_duckdb.engine`), so a session's `SET` on another
 cursor leaves it alone; `SET GLOBAL` reaches it, and that is what the check
 sees. Not checked, since no choice depends on them: display settings, threads
 (the order of a double `SUM`, `sum_order`, which every route allows within
@@ -21,6 +21,7 @@ check of DuckDB's source.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Sequence
 
 # An engine built from main beside PyPI's sverify of the same version number
@@ -34,7 +35,7 @@ from ibis.backends.sql.datatypes import DuckDBType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 13:
+if getattr(_profiles, "PLUGIN_API", None) != 16:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -58,6 +59,7 @@ from sverify.profiles import (
     Runtime,
     Setting,
     SQLFrontEnd,
+    probed_footer_type,
 )
 from sverify_duckdb.declared import refuse_base_table
 from sverify_duckdb.scan import _q, duckdb_types, reaches, read_scan
@@ -145,7 +147,8 @@ SETTINGS: tuple[Setting, ...] = (
         ("",),
         "refuse",
         affects="how strings compare; NOCASE changes `=`, sorting and grouping, and from "
-        "2.0.1 `LIKE`, `contains`, `starts_with` and `strpos` too (`replace` is unchanged)",
+        "2.0.1 `LIKE`, `contains`, `starts_with` and `strpos` too (`replace` is unchanged; "
+        "duckdb-default-collation-matching)",
     ),
     Setting(
         "scalar_subquery_error_on_multiple_rows",
@@ -175,8 +178,8 @@ SETTINGS: tuple[Setting, ...] = (
 
 
 #: Why a table the connection holds as Arrow is read as Arrow: it was given
-#: as one, or sverify's own reader read it, as for an Iceberg table in object
-#: storage until #3760.
+#: as one, or sverify's own reader read it, as for an Iceberg table in an
+#: object store other than S3 (#3760).
 _GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
 
 
@@ -284,6 +287,11 @@ class DuckDBStore(WeightedSQL, Runtime[Any]):
 
     keep = True
 
+    def footer_bounds(self, t: pa.DataType) -> bool:
+        # `duckdb-parquet-writer`: every probed type but doubles. DuckDB takes
+        # -0.0 and 0.0 as one value, so over both its maximum may be -0.0.
+        return probed_footer_type(t) and not pa.types.is_floating(t)
+
     def reads(self, scan: Scan, engine: object) -> bool:
         return reaches(scan)
 
@@ -294,6 +302,25 @@ class DuckDBStore(WeightedSQL, Runtime[Any]):
         import sverify_duckdb.sink
 
         return sverify_duckdb.sink
+
+    def write_files(
+        self, rows: Resident | pa.Table, schema: pa.Schema, directory: str
+    ) -> list[str] | None:
+        if not isinstance(rows, Resident):
+            return None
+        from sverify_duckdb import sink
+
+        ids = {
+            f.name: int(f.metadata[b"PARQUET:field_id"])
+            for f in schema
+            if f.metadata and b"PARQUET:field_id" in f.metadata
+        }
+        os.makedirs(directory)
+        file = os.path.join(directory, "part-0.parquet")
+        expanded = self.expanded(rows)
+        assert isinstance(expanded, Resident)
+        sink.copy(sink.rows_sql(expanded, schema), file, schema, ids or None)
+        return [file]
 
     def ibis(self) -> Any:
         from sverify_duckdb.engine import ibis_tables

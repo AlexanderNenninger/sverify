@@ -110,136 +110,136 @@ cd python && uv run python -m sverify_dev.slt --jobs 2
 ```
 
 <!-- slt:start -->
-Totals over 49225 queries of DuckDB's tests: 13333 agree, 37 disagree, 22781 refused, 13074 skipped (1237 files skipped whole). The fuzzer's ledgers (`fuzz/*`) hold 75299 generated queries: 75299 agree, 0 disagree.
+Totals over 49219 queries of DuckDB's tests: 15036 agree, 41 disagree, 21080 refused, 13062 skipped (1237 files skipped whole). The fuzzer's ledgers (`fuzz/*`) hold 75299 generated queries: 75299 agree, 0 disagree.
 
 | Area | Agree | Eval only | Disagree | Disagree side | Refused | Skipped | Files skipped | Refused by |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| [aggregate](../replay/aggregate.json) | 898 | 6 | 2 | engine 1, lean 1 | 1472 | 943 | 17 | lift 1390, checker 69 |
-| [alter](../replay/alter.json) | 137 | 35 | 0 |  | 42 | 129 | 2 | lift 40, tables 2 |
+| [aggregate](../replay/aggregate.json) | 934 | 8 | 2 | engine 1, lean 1 | 1439 | 940 | 17 | lift 1352, checker 74 |
+| [alter](../replay/alter.json) | 137 | 39 | 0 |  | 42 | 129 | 2 | lift 26, tables 16 |
 | [attach](../replay/attach.json) | 9 | 0 | 0 |  | 181 | 113 | 18 | lift 114, tables 67 |
-| [binder](../replay/binder.json) | 65 | 1 | 0 |  | 141 | 105 | 3 | lift 132, checker 9 |
-| [cast](../replay/cast.json) | 49 | 4 | 3 | both 3 | 1098 | 172 | 2 | lift 693, checker 387 |
-| [catalog](../replay/catalog.json) | 112 | 0 | 0 |  | 553 | 762 | 4 | lift 542, tables 11 |
-| [collate](../replay/collate.json) | 5 | 1 | 0 |  | 33 | 273 | 9 | lift 32, checker 1 |
+| [binder](../replay/binder.json) | 79 | 0 | 0 |  | 127 | 105 | 3 | lift 126, checker 1 |
+| [cast](../replay/cast.json) | 72 | 4 | 1 | both 1 | 1077 | 172 | 2 | lift 674, checker 385 |
+| [catalog](../replay/catalog.json) | 115 | 0 | 0 |  | 549 | 763 | 4 | lift 538, tables 11 |
+| [collate](../replay/collate.json) | 7 | 0 | 0 |  | 31 | 273 | 9 | lift 30, checker 1 |
 | [conjunction](../replay/conjunction.json) | 21 | 0 | 0 |  | 0 | 0 | 0 |  |
 | [connect](../replay/connect.json) | 0 | 0 | 0 |  | 2 | 0 | 5 | lift 1, tables 1 |
 | [constraints](../replay/constraints.json) | 46 | 1 | 0 |  | 14 | 28 | 0 | lift 14 |
 | [copy](../replay/copy.json) | 39 | 0 | 0 |  | 1118 | 888 | 396 | lift 1113, tables 5 |
 | [copy_database](../replay/copy_database.json) | 3 | 0 | 0 |  | 27 | 9 | 0 | lift 23, tables 4 |
-| [create](../replay/create.json) | 18 | 0 | 0 |  | 9 | 2 | 2 | lift 9 |
-| [cte](../replay/cte.json) | 142 | 0 | 0 |  | 434 | 160 | 14 | lift 432, checker 2 |
+| [create](../replay/create.json) | 18 | 0 | 0 |  | 9 | 2 | 2 | lift 8, tables 1 |
+| [cte](../replay/cte.json) | 174 | 0 | 0 |  | 402 | 160 | 14 | lift 402 |
 | [delete](../replay/delete.json) | 83 | 0 | 0 |  | 4 | 30 | 3 | lift 4 |
 | [detailed_profiler](../replay/detailed_profiler.json) | 4 | 0 | 0 |  | 1 | 0 | 0 | lift 1 |
-| [error](../replay/error.json) | 1 | 0 | 4 | both 2, lean 2 | 37 | 62 | 2 | lift 37 |
-| [execution](../replay/execution.json) | 1 | 0 | 0 |  | 23 | 0 | 0 | lift 23 |
+| [error](../replay/error.json) | 5 | 0 | 0 |  | 37 | 62 | 2 | lift 37 |
+| [execution](../replay/execution.json) | 12 | 0 | 0 |  | 12 | 0 | 0 | lift 12 |
 | [explain](../replay/explain.json) | 3 | 0 | 0 |  | 3 | 5 | 0 | lift 3 |
-| [export](../replay/export.json) | 4 | 2 | 0 |  | 8 | 52 | 11 | lift 8 |
-| [extensions](../replay/extensions.json) | 0 | 0 | 0 |  | 408 | 12 | 9 | lift 408 |
+| [export](../replay/export.json) | 4 | 2 | 0 |  | 11 | 49 | 11 | lift 8, tables 3 |
+| [extensions](../replay/extensions.json) | 0 | 0 | 0 |  | 406 | 14 | 9 | lift 406 |
 | [filter](../replay/filter.json) | 125 | 0 | 0 |  | 86 | 57 | 5 | lift 48, tables 28 |
 | [function](../replay/function.json) | 1 | 0 | 0 |  | 4 | 0 | 0 | lift 4 |
 | [function/array](../replay/function__array.json) | 13 | 0 | 0 |  | 77 | 11 | 0 | lift 75, checker 1 |
 | [function/autocomplete](../replay/function__autocomplete.json) | 0 | 0 | 0 |  | 0 | 0 | 26 |  |
 | [function/blob](../replay/function__blob.json) | 8 | 0 | 0 |  | 74 | 1 | 0 | lift 74 |
 | [function/comparison](../replay/function__comparison.json) | 8 | 0 | 0 |  | 24 | 0 | 0 | lift 24 |
-| [function/date](../replay/function__date.json) | 39 | 0 | 0 |  | 198 | 361 | 0 | lift 196, tables 2 |
+| [function/date](../replay/function__date.json) | 94 | 0 | 0 |  | 209 | 295 | 0 | lift 137, tables 68 |
 | [function/enum](../replay/function__enum.json) | 0 | 0 | 0 |  | 0 | 24 | 0 |  |
-| [function/generic](../replay/function__generic.json) | 61 | 4 | 5 | lean 5 | 250 | 162 | 2 | lift 233, tables 11 |
+| [function/generic](../replay/function__generic.json) | 75 | 0 | 2 | both 1, engine 1 | 234 | 160 | 3 | lift 159, tables 67 |
 | [function/index](../replay/function__index.json) | 0 | 0 | 0 |  | 27 | 20 | 0 | lift 27 |
 | [function/interval](../replay/function__interval.json) | 8 | 0 | 0 |  | 29 | 131 | 0 | lift 29 |
-| [function/list](../replay/function__list.json) | 133 | 4 | 1 | both 1 | 1826 | 1563 | 11 | lift 1736, tables 54 |
+| [function/list](../replay/function__list.json) | 170 | 5 | 1 | both 1 | 1792 | 1560 | 11 | lift 1700, tables 54 |
 | [function/nested](../replay/function__nested.json) | 0 | 0 | 0 |  | 32 | 10 | 0 | lift 32 |
-| [function/numeric](../replay/function__numeric.json) | 58 | 0 | 2 | both 2 | 257 | 199 | 1 | lift 253, checker 3 |
-| [function/operator](../replay/function__operator.json) | 68 | 2 | 0 |  | 105 | 95 | 0 | lift 105 |
-| [function/string](../replay/function__string.json) | 452 | 0 | 5 | both 4, engine 1 | 1228 | 250 | 4 | lift 1134, checker 88 |
+| [function/numeric](../replay/function__numeric.json) | 63 | 0 | 2 | both 2 | 251 | 200 | 1 | lift 248, checker 2 |
+| [function/operator](../replay/function__operator.json) | 80 | 0 | 0 |  | 93 | 95 | 0 | lift 93 |
+| [function/string](../replay/function__string.json) | 469 | 0 | 5 | both 4, engine 1 | 1211 | 250 | 4 | lift 1117, checker 88 |
 | [function/struct](../replay/function__struct.json) | 0 | 0 | 0 |  | 5 | 4 | 0 | lift 5 |
 | [function/table](../replay/function__table.json) | 0 | 0 | 0 |  | 12 | 10 | 0 | lift 12 |
 | [function/time](../replay/function__time.json) | 0 | 0 | 0 |  | 67 | 79 | 0 | lift 67 |
-| [function/timestamp](../replay/function__timestamp.json) | 28 | 0 | 0 |  | 385 | 206 | 24 | lift 365, tables 20 |
+| [function/timestamp](../replay/function__timestamp.json) | 30 | 1 | 0 |  | 400 | 189 | 24 | lift 362, tables 36 |
 | [function/timetz](../replay/function__timetz.json) | 0 | 0 | 0 |  | 30 | 42 | 2 | tables 27, lift 3 |
 | [function/tokenize](../replay/function__tokenize.json) | 0 | 0 | 0 |  | 0 | 0 | 2 |  |
 | [function/uuid](../replay/function__uuid.json) | 0 | 0 | 0 |  | 8 | 0 | 1 | tables 4, lift 4 |
-| [function/variant](../replay/function__variant.json) | 0 | 0 | 0 |  | 92 | 48 | 8 | lift 92 |
+| [function/variant](../replay/function__variant.json) | 0 | 0 | 0 |  | 92 | 48 | 8 | tables 48, lift 44 |
 | [fuzz/eval_order](../replay/fuzz__eval_order.json) | 16183 | 0 | 0 |  | 0 | 0 | 0 |  |
 | [fuzz/float_arith](../replay/fuzz__float_arith.json) | 14530 | 0 | 0 |  | 0 | 0 | 0 |  |
 | [fuzz/float_special](../replay/fuzz__float_special.json) | 16810 | 0 | 0 |  | 0 | 0 | 0 |  |
 | [fuzz/int_division](../replay/fuzz__int_division.json) | 13714 | 0 | 0 |  | 0 | 0 | 0 |  |
 | [fuzz/int_overflow](../replay/fuzz__int_overflow.json) | 14062 | 0 | 0 |  | 0 | 0 | 0 |  |
-| [generated_columns](../replay/generated_columns.json) | 70 | 0 | 0 |  | 24 | 22 | 1 | lift 24 |
-| [index](../replay/index.json) | 430 | 0 | 0 |  | 128 | 125 | 7 | lift 64, tables 64 |
+| [generated_columns](../replay/generated_columns.json) | 86 | 0 | 0 |  | 8 | 23 | 0 | lift 8 |
+| [index](../replay/index.json) | 430 | 0 | 0 |  | 128 | 125 | 7 | tables 65, lift 63 |
 | [insert](../replay/insert.json) | 35 | 1 | 0 |  | 2 | 9 | 0 | lift 2 |
-| [join](../replay/join.json) | 546 | 3 | 0 |  | 949 | 143 | 6 | lift 871, tables 73 |
+| [join](../replay/join.json) | 613 | 5 | 0 |  | 884 | 141 | 6 | lift 793, tables 83 |
 | [json](../replay/json.json) | 1 | 0 | 0 |  | 0 | 0 | 145 |  |
 | [keywords](../replay/keywords.json) | 0 | 0 | 0 |  | 0 | 16 | 0 |  |
-| [limit](../replay/limit.json) | 2 | 0 | 0 |  | 5 | 7 | 1 | lift 5 |
+| [limit](../replay/limit.json) | 12 | 0 | 0 |  | 2 | 0 | 1 | lift 2 |
 | [logging](../replay/logging.json) | 20 | 0 | 0 |  | 72 | 14 | 10 | lift 72 |
 | [merge](../replay/merge.json) | 31 | 0 | 0 |  | 19 | 7 | 0 | lift 19 |
 | [multi_file](../replay/multi_file.json) | 0 | 0 | 0 |  | 0 | 0 | 4 |  |
-| [optimizer](../replay/optimizer.json) | 680 | 0 | 1 | engine 1 | 611 | 183 | 20 | lift 459, tables 140 |
-| [order](../replay/order.json) | 54 | 0 | 0 |  | 575 | 100 | 3 | lift 573, checker 2 |
+| [optimizer](../replay/optimizer.json) | 709 | 0 | 1 | engine 1 | 582 | 183 | 20 | lift 437, tables 139 |
+| [order](../replay/order.json) | 561 | 0 | 0 |  | 68 | 100 | 3 | lift 63, tables 3 |
 | [ordinality](../replay/ordinality.json) | 0 | 0 | 0 |  | 6 | 0 | 1 | lift 6 |
 | [overflow](../replay/overflow.json) | 126 | 0 | 1 | lean 1 | 15 | 10 | 0 | lift 10, checker 5 |
-| [parallelism](../replay/parallelism.json) | 830 | 0 | 0 |  | 19 | 2 | 6 | lift 17, checker 2 |
-| [parser](../replay/parser.json) | 228 | 0 | 0 |  | 346 | 377 | 3 | lift 309, checker 36 |
-| [peg_parser](../replay/peg_parser.json) | 47 | 3 | 0 |  | 40 | 54 | 60 | lift 40 |
+| [parallelism](../replay/parallelism.json) | 833 | 0 | 0 |  | 16 | 2 | 6 | lift 12, checker 4 |
+| [parser](../replay/parser.json) | 233 | 0 | 0 |  | 341 | 377 | 3 | lift 303, checker 36 |
+| [peg_parser](../replay/peg_parser.json) | 50 | 0 | 0 |  | 36 | 55 | 60 | lift 36 |
 | [pg_catalog](../replay/pg_catalog.json) | 0 | 0 | 0 |  | 52 | 81 | 0 | lift 52 |
-| [pivot](../replay/pivot.json) | 3 | 0 | 0 |  | 97 | 41 | 1 | lift 97 |
-| [pragma](../replay/pragma.json) | 4 | 0 | 0 |  | 26 | 18 | 28 | lift 25, tables 1 |
-| [prepared](../replay/prepared.json) | 21 | 0 | 0 |  | 18 | 1 | 2 | lift 18 |
+| [pivot](../replay/pivot.json) | 5 | 0 | 4 | both 4 | 91 | 41 | 1 | lift 91 |
+| [pragma](../replay/pragma.json) | 5 | 0 | 0 |  | 25 | 18 | 28 | lift 24, tables 1 |
+| [prepared](../replay/prepared.json) | 23 | 0 | 0 |  | 16 | 1 | 2 | lift 16 |
 | [profiling](../replay/profiling.json) | 0 | 0 | 0 |  | 0 | 0 | 3 |  |
-| [progress](../replay/progress.json) | 0 | 0 | 0 |  | 35 | 8 | 0 | lift 35 |
-| [projection](../replay/projection.json) | 106 | 6 | 0 |  | 91 | 56 | 0 | lift 85, checker 6 |
+| [progress](../replay/progress.json) | 6 | 0 | 0 |  | 34 | 3 | 0 | lift 34 |
+| [projection](../replay/projection.json) | 113 | 2 | 1 | lean 1 | 83 | 56 | 0 | lift 80, checker 3 |
 | [returning](../replay/returning.json) | 16 | 0 | 0 |  | 1 | 0 | 0 | lift 1 |
-| [sample](../replay/sample.json) | 0 | 0 | 0 |  | 16 | 40 | 7 | lift 16 |
+| [sample](../replay/sample.json) | 0 | 0 | 0 |  | 41 | 15 | 7 | lift 41 |
 | [secrets](../replay/secrets.json) | 0 | 0 | 0 |  | 49 | 14 | 4 | lift 49 |
-| [select](../replay/select.json) | 14 | 0 | 0 |  | 34 | 21 | 0 | lift 34 |
+| [select](../replay/select.json) | 16 | 0 | 0 |  | 32 | 21 | 0 | lift 32 |
 | [serialization](../replay/serialization.json) | 13 | 0 | 0 |  | 13 | 0 | 1 | lift 12, tables 1 |
-| [setops](../replay/setops.json) | 83 | 0 | 0 |  | 38 | 173 | 0 | lift 38 |
-| [settings](../replay/settings.json) | 10 | 1 | 0 |  | 775 | 84 | 8 | lift 775 |
-| [show_select](../replay/show_select.json) | 1 | 0 | 0 |  | 30 | 0 | 1 | lift 28, tables 2 |
-| [sql_export](../replay/sql_export.json) | 210 | 1 | 0 |  | 669 | 1197 | 9 | lift 659, tables 8 |
-| [storage](../replay/storage.json) | 3068 | 37 | 0 |  | 1135 | 518 | 216 | tables 566, lift 469 |
+| [setops](../replay/setops.json) | 96 | 0 | 0 |  | 25 | 173 | 0 | lift 24, checker 1 |
+| [settings](../replay/settings.json) | 611 | 0 | 0 |  | 167 | 91 | 8 | lift 167 |
+| [show_select](../replay/show_select.json) | 1 | 0 | 0 |  | 30 | 0 | 1 | lift 27, tables 2 |
+| [sql_export](../replay/sql_export.json) | 211 | 1 | 0 |  | 543 | 1322 | 9 | lift 533, tables 8 |
+| [storage](../replay/storage.json) | 3071 | 43 | 4 | lean 4 | 1128 | 518 | 216 | tables 589, lift 438 |
 | [storage_version](../replay/storage_version.json) | 0 | 0 | 0 |  | 5 | 0 | 0 | tables 5 |
-| [subquery](../replay/subquery.json) | 131 | 0 | 0 |  | 634 | 462 | 3 | lift 625, checker 8 |
-| [table_function](../replay/table_function.json) | 0 | 0 | 0 |  | 234 | 162 | 11 | lift 234 |
+| [subquery](../replay/subquery.json) | 137 | 0 | 0 |  | 628 | 462 | 3 | lift 610, checker 9 |
+| [table_function](../replay/table_function.json) | 33 | 0 | 0 |  | 201 | 162 | 11 | lift 201 |
 | [timezone](../replay/timezone.json) | 0 | 0 | 0 |  | 0 | 0 | 23 |  |
 | [topn](../replay/topn.json) | 90 | 8 | 0 |  | 39 | 5 | 0 | tables 31, lift 8 |
 | [tpcds](../replay/tpcds.json) | 0 | 0 | 0 |  | 0 | 0 | 4 |  |
 | [tpch](../replay/tpch.json) | 0 | 0 | 0 |  | 0 | 0 | 4 |  |
-| [transactions](../replay/transactions.json) | 75 | 0 | 0 |  | 28 | 242 | 3 | lift 18, tables 10 |
+| [transactions](../replay/transactions.json) | 80 | 0 | 0 |  | 27 | 238 | 3 | lift 17, tables 10 |
 | [trigger](../replay/trigger.json) | 223 | 0 | 0 |  | 52 | 19 | 2 | lift 51, tables 1 |
-| [types](../replay/types.json) | 13 | 4 | 0 |  | 83 | 35 | 0 | lift 73, checker 10 |
+| [types](../replay/types.json) | 14 | 4 | 0 |  | 82 | 35 | 0 | lift 72, checker 10 |
 | [types/alias](../replay/types__alias.json) | 0 | 0 | 0 |  | 0 | 22 | 1 |  |
 | [types/bignum](../replay/types__bignum.json) | 0 | 0 | 0 |  | 312 | 7 | 0 | lift 257, tables 55 |
 | [types/bit](../replay/types__bit.json) | 0 | 0 | 0 |  | 85 | 59 | 0 | lift 68, tables 17 |
-| [types/blob](../replay/types__blob.json) | 0 | 0 | 0 |  | 46 | 5 | 0 | lift 46 |
-| [types/date](../replay/types__date.json) | 20 | 0 | 0 |  | 183 | 6 | 0 | lift 129, checker 50 |
-| [types/decimal](../replay/types__decimal.json) | 1793 | 1 | 0 |  | 344 | 16 | 0 | lift 237, checker 107 |
+| [types/blob](../replay/types__blob.json) | 0 | 0 | 0 |  | 46 | 5 | 0 | checker 25, lift 16 |
+| [types/date](../replay/types__date.json) | 59 | 0 | 0 |  | 144 | 6 | 0 | lift 125, checker 15 |
+| [types/decimal](../replay/types__decimal.json) | 1814 | 2 | 0 |  | 323 | 16 | 0 | lift 238, checker 85 |
 | [types/enum](../replay/types__enum.json) | 1 | 0 | 0 |  | 2 | 201 | 1 | tables 1, lift 1 |
-| [types/float](../replay/types__float.json) | 297 | 0 | 12 | both 12 | 243 | 65 | 0 | lift 201, checker 42 |
+| [types/float](../replay/types__float.json) | 300 | 0 | 12 | both 12 | 240 | 65 | 0 | lift 210, checker 30 |
 | [types/geo](../replay/types__geo.json) | 0 | 0 | 0 |  | 263 | 141 | 7 | lift 137, tables 126 |
 | [types/hugeint](../replay/types__hugeint.json) | 3 | 0 | 0 |  | 205 | 132 | 0 | lift 205 |
 | [types/interval](../replay/types__interval.json) | 56 | 0 | 0 |  | 220 | 74 | 0 | lift 211, checker 9 |
-| [types/list](../replay/types__list.json) | 270 | 0 | 0 |  | 239 | 41 | 0 | lift 232, tables 4 |
+| [types/list](../replay/types__list.json) | 273 | 22 | 0 |  | 236 | 41 | 0 | lift 229, tables 4 |
 | [types/map](../replay/types__map.json) | 0 | 0 | 0 |  | 40 | 1 | 0 | lift 39, tables 1 |
-| [types/nested](../replay/types__nested.json) | 116 | 6 | 1 | both 1 | 598 | 175 | 5 | lift 556, checker 34 |
+| [types/nested](../replay/types__nested.json) | 117 | 9 | 1 | both 1 | 597 | 175 | 5 | lift 539, checker 35 |
 | [types/null](../replay/types__null.json) | 6 | 1 | 0 |  | 2 | 21 | 0 | lift 2 |
-| [types/numeric](../replay/types__numeric.json) | 63 | 0 | 0 |  | 318 | 37 | 0 | lift 247, tables 54 |
+| [types/numeric](../replay/types__numeric.json) | 67 | 0 | 0 |  | 314 | 37 | 0 | lift 252, tables 54 |
 | [types/string](../replay/types__string.json) | 7 | 0 | 0 |  | 1 | 0 | 0 | lift 1 |
 | [types/struct](../replay/types__struct.json) | 53 | 46 | 0 |  | 611 | 98 | 7 | lift 596, tables 12 |
-| [types/time](../replay/types__time.json) | 4 | 0 | 0 |  | 105 | 42 | 3 | lift 88, tables 11 |
-| [types/timestamp](../replay/types__timestamp.json) | 15 | 0 | 0 |  | 284 | 48 | 6 | lift 246, tables 25 |
+| [types/time](../replay/types__time.json) | 11 | 0 | 0 |  | 98 | 42 | 3 | lift 81, tables 11 |
+| [types/timestamp](../replay/types__timestamp.json) | 33 | 0 | 4 | lean 4 | 275 | 35 | 6 | lift 215, tables 34 |
 | [types/type](../replay/types__type.json) | 0 | 0 | 0 |  | 0 | 6 | 0 |  |
 | [types/uhugeint](../replay/types__uhugeint.json) | 2 | 0 | 0 |  | 138 | 22 | 0 | lift 132, tables 6 |
 | [types/union](../replay/types__union.json) | 0 | 0 | 0 |  | 99 | 44 | 1 | tables 68, lift 31 |
 | [types/unsigned](../replay/types__unsigned.json) | 0 | 0 | 0 |  | 154 | 0 | 0 | lift 154 |
 | [types/uuid](../replay/types__uuid.json) | 0 | 0 | 0 |  | 20 | 2 | 0 | lift 20 |
 | [types/variant](../replay/types__variant.json) | 1 | 0 | 0 |  | 344 | 5 | 16 | lift 251, tables 93 |
-| [unnest](../replay/unnest.json) | 0 | 0 | 0 |  | 1 | 0 | 0 | lift 1 |
+| [unnest](../replay/unnest.json) | 1 | 0 | 0 |  | 0 | 0 | 0 |  |
 | [update](../replay/update.json) | 96 | 0 | 0 |  | 6 | 147 | 0 | lift 6 |
 | [upsert](../replay/upsert.json) | 105 | 0 | 0 |  | 30 | 41 | 3 | lift 30 |
 | [vacuum](../replay/vacuum.json) | 0 | 0 | 0 |  | 0 | 0 | 1 |  |
 | [variables](../replay/variables.json) | 0 | 0 | 0 |  | 3 | 15 | 0 | lift 3 |
 | [variant](../replay/variant.json) | 0 | 0 | 0 |  | 0 | 0 | 2 |  |
 | [vector_types](../replay/vector_types.json) | 0 | 0 | 0 |  | 0 | 32 | 0 |  |
-| [window](../replay/window.json) | 602 | 0 | 0 |  | 496 | 305 | 4 | lift 493, tables 2 |
+| [window](../replay/window.json) | 618 | 0 | 0 |  | 480 | 305 | 4 | lift 474, checker 4 |
 <!-- slt:end -->

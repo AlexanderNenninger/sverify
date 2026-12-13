@@ -360,7 +360,7 @@ theorem Rel.allowedI_reference_of {u : ProfileTable} {os : List String} (hos : S
       (fun h => hn (.inr (.inl h))) hy
     have hxa := (Rel.allowedI_reference cat a x).mp iha
     have hyb := (Rel.allowedI_reference cat b y).mp ihb
-    refine ⟨x, y, iha, ihb, ho.trans (.of_eq (flatMap_congr_mem fun xr hxr => ?_))⟩
+    refine ⟨x, y, iha, ihb, ho.trans (.of_eq (flatMap_congr fun xr hxr => ?_))⟩
     unfold leftJoinRow
     have hf : ((y.map (xr ++ ·)).filter fun row => (on.eval row I).isTrue) =
         (y.map (xr ++ ·)).filter fun row => (on.eval row).isTrue :=

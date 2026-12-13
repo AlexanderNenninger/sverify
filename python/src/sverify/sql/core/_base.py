@@ -164,6 +164,15 @@ class Dialect:
         name: The engine's name, used in `Unsupported` messages.
     """
 
+    spellings: ClassVar[Mapping[str, str]] = {}
+    """The engine's own SQL of a function of the table (`sverify._functions`),
+    by the function's name, with `{0}`, `{1}` for the operands: where it is not
+    the table's (`Fn.sql`), or where the table has none."""
+
+    refusals: ClassVar[Mapping[str, str]] = {}
+    """The functions of the table the engine does not write, by name, with
+    the reason its refusal gives (`Dialect.fn`)."""
+
     smallest_modes: ClassVar[bool] = False
     """The engine has a `MODE` that keeps the smallest of the tied values
     (`smallest_mode`): a measure sorted by its own value ascending first needs
@@ -254,12 +263,12 @@ class Dialect:
         return Unsupported(_support.refusal(fn, self.name))
 
     def fn(self, name: str, *args: str) -> str:
-        """The function `name` of `args` (SQL text), as the function table
-        writes it for this dialect (`sverify._functions`)."""
+        """The function `name` of `args` (SQL text), as this dialect spells it
+        (`spellings`) or else as the function table does (`sverify._functions`)."""
         row = _functions.BY_NAME[name]
-        sql = _functions.sql(row, self.name)
-        if isinstance(sql, _functions.No):
-            raise WriterUnsupported(sql.reason)
+        if (reason := self.refusals.get(row.name)) is not None:
+            raise WriterUnsupported(reason)
+        sql = self.spellings.get(row.name, row.sql)
         if sql is None:
             raise self.refused(row.name)
         return sql.format(*args)
@@ -975,7 +984,8 @@ class Dialect:
     ) -> str:
         """`a = b` or `a < b` (`op` is `eq` or `lt`) of decimals or integers, exactly, at
         any scales (#27). The engine's own comparison casts both sides to one
-        type, which raises where a value does not fit it (#1498); a dialect
+        type, which raises where a value does not fit it (#1498; DuckDB's
+        `DECIMAL(38, s)`, duckdb-coerce-int-decimal); a dialect
         that does so writes the comparison without the cast. `lits` says which
         side is a constant, as its unscaled value and scale (`_literal`)."""
         self.decimal_pair("comparison", ka, kb)
@@ -1276,9 +1286,10 @@ class Dialect:
         return f"{left} CROSS JOIN {right}"
 
     native_asof: ClassVar[bool] = False
-    """The dialect writes an as-of join as its engine's own (`asof_join`), on
-    a fact that probes it (ruling 424). A dialect without one refuses the
-    plan: sverify runs no as-of join it built as a pairwise join."""
+    """The dialect writes an as-of join as one sorted pass of its engine
+    (`asof_join`): the engine's own as-of join, or a form of its own
+    operators that a fact probes (rulings 424 and 440). A dialect without one
+    refuses the plan: sverify runs no as-of join it built as a pairwise join."""
 
     asof_range: ClassVar[bool] = False
     """The engine runs an as-of join's range join without comparing most of
@@ -1293,11 +1304,21 @@ class Dialect:
         eqs: Sequence[tuple[str, str]],
         on: tuple[str, str],
         outer: bool,
+        *,
+        aliases: tuple[str, str],
+        kinds: Sequence[Kind],
     ) -> str:
-        """The engine's own as-of join of `left` and `right` (DuckDB's
+        """The as-of join of `left` and `right` as a FROM clause (DuckDB's
         `left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`): per
         left row the right row of its equality group with the greatest `r.on`
-        at or before `l.on` (#1447, #3824; rulings 162 and 424)."""
+        at or before `l.on` (#1447, #3824; rulings 162, 424 and 440).
+
+        Above it the writer reads a left column as `<left alias>.<column>`
+        and a matched right column as `<right alias>.<column>`, NULL for a
+        left row without a match. `aliases` are those two names, and `kinds`
+        the kinds of the keys and then of `on`, the same on both sides: what a
+        dialect needs to write the join as a relation of its own over both
+        sides, and an engine's own join does not read."""
         raise self.not_written("an ASOF JOIN")
 
     def union_all(self, *branches: str) -> str:
@@ -3164,6 +3185,8 @@ class _Parser:
                 if target == "tod" and k == "time":
                     return Un("time_of_day", e)
                 # The conversion at UTC (D53): the same microseconds, the other kind.
+                # Written out, so no comparison mixes the two kinds, which DuckDB
+                # decides in its session's TimeZone (duckdb-coerce-date-timestamptz).
                 if target == "instant" and k == "time":
                     return Un("to_instant", e)
                 if target == "time" and k == "instant":
@@ -3506,6 +3529,8 @@ class _Parser:
         st = _field(schema, "struct")
         arity = len(_arr(st, "types")) if st is not None else len(_arr(schema, "names"))
         types = _schema_types(schema)
+        # A struct compares as DuckDB's own equality and order
+        # (duckdb-struct-equality), which no profile states yet.
         if any(isinstance(t, dict) and "struct" in t for t in types):
             raise Unsupported("struct columns have no SQL form yet (#94)")
         sql_kinds = tuple(_type_kinds(t)[1] for t in types) + (None,) * (arity - len(types))
@@ -3621,11 +3646,14 @@ class _Parser:
         whose engine runs the plan's range join without comparing most pairs
         (`Dialect.asof_range`) keeps the plan as it is stated: None. Any
         other writes the engine's join and checks the tolerance on the pair
-        it matched (`NativeAsof.bound`), only for a plan in which the checker
-        finds no runtime error (`Dialect.issue_free`, or a run without checks,
-        `Dialect.guards` off), so that nothing in that form can raise (ruling
-        424, amendments E and G). The bound and the `on` column are numbers of
-        one kind there (G7).
+        it matched (`NativeAsof.bound`), the form `AsofSite.tolerated` states
+        and `Rel.tolerateSites_refines` proves (#3833). It does so where the
+        checker reads the site as the builder's ranking with the bound and the
+        `on` column numbers of one kind (`ranked`, `tolerance_kinded`), and
+        only for a plan in which the checker finds no runtime error
+        (`Dialect.issue_free`, or a run without checks, `Dialect.guards` off),
+        so that nothing in that form can raise (ruling 424, amendments E, G
+        and H).
 
         Raises:
             WriterUnsupported: The dialect does not write the join as its own
@@ -3640,26 +3668,22 @@ class _Parser:
             return None
         join, left = shape.join, shape.left
         lk, rk = kinds(left), kinds(join.right)
-        match shape.bound:
-            case Un(arg=Bin(right=e)):
-                if d.guards and not d.issue_free:
-                    raise d.to_duckdb(
-                        f"the {d.name} writer writes an as-of join with a tolerance only for "
-                        "a plan in which the checker finds no runtime error, until it knows "
-                        "per join that the tolerance needs no check",
-                        ISSUE_3833,
-                        "state a `requires` that bounds the `on` column, so that "
-                        "`on - tolerance` cannot overflow, and any other the report asks for",
-                    )
-                on_kind = rk[shape.ron]
-                if expr_kind(e, lk) != on_kind or not (
-                    isinstance(on_kind, Dec) or on_kind in _ASOF_KINDS - {"str"}
-                ):
-                    raise _asof_refused(
-                        d,
-                        f"the tolerance's bound is of kind {expr_kind(e, lk)} and the `on` "
-                        f"column of kind {on_kind}, and a tolerance is read on numbers of one kind",
-                    )
+        if shape.bound is not None:
+            if d.guards and not d.issue_free:
+                raise d.to_duckdb(
+                    f"the {d.name} writer writes an as-of join with a tolerance only for "
+                    "a plan in which the checker finds no runtime error, until it knows "
+                    "per join that the tolerance needs no check",
+                    ISSUE_3833,
+                    "state a `requires` that bounds the `on` column, so that "
+                    "`on - tolerance` cannot overflow, and any other the report asks for",
+                )
+            if not (site.get("ranked") and site.get("tolerance_kinded")):
+                raise _asof_refused(
+                    d,
+                    "its tolerance is written natively only for `sverify.asof_join`'s ranking "
+                    "with the bound and the `on` column numbers of one kind",
+                )
         for k, (a, b) in enumerate([*shape.keys, (shape.lon, shape.ron)]):
             key = k < len(shape.keys)
             if lk[a] != rk[b] or not _asof_kind(lk[a], d, key):
@@ -4558,8 +4582,8 @@ class NativeAsof:
     """A tolerance (`AsofSite.tolerance`, ruling 424): the conjunct
     `NOT (right on < e)` over the left columns, then the right ones. The
     engine's join gives each left row its latest match, and the writer keeps
-    the match where the conjunct is TRUE. The step from the plan's range join
-    to this form is trusted until #3833 proves it (`docs/trusted-base.md`)."""
+    the match where the conjunct is TRUE: `AsofSite.tolerated`, which
+    `Rel.tolerateSites_refines` proves refines the plan's range join (#3833)."""
     order: tuple[SortKey, ...] = ()
     """`_AsofShape.order`: the ranking's key on the right `on` column, then the
     numbering's keys on columns of the left side."""
@@ -5089,7 +5113,7 @@ class _Writer:
     # Relations: each returns a SELECT with columns c0… (and `o` when ordered).
 
     def asof(self, site: NativeAsof, ordered: bool) -> str:
-        """A site as the dialect's own as-of join over its sides.
+        """A site as the dialect's as-of join over its sides (`Dialect.asof_join`).
 
         Ordered, the rows come in the reference's order (`windowEval` sorts by
         its keys, stably): by the ranking's key, the matched right `on`, then
@@ -5112,7 +5136,12 @@ class _Writer:
         ]
         eqs = [(self.ref(la, self.c(a)), self.ref(ra, self.c(b))) for a, b in site.keys]
         on = (self.ref(la, self.c(site.lon)), self.ref(ra, self.c(site.ron)))
-        join = d.asof_join(lsub, rsub, eqs, on, site.outer)
+        lks, rks = kinds(site.left), kinds(site.right)
+        compared = [k for k in (lks[c] for c in (*(a for a, _ in site.keys), site.lon)) if k]
+        # `native_asof` refused a column of no kind, and sides of two kinds.
+        assert len(compared) == len(site.keys) + 1
+        assert compared == [rks[c] for c in (*(b for _, b in site.keys), site.ron)]
+        join = d.asof_join(lsub, rsub, eqs, on, site.outer, aliases=(la, ra), kinds=compared)
         within = None
         if site.bound is not None:
             nl = arity(site.left)

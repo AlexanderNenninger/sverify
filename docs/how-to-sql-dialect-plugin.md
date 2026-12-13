@@ -4,7 +4,7 @@ A package of your own can teach sverify to read another SQL dialect. With the pa
 
 You need a Python package that depends on sverify, and the rules of your dialect: what each construct you read computes on your engine. [Add an engine from outside](how-to-engine-from-outside.md) covers what every plugin shares, such as the entry point and the `PLUGIN_API` check.
 
-The plugin interface can change in a minor release, and each change bumps `PLUGIN_API` ([stability](stability.md#the-python-api)). Pin the sverify release you build against.
+The plugin interface gets one minor release of notice: a part that is to go or to change incompatibly is deprecated in one minor release and changed in the next, which bumps `PLUGIN_API`. A new optional part needs neither ([stability](stability.md#the-python-api)). Check `PLUGIN_API` when the plugin loads.
 
 The examples run in order (`python/tests/test_readme.py`).
 
@@ -42,14 +42,15 @@ print(sqlglot.parse_one("SELECT id FROM orders", read="toysql").sql("toysql"))
 
 ## Writing the lift
 
-`lift(query, schemas, semantics)` takes the query text, the Ibis schemas of the tables it reads (by table name) and the name of the semantics to read it under. It returns the lifted query, an object with these attributes ([`sverify.sql_lift.Lifted`](../python/src/sverify/sql_lift/_base.py) is one):
+`lift(query, schemas, semantics)` takes the query text, the Ibis schemas of the tables it reads (by table name) and the name of the semantics to read it under. It returns the lifted query, a [`sverify.profiles.Lifted`](../python/src/sverify/profiles.py). `plan` and `schema` are required, and the other fields default to claiming nothing:
 
 - `plan`: the Substrait plan, as protobuf JSON;
 - `schema`: the output's Ibis schema;
 - `differences`: where the reading differs from DuckDB's, empty for none;
-- `context`: the types of the context columns the plan reads (`CURRENT_TIMESTAMP`, `CURRENT_DATE`), `None` for none.
+- `context`: the types of the context columns the plan reads (`CURRENT_TIMESTAMP`, `CURRENT_DATE`), `None` for none;
+- `partial_sums`: the partial sums the plan states, which a report names, empty for none.
 
-The in-tree front-ends build their lift on sverify's shared lift, `sverify.sql_lift.lift`, with a `Surface` that describes the dialect: [`sverify_duckdb.sql`](../engines/duckdb/src/sverify_duckdb/sql.py) and [`sverify_fabric.sql`](../engines/fabric/src/sverify_fabric/sql.py) do. The shared lift is internal to sverify, so a package that uses it pins the exact sverify release.
+The in-tree front-ends build their lift on sverify's shared lift, `sverify.sql_lift.lift`, with a `Surface` that describes the dialect: [`sverify_duckdb.sql`](../engines/duckdb/src/sverify_duckdb/sql.py) and [`sverify_fabric.sql`](../engines/fabric/src/sverify_fabric/sql.py) do. The shared lift is a toolkit outside the 1.x promise and can change in any minor release, so a package that uses it pins the minor release.
 
 Toy SQL keeps to public names. It reads a short list of constructs, which mean in Toy SQL what they mean in DuckDB's SQL, and hands the text to DuckDB's front-end under the reference. Every construct off the list is refused. `/` is one of them, since its meaning in Toy SQL differs from DuckDB's:
 
@@ -60,6 +61,7 @@ from typing import Any
 import sqlglot.expressions as exp
 from sverify import profiles
 from sverify.errors import UnsupportedError
+from sverify.profiles import Lifted
 
 #: The constructs Toy SQL reads, by SQLGlot node: names, literals, logic,
 #: comparisons and integer `+`, `-` and `*`, each as DuckDB computes it.
@@ -71,7 +73,7 @@ READS = (
 )  # fmt: skip
 
 
-def lift_toysql(query: str, schemas: Mapping[str, Any], semantics: str) -> Any:
+def lift_toysql(query: str, schemas: Mapping[str, Any], semantics: str) -> Lifted:
     """Toy SQL `query` lifted to a plan over the Ibis schemas `schemas`."""
     if semantics != "portable":
         raise ValueError(f"Toy SQL reads semantics='portable' only, not {semantics!r}")
@@ -101,13 +103,13 @@ except UnsupportedError as e:
 
 ## Registering the plugin
 
-Check the interface before anything else, as [Register the plugin](how-to-engine-from-outside.md#register-the-plugin) explains, and state the plugin:
+Check the interface before anything else, as [Register the plugin](how-to-engine-from-outside.md#register-the-plugin) explains, and state the plugin. `BUILT_FOR` is the value of `sverify.profiles.PLUGIN_API` in the sverify release you build against:
 
 ```python
-# skip: the value changes with each release; your package names the one it was built for
+# skip: BUILT_FOR is your package's own constant
 from sverify.profiles import PLUGIN_API
 
-if PLUGIN_API != 9:
+if PLUGIN_API != BUILT_FOR:
     raise ImportError("sverify-toysql needs the sverify it was built for")
 ```
 
@@ -201,7 +203,7 @@ The front-end decides what the SQL means, so it is part of the [trusted base](tr
 
 - it finds the front-end by its `read` name, and refuses a dialect no installed plugin reads, naming those that are installed;
 - it passes the lift only the schemas of the tables the query reads;
-- it accepts only a semantics it can verify under before the lift runs: `portable`, or an engine's whose plugin brings a profile. `semantics="toysql"` fails there, saying that Toy SQL's package brings no profile;
+- it reads your dialect's text under your engine's semantics or `portable` only, and refuses any other before the lift runs: `semantics="duckdb"` never reaches your lift. Of those two it accepts only one it can verify under, so `semantics="toysql"` fails too, saying that Toy SQL's package brings no profile;
 - it names the front-end's package, version and `assumes` in every report;
 - it keeps one record per engine: if two installed packages register `toysql`, it warns and refuses the name, and if your plugin fails to load, only `toysql` fails ([Register the plugin](how-to-engine-from-outside.md#register-the-plugin)).
 
@@ -209,7 +211,7 @@ Your lift keeps the rest:
 
 - for every query it lifts, the plan's value under the reference is what your engine computes for the text. Where the two differ, the lift translates the construct into one whose reference value is the engine's, or refuses it. [`sverify_fabric.sql`](../engines/fabric/src/sverify_fabric/sql.py) lists each construct it reads with the engine fact behind it;
 - it refuses with `UnsupportedError`, naming the construct and what to write instead;
-- it refuses a semantics it does not read, with `ValueError` for a name it does not know. Another engine's semantics reaches your lift (`semantics="duckdb"` does here), and the lift raises for it;
+- it reads the semantics sverify passes or refuses it with `ValueError`: a lift may refuse `portable`, or its own engine's. Toy SQL brings no profile, so it reads `portable` only;
 - `assumes` names every engine version and setting the reading depends on;
 - `types` maps each type name to the Ibis type your engine gives it. `INT8` is a `BIGINT` in DuckDB and a `TINYINT` in Spark ([`SQLFrontEnd.types`](../python/src/sverify/profiles.py)).
 
@@ -270,3 +272,5 @@ Write the other tests in the same way:
 ## Next
 
 You have a plugin that reads Toy SQL and a test that compares its plans with the engine. To verify under your engine's own semantics, or to write and run plans on it, add a profile, a writer or a runtime to the same plugin ([Add an engine from outside](how-to-engine-from-outside.md)).
+
+[`docs/templates/engine/toysql/`](templates/engine/toysql/) is this plugin with a profile and a runtime, for an engine that runs on DuckDB ([An engine that runs on another engine](engine-profiles.md#an-engine-that-runs-on-another-engine)).

@@ -6,12 +6,13 @@
   "status": "in-force",
   "summary": "12b-2's statements confirmed with repairs: `Around` moves to the core, comparison theorem with T1-T3, shape-recognizer rule with R1-R8. 12d-4 and 12b-2 become two PRs (S1-S3, no release cut between). D52 gains a dated `Around` amendment.",
   "issues": [
-    1608
+    1608,
+    4008
   ],
   "amends": [
     "D52",
     "F82"
   ],
   "source": "fable-ruling-12b2-statements.md",
-  "note": "Explicitly 'amends ruling 82's in one PR'. No new D-number."
+  "note": "Explicitly 'amends ruling 82's in one PR'. No new D-number. Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: `Around` did not move to the core and stays in DuckDB's package; the move is listed in #4008."
 }

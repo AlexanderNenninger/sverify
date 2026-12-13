@@ -283,6 +283,13 @@ cwd = "python"
 [tool.poe.groups.bench]
 heading = "Benchmarks (homelab, `homelab-run --exclusive`)"
 
+[tool.poe.groups.bench.tasks.probe-writer-bounds]
+help = "Whether an engine's Parquet writer's footer bounds bound its values, the writer facts' evidence: `poe probe-writer-bounds duckdb > out.json` (python/scripts/probes/parquet_writer_bounds.py; Spark on homelab)"
+cmd = "python python/scripts/probes/parquet_writer_bounds.py ${engine}"
+args = [
+    { name = "engine", positional = true, required = true, help = "duckdb, polars or spark" },
+]
+
 [tool.poe.groups.bench.tasks.bench]
 help = "Run python/scripts/bench/bench_<NAME>.py with its arguments: `poe bench ordinal 1000000`"
 cmd = "python scripts/bench/bench_${name}.py ${args}"

@@ -178,7 +178,7 @@ request's diff. The expected results are in `catalogue/status.json`, which
 Sverify made these reference changes before 1.0, so that 1.0 starts from
 the tighter reference:
 
-- [Correctly rounded float aggregates](reference-semantics.md#of-doubles):
+- [Correctly rounded float aggregates](reference-semantics.md#aggregates-of-doubles):
   a `SUM`, `AVG` or statistical aggregate of doubles is the correctly rounded
   value of the exact sum or moments. A postcondition at a rounding boundary
   can move by one ulp, which `sv.approx` absorbs.
@@ -265,8 +265,8 @@ change incompatibly is deprecated in one minor release, and the next one
 changes it and bumps `PLUGIN_API`. The release that deprecates it supports
 both forms. A new optional member needs neither notice nor a bump; a new
 member every plugin must provide is an incompatible change. The toolkits
-beside it (`sverify.engines.plan`, `sverify.engines.parts`, `Dialect`'s
-methods) stay outside the promise. Custom sources and sinks are the stable extension
+beside it (`sverify.engines.plan`, `sverify.engines.parts`, `sverify.sql_lift`,
+`Dialect`'s methods) stay outside the promise. Custom sources and sinks are the stable extension
 points.
 
 The checker, `substrait-check`, ships in the wheel as part of the package.
