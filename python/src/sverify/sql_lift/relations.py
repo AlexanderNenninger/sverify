@@ -24,6 +24,7 @@ from sverify.plan_json import (
 from sverify.sql_lift._base import (
     JOIN_METHODS,
     PARSE_REWRITES,
+    PARSE_SCHEMAS,
     SOURCES,
     Bound,
     Column,
@@ -128,11 +129,42 @@ def _values_names(tree: sge.Expr) -> sge.Expr:
     return tree
 
 
+def _declared_names(tree: sge.Expr, src: sge.Expr) -> list[str] | None:
+    """The column names `src` declares, as spelled where it declares them: a
+    CTE's or a subquery's named selects, or an input table's schema. None
+    where they can't be read (a `*`, an unknown table)."""
+    if isinstance(src, sge.Subquery):
+        inner = src.this
+    elif isinstance(src, sge.Table) and not src.args.get("db"):
+        ctes = [c for c in tree.find_all(sge.CTE) if c.alias.lower() == src.name.lower()]
+        if ctes:
+            inner = ctes[0].this
+        else:
+            schemas = PARSE_SCHEMAS.get() or {}
+            found = [v for k, v in schemas.items() if k.lower() == src.name.lower()]
+            if len(found) != 1:
+                return None
+            return list(getattr(found[0], "names", None) or found[0])
+    else:
+        return None
+    if not isinstance(inner, sge.Select) or any(
+        isinstance(e, sge.Star) or (isinstance(e, sge.Column) and e.is_star)
+        for e in inner.expressions
+    ):
+        return None
+    return list(inner.named_selects)
+
+
 def _unpivot(tree: sge.Expr) -> sge.Expr:
     """`src UNPIVOT [INCLUDE NULLS] (v FOR k IN (a, b AS 'x'))` (#804) as the
     `UNION ALL` it means: one branch per column, `SELECT * EXCLUDE (a, b),
     'a' AS k, a AS v FROM src WHERE a IS NOT NULL`. The set operation casts
-    the values to their common type, as DuckDB does."""
+    the values to their common type, as DuckDB does.
+
+    An unlabelled column's row is named as `src` declares the column, not as
+    the `IN` list spells it: DuckDB resolves names without case, and names the
+    row by the declaration (#4076). Where the declaration can't be read, or
+    matches the name more than once, an unlabelled column is refused."""
 
     def node(n: sge.Expr) -> sge.Expr:
         pivots = n.args.get("pivots") if isinstance(n, sge.Table | sge.Subquery) else None
@@ -157,7 +189,19 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
                 raise Unsupported(
                     f"UNPIVOT of {_shown(col)} is not supported; only columns", construct="UNPIVOT"
                 )
-            text = label.name if isinstance(label, sge.Expression) else col.name
+            if isinstance(label, sge.Expression):
+                text = label.name
+            else:
+                names = _declared_names(tree, n)
+                found = [d for d in names or [] if d.lower() == col.name.lower()]
+                if len(found) != 1:
+                    raise SqlUnsupported(
+                        f"UNPIVOT of {col.name}: the row's name is the column's name as its "
+                        "input declares it, which cannot be read here",
+                        hint=f"label the column: IN ({col.name} AS '{col.name}')",
+                        construct="UNPIVOT",
+                    )
+                text = found[0]
             cols.append((col, text))
         src = n.copy()
         src.set("pivots", None)

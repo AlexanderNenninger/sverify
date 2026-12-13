@@ -1,0 +1,1 @@
+- Fixed: an UNPIVOT row is named as its input declares the column, as DuckDB names it, not as the `IN` list spells it; a report could prove a postcondition on the name column that DuckDB's result breaks. Where the declaration can't be read (a `SELECT *` subquery), an unlabelled column is refused (#4076).
