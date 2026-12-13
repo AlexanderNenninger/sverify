@@ -27,6 +27,8 @@ The report (`sverify.verify`, `Report`):
   plan as written (`Report.rewrites`).
 * `DialectDifference`: where an engine's SQL dialect differs from the
   semantics a plan was verified under.
+* `Reading`: the SQL front-end that read a dialect's text
+  (`Report.sql_front_ends`).
 
 Refresh and status (`Node.refresh()`, `Node.status()`, `sv.group`):
 
@@ -62,6 +64,7 @@ from sverify.counterexample import Counterexample
 from sverify.incremental import BatchRefresh, SourceRefresh
 from sverify.nodes import Group, NodeStatus, Refresh, StageRefresh, Status
 from sverify.observation import Lenses, Within
+from sverify.profiles import Reading
 from sverify.report import ColumnFacts, Issue, Meaning, Needed, Rewrites
 from sverify.routes import Route
 from sverify.sql_model import SQLStep
@@ -87,6 +90,7 @@ __all__ = [
     "Lenses",
     "PlannedCondition",
     "QuarantineReport",
+    "Reading",
     "References",
     "Refresh",
     "RetentionReport",

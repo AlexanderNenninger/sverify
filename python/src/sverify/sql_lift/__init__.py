@@ -1,8 +1,9 @@
 """DuckDB SQL to Substrait plans, through SQLGlot (#231, M1: #239).
 
-Internal: not part of sverify's public API (`docs/stability.md`); it may
-change in any release. Users
-reach it through `sv.sql(query, dialect="duckdb", semantics=...)`.
+A toolkit for engine packages, documented and outside the 1.x promise
+(`docs/stability.md`): it may change in any minor release. What a front-end
+returns, `Lifted`, is `sverify.profiles.Lifted`, part of the plugin interface.
+Users reach the lift through `sv.sql(query, dialect="duckdb", semantics=...)`.
 
     plan = lift_duckdb("SELECT region, sum(amount) AS total FROM orders GROUP BY region",
                        {"orders": ibis.schema({"region": "string", "amount": "float64"})},

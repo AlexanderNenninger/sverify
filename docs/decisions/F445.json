@@ -1,0 +1,23 @@
+{
+  "id": "F445",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#3760: an Iceberg table on object storage is read natively. The scan's storage comes from the table's FileIO properties, read at each call and written nowhere, and no credential is written into a user's Spark session. Position deletes are read by the driver with Arrow alone. On a Spark cluster or Connect session, a file's positions up to `POSITIONS_IN_PLAN` go into the plan's text, as today, and a scan is refused by name only where some file has more, the case that would ship a table through the driver. Polars reads footers in its own process and takes the scan's storage options, which also fixes Delta on Polars.",
+  "issues": [
+    3760,
+    3684,
+    3685,
+    4061,
+    4062
+  ],
+  "prs": [
+    4067
+  ],
+  "amends": [
+    "F413"
+  ],
+  "source": "fable-ruling-445-3760-iceberg-object-storage.md",
+  "note": "Asked by the session on #3684 before coding #3760. A second place to configure credentials (`storage_options` on `IcebergSource`) is declined: the catalog stays the one source. A test plants a recognisable secret in the FileIO and asserts that no report, JSON, route reason, error, log, written SQL, resume table, state part or checkpoint contains it. DuckDB holds the secret for the read only. Only `s3` keys are mapped; another store keeps the route through the driver, which #3685's route names. Driver-read positions count as no Python in the data path only with Arrow compute, so the per-row path mapping in `_deleted_rows` goes on this path. Amended the same day (A): the refusal on a Spark cluster was first ruled for every scan with positions, which would have refused the shipped and tested path that writes up to `POSITIONS_IN_PLAN` positions per file into the plan (N5) and Delta's deletion vectors on Connect; it is narrowed to a file with more positions, where the positions would become a table made in the driver, and the plan's literals are bounded in total as well. Spark reading the delete files itself is #4061, After 1.0. A `Scan` field for engine-side anti-joins is not built now. The sink's `_positions`, which walks data files row by row in Python, was seen in passing and is #4062. No D-number."
+}

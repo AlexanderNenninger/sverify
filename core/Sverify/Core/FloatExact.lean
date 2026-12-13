@@ -751,12 +751,15 @@ theorem floatSumCR_mem {cs : List Int} {N : Nat} {lo hi : Int} (hne : cs ≠ [])
   constructor <;> omega
 
 set_option exponentiation.threshold 2100 in
-/-- The bounds of an `AVG` of doubles, as the retired `floatAvg_mem` stated them. -/
-theorem floatAvgCR_mem {cs : List Int} {N : Nat} {lo hi : Int} (hne : cs ≠ []) (hN : cs.length ≤ N)
-    (_h32 : N ≤ 2 ^ 32) (hlo : lo.natAbs ≤ 2 ^ 1474) (hhi : hi.natAbs ≤ 2 ^ 1474)
+/-- The `AVG` of doubles in `[lo, hi]` lies in that range widened by `B / 2⁵²`
+scaled, `B` the larger magnitude of the two ends: the exact mean, rounded
+once, is off by at most half an ulp of a value at most `B`. It holds for any
+number of rows, since the exact sum is divided by the actual count. -/
+theorem floatAvgCR_within {cs : List Int} {lo hi : Int} (hne : cs ≠ [])
+    (hlo : lo.natAbs ≤ 2 ^ 1474) (hhi : hi.natAbs ≤ 2 ^ 1474)
     (hb : ∀ c ∈ cs, lo ≤ scaled (canon c) ∧ scaled (canon c) ≤ hi) :
-    lo - avgTolScaled N (max lo.natAbs hi.natAbs) ≤ scaled (floatAvgCR (cs.map .float)) ∧
-      scaled (floatAvgCR (cs.map .float)) ≤ hi + avgTolScaled N (max lo.natAbs hi.natAbs) := by
+    lo - ((max lo.natAbs hi.natAbs / 2 ^ 52 : Nat) : Int) ≤ scaled (floatAvgCR (cs.map .float)) ∧
+      scaled (floatAvgCR (cs.map .float)) ≤ hi + ((max lo.natAbs hi.natAbs / 2 ^ 52 : Nat) : Int) := by
   have hfin : ∀ c ∈ cs, IsFin (canon c) := fun c hc => isFin_of_scaled (by have := hb c hc; omega)
   have hk : 1 ≤ cs.length := by
     cases cs with
@@ -766,7 +769,7 @@ theorem floatAvgCR_mem {cs : List Int} {N : Nat} {lo hi : Int} (hne : cs ≠ [])
   have ⟨s1, s2⟩ := exactSum_bounds hb
   generalize exactSum (cs.map .float) = S at s1 s2 ⊢
   generalize hB : max lo.natAbs hi.natAbs = B
-  generalize cs.length = k at hk hN s1 s2 ⊢
+  generalize cs.length = k at hk s1 s2 ⊢
   have hcast : ((k * B : Nat) : Int) = (k : Int) * (B : Int) := Int.natCast_mul _ _
   have hkB : (k : Int) * hi ≤ k * B ∧ -((k : Int) * B) ≤ k * lo := by
     have m1 := Int.mul_le_mul_of_nonneg_left (show hi ≤ (B : Int) by omega) (Int.natCast_nonneg k)
@@ -805,7 +808,18 @@ theorem floatAvgCR_mem {cs : List Int} {N : Nat} {lo hi : Int} (hne : cs ≠ [])
     apply Int.le_of_mul_le_mul_left _ hkpos
     rw [Int.mul_add, ← Int.mul_assoc, ← Int.mul_assoc]
     omega
-  have htol : B / 2 ^ 52 ≤ avgTolScaled N B :=
+  constructor <;> omega
+
+/-- The bounds of an `AVG` of doubles, as the retired `floatAvg_mem` stated
+them, for any `N`: `floatAvgCR_within`'s `B / 2⁵²` is at most the second
+summand of `avgTolScaled`, which does not depend on the count. -/
+theorem floatAvgCR_mem {cs : List Int} {N : Nat} {lo hi : Int} (hne : cs ≠ [])
+    (hlo : lo.natAbs ≤ 2 ^ 1474) (hhi : hi.natAbs ≤ 2 ^ 1474)
+    (hb : ∀ c ∈ cs, lo ≤ scaled (canon c) ∧ scaled (canon c) ≤ hi) :
+    lo - avgTolScaled N (max lo.natAbs hi.natAbs) ≤ scaled (floatAvgCR (cs.map .float)) ∧
+      scaled (floatAvgCR (cs.map .float)) ≤ hi + avgTolScaled N (max lo.natAbs hi.natAbs) := by
+  have ⟨h1, h2⟩ := floatAvgCR_within hne hlo hhi hb
+  have htol : max lo.natAbs hi.natAbs / 2 ^ 52 ≤ avgTolScaled N (max lo.natAbs hi.natAbs) :=
     Nat.le_trans (ceilDiv_ge _ ()) (Nat.le_add_left _ _)
   constructor <;> omega
 
