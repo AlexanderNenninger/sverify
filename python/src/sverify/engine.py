@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Iterable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal, overload
@@ -741,7 +741,6 @@ def run_plan(
     keep: Literal[False] = False,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table: ...
 
@@ -755,7 +754,6 @@ def run_plan(
     keep: bool,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table | Resident: ...
 
@@ -768,7 +766,6 @@ def run_plan(
     keep: bool = False,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table | Resident:
     """Run a plan in Lean's written form on `engine` (default: the
@@ -808,10 +805,6 @@ def run_plan(
             they run with the sort keys alone (`to_sql`'s `deterministic`).
             Default: False; `Report.run` and a stored node's refresh pass
             the report's fact.
-        asof: The plan's as-of join sites, as the checker reports them
-            (`asof_checks`): on DuckDB, the plan's as-of joins run as its
-            ASOF JOIN where the writer can (`to_sql`'s `asof`). Other
-            engines are not given any. Default: none.
         credentials: For an engine whose runner takes secrets
             (`Runtime.credentials`): a secret's name or reference
             (`sverify.io.Secret`) by keyword, in place of the plugin's
@@ -864,7 +857,6 @@ def run_plan(
         keep=keep,
         finite=finite,
         tie_free=tie_free,
-        asof=asof,
         credentials=credentials,
     )
 
@@ -923,10 +915,10 @@ def _run_plan(
     keep: bool = False,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] | None = None,
     credentials: Mapping[str, Any] | None = None,
+    issue_free: bool = False,
 ) -> pa.Table | Resident:
     """`run_plan`, and with `unchecked` the plan's marks (`Rel.marks`):
     `Report.run` passes them on a checked run, to an engine the checker names
@@ -950,7 +942,7 @@ def _run_plan(
     # A session of the caller's (Spark's) runs the plan there; a name, on the
     # engine's own.
     session = None if isinstance(engine, str) else engine
-    extra: dict[str, Any] = {"asof": asof} if asof else {}
+    extra: dict[str, Any] = {}
     if unchecked is not None and _shape(written) == _shape(plan_json):
         # The marks are the plan's (`Rel.marks`). Where the checker wrote the
         # engine's shims into it (`Rel.aggShims`), the plan the writer takes
@@ -959,6 +951,9 @@ def _run_plan(
     plan_json = written
     if rows is not None and _engines.rows(plugin) == "sequence":
         extra["rows"] = rows
+    if issue_free and runtime.issue_free:
+        # The report's word that no check of the plan can fire (`Runtime.issue_free`).
+        extra["issue_free"] = True
     if runtime.credentials or credentials:
         extra["credentials"] = _credentials(plugin.engine, runtime.credentials, credentials or {})
     out = runtime.run(con, plan_json, session, keep=keep, finite=finite, tie_free=tie_free, **extra)

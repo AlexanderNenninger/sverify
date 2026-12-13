@@ -105,7 +105,7 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagree, 9055 refused, 6394 skipped; skipped by reason: settings 4304, setup 1879, nondeterministic 118, ties 54, error 39; refused by what each waits on: #3499 7651, design 955, #1725 265, #27 103, #320 33, SG-12 31, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 798 of the 840 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagree, 9200 refused, 6249 skipped; skipped by reason: settings 4152, setup 1883, nondeterministic 121, ties 54, error 39; refused by what each waits on: #3499 7653, design 1098, #1725 265, #27 103, #320 33, SG-12 31, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 798 of the 840 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|
@@ -253,10 +253,11 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 124 facts, 85 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 59 link cases of Spark's tests.
+Of the 125 facts, 86 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
+| [asof-join](spark-asof-join.json) | no-finding | probe | 2 cases | — |
 | [avg-double](spark-avg-double.json) | open | fuzz | 4 cases | 2880 of 2880 |
 | [avg-int](spark-avg-int.json) | shimmed | fuzz | 6 cases | 164 of 164 |
 | [bigint-to-double](spark-bigint-to-double.json) | no-finding | probe | none | — |

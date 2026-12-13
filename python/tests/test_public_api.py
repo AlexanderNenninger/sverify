@@ -138,6 +138,10 @@ EXCLUDED = {
     # exception in `docs/stability.md` that keeps `Native`'s members outside
     # the promise while the native scans move into the engine packages.
     "sverify._scan.Resident": "a Native, under Native's stability exception",
+    # Reached through `Report.rewrites.proposals`, a record outside the promise
+    # as `sverify.proposers` is (`docs/stability.md`, #2245).
+    "sverify._proposal.Proposal": "Report.rewrites.proposals, outside the promise",
+    "sverify._proposal.Confirmation": "Report.rewrites.proposals, outside the promise",
 }
 """Sverify classes a public name reaches that are not public, with why."""
 

@@ -26,8 +26,13 @@ def _links(*texts):
     return [{"text": t, "href": f"{t.lower().replace(' ', '-')}/index.qmd"} for t in texts]
 
 
+def _name(entry):
+    """A menu entry's name, without the line under it."""
+    return entry["text"].split("<span", 1)[0]
+
+
 def _shape(left):
-    return [(i["text"], [m["text"] for m in i["menu"]]) if "menu" in i else i["text"] for i in left]
+    return [(i["text"], [_name(m) for m in i["menu"]]) if "menu" in i else i["text"] for i in left]
 
 
 def test_main_navbar_has_six_entries(nav, tmp_path):
@@ -47,7 +52,19 @@ def test_main_navbar_has_six_entries(nav, tmp_path):
         "Changelog",
     ]
     assert grouped[2]["menu"][2]["href"] == "examples/how-to-openlineage.qmd"
-    assert grouped[3]["menu"][0] == left[3]
+    assert grouped[3]["menu"][0] == {**left[3], "text": nav.label("Semantics")}
+
+
+def test_every_menu_entry_has_its_line(nav, tmp_path):
+    (tmp_path / "examples").mkdir()
+    (tmp_path / "examples" / "how-to-openlineage.qmd").write_text("", encoding="utf-8")
+    left = _links(
+        "Semantics", "Design", "dbt", "CI and containers", "Ledgers", "Reference", "Packages",
+    )  # fmt: skip
+    entries = [m for i in nav.group(left, tmp_path) if "menu" in i for m in i["menu"]]
+    assert {_name(m) for m in entries} == set(nav.ABOUT)
+    for m in entries:
+        assert m["text"] == f'{_name(m)}<span class="nav-about">{nav.ABOUT[_name(m)]}</span>'
 
 
 def test_packages_join_the_reference(nav, tmp_path):
