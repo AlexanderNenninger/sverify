@@ -109,7 +109,8 @@ def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
     """A cast. To a second or millisecond timestamp it converts to the target's
     microsecond type first (a time zone included, D53) and then floors with
     `date_trunc`, whatever the source: the reference's timestamps count
-    microseconds (D61)."""
+    microseconds (D61). Ibis on DuckDB keeps or rounds the finer part: D74
+    row 4."""
     to, narrow = op.to, None
     if isinstance(to, dt.Timestamp) and to.scale in (0, 3):
         narrow = "second" if to.scale == 0 else "millisecond"
