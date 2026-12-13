@@ -311,6 +311,7 @@ reference:
       - profiles.PLUGIN_API
       - profiles.Finite
       - engines.parts.PartsStore
+      - engines.parts.PartsRows
       - engines.parts.Backend
       - engines.parts.PartsState
       - engines.parts.Part

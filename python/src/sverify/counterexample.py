@@ -7,7 +7,7 @@ When Lean cannot prove a postcondition, `verify` searches for small input
 tables that meet the preconditions and make the postcondition fail: a row
 where it is FALSE or NULL, or for `unique`, two output rows with the same
 key. Each candidate is evaluated by `Rel.eval` (`substrait-check` on the plans
-with the tables inlined, `sverify.testing`), so a counterexample is real.
+with the tables inlined, `sverify._lean_eval`), so a counterexample is real.
 Finding none says nothing: the search is bounded.
 
 Candidates are drawn from a small domain per column type: a few simple
@@ -24,7 +24,7 @@ import json
 import math
 import random
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import ibis.expr.datatypes as dt_types
@@ -47,12 +47,24 @@ class Counterexample:
     """The transformation's output rows on them."""
     columns: dict[str, list[str]]
     """Column names of each input table, and of the output under `""`."""
+    types: dict[str, dict[str, str]] = field(default_factory=dict)
+    """The types of the context's columns (`sverify_context`), by table: its
+    one row reads as values, a parameter's as `param1 (int64) = 5`."""
 
     def __str__(self) -> str:
         def named(name: str) -> str:
             return f"{name}({', '.join(self.columns[name])})"
 
-        inputs = ", ".join(f"{named(n)} = {rows!r}" for n, rows in self.tables.items())
+        def shown(name: str, rows: list[tuple]) -> str:
+            if name not in self.types or len(rows) != 1:
+                return f"{named(name)} = {rows!r}"
+            ts = self.types[name]
+            return ", ".join(
+                f"{c} ({ts[c]}) = {v!r}" if c in ts else f"{c} = {v!r}"
+                for c, v in zip(self.columns[name], rows[0], strict=True)
+            )
+
+        inputs = ", ".join(shown(n, rows) for n, rows in self.tables.items())
         out = f"({', '.join(self.columns[''])})"
         return f"{inputs} gives {out} = {self.output!r}"
 
@@ -149,7 +161,9 @@ class _Search:
         violated: Callable[[dict[str, list[tuple]]], bool],
         domains: dict[str, list[Domain]],
         references: Mapping[str, Sequence[Sequence[Any]]],
+        rows: Mapping[str, int] | None = None,
     ):
+        self.rows = rows or {}
         self.schemas = schemas
         self.references = references
         self.requires = requires
@@ -160,6 +174,8 @@ class _Search:
 
     def admissible(self, tables: dict[str, list[tuple]]) -> bool:
         """The tables meet every precondition."""
+        if any(len(tables.get(t, [])) != n for t, n in self.rows.items()):
+            return False
         for name, positions in self.keys.items():
             for cols in positions:
                 seen = [tuple(r[i] for i in cols) for r in tables.get(name, [])]
@@ -220,6 +236,8 @@ def search(
     seed: int = 0,
     references: Mapping[str, Sequence[Sequence[Any]]] | None = None,
     output_types: Sequence[dt_types.DataType] | None = None,
+    rows: Mapping[str, int] | None = None,
+    shown: Mapping[str, Mapping[str, str]] | None = None,
 ) -> Counterexample | None:
     """Small input tables meeting `requires` (condition plans per table),
     `keys` (unique column positions per table) and `references` (foreign keys
@@ -229,7 +247,10 @@ def search(
 
     `ensures` is a condition plan over the transformation's output (it fails
     on a value that is not TRUE) or the column positions of a key of the
-    output (it fails on a repeated key). At most `budget` candidates are tried."""
+    output (it fails on a repeated key). At most `budget` candidates are tried.
+    A table in `rows` has exactly that many rows (the context, its one), and
+    `shown` gives the types a counterexample shows a table's columns with."""
+    rows = rows or {}
     plans = [transform, *(p for _, p in requires)]
     if isinstance(ensures, dict):
         plans.append(ensures)
@@ -254,12 +275,12 @@ def search(
             seen = [tuple(r[i] for i in key) for r in evaluate(transform, tables)]
             return len(set(map(repr, seen))) < len(seen)
 
-    s = _Search(schemas, requires, keys, transform, violated, domains, references or {})
+    s = _Search(schemas, requires, keys, transform, violated, domains, references or {}, rows)
     rng = random.Random(seed)
     for n in (1, 2, 3):
         for _ in range(budget // 3):
             tables = {
-                name: [tuple(rng.choice(d) for d in doms) for _ in range(n)]
+                name: [tuple(rng.choice(d) for d in doms) for _ in range(rows.get(name, n))]
                 for name, doms in domains.items()
             }
             if s.counterexample(tables):
@@ -269,5 +290,6 @@ def search(
                 output = evaluate(transform, tables)
                 if output_types is not None:
                     output = [_as_values(r, output_types) for r in output]
-                return Counterexample(tables, output, columns)
+                types = {t: dict(ts) for t, ts in (shown or {}).items()}
+                return Counterexample(tables, output, columns, types)
     return None

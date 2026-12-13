@@ -35,6 +35,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_functions",
             "_case_tables",
             "_dialect",
+            "_decorrelation",
             "black_box",
             "_engines",
             "_support",

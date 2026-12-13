@@ -184,3 +184,15 @@ def _ibis_table(schema: pa.Schema):
     import ibis
 
     return ibis.table(ibis.Schema.from_pyarrow(schema), name="orders")
+
+
+def test_a_refusal_keeps_the_lifts_fields() -> None:
+    """#3682: `sv.sql` raises the lift's refusal again as `sverify.sql`'s,
+    with its `construct`, `sql`, `hint` and `issue`."""
+    with pytest.raises(UnsupportedError) as e:
+        sv.sql("SELECT random() AS r FROM orders", tables={"orders": _ibis_table(ORDERS)})
+    assert e.value.construct == "function rand"  # SQLGlot reads random() as Rand
+    assert "random()" in (e.value.sql or "").lower()
+    assert e.value.hint == "pass the value in as a column or a constant"
+    assert isinstance(e.value.__cause__, UnsupportedError)
+    assert (e.value.construct, e.value.sql) == (e.value.__cause__.construct, e.value.__cause__.sql)
