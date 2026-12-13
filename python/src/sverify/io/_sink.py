@@ -17,6 +17,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
@@ -47,8 +48,9 @@ KEEP = 64
 
 
 class _SinkWriter(Protocol):
-    """An engine's writer of a sink's Parquet files from tables it holds
-    (`Runtime.sink_writer`, #173): DuckDB's (`sverify_duckdb.sink`) is the one.
+    """An engine's writer of a sink's Parquet files for a change, from tables
+    it holds (`Runtime.sink_writer`, #173): DuckDB's (`sverify_duckdb.sink`) is
+    the one, a recorded debt (#4113). A replace is `Runtime.write_files`.
     `rows`, `change` and `delta` are tables the engine holds (`Native`), `sql`
     a query of its SQL over them; a change is weighted (`sverify._weighted`).
     Internal, outside `PLUGIN_API`."""
@@ -59,14 +61,10 @@ class _SinkWriter(Protocol):
     def rewrite(
         self, path: str, gone: pa.Table, new: str, field_ids: dict[str, int] | None = None
     ) -> int: ...
-    def rows_sql(self, rows: Any, schema: pa.Schema) -> str: ...
     def inserts_sql(self, change: Any, schema: pa.Schema) -> str: ...
     def counts(self, change: Any) -> tuple[int, int]: ...
-    def rows_count(self, rows: Any) -> int: ...
     def positions(self, scan: Scan, change: Any) -> pa.Table | None: ...
     def deletes_by_file(self, scan: Scan | None, change: Any) -> dict[str, list[int]] | None: ...
-    def float_bounds(self, path: str, schema: pa.Schema) -> dict[str, tuple[float, float]]: ...
-    def delta_stats(self, path: str, schema: pa.Schema) -> str: ...
     def breaking(self, sql: str, conditions: dict[str, str]) -> dict[str, int] | None: ...
     def breaking_rows(
         self, rows: pa.Table, conditions: dict[str, str]
@@ -85,6 +83,23 @@ def breaking_rows(rows: pa.Table, conditions: dict[str, str]) -> dict[str, int] 
     except ValueError:  # no engine that runs plans is the default
         return None
     return None if writer is None else writer.breaking_rows(rows, conditions)
+
+
+def _footer_nulls(metas: list[pq.FileMetaData], column: str) -> int | None:
+    """The NULLs of a top-level `column` in files, from their footers; None
+    where a row group records no NULL count."""
+    n = 0
+    for meta in metas:
+        leaves = {meta.schema.column(j).path: j for j in range(meta.num_columns)}
+        j = leaves.get(column)
+        if j is None:
+            return None
+        for g in range(meta.num_row_groups):
+            st = meta.row_group(g).column(j).statistics
+            if st is None or not st.has_null_count:
+                return None
+            n += st.null_count
+    return n
 
 
 class SinkChange:
@@ -154,6 +169,48 @@ class SinkChange:
         if self._change is None:
             return rows, state
         return rows, view.store.kept(self._change)
+
+    def _write_files(self, directory: str, schema: pa.Schema | None = None) -> list[str] | None:
+        """The state's rows as Parquet files the view's engine writes in
+        `directory`, in `schema` (default: the table's) with the field ids
+        its metadata gives (`Runtime.write_files`); None where the engine
+        writes none, and the Arrow tables are written."""
+        view = self._view
+        return view.store.write_files(view.state, schema or self.schema, directory)
+
+    def _checks_broken(self) -> dict[str, int]:
+        """How many of the state's rows break each of the contract's CHECK
+        constraints, by name, where any do: each guarantee's plan, run by
+        the view's engine over the view's rows (`violations`, F219), so no
+        row reaches the process (#3122, ruling 449)."""
+        from sverify.io._common import condition_sql
+        from sverify.report import violations
+
+        view = self._view
+        names = {sql: name for name, sql in self.contract.checks.items()}
+        schema = view.table.schema()
+        out: dict[str, int] = {}
+        for c in view.guarantees:
+            name = names.get(condition_sql(c, schema) or "")
+            if name is not None and (n := violations(view.table, c, view.engine)):
+                out[name] = n
+        return out
+
+    def _nulls_broken(self, metas: list[pq.FileMetaData], location: str) -> dict[str, int]:
+        """How many NULLs each NOT NULL column of the contract has in the
+        files whose footers are `metas`, by constraint name, where any do.
+        Raises `ValueError` where a footer records no NULL count of one."""
+        out: dict[str, int] = {}
+        for col in self.contract.not_null:
+            n = _footer_nulls(metas, col)
+            if n is None:
+                raise ValueError(
+                    f"{location}: the files the engine wrote record no NULL count of "
+                    f"{col}, which the table holds NOT NULL"
+                )
+            if n:
+                out[f"{col} NOT NULL"] = n
+        return out
 
     def _scan(self, scan: Scan | None) -> Scan | None:
         """`scan` where the view's engine reaches its files (`Runtime.reads`), else None."""
@@ -640,6 +697,13 @@ class _TableSink[T](Sink, ABC):
         `created`, else the change. None if only `_write_arrow` can write
         it. The version is filled in afterwards."""
 
+    def _replace_native(self, table: T, created: bool, change: SinkChange) -> SinkWrite | None:
+        """Commit the state as files the view's engine writes
+        (`SinkChange._write_files`): the table created, or its rows
+        replaced. None where only `_write_arrow` can write it. Default:
+        None."""
+        return None
+
     @abstractmethod
     def _write_arrow(self, table: T, created: bool, change: SinkChange) -> SinkWrite:
         """Commit the Arrow tables of `change`: the state, if `created` or
@@ -732,9 +796,12 @@ class _TableSink[T](Sink, ABC):
             self._check(table, contract, read)
             change.schema = kept_schema(self._schema_of(table), change.schema)
         table = self._opened(table, created, change)
-        out = None
-        if change._native is not None and (created or not change.replace):
+        if created or change.replace:
+            out = self._replace_native(table, created, change)
+        elif change._native is not None:
             out = self._write_native(table, created, change)
+        else:
+            out = None
         if out is None:
             out = self._write_arrow(table, created, change)
         return replace(out, version=self._version_after(table))

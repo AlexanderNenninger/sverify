@@ -1,0 +1,85 @@
+{
+  "id": "spark-parquet-writer",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "Parquet writer: a double's footer maximum is NaN where the column holds one; instants are INT96 unless set",
+  "verdict": "workaround: no double bounds from Spark's footers; `spark.sql.parquet.outputTimestampType` TIMESTAMP_MICROS for a sink's files",
+  "area": "io",
+  "layer": "io",
+  "constructs": [
+    "Parquet footer statistics",
+    "PARQUET:field_id",
+    "NOT NULL"
+  ],
+  "description": [
+    "Spark writes a sink's files with `DataFrame.write.parquet` (`SparkBackend.write_files`), each column cast to the sink's type (`from_arrow_type`) and carrying `parquet.field.id`. The same 13 columns as `duckdb-parquet-writer`, in two files (the session's parallelism).",
+    "A double column that holds a NaN has NaN as its footer's maximum (parquet-mr orders NaN above every value), so its bounds do not bound the values in the order Delta and Iceberg compare them. Every other probed type's bounds hold, and every file reads back equal with its field ids and NULL counts.",
+    "Under Spark's default `spark.sql.parquet.outputTimestampType` (INT96), an instant column is written as INT96, which reads back as another type: with TIMESTAMP_MICROS it is INT64 microseconds and reads back equal."
+  ],
+  "reference": [
+    "`SparkStore.footer_bounds` takes every probed type but doubles; `SparkBackend.write_files` sets `spark.sql.parquet.outputTimestampType` to TIMESTAMP_MICROS for the write and puts the setting back."
+  ],
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-13",
+      "method": "probe",
+      "checked_by": "#3746 session: python/scripts/probes/parquet_writer_bounds.py spark, spark 4.3.0, Python 3.12, macOS arm64",
+      "evidence": [
+        {
+          "sql": "write_files of column int64",
+          "observed": "INT64 int64, field id 1, footer bounds -9223372036854775808 .. 9223372036854775807, bounds the values: True, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column int32",
+          "observed": "INT32 int32, field id 2, footer bounds -2147483648 .. 2147483647, bounds the values: True, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column double",
+          "observed": "DOUBLE double, field id 3, footer bounds -inf .. nan, bounds the values: False, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column double_nan_only",
+          "observed": "DOUBLE double, field id 4, footer bounds nan .. nan, bounds the values: True, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column double_signed_zero",
+          "observed": "DOUBLE double, field id 5, footer bounds -0.0 .. -0.0, bounds the values: True, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column double_nan_and_values",
+          "observed": "DOUBLE double, field id 6, footer bounds -3.0 .. nan, bounds the values: False, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column string",
+          "observed": "BYTE_ARRAY string, field id 7, footer bounds '' .. 'zz', bounds the values: True, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column string_high",
+          "observed": "BYTE_ARRAY string, field id 8, footer bounds 'b' .. '\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff\\U0010ffff', bounds the values: True, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column bool",
+          "observed": "BOOLEAN bool, field id 9, footer bounds False .. True, bounds the values: True, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column date",
+          "observed": "INT32 date32[day], field id 10, footer bounds datetime.date(1, 1, 1) .. datetime.date(9999, 12, 31), bounds the values: True, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column timestamp",
+          "observed": "INT64 timestamp[us], field id 11, footer bounds datetime.datetime(1, 1, 1, 0, 0) .. datetime.datetime(9999, 12, 31, 23, 59), bounds the values: True, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column timestamp_utc",
+          "observed": "INT64 timestamp[us, tz=UTC], field id 12, footer bounds datetime.datetime(1900, 1, 1, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='UTC')) .. datetime.datetime(2262, 1, 1, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='UTC')), bounds the values: True, reads back equal: True"
+        },
+        {
+          "sql": "write_files of column decimal",
+          "observed": "INT64 decimal128(12, 2), field id 13, footer bounds Decimal('-9999999999.99') .. Decimal('0.01'), bounds the values: True, reads back equal: True"
+        }
+      ]
+    }
+  ]
+}
