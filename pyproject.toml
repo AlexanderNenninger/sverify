@@ -241,6 +241,10 @@ help = "Summarise a coverage JSON report (`test-cov`'s) as CI's coverage job doe
 cmd = "python scripts/ci/coverage_summary.py"
 cwd = "python"
 
+[tool.poe.groups.python.tasks.check-dbt-replay-crash]
+help = "Whether a dbt replay's output shows a crash, as CI's dbt job checks it: `poe check-dbt-replay-crash replay.txt`"
+cmd = "python python/scripts/ci/dbt_replay_crashed.py"
+
 [tool.poe.groups.replay]
 heading = "Replays and fuzzing (CI or homelab)"
 

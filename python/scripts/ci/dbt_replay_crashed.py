@@ -2,7 +2,8 @@
 a proved test whose record is gone (a project that crashes loses all its
 records, unsound ones too).
 
-A traceback Python prints under "Exception ignored in", for an exception
+A traceback Python prints under "Exception ignored in" (or "Exception
+ignored while …" in newer CPython), for an exception
 raised where nothing can catch it (a `__del__` during garbage collection, as
 Ibis's `Comparable.__del__` does now and then), is no crash: the replay goes
 on and its outcomes stand.
@@ -15,7 +16,7 @@ import sys
 from collections.abc import Iterable
 
 TRACEBACK = "Traceback (most recent call last)"
-IGNORED = "Exception ignored in"
+IGNORED = "Exception ignored"  # "… in", and newer CPython's "… while …"
 #: A proved test whose record the run lost: `name: proved/pass -> None/None`.
 LOST = re.compile(r": proved/\S* -> None/None$")
 

@@ -29,6 +29,7 @@ CRASH = [
     '  File ".../sverify_dbt/replay.py", line 1, in <module>\n',
     "RuntimeError: boom\n",
 ]
+WHILE = ["Exception ignored while finalizing generator:\n", *IGNORED[1:]]
 LOST = ["dbt-utils: not_empty_string_test.a41c0bc021: proved/pass -> None/None\n"]
 
 
@@ -47,11 +48,20 @@ def gate():
         (OUTCOMES, False),
         (IGNORED + OUTCOMES, False),
         (OUTCOMES + IGNORED + OUTCOMES, False),
+        (WHILE + OUTCOMES, False),
         (OUTCOMES + CRASH, True),
         (IGNORED + CRASH, True),
         (OUTCOMES + LOST, True),
     ],
-    ids=["outcomes", "ignored", "ignored-between", "crash", "crash-after-ignored", "lost-record"],
+    ids=[
+        "outcomes",
+        "ignored",
+        "ignored-between",
+        "ignored-while",
+        "crash",
+        "crash-after-ignored",
+        "lost-record",
+    ],
 )
 def test_a_crash_fails_and_an_ignored_exception_does_not(gate, lines, crashed):
     assert gate.crashed(lines) is crashed
