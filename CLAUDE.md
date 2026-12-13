@@ -74,7 +74,12 @@ a plain `uv run` may rebuild the package, and its build hook runs a full
 another worktree's tools. A push that changes Lean also builds with
 `lake build --wfail` first.
 
-On a pull request CI runs the jobs the change can affect. Merge batches,
+On a pull request CI runs the cheap set: `static`, the Lean build when Lean
+changes, and the tests the change can affect. The slower jobs (such as the replays,
+notebooks, `bench`, `template`, `dbt`, `outside-repo`, `evidence`) run there
+only when their own files change, and gate in the merge batch, which runs
+everything. `gh workflow run ci.yml --ref <branch> -f pr=<N>` runs everything
+on a pull request's merge with main. Merge batches,
 release branches, retargets and pushes to main run everything, except a push
 to main whose tree a pull request's run already tested, which runs `static`
 only. The header of `.github/workflows/ci.yml` describes the rules, which

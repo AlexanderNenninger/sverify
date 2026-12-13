@@ -251,6 +251,12 @@ parts:
 - the checker's engine list (`EngineEntry`, `builtinEntries`,
   [engine profiles from outside](engine-profiles.md#engine-profiles-from-outside)).
 
+The proposer extension point, `sverify.proposers`, is documented and outside
+the promise as well ([#2245](https://github.com/AlexanderNenninger/sverify/issues/2245),
+ruling 428): the entry-point group `sverify.proposers`, `Proposer`,
+`Obligation`, `Proposal`, `Confirmation`, `Script` and `Step`, and the checker's
+`--confirm`.
+
 A plugin checks `PLUGIN_API`, and an engine package pins the sverify version
 it was built for. What `PLUGIN_API` versions, `ProfilePlugin`, `Runtime` and
 their parts, gets one minor release of notice: a member that is to go or to

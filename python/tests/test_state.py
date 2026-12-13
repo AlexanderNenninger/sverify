@@ -275,7 +275,9 @@ def test_a_sink_writes_the_changes_it_missed():
     pipe.apply({"t": BATCHES[0]})
     pipe.apply({"t": BATCHES[1]})
     assert v.serial == 2
-    sink._last = None  # commit again, as a new epoch would
+    # A new epoch over the record the first write left; a sink without a
+    # record would replace its rows instead (#3751).
+    pipe.versions["t"] = 2
     sink._commit()
     first, total = sink.changes
     assert first is None  # the first write replaces

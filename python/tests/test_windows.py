@@ -14,19 +14,12 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_rows, lean_values
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.errors import NotIncrementalError
 from sverify.ibis_substrait import to_substrait
 from sverify.incremental import IncrementalView
-from sverify.testing import (
-    canonical,
-    duckdb_ibis,
-    duckdb_rows,
-    duckdb_sql,
-    inline_tables,
-    lean_rows,
-    lean_values,
-)
+from sverify.testing import canonical, duckdb_ibis, duckdb_rows, duckdb_sql
 
 SCHEMA = ibis.schema({"s": "int64", "t": "int64", "v": "int64"})
 
