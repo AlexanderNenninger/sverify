@@ -468,15 +468,19 @@ def test_f1d_zero_divisor_is_a_precondition_under_a_polars_request(con) -> None:
         report.run(bad, "polars", route="auto")
 
 
-def test_f1e_recheck_is_unavailable_for_polars_until_271(con) -> None:
-    """Route (d): the checker cannot prove again under `Profile.polars` yet."""
+def test_f1e_recheck_is_unavailable_for_polars(con) -> None:
+    """Route (d) stays off for Polars (ruling 418): `Profile.polars` keeps the
+    reference's raises while an unguarded run wraps, so the verdict under it is
+    no basis for a run, and the run takes the portable proof's route."""
     t = con.table("t")
     report = sv.verify(
         t.select("k", m=t.i % t.j),
         requires={"t": [_.i.between(-100, 100), _.j.between(-100, 100), _.j != 0]},
     )
     ok, why = routes.recheck(report, "polars")
-    assert not ok and 'semantics="polars"' in why
+    assert ok is None, why
+    assert why.startswith("a run on polars rests on the portable proof"), why
+    assert "(#3811)" in why and "#444" not in why
     out = report.run(con, "polars")
     assert report.routes["polars"].taken == "translated"
     assert sorted(out.column("m").to_pylist()) == sorted(

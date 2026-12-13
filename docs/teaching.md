@@ -98,7 +98,7 @@ on 2026-11-07.
 | `UnverifiedRunError`, "refused on E: not verified" | Unproved plans | `unverified=True`; for refresh, `on_unproved="warn"` |
 | `RouteError`, "verify with semantics='portable' to run on E" | Routes | `semantics="portable"` |
 | `RouteError` for an explicit `route=` that does not apply | Routes | `semantics="portable"`, or `route="auto"` |
-| "this checker cannot check under semantics=X yet" | Profiles | `semantics="portable"`; lifted by [#444] step 3a |
+| "a run on E rests on the portable proof" | Routes | `semantics="portable"`; lifted by [#3811] |
 | An option of class `refused` in an engine's table | Routes | The facts; no table row is `refused` today |
 | "E agrees with the reference only up to q" | Lenses | State it in `sv.equivalent(...)` |
 | "the postcondition X reads c, which is within ..." | Tolerance | `sv.approx(X)` or `sv.equivalent(floats=...)` |
@@ -170,7 +170,6 @@ on 2026-11-07.
 [#342]: https://github.com/AlexanderNenninger/sverify/issues/342
 [#350]: https://github.com/AlexanderNenninger/sverify/issues/350
 [#354]: https://github.com/AlexanderNenninger/sverify/issues/354
-[#444]: https://github.com/AlexanderNenninger/sverify/issues/444
 [#575]: https://github.com/AlexanderNenninger/sverify/issues/575
 [#813]: https://github.com/AlexanderNenninger/sverify/issues/813
 [#851]: https://github.com/AlexanderNenninger/sverify/issues/851
@@ -185,3 +184,4 @@ on 2026-11-07.
 [#1051]: https://github.com/AlexanderNenninger/sverify/issues/1051
 [#1054]: https://github.com/AlexanderNenninger/sverify/issues/1054
 [#1056]: https://github.com/AlexanderNenninger/sverify/issues/1056
+[#3811]: https://github.com/AlexanderNenninger/sverify/issues/3811
