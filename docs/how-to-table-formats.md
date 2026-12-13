@@ -163,10 +163,10 @@ Spark reads S3 files with its own settings and credentials, never the
 `Storage` or the FileIO's options, and needs Hadoop's S3A for `s3://`
 ([Reading tables in object stores](engine-spark.md#reading-tables-in-object-stores)).
 A credential an Iceberg catalog vends doesn't reach Spark, so the session
-needs its own access to the bucket. On a Spark cluster or Spark Connect, an
-Iceberg table with position delete files is refused: sverify reads the
-deleted positions in the driver. Read it on a local session, or compact the
-table so it has no position delete files.
+needs its own access to the bucket. On a Spark cluster or Spark Connect, the
+deleted positions go into the query plan, up to 10,000 in a file and
+100,000 in all. A table with more is refused, since sverify reads the
+positions in the driver. Read it on a local session, or compact the table.
 
 ### Proving preconditions from table metadata
 

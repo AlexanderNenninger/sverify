@@ -154,18 +154,25 @@ def test_polars_reads_an_s3_delta_table_with_the_sources_storage(lake):
 
 
 @pytest.mark.backend("spark")
-def test_a_spark_cluster_refuses_position_deletes_it_would_get_from_the_driver(tmp_path, lake):
-    """Ruling 445, P2: the positions are read in the driver, which a cluster or
-    Spark Connect session never reads a table through."""
+def test_a_spark_cluster_refuses_positions_too_many_for_the_plan(tmp_path, lake):
+    """Ruling 445, P2 and amendment A: off a local session, deleted positions go
+    into the plan as literals up to a bound per file and in all; past it they
+    would reach the session as a table built in the driver, which is refused."""
     pytest.importorskip("pyspark")
-    from sverify_spark.scan import positions_off_driver, spark_scan
+    from dataclasses import replace
+
+    from sverify_spark.scan import POSITIONS_IN_PLAN, positions_off_driver, spark_scan
 
     scan = native(orders(catalog(tmp_path, lake)))
     cluster = SimpleNamespace(sparkContext=SimpleNamespace(master="spark://h:7077"))
     local = SimpleNamespace(sparkContext=SimpleNamespace(master="local[2]"))
-    assert positions_off_driver(local, scan) is None
-    with pytest.raises(UnsupportedError, match="position delete files"):
-        spark_scan(cluster, scan)
+    assert positions_off_driver(cluster, scan) is None  # one position: in the plan
+    n = POSITIONS_IN_PLAN + 1
+    many = pa.table({"file": [scan.files[0]] * n, "pos": pa.array(range(n), pa.int64())})
+    big = replace(scan, deleted=many)
+    assert positions_off_driver(local, big) is None
+    with pytest.raises(UnsupportedError, match="compact the table"):
+        spark_scan(cluster, big)
 
 
 def test_only_s3_files_are_read_in_place():

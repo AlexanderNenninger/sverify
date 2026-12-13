@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import pyarrow as pa
+import pyarrow.compute as pc
 
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
@@ -93,19 +94,31 @@ def _needs_ids(scan: Scan) -> bool:
     return scan.field_ids is not None or bool(scan.equality)
 
 
+POSITIONS_IN_PLANS = 100_000
+"""Deleted positions of a scan up to this many in all go into the plan, on a
+session that doesn't share the driver's filesystem. As int64 literals of the
+plan Spark Connect sends over gRPC that is an estimated 1 to 2 MB, at 10 to 20
+bytes a literal (ruling 445, amendment A)."""
+
+_POSITIONS_OFF_DRIVER = (
+    "its deleted positions don't fit in the plan, and a Spark cluster or Spark Connect "
+    "session reads no table through the driver: read it on a local Spark session, or "
+    "compact the table so it has fewer deleted rows"
+)
+
+
 def positions_off_driver(spark: Any, scan: Scan) -> str | None:
-    """Why `spark` doesn't read the scan, if it has positions to drop and the
-    session doesn't share the driver's filesystem: the positions are read in
-    the driver (Iceberg's position deletes, `Scan.deleted`), and a Spark
-    cluster or Spark Connect session reads no table through the driver
-    (ruling 445, P2). None where it reads it."""
+    """Why `spark` doesn't read the scan, if the session doesn't share the
+    driver's filesystem and the scan's deleted positions would reach it as a
+    table built in the driver: more than `POSITIONS_IN_PLAN` in one file, or
+    more than `POSITIONS_IN_PLANS` in all (ruling 445, P2 and amendment A).
+    Fewer go into the plan as literals. None where it reads it."""
     if scan.deleted is None or scan.deleted.num_rows == 0 or shares_filesystem(spark):
         return None
-    return (
-        "its deleted positions are read in the driver, and a Spark cluster or Spark Connect "
-        "session reads no table through the driver: read it on a local Spark session, or "
-        "compact the table so it has no position delete files"
-    )
+    counts = pc.value_counts(scan.deleted.column("file")).field("counts")
+    if scan.deleted.num_rows <= POSITIONS_IN_PLANS and pc.max(counts).as_py() <= POSITIONS_IN_PLAN:
+        return None
+    return _POSITIONS_OFF_DRIVER
 
 
 def by_id(spark: Any) -> bool:
@@ -179,8 +192,8 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
 
     if scan.where is not None:
         raise Unsupported(f"{scan.origin}: a `where` is DuckDB SQL, which Spark does not read")
-    if (why := positions_off_driver(spark, scan)) is not None:
-        raise Unsupported(f"{scan.origin}: {why}")
+    if positions_off_driver(spark, scan) is not None:
+        raise Unsupported(f"{scan.origin}: " + _POSITIONS_OFF_DRIVER)
     if _needs_ids(scan) and not by_id(spark):
         raise Unsupported(
             f"{scan.origin}: its files are read by Parquet field id, which Spark does only "
