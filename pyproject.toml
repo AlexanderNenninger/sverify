@@ -343,7 +343,7 @@ cmd = "python scripts/release/set_version.py"
 cwd = "python"
 
 [tool.poe.groups.release.tasks.release-pin-links]
-help = "Pin the PyPI page's links to a release's tag, or back to main: `poe release-pin-links 0.9.0 [--unpin]`"
+help = "Pin the PyPI pages' links to a release's tag, or back to main: `poe release-pin-links 0.9.0 [--unpin]`"
 cmd = "python scripts/release/pin_readme_links.py"
 cwd = "python"
 
