@@ -375,13 +375,18 @@ Ibis writes a `LIMIT` that is not an integer as a subquery over the table,
 and sverify refuses it.
 
 A correlated `[NOT] EXISTS` subquery in a filter becomes a semi (anti) join
-on the subquery's condition. A correlated scalar subquery can aggregate with
-`count`, `sum`, `avg`, `min` and `max`, correlated by equalities of its
-columns with the outer query's. It becomes a left join with those aggregates
-grouped by its keys. That gives one row per key, so each outer row is kept
-once. A key with no rows reads NULL, or 0 for `count`, as the subquery does
-([#3119](https://github.com/AlexanderNenninger/sverify/issues/3119)). Other
-correlated subqueries are refused.
+on the subquery's condition. A correlated scalar subquery can reduce with
+`count`, `sum`, `mean`, `min` and `max`, its table filtered by equalities of
+its columns with the outer table's, as in
+`t.filter(t.amount > p.filter(p.name == t.name).amount.mean().as_scalar())`.
+It becomes a left join with those aggregates grouped by its keys, as the SQL
+lift's does. That gives one row per key, so each outer row is kept once. A
+key with no rows reads NULL, or 0 for `count`, as the subquery does
+([#3119](https://github.com/AlexanderNenninger/sverify/issues/3119),
+[#813](https://github.com/AlexanderNenninger/sverify/issues/813)). Other
+correlated subqueries are refused. A filter against a mean of doubles runs
+on an engine only as an exact compare, `x * COUNT(y) > SUM(y)`, correlated or
+not ([the doubles' threshold rule](float-bounds.md#what-a-postcondition-on-a-double-asks-of-the-route)).
 
 Uncorrelated subqueries go into the plan as Substrait subquery expressions.
 The checker lifts them into joins (`liftSubquery` in
