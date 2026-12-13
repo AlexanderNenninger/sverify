@@ -939,10 +939,9 @@ def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
     """
     if report._contract is None:
         return None, "the report keeps no contract to check again"
-    returns = " (#3811)" if profile == "polars" else ""
     return None, (
         f'a contract checked under semantics="{profile}" carries the reference\'s verdict, '
-        f"which licenses no run on {profile} (ruling 418){returns}; "
+        f"which licenses no run on {profile} (ruling 418; native Polars runs: #3811); "
         "verify with semantics='portable' to reach every engine"
     )
 
