@@ -10,10 +10,10 @@ import ibis
 import pytest
 
 from _engines import PROFILED
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, run_plan, written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.plan_json import ProducerUnsupported
-from sverify.testing import inline_tables, lean_values
 
 T = ibis.table({"k": "int64", "x": "int64", "o": "int64"}, name="t")
 # Group 1 holds one value, 7, between NULLs at the first and last places by
