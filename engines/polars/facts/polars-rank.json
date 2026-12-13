@@ -12,7 +12,6 @@
   ],
   "rows": [
     {"group": "win.rank", "option": "tie_order", "types": ["any"]},
-    {"group": "win.ntile", "option": "ntile_spread", "types": ["any"]},
     {"group": "win.ntile", "option": "tie_order", "types": ["any"], "evidence": "probe"}
   ],
   "constructs": [

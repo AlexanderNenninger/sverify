@@ -19,6 +19,7 @@ from typing import Any
 
 import sqlglot as sg
 from sqlglot.optimizer.scope import Scope, traverse_scope
+from sverify import label
 from sverify.errors import ConditionError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
@@ -69,6 +70,13 @@ _BLAME_COLUMNS = 12
 _BLAME_CALLS = 24
 
 
+#: Why a project with hooks keeps its proved tests in `dbt build` (ruling 437).
+_HOOKED = (
+    "the project has hooks (listed at the end), and dbt may run one after this model's "
+    "inputs are tested: it may change them, so dbt build keeps running its tests"
+)
+
+
 class _Checker:
     def __init__(self, project: Project, counterexamples: int):
         self.p = project
@@ -84,7 +92,8 @@ class _Checker:
         first: proved, and skippable (`_settle`)."""
         self.select_only: set[str] = set()
         """Unique ids of the tests proved of a model's SELECT only, not of
-        the table dbt builds from it (an incremental run, a post-hook)."""
+        the table dbt builds from it (an incremental run), or proved in a
+        project with hooks."""
         self.created: dict[str, str | None] = {}
         """Per relation, None once it is a table or view of the scratch
         database, else why not."""
@@ -120,6 +129,7 @@ class _Checker:
             selected=bool(select),
             adapter=self.p.adapter,
             dbt_version=self.p.dbt_version,
+            _hooks=self.p.hooks,
         )
 
     def _project_tests(self, shown: set[str]) -> list[TestResult]:
@@ -382,11 +392,12 @@ class _Checker:
         its SELECT, then record the tests proved of the built table: readers
         downstream assume those, and only those, when they do not block
         `dbt build` (#3693)."""
-        why = self._not_the_select(m)
+        why = self._not_the_select(m) or (_HOOKED if self.p.hooks else None)
         if why:
             for t in res.tests:
                 t.skippable = False
-            res.notes.append(why)
+            if any(t.status == "proved" for t in res.tests):
+                res.notes.append(why)
         for t in res.tests:
             if t.status == "proved" and t.test:
                 (self.proved if t.skippable else self.select_only).add(t.test)
@@ -395,7 +406,7 @@ class _Checker:
     def _not_the_select(m: Relation) -> str | None:
         """Why the table dbt builds for `m` may hold rows its SELECT does not
         give, so a test proved of the SELECT stays in `dbt build`; None for a
-        table or view with no post-hook."""
+        table or view."""
         keeps = "so dbt build keeps running them"
         if m.materialized == "incremental":
             key = m.unique_key or []
@@ -406,13 +417,6 @@ class _Checker:
                 + (f" on {', '.join(sorted(key))}" if key else "")
                 + f") can still break them, {keeps} (proving the incremental branch is a "
                 "follow-up)"
-            )
-        if m.post_hook:
-            hook = " ".join(m.post_hook[0].split())
-            hook = hook if len(hook) <= 60 else hook[:57] + "..."
-            return (
-                f"a post-hook (`{hook}`) runs on the built table before its tests and may "
-                f"change it: its tests hold for its SELECT, {keeps}"
             )
         if m.materialized not in ("table", "view", None):  # None: dbt's default, a view
             return (
@@ -606,7 +610,7 @@ class _Checker:
                 except (UnsupportedError, ValueError) as e:
                     requires[t] = [x for x in requires[t] if x is not c]
                     res.not_assumed.append(
-                        f"{t}: {_label(c)}: sverify cannot read it ({_first_line(e)})"
+                        f"{t}: {label(c)}: sverify cannot read it ({_first_line(e)})"
                     )
         for tr, cs in ensures:
             if tr.status == "not_checked":
@@ -628,15 +632,15 @@ class _Checker:
         dropped = False
         for name, err in e.errors.items():
             for t, cs in requires.items():
-                hit = [c for c in cs if _label(c) == name]
+                hit = [c for c in cs if label(c) == name]
                 if hit:
                     requires[t] = [c for c in cs if c not in hit]
                     res.not_assumed.append(
-                        f"{t}: {_label(hit[0])}: sverify cannot read it ({_first_line(err)})"
+                        f"{t}: {label(hit[0])}: sverify cannot read it ({_first_line(err)})"
                     )
                     dropped = True
             for tr, cs in ensures:
-                if tr.status != "not_checked" and any(_label(c) == name for c in cs):
+                if tr.status != "not_checked" and any(label(c) == name for c in cs):
                     tr.skip(f"sverify cannot read its condition: {_first_line(err)}")
                     dropped = True
         return dropped
@@ -889,25 +893,6 @@ _CLOCK_HINT = (
 )
 
 
-#: The constructs of the clock functions the lift refuses as giving another
-#: value on every run (`sql_lift`'s `_NONDETERMINISTIC` and
-#: `_NONDETERMINISTIC_NAMES`, less `random()` and `uuid()`).
-_CLOCKS = frozenset(
-    f"function {name}"
-    for name in (
-        "current_timestamp",
-        "current_date",
-        "current_time",
-        "current_datetime",
-        "now",
-        "today",
-        "get_current_timestamp",
-        "get_current_time",
-        "transaction_timestamp",
-    )
-)
-
-
 def _refusal(e: BaseException) -> str:
     """sverify's refusal of a model, in the user's terms: all of its message,
     so the exit sverify names at its end stays."""
@@ -915,7 +900,7 @@ def _refusal(e: BaseException) -> str:
     construct, hint = (e.construct, e.hint) if isinstance(e, UnsupportedError) else (None, None)
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
-    if hint and construct in _CLOCKS:
+    if hint and isinstance(e, UnsupportedError) and e.reads_clock:
         msg = msg.removesuffix(" ".join(hint.split())) + _CLOCK_HINT
     head, sep, tail = msg.partition(" is not supported")
     if sep:
@@ -952,11 +937,6 @@ def _why(c: Any, engine: str) -> str:
         return c.why
     why = _WHY.get(c.reason)
     return why.format(engine=engine) if why else f"sverify only knows it is {c.value}"
-
-
-def _label(c: Any) -> str:
-    """A condition as the keys of `ConditionError.errors` name it."""
-    return c if isinstance(c, str) else c.label
 
 
 def _user_table(name: str, checker: _Checker) -> str:

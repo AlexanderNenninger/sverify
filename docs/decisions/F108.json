@@ -6,7 +6,8 @@
   "status": "in-force",
   "summary": "12d-4: keys reading tainted columns are a `source_threshold` site (rule C-key); the S2(c) control is restated and `ratioSharpen` for marked quotients is a follow-up with a decidable side condition. D52 gains 'and keys'.",
   "issues": [
-    1608
+    1608,
+    4008
   ],
   "supersedes": [
     "F104.S2c"
@@ -16,5 +17,5 @@
     "F104"
   ],
   "source": "fable-ruling-12d4-keys-ratio.md",
-  "note": "Explicitly 'amends ruling 104 in two places'."
+  "note": "Explicitly 'amends ruling 104 in two places'. Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: what this ruling left to do is still open, listed in #4008, After 1.0."
 }

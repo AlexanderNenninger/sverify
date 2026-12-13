@@ -27,7 +27,7 @@ from sqlglot.optimizer.qualify import qualify
 
 from sverify import _decimals, _decorrelation, _functions
 from sverify._dialect import DialectDifference, difference
-from sverify._unsupported import QUANTILE_OF_DECIMAL
+from sverify._unsupported import CLOCKS, QUANTILE_OF_DECIMAL
 from sverify._user_text import did_you_mean
 from sverify.plan_json import (
     Json,
@@ -53,6 +53,7 @@ from sverify.plan_json import (
 )
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.plan_json import same_type as _same
+from sverify.profiles import Lifted
 
 __all__ = ["DUCKDB", "PORTABLE", "Lifted", "Profile", "Surface", "lift", "parse", "reading"]
 
@@ -128,16 +129,36 @@ class Profile:
 
 #: The reference's choices: `Profile`'s defaults.
 PORTABLE = Profile("portable")
-#: DuckDB's own value where its table leaves several (`log_zero`,
-#: `corr_degenerate`, `loose`) or reads another than the reference's. Its `/` by
-#: zero keeps the reference's: D76 asks for a nonzero divisor.
-DUCKDB = Profile(
-    "duckdb",
-    min_mod_neg_one="ERROR",
-    domain_error="NAN",
-    log_zero="MINUS_INFINITY",
-    corr_degenerate="NAN",
-)
+#: DuckDB's own value where its table leaves several: its facts
+#: (`test_duckdbs_log_of_zero_is_its_fact`). `MIN % -1` raises at 2.0.0 and
+#: gives 0 at 2.0.1 (`duckdb-int-modulus-min-neg-one`), and the table holds
+#: at both; the lift reads it as 2.0.0's error.
+_DUCKDB_OPEN = {
+    "log_zero": "MINUS_INFINITY",
+    "corr_degenerate": "NAN",
+    "min_mod_neg_one": "ERROR",
+}
+
+
+def _duckdb(field: str) -> str:
+    """DuckDB's behaviour at `field`'s option: its table's one value
+    (`Profile.duckdb`, through the snapshot), or its fact where the table
+    leaves several. Its `/` by zero keeps the reference's: D76 asks for a
+    nonzero divisor."""
+    if field == "float_division_by_zero":
+        return _reference(field)
+    c = _functions.choice("duckdb", *_OPTIONS[field])
+    values = c.default or c.behaviours
+    if field in _DUCKDB_OPEN:
+        behaviour = _DUCKDB_OPEN[field]
+        assert len(values) > 1 and behaviour in values, (field, c)
+        return behaviour
+    (behaviour,) = values
+    return behaviour
+
+
+#: DuckDB's choices, read from its table.
+DUCKDB = Profile("duckdb", **{f: _duckdb(f) for f in _OPTIONS})
 
 
 #: The `IS` predicates (`IS [NOT] NULL`, `IS [NOT] TRUE`, `ISNULL`, `IS [NOT]
@@ -282,6 +303,12 @@ class Surface:
 
 _SURFACE: contextvars.ContextVar[Surface | None] = contextvars.ContextVar(
     "sverify_sql_surface", default=None
+)
+
+#: The tables `parse` resolves names against, for the parse rewrites that need
+#: a column's name as its table declares it (`relations._unpivot`, #4076).
+PARSE_SCHEMAS: contextvars.ContextVar[Mapping[str, Any] | None] = contextvars.ContextVar(
+    "sverify_sql_parse_schemas", default=None
 )
 
 
@@ -721,10 +748,14 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     if s.rules is not None:
         _check_rules(s, tree)
     present = {type(n) for n in tree.walk()}
-    for rewrite, on in PARSE_REWRITES:
-        if on is None or any(issubclass(t, on) for t in present):
-            tree = rewrite(tree)
-            present = {type(n) for n in tree.walk()}
+    token = PARSE_SCHEMAS.set(schemas)
+    try:
+        for rewrite, on in PARSE_REWRITES:
+            if on is None or any(issubclass(t, on) for t in present):
+                tree = rewrite(tree)
+                present = {type(n) for n in tree.walk()}
+    finally:
+        PARSE_SCHEMAS.reset(token)
     if any(t.name.lower() == CONTEXT for t in tree.find_all(sge.Table)):
         raise SqlUnsupported(
             f"{CONTEXT} is the name of the input sverify supplies for CURRENT_TIMESTAMP "
@@ -735,37 +766,16 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         )
     if s.context is not None:
         tree = tree.transform(_from_context, copy=False)
-    for node in tree.find_all(*_NONDETERMINISTIC):
-        raise SqlUnsupported(
-            _nondeterministic(node),
-            hint="pass the value in as a column or a constant",
-            construct=_function(node),
-            sql=_shown(node),
-        )
-    for f in tree.find_all(sge.Anonymous):
-        if f.name.lower() in _NONDETERMINISTIC_NAMES:
-            raise SqlUnsupported(
-                _nondeterministic(f),
-                hint="pass the value in as a column or a constant",
-                construct=f"function {f.name.lower()}",
-                sql=_shown(f),
-            )
-        if f.name.lower() in _UNREAD_AGGREGATES:
-            raise SqlUnsupported(
-                f"{f.name.lower()}() is not supported yet: {_UNREAD_AGGREGATES[f.name.lower()]} "
-                "(#326)",
-                hint="write the step in Ibis, or compute it from other aggregates",
-                issue=326,
-                construct=f"function {f.name.lower()}",
-                sql=_shown(f),
-            )
-        if f.name.lower() not in s.known:
-            raise SqlUnsupported(
-                f"unknown function {f.name}(): {s.title} SQL here has no such function",
-                hint=f"check the name against {s.title}'s functions, or write the step in Ibis",
-                construct=f"function {f.name.lower()}",
-                sql=_shown(f),
-            )
+    # One walk for the calls: a clock or random function SQLGlot knows is
+    # refused wherever it is, else the first call it does not know that the
+    # lift refuses.
+    unread: SqlUnsupported | None = None
+    for node in tree.find_all(*_NONDETERMINISTIC_FUNCS, sge.Anonymous):
+        if not isinstance(node, sge.Anonymous):
+            raise _nondeterministic(node)
+        unread = unread or _unread_call(s, node)
+    if unread is not None:
+        raise unread
     if s.case_sensitive:
         _check_case(s, tree, schemas)
     _resolve_tables(tree, schemas)
@@ -1276,25 +1286,6 @@ class Column:
     definition (a table's column, an alias as written) (#3116)."""
 
 
-@dataclasses.dataclass
-class Lifted:
-    """A lifted query: its plan (protobuf JSON) and its output schema."""
-
-    plan: Json
-    schema: ibis.Schema
-    differences: tuple[DialectDifference, ...] = ()
-    """Where the reference reads the text differently from DuckDB (`sverify._dialect`)."""
-    context: Mapping[str, Any] | None = None
-    """The Ibis types of `sverify_context`'s columns where the plan reads it
-    (D80): the caller supplies that input, one row, bound once per run."""
-    partial_sums: Mapping[str, tuple[tuple[str, str, str], ...]] = dataclasses.field(
-        default_factory=dict
-    )
-    """The partial sums the plan states (`Surface.partial_sums`), by the width
-    they raise past (`64 bits`, `38 digits`): the aggregate's name, the engine
-    and the fact, by which a report names their issue (ruling 400)."""
-
-
 #: Integer widths as DuckDB's decimals: `DECIMAL(p, 0)` holding each.
 _INT_DIGITS = {8: 3, 16: 5, 32: 10, 64: 19}
 
@@ -1483,32 +1474,47 @@ def _numeric(t: Any) -> bool:
     return t.is_integer() or t.is_float64() or t.is_decimal()
 
 
-#: Functions whose value differs between runs: no proof covers their result.
-_NONDETERMINISTIC = (
-    sge.CurrentTimestamp,
-    sge.CurrentDate,
-    sge.CurrentTime,
-    sge.CurrentDatetime,
-    sge.Rand,
-    sge.Uuid,
-)
-_NONDETERMINISTIC_NAMES = frozenset(
-    {
-        "now",
-        "today",
-        "get_current_timestamp",
-        "get_current_time",
-        "transaction_timestamp",
-        "random",
-        "uuid",
-        "gen_random_uuid",
-        "setseed",
-    }
-)
+#: The constructs (`_function`) of the functions whose value differs between
+#: runs, so no proof covers their result: the clock's, and the random ones.
+_NONDETERMINISTIC = CLOCKS | {
+    f"function {name}" for name in ("rand", "random", "uuid", "gen_random_uuid", "setseed")
+}
 
 
-def _nondeterministic(node: sge.Expression) -> str:
-    return f"{_shown(node)} gives another value on every run, so no proof covers its result"
+#: SQLGlot's classes of those functions; a name it does not know is an `Anonymous`.
+_NONDETERMINISTIC_FUNCS = tuple(f for f in sge.ALL_FUNCTIONS if _function(f()) in _NONDETERMINISTIC)
+
+
+def _nondeterministic(node: sge.Func) -> SqlUnsupported:
+    return SqlUnsupported(
+        f"{_shown(node)} gives another value on every run, so no proof covers its result",
+        hint="pass the value in as a column or a constant",
+        construct=_function(node),
+        sql=_shown(node),
+    )
+
+
+def _unread_call(s: Surface, f: sge.Anonymous) -> SqlUnsupported | None:
+    """The refusal of a call SQLGlot does not know, if the lift refuses it."""
+    name = f.name.lower()
+    if _function(f) in _NONDETERMINISTIC:
+        return _nondeterministic(f)
+    if name in _UNREAD_AGGREGATES:
+        return SqlUnsupported(
+            f"{name}() is not supported yet: {_UNREAD_AGGREGATES[name]} (#326)",
+            hint="write the step in Ibis, or compute it from other aggregates",
+            issue=326,
+            construct=f"function {name}",
+            sql=_shown(f),
+        )
+    if name not in s.known:
+        return SqlUnsupported(
+            f"unknown function {f.name}(): {s.title} SQL here has no such function",
+            hint=f"check the name against {s.title}'s functions, or write the step in Ibis",
+            construct=f"function {name}",
+            sql=_shown(f),
+        )
+    return None
 
 
 #: The one-row input that holds the run's environment values (D80). Its name

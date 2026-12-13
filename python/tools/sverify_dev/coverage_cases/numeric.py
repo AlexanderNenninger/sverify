@@ -60,7 +60,7 @@ REFUSED: dict[str, dict[str, str]] = {
     "log10, log2": LIBM,
     "log(base)": LIBM,
     "trigonometry": LIBM,
-    "atan2": {**LIBM, "spark": "StrictMath"},
+    "atan2": {**LIBM, "spark": "zero_sign"},
     "shifts": {"snowflake": "not 64-bit"},
 }
 

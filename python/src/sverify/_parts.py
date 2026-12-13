@@ -197,6 +197,12 @@ class Backend(ABC):
         """A part's rows and weight range, where the driver cannot read its
         footers."""
 
+    def kept_off_driver(self) -> str | None:
+        """Why a whole state must not be read into the driver, where the
+        session keeps it elsewhere (a cluster), else None: the driver may
+        add a state up when no merge plan does (`sverify._state.Merger`)."""
+        return None
+
     def remove(self, path: str) -> None:
         """Deletes a part's directory. The default is a local directory; a
         backend that writes to a URI deletes it there."""

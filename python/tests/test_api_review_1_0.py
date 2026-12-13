@@ -29,6 +29,7 @@ PUBLIC = {
     "output",
     "ties",
     "dialect_differences",
+    "sql_front_ends",
     "inputs",
     "preconditions",
     "internal_plan",

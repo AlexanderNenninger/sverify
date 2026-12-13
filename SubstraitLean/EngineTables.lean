@@ -30,7 +30,7 @@ namespace Substrait
 /-- DuckDB's tables under its default settings, as the reports read them. -/
 def duckdbRows : EngineProfile :=
   { table := Profile.duckdb.table {}, obs := withReruns Profile.duckdb.obs, reruns := Profile.duckdb.reruns,
-    shims := Profile.duckdb.shimCosts,
+    shims := Profile.duckdb.shimCosts, alsoProbed := ["2.0.1"], recheckRoute := false,
     -- DuckDB calls the platform's `libm`, the reference's (`duckdb-ulp-libm`).
     sameLibm := true,
     -- `log(b, x)` is two libm calls and a division: the reference's own formula is 2.5 ulp
@@ -41,6 +41,13 @@ def duckdbRows : EngineProfile :=
 def polarsRows : EngineProfile :=
   { table := Profile.polars.table, obs := withReruns Profile.polars.obs, reruns := Profile.polars.reruns,
     shims := Profile.polars.shimCosts, executes := "streaming",
+    -- A plan on branch (i) runs natively under its own profile (`Engine.polars_contract_runs`).
+    recheckRoute := true,
+    -- What Polars cannot run: `ascii` and `repeat` are renderings of its
+    -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
+    -- literal pattern a regular expression (`test_trusted_base`).
+    missing := (["md5", "sha256", "levenshtein", "like", "ilike"].map
+      (·, ["polars-string-functions-missing"])),
     -- Polars calls the platform's `libm` but for `log10` and `log2` (`polars-ulp-libm`).
     sameLibm := true,
     -- `ln x / ln b`: within 2.1 ulp for `log10` and `log2` of the exact `ln x / ln b`
@@ -55,7 +62,7 @@ def polarsRows : EngineProfile :=
 /-- Spark's tables, as the reports read them. -/
 def sparkRows : EngineProfile :=
   { table := Profile.spark.table, obs := withReruns Profile.spark.obs, reruns := Profile.spark.reruns,
-    shims := Profile.spark.shimCosts, executes := "batch",
+    shims := Profile.spark.shimCosts, executes := "batch", recheckRoute := false,
     -- Java's functions, not the reference's `libm` (`spark-ulp-libm`, ruling 132):
     -- S + R for `fp64`, `sin`, `cos` and `tan` guarded to `|x| ≤ 2²⁰` (`Epsilon.trigArgMax`).
     sameLibm := false,
@@ -125,10 +132,10 @@ def tablesJson (es : List EngineProfile) : Json :=
         ("core", Json.mkObj [("engine", Json.null)]),
         ("substrait", Json.mkObj [("engine", Json.null), ("yaml", toJson Profile.substrait.table.version)])] ++
       es.map fun e => (e.name, Json.mkObj [
-        ("engine", toJson e.name), ("versions", toJson (e.table.version :: e.table.alsoProbed)),
-        ("executes", toJson e.executes),
+        ("engine", toJson e.name), ("versions", toJson (e.table.version :: e.alsoProbed)),
+        ("executes", toJson e.executes), ("recheck_route", toJson e.recheckRoute),
         ("unmodelled", toJson (e.table.unmodelled.map fun (g, o) => [g, o])),
-        ("missing", Json.arr <| (e.table.missing.map fun (f, ids) =>
+        ("missing", Json.arr <| (e.missing.map fun (f, ids) =>
           Json.mkObj [("function", toJson f), ("facts", toJson ids)]).toArray)])))
     |>.setObjVal! "observations" (Json.mkObj ([("reference", obsTableJson Profile.reference.obs),
         ("substrait", obsTableJson Profile.substrait.obs)] ++
@@ -167,7 +174,7 @@ def Rel.dependenciesJson (es : List EngineProfile) (r : Rel) : Json :=
       Json.mkObj ((reportProfiles es).map fun (u, _) => (u.name, toJson (transferB r t u)))))),
     ("functions", toJson r.functions),
     ("missing", Json.mkObj (es.map fun e => (e.name,
-      Json.arr <| ((e.table.missingIn r.functions).map fun (f, ids) =>
+      Json.arr <| ((e.missingIn r.functions).map fun (f, ids) =>
         Json.mkObj [("function", toJson f), ("facts", toJson ids)]).toArray))),
     -- A shim the plan needs at an option, unless every read there states a
     -- preference the engine gives as stated (a key's `NULLS LAST` on Polars):
@@ -215,7 +222,8 @@ def transferJson (es : List EngineProfile) (input : Json) : Except String Json :
       failures := failures.push (Json.mkObj [("group", toJson group), ("option", toJson option),
         ("from", toJson used), ("to", toJson target), ("facts", toJson (obsE.factsAt group option))])
   let fns := (input.getObjValAs? (List String) "functions").toOption.getD []
-  for (f, ids) in E.missingIn fns do
+  let missing := ((engineNamed? es (← input.getObjValAs? String "to")).map (·.missingIn fns)).getD []
+  for (f, ids) in missing do
     failures := failures.push (Json.mkObj [("function", toJson f), ("facts", toJson ids)])
   return Json.mkObj [("ok", toJson failures.isEmpty), ("failures", Json.arr failures)]
 

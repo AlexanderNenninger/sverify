@@ -28,6 +28,7 @@ READMES = [
     ROOT / "docs" / "tasks.md",
     ROOT / "docs" / "how-to-contracts.md",
     ROOT / "docs" / "how-to-guards.md",
+    ROOT / "docs" / "how-to-lenses.md",
     ROOT / "docs" / "how-to-bounds.md",
     ROOT / "docs" / "how-to-command-line.md",
     ROOT / "docs" / "how-to-nodes.md",

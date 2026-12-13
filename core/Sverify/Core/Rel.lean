@@ -195,6 +195,21 @@ def keyOf (k : List Nat) (row : Row) : List Value := k.map fun c => (row.getD c 
 def KeyOn (k : List Nat) (rows : Relation) : Prop :=
   rows.Pairwise fun r s => keyOf k r ≠ keyOf k s
 
+omit [Boxes.Ambient] in
+/-- Two rows of a keyed relation that agree on the key are the same row. -/
+theorem KeyOn.eq_of_keyOf {k : List Nat} : ∀ {rows : Relation}, KeyOn k rows →
+    ∀ {x y : Row}, x ∈ rows → y ∈ rows → keyOf k x = keyOf k y → x = y
+  | [], _, _, _, hx, _, _ => by simp at hx
+  | z :: rows, h, x, y, hx, hy, he => by
+      unfold KeyOn at h
+      rw [List.pairwise_cons] at h
+      simp only [List.mem_cons] at hx hy
+      rcases hx with rfl | hx <;> rcases hy with rfl | hy
+      · rfl
+      · exact absurd he (h.1 y hy)
+      · exact absurd he.symm (h.1 x hx)
+      · exact KeyOn.eq_of_keyOf h.2 hx hy he
+
 /-- Which windows `Rel.window r part sort _` have a key of `r` among their
 partition and sort columns. The fact analysis takes this as an oracle (it is
 computed from `Rel.keys`, which itself uses the fact analysis). -/

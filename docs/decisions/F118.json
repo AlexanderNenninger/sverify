@@ -11,5 +11,5 @@
     1764
   ],
   "source": "fable-ruling-1764-spark-connection.md",
-  "note": "Ruling number 118 (file named after #1764). No D-number."
+  "note": "Ruling number 118 (file named after #1764). No D-number. Corrected by the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: `sv.connect(\"spark\")` was not built; `connect` takes DuckDB and Polars, and Spark runs through a session."
 }

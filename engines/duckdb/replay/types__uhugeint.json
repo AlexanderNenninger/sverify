@@ -1,13 +1,12 @@
 {
-  "duckdb": "2.0.0",
-  "source": "duckdb/duckdb@v2.0.0 (d54cbbe3df17e8e5ce68312f483b4155836112aa)",
+  "duckdb": "2.0.1",
+  "source": "duckdb/duckdb@v2.0.1 (8d78114e90a53823803660bf821f6073ac87da8c)",
   "license": "test/sql \u00a9 Stichting DuckDB Foundation, MIT (LICENSE-duckdb)",
   "area": "types/uhugeint",
   "summary": {"agree": 2, "disagree": 0, "refused": 138, "skipped": 22},
   "agree_eval_only": 0,
   "disagree_sides": {},
   "skipped_files": {},
-  "refreshed": {"types/uhugeint/uhugeint_subtract_overflow.test": "2.0.1"},
   "results": [
     {"file": "types/uhugeint/test_uhugeint_aggregates.test", "line": 13, "sql": "SELECT MIN(h), MAX(h), SUM(h), FIRST(h), LAST(h) FROM hugeints;", "cls": "refused", "reason": "lift: SqlUnsupported: FIRST(hugeints.h) of a DECIMAL is not supported yet; write this step in Ibis"},
     {"file": "types/uhugeint/test_uhugeint_aggregates.test", "line": 19, "sql": "SELECT g, MIN(h), MAX(h), SUM(h), FIRST(h), LAST(h) FROM hugeints GROUP BY g ORDER BY 1;", "cls": "refused", "reason": "lift: SqlUnsupported: FIRST(hugeints.h) of a DECIMAL is not supported yet; write this step in Ibis"},

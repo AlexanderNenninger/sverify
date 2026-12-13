@@ -111,7 +111,6 @@ def Profile.polars.table : ProfileTable where
     (some "str.sub", "string_positions", .oneOf ["ZERO_BASED_CHARS"]),
     -- `str.find` counts characters from 0 (polars-strpos-2), which the lowering never calls.
     (some "str.match", "string_positions", .oneOf ["ZERO_BASED_CHARS"]),
-    (none, "null_join_keys", .oneOf ["NO_MATCH"]),
     -- Decimals are `Decimal(38, max(s₁, s₂))`: they raise past 38 digits, and
     -- round a product, a quotient and a rescale half to even
     -- (polars-decimal-arith, polars-decimal-casts).
@@ -123,11 +122,6 @@ def Profile.polars.table : ProfileTable where
     -- `pl.concat_str` without `ignore_nulls` is NULL where an input is
     -- (polars-concat), the form the translation writes for `str_concat` (ruling 282).
     (some "str.concat", "null_handling", .oneOf ["ACCEPT_NULLS"])] ++ uncharacterized prototypeSlice
-  -- What Polars cannot run: `ascii` and `repeat` are renderings of its
-  -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
-  -- literal pattern a regular expression (`test_trusted_base`).
-  missing := (["md5", "sha256", "levenshtein", "like", "ilike"].map
-    (·, ["polars-string-functions-missing"]))
 
 def Profile.polars.obs : ObsTable := [
   -- `concat_str` propagates NULL (polars-concat), the reference's ACCEPT_NULLS (ruling 282).
@@ -317,6 +311,11 @@ def Profile.polars.obs : ObsTable := [
   (none, "float_overflow", (ObsRow.native ["polars-double-arith", "polars-double-divide", "polars-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (polars-nonfinite-aggregates, #1601); the guard flags it (`Polars.agg_makes_infinite`).
+  -- A finite partial sum that overflows beside an infinity is NaN, in an order the morsels
+  -- pick (ruling 417, #3802); the guard flags a value the inputs do not explain.
+  (some "agg.fsum", "float_overflow",
+    (ObsRow.native ["polars-sum-partial-overflow", "polars-nonfinite-aggregates"]).proved
+      "Shim.sum_unexplained"),
   (some "agg.var", "float_overflow", (ObsRow.native ["polars-nonfinite-aggregates"]).proved
     "Polars.agg_makes_infinite"),
   (some "agg.stat", "float_overflow", (ObsRow.native ["polars-nonfinite-aggregates"]).proved
@@ -331,7 +330,6 @@ def Profile.polars.obs : ObsTable := [
   (some "str.match", "string_positions", (ObsRow.shimmed "strpos from the split"
       "string positions counted in characters"
     ["polars-strpos-2", "polars-split-first"]).proved "Polars.strpos_agree"),
-  (none, "null_join_keys", (ObsRow.native ["polars-null-keys"]).tracking 2544),
   -- Past 38 digits, where the reference raises past the result's precision,
   -- which the translation checks (`fit_decimal`).
   (some "dec.arith", "overflow", (ObsRow.native ["polars-decimal-arith"]).tracking 2544),
@@ -362,8 +360,8 @@ def Profile.polars.reruns : RerunTable := [
   (some "agg.stat", "stat_degenerate", .upTo Obs.exact,
     .proved "Polars.corr_degenerate_null" ["polars-corr-2", "polars-corr-degenerate-ungrouped"]),
   rerunExactOn (some "agg.var") "stat_degenerate"
-    ["polars-var-std", "polars-corr-degenerate-ungrouped"],
-  rerunExactOn (some "agg.var") "distribution" ["polars-var-std"],
+    ["polars-var-std-streaming", "polars-corr-degenerate-ungrouped"],
+  rerunExactOn (some "agg.var") "distribution" ["polars-var-std-streaming"],
   rerunExactOn (some "time.arith") "date_range" ["polars-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["polars-month-arith"],
   rerunExactOn (some "fp.floor") "float_to_int" ["polars-cast-double-to-int"],

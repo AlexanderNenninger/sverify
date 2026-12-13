@@ -405,6 +405,11 @@ A second example: a constant subexpression that raises (`1 // 0 = 1`)
 counts as raising for the whole plan (#609, under D19), since DuckDB may
 evaluate it when it plans the query.
 
+Note 2026-11-29 (rulings 100 and 303): Polars has the same reason. It
+evaluates a branch whose inputs are only literals on every row, and under
+`group_by().agg` and `over()` every branch
+([polars-exec-when-eager](../engines/polars/facts/polars-exec-when-eager.json)).
+
 ### D22. Four route classes, and tolerances are observations
 
 A route's class is one of four: `exact` (every result the engine gives is one
@@ -1008,7 +1013,7 @@ never narrower; one not pinned down yet is every call.
 | `on_domain_error`, `on_log_zero`, `substring_range`, `cast_failure`, `date_range` | the reference reports the issue at the call (a domain error, a failed cast, a date out of range) |
 | `negative_start` | a negative start |
 | `null_handling` | an argument is NULL |
-| `empty_group_aggregates` | an aggregate of no values |
+| `empty_group_aggregates` | a `SUM`, `array_agg` or integer `AVG` of no values (`emptyReads`; a double `AVG` is narrowed out, 2026-12-12, ruling 414) |
 | `avg_int_result` | an `AVG` with an integer result (`AggFn.iavg`); a `SUM` never meets it |
 | `stat_degenerate` | the reference's statistic is NULL for too few values or a constant side, or a population variance or deviation of exactly one value that is NaN or infinite (`AggFn.degenerate`) |
 | the others (`rounding`, `sum_order`, `stat_algo`, `tie_*`, `shift_range`, …) | every call |
@@ -1271,6 +1276,11 @@ Signed 2026-11-15 by the theory advisor ([#1446](https://github.com/AlexanderNen
 It states what `Profile.reference.table`
 (`core/Sverify/Core/Options.lean`) does and changes no behaviour.
 
+Amended 2026-12-12 by ruling 414: `ntile_spread` and `null_join_keys` left the
+core and this table. Each had one behaviour any engine is recorded to compute,
+so neither stated a choice. A `NULL` join key matches nothing, as D26 reads
+`=`, and `NTILE` spreads its remainder as the SQL standard does (#3571).
+
 An option enters the core with the reference's value for it recorded as a
 decision. These options had none: some were named nowhere in this record,
 others only in D34's scope table, which gives their scope and no value, or in
@@ -1292,7 +1302,7 @@ each is:
 | `rounding` | `TIE_AWAY_FROM_ZERO` at `fp.round`, beside `TIE_TO_EVEN` elsewhere (native doubles) | #335; D5 for `TIE_TO_EVEN`; [D55](#d55-a-sql-cast-of-a-double-to-an-integer-rounds-half-to-even-as-a-composition) for `TIE_TO_EVEN` at `fp.round` |
 | `quantile_interp` | `BETWEEN` | D13 names the option without a value; the value is this decision |
 | `on_domain_error` | `ERROR`: outside its domain an elementary function raises | D37 |
-| `on_log_zero` | `ERROR`: a logarithm of zero raises | D37 |
+| `on_log_zero` | `ERROR`: a logarithm of zero raises; the core also holds Spark's `NULL` (2026-12-12, ruling 414) | D37 |
 | `window_sum_algo` | `RECOMPUTE`: the frame's sum is computed anew | D25's note of #1032; D35 |
 | `case_sensitivity` | `CASE_SENSITIVE`: string matching is case-sensitive; the other values are refused | this decision |
 | `null_handling` | `ACCEPT_NULLS` (`concat` with a `NULL` is `NULL`); `IGNORE_NULLS` is refused | this decision |
@@ -1301,10 +1311,8 @@ each is:
 | `list_null_order` | `NULL` in `<` of lists; `GREATEST` in `ORDER BY`, `MIN` and `MAX` (`agg.order`) | #207 |
 | `avg_int_result` | `DECLARED_TYPE`: the plan's output type, `fp64` or `i64` truncated | this decision |
 | `clustered` | `ADJACENT`: equal keys are adjacent, the groups in any order | the `CLUSTERED` direction of Substrait's `relations/basics.md` |
-| `ntile_spread` | `STANDARD`: the SQL standard's spread of the remainder | this decision |
 | `distribution` | `SAMPLE` unless the plan asks for `POPULATION` | #54 |
 | `empty_group_aggregates` | `NULL`: a `SUM` of no values or of `NULL`s only (the YAML's `sum`; `sum0` is `0`) | this decision |
-| `null_join_keys` | `NO_MATCH`: a `NULL` key matches nothing, SQL's `=` | this decision |
 | `string_positions` | `ONE_BASED_CHARS`: characters from 1, the YAML's | this decision |
 | `substring_range` | `ERROR`: an offset outside `[-2³², 2³²)` or a length of `2³²` or more raises | #336 (`core/Sverify/Core/Text.lean`) |
 
@@ -1688,6 +1696,13 @@ Interim limits, until step D50-d (a gate for 1.0):
   depth 4 took 5,171 s in the checker. Since the lift has the eager value
   wherever the eager reading returns (`Expr.andLift_refines`), a plan proved
   under the cap stays proved when D50-d lifts the lower levels.
+  Dated 2026-12-13: D50-d binds a filter's condition without a subquery, and a
+  projection without a subquery or a window function. Elsewhere the cap stays, and the
+  maintainer approved it as a stated limit for `JOIN … ON` conditions and
+  lambda bodies (2026-11-19), and for a filter whose condition holds a subquery, a
+  projection with a window function, and an aggregate's expressions (2026-12-13). A
+  projection that holds a subquery is capped today, and binding it is 1.0 work (the
+  maintainer, 2026-12-13).
 - The analysis proves zero and null guards (`x <> c`, `0 <= c < x`). A pattern
   guard before a string cast (`s LIKE '1%' AND CAST(s AS BIGINT) > 1`) runs
   correctly on the engines, but stays an inferred precondition.
@@ -2040,6 +2055,14 @@ Why: a well-kinded plan reads nothing from an opaque column, so no result depend
 which image, and equality of two outputs in the model is equality of the engines'
 values. The law is that a plan commutes with every injective renaming of that sort. It
 lifts a refusal: sverify carries such a column and states nothing about its content.
+
+Amended (2026-12-13, ruling 438; [#3906](https://github.com/AlexanderNenninger/sverify/issues/3906)):
+where the store's merge plan is refused, the store adds a view's weighted states up
+outside any plan, and compares an opaque column's carried values for sameness. That
+states nothing about the column's content: the view's plan never compares it, so the
+state holds the plan's rows and counts as long as the engine gives the same carried
+value for the same row each time, which the carry facts show for binary. An opaque
+column as a grouping key of a plan stays refused. Recomputes sinks: no.
 
 ### D69. A calendar function of a UTC instant in Ibis reads its UTC wall clock
 
@@ -2483,6 +2506,14 @@ the same. A Delta or Iceberg sink keeps its stored column type there: the
 narrower values cast up into it (ruling 339, `kept_schema`). A new sink takes the narrower type.
 
 ### D80. Environment values are inputs: the context source
+
+Amended 2026-12-13 (ruling 448, [#4109](https://github.com/AlexanderNenninger/sverify/issues/4109);
+the maintainer's answer, "Yes, 1900–2999", as the coordinator relayed it): the clock has a range.
+`today` lies in 1900-01-01 … 2999-12-31 and `now` in the same days. Each run checks its binding
+against it, and SQL that sverify writes for the user to run assumes it. "Every theorem holds for
+every binding" below reads: for every binding in that range. The reference bounds a DATE and a
+TIMESTAMP to 0001-01-01 … 9999-12-31 (D32), so a clock with the type's whole range left no room
+for `CURRENT_DATE + 1 day`. #4109 builds it. Recomputes sinks: no.
 
 Amended 2026-12-12 (ruling 434, [#354](https://github.com/AlexanderNenninger/sverify/issues/354)):
 a parameter of the transformation is an input of the same kind: a column of the context source,
