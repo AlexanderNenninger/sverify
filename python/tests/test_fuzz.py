@@ -6,11 +6,13 @@ examples are fixed (`derandomize`); `poe fuzz-queries`
 runs a long, random budget and prints the shrunk findings.
 """
 
+import dataclasses
 import datetime as dt
 import json
 import math
 from types import SimpleNamespace
 
+import ibis
 import pytest
 from hypothesis import HealthCheck, given, settings
 
@@ -276,6 +278,43 @@ def test_written_projected_literal(value):
     model has `0.0` as code 0, a timestamp as microseconds and a typed NULL
     as NULL; the engines check the values and the column types."""
     assert not finding(f"SELECT {value} AS c0 FROM t AS q", "engines", {"t": [T_ROW]})
+
+
+_REFERENCE_TYPES = [
+    # #4149: an integer literal, INTEGER in DuckDB's SQL and the lift alike.
+    ("SELECT 0 AS c0 FROM u AS q", {"u": [(1, "a")]}),
+    ("SELECT DISTINCT 0 AS c0 FROM u AS q", {"u": [(1, "a")]}),
+    # #4148: a decimal SUM, DECIMAL(38, 2) in DuckDB's SQL and the reference's
+    # DECIMAL(20, 2) in `Report.output`.
+    ("SELECT SUM(CAST(i AS DECIMAL(10, 2))) AS c0 FROM t AS q", {"t": [T_ROW]}),
+]
+
+
+@pytest.mark.parametrize(("sql", "tables"), _REFERENCE_TYPES)
+def test_a_run_has_the_types_its_report_declares(sql, tables):
+    """#4148, #4149: the written plan's result has `Report.output`'s types, the
+    reference's (ruling 452), and the lift declares DuckDB's SQL's own."""
+    assert not check(Query(sql, {}), tables, oracles=("rows", "engines"), refusals=True)
+
+
+def test_the_types_oracle_finds_a_run_without_the_declared_widths(monkeypatch):
+    """A run that keeps the written plan's 64-bit integer, which `Report.run`
+    narrows to the declared INTEGER, is a `types` finding."""
+    monkeypatch.setattr(fuzz.Report, "_declared_widths", lambda _self, out: out)
+    found = finding("SELECT 0 AS c0 FROM u AS q", "engines", {"u": [(1, "a")]})
+    assert {f.oracle for f in found} == {f"types:{e}" for e in fuzz.ENGINES}
+
+
+def test_the_lift_types_oracle_finds_a_lift_off_duckdbs_types(monkeypatch):
+    """A lift that declared another type than DuckDB's SQL gives is a
+    `types:lift` finding."""
+    real = fuzz.lifted
+    wrong = ibis.schema({"c0": "int64"})
+    monkeypatch.setattr(
+        fuzz, "lifted", lambda sql, schemas: dataclasses.replace(real(sql, schemas), schema=wrong)
+    )
+    found = finding("SELECT 0 AS c0 FROM u AS q", "rows", {"u": [(1, "a")]})
+    assert [f.oracle for f in found] == ["types:lift"]
 
 
 def test_written_projected_literal_read_by_a_filter():
