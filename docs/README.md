@@ -54,6 +54,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [tasks.md](tasks.md) | The index of the how-to pages, with the setup their examples share | Getting started |
 | [how-to-contracts.md](how-to-contracts.md) | State what a transform assumes and promises, and read the report | Getting started |
 | [how-to-guards.md](how-to-guards.md) | Runtime errors and the guards that rule them out | Getting started |
+| [how-to-lenses.md](how-to-lenses.md) | Lenses: what a verification observes, naming them, and how they are ordered | Getting started |
 | [how-to-bounds.md](how-to-bounds.md) | Inferred bounds, row caps, non-overlapping ranges, rows per key and suggested preconditions | Getting started |
 | [how-to-command-line.md](how-to-command-line.md) | Checking without running, `sverify check`, its formats and exit codes, the environment variables | Getting started |
 | [how-to-nodes.md](how-to-nodes.md) | Nodes, composing contracts, refresh | Getting started |
