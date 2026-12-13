@@ -32,9 +32,10 @@ import os
 import uuid
 import warnings
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -45,6 +46,7 @@ try:
     from pyiceberg.conversions import to_bytes
     from pyiceberg.exceptions import CommitFailedException, TableAlreadyExistsError
     from pyiceberg.expressions import AlwaysTrue
+    from pyiceberg.io import FileIO
     from pyiceberg.io.pyarrow import (
         ArrowScan,
         _dataframe_to_data_files,
@@ -110,6 +112,7 @@ from sverify.io._common import (
 )
 from sverify.io._credentials import Access, CredentialUse, use
 from sverify.io._sink import SinkChange, _TableSink
+from sverify.io._storage import Storage
 from sverify.observation import Lenses
 
 CONTRACT = "Iceberg contract"
@@ -266,30 +269,106 @@ def _by_id(t: Table) -> bool:
     return True
 
 
-def _deleted_rows(paths: dict[str, set[str]]) -> pa.Table:
-    """The rows position delete files delete: from each delete file's path
-    to the data files it applies to, as `Scan.deleted` (local paths)."""
+def _deleted_rows(io: FileIO, deletes: Iterable[str], files: Mapping[str, str]) -> pa.Table:
+    """The rows the position delete files `deletes` delete from the data
+    files `files` (each manifest path, to the file as `Scan.files` names it),
+    as `Scan.deleted`. The files are read through the table's FileIO, wherever
+    they are, and narrowed with Arrow compute alone (ruling 445, P1)."""
+    paths = pa.array(list(files), pa.string())
+    named = pa.array(list(files.values()), pa.string())
     parts = []
-    for delete, data in paths.items():
-        local = local_path(delete)
-        assert local is not None
-        rows = pq.read_table(local, columns=["file_path", "pos"])
-        rows = rows.filter(
-            pc.call_function(
-                "is_in",
-                [rows.column("file_path")],
-                pc.SetLookupOptions(pa.array(sorted(data), pa.string())),
-            )
-        )
-        files = [local_path(f) for f in rows.column("file_path").to_pylist()]
+    for d in deletes:
+        with io.new_input(d).open() as f:
+            rows = pq.read_table(f, columns=["file_path", "pos"])
+        at = pc.call_function("index_in", [rows.column("file_path")], pc.SetLookupOptions(paths))
+        kept = pc.call_function("is_valid", [at])
         parts.append(
             pa.table(
-                {"file": pa.array(files, pa.string()), "pos": rows.column("pos").cast(pa.int64())}
+                {
+                    "file": pc.take(named, at.filter(kept)),
+                    "pos": rows.column("pos").filter(kept).cast(pa.int64()),
+                }
             )
         )
     if not parts:
         return pa.table({"file": pa.array([], pa.string()), "pos": pa.array([], pa.int64())})
     return pa.concat_tables(parts)
+
+
+#: pyiceberg's FileIO properties for S3, to the object store options a `Scan`
+#: takes (`Storage`); the `client.` ones are pyiceberg's fallback for every
+#: store. Only S3 is mapped: a table in another store is read through the
+#: driver (ruling 445, C4).
+_S3_OPTIONS = {
+    "client.access-key-id": "AWS_ACCESS_KEY_ID",
+    "client.secret-access-key": "AWS_SECRET_ACCESS_KEY",
+    "client.session-token": "AWS_SESSION_TOKEN",
+    "client.region": "AWS_REGION",
+    "s3.access-key-id": "AWS_ACCESS_KEY_ID",
+    "s3.secret-access-key": "AWS_SECRET_ACCESS_KEY",
+    "s3.session-token": "AWS_SESSION_TOKEN",
+    "s3.region": "AWS_REGION",
+    "s3.endpoint": "AWS_ENDPOINT_URL",
+}
+
+
+#: FileIO properties that choose how to reach S3 in ways the options above
+#: don't carry: a catalog that signs each request (`s3.signer`), a role, a
+#: named profile, unsigned requests, virtual-host addressing. A table whose
+#: FileIO sets one is read through its FileIO, in the driver, which honours it.
+_S3_UNMAPPED = (
+    "s3.signer",
+    "s3.role-arn",
+    "s3.role-session-name",
+    "client.role-arn",
+    "client.role-session-name",
+    "s3.profile-name",
+    "client.profile-name",
+    "s3.anonymous",
+    "s3.force-virtual-addressing",
+)
+
+
+def _s3_unmapped(properties: Mapping[str, str]) -> list[str]:
+    """The properties of `_S3_UNMAPPED` the FileIO sets (`s3.signer.uri`
+    counts as `s3.signer`)."""
+    return sorted(k for k in properties if k.startswith(_S3_UNMAPPED) and properties[k])
+
+
+def _s3_options(properties: Mapping[str, str]) -> dict[str, str]:
+    """The object store options of a FileIO's `properties` (`_S3_OPTIONS`,
+    the `s3.` ones over the `client.` ones), with `AWS_ALLOW_HTTP` for an
+    endpoint over plain HTTP."""
+    out = {o: properties[k] for k, o in _S3_OPTIONS.items() if properties.get(k)}
+    if out.get("AWS_ENDPOINT_URL", "").startswith("http://"):
+        out["AWS_ALLOW_HTTP"] = "true"
+    return out
+
+
+def _file_uris(paths: Iterable[str]) -> dict[str, str] | None:
+    """Each manifest path, to the file as a `Scan` names it: a local path, or
+    the `s3://` URI itself. None where one is in another store (ruling 445,
+    C4), or the files are both local and in S3."""
+    out = {p: local_path(p) or p for p in paths}
+    if any(urlparse(u).scheme not in ("", "s3") for u in out.values()):
+        return None
+    if len({local_path(u) is None for u in out.values()}) > 1:
+        return None
+    return out
+
+
+def _fileio_storage(t: Table, catalog: Catalog) -> Storage:
+    """The table's S3 options as its FileIO has them now, credentials a REST
+    catalog vends included (ruling 445, Q1). The values are read when the
+    table is loaded and live in the scan only; `repr` and reports show the
+    name alone (C1)."""
+    properties = dict(t.io.properties)
+
+    def fileio() -> dict[str, str]:
+        return _s3_options(properties)
+
+    name = getattr(catalog, "name", type(catalog).__name__)
+    return Storage(fileio, name=f"catalog {name}'s FileIO")
 
 
 def _last_record(
@@ -496,53 +575,58 @@ class IcebergSource(_TableSource):
         return Snapshot(version=v, table=rows, facts=self._facts(t, files, f"file stats @v{v}"))
 
     def _native(self, version: int | None = None) -> ScanSnapshot | None:
-        """The snapshot at `version` as the Parquet files DuckDB reads
-        itself (#173), by field id, with their position and equality
-        deletes, and the same facts as `snapshot`. None where the files are
-        not local Parquet, or `_by_id` is False."""
+        """The snapshot at `version` as the Parquet files the engines read
+        themselves (#173), by field id, with their position and equality
+        deletes, and the same facts as `snapshot`. The files are local, or in
+        S3 with the options of the table's FileIO (#3760). None where a file
+        is not Parquet or in another store, the FileIO reaches S3 in a way
+        those options don't carry (`_S3_UNMAPPED`), or `_by_id` is False."""
         t = self.table()
         s = t.current_snapshot() if version is None else _at(t, version)
         if (version is not None and s is None and version != 0) or not _by_id(t):
             return None
         entries = _live_entries(t, s)
+        uris = _file_uris(e["data_file"]["file_path"] for e in entries)
+        if uris is None or (
+            any(local_path(u) is None for u in uris.values()) and _s3_unmapped(t.io.properties)
+        ):
+            return None
         live = self._keep_entries(t, _data_entries(entries))
         kept = {e["data_file"]["file_path"]: e["sequence_number"] for e in live}
-        files = [local_path(p) for p in kept]
-        if None in files:
-            return None
         names = {i: n for n, i in zip(_arrow_schema(t).names, _field_ids(t), strict=True)}
-        deletes: dict[str, set[str]] = {}
+        deletes: list[str] = []
         equality: list[EqualityDelete] = []
         for e in entries:
             d = e["data_file"]
             if d["content"] == DataFileContent.DATA:
                 continue
-            local = local_path(d["file_path"])
-            if local is None or d["file_format"] != "PARQUET":
+            if d["file_format"] != "PARQUET":
                 return None
             if d["content"] == DataFileContent.POSITION_DELETES:
-                deletes.setdefault(d["file_path"], set()).update(kept)
+                deletes.append(d["file_path"])
             else:
                 # Applies to the data files written before it (spec, unpartitioned).
-                before = tuple(
-                    sorted(local_path(p) or "" for p, n in kept.items() if n < e["sequence_number"])
-                )
+                before = tuple(sorted(uris[p] for p, n in kept.items() if n < e["sequence_number"]))
                 ids = tuple(d["equality_ids"])
                 if before:
                     equality.append(
-                        EqualityDelete(local, ids, tuple(names[i] for i in ids), before)
+                        EqualityDelete(
+                            uris[d["file_path"]], ids, tuple(names[i] for i in ids), before
+                        )
                     )
         v = _version(s)
         self._read_at(t, v)
-        deleted = _deleted_rows(deletes) if deletes else None
+        files = {p: uris[p] for p in kept}
+        remote = any(local_path(u) is None for u in uris.values())
         scan = Scan(
-            tuple(sorted(f for f in files if f)),
+            tuple(sorted(files.values())),
             _arrow_schema(t),
-            deleted,
+            _deleted_rows(t.io, deletes, files) if deletes else None,
             self.where,
             f"{self.name}@v{v}",
             _field_ids(t),
             tuple(equality),
+            storage=_fileio_storage(t, self.catalog) if remote else None,
         )
         return ScanSnapshot(v, scan, self._facts(t, live, f"file stats @v{v}"))
 
