@@ -25,9 +25,9 @@ from sverify._meta import VERSION
 if TYPE_CHECKING:
     import pyarrow as pa
 
+    from sverify._proposal import Proposal
     from sverify.conditions import Postcondition
     from sverify.observation import Lenses
-    from sverify.proposers import Proposal
     from sverify.report import ColumnFacts, Issue, Needed, Report
     from sverify.routes import Route
 
@@ -714,7 +714,7 @@ def _proposal_json(p: Proposal) -> Json:
 def _proposals(rows: Sequence[Mapping[str, Any]]) -> list[Proposal]:
     """`rewrites.proposals` read back: each `Proposal` with its verdict and
     neither its value nor its result."""
-    from sverify.proposers import Confirmation, Proposal
+    from sverify._proposal import Confirmation, Proposal
 
     return [
         Proposal(
