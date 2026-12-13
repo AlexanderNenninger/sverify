@@ -3,7 +3,7 @@
   "engine": "polars",
   "engine_version": "2.2.0",
   "title": "Streaming Parquet: the scan reads ahead with the file, the sink grows with its rows",
-  "verdict": "memory grows with the rows; POLARS_ROW_GROUP_PREFETCH_SIZE caps the scan",
+  "verdict": "memory grows with the rows; the store caps its own scans' read-ahead at 4 row groups",
   "area": "io",
   "layer": "io",
   "options": [],
@@ -17,7 +17,7 @@
     "engine": "streaming",
     "POLARS_ROW_GROUP_PREFETCH_SIZE": [
       "unset",
-      "4"
+      "4 (the store's cap)"
     ],
     "POLARS_STREAMING_CHUNK_SIZE": [
       "unset",
@@ -31,10 +31,11 @@
   "description": [
     "On a local file, Polars's streaming Parquet scan holds as many row groups ahead as it takes to give every decoder a task, so what a query over the file holds grows with the file. A semi-join of 1,000 keys against the file, collected, added 49 MB of private memory at 1M rows and 138 MB at 8M.",
     "`POLARS_ROW_GROUP_PREFETCH_SIZE` caps the read-ahead to a fixed number of row groups: at 4, the same semi-join adds 40 and 30 MB at the same speed. Polars reads the variable when a scan starts, not when it is imported, so setting it in the process just before the query takes effect; it applies to every scan the process runs while it is set. `scan_parquet(low_memory=True)`, the one setting scoped to a scan, does not cap it (123 MB at 8M), and `POLARS_STREAMING_CHUNK_SIZE` does not either.",
-    "The Parquet sink's memory grows with the rows it writes, whatever the read-ahead: a plain copy of the file added 47 MB at 1M rows and 156 MB at 8M, and an anti-join to 1,000 keys, sunk, 76 MB and 261 MB (71 and 150 MB with the read-ahead capped at 4). So a refresh that rewrites a stored input on Polars holds memory in proportion to the input."
+    "The Parquet sink's memory grows with the rows it writes, whatever the read-ahead: a plain copy of the file added 47 MB at 1M rows and 156 MB at 8M, and an anti-join to 1,000 keys, sunk, 76 MB and 261 MB (71 and 150 MB with the read-ahead capped at 4). So a refresh that rewrites a stored input on Polars holds memory in proportion to the input.",
+    "sverify's Polars store sets the cap, 4 row groups, while it runs a query over its own parts (`PolarsBackend.sized` in `sverify_polars.store`), and puts back what was there after, on failure too. A value the user set wins, and nothing is set at import or for the user's own queries. While a store query runs, a scan another thread starts in the same process takes the cap too, which changes no result. Ruling 422's row C is measured under this cap. Its cost on a state location in object storage is not measured (#4125, ruling 453 amendment A)."
   ],
   "reference": "Not a semantic difference: the results are the same. Ruling 422's gate (row C) bounds the driver memory a small change adds as the input grows; on Polars the store runs these plans in the driver's process (#4125, ruling 453).",
-  "status": "open",
+  "status": "workaround",
   "evidence": "probe",
   "provenance": [
     {
