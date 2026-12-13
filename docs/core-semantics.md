@@ -1273,8 +1273,9 @@ drops the shims the inferred bounds rule out.
 ### The default observation
 
 Where `ensures` names no observation, a result's consumer observes
-`PLAN_BOUND` (`sverify.observation`, `Report.lenses`). It reads the rows as
-a bag, doubles within the plan's bound, and everything else exactly. The
+`PLAN_BOUND` (`sverify.observation`, `Report.lenses`). It reads the rows and
+a list's elements as multisets, doubles within the plan's bound, `-0.0` and
+`0.0` as one value and every NaN as one, and everything else exactly. The
 table gives each component with its default and the reason (#1285):
 
 | Component | Default | Why |
