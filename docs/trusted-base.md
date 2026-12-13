@@ -259,11 +259,12 @@ place, and what retires it.
 | compiled checker | `partial def` on the evaluation path, IO, `Lean.Json` | `SubstraitLean/`, `SubstraitCheck.lean`, `Main.lean` | The compiled code runs what the definitions state; a `partial def` is opaque to proofs | |
 | CLI glue | `parse`, `schemaEnv`, `Report.json`, `runOn`, `serve`, `underProfile` | `SubstraitLean/ContractCheck.lean`, `SubstraitCheck.lean` | Reading the request and writing the answer; `underProfile` keeps the reference's report, labelled `reference`, and adds `meaning`, the verdict under the engine's own profile (`profileMeaning`) | |
 | CLI glue | `"class_basis": "computed"`, `"sorted_basis": "computed"` | `SubstraitLean/Realize.lean` | The class and the sort per engine are computed from the rows; no theorem connects them to the engine's refinement | A theorem that does |
+| ε path | `sameLibm`, `opExtra` | `engines/Sverify/Engines/Tables.lean`, `SubstraitLean/Epsilon.lean` | An elementary function without an `elemUlps` entry on an engine with `sameLibm` (DuckDB and Polars) gets no error beyond the reference's, whose value is the checker's host libm. That holds when the engine calls the same libm on the host that checked the plan. A verdict checked on one host says nothing about this for a run on a host with another libm: CI on Linux and production on macOS, a report read back with `Report.from_json`, or a proof from the cache ([#3718](https://github.com/AlexanderNenninger/sverify/issues/3718)) | The checker's host recorded in the report, and no zero bound on another host ([#3654](https://github.com/AlexanderNenninger/sverify/issues/3654)) |
 | ε path | `"epsilon"`, `"rows_exact"`, `"margin_checks"` | `SubstraitLean/Epsilon.lean`, `core/Sverify/Core/MarginCheck.lean` | The [float bounds](float-bounds.md) and the threshold rule feed the per-engine verdict and the run-time checks; `check_proved_sound` covers the analysis without them | A second lemma that covers them |
 | dependency report | `"depends"`, `liveReads`, `dependsReads` | `SubstraitLean/Epsilon.lean` | The options that can reach the output or decide the rows kept. The transfer to an engine (`--transfer`) and the rerun check (`Realize.lean`) read only these, so a read it leaves out is trusted not to change the output up to its observation: a column nothing reads, and a class pick's `zero_sign` (`agg.order`) above a tie-down (ruling 301) | A lemma that a read outside `liveReads` can't change the output up to its observation |
 | Python glue | `verdict`, `_proof_cache`, `SVERIFY_CHECKER`, `Report.from_json` | `python/src/sverify/` | The one report of an answer; a cached answer for the same request and checker binary, read only from files the user alone can write, so the cache's writers are trusted as the checker is ([how-to-command-line.md](how-to-command-line.md)); a checker named by the environment or a plugin; a report read back from a file | |
 | Python glue | `Report.verdict`, `Report._proved`, `Report._verified`, `Report._unproved_reasons` | `python/src/sverify/report.py` | The one place that decides proved from the report's fields: every postcondition `portable` (or `checked`, for `_verified`), and no `errors`, `_transfer`, `needs` or `floats_unmet`. `python/tests/test_trusted_base.py` fails where another module reads `portable` | |
-| Python glue | `routes.verified`, `routes.not_verified`, `cli/_discover.py`, `substrait_export._refuse_unverified`; sverify-dbt's per-test status (`dbt/src/sverify_dbt/check.py`) | `python/src/sverify/`, `dbt/src/sverify_dbt/` | The reads after the decision: a run, a discovered transform's status and an export call `Report`'s functions. A dbt test is proved when its own condition is `portable` and it needs no source test, whether or not the model may raise, since dbt runs the model | |
+| Python glue | `routes.verified`, `routes.not_verified`, `cli/_discover.py`, `substrait_export._refuse_unverified`; sverify-dbt's per-test status (`dbt/src/sverify_dbt/check.py`) | `python/src/sverify/`, `dbt/src/sverify_dbt/` | The reads after the decision: a run, a discovered transform's status and an export call `Report`'s functions. A dbt test is proved when its own condition is `portable` and it needs no source test, whether or not the model may raise, since dbt runs the model. The `sverify_proved` selector assumes a build of the same compile that runs the upstream tests first ([skip the proved tests](how-to-dbt.md#skip-the-proved-tests)) | |
 | Python glue | `Lenses.reads_members`, `routes.reproducibility` | `python/src/sverify/observation.py`, `python/src/sverify/routes.py` | The step from an observation to a level of determinism (D48): an observation that reads one zero and one NaN (`zeros="canon"`, `floats="plan"` or a tolerance) is met by `Report.deterministic`, the class level (`check_class_determined_sound`, and `check_class_determined_determined` for `Rel.DeterminedUpTo` at `Obs.classes`); one that reads the members asks for the exact level (`check_deterministic_sound`, `check_deterministic_determined`). The bridge from `Row.canon` to `Relation.Equiv` is proved (`Relation.Equiv_classes_of_canon_perm`); what stays trusted is that the kinds the Python side passes read every column that may hold a double as a double (`Relation.DoublesKinded`) | `Rel.kinds_sound` (`core/Sverify/Core/Kinds.lean`) gives a result's kinds; the lemma that they meet `DoublesKinded`, and `data.HasKinds` beside `DataMeets`, are not yet proved |
 | Python glue | Polars's window translation (`Windows.frame`, `Windows.fold`, `Windows.framewise`) | `engines/polars/src/sverify_polars/engine.py` | The frames of every Polars window aggregate. The writer forms each row's frame (`Windows.frame`) and aggregates its values, by block folds (`SUM`, `AVG`, `MIN`, `MAX`, `COUNT`; `MIN` and `MAX` of doubles through `shims.min_ignore_nan` and `shims.max_nan_greatest`) or by regrouping each frame's values (`framewise`: `VAR`, `STDDEV` and `STRING_AGG`). What is proved is the aggregate of a frame's values (`FloatBounds.StdModel.core_var_polars` for the variances over every partition into blocks and every order, `Polars.min_ignore_nan` and `Polars.max_nan_greatest` for the extremes). That the writer's frames are the reference's frames is trusted. Polars's own rolling and `over` aggregates are other algorithms (polars-window-agg, polars-rolling-var, polars-var-over, polars-rolling-sum-float) and are not used. Run in Polars's CI job (`engines/polars/tests/test_polars_windows.py`, `test_polars_window_framewise.py`) | A proof of the frames ([#2544](https://github.com/AlexanderNenninger/sverify/issues/2544)) |
 | Python glue | `Report.check_inputs`, `Report._unchecked_requires` | `python/src/sverify/report.py` | On Polars (and Spark) a guard-free plan runs without its per-row guards, and on DuckDB the expressions the checker marked run without theirs, the check against `±∞` included (`Rel.duckdb_marks`, ruling 223); both rest on `check_inputs` deciding the theorem's `hpre` on the data the run reads: each `requires` is checked on the run's engine, a report read back with `Report.from_substrait` carries its preconditions as plans (`PlannedCondition`), and a run refuses a report with a precondition it holds no check for | A theorem that ties the checks to `hpre` |
@@ -584,8 +585,13 @@ Sverify's words claim no more than these theorems give
   [polars-raising-constant](../engines/polars/facts/polars-raising-constant.json),
   and [DD-7](upstream/bugs/DD-7.json) at DuckDB 2.0.0; `Safety.lean`'s header).
 - Doubles. Lean's `Float` is an opaque `extern` to C `double`. Where the
-  model still calls it, it is trusted to be IEEE binary64: `pow`, `log` and
-  the other libm functions.
+  model still calls it, for `pow`, `log`, `sin` and the other elementary
+  functions (`FMath.apply`, `core/Sverify/Core/Numeric.lean`), the value is
+  whatever the libm of the host that runs the checker returns. IEEE 754
+  doesn't fix those results, so they can differ between hosts. An engine
+  with `sameLibm` is trusted to return the same values, which holds when it
+  calls that libm on that host (the `sameLibm` row under
+  [Trusted](#trusted)).
 
   The conversions between integers, decimals and doubles are computed
   exactly (`Conversions.lean`). They sit behind `opaque` constants with
@@ -687,10 +693,16 @@ Sverify's words claim no more than these theorems give
   computed from two snapshots.
 - The table formats' metadata: Delta's schema nullability, CHECK
   constraints and add-action statistics, and Iceberg's required fields and
-  manifest statistics. Sverify trusts that every writer of the table followed
-  the format's protocol. For the statistics this is `ColStats.Correct`
+  manifest statistics, and the column types of the table's data files.
+  Sverify trusts that every writer of the table followed the format's
+  protocol. For the statistics this is `ColStats.Correct`
   (`TableFormat.lean`). It is a hypothesis of `stats_table`, from which
-  `stats_facts` reads its facts.
+  `stats_facts` reads its facts. For the column types it is `Scan`'s
+  precondition, that each file stores each column at the table's type or one
+  the format lets it widen from (`sverify._scan.Scan`). Spark's read rests on
+  it: Spark reads the files at the table's types without comparing each file's
+  own, and reads a narrower or other type as other values without raising
+  ([spark-parquet-read-widths](../engines/spark/facts/spark-parquet-read-widths.json)).
 
   The schema and CHECK facts are taken as written. They become
   preconditions of `contract_sound` (`Contracts/Sound.lean`) on the table.
