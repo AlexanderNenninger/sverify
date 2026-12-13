@@ -286,6 +286,11 @@ def Profile.polars.obs : ObsTable := [
   (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
     precondition := "every divisor of a double division is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
     note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. The plan does not show a divisor's length (#3690), so the plan's bound is the reciprocal's, `rule_div_recip`, for every double division, IEEE division included (#3691); it is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
+  -- `x ** n` with a literal `n` from 2 to 9 is `n - 1` chained products (polars-ulp-arith,
+  -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
+  -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).
+  (some "fp.pow", "rounding", ({ ObsRow.approxWithin "plan" ["polars-ulp-arith", "polars-elem-rounding", "polars-ulp-libm"] with
+    note := "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the reference's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved." }).tracking 2544),
   -- `log10` and `log2` are `ln x / ln b` (polars-log-base), where the
   -- reference takes the platform's `libm`: within 2.1 ulp (polars-ulp-libm),
   -- which the plan's bound adds per call (`Epsilon.opExtra`). Tested, not

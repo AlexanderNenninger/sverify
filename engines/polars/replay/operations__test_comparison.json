@@ -1901,7 +1901,7 @@
     },
     "test_struct_broadcasting_comparison": {
       "outcome": "skipped",
-      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x7632bc0bacf0>, {}, {…: <ibis.expr.operations.logical.E"
+      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x768c24942b10>, {}, {…: <ibis.expr.operations.logical.E"
     },
     "test_struct_equality_18870": {
       "outcome": "skipped",
