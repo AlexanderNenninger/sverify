@@ -46,16 +46,6 @@ from sverify_duckdb.dialect import DUCKDB
 from sverify_polars import engine as polars_engine
 
 
-def median_ms(f: Callable[[], object], runs: int = 5) -> float:
-    f()  # warm up
-    times = []
-    for _run in range(runs):
-        t = time.perf_counter()
-        f()
-        times.append((time.perf_counter() - t) * 1000)
-    return statistics.median(times)
-
-
 def guards(n: int) -> None:
     t = ibis.table({"a": "int64", "b": "int64"}, name="t")
     expr = t.filter(t.a % t.b != 0).select(q=t.a // t.b, m=t.a % t.b, s=t.a * 3 + t.b)
@@ -69,8 +59,8 @@ def guards(n: int) -> None:
         ("polars", lambda g: polars_engine.run(w, data, guards=g)),
         ("duckdb", lambda g: duckdb_engine.run(json.loads(p), data, guards=g)),
     ]:
-        with_ = median_ms(lambda run=run: run(True))
-        without = median_ms(lambda run=run: run(False))
+        with_ = spread_ms(lambda run=run: run(True), runs=5)[0]
+        without = spread_ms(lambda run=run: run(False), runs=5)[0]
         print(
             f"guards   {name:7} {n:>9} rows: {with_:8.1f} ms checked, {without:8.1f} ms unchecked"
             f" ({with_ / without:.1f}x)"
@@ -86,8 +76,8 @@ def sharded(n: int, k: int = 8) -> None:
     whole = pa.table({"a": rng.integers(0, 1000, n), "b": rng.integers(0, 50, n)})
     shards = [{"r": whole.slice(i * n // k, (i + 1) * n // k - i * n // k)} for i in range(k)]
     w = written_plan(plan)
-    one = median_ms(lambda: polars_engine.run(w, {"r": whole}))
-    many = median_ms(lambda: run_sharded(plan, shards, sharded=["r"]))
+    one = spread_ms(lambda: polars_engine.run(w, {"r": whole}), runs=5)[0]
+    many = spread_ms(lambda: run_sharded(plan, shards, sharded=["r"]), runs=5)[0]
     print(
         f"sharded  polars  {n:>9} rows: {one:8.1f} ms whole,   {many:8.1f} ms in {k} shards"
         f" ({one / many:.1f}x)"
