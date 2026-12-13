@@ -346,8 +346,8 @@ reference raises on each, so a proved plan never reaches Polars's behaviour:
   `substring_range`
   ([substring-range](../engines/polars/facts/polars-substring-range.json)).
 
-On the value side, 30 differences are shimmed. Seven of them are a written
-argument with no run-time cost:
+On the value side, 30 differences are shimmed. Some are a written argument
+with no run-time cost:
 
 - `round(mode='half_away_from_zero')`;
 - `nulls_last`;
@@ -394,9 +394,9 @@ and seven string functions have no Polars expression. `<`, `min` and `max`
 of lists raise in Polars where the reference does not, and the reference's
 raise set does not cover that raise.
 
-So 15 of Polars's differences cost a proved plan nothing, 7 cost a
-written argument, and the 23 run-time shims left each implement a value the
-reference chose.
+So 15 of Polars's differences cost a proved plan nothing, the written
+arguments cost nothing at run time, and each run-time shim implements a
+value the reference chose.
 
 `engines/polars/Sverify/Polars/Shims.lean` proves each shim of
 `engines/polars/src/sverify_polars/shims.py` once, as `Polars.<name>`. The
@@ -532,7 +532,7 @@ Polars computes there is recorded in its choice table,
   Polars by that route, which is the translated route.
 
 The verdict under the profile is the reference's proof carried over
-([A verdict under the engine's profile](#the-engines-own-report)).
+([A verdict under the engine's profile](#a-verdict-under-the-engines-profile)).
 
 | Option | `Profile.polars` | Polars 2.2.0 | Why |
 |---|---|---|---|
@@ -569,7 +569,7 @@ parser reads, and the report says `"profile": "polars"`. Lean proves:
 A `native` route would run a plan proved under `Profile.polars` with
 Polars's own `//` and `%` for the stated calls, and the translation's shims
 elsewhere. Neither Polars nor Spark runs its own semantics natively yet
-([A verdict under the engine's profile](#the-engines-own-report)). So a
+([A verdict under the engine's profile](#a-verdict-under-the-engines-profile)). So a
 `semantics="polars"` request reports its verdict under the profile as
 `Report.meaning`, and the rest of its report and its run take the
 translated route, which computes the stated `FLOOR`.
@@ -616,7 +616,7 @@ plan the reference proves runs on Spark (`Engine.spark_sound`). Spark does
 not run its own semantics natively yet, so a `"profile": "spark"` request
 gets the reference's report, labelled `"reference"`, and the verdict under
 Spark's profile as its `"meaning"`
-([A verdict under the engine's profile](#the-engines-own-report)).
+([A verdict under the engine's profile](#a-verdict-under-the-engines-profile)).
 
 The lowering handles three of Spark's own values:
 
