@@ -30,8 +30,8 @@ without groups at the root, which every engine computes and returns.
 
 On expressions the flags are sound: where evaluating `e` overflows to `±∞`
 on a row, `e.assumedFlag p` holds on that row (`Expr.assumedFlag_of_issue`).
-Carrying this through the plan's sites to the check's row is #4020's next
-step. The report and `Report._check_assumed` rest on the plan's output
+`AssumedCheckSound.lean` carries this through the plan's sites to the
+check's row (`assumedCheck_sound`). The report and `Report._check_assumed` rest on the plan's output
 values, never on an optimizer setting.
 -/
 
@@ -153,6 +153,17 @@ def Measure.nonFiniteE (m : Measure) : Expr :=
 
 /-- A site: rows, and the condition on each that says the issue occurs. -/
 abbrev Site := Rel × Expr
+
+/-- The arguments of the plan's aggregate and window measures: where an
+overflow to `±∞` is an issue under every profile (`Request.underReference`),
+and where `Rel.HasIssue` has its measure clauses (`Rel.ExprIssue`). -/
+def Rel.aggArgs : Rel → List Expr
+  | .read _ | .values _ _ => []
+  | .fetch r _ _ | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .distinct r
+  | .unnest r _ => r.aggArgs
+  | .window r _ _ fns => r.aggArgs ++ (WinFn.aggs fns).map (·.arg)
+  | .aggregate r _ ms => r.aggArgs ++ ms.map (·.arg)
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.aggArgs ++ b.aggArgs
 
 /-- The site of the expressions `es` evaluated on the rows of `r`. -/
 def exprSite (p : Issue × Expr) (r : Rel) (es : List Expr) : List Site :=
