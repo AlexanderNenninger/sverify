@@ -9,12 +9,12 @@ results, with the engine's choices at the options `AggFn.AllowedP` interprets
 (`sum_order`, `stat_algo`, `quantile_interp`) and at `window_sum_algo`. Where `t`
 is the reference's elsewhere (`ProfileTable.Approx`), the analysis with
 `approx := true` describes every row of every such result, as it describes every
-row of every order the reference allows (`Rel.aeval_sound_allSz`). The proofs
-mirror the reference's case by case; `OrderAllowed` and its theorems stay as they
-are.
+row of every order the reference allows (`Rel.aeval_sound_allSz`). The row bounds
+in `Plan.lean` (`Rel.minRows_sound_allI`, `Rel.maxRows_sound_allI`) hold for any
+table and implementation.
 
-The window keys `T` are taken sound over the same results (`WindowKeys.SoundAllI`):
-`WindowKeys.none` is, and a later step proves the analysis's own keys.
+`WindowKeys.none` satisfies `WindowKeys.SoundAllI` for any table. For the
+reference table, `KeysAllowed.lean` proves this for the analysis's own keys.
 -/
 
 namespace Substrait
@@ -59,13 +59,6 @@ def Rel.SmallAllI (t : ProfileTable) (cat : Catalog) : Rel → Prop
 
 /-! ## Windows -/
 
-omit [Boxes.Ambient] in
-theorem windowRowsWith_length {A : List Row → Row → List Row → WinFn → Value → Prop}
-    {part : List Nat} {fns : List WinFn} :
-    ∀ {before s : List Row} {o : Relation}, windowRowsWith A part fns before s o → o.length = s.length
-  | _, [], _, h => by simp only [windowRowsWith] at h; subst h; rfl
-  | _, _ :: _, _, ⟨_, _, rfl, _, hr⟩ => by simp [windowRowsWith_length hr]
-
 /-- A row of a window's output under `t`, as `mem_windowRowsA_sorted` gives one of the
 reference's: the input split around the row, with each function's value one
 `WinFn.AllowedP` allows. -/
@@ -84,127 +77,6 @@ theorem mem_windowRowsP_sorted {t : ProfileTable} {part : List Nat} {sort : List
   refine ⟨b, x, a, vs, he, rfl, hv, fun y hy => hs'.2.2 y hy x (by simp), fun y hy => hs'.2.1.1 y hy,
     fun y hy => ?_⟩
   rw [he]; rcases hy with rfl | hy | hy <;> simp [*]
-
-/-! ## Row bounds -/
-
-/-- **Row bounds hold on every result a table allows**, whatever its functions. -/
-theorem Rel.maxRows_sound_allI {t : ProfileTable} {I : Impl} {cat : Catalog} :
-    ∀ {r : Rel} {n : Nat}, r.maxRows = some n → ∀ {out : Relation}, r.AllowedI t I cat out →
-      out.length ≤ n
-  | .read _, _, h, _, _ => by simp [maxRows] at h
-  | .values _ _, _, h, _, ho => by
-    simp only [maxRows, Option.some.injEq] at h; rw [ho.length_eq, h]; exact Nat.le_refl _
-  | .filter r _, _, h, _, ⟨i, hi, rfl⟩ => by
-    simp only [maxRows] at h
-    exact Nat.le_trans (List.length_filter_le _ _) (maxRows_sound_allI (r := r) h hi)
-  | .project r _, _, h, _, ⟨i, hi, rfl⟩ | .emit r _, _, h, _, ⟨i, hi, rfl⟩ => by
-    simp only [maxRows] at h; simp only [List.length_map]; exact maxRows_sound_allI (r := r) h hi
-  | .orderBy r _, _, h, _, ⟨i, hi, hp, _⟩ => by
-    simp only [maxRows] at h; rw [hp.length_eq]; exact maxRows_sound_allI (r := r) h hi
-  | .distinct r, _, h, _, ⟨i, hi, _, hd, hp⟩ => by
-    simp only [maxRows] at h; rw [hp.length_eq]
-    exact Nat.le_trans hd.length_le (maxRows_sound_allI (r := r) h hi)
-  | .semi r _ _ _, _, h, _, ⟨i, _, hi, _, hp⟩ => by
-    simp only [maxRows] at h; rw [hp.length_eq]
-    exact Nat.le_trans (List.length_filter_le _ _) (maxRows_sound_allI (r := r) h hi)
-  | .window r _ _ _, _, h, _, ⟨i, hi, s, hs, _, o, hp, ho⟩ => by
-    simp only [maxRows] at h
-    rw [hp.length_eq, windowRowsWith_length ho, hs.length_eq]
-    exact maxRows_sound_allI (r := r) h hi
-  | .fetch r _ cnt, n, h, _, ⟨i, hi, rfl⟩ => by
-    cases cnt with
-    | none =>
-      simp only [maxRows] at h
-      have := maxRows_sound_allI (t := t) (I := I) (cat := cat) h hi
-      simp only [List.length_drop]; omega
-    | some k =>
-      cases hr : r.maxRows with
-      | none =>
-        simp only [maxRows, hr, Option.some.injEq] at h
-        subst h; simp only [List.length_take]; exact Nat.min_le_left _ _
-      | some m =>
-        simp only [maxRows, hr, Option.some.injEq] at h
-        subst h
-        have := maxRows_sound_allI (t := t) (I := I) (cat := cat) hr hi
-        simp only [List.length_take, List.length_drop]; omega
-  | .cross a b, n, h, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [maxRows, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-    obtain ⟨na, ha, nb, hb, rfl⟩ := h
-    rw [hp.length_eq, length_crossRows]
-    exact Nat.mul_le_mul (maxRows_sound_allI ha hx) (maxRows_sound_allI hb hy)
-  | .join a b .inner _, n, h, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [maxRows, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-    obtain ⟨na, ha, nb, hb, rfl⟩ := h
-    rw [hp.length_eq]
-    exact Nat.le_trans (List.length_filter_le _ _)
-      (by rw [length_crossRows]; exact Nat.mul_le_mul (maxRows_sound_allI ha hx) (maxRows_sound_allI hb hy))
-  | .join _ _ .left _, _, h, _, _ => by simp [maxRows] at h
-  | .unionAll a b, n, h, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [maxRows, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-    obtain ⟨na, ha, nb, hb, rfl⟩ := h
-    rw [hp.length_eq, List.length_append]
-    exact Nat.add_le_add (maxRows_sound_allI ha hx) (maxRows_sound_allI hb hy)
-  | .aggregate r gs _, n, h, _, ⟨i, hi, o, hp, ho⟩ => by
-    simp only [maxRows] at h
-    rw [hp.length_eq]
-    unfold aggAllowedP at ho
-    split at h
-    · rename_i hg
-      simp only [Option.some.injEq] at h; subst h
-      simp only [hg, ite_true] at ho
-      obtain ⟨_, rfl, _⟩ := ho; exact Nat.le_refl _
-    · rename_i hg
-      simp only [hg, Bool.false_eq_true, ite_false] at ho
-      obtain ⟨ks, hks, ho⟩ := ho
-      rw [← ho.length_eq]
-      exact Nat.le_trans hks.length_le (by simpa using maxRows_sound_allI (r := r) h hi)
-  | .unnest _ _, _, h, _, _ => by simp [maxRows] at h
-
-/-- **Row lower bounds hold on every result a table allows**, given the tables'
-(ruling 391). -/
-theorem Rel.minRows_sound_allI {t : ProfileTable} {I : Impl} {cat : Catalog} {L : String → Nat}
-    (hL : ∀ tb, L tb ≤ (cat tb).rows.length) :
-    ∀ {r : Rel} {out : Relation}, r.AllowedI t I cat out → r.minRows L ≤ out.length
-  | .read tb, _, ho => by simp only [minRows, ho.length_eq]; exact hL tb
-  | .values _ _, _, ho => by simp only [minRows, ho.length_eq, Nat.le_refl]
-  | .project r _, _, ⟨i, hi, rfl⟩ | .emit r _, _, ⟨i, hi, rfl⟩ => by
-    simp only [minRows, List.length_map]; exact minRows_sound_allI hL (r := r) hi
-  | .orderBy r _, _, ⟨i, hi, hp, _⟩ => by
-    simp only [minRows, hp.length_eq]; exact minRows_sound_allI hL (r := r) hi
-  | .window r _ _ _, _, ⟨i, hi, s, hs, _, o, hp, ho⟩ => by
-    simp only [minRows]
-    rw [hp.length_eq, windowRowsWith_length ho, hs.length_eq]
-    exact minRows_sound_allI hL (r := r) hi
-  | .distinct r, _, ⟨i, hi, _, hd, hp⟩ => by
-    simp only [minRows, hp.length_eq]; exact hd.min_one_le (minRows_sound_allI hL (r := r) hi)
-  | .aggregate r gs _, _, ⟨i, hi, o, hp, ho⟩ => by
-    simp only [minRows]
-    rw [hp.length_eq]
-    unfold aggAllowedP at ho
-    split
-    · rename_i hg
-      simp only [hg, ite_true] at ho
-      obtain ⟨_, rfl, _⟩ := ho; simp
-    · rename_i hg
-      simp only [hg, Bool.false_eq_true, ite_false] at ho
-      obtain ⟨ks, hks, ho⟩ := ho
-      rw [← ho.length_eq]
-      exact hks.min_one_le (by simpa using minRows_sound_allI hL (r := r) hi)
-  | .cross a b, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [minRows]
-    rw [hp.length_eq, length_crossRows]
-    exact Nat.mul_le_mul (minRows_sound_allI hL hx) (minRows_sound_allI hL hy)
-  | .join a _ .left _, _, ⟨x, _, hx, _, hp⟩ => by
-    simp only [minRows]
-    rw [hp.length_eq]
-    exact Nat.le_trans (minRows_sound_allI hL hx)
-      (length_le_length_flatMap (fun _ => one_le_length_leftJoinRow _ _ _ _ _) x)
-  | .unionAll a b, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [minRows]
-    rw [hp.length_eq, List.length_append]
-    exact Nat.add_le_add (minRows_sound_allI hL hx) (minRows_sound_allI hL hy)
-  | .filter _ _, _, _ | .fetch _ _ _, _, _ | .semi _ _ _ _, _, _ | .join _ _ .inner _, _, _
-  | .unnest _ _, _, _ => by simp [minRows]
 
 /-! ## Measures -/
 
