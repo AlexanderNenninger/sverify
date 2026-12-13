@@ -26,7 +26,7 @@ import pyarrow as pa
 
 from sverify.engines import Scan
 from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
-from sverify.profiles import MERGE_A, MERGE_B, WEIGHT
+from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -35,6 +35,26 @@ PARTITION_BYTES = 128 * 2**20
 
 #: The most shuffle partitions a consolidation asks for.
 MAX_PARTITIONS = 4096
+
+
+@contextlib.contextmanager
+def _conf(spark: Any, key: str, value: str) -> Iterator[None]:
+    """The session's setting `key` at `value` for a write, then as it was."""
+    before = spark.conf.get(key, None)
+    spark.conf.set(key, value)
+    try:
+        yield
+    finally:
+        if before is None:
+            spark.conf.unset(key)
+        else:
+            spark.conf.set(key, before)
+
+
+def _files(directory: str) -> list[str]:
+    """The data files Spark wrote in `directory`, without its markers and
+    checksums."""
+    return sorted(glob.glob(os.path.join(directory, "part-*.parquet")))
 
 
 class SparkBackend(Backend):
@@ -99,6 +119,45 @@ class SparkBackend(Backend):
         # The plan's own guard raises a weight sum that leaves 64 bits.
         out = frame.toDF(*schema.names).coalesce(self.spark.sparkContext.defaultParallelism)
         out.write.mode("overwrite").parquet(path)
+
+    def write_files(self, frame: Any, schema: pa.Schema, directory: str) -> list[str]:
+        from pyspark.sql import DataFrame
+        from pyspark.sql import functions as F
+        from pyspark.sql.pandas.types import from_arrow_type
+
+        from sverify_spark.scan import shares_filesystem
+
+        if not shares_filesystem(self.spark):
+            # The files would land on the cluster's filesystem, not the sink's.
+            raise ValueError(
+                "a Spark cluster or Spark Connect session cannot write a sink's files where "
+                "the driver commits them: run on a local session"
+            )
+        cols = []
+        for n, f in zip(frame.columns, schema, strict=True):
+            # The sink's own types: Spark's columns are 64-bit (`spark_type`).
+            c = F.col(f"`{n}`").cast(from_arrow_type(f.type))
+            fid = (f.metadata or {}).get(b"PARQUET:field_id")
+            meta = {} if fid is None else {"parquet.field.id": int(fid)}
+            cols.append(c.alias(f.name, metadata=meta))
+        out = frame.select(*cols)
+        if not all(f.nullable for f in schema):
+            # NOT NULL as the schema says, on the JVM: a cast keeps a column
+            # nullable, and Iceberg refuses a file whose required field is not.
+            struct = out.schema
+            for sf, f in zip(struct.fields, schema, strict=True):
+                sf.nullable = f.nullable
+            jvm = self.spark._jsparkSession
+            jdf = jvm.createDataFrame(out._jdf.rdd(), jvm.parseDataType(struct.json()))
+            out = DataFrame(jdf, self.spark)
+        out = out.coalesce(self.spark.sparkContext.defaultParallelism)
+        # Microsecond timestamps: Spark's default writes an instant as INT96,
+        # which no Delta or Iceberg reader takes for it (`spark-parquet-writer`).
+        with _conf(self.spark, "spark.sql.parquet.outputTimestampType", "TIMESTAMP_MICROS"):
+            # The default mode refuses a directory that exists: never
+            # `overwrite`, which would clear it.
+            out.write.parquet(directory)
+        return _files(directory)
 
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> Any:
         return self.spark.read.parquet(*[p.path for p in parts]).select(*schema.names)
@@ -195,6 +254,11 @@ def lazy_plan(df: Any, spark: Any) -> Lazy:
 
 class SparkStore(PartsRows, WeightedSQL, PartsStore):
     """A view's state as parts of Parquet files that Spark writes."""
+
+    def footer_bounds(self, t: pa.DataType) -> bool:
+        # `spark-parquet-writer`: a double column's footer has NaN as its
+        # maximum where it holds one, so no double bounds.
+        return probed_footer_type(t) and not pa.types.is_floating(t)
 
     def default_backend(self) -> Backend:
         from sverify_spark import engine

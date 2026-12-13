@@ -23,6 +23,32 @@ from sverify._checker import checker_record
 if TYPE_CHECKING:
     from sverify.report import Issue, Report
 
+#: The keys of a `--contract` request that hold plans. The other keys but
+#: `_BESIDE` are the contract's facts, which an export stores
+#: (`checker_contract`) and an import replays.
+_PLANS = ("requires", "ensures", "transform")
+#: Keys that are no facts: the labels the user wrote, which the checker never
+#: reads, and the profile, which an import takes from the manifest's semantics.
+_BESIDE = ("labels", "profile")
+
+
+def contract_request(
+    requires: Sequence[Any], ensures: Sequence[Any], transform: Any, facts: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The checker's `--contract` request (`ContractCheck.lean`): the plans of
+    the preconditions, the postconditions and the transform, and the
+    contract's `facts` (`contract_facts`). `verify` and
+    `Report.from_substrait` build theirs here, so a recheck asks what verify
+    asked."""
+    return {"requires": list(requires), "ensures": list(ensures), "transform": transform, **facts}
+
+
+def contract_facts(request: Mapping[str, Any]) -> dict[str, Any]:
+    """What `request` holds besides its plans: the keys, bounds, columns,
+    observation and engines, and the context's one row (`min_rows`, ruling
+    391)."""
+    return {k: v for k, v in request.items() if k not in (*_PLANS, *_BESIDE)}
+
 
 def verdict(
     out: Mapping[str, Any],

@@ -31,7 +31,6 @@ import json
 import os
 import uuid
 import warnings
-from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -43,7 +42,6 @@ import pyarrow.parquet as pq
 
 try:
     from pyiceberg.catalog import Catalog
-    from pyiceberg.conversions import to_bytes
     from pyiceberg.exceptions import CommitFailedException, TableAlreadyExistsError
     from pyiceberg.expressions import AlwaysTrue
     from pyiceberg.io import FileIO
@@ -89,7 +87,7 @@ from sverify import _quarantine
 from sverify._duration import Duration, duration
 from sverify._scan import EqualityDelete, Scan, ScanSnapshot, local_path
 from sverify._unsupported import SverifyWarning
-from sverify._weighted import split
+from sverify._weighted import _call, _indices, _is_in, split
 from sverify.contracts import Fact
 from sverify.incremental import (
     Snapshot,
@@ -97,7 +95,6 @@ from sverify.incremental import (
     Stored,
     arrow_rows,
     first_line,
-    row_key,
     snapshot_diff,
 )
 from sverify.io._common import (
@@ -120,6 +117,26 @@ KEY = "sverify.contract"
 PLAN = "sverify.plan"
 EPOCH = "sverify.epoch"
 APP = "sverify.app"
+
+
+def _data_file(io: Any, metadata: Any, uri: str, change: SinkChange) -> DataFile:
+    """The data file at `uri`, its metrics read from its footer by
+    pyiceberg; its bounds only where the engine's writer fact says the
+    footer's bound the values (`Runtime.footer_bounds`, ruling 449)."""
+    f = parquet_file_to_data_file(io, metadata, uri)
+    types = {field.name: field.type for field in change.schema}
+    bounded = change._view.store.footer_bounds
+    for field in metadata.schema().fields:
+        t = types.get(field.name)
+        if t is None or not bounded(t):
+            f.lower_bounds.pop(field.field_id, None)
+            f.upper_bounds.pop(field.field_id, None)
+    return f
+
+
+class _NoFiles(Exception):
+    """The engine writes no sink files (`Runtime.write_files`): the Arrow
+    path writes, and the transaction is not committed."""
 
 
 def _arrow_schema(t: Table) -> pa.Schema:
@@ -918,21 +935,21 @@ def _data_files(metadata: TableMetadata, rows: pa.Table, io: Any) -> list[DataFi
 
 
 def _positions(
-    t: Table, schema: pa.Schema, remove: Counter[tuple], removed: pa.Table
+    t: Table, schema: pa.Schema, removed: pa.Table
 ) -> tuple[dict[str, list[int]], dict[str, DataFile]] | None:
-    """Positions in the current snapshot's data files of `remove` (row key
-    -> how many copies, the rows of `removed`), skipping deleted positions,
-    with the data files they are in; None if the table does not hold them
-    all, or holds some in a data file of an older partition spec. Only files
-    of the partitions the removed rows fall in, whose bounds admit a removed
-    row, are read."""
-    need = +remove
+    """Positions in the current snapshot's data files of the rows of
+    `removed` (each removes one copy), skipping deleted positions, with the
+    data files they are in; None if the table does not hold them all, or
+    holds some in a data file of an older partition spec. Only files of the
+    partitions the removed rows fall in, whose bounds admit a removed row,
+    are read. Rows match as `row_key` compares them, in Arrow compute."""
+    keys = [str(i) for i in range(len(schema))]
+    need = _copies(_model_values(removed.cast(schema), keys), keys)
     out: dict[str, list[int]] = {}
     files: dict[str, DataFile] = {}
     current = t.current_snapshot()
     spec = t.spec()
     stats = {e["data_file"]["file_path"]: _stats(e, schema.names) for e in _live_files(t, current)}
-    rows = {k: row for k, row in zip(need, map(_unkey, need), strict=True)}
     touched: set[Record] | None = None
     if not spec.is_unpartitioned():
         try:
@@ -940,7 +957,7 @@ def _positions(
         except Exception:
             touched = None  # A transform pyiceberg can't run here: read every file.
     for task in _tasks(t, current).values():
-        if not need:
+        if not need.num_rows:
             break
         path = task.file.file_path
         if (
@@ -949,28 +966,72 @@ def _positions(
             and task.file.partition not in touched
         ):
             continue
-        if not any(_admits(stats.get(path, {}), schema, rows[k]) for k in need):
+        wanted = arrow_rows(need.select(keys))
+        if not any(_admits(stats.get(path, {}), schema, row) for row in wanted):
             continue
-        deleted: set[int] = set()
-        for d in task.delete_files:
-            ds = pq.read_table(t.io.new_input(d.file_path).open()).to_pylist()
-            deleted |= {r["pos"] for r in ds if r["file_path"] == path}
-        data = pq.read_table(t.io.new_input(path).open(), columns=schema.names)
-        for pos, row in enumerate(arrow_rows(data.cast(schema))):
-            k = row_key(row)
-            if need[k] > 0 and pos not in deleted:
-                need[k] -= 1
-                out.setdefault(path, []).append(pos)
-                files[path] = task.file
-        need = +need
-    if need or any(f.spec_id != spec.spec_id for f in files.values()):
+        data = pq.read_table(t.io.new_input(path).open(), columns=schema.names).cast(schema)
+        rows = _model_values(data, keys).append_column("pos", _indices(data.num_rows))
+        if task.delete_files:
+            gone = _deleted_rows(t.io, (d.file_path for d in task.delete_files), {path: path})
+            deleted = gone.column("pos")
+            rows = rows.filter(_call("invert", _is_in(rows.column("pos"), deleted)))
+        taken, need = _take(need, rows, keys)
+        if len(taken):
+            out[path] = taken.to_pylist()
+            files[path] = task.file
+    if need.num_rows or any(f.spec_id != spec.spec_id for f in files.values()):
         return None
     return out, files
 
 
-def _unkey(key: tuple) -> tuple:
-    """A row from its key (`row_key` only changes NaN and -0.0)."""
-    return tuple(float("nan") if x == "NaN" else x for x in key)
+def _model_values(table: pa.Table, names: list[str]) -> pa.Table:
+    """`table`'s columns renamed to `names`, with each double as the model
+    compares it (`row_key`): one NaN and one zero, so grouping matches rows."""
+    cols = []
+    for c in table.columns:
+        if pa.types.is_floating(c.type):
+            c = _call("add", c, pa.scalar(0.0, c.type))  # -0.0 + 0.0 is 0.0
+            c = _call("if_else", _call("is_nan", c), pa.scalar(float("nan"), c.type), c)
+        cols.append(c)
+    return pa.table(cols, names=names)
+
+
+def _copies(rows: pa.Table, keys: list[str]) -> pa.Table:
+    """Each distinct row of `rows` (grouping nulls) with how many copies it
+    has, as `need`."""
+    counted = rows.group_by(keys, use_threads=False).aggregate([([], "count_all")])
+    return counted.select(keys).append_column("need", counted.column("count_all"))
+
+
+def _take(need: pa.Table, rows: pa.Table, keys: list[str]) -> tuple[pa.Array, pa.Table]:
+    """The positions (`rows`' `pos`) of the first copies of each row `need`
+    asks for, in file order, and what `need` still asks for after them.
+
+    `need` and `rows` are grouped together: each group holds the need row
+    first (its position null), then the file's rows of that key."""
+    both = pa.concat_tables(
+        [
+            need.append_column("pos", pa.nulls(need.num_rows, pa.int64())),
+            rows.select(keys)
+            .append_column("need", pa.nulls(rows.num_rows, pa.int64()))
+            .append_column("pos", rows.column("pos")),
+        ]
+    )
+    groups = both.group_by(keys, use_threads=False).aggregate([("need", "max"), ("pos", "list")])
+    groups = groups.filter(_call("is_valid", groups.column("need_max")))
+    lists = groups.column("pos_list").combine_chunks()
+    wants = groups.column("need_max").combine_chunks()
+    # Index of each position in its group's list; the need row is at 0.
+    parent = _call("list_parent_indices", lists)
+    index = _call("subtract", _indices(len(parent)), pc.take(lists.offsets, parent))
+    first = _call(
+        "and", _call("greater", index, 0), _call("less_equal", index, pc.take(wants, parent))
+    )
+    taken = _call("filter", _call("list_flatten", lists), first)
+    found = _call("subtract", _call("list_value_length", lists), 1)
+    left = _call("subtract", wants, _call("min_element_wise", wants, found))
+    rest = groups.select(keys).append_column("need", left)
+    return taken, rest.filter(_call("greater", left, 0))
 
 
 def _admits(stats: dict[str, ColumnStats], schema: pa.Schema, row: tuple) -> bool:
@@ -1642,15 +1703,15 @@ class IcebergSink(_TableSink[Table]):
         return {PLAN: contract.plan, EPOCH: str(contract.epoch), APP: self.app_id}
 
     def _write_native(self, table: Table, created: bool, change: SinkChange) -> SinkWrite | None:
-        """Have DuckDB write the data file of the state (`created`) or of the
-        rows the change inserts, find the positions of the rows it deletes,
-        and commit them as one snapshot with the contract. None where only
+        """Have DuckDB write the data file of the rows the change inserts,
+        find the positions of the rows it deletes, and commit them as one
+        snapshot with the contract. None where only
         the Arrow path writes: partitioned tables, nested columns, object
         stores, or a table that does not hold the rows the change deletes."""
         t = table
         assert change._native is not None
         contract, props = change.contract, self._props(change.contract)
-        rows, delta = change._native
+        _, delta = change._native
         writer = change._writer
         assert writer is not None
         schema = change.schema
@@ -1667,26 +1728,10 @@ class IcebergSink(_TableSink[Table]):
             if not writer.copy(sql, local, schema, ids):
                 os.remove(local)
                 return []
-            f = parquet_file_to_data_file(t.io, t.metadata, uri)
-            types = {fld.name: fld.field_type for fld in fields}
-            for c, (lo, hi) in writer.float_bounds(local, schema).items():
-                f.lower_bounds[ids[c]] = to_bytes(types[c], lo)
-                f.upper_bounds[ids[c]] = to_bytes(types[c], hi)
-            return [f]
+            return [_data_file(t.io, t.metadata, uri, change)]
 
         if local_path(t.location()) is None:
             return None
-        if created:
-            with self._transaction(t) as tx:
-                tx.set_properties({KEY: contract.to_json()})
-                _commit_rows(tx, t, data_file(writer.rows_sql(rows, schema)), [], props)
-            return SinkWrite(
-                mode="created",
-                version=None,
-                contract=contract,
-                inserts=writer.rows_count(rows),
-                deletes=0,
-            )
         inserted, deleted = writer.counts(delta)
         deletes: list[DataFile] = []
         if deleted:
@@ -1712,6 +1757,84 @@ class IcebergSink(_TableSink[Table]):
             deletes=deleted,
         )
 
+    def _replace_native(self, table: Table, created: bool, change: SinkChange) -> SinkWrite | None:
+        """Have the view's engine write the state's data files, with the
+        table's field ids, in a directory of their own under the table's
+        data, and commit them in place of its rows as one snapshot with the
+        contract, as `_write_arrow` does (#3746, ruling 449). The rows never
+        pass through the process: the NOT NULL columns are checked from the
+        footers, and the metrics come from them. None where only the Arrow
+        path writes: partitioned tables, nested columns, object stores, or
+        an engine that writes no files."""
+        t = table
+        contract, schema = change.contract, change.schema
+        if (
+            not t.spec().is_unpartitioned()
+            or any(pa.types.is_nested(f.type) for f in schema)
+            or local_path(t.location()) is None
+        ):
+            return None
+        uri = t.location_provider().new_data_location(f"sverify-{uuid.uuid4()}")
+        directory = local_path(uri)
+        if directory is None:
+            return None
+        try:
+            metas = self._commit_files(t, created, change, uri, directory)
+        except _NoFiles:
+            return None
+        return SinkWrite(
+            mode="created" if created else "overwrite",
+            version=None,
+            contract=contract,
+            inserts=sum(m.num_rows for m in metas),
+            deletes=0,
+        )
+
+    def _commit_files(
+        self, t: Table, created: bool, change: SinkChange, uri: str, directory: str
+    ) -> list[pq.FileMetaData]:
+        """`_replace_native`'s snapshot: the schema replaced, the files
+        written with its field ids, the table's rows deleted and the files
+        appended. Raises `_NoFiles`, committing nothing, where the engine
+        writes none."""
+        from sverify.report import PostconditionError
+
+        contract, schema, props = change.contract, change.schema, self._props(change.contract)
+        with self._transaction(t) as tx:
+            tx.set_properties({KEY: contract.to_json()})
+            if not created:
+                _replace_schema(tx, _arrow_schema(t), schema)
+            ids = {f.name: f.field_id for f in tx.table_metadata.schema().fields}
+            target = pa.schema(
+                [f.with_metadata({b"PARQUET:field_id": str(ids[f.name]).encode()}) for f in schema]
+            )
+            try:
+                files = change._write_files(directory, target)
+                if files is None:
+                    raise _NoFiles
+                metas = [pq.ParquetFile(f).metadata for f in files]
+                broken = change._nulls_broken(metas, self.location)
+                if broken:
+                    raise PostconditionError(
+                        f"{self.location}: "
+                        + "; ".join(f"{n} row(s) break {k}" for k, n in broken.items())
+                        + ", which the table would promise of every row; nothing was committed"
+                    )
+                added = []
+                for f in files:
+                    added.append(
+                        _data_file(t.io, tx.table_metadata, f"{uri}/{os.path.basename(f)}", change)
+                    )
+                if t.current_snapshot() is not None and not created:
+                    tx.delete(AlwaysTrue(), snapshot_properties=props)
+                _commit_rows(tx, t, added, [], props)
+            except BaseException:
+                import shutil
+
+                shutil.rmtree(directory, ignore_errors=True)
+                raise
+        return metas
+
     def _write_arrow(self, table: Table, created: bool, change: SinkChange) -> SinkWrite:
         """Create or overwrite the table, or write the change as position
         deletes and new rows, in one snapshot that records the contract."""
@@ -1719,9 +1842,8 @@ class IcebergSink(_TableSink[Table]):
         contract, schema, props = change.contract, change.schema, self._props(change.contract)
         found: tuple[dict[str, list[int]], dict[str, DataFile]] | None = None
         if not created and not change.replace:
-            # The rows that went: as many as the change deletes, so tuples.
-            removed = Counter(map(row_key, arrow_rows(change.deletes)))
-            found = _positions(t, schema, removed, change.deletes) if removed else ({}, {})
+            removed = change.deletes
+            found = _positions(t, schema, removed) if removed.num_rows else ({}, {})
         mode: Literal["created", "append", "row_level", "overwrite"]
         if found is None:
             mode = "created" if created else "overwrite"

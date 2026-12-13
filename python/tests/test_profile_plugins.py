@@ -376,6 +376,7 @@ PINNED_PARTS = {
         "duplicate_key_rows",
         "duplicate_keys",
         "expanded",
+        "footer_bounds",
         "has_negative",
         "ibis",
         "kept",
@@ -397,6 +398,7 @@ PINNED_PARTS = {
         "widen",
         "with_keys",
         "without_keys",
+        "write_files",
     ),
 }
 
