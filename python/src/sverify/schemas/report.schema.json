@@ -308,6 +308,21 @@
         }
       }
     },
+    "sql_front_ends": {
+      "description": "The SQL front-ends that read the transformation's SQL, one per dialect: the dialect, the package that provides the front-end, its version (null where it is not installed as a distribution) and the engine version and settings its reading assumes (empty where it states none). Empty for a transformation without SQL; absent in documents written before sverify 1.0.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["dialect", "package", "version", "assumes"],
+        "properties": {
+          "dialect": {"type": "string"},
+          "package": {"type": "string"},
+          "version": {"type": ["string", "null"]},
+          "assumes": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    },
     "dialect_differences": {
       "description": "For SQL, where the reference reads the text differently from DuckDB: the construct (its category and the SQL as written), where it is, both readings, an example and the spellings that mean the same under both semantics.",
       "type": "array",

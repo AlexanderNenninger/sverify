@@ -181,6 +181,7 @@ if TYPE_CHECKING:
     from sverify.counterexample import Counterexample
     from sverify.observation import Lenses
     from sverify.openlineage import Query
+    from sverify.profiles import Reading
     from sverify.report import ColumnFacts, Issue, Needed, Report, VerificationError
 
 type Policies = dict[str, dict[str, set[Policy | None]]]
@@ -2058,8 +2059,7 @@ def _prove_once(
             report._hints += division_hints(transform)
     report._hints += contradictions(requires, schemas)
     report.dialect_differences = tuple(differences)
-    if not isinstance(transform, str):
-        report._sql_front_ends = _sql_front_ends(transform)
+    report.sql_front_ends = _sql_front_ends(transform)
     if later is not None and missed:
         kept = mentioned()
 
@@ -2131,13 +2131,16 @@ def _partial_sum(expr: str, partial: PartialSums, shown: Any) -> str | None:
     )
 
 
-def _sql_front_ends(transform: Any) -> tuple[str, ...]:
-    """The front-ends of the `sv.sql` steps of `transform` other than DuckDB's."""
+def _sql_front_ends(transform: Any) -> tuple[Reading, ...]:
+    """The front-ends that read the SQL of `transform`, one per dialect: its
+    `sv.sql` steps', or DuckDB's for a SQL string."""
     from sverify.ibis_substrait.relations import SQLModel
-    from sverify.profiles import front_end_label
+    from sverify.profiles import read_by
 
+    if isinstance(transform, str):
+        return (read_by(SQL_DIALECT),)
     found = {op.dialect for op in transform.op().find(SQLModel)}
-    return tuple(front_end_label(d) for d in sorted(found - {None, SQL_DIALECT}))
+    return tuple(read_by(d) for d in sorted(found - {None}))
 
 
 def _finite_bounds(

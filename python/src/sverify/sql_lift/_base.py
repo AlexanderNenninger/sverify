@@ -53,6 +53,7 @@ from sverify.plan_json import (
 )
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.plan_json import same_type as _same
+from sverify.profiles import Lifted
 
 __all__ = ["DUCKDB", "PORTABLE", "Lifted", "Profile", "Surface", "lift", "parse", "reading"]
 
@@ -1294,25 +1295,6 @@ class Column:
     """The name as DuckDB shows it, where its case differs from `name`:
     names resolve without case, and an output column keeps the case of its
     definition (a table's column, an alias as written) (#3116)."""
-
-
-@dataclasses.dataclass
-class Lifted:
-    """A lifted query: its plan (protobuf JSON) and its output schema."""
-
-    plan: Json
-    schema: ibis.Schema
-    differences: tuple[DialectDifference, ...] = ()
-    """Where the reference reads the text differently from DuckDB (`sverify._dialect`)."""
-    context: Mapping[str, Any] | None = None
-    """The Ibis types of `sverify_context`'s columns where the plan reads it
-    (D80): the caller supplies that input, one row, bound once per run."""
-    partial_sums: Mapping[str, tuple[tuple[str, str, str], ...]] = dataclasses.field(
-        default_factory=dict
-    )
-    """The partial sums the plan states (`Surface.partial_sums`), by the width
-    they raise past (`64 bits`, `38 digits`): the aggregate's name, the engine
-    and the fact, by which a report names their issue (ruling 400)."""
 
 
 #: Integer widths as DuckDB's decimals: `DECIMAL(p, 0)` holding each.

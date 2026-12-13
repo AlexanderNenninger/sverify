@@ -1,0 +1,5 @@
+### The SQL plugin interface: `Lifted`, the core's semantics check, and the report's front-ends
+
+- `sverify.profiles.Lifted` is the type a SQL front-end's `lift` returns, now part of the plugin interface. `plan` and `schema` are required, and `differences`, `context` and `partial_sums` default to claiming nothing. `sverify.sql_lift.Lifted` is the same class. `sverify.sql_lift` is a toolkit for engine packages, outside the 1.x promise ([stability](stability.md#the-python-api)).
+- Sverify reads a dialect's SQL under its own engine's semantics or `portable` only, and refuses any other before the front-end's lift runs. `sv.sql(dialect="spark", semantics="duckdb")` was already refused, by the lift; a front-end from outside that forgot the check was asked to lift under it.
+- `Report.sql_front_ends` names the front-end that read each dialect of the transformation's SQL, DuckDB's included, as a `sverify.types.Reading` with its `dialect`, `package`, `version` and `assumes`. The report's JSON and the OpenLineage contract facet carry it under the optional key `sql_front_ends` ([#3842](https://github.com/AlexanderNenninger/sverify/issues/3842)).
