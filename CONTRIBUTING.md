@@ -131,6 +131,39 @@ SQLGlot, Ibis or a Substrait tool, file it with that project and link it
 here: sverify records each one with its workaround
 ([how upstream bugs are recorded](docs/upstream/README.md)).
 
+Many of the bugs sverify has recorded are not yet reported to their projects.
+The [ledger of facts and upstream bugs](https://alexandernenninger.github.io/sverify/v/dev/ledgers/?kind=fact%2Cbug)
+lists them, each with its reproduction. A report filed upstream helps
+both projects: the fix lands where the bug is, and sverify can drop its
+workaround. We would appreciate it if you took one on.
+
+Upstream maintainers act on a report that:
+
+- follows the project's contributing guide and issue form, and its policy on
+  AI-assisted contributions where it has one;
+- reproduces on the project's latest release or main branch, in the smallest
+  script that still shows the bug, with its output;
+- links any duplicate or related issue found in the project's tracker first;
+- says what result was expected and why (the project's docs, the SQL
+  standard, another engine), in your own words.
+
+The [`upstream-report` skill](.claude/skills/upstream-report/SKILL.md) takes
+a bug's record in `docs/upstream/bugs/` through these steps with Claude Code:
+where the bug was found, the duplicate and main-branch checks, the
+reproduction script and the project's issue form. It drafts the report as
+bullet points for you to write up and file yourself.
+
+The projects' guides:
+[DuckDB](https://github.com/duckdb/duckdb/blob/main/CONTRIBUTING.md),
+[Polars](https://docs.pola.rs/development/contributing/),
+[Spark](https://spark.apache.org/contributing.html),
+[SQLGlot](https://github.com/tobymao/sqlglot/blob/main/CONTRIBUTING.md),
+[Ibis](https://ibis-project.org/contribute/),
+[delta-rs](https://github.com/delta-io/delta-rs/blob/main/CONTRIBUTING.md)
+and [Substrait](https://github.com/substrait-io/substrait/blob/main/CONTRIBUTING.md).
+Once the issue is filed, add its link to the bug's `upstream` field in a pull
+request, or comment it on a sverify issue, so the ledger shows its status.
+
 ## How to report
 
 Open an issue with one of the
