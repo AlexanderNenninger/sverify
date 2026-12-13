@@ -1,0 +1,72 @@
+{
+  "id": "polars-streaming-parquet-memory",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "Streaming Parquet: the scan reads ahead with the file, the sink grows with its rows",
+  "verdict": "memory grows with the rows; POLARS_ROW_GROUP_PREFETCH_SIZE caps the scan",
+  "area": "io",
+  "layer": "io",
+  "options": [],
+  "rows": [],
+  "constructs": [
+    "scan_parquet",
+    "sink_parquet",
+    "join (semi, anti)"
+  ],
+  "settings": {
+    "engine": "streaming",
+    "POLARS_ROW_GROUP_PREFETCH_SIZE": [
+      "unset",
+      "4"
+    ],
+    "POLARS_STREAMING_CHUNK_SIZE": [
+      "unset",
+      "10000"
+    ],
+    "low_memory": [
+      false,
+      true
+    ]
+  },
+  "description": [
+    "On a local file, Polars's streaming Parquet scan holds as many row groups ahead as it takes to give every decoder a task, so what a query over the file holds grows with the file. A semi-join of 1,000 keys against the file, collected, added 49 MB of private memory at 1M rows and 138 MB at 8M.",
+    "`POLARS_ROW_GROUP_PREFETCH_SIZE` caps the read-ahead to a fixed number of row groups: at 4, the same semi-join adds 40 and 30 MB at the same speed. Polars reads the variable when a scan starts, not when it is imported, so setting it in the process just before the query takes effect; it applies to every scan the process runs while it is set. `scan_parquet(low_memory=True)`, the one setting scoped to a scan, does not cap it (123 MB at 8M), and `POLARS_STREAMING_CHUNK_SIZE` does not either.",
+    "The Parquet sink's memory grows with the rows it writes, whatever the read-ahead: a plain copy of the file added 47 MB at 1M rows and 156 MB at 8M, and an anti-join to 1,000 keys, sunk, 76 MB and 261 MB (71 and 150 MB with the read-ahead capped at 4). So a refresh that rewrites a stored input on Polars holds memory in proportion to the input."
+  ],
+  "reference": "Not a semantic difference: the results are the same. Ruling 422's gate (row C) bounds the driver memory a small change adds as the input grows; on Polars the store runs these plans in the driver's process (#4125, ruling 453).",
+  "status": "open",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-13",
+      "method": "probe",
+      "checked_by": "incremental-store session (#4125), engines/polars/probes/streaming_parquet_memory.py, polars 2.2.0, macOS arm64, one process a measurement",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/streaming_parquet_memory.py",
+          "note": "Observed: 1000000 count: USS +1 MB, 0.00 s; 1000000 count low_memory: USS +0 MB, 0.00 s; 1000000 semi: USS +49 MB, 0.01 s; 1000000 semi low_memory: USS +28 MB, 0.01 s; 1000000 copy_sink: USS +47 MB, 0.01 s; 1000000 copy_sink low_memory: USS +52 MB, 0.01 s; 1000000 anti_sink: USS +76 MB, 0.01 s; 1000000 anti_sink low_memory: USS +75 MB, 0.01 s; 1000000 anti_sink: USS +84 MB, 0.01 s chunk=10000; 1000000 semi: USS +40 MB, 0.01 s prefetch=4; 1000000 anti_sink: USS +71 MB, 0.01 s prefetch=4; 8000000 count: USS +0 MB, 0.00 s; 8000000 count low_memory: USS +0 MB, 0.00 s; 8000000 semi: USS +138 MB, 0.03 s; 8000000 semi low_memory: USS +123 MB, 0.03 s; 8000000 copy_sink: USS +156 MB, 0.06 s; 8000000 copy_sink low_memory: USS +153 MB, 0.06 s; 8000000 anti_sink: USS +261 MB, 0.08 s; 8000000 anti_sink low_memory: USS +268 MB, 0.10 s; 8000000 anti_sink: USS +253 MB, 0.07 s chunk=10000; 8000000 semi: USS +30 MB, 0.04 s prefetch=4; 8000000 anti_sink: USS +150 MB, 0.08 s prefetch=4."
+        }
+      ],
+      "notes": "Private memory (USS) the query added at its peak, sampled every 2 ms. The rows are sverify_dev.input_held's (4 columns). `--prefetch 4` sets the variable in the process after Polars is imported: 30 MB for the semi-join at 8M rows, 146 MB for the anti-join sink."
+    },
+    {
+      "checked_at": "2026-12-13",
+      "method": "source-reading",
+      "checked_by": "incremental-store session (#4125)",
+      "evidence": [
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-stream/src/nodes/io_sources/parquet/builder.rs#L89-L96",
+          "note": "`set_execution_state` builds each scan's `PipelineBudget` from `env_nonzero_usize(\"POLARS_ROW_GROUP_PREFETCH_SIZE\")` and `POLARS_ROW_GROUP_PREFETCH_KBYTES_BUDGET`, read when the scan runs."
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-stream/src/nodes/io_sources/shared/pipeline_budget.rs#L12-L26",
+          "note": "Local file fetches grow to as many row groups as it takes to give every decoder a task; limits set by the environment variables keep a fixed window."
+        }
+      ],
+      "notes": "Read at tag py-2.2.0 (commit 08b2814c)."
+    }
+  ],
+  "issues": [
+    4125
+  ]
+}
