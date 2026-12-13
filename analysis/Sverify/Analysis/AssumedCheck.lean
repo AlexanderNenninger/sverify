@@ -364,14 +364,14 @@ theorem orFlag_right {a b : Option Expr} {f : Expr} {row : Row} (hb : b = some f
 theorem Expr.finiteE_eval {x : Expr} {row : Row} {c : Int} (hx : x.eval row = .float c)
     (hc : isFiniteCode (FloatCode.canon c) = true) : (x.finiteE.eval row).isTrue = true := by
   simp only [isFiniteCode, Bool.and_eq_true, decide_eq_true_eq] at hc
-  simp [Expr.finiteE, Expr.eval, hx, BinFn.apply, isTrue_and3, Value.isTrue, FloatCode.canon_negInf,
+  simp [Expr.finiteE, Expr.eval, hx, BinFn.apply, and3, Value.isTrue, FloatCode.canon_negInf,
     FloatCode.canon_posInf, hc.1, hc.2]
 
 theorem Expr.infE_eval {x : Expr} {row : Row} {c : Int} (hx : x.eval row = .float c)
     (hc : isInfCode c = true) : (x.infE.eval row).isTrue = true := by
   simp only [isInfCode, Bool.or_eq_true, beq_iff_eq] at hc
   rcases hc with rfl | rfl <;>
-    simp [Expr.infE, Expr.eval, hx, BinFn.apply, isTrue_or3, Value.isTrue, FloatCode.canon_negInf,
+    simp [Expr.infE, Expr.eval, hx, BinFn.apply, or3, Value.isTrue, FloatCode.canon_negInf,
       FloatCode.canon_posInf]
 
 omit [Boxes.Ambient] in
@@ -444,7 +444,7 @@ theorem Expr.assumedFlag_of_issue {p : Issue × Expr} (hp : p.1 = .infinite) :
       ∃ f, e.assumedFlag p = some f ∧ (f.eval row).isTrue = true
   | .lit _, _, h | .field _, _, h => by simp [Expr.issues] at h
   | .un f a, row, h => by
-    simp only [Expr.issues, List.mem_append, Option.mem_toList, Option.mem_def, Option.map_eq_some_iff]
+    simp only [Expr.issues, List.mem_append, Option.mem_toList, Option.map_eq_some_iff]
       at h
     rcases h with h | ⟨k, hk, rfl⟩
     · obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp a h
@@ -458,7 +458,7 @@ theorem Expr.assumedFlag_of_issue {p : Issue × Expr} (hp : p.1 = .infinite) :
         obtain ⟨g, hg, hgt⟩ := Expr.infFlag_un (a := a) (row := row) (by simpa using hk)
         exact orFlag_right (by simp [hg]) hgt
   | .bin f a b, row, h => by
-    simp only [Expr.issues, List.mem_append, Option.mem_toList, Option.mem_def, Option.map_eq_some_iff]
+    simp only [Expr.issues, List.mem_append, Option.mem_toList, Option.map_eq_some_iff]
       at h
     rcases h with (h | h) | ⟨k, hk, rfl⟩
     · obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp a h
@@ -482,10 +482,10 @@ theorem Expr.assumedFlag_of_issue {p : Issue × Expr} (hp : p.1 = .infinite) :
       exact orFlag_left hg hgt
     · simp only [Expr.assumedFlag]
       by_cases hc : (c.eval row).isTrue = true
-      · simp only [hc, ↓reduceIte] at h
+      · simp only [hc] at h
         obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp t h
         refine orFlag_right (f := .ifThen c g ((e.assumedFlag p).getD (.lit (.bool false))))
-          (by rw [hg]) ?_
+          (by rw [hg]; cases e.assumedFlag p <;> rfl) ?_
         simp [Expr.eval, hc, hgt]
       · simp only [hc, ↓reduceIte] at h
         obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp e h
@@ -502,6 +502,7 @@ theorem Expr.assumedFlag_of_issue {p : Issue × Expr} (hp : p.1 = .infinite) :
       cases hl : l.eval row with
       | list vs =>
         rw [hl] at hx
+        simp only [Value.elems] at hx
         simpa [Expr.eval, hl] using anyMatch_isTrue (p := fun y => g.eval (y :: row)) hx hgt
       | _ => rw [hl] at hx; simp [Value.elems] at hx
 
