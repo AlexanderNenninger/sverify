@@ -19,6 +19,10 @@ require «substrait-lean» from git
 
 lean_lib DummyEngine
 
+/-- A dialect's engine over DuckDB's (`ToyEngine.lean`, the template's
+`SubstraitCheckExamples/ToyEngine.lean` copied). -/
+lean_lib ToyEngine
+
 /-- The checker: `substrait-check` with the engine added. -/
 @[default_target]
 lean_exe «dummy-check» where
