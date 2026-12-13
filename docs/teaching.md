@@ -137,7 +137,7 @@ on 2026-11-07.
 | An aggregate of a DATE at midnight | SQL in sverify | CAST it to DATE first |
 | "interval of days or months is not modelled yet" | Timestamps | Write it in hours or seconds; lifted by [#342] |
 | random, row ids, hashes, `approx_*`; `now()` with a precision, or in another dialect | Contracts | Pass the value in |
-| An unbound Ibis parameter | Contracts | `params={param: value}` ([#354]) |
+| An unbound Ibis parameter in `to_sql`, a transform or a sink, or of a type such as `time` | Contracts | `params={param: value}` at `verify` ([#354]) |
 | Other Ibis operations: translate, array_value, lambdas, typeof | SQL in sverify | [#60] and [#327] as named; typeof of a column, or the type's name as a constant |
 | ASOF joins other than ASOF [LEFT] JOIN, or without ON | `asof_join` | Rewrite as named |
 | `NotIncrementalError` | Refresh | A node in a `Pipeline` (`.pipe`), which recomputes and diffs it |

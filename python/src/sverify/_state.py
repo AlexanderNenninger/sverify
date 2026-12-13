@@ -84,9 +84,17 @@ class Merger:
                 return self.store.merge(plan, self.schema, a, b, keep=keep)
             except Unsupported as e:
                 self.refused = f"{type(e).__name__}: {e}"
-        merged = self.store.consolidated(
-            arrow_of(a).cast(self.schema), arrow_of(b).cast(self.schema)
-        )
+        merged = self.store.consolidated(_arrow(a).cast(self.schema), _arrow(b).cast(self.schema))
         if keep:
             return self.store.kept(merged)
         return merged
+
+
+def _arrow(z: State) -> pa.Table:
+    """`z` as an Arrow table; a `Lazy` (a frame its engine hasn't computed)
+    is computed by its own backend."""
+    from sverify._parts import Lazy
+
+    if isinstance(z, Lazy):
+        return z.backend.arrow(z.frame, z.schema)
+    return arrow_of(z)

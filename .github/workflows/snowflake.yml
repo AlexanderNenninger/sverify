@@ -1,0 +1,78 @@
+name: Snowflake
+
+# Snowflake's engine package (`engines/snowflake/`): its Lean package, which
+# builds a checker of its own (`substrait-check-snowflake`, `checkerMain`
+# over `builtinEntries ++ [snowflake]`), and its Python tests, which need that
+# checker. It requires the root package by path, so it builds against the
+# commit under test, reusing main's lake cache for the root's packages.
+#
+# The live tests need an account and are skipped here.
+
+on:
+  pull_request:
+    paths:
+      - engines/snowflake/**
+      - python/src/sverify/sql/snowflake.py
+      - python/src/sverify/_builtin/snowflake.py
+      - .github/workflows/snowflake.yml
+  push:
+    branches: [main]
+    paths:
+      - "**/*.lean"
+      - "**/lakefile.toml"
+      - "**/lake-manifest.json"
+      - lean-toolchain
+      - engines/snowflake/**
+      - python/src/sverify/**
+      - .github/workflows/snowflake.yml
+  schedule:
+    - cron: "37 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: snowflake-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-lean
+        with:
+          save: "false"
+      - run: lake build --wfail
+        working-directory: engines/snowflake
+      # Every theorem the profile and the engine rest on, without `sorry`.
+      - name: Print the theorems' axioms
+        working-directory: engines/snowflake
+        run: |
+          lake build Sverify.Snowflake.Axioms 2>&1 | tee build.txt
+          # lake replays the imported modules' output too (the root's, whose
+          # generated proofs a plain build leaves unchecked): keep this
+          # module's own messages, each up to the next message.
+          awk '/^(info|warning|error): /{keep = index($0, "Sverify/Snowflake/Axioms.lean:") > 0}
+               /^(ℹ|✔|⚠|✖|Build completed)/{keep = 0} keep' build.txt > axioms.txt
+          test "$(grep -cE "(depends on axioms|does not depend on any axioms)" axioms.txt)" -eq 9
+          if grep -q sorryAx axioms.txt; then echo "::error::a Snowflake theorem rests on sorryAx"; exit 1; fi
+      - name: Run the checker
+        run: |
+          bin=engines/snowflake/.lake/build/bin/substrait-check-snowflake
+          "$bin" --options | jq -e '.profiles.snowflake and .choices.snowflake' > /dev/null
+          "$bin" --realizability | jq -e '.snowflake.theorem' > /dev/null
+      - uses: ./.github/actions/setup-uv
+      - name: Install sverify and the package
+        run: |
+          checker="$PWD/engines/snowflake/.lake/build/bin/substrait-check-snowflake"
+          uv venv -p 3.12 .venv-snowflake
+          SVERIFY_PREBUILT_CHECKER=$checker SVERIFY_SNOWFLAKE_PREBUILT_CHECKER=$checker \
+            VIRTUAL_ENV=.venv-snowflake uv pip install \
+            -e "python[duckdb]" -e "engines/duckdb[run]" -e engines/snowflake pytest
+      - name: Test
+        run: .venv-snowflake/bin/python -m pytest -q -p no:cacheprovider engines/snowflake/tests
