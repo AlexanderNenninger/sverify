@@ -143,8 +143,8 @@ def options : List OptionSpec := [
   -- `varOf`'s NaN.
   { id := "stat_degenerate", substrait := none, core := ["NULL", "NAN", "ERROR"],
     extra := [("NAN", "duckdb-corr")] },
-  { id := "avg_int_result", substrait := none, core := ["DECLARED_TYPE", "FP64", "EXACT_TRUNCATE"],
-    extra := [("FP64", "polars-avg-int"), ("EXACT_TRUNCATE", "duckdb-avg-int-rendering")] },
+  { id := "avg_int_result", substrait := none, core := ["DECLARED_TYPE", "FP64"],
+    extra := [("FP64", "polars-avg-int")] },
   { id := "quantile_interp", substrait := none, core := ["BETWEEN", "LINEAR", "LINEAR_DIFF"],
     extra := [("LINEAR", "duckdb-quantile-cont-interpolation"), ("LINEAR_DIFF", "polars-quantile")] },
   { id := "tie_pick", substrait := none, core := ["ANY_ROW", "FIRST_READ"],
