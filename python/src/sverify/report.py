@@ -1501,7 +1501,7 @@ class Report:
         # report read back by `from_substrait`) but the conditions on the whole
         # table (keys, references, row counts, arrival).
         ranges = [
-            f"{self._table_params.get(t, t)}: {label(c)}"
+            f"{self._input_name(t)}: {label(c)}"
             for t, cs in self._conditions.items()
             for c in cs
             if not isinstance(c, TableCondition)
@@ -1634,7 +1634,7 @@ class Report:
                         if col in types
                     )
                     raise PreconditionError(
-                        f"the parameters' binding {bound} breaks {label(c)}, an inferred "
+                        f"the parameters' binding {bound} breaks {label(c)}, a "
                         "precondition the plan was proved under: refused before the run; bind "
                         "a value that meets it",
                         source=t,
@@ -2524,7 +2524,7 @@ class Report:
                 extra.append((t, ref, label(ref)))
         for t, c, lab in extra:
             if t == _context.CONTEXT:
-                continue  # no requires states a parameter's yet (ruling 434, C8)
+                continue  # keyed by the parameter itself: `needs` says how (ruling 434, C6)
             have = out.setdefault(t, [])
             if c is not None and lab not in {label(x) for x in have}:
                 have.append(c)
@@ -2539,7 +2539,8 @@ class Report:
         where = f", inferred from `{issues[0].what}` ({kinds} otherwise)" if issues else ""
         both = " and ".join(labs)
         if table == _context.CONTEXT:
-            return f"{both}{where} {_context.ON_PARAMETER}"
+            stated = _context.where(table, ", ".join(f"`{lab}`" for lab in labs))
+            return f"{both}{where}: state {stated}"
         it = "it" if len(labs) == 1 else "them"
         cond = labs[0] if len(labs) == 1 else " & ".join(labs)
         return (
@@ -2740,6 +2741,11 @@ class Report:
             lines.append(self._no_facts[0].upper() + self._no_facts[1:])
         return "\n".join(lines)
 
+    def _input_name(self, table: str) -> str:
+        """An input as the report names it: the context's stated conditions
+        are on its parameters (ruling 434, C5)."""
+        return "parameters" if table == _context.CONTEXT else self._table_params.get(table, table)
+
     def _rows_line(self) -> str:
         """The output's row bound, with its data size where Lean bounds a
         row's bytes too (`Rel.bytes_le_capped_all`, #219)."""
@@ -2793,7 +2799,7 @@ class Report:
         for table, conds in self.requires.items():
             if sources is not None and table not in sources:
                 continue
-            shown = self._table_params.get(table, table)
+            shown = self._input_name(table)
             inferred = {label(c) for c in self._inferred.get(table, [])}
             checks += [
                 f"{shown}: {plain(c)}" + (self._inferred_note(c) if c in inferred else "")
@@ -2849,7 +2855,7 @@ class Report:
         for table, conds in self.requires.items():
             inferred = {label(c) for c in self._inferred.get(table, [])}
             lines += [
-                f"requires {self._table_params.get(table, table)}: {c}"
+                f"requires {self._input_name(table)}: {c}"
                 + (self._inferred_note(c) if c in inferred else "")
                 for c in conds
                 if c not in needed.get(table, ())
