@@ -2585,19 +2585,20 @@ class Measure:
         if self.fn in ("fsum", "avg"):
             # One sum per group, which the result and the infinity flag
             # read (the optimizer's CSE is off).
-            total, nan, finite = f"{name}_sum", f"{name}_nan", f"{name}_finite"
-            aggs = {total: shims.float_sum(v), nan: shims.sum_makes_nan(v),
-                    finite: v.is_finite().all()}  # fmt: skip
+            total, pos, neg, nan_in = (f"{name}_{k}" for k in ("sum", "pos", "neg", "nan_in"))
+            aggs = {total: shims.float_sum(v), pos: (v == float("inf")).any(),
+                    neg: (v == float("-inf")).any(), nan_in: v.is_nan().any()}  # fmt: skip
             # Polars's own zero: the exact level names it open (ruling 411).
             result = pl.col(total)
             if self.fn == "avg":
                 aggs[name] = shims.float_avg(v)
                 result = r
-            inf = shims.agg_makes_infinite(pl.col(total), pl.col(finite))
+            both = shims.sum_makes_nan(pl.col(pos), pl.col(neg))
+            inf = shims.sum_unexplained(pl.col(total), pl.col(pos), pl.col(neg), pl.col(nan_in))
             return NativeAgg(
                 aggs,
                 result,
-                ((pl.col(nan), DomainError, f"{self.fn} of +inf and -inf would make a NaN"),
+                ((both, DomainError, f"{self.fn} of +inf and -inf would make a NaN"),
                  (inf, InfiniteAggregate, f"{self.fn} overflows to infinity")),
             )  # fmt: skip
         if self.fn == "count":
@@ -3074,11 +3075,18 @@ class Windows:
         if f.agg in ("fsum", "avg"):
             x = v.cast(pl.Float64)
             s = self.fold(x.fill_null(0.0), fr, "sum")
-            # Finite values whose sum overflows (`Measure.makesInf`, #575).
-            # A frame of `+∞` and `-∞` gives NaN, as in the reference.
-            odd = self.total((x.is_infinite() | x.is_nan()).fill_null(False).cast(pl.Int64), fr)
-            self.issues.append(issue(some & (odd == 0) & s.is_infinite(), InfiniteAggregate,
-                                     f"{f.agg} overflows to infinity"))  # fmt: skip
+
+            # A sum the frame's values do not explain (`shims.sum_unexplained`,
+            # ruling 417). A frame of `+∞` and `-∞` gives NaN, as in the reference.
+            def has(flag: pl.Expr) -> pl.Expr:
+                return self.total(flag.fill_null(False).cast(pl.Int64), fr) > 0
+
+            bad = shims.sum_unexplained(
+                s, has(x == float("inf")), has(x == float("-inf")), has(x.is_nan())
+            )
+            self.issues.append(
+                issue(some & bad, InfiniteAggregate, f"{f.agg} overflows to infinity")
+            )
             return pl.when(some).then(s if f.agg == "fsum" else s / n)
         if f.agg in _WINDOW_VARS or f.agg == "concat":
             # A frame that grows with its partition holds quadratically many

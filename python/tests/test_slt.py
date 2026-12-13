@@ -595,7 +595,7 @@ def test_a_tagged_raise_without_one_matching_issue_stays_a_disagreement(monkeypa
     from sverify import _lean_eval, engine
     from sverify_dev.checked import checked
 
-    monkeypatch.setattr(_lean_eval, "lean_assumed", lambda plan: lean)
+    monkeypatch.setattr(_lean_eval, "lean_may_raise", lambda plan: lean)
     monkeypatch.setattr(engine, "run_checker", lambda args, plan: (0, "", ""))
     msg = "Invalid Input Error: sverify: integer overflow in SUM: 9223372036854775808"
     assert checked(msg, listed, "{}") is None
@@ -675,7 +675,7 @@ def test_a_tagged_list_sum_raise_is_checked_against_its_domain_issue(monkeypatch
     from sverify import _lean_eval, engine
     from sverify_dev.checked import checked
 
-    monkeypatch.setattr(_lean_eval, "lean_assumed", lambda plan: None)
+    monkeypatch.setattr(_lean_eval, "lean_may_raise", lambda plan: None)
     monkeypatch.setattr(
         engine, "run_checker", lambda args, plan: (0, "error: Substrait.Issue.domain", "")
     )
