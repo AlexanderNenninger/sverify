@@ -26,7 +26,7 @@
     },
     "test_multiple_columns_length_9137": {
       "outcome": "skipped",
-      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x7c2e2836b110>, {…: <ibis.expr.operations.relations.Fie"
+      "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object at 0x74c784378fb0>, {…: <ibis.expr.operations.relations.Fie"
     },
     "test_regex_in_cols": {
       "outcome": "skipped",

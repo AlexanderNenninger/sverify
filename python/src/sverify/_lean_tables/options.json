@@ -4353,6 +4353,44 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
+     "polars-ulp-arith",
+     "polars-elem-rounding",
+     "polars-ulp-libm"
+    ],
+    "group": "fp.pow",
+    "issue": 2544,
+    "note": "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the reference's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved.",
+    "option": "rounding",
+    "q": {
+     "floats": {
+      "bound": "plan"
+     }
+    },
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-ulp-arith",
+     "polars-elem-rounding",
+     "polars-ulp-libm"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "TIE_TO_EVEN"
+     ],
+     "default": [
+      "TIE_TO_EVEN"
+     ],
+     "kind": "asked"
+    },
+    "class": "approx",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
      "polars-log-base",
      "polars-ulp-libm"
     ],
@@ -11116,6 +11154,34 @@
        "polars-ieee-arith-linux-x86-64",
        "polars-ieee-arith-macos-arm64",
        "polars-ulp-arith"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": {
+       "bound": "plan"
+      },
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "fp.pow",
+    "option": "rounding",
+    "row": {
+     "class": "approx",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-ulp-arith",
+       "polars-elem-rounding",
+       "polars-ulp-libm"
       ]
      },
      "q": {
