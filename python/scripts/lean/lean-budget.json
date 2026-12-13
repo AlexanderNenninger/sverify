@@ -6,96 +6,32 @@
  },
  "modules": {
   "Main": {
-   "cpu_s": 30,
-   "rss_mb": 2778
+   "cpu_s": 49,
+   "rss_mb": 3447
   },
   "SubstraitCheck": {
    "cpu_s": 30,
-   "rss_mb": 2847
+   "rss_mb": 3232
   },
   "SubstraitCheckExamples.DummyEngine": {
    "cpu_s": 30,
-   "rss_mb": 2799
+   "rss_mb": 3286
   },
   "SubstraitLean": {
    "cpu_s": 30,
-   "rss_mb": 2769
-  },
-  "Sverify.Analysis.AllowedAnalysis": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.AnalysisCongr": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Frontend.Bind": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Core.Check": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.Choices": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Core.Completeness": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.Compose": {
-   "cpu_s": 30,
-   "rss_mb": 1536
+   "rss_mb": 3102
   },
   "SubstraitLean.ContractCheck": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "Sverify.Analysis.Contracts": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.Contracts.Facts": {
-   "cpu_s": 64,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.Contracts.Lattice": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.Contracts.Plan": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.Contracts.Refine": {
-   "cpu_s": 42,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.Contracts.Sound": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.Contracts.Transfer": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.Contracts.TransferSound": {
-   "cpu_s": 80,
-   "rss_mb": 1760
-  },
-  "Sverify.DuckDB.Profile": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.DuckDB.SQL": {
-   "cpu_s": 61,
-   "rss_mb": 1690
-  },
   "SubstraitLean.Engine": {
    "cpu_s": 30,
-   "rss_mb": 3009
+   "rss_mb": 3042
+  },
+  "SubstraitLean.EngineBranch": {
+   "cpu_s": 30,
+   "rss_mb": 2920
   },
   "SubstraitLean.EngineRobust": {
    "cpu_s": 30,
@@ -109,19 +45,139 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "Sverify.Core.EvalFast": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
   "SubstraitLean.Examples": {
    "cpu_s": 30,
-   "rss_mb": 2754
+   "rss_mb": 4134
   },
-  "Sverify.Core.FloatArithCheck": {
+  "SubstraitLean.IssuesAll": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "Sverify.Core.FloatNear": {
+  "SubstraitLean.Obligations": {
+   "cpu_s": 68,
+   "rss_mb": 4306
+  },
+  "SubstraitLean.ProvedOn": {
+   "cpu_s": 30,
+   "rss_mb": 2920
+  },
+  "SubstraitLean.Realize": {
+   "cpu_s": 30,
+   "rss_mb": 2950
+  },
+  "SubstraitLean.RunPlan": {
+   "cpu_s": 30,
+   "rss_mb": 3024
+  },
+  "SubstraitLean.ShardCheck": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "SubstraitLean.Statements": {
+   "cpu_s": 30,
+   "rss_mb": 3184
+  },
+  "Sverify.Analysis": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.AllowedAnalysis": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.AnalysisCongr": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.ApproxGuards": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.ApproxIssues": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.AsofExact": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.AsofSite": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.AssumedCheck": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Bytes": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Choices": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.ChoicesSound": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Compose": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts.AllowedSound": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts.Approx": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts.Facts": {
+   "cpu_s": 56,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts.JoinCols": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts.Lattice": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts.Plan": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts.Refine": {
+   "cpu_s": 49,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts.Sound": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts.Transfer": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Contracts.TransferSound": {
+   "cpu_s": 89,
+   "rss_mb": 2206
+  },
+  "Sverify.Analysis.FiniteSum": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.FixedMembers": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.FunctionalDeps": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -158,6 +214,10 @@
    "rss_mb": 1536
   },
   "Sverify.Analysis.Keys": {
+   "cpu_s": 72,
+   "rss_mb": 1562
+  },
+  "Sverify.Analysis.KeysAllowed": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -165,69 +225,13 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "Sverify.DuckDB.LiftCache": {
+  "Sverify.Analysis.LeftFk": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "Sverify.DuckDB.Lift": {
-   "cpu_s": 30,
-   "rss_mb": 2638
-  },
-  "Sverify.DuckDB.Lift.Duckdb.Aggregates": {
-   "cpu_s": 30,
-   "rss_mb": 2586
-  },
-  "Sverify.DuckDB.Lift.Duckdb.Arith": {
-   "cpu_s": 624,
-   "rss_mb": 4132
-  },
-  "Sverify.DuckDB.Lift.Duckdb.Casts": {
-   "cpu_s": 30,
-   "rss_mb": 2638
-  },
-  "Sverify.DuckDB.Lift.Duckdb.Compare": {
-   "cpu_s": 374,
-   "rss_mb": 3224
-  },
-  "Sverify.DuckDB.Lift.Duckdb.Math": {
-   "cpu_s": 201,
-   "rss_mb": 3024
-  },
-  "Sverify.DuckDB.Lift.Duckdb.Table": {
-   "cpu_s": 30,
-   "rss_mb": 2638
-  },
-  "Sverify.DuckDB.Lift.Reference.Aggregates": {
-   "cpu_s": 30,
-   "rss_mb": 2610
-  },
-  "Sverify.DuckDB.Lift.Reference.Arith": {
-   "cpu_s": 30,
-   "rss_mb": 2640
-  },
-  "Sverify.DuckDB.Lift.Reference.Casts": {
-   "cpu_s": 30,
-   "rss_mb": 2638
-  },
-  "Sverify.DuckDB.Lift.Reference.Compare": {
-   "cpu_s": 56,
-   "rss_mb": 2919
-  },
-  "Sverify.DuckDB.Lift.Reference.Math": {
-   "cpu_s": 30,
-   "rss_mb": 2662
-  },
-  "Sverify.DuckDB.Lift.Reference.Table": {
-   "cpu_s": 30,
-   "rss_mb": 2620
-  },
-  "Sverify.Engines.LiftHint": {
+  "Sverify.Analysis.LeftFkAllowed": {
    "cpu_s": 30,
    "rss_mb": 1536
-  },
-  "Sverify.DuckDB.LiftSearch": {
-   "cpu_s": 30,
-   "rss_mb": 2736
   },
   "Sverify.Analysis.Lipschitz": {
    "cpu_s": 30,
@@ -249,101 +253,13 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "Sverify.Engines.Lowering": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.DuckDB.LoweringCache": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.DuckDB.Lowering": {
-   "cpu_s": 30,
-   "rss_mb": 2626
-  },
-  "Sverify.DuckDB.LoweringLemmas": {
-   "cpu_s": 92,
-   "rss_mb": 1536
-  },
-  "Sverify.DuckDB.LoweringOn.Arith": {
-   "cpu_s": 879,
-   "rss_mb": 7155
-  },
-  "Sverify.DuckDB.LoweringOn.Bits": {
-   "cpu_s": 78,
-   "rss_mb": 3040
-  },
-  "Sverify.DuckDB.LoweringOn.Guards": {
-   "cpu_s": 335,
-   "rss_mb": 5240
-  },
-  "Sverify.DuckDB.LoweringOn.Integers": {
-   "cpu_s": 209,
-   "rss_mb": 3129
-  },
-  "Sverify.DuckDB.LoweringOn.Math": {
-   "cpu_s": 166,
-   "rss_mb": 3124
-  },
-  "Sverify.DuckDB.LoweringOn.Native": {
-   "cpu_s": 85,
-   "rss_mb": 2878
-  },
-  "Sverify.DuckDB.LoweringOn.Powers": {
-   "cpu_s": 53,
-   "rss_mb": 2870
-  },
-  "Sverify.DuckDB.LoweringOn.Table": {
-   "cpu_s": 30,
-   "rss_mb": 2608
-  },
-  "Sverify.DuckDB.LoweringSchemas": {
-   "cpu_s": 30,
-   "rss_mb": 2577
-  },
-  "Sverify.Engines.LoweringHint": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Engines.LoweringSearch": {
-   "cpu_s": 30,
-   "rss_mb": 2790
-  },
-  "Sverify.Engines.LiftSearch": {
-   "cpu_s": 30,
-   "rss_mb": 2736
-  },
-  "Sverify.Core.MarginCheck": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
   "Sverify.Analysis.MarginSound": {
-   "cpu_s": 35,
-   "rss_mb": 1653
-  },
-  "SubstraitLean.Obligations": {
-   "cpu_s": 49,
-   "rss_mb": 3482
-  },
-  "Sverify.Frontend.Parse": {
-   "cpu_s": 30,
-   "rss_mb": 1536
+   "cpu_s": 41,
+   "rss_mb": 1599
   },
   "Sverify.Analysis.Partition": {
-   "cpu_s": 45,
-   "rss_mb": 1830
-  },
-  "Sverify.Polars.Profile": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Polars.Shims": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Core.Pretty": {
-   "cpu_s": 30,
-   "rss_mb": 1536
+   "cpu_s": 51,
+   "rss_mb": 1974
   },
   "Sverify.Analysis.ProfileImpl": {
    "cpu_s": 30,
@@ -357,7 +273,7 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "SubstraitLean.Realize": {
+  "Sverify.Analysis.Refines": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -365,11 +281,11 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "Sverify.Analysis.Retention": {
+  "Sverify.Analysis.RefreshSnapshot": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "Sverify.Core.Rewrites": {
+  "Sverify.Analysis.Retention": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -378,8 +294,8 @@
    "rss_mb": 1536
   },
   "Sverify.Analysis.Safety": {
-   "cpu_s": 105,
-   "rss_mb": 1838
+   "cpu_s": 132,
+   "rss_mb": 2222
   },
   "Sverify.Analysis.Seam": {
    "cpu_s": 30,
@@ -389,31 +305,19 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "SubstraitLean.ShardCheck": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Spark.Lift.Arith": {
-   "cpu_s": 389,
-   "rss_mb": 5165
-  },
-  "Sverify.Spark.Profile": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Spark.Shims": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Substrait.Profile": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Core.SumBound": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
   "Sverify.Analysis.TableFormat": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.Taint": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.TaintReset": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Analysis.TaintSim": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -422,14 +326,10 @@
    "rss_mb": 1536
   },
   "Sverify.Analysis.TouchedFrames": {
-   "cpu_s": 30,
+   "cpu_s": 31,
    "rss_mb": 1536
   },
   "Sverify.Analysis.TouchedGroups": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.DuckDB.VarcharCasts": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -441,9 +341,13 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "Sverify.Frontend.Write": {
+  "Sverify.Analysis.Zone": {
    "cpu_s": 30,
-   "rss_mb": 2286
+   "rss_mb": 1536
+  },
+  "Sverify.Core": {
+   "cpu_s": 30,
+   "rss_mb": 1536
   },
   "Sverify.Core.Aggregate": {
    "cpu_s": 30,
@@ -465,6 +369,18 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
+  "Sverify.Core.CaseTable": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Core.Check": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Core.Completeness": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
   "Sverify.Core.Conversions": {
    "cpu_s": 30,
    "rss_mb": 1536
@@ -481,8 +397,20 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
+  "Sverify.Core.EvalDbl": {
+   "cpu_s": 61,
+   "rss_mb": 1536
+  },
+  "Sverify.Core.EvalFast": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Core.ExactBound": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
   "Sverify.Core.Expr": {
-   "cpu_s": 40,
+   "cpu_s": 50,
    "rss_mb": 1536
   },
   "Sverify.Core.Float": {
@@ -491,6 +419,14 @@
   },
   "Sverify.Core.FloatArith": {
    "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Core.FloatArithCheck": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Core.FloatDbl": {
+   "cpu_s": 38,
    "rss_mb": 1536
   },
   "Sverify.Core.FloatExact": {
@@ -505,21 +441,37 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
+  "Sverify.Core.FloatNear": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
   "Sverify.Core.Forall2": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
   "Sverify.Core.Functions": {
    "cpu_s": 30,
-   "rss_mb": 2002
+   "rss_mb": 2072
   },
   "Sverify.Core.Issue": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
   "Sverify.Core.Kinds": {
-   "cpu_s": 79,
-   "rss_mb": 1635
+   "cpu_s": 112,
+   "rss_mb": 1743
+  },
+  "Sverify.Core.MarginCheck": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Core.NoDouble": {
+   "cpu_s": 76,
+   "rss_mb": 1536
+  },
+  "Sverify.Core.NoList": {
+   "cpu_s": 73,
+   "rss_mb": 1536
   },
   "Sverify.Core.Numeric": {
    "cpu_s": 30,
@@ -545,6 +497,10 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
+  "Sverify.Core.Pretty": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
   "Sverify.Core.Profile": {
    "cpu_s": 30,
    "rss_mb": 1536
@@ -561,6 +517,10 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
+  "Sverify.Core.Rewrites": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
   "Sverify.Core.Robust": {
    "cpu_s": 30,
    "rss_mb": 1536
@@ -570,10 +530,14 @@
    "rss_mb": 1536
   },
   "Sverify.Core.Scopes": {
-   "cpu_s": 83,
+   "cpu_s": 154,
    "rss_mb": 1536
   },
   "Sverify.Core.StatProps": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Core.SumBound": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -597,15 +561,315 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
+  "Sverify.Core.WriteSorts": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.DuckDB": {
+   "cpu_s": 30,
+   "rss_mb": 2858
+  },
+  "Sverify.DuckDB.AvgSet": {
+   "cpu_s": 30,
+   "rss_mb": 2752
+  },
+  "Sverify.DuckDB.Boxes": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.DuckDB.Engine": {
+   "cpu_s": 30,
+   "rss_mb": 3108
+  },
+  "Sverify.DuckDB.Functions": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.DuckDB.Lift": {
+   "cpu_s": 30,
+   "rss_mb": 2698
+  },
+  "Sverify.DuckDB.Lift.Duckdb.Aggregates": {
+   "cpu_s": 30,
+   "rss_mb": 2526
+  },
+  "Sverify.DuckDB.Lift.Duckdb.Arith": {
+   "cpu_s": 600,
+   "rss_mb": 3854
+  },
+  "Sverify.DuckDB.Lift.Duckdb.Casts": {
+   "cpu_s": 30,
+   "rss_mb": 2572
+  },
+  "Sverify.DuckDB.Lift.Duckdb.Compare": {
+   "cpu_s": 458,
+   "rss_mb": 3270
+  },
+  "Sverify.DuckDB.Lift.Duckdb.Guards": {
+   "cpu_s": 30,
+   "rss_mb": 2658
+  },
+  "Sverify.DuckDB.Lift.Duckdb.Math": {
+   "cpu_s": 243,
+   "rss_mb": 3082
+  },
+  "Sverify.DuckDB.Lift.Duckdb.Table": {
+   "cpu_s": 30,
+   "rss_mb": 2556
+  },
+  "Sverify.DuckDB.Lift.Reference.Aggregates": {
+   "cpu_s": 30,
+   "rss_mb": 2520
+  },
+  "Sverify.DuckDB.Lift.Reference.Arith": {
+   "cpu_s": 30,
+   "rss_mb": 2644
+  },
+  "Sverify.DuckDB.Lift.Reference.Casts": {
+   "cpu_s": 30,
+   "rss_mb": 2566
+  },
+  "Sverify.DuckDB.Lift.Reference.Compare": {
+   "cpu_s": 69,
+   "rss_mb": 2940
+  },
+  "Sverify.DuckDB.Lift.Reference.Guards": {
+   "cpu_s": 30,
+   "rss_mb": 2646
+  },
+  "Sverify.DuckDB.Lift.Reference.Math": {
+   "cpu_s": 30,
+   "rss_mb": 2622
+  },
+  "Sverify.DuckDB.Lift.Reference.Table": {
+   "cpu_s": 30,
+   "rss_mb": 2541
+  },
+  "Sverify.DuckDB.LiftCache": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.DuckDB.LiftProof": {
+   "cpu_s": 30,
+   "rss_mb": 2544
+  },
+  "Sverify.DuckDB.LiftRefines": {
+   "cpu_s": 30,
+   "rss_mb": 2806
+  },
+  "Sverify.DuckDB.LiftSearch": {
+   "cpu_s": 30,
+   "rss_mb": 2811
+  },
+  "Sverify.DuckDB.Lowering": {
+   "cpu_s": 30,
+   "rss_mb": 2672
+  },
+  "Sverify.DuckDB.LoweringCache": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.DuckDB.LoweringLemmas": {
+   "cpu_s": 127,
+   "rss_mb": 1536
+  },
+  "Sverify.DuckDB.LoweringOn.Arith": {
+   "cpu_s": 736,
+   "rss_mb": 6666
+  },
+  "Sverify.DuckDB.LoweringOn.Bits": {
+   "cpu_s": 84,
+   "rss_mb": 2976
+  },
+  "Sverify.DuckDB.LoweringOn.Guards": {
+   "cpu_s": 538,
+   "rss_mb": 6147
+  },
+  "Sverify.DuckDB.LoweringOn.Integers": {
+   "cpu_s": 227,
+   "rss_mb": 3052
+  },
+  "Sverify.DuckDB.LoweringOn.Math": {
+   "cpu_s": 152,
+   "rss_mb": 3116
+  },
+  "Sverify.DuckDB.LoweringOn.Native": {
+   "cpu_s": 30,
+   "rss_mb": 2502
+  },
+  "Sverify.DuckDB.LoweringOn.Other": {
+   "cpu_s": 30,
+   "rss_mb": 2505
+  },
+  "Sverify.DuckDB.LoweringOn.Powers": {
+   "cpu_s": 30,
+   "rss_mb": 2505
+  },
+  "Sverify.DuckDB.LoweringOn.Table": {
+   "cpu_s": 30,
+   "rss_mb": 2572
+  },
+  "Sverify.DuckDB.LoweringSchemas": {
+   "cpu_s": 30,
+   "rss_mb": 2486
+  },
+  "Sverify.DuckDB.Profile": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.DuckDB.Runs": {
+   "cpu_s": 30,
+   "rss_mb": 2948
+  },
+  "Sverify.DuckDB.SQL": {
+   "cpu_s": 56,
+   "rss_mb": 1536
+  },
+  "Sverify.DuckDB.Tables": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.DuckDB.VarcharCasts": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines": {
+   "cpu_s": 30,
+   "rss_mb": 2746
+  },
+  "Sverify.Engines.AggShims": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.AggShims.Collect": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.AggShims.Empty": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.AggShims.Kind": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.AggShims.Nulls": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.ApproxBases": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.ApproxBasis": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.ApproxTable": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
   "Sverify.Engines.Engine": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.Entry": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
   "Sverify.Engines.Generated": {
    "cpu_s": 30,
-   "rss_mb": 2274
+   "rss_mb": 2385
+  },
+  "Sverify.Engines.LeanExact": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.LiftHint": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.LiftLemmas": {
+   "cpu_s": 36,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.LiftProof": {
+   "cpu_s": 30,
+   "rss_mb": 2512
+  },
+  "Sverify.Engines.LiftSearch": {
+   "cpu_s": 30,
+   "rss_mb": 2781
+  },
+  "Sverify.Engines.LoweredRuns": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.Lowering": {
+   "cpu_s": 55,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.LoweringBounds": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.LoweringExport": {
+   "cpu_s": 30,
+   "rss_mb": 2493
+  },
+  "Sverify.Engines.LoweringGuards": {
+   "cpu_s": 30,
+   "rss_mb": 2476
+  },
+  "Sverify.Engines.LoweringHint": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.LoweringRaises": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.LoweringSearch": {
+   "cpu_s": 30,
+   "rss_mb": 2782
+  },
+  "Sverify.Engines.NoDouble": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.OpenSums": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.ProfileReport": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.ProfileReportAssumed": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.ProfileReportCases": {
+   "cpu_s": 32,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.RelShims": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.Rewrite": {
+   "cpu_s": 30,
+   "rss_mb": 1536
   },
   "Sverify.Engines.Shims": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.Sound": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Engines.SumGuard": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -617,95 +881,7 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "SubstraitLean.IssuesAll": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "SubstraitLean.ProvedOn": {
-   "cpu_s": 30,
-   "rss_mb": 2710
-  },
-  "SubstraitLean.RunPlan": {
-   "cpu_s": 30,
-   "rss_mb": 2822
-  },
-  "SubstraitLean.Statements": {
-   "cpu_s": 30,
-   "rss_mb": 2984
-  },
-  "Sverify.Analysis": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.AsofSite": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.ChoicesSound": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Analysis.Refines": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Core": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Core.CaseTable": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Core.NoDouble": {
-   "cpu_s": 53,
-   "rss_mb": 1536
-  },
-  "Sverify.DuckDB": {
-   "cpu_s": 30,
-   "rss_mb": 2649
-  },
-  "Sverify.DuckDB.AvgSet": {
-   "cpu_s": 30,
-   "rss_mb": 2698
-  },
-  "Sverify.DuckDB.Boxes": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.DuckDB.Engine": {
-   "cpu_s": 30,
-   "rss_mb": 2973
-  },
-  "Sverify.DuckDB.Functions": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Engines.SumGuard": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.DuckDB.Tables": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Engines": {
-   "cpu_s": 30,
-   "rss_mb": 2592
-  },
-  "Sverify.Engines.Entry": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Engines.NoDouble": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Engines.Rewrite": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
-  "Sverify.Engines.Sound": {
+  "Sverify.Engines.WrittenPlan": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -713,15 +889,87 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
+  "Sverify.Frontend.Bind": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Frontend.Guard": {
+   "cpu_s": 34,
+   "rss_mb": 1536
+  },
+  "Sverify.Frontend.GuardedColumns": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Frontend.Parse": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
   "Sverify.Frontend.SubstraitJson": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Frontend.Write": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
   "Sverify.Polars": {
    "cpu_s": 30,
-   "rss_mb": 1536
+   "rss_mb": 2748
+  },
+  "Sverify.Polars.DivideFirst": {
+   "cpu_s": 47,
+   "rss_mb": 1542
   },
   "Sverify.Polars.Engine": {
+   "cpu_s": 69,
+   "rss_mb": 3130
+  },
+  "Sverify.Polars.Lowering": {
+   "cpu_s": 30,
+   "rss_mb": 2656
+  },
+  "Sverify.Polars.LoweringLemmas": {
+   "cpu_s": 69,
+   "rss_mb": 1638
+  },
+  "Sverify.Polars.LoweringOn.Bits": {
+   "cpu_s": 30,
+   "rss_mb": 2613
+  },
+  "Sverify.Polars.LoweringOn.Integers": {
+   "cpu_s": 30,
+   "rss_mb": 2613
+  },
+  "Sverify.Polars.LoweringOn.Native": {
+   "cpu_s": 30,
+   "rss_mb": 2606
+  },
+  "Sverify.Polars.LoweringOn.Other": {
+   "cpu_s": 30,
+   "rss_mb": 2613
+  },
+  "Sverify.Polars.LoweringOn.Table": {
+   "cpu_s": 30,
+   "rss_mb": 2630
+  },
+  "Sverify.Polars.LoweringSchemas": {
+   "cpu_s": 30,
+   "rss_mb": 2598
+  },
+  "Sverify.Polars.OpenSums": {
+   "cpu_s": 30,
+   "rss_mb": 2848
+  },
+  "Sverify.Polars.Profile": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Polars.Runs": {
+   "cpu_s": 30,
+   "rss_mb": 2871
+  },
+  "Sverify.Polars.Shims": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -731,9 +979,129 @@
   },
   "Sverify.Spark": {
    "cpu_s": 30,
-   "rss_mb": 1536
+   "rss_mb": 2788
   },
   "Sverify.Spark.Engine": {
+   "cpu_s": 30,
+   "rss_mb": 3039
+  },
+  "Sverify.Spark.Lift": {
+   "cpu_s": 30,
+   "rss_mb": 2648
+  },
+  "Sverify.Spark.Lift.Aggregates": {
+   "cpu_s": 30,
+   "rss_mb": 2520
+  },
+  "Sverify.Spark.Lift.Arith": {
+   "cpu_s": 113,
+   "rss_mb": 3093
+  },
+  "Sverify.Spark.Lift.Casts": {
+   "cpu_s": 30,
+   "rss_mb": 2517
+  },
+  "Sverify.Spark.Lift.Guards": {
+   "cpu_s": 30,
+   "rss_mb": 2642
+  },
+  "Sverify.Spark.Lift.Math": {
+   "cpu_s": 96,
+   "rss_mb": 3066
+  },
+  "Sverify.Spark.Lift.Reference.Aggregates": {
+   "cpu_s": 30,
+   "rss_mb": 2520
+  },
+  "Sverify.Spark.Lift.Reference.Arith": {
+   "cpu_s": 30,
+   "rss_mb": 2640
+  },
+  "Sverify.Spark.Lift.Reference.Casts": {
+   "cpu_s": 30,
+   "rss_mb": 2520
+  },
+  "Sverify.Spark.Lift.Reference.Guards": {
+   "cpu_s": 30,
+   "rss_mb": 2637
+  },
+  "Sverify.Spark.Lift.Reference.Math": {
+   "cpu_s": 30,
+   "rss_mb": 2595
+  },
+  "Sverify.Spark.Lift.Reference.Table": {
+   "cpu_s": 30,
+   "rss_mb": 2529
+  },
+  "Sverify.Spark.Lift.Table": {
+   "cpu_s": 30,
+   "rss_mb": 2540
+  },
+  "Sverify.Spark.LiftCache": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Spark.LiftProof": {
+   "cpu_s": 30,
+   "rss_mb": 2536
+  },
+  "Sverify.Spark.LiftRefines": {
+   "cpu_s": 66,
+   "rss_mb": 3058
+  },
+  "Sverify.Spark.LiftSearch": {
+   "cpu_s": 30,
+   "rss_mb": 2805
+  },
+  "Sverify.Spark.Lowering": {
+   "cpu_s": 30,
+   "rss_mb": 2524
+  },
+  "Sverify.Spark.LoweringLemmas": {
+   "cpu_s": 59,
+   "rss_mb": 1536
+  },
+  "Sverify.Spark.LoweringOn.Arith": {
+   "cpu_s": 558,
+   "rss_mb": 5877
+  },
+  "Sverify.Spark.LoweringOn.Bits": {
+   "cpu_s": 30,
+   "rss_mb": 2536
+  },
+  "Sverify.Spark.LoweringOn.Math": {
+   "cpu_s": 140,
+   "rss_mb": 3012
+  },
+  "Sverify.Spark.LoweringOn.Native": {
+   "cpu_s": 30,
+   "rss_mb": 2494
+  },
+  "Sverify.Spark.LoweringOn.Other": {
+   "cpu_s": 30,
+   "rss_mb": 2500
+  },
+  "Sverify.Spark.LoweringOn.Table": {
+   "cpu_s": 30,
+   "rss_mb": 2534
+  },
+  "Sverify.Spark.LoweringSchemas": {
+   "cpu_s": 30,
+   "rss_mb": 2487
+  },
+  "Sverify.Spark.Profile": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Spark.Runs": {
+   "cpu_s": 30,
+   "rss_mb": 2892
+  },
+  "Sverify.Spark.SQL": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Spark.Shims": {
    "cpu_s": 30,
    "rss_mb": 1536
   },
@@ -742,6 +1110,10 @@
    "rss_mb": 1536
   },
   "Sverify.Substrait": {
+   "cpu_s": 30,
+   "rss_mb": 1536
+  },
+  "Sverify.Substrait.Profile": {
    "cpu_s": 30,
    "rss_mb": 1536
   }

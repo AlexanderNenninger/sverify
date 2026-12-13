@@ -29,7 +29,7 @@ from ibis.backends.sql.datatypes import PySparkType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 12:
+if getattr(_profiles, "PLUGIN_API", None) != 14:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -121,7 +121,14 @@ DEFAULTS: Mapping[str, str] = {
 
 
 def _run(
-    con: Any, plan_json: str, session: Any, *, keep: bool, finite: Finite, tie_free: bool
+    con: Any,
+    plan_json: str,
+    session: Any,
+    *,
+    keep: bool,
+    finite: Finite,
+    tie_free: bool,
+    issue_free: bool = False,
 ) -> Any:
     from sverify.engines.plan import read_tables, rename_tables
     from sverify_spark import engine as spark_engine
@@ -135,37 +142,84 @@ def _run(
     if keep:
         from sverify_spark.store import lazy_plan
 
-        df = spark_engine.run_df(plan, tables, spark, deterministic=tie_free, finite=finite)
+        df = spark_engine.run_df(
+            plan, tables, spark, deterministic=tie_free, finite=finite, issue_free=issue_free
+        )
         return lazy_plan(df, spark)
-    return spark_engine.run(plan, tables, session, deterministic=tie_free, finite=finite)
+    return spark_engine.run(
+        plan, tables, session, deterministic=tie_free, finite=finite, issue_free=issue_free
+    )
+
+
+#: Why a table the connection holds as Arrow is read as Arrow: it was given
+#: as one, or sverify's own reader read it, as for an Iceberg table in object
+#: storage until #3760.
+_GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
+
+
+def _read_route(con: Any, name: str, session: Any) -> tuple[str, str]:
+    """How Spark reads table `name` of the connection (`Runtime.read_route`):
+    a state's parts and a `Scan` the session reads itself
+    (`sverify_spark.scan.reads`) where they are, wherever its files are; any
+    other table through Arrow. A scan the session doesn't read itself (one
+    with a `where`, which is DuckDB SQL, one in an object store it has no
+    filesystem for, one by field id without that setting) reads through Arrow
+    on a session that shares the driver's filesystem. A Spark Connect or
+    cluster session gets the scan, and `spark_scan` names what it lacks; a
+    `where` is refused there, since no table reaches such a session through
+    the driver. Deciding that asks `session`; with none, the default session
+    (`sverify_spark.engine.session`), which starts one if none is running."""
+    from sverify.engines import Native, Scan
+    from sverify.engines.parts import PartsState
+
+    table = con.get(name)
+    if isinstance(table, PartsState):
+        return "native", "a state's Parquet parts"
+    if isinstance(table, Native) and not isinstance(table, Scan):
+        return "arrow", "a table DuckDB holds"
+    if not isinstance(table, Scan):
+        return "arrow", _GIVEN_AS_ARROW
+    if not table.readable():
+        return "arrow", "some of its files are gone"
+    from sverify_spark import engine as spark_engine
+    from sverify_spark.scan import reads, shares_filesystem, why_not
+
+    spark = session if session is not None else spark_engine.session()
+    shares = shares_filesystem(spark)
+    if table.where is None and (reads(spark, table) or not shares):
+        return "native", (
+            "local Parquet files" if table.local() else "Parquet files in object storage"
+        )
+    if shares:
+        lacks = why_not(spark, table)
+        what = "a `where`" if lacks is None else f"a session without {lacks}"
+        return "arrow", f"{what}, read through Arrow on a local session"
+    return "refused", (
+        "its `where` is DuckDB SQL, which Spark doesn't read, and a Spark Connect or "
+        "cluster session reads no table through the driver"
+    )
 
 
 def _table(con: Any, name: str, spark: Any) -> Any:
-    """Table `name` of the connection for Spark: a `Scan` of local files as it is
-    (the session reads it, `sverify_spark.scan`) where this route covers it, any
-    other table as Arrow. A scan it does not cover (a `where`, which is
-    DuckDB SQL, or files that are not local) reads through Arrow on a session that
-    shares the driver's filesystem, and is refused on a Spark Connect or non-local-master session:
-    the server-side read is N12 of #173."""
-    from sverify.engines import Scan
-    from sverify.engines.parts import PartsState
+    """Table `name` of the connection for Spark, read as `_read_route` says."""
     from sverify.errors import UnsupportedError as Unsupported
-    from sverify_spark.scan import shares_filesystem
 
-    table = con.get(name)
-    if isinstance(table, PartsState):  # a state's files, as they are
-        return table
-    if not isinstance(table, Scan) or not table.readable():
-        return con._arrow[name]
-    if table.where is None and table.local():
-        return table
-    if shares_filesystem(spark):
-        return con._arrow[name]
-    raise Unsupported(
-        f"{name}: a table with a `where` or remote files is read through "
-        "Arrow on a local Spark session only; reading it on a Spark Connect or cluster session "
-        "is N12 of #173"
-    )
+    route, why = _read_route(con, name, spark)
+    if route == "refused":
+        raise Unsupported(f"{name}: {why}; read the source without a `where`")
+    if route == "arrow" and why.startswith("a session without"):
+        import warnings
+
+        from sverify.errors import EngineSettingsWarning
+        from sverify_spark.scan import why_not
+
+        warnings.warn(  # once per process: the text names no table
+            "Spark reads a table through Arrow in the driver where its session lacks "
+            f"{why_not(spark, con.get(name))}; with it, Spark reads the table's files itself",
+            EngineSettingsWarning,
+            stacklevel=2,
+        )
+    return con.get(name) if route == "native" else con._arrow[name]
 
 
 def _is_session(obj: Any) -> bool:
@@ -239,6 +293,8 @@ class SparkRuntime(SparkStore):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    issue_free = True
+    read_route = staticmethod(_read_route)
     session = staticmethod(_is_session)
     modules = ("pyspark",)
     read_settings = staticmethod(_read_settings)

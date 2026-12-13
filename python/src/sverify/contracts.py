@@ -473,6 +473,16 @@ def _result_schema(transform: Transform, schemas: Mapping[str, Any], semantics: 
     return transform.schema()
 
 
+def _stated_labels(requires: Mapping[str, Sequence[Condition]]) -> dict[str, list[str]]:
+    """The labels of the preconditions the caller stated, by input: on the
+    context only those on its parameters, not its key (D80)."""
+    out = {
+        t: [label(c) for c in cs if t != _context.CONTEXT or isinstance(c, _context.Stated)]
+        for t, cs in requires.items()
+    }
+    return {t: labs for t, labs in out.items() if labs or t != _context.CONTEXT}
+
+
 def _request_labels(
     requires: Mapping[str, Sequence[Condition]],
     planned: Sequence[tuple[str, Condition]],
@@ -569,7 +579,7 @@ def _hint(
     parts = []
     for t, cs in conds.items():
         if t in assumable:
-            parts.append(f"{code(cs)} in the requires of {t!r}")
+            parts.append(_context.where(t, code(cs)))
         else:
             parts.append(f"{code(cs)} in the ensures of {t!r}")
     lead = "no single bound rules it out; for example, state " if bound["split"] else "state "
@@ -594,6 +604,16 @@ def bind_params(expr: ir.Table, params: Mapping[ir.Scalar, Any]) -> ir.Table:
         TypeError: A key is not an `ibis.param`, or a value does not fit its
             type.
     """
+    return expr.op().replace(_literals(params)).to_expr()
+
+
+def _literals(params: Mapping[ir.Scalar, Any]) -> dict[Any, Any]:
+    """Each `ibis.param` node in `params` with its value's literal node.
+
+    Raises:
+        TypeError: A key is not an `ibis.param`, or a value does not fit its
+            type.
+    """
     mapping: dict[Any, Any] = {}
     for p, value in params.items():
         op = p.op() if isinstance(p, ir.Expr) else None
@@ -604,7 +624,7 @@ def bind_params(expr: ir.Table, params: Mapping[ir.Scalar, Any]) -> ir.Table:
         except Exception as e:  # noqa: BLE001 - Ibis raises several kinds
             raise TypeError(f"{value!r} is not a value of the parameter's type {op.dtype}") from e
         mapping[op] = lit.op()
-    return expr.op().replace(mapping).to_expr()
+    return mapping
 
 
 def _refuse_context_named(tables: Mapping[str, Any] | None, *conditions: Any) -> None:
@@ -710,7 +730,7 @@ def verify(
     query: Transform | Query,
     /,
     *,
-    requires: Mapping[str, Sequence[Condition]] | Sequence[Condition] | None = None,
+    requires: Mapping[Any, Sequence[Condition]] | Sequence[Condition] | None = None,
     ensures: Sequence[Condition] = (),
     tables: Mapping[str, ibis.Schema | ir.Table] | None = None,
     counterexamples: int | None = None,
@@ -752,7 +772,10 @@ def verify(
         requires: Preconditions, as a mapping from input table name to its
             conditions (Ibis expressions, SQL snippets, `unique` or
             `references`), or, for a transformation with one input, a list
-            of its conditions. They are assumed, not checked. Default: none.
+            of its conditions. An unbound `ibis.param` is a key too, with
+            Ibis conditions over parameters, where `_` is the parameter
+            (`{threshold: [_ > 0]}`). They are assumed, not checked.
+            Default: none.
         ensures: Postconditions on the output to prove, including `unique`
             keys. Default: none, which still reports the facts and possible
             runtime errors.
@@ -768,8 +791,10 @@ def verify(
             variable, else 200 (`default_counterexamples`).
         params: Values for the `ibis.param`s of an Ibis transform, as Ibis's
             `execute(params=...)` takes them. The report is about the
-            transform with these values (`bind_params`); an unbound parameter
-            is refused.
+            transform with these values (`bind_params`). A parameter left
+            out is any value of its type, NULL included unless the type is
+            non-null (`ibis.param("!int64")`), and each run binds it
+            (`Report.run(params=...)`).
         semantics: What the SQL `verify` lifts means, the transformation
             if it is a SQL string and every SQL condition: `"portable"`
             (the default), sverify's portable semantics (the reference profile), where an
@@ -809,7 +834,9 @@ def verify(
 
     Raises:
         ValueError: `requires` names an unknown table, `unique` or
-            `references` names an unknown column or table, or the checker
+            `references` names an unknown column or table, a parameter's
+            condition is refused (`_context.stated`), a condition on a table
+            or a postcondition reads an unbound parameter, or the checker
             fails on the request (for example on a plan outside the Lean
             model).
 
@@ -865,17 +892,25 @@ def verify(
     if semantics is None:
         semantics = _expr_semantics(transform)
     # The run's environment values, read from the context source (D80).
+    # An `ibis.param` left unbound is an unknown of its type, read from the
+    # context too: a run binds it (ruling 434).
+    unbound: dict[Any, str] = {}
     if isinstance(transform, str):
         context = _context.of_sql(transform, semantics)
     else:
-        transform, context = _context.of_ibis(transform, semantics)
+        transform, context, unbound = _context.of_ibis(transform, semantics, len(bound) + 1)
+    # A parameter is an input too: `requires` may key its conditions by
+    # it (ruling 434, C1), and they become the context's.
+    requires, by_param = _context.keyed(requires)
+    stated = _context.stated(by_param, unbound, _literals(params or {}))
+    _context.refuse_reads(unbound, requires, ensures)
     _refuse_context_named(tables, requires, ensures)
     by_input = requires_by_input(requires, inputs)
     ensures = expand_keys(ensures)
     _distinct(by_input, ensures)
     if context is not None:
         tables = {**(tables or {}), _context.CONTEXT: context}
-        by_input = {**by_input, _context.CONTEXT: [_unique()]}
+        by_input = {**by_input, _context.CONTEXT: [_unique(), *stated]}
     report = infer_bounds(
         transform,
         requires=by_input,
@@ -889,6 +924,7 @@ def verify(
     )
     if context is not None:
         report._context = context.to_pyarrow()
+        report._unbound = unbound
     return report
 
 
@@ -1002,7 +1038,13 @@ def infer_bounds(
         observed or _observation.PLAN_BOUND,
     )
     # The context's key holds by construction: a run binds one row (D80).
-    conditions = {t: list(cs) for t, cs in requires.items() if t != _context.CONTEXT}
+    # A condition stated on a parameter is checked on the binding (ruling
+    # 434, C5).
+    conditions = {
+        t: [c for c in cs if t != _context.CONTEXT or isinstance(c, _context.Stated)]
+        for t, cs in requires.items()
+    }
+    conditions = {t: cs for t, cs in conditions.items() if cs or t != _context.CONTEXT}
     _merge(conditions, report._inferred)
     report._conditions = conditions
     out = _observed(report, observed or _observation.PLAN_BOUND, ensures)
@@ -1023,10 +1065,6 @@ def infer_bounds(
             c: t.copy(nullable=True) if c in out.facts and out.facts[c].nullable else t
             for c, t in out.output.items()
         }
-    if out._asof_checks and not isinstance(transform, str):
-        from sverify._asof_cap import max_pairs_of
-
-        out._asof_max_pairs = max_pairs_of(transform)
     if on_inferred == "off" and out._margin_checks:
         # Nothing is checked on the data: a threshold filter on a double sum
         # may keep other groups than the reference's (#568).
@@ -1433,7 +1471,7 @@ def _key_reasons(
                 again = once(widened, 0)[0]
                 if any(e.label == c.label and e.proved for e in again.ensures):
                     code = "sv.unique(" + ", ".join(repr(b) for b in base) + ")"
-                    reason = f"{came}: declare `{code}` in the requires of {t!r}"
+                    reason = f"{came}: declare " + _context.where(t, f"`{code}`")
                 else:
                     reason = (
                         f"{came}, and a key there does not make it one here: a join or a "
@@ -1855,6 +1893,8 @@ def _prove_once(
                         "budget": counterexamples,
                         "references": foreign_keys,
                         "output_types": out_types,
+                        "rows": min_rows,
+                        "shown": _context.column_types(schemas),
                     },
                 )
             )
@@ -1955,8 +1995,9 @@ def _prove_once(
         request=contract,
         semantics=semantics,
         _dialect=dialect,
-        # The context's key is sverify's, not the user's (D80).
-        requires={t: [label(c) for c in cs] for t, cs in requires.items() if t != _context.CONTEXT},
+        # The context's key is sverify's, not the user's (D80); a condition
+        # stated on a parameter is the user's (ruling 434, C5).
+        requires=_stated_labels(requires),
         ensures=checked,
         facts=facts,
         issues=_issues(
@@ -2248,7 +2289,7 @@ def _issues(
             text = (
                 "bound the columns it reads: state "
                 + " and ".join(
-                    f"{', '.join(f'`{label(c)}`' for c in cs)} in the requires of {t!r}"
+                    _context.where(t, ", ".join(f"`{label(c)}`" for c in cs))
                     for t, cs in guessed.items()
                 )
                 + " (or tighter bounds your data keeps)"
@@ -2643,7 +2684,16 @@ def _sum_hint(op: Node, requires: Mapping[str, Sequence[Condition]]) -> str | No
         return None
     origin = _value_origin(arg)
     what = f"`{origin[1]}`" if origin else f"`{arg.name}`"
-    sub = rels[0].to_expr().select(x=arg.to_expr())
+    rel = rels[0]
+    if isinstance(rel, ops.Filter) and any(
+        f.rel not in (rel, rel.parent)  # pyrefly: ignore[missing-attribute]
+        for p in rel.predicates
+        for f in p.find(ops.Field, filter=ops.Value)
+    ):
+        # A correlated subquery's filter reads the outer query (#813): its
+        # input's rows bound the argument, as loosely as its filter's.
+        arg, rel = arg.replace({rel: rel.parent}), rel.parent
+    sub = rel.to_expr().select(x=arg.to_expr())
     leaves = leaf_tables(sub)
     known = {
         t: [c for c in cs if not isinstance(c, _References)]

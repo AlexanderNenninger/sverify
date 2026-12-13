@@ -6,6 +6,19 @@ readme = "README.md"
 license = "MPL-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
+authors = [
+    { name = "Alexander Nenninger" }
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
 dependencies = [
     # Released with sverify, at its version (#1189;
     # .claude/skills/release-sverify/SKILL.md bumps both).
@@ -24,6 +37,7 @@ run = ["pyspark>=4.3.0,<4.4", "sverify-duckdb[run]==0.11.0.dev0"]
 spark = "sverify_spark:PLUGIN"
 
 [project.urls]
+Documentation = "https://alexandernenninger.github.io/sverify/"
 Source = "https://github.com/AlexanderNenninger/sverify/tree/main/engines/spark"
 Issues = "https://github.com/AlexanderNenninger/sverify/issues"
 

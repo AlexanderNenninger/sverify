@@ -29,7 +29,9 @@ result is the Lean value, checked on a local Spark session by
   Plain `TIMESTAMP` is `TIMESTAMP_LTZ` (by `spark.sql.timestampType`), whose
   calendar fields follow the session time zone, and `date_trunc` returns
   one, so truncation is computed on `TIMESTAMP_NTZ` and `DATE` values
-  instead and never touches the time zone. Intervals are `INTERVAL DAY TO
+  instead and never touches the time zone. An instant (a UTC-zoned
+  timestamp, D53) is a `TIMESTAMP_LTZ`, and the session's zone is UTC, so
+  a cast between the two keeps the microseconds. Intervals are `INTERVAL DAY TO
   SECOND`, microseconds like Lean. `extract(SECOND …)` is a decimal with the
   microseconds; `WEEK` is ISO, and `dayofweek` counts from Sunday = 1. Spark
   holds timestamps beyond the reference's (years 0 and +10000), so the
@@ -98,9 +100,6 @@ DUCKDB_ONLY = (
     "run it with engine='duckdb' (see the open coverage issues, "
     "https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
 )
-
-#: Where #1725 is: Spark's map for a UTC-zoned timestamp (an instant).
-ISSUE_1725 = "see #1725, https://github.com/AlexanderNenninger/sverify/issues/1725"
 
 #: RE2's `\s` (`Regex.perl`): Java's adds `\x0B`.
 _SPACE = "\\t\\n\\f\\r "
@@ -260,7 +259,8 @@ SPARK_CONF: dict[str, str] = {
     # Overflow, division by zero and bad casts raise instead of wrapping or
     # giving NULL.
     "spark.sql.ansi.enabled": "true",
-    # Only LTZ values (none here) depend on it; pinned so nothing does.
+    # An instant is a TIMESTAMP_LTZ: pinned to UTC, so a cast to or from
+    # TIMESTAMP_NTZ keeps the microseconds (spark-time-zones).
     "spark.sql.session.timeZone": "UTC",
     "spark.sql.timestampType": "TIMESTAMP_NTZ",
     "spark.sql.caseSensitive": "true",
@@ -270,12 +270,23 @@ SPARK_CONF: dict[str, str] = {
     # TIME arithmetic (spark-time-type). A plan without one reads nothing it
     # changes (spark-exec-settings, F287).
     "spark.sql.timeType.enabled": "true",
+    # The as-of join: off by default at 4.3, Spark refuses `ASOF JOIN` without
+    # it (spark-asof-join, ruling 424). A plan without one reads nothing it
+    # changes (spark-exec-settings, F287).
+    "spark.sql.join.asofJoin.enabled": "true",
+    # A scan read by Parquet field id (Iceberg, Delta's column mapping by id):
+    # only a read whose schema carries `parquet.field.id` changes. Spark reads it
+    # from the session, not from a reader's options (#3684).
+    "spark.sql.parquet.fieldId.read.enabled": "true",
 }
 
 _TYPES: dict[str, str] = {
     "int": "BIGINT",
     "float": "DOUBLE",
     "time": "TIMESTAMP_NTZ",
+    # An instant (D53): microseconds since the epoch, shown in the session's
+    # zone, which sverify's session pins to UTC (spark-time-zones).
+    "instant": "TIMESTAMP_LTZ",
     "tod": "TIME",
     "date": "DATE",
     "interval": "INTERVAL DAY TO SECOND",
@@ -324,6 +335,8 @@ class SparkDialect(Dialect):
     orders_text: bool = True
     # NaN equals NaN and sorts above `+inf` (spark-nan-order, spark-nan-equality).
     nan_orders: ClassVar[bool] = True
+    # `ASOF JOIN`, a sort-merge join of its own (spark-asof-join).
+    native_asof: ClassVar[bool] = True
     # Spark orders a NULL element of a list lowest (spark-list-order).
     list_sort_keys: ClassVar[bool] = False
     list_constructor: ClassVar[bool] = True
@@ -346,6 +359,20 @@ class SparkDialect(Dialect):
     # its inputs, with the same rows in the same order.
     union_width: ClassVar[int] = 32
 
+    def asof_join(
+        self,
+        left: str,
+        right: str,
+        eqs: Sequence[tuple[str, str]],
+        on: tuple[str, str],
+        outer: bool,
+    ) -> str:
+        # The keys go into `ON`, and nothing else: a further conjunct there
+        # makes the join look back past the latest row (spark-asof-join).
+        cond = f" ON {' AND '.join(f'{a} = {b}' for a, b in eqs)}" if eqs else ""
+        kind = "LEFT ASOF JOIN" if outer else "ASOF JOIN"
+        return f"{left} {kind} {right} MATCH_CONDITION ({on[0]} >= {on[1]}){cond}"
+
     def union_all(self, *branches: str) -> str:
         if len(branches) <= self.union_width:
             return super().union_all(*branches)
@@ -364,10 +391,6 @@ class SparkDialect(Dialect):
             if kind.elem is None:
                 raise Unsupported("a list whose elements' type is not known")
             return f"ARRAY<{self.type_name(kind.elem)}>"
-        if kind == "instant":
-            raise self.to_duckdb(
-                "Spark has no map for a timestamp with a time zone yet", ISSUE_1725
-            )
         return _TYPES[kind]
 
     def raise_(self, message: str, dep: str, kind: Kind, issue: GuardIssue) -> str:
@@ -692,6 +715,13 @@ class SparkDialect(Dialect):
     def as_time(self, us: str) -> str:
         # The session time zone is UTC, so the NTZ cast keeps the instant's clock.
         return f"CAST(timestamp_micros({us}) AS TIMESTAMP_NTZ)"
+
+    def to_instant(self, ts: str) -> str:
+        # The session time zone is UTC, so the cast keeps the microseconds.
+        return f"CAST({ts} AS TIMESTAMP_LTZ)"
+
+    def to_naive(self, instant: str) -> str:
+        return f"CAST({instant} AS TIMESTAMP_NTZ)"
 
     def time_micros(self, ts: str) -> str:
         # The session time zone is UTC, so the LTZ cast keeps the wall clock.

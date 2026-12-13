@@ -25,7 +25,7 @@ from sqlglot.errors import ErrorLevel
 from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 from sqlglot.optimizer.qualify import qualify
 
-from sverify import _decimals, _functions
+from sverify import _decimals, _decorrelation, _functions
 from sverify._dialect import DialectDifference, difference
 from sverify._unsupported import QUANTILE_OF_DECIMAL
 from sverify._user_text import did_you_mean
@@ -128,9 +128,15 @@ class Profile:
 
 #: The reference's choices: `Profile`'s defaults.
 PORTABLE = Profile("portable")
-#: DuckDB's own value where its table leaves several (`loose`): its facts
-#: (`test_duckdbs_log_of_zero_is_its_fact`).
-_DUCKDB_LOOSE = {"log_zero": "MINUS_INFINITY", "corr_degenerate": "NAN"}
+#: DuckDB's own value where its table leaves several: its facts
+#: (`test_duckdbs_log_of_zero_is_its_fact`). `MIN % -1` raises at 2.0.0 and
+#: gives 0 at 2.0.1 (`duckdb-int-modulus-min-neg-one`), and the table holds
+#: at both; the lift reads it as 2.0.0's error.
+_DUCKDB_OPEN = {
+    "log_zero": "MINUS_INFINITY",
+    "corr_degenerate": "NAN",
+    "min_mod_neg_one": "ERROR",
+}
 
 
 def _duckdb(field: str) -> str:
@@ -141,11 +147,12 @@ def _duckdb(field: str) -> str:
     if field == "float_division_by_zero":
         return _reference(field)
     c = _functions.choice("duckdb", *_OPTIONS[field])
-    if c.kind == "loose":
-        behaviour = _DUCKDB_LOOSE[field]
-        assert behaviour in c.behaviours, (field, c)
+    values = c.default or c.behaviours
+    if field in _DUCKDB_OPEN:
+        behaviour = _DUCKDB_OPEN[field]
+        assert len(values) > 1 and behaviour in values, (field, c)
         return behaviour
-    (behaviour,) = c.default or c.behaviours
+    (behaviour,) = values
     return behaviour
 
 
@@ -703,8 +710,8 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     strict error level, with every name resolved (`qualify`) against the
     tables `schemas` (Ibis schemas by table name), and each correlated
     scalar subquery decorrelated (`_decorrelate`). The lift types every
-    expression by the profile; SQLGlot's typing runs only to check the keys
-    of a decorrelated subquery.
+    expression by the profile; SQLGlot's typing runs only to check a key of
+    a decorrelated subquery that is not a table's column.
 
     Raises:
         Unsupported: SQLGlot cannot parse the query, or a name in it is not
@@ -838,17 +845,6 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     return tree
 
 
-#: The aggregates a correlated scalar subquery may compute (#3119), each with
-#: its value over no rows where that is not NULL.
-_DECORRELATED: dict[type, int | None] = {
-    sge.Count: 0,
-    sge.Sum: None,
-    sge.Avg: None,
-    sge.Min: None,
-    sge.Max: None,
-}
-
-
 def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str) -> None:
     """Rewrite each correlated scalar subquery as a left join with its
     aggregates grouped by the correlated keys (#3119):
@@ -893,13 +889,28 @@ def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str)
             found.append((sc, sub, wrapper, outer))
     if not found:
         return
-    annotate_types(tree, schema=dict(catalog), dialect=read)
+    annotated = False
+
+    def typed(c: sge.Column, sources: Mapping[str, Any]) -> sge.DataType | None:
+        """The type of the key `c`: a table's column from `catalog`, and any
+        other (a derived table's) from SQLGlot's typing of the whole query,
+        run at most once: it was a quarter of each such lift's time."""
+        nonlocal annotated
+        src = sources.get(c.table)
+        cols = catalog.get(src.name) if isinstance(src, sge.Table) else None
+        if isinstance(cols, Mapping) and isinstance(t := cols.get(c.name), str):
+            return sge.DataType.build(t, dialect=read)
+        if not annotated:
+            annotate_types(tree, schema=dict(catalog), dialect=read)
+            annotated = True
+        return c.type
+
     taken = {t.alias_or_name for t in tree.find_all(sge.Table, sge.Subquery)}
     for n, (sc, sub, wrapper, outer) in enumerate(found):
 
         def unlifted(why: str, sub: sge.Select = sub) -> SqlUnsupported:
             return SqlUnsupported(
-                f"a correlated scalar subquery {why} is not supported yet",
+                _decorrelation.unlifted(why),
                 hint="write (SELECT agg(…) FROM r WHERE r.k = o.k AND …), or compute the "
                 "aggregate per key in a subquery and join it",
                 construct="CORRELATED SUBQUERY",
@@ -938,7 +949,7 @@ def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str)
             raise unlifted("of several columns")
         item = sub.expressions[0].unalias()
         aggs = list(item.find_all(*_AGGREGATES))
-        if not aggs or any(type(a) not in _DECORRELATED for a in aggs):
+        if not aggs or any(type(a) not in _decorrelation.AGGREGATES for a in aggs):
             raise unlifted(
                 f"of {_shown(item)} (an expression of COUNT, SUM, AVG, MIN and MAX lifts)"
             )
@@ -972,11 +983,10 @@ def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str)
             ]
             if len(mine) != 1 or len(theirs) != 1:
                 raise unlifted(f"with {_shown(c)} (only r.k = o.k may read the outer query)")
-            if not _keys_agree(mine[0].type, theirs[0].type):
-                raise unlifted(
-                    f"with {_shown(c)}, a key of {_type_shown(mine[0].type)} and "
-                    f"{_type_shown(theirs[0].type)} (keys of one type, not a float, lift)"
-                )
+            a, b = typed(mine[0], sc.sources), typed(theirs[0], outer.sources)
+            if not _decorrelation.keys_agree(a, b):
+                why = _decorrelation.key_mismatch(a, b)
+                raise unlifted(f"with {_shown(c)}, {why}")
             keys.setdefault(mine[0].sql(), mine[0])
             pairs.append((mine[0].sql(), theirs[0]))
         if not pairs:
@@ -1006,7 +1016,7 @@ def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str)
         value = sge.Paren(this=item.copy())
         for j, a in enumerate(list(value.find_all(*_AGGREGATES))):
             col = sge.column(f"__a{j}", table=alias)
-            empty = _DECORRELATED[type(a)]
+            empty = _decorrelation.AGGREGATES[type(a)]
             if empty is not None:
                 col = sge.Coalesce(this=col, expressions=[sge.convert(empty)])
             a.replace(col)
@@ -1014,22 +1024,6 @@ def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str)
         if wrapper.alias:
             value = sge.alias_(value, wrapper.args["alias"].this.copy())
         wrapper.replace(value)
-
-
-def _keys_agree(a: sge.DataType | None, b: sge.DataType | None) -> bool:
-    """Whether grouping by a key of type `a` and comparing it with `=` to one
-    of type `b` agree: one type, or integers and decimals, but not floats
-    (-0.0 and 0.0, and integers that round to one double, are `=`)."""
-    exact = sge.DataType.INTEGER_TYPES | {sge.DataType.Type.DECIMAL}
-    if a is None or b is None or sge.DataType.Type.UNKNOWN in (a.this, b.this):
-        return False
-    if a.this in sge.DataType.FLOAT_TYPES or b.this in sge.DataType.FLOAT_TYPES:
-        return False
-    return a.this == b.this or (a.this in exact and b.this in exact)
-
-
-def _type_shown(t: sge.DataType | None) -> str:
-    return t.sql() if t is not None else "unknown type"
 
 
 def _keep_case(tree: sge.Expr) -> None:

@@ -37,21 +37,18 @@ def _sql(
     plan: str,
     guards: bool = True,
     finite: Finite = True,
-    asof: str = "[]",
     unchecked: str = "null",
     rows: Literal["sequence", "multiset"] = "sequence",
     deterministic: bool = False,
 ) -> str:
     """`to_sql` of a JSON plan, memoized: an incremental view runs the same
-    delta plans on every batch. `asof`: the plan's as-of join sites, and
-    `unchecked`: its marks, as JSON."""
+    delta plans on every batch. `unchecked`: its marks, as JSON."""
     return to_sql(
         json.loads(plan),
         DUCKDB,
         deterministic=deterministic,
         guards=guards,
         finite=finite,
-        asof=json.loads(asof),
         unchecked=json.loads(unchecked),
         rows=rows,
     )
@@ -85,7 +82,6 @@ def run(
     guards: bool = True,
     keep: Literal[False] = False,
     finite: Finite = True,
-    asof: Sequence[dict] = (),
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] = "sequence",
     deterministic: bool = False,
@@ -100,7 +96,6 @@ def run(
     guards: bool = True,
     keep: Literal[True],
     finite: Finite = True,
-    asof: Sequence[dict] = (),
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] = "sequence",
     deterministic: bool = False,
@@ -115,7 +110,6 @@ def run(
     guards: bool = True,
     keep: bool,
     finite: Finite = True,
-    asof: Sequence[dict] = (),
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] = "sequence",
     deterministic: bool = False,
@@ -129,7 +123,6 @@ def run(
     guards: bool = True,
     keep: bool = False,
     finite: Finite = True,
-    asof: Sequence[dict] = (),
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] = "sequence",
     deterministic: bool = False,
@@ -142,11 +135,11 @@ def run(
     The process's database serves every call (`sverify._duckdb`; opening
     one costs ~10 ms), through a cursor of the engine's own; the tables are
     created for the call, as temporary tables, and dropped after it.
-    `guards=False`, `finite=False`, `asof`, `unchecked`, `rows` and
+    `guards=False`, `finite=False`, `unchecked`, `rows` and
     `deterministic`: see `sverify.sql.to_sql`; without the ordinal of
     `rows="sequence"`, an input needs no copy to number its rows."""
     sql = (
-        _sql(plan, guards, finite, json.dumps(asof), json.dumps(unchecked), rows, deterministic)
+        _sql(plan, guards, finite, json.dumps(unchecked), rows, deterministic)
         if isinstance(plan, str)
         else to_sql(
             plan,
@@ -154,7 +147,6 @@ def run(
             deterministic=deterministic,
             guards=guards,
             finite=finite,
-            asof=asof,
             unchecked=unchecked,
             rows=rows,
         )

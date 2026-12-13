@@ -54,6 +54,8 @@ from typing import Any, Literal, Protocol
 
 from sverify import _decimals, _engines, counterexample
 from sverify._checker import MAX_MAG, checker_path, decode_double, run_checker
+from sverify._proposal import Code as Code  # documented here (`docs/stability.md`)
+from sverify._proposal import Confirmation, Proposal
 from sverify.conditions import TextFact
 from sverify.report import Inferred
 
@@ -63,11 +65,6 @@ GROUP = "sverify.proposers"
 Kind = Literal["precondition", "counterexample", "rewrite"]
 """What an obligation asks for: preconditions that would prove it, input
 tables on which it fails, or a rewrite of the plan."""
-
-Code = Literal["confirmed", "refuted", "unconfirmed", "refused"]
-"""A proposal's verdict: confirmed (by `Confirmation.proved_by`), refuted (shown
-wrong, by a counterexample), unconfirmed (neither), or refused (the
-confirmer would not take it, `Confirmation.reason` says why)."""
 
 
 @dataclass(frozen=True)
@@ -89,30 +86,6 @@ class Obligation:
 
 
 @dataclass(frozen=True)
-class Confirmation:
-    """Whether a proposal is confirmed, and by what, or why not.
-
-    For a rewrite, `confirmed` is a refinement of the rows only: running the
-    confirmed plan still needs the checker's run gate, which decides where it
-    may raise."""
-
-    code: Code
-    proved_by: tuple[str, ...] = ()
-    """What confirmed it: `"Rel.eval"` for a counterexample evaluated on the
-    plan, `"replay"` for a rewrite script the checker replayed."""
-    reason: str | None = None
-    """Why it is not confirmed, in words."""
-    bound: int | None = None
-    """For `unconfirmed`: the size up to which the search found no difference,
-    when there was one."""
-
-    @property
-    def ok(self) -> bool:
-        """Is it confirmed?"""
-        return self.code == "confirmed"
-
-
-@dataclass(frozen=True)
 class Step:
     """One step of a rewrite script: a rule's name (`substrait-check --rules`)
     at a position in the plan, the path from the root in input positions (`0`
@@ -125,8 +98,10 @@ class Step:
 @dataclass(frozen=True)
 class Script:
     """A rewrite proposal: the steps, in order, and optionally the plan the
-    proposer expects them to give (Substrait JSON), which the checker's
-    replay must give exactly."""
+    proposer expects them to give (Substrait JSON). The checker confirms the
+    plan where its replay gives it, or where #958's normal form matches it
+    with the replay's result (ruling 429). A bare plan is
+    `Script(steps=(), plan=...)`."""
 
     steps: tuple[Step, ...]
     plan: Any | None = None
@@ -140,22 +115,6 @@ class Script:
         if self.plan is not None:
             out["plan"] = self.plan
         return out
-
-
-@dataclass(frozen=True)
-class Proposal:
-    """What a proposer proposes for one obligation."""
-
-    proposer: str
-    value: Any
-    """By kind: the conditions per table (`Inferred`), a `Counterexample`, or
-    a `Script`."""
-    verdict: Confirmation | None = None
-    """None until something confirms or refuses it."""
-    result: Any = None
-    """What the confirmer returned: for a rewrite, the plan the checker
-    accepted, or the transformation as written where it refused (Substrait
-    JSON)."""
 
 
 class Proposer(Protocol):
@@ -479,9 +438,7 @@ def proposers() -> dict[str, Proposer]:
     return out
 
 
-_BARE_PLAN = (
-    "a plan with no script is confirmed only by a normal form, which is not built yet (#958)"
-)
+_NOT_A_SCRIPT = "a rewrite proposal is a Script; a bare plan is Script(steps=(), plan=...)"
 
 #: How long `propose_rewrite` waits for a proposer, in seconds.
 TIMEOUT = 60.0
@@ -549,8 +506,12 @@ def propose_rewrite(
     `timeout` seconds: a proposer is outside the trusted base, and the report
     stays as it was. A thread cannot be stopped, so a proposer past its
     timeout runs on in the background and its result is dropped. A proposal
-    that is not a `Script` is refused: a bare plan is confirmed only by #958's
-    normal form, which is not built yet.
+    that is not a `Script` is refused; a bare plan is `Script(steps=(),
+    plan=...)`, which #958's normal form confirms (ruling 429).
+
+    The proposal it returns is also recorded on the report, in
+    `Report.rewrites.proposals`; a None return records nothing. The record
+    changes no plan a run takes.
     """
     p = proposers()[proposer] if isinstance(proposer, str) else proposer
     if "rewrite" not in p.kinds:
@@ -568,6 +529,9 @@ def propose_rewrite(
     if found is None:
         return None
     if not isinstance(found.value, Script):
-        return Proposal(found.proposer, found.value, Confirmation("refused", reason=_BARE_PLAN))
-    verdict, plan = confirm(report, found.value)
-    return Proposal(found.proposer, found.value, verdict, plan)
+        out = Proposal(found.proposer, found.value, Confirmation("refused", reason=_NOT_A_SCRIPT))
+    else:
+        verdict, plan = confirm(report, found.value)
+        out = Proposal(found.proposer, found.value, verdict, plan)
+    report._proposals.append(out)
+    return out

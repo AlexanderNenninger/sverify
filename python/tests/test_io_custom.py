@@ -378,6 +378,25 @@ def test_a_sink_with_writes_atomically_resumes_a_restarted_job(tmp_path):
     assert rows(node) == rows(fresh) == [(1, 1, 30)]
 
 
+def test_a_record_without_conditions_is_computed_once_and_then_resumed(tmp_path):
+    """A record an older sverify wrote, without `conditions`, is computed
+    again once; the write records the conditions, so the next restart
+    resumes (ruling 412, ruling 430 S5)."""
+    path = tmp_path / "big.parquet"
+    big(payments_source()).write(AtomicParquetSink(path)).refresh()
+    sink = AtomicParquetSink(path)
+    record = sink.contract()
+    assert record is not None and record.conditions is not None
+    sink.record.write_text(replace(record, conditions=None).to_json())
+    out = big(payments_source()).write(AtomicParquetSink(path)).refresh()["big"]
+    assert out.started is not None
+    assert out.started.startswith("computed: the record predates the conditions")
+    record = sink.contract()
+    assert record is not None and record.conditions is not None
+    again = big(payments_source()).write(AtomicParquetSink(path)).refresh()["big"]
+    assert again.started is not None and again.started.startswith("resumed from")
+
+
 def test_a_sink_without_writes_atomically_computes_a_restarted_job_again(tmp_path):
     big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()
     out = big(payments_source()).write(ParquetSink(tmp_path / "big.parquet")).refresh()["big"]

@@ -1,0 +1,26 @@
+{
+  "id": "F434",
+  "date": "2026-12-12",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#354: an `ibis.param` left unbound is an unknown of its type, a column `param{k}` of the context source, nullable as its type is, bound once per run by the caller through `Report.run(params=...)`; the core does not change, and `now` and `today` stay non-null. No engine fact gates it, so it runs on every engine. Every unbound parameter needs a value, and an extra or already-bound key is refused before the run. One rendering everywhere (`param1 (int64) = 5`), counterexamples included. `to_sql`, transforms, pipelines and sinks refuse an unbound parameter, and unsupported types are refused by name. Its constraints are a `requires` keyed by the parameter, with conditions that read parameters only, and no contract names `sverify_context`; that part may come in a second PR.",
+  "issues": [
+    354,
+    1098
+  ],
+  "prs": [
+    3908
+  ],
+  "amends": [
+    "F210",
+    "F386",
+    "F391",
+    "D80"
+  ],
+  "amended_by": [
+    "F436"
+  ],
+  "source": "fable-ruling-434-354-ibis-param-unknown.md",
+  "note": "Asked by the coordinator for the session on #354, which had found that ruling 210 no longer fit main; the coordinator relayed that the maintainer wants #354 now, though not as a 1.0 gate. Ruling 210's design stands. Two of its sentences are replaced: that #1098 allows contracts over context columns (ruling 386's K7 says they cannot name it), and `sv.param_requires`, which never existed. F386's K4 is read per column, since it gates a value the engine computes, and K7 stands, for postconditions too. F386's K1 said #354 keeps its milestone; by the maintainer's word as relayed it comes now. F391's M5, every column non-null, holds for `now` and `today` only. D80 gains a dated line. `verify(params=...)` keeps binding at verification (U-2026-11-02-params-bind-at-verify). A table condition or a postcondition that reads a parameter is refused in this step, as is a parameter type the context's one-row read does not support. New public surface, for reviewer A: `params=` on `run`, a parameter as a key of `requires`, and an unbound parameter no longer refused. No Lean change is expected. No D-number. #3908 built this step without the `requires` keyed by a parameter, which follows in a second PR as the ruling's C8 allows; the types it refuses are `time`, timestamps with a time zone, `binary`, arrays and intervals (its changelog fragment). #3908 added this entry first, and the ledger PR merged the two texts into one."
+}

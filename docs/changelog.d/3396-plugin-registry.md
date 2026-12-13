@@ -17,3 +17,5 @@
 - `profiles.runtime` reads each engine's package from the registry instead
   of loading the entry points again
   ([#3602](https://github.com/AlexanderNenninger/sverify/issues/3602)).
+- `PLUGIN_API` is now 13: a plugin's `functions` grant names to its own
+  engine only (ruling 409), so engine packages need the same release.

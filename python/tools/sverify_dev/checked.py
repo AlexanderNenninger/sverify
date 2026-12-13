@@ -8,7 +8,7 @@ checks at run time occurs (a `SUM` leaving 64 bits, a cast to 32 bits that
 does not fit, an integer operation that wraps). That is the check doing its
 job, not a disagreement, when the report lists the issue (`Report.assumed`)
 and the Lean checker finds the same issue on the same data
-(`lean_assumed`, `--assumed`, or the reference's raise, `--raises`). The
+(`lean_may_raise`, `--may-raise`, or the reference's raise, `--raises`). The
 replay (`slt`) and the fuzz (`fuzz`) call `checked` for one class of this
 shape; a raise the report does not list, or the checker does not find, stays
 a disagreement, and is a soundness-relevant gap to report (ruling 230, C2).
@@ -23,6 +23,8 @@ TAGS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("integer overflow in SUM", ("SUM overflow",), ("sumWraps", "SUM overflow")),
     ("list_sum out of range", ("domain error",), ("domain",)),
     ("CAST to", ("overflow", "cast out of range"), ("wraps", "badCast")),
+    # Before "overflow", which it starts with.
+    ("overflow to infinity", ("overflow to infinity",), ("infinite", "overflow to infinity")),
     ("overflow", ("overflow",), ("overflow", "wraps")),
 )
 
@@ -55,7 +57,7 @@ def checked(message: str, listed: list[str], plan_with_data: str) -> str | None:
     issue `listed` (the `str` of each of the report's errors and assumptions,
     `kind: expression`) holds and the checker finds on `plan_with_data` (the
     written plan with the tables inlined); None otherwise."""
-    from sverify._lean_eval import lean_assumed
+    from sverify._lean_eval import lean_may_raise
     from sverify.engine import run_checker
 
     if "sverify:" not in message:
@@ -69,9 +71,11 @@ def checked(message: str, listed: list[str], plan_with_data: str) -> str | None:
     if len(named) != 1:
         return None
     # The same kind of issue in the checker, on the same data (ruling 230, C1):
-    # an assumption (`--assumed`), or one the reference raises (`--raises`).
+    # an assumption an engine may raise (`--may-raise`, which reports every one
+    # `--assumed` does, and an overflow of some order of an aggregate's finite
+    # doubles, ruling 417), or one the reference raises (`--raises`).
     code, out, _ = run_checker(("--raises",), plan_with_data)
-    for found in (lean_assumed(plan_with_data), out.strip() if code == 0 else ""):
+    for found in (lean_may_raise(plan_with_data), out.strip() if code == 0 else ""):
         if found and found.rsplit(".", 1)[-1] in lean:
             return f"checked: {named[0]} (Lean: {found})"
     return None
