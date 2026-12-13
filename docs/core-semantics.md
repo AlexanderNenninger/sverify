@@ -178,6 +178,12 @@ A report and its routes use these terms:
   profile and reaches each engine through that engine's translation
   ([Verifying](verifying.md)). It is the default where neither the call nor
   its SQL steps name another semantics.
+- A lens is one component of an observation, such as `rows`, `floats` or
+  `zeros` ([The default observation](#the-default-observation)). Lens is
+  the name in the Python API and the user docs (`Report.lenses`,
+  [#1288](https://github.com/AlexanderNenninger/sverify/issues/1288)).
+  Observation stays the term in the core and its theory (`Obs`, `ObsCtx`,
+  `core/Sverify/Core/ObsEquiv.lean`).
 
 ### What strictness buys
 
@@ -1284,7 +1290,9 @@ table gives each component with its default and the reason (#1285):
 | `errors` | `exact` | A proved plan raises nowhere, and a plan proved with checks stops at the check that fails with its message, so no result compares errors. On an input where the reference raises, an unproved run does what its engine's facts record at the probed version, and no theorem covers it. |
 
 A contract that names an observation (`sv.equivalent`) leaves each
-component it does not name exact, and `floats` too.
+component it does not name exact, `floats` included, except `rows`, which
+stays `multiset` (`sverify.observation.equivalent`). The order of rows is
+observed only where the contract asks for `rows="sequence"`.
 
 ### What the string levels hide
 
