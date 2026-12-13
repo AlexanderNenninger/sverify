@@ -1,1 +1,0 @@
-- Spark SQL reads ``ORDER BY `1` `` beside `SELECT 1` again: a sort key's name binds to an integer literal's column, which Spark names by its digits (#3289).
