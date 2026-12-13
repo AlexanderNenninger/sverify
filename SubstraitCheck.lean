@@ -26,7 +26,7 @@ changes shape (a JSON field added, renamed or dropped, a new mode), when sverify
 starts reading a new key or row of it, or when the plans the checker writes
 change (a shim added or dropped), so that a stale build fails with a clear
 message instead of a `KeyError` or a plan its writers misread (#3843). -/
-def protocol : Nat := 5
+def protocol : Nat := 6
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -681,6 +681,12 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
           ((R.transform.map fun T => T.root.d77BranchJson R.cat K.cols K.facts
             (K.windows R.cat) R.tableKinds).getD Lean.Json.null)
       else base
+    -- The precondition entries the plan to run reads, only where the request
+    -- names the entries to try (`"rewrite_reads"`, `Report.to_sql`, #3603).
+    let base := match (j.getObjValAs? (Array Lean.Json) "rewrite_reads").toOption with
+      | some ds => base.setObjVal! "run_plan_reads"
+          (Lean.toJson (R.rewriteReads (ds.toList.map ContractCheck.Request.PreEntry.ofJson?)))
+      | none => base
     match underProfile es j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
         (report.allProved && source.isEmpty) (fun e rep => profileMeaning R K e.table e.name rep) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
