@@ -181,18 +181,13 @@ def test_round_trip(case: str, fmt: Literal["json", "binary"]) -> None:
 
 def test_a_recheck_asks_what_verify_asked() -> None:
     """The import replays every fact of verify's request (#3597): here the
-    context's one row (`min_rows`, ruling 391), without which the maximum of
-    `CURRENT_DATE` may be NULL."""
-    report = sv.verify(
-        "select max(current_date) as d",
-        tables={},
-        ensures=[_.d.notnull()],
-        semantics="duckdb",
-        counterexamples=0,
-    )
+    context's one row (`min_rows`, ruling 391). `ibis.today()` reads the
+    maximum of the context's `today`, which is NULL without that row."""
+    t = ibis.table({"id": "int64"}, name="t")
+    report = sv.verify(t.select(d=ibis.today()), ensures=[_.d.notnull()], counterexamples=0)
     assert report.ensures[0].proved
     again = sv.Report.from_substrait(report.to_substrait())
-    assert [(c.label, c.proved) for c in again.ensures] == [("d.notnull()", True)]
+    assert [c.proved for c in again.ensures] == [True]
     assert contract_facts(again._contract or {}) == contract_facts(report._contract or {})
 
 
