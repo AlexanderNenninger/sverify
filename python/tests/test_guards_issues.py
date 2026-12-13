@@ -155,7 +155,7 @@ KNOWN: dict[str, dict[tuple[str, str, str], tuple[str, str]]] = {
         ),
     },
     "join": {
-        ("sverify/sql/snowflake.py", "wraps", "integer overflow"): (
+        ("sverify_snowflake/dialect.py", "wraps", "integer overflow"): (
             "dead",
             "the sum of the literal separator's length and 1 in Snowflake's NUMBER arithmetic",
         ),

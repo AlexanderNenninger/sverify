@@ -64,6 +64,10 @@ polars = ["sverify-polars[run]==0.11.0.dev0"]
 # connection's tables but does not hold them (it is not a local engine), so a
 # connection needs DuckDB or Polars: this extra brings DuckDB (#1764).
 spark = ["sverify-spark[run]==0.11.0.dev0", "sverify[duckdb]"]
+# Snowflake is a package of its own (`engines/snowflake/`, #3872), released with
+# sverify at its version; `run` brings the Snowflake connector. Its writer
+# (`dialect="snowflake"`) comes with it.
+snowflake = ["sverify-snowflake[run]==0.11.0.dev0"]
 delta = ["deltalake>=1.6.6"]
 # `sql-sqlite` opens a local catalog (`IcebergSink(catalog="sqlite:///...")`).
 iceberg = ["pyiceberg[pyarrow,sql-sqlite]>=0.12.0"]
@@ -95,7 +99,6 @@ sverify = "sverify.pytest_plugin"
 # sverify's own engines, registered as a package from outside registers one
 # (`sverify.profiles`, #1189); each moves to its engine's package with step 5.
 [project.entry-points."sverify.profiles"]
-snowflake = "sverify._builtin.snowflake:PLUGIN"
 substrait = "sverify._builtin.substrait:PLUGIN"
 
 # sverify's own proposers (`sverify.proposers`, #2247), registered as a package
@@ -181,6 +184,9 @@ dev = [
     # The Fabric Warehouse's T-SQL front end (`engines/fabric/`, #3016), not yet
     # an extra of sverify's.
     "sverify-fabric",
+    # Snowflake's writer and runtime (`engines/snowflake/`, #3872), not in `all`:
+    # its checker is a Lean build of its own, which an editable install skips.
+    "sverify[snowflake]",
     "fakesnow>=0.13.0",
     # Reads the packages' docstrings for their reference pages
     # (`scripts/ci/docs_pages.py`); the docs group brings it through great-docs.
@@ -214,13 +220,13 @@ docs = ["great-docs>=0.11.0"]
 [tool.pytest.ini_options]
 filterwarnings = ["ignore:The 'future.infer_string' option is deprecated"]
 # The engine packages' tests run in this session, with `tests/_suite.py`.
-testpaths = ["tests", "../engines/polars/tests", "../engines/spark/tests", "../engines/duckdb/tests", "../engines/fabric/tests"]
+testpaths = ["tests", "../engines/polars/tests", "../engines/spark/tests", "../engines/duckdb/tests", "../engines/fabric/tests", "../engines/snowflake/tests"]
 pythonpath = ["tests"]
 
 [tool.coverage.run]
 # What `poe test-cov` measures (#750): the package and the dev tools, with
 # branches, also in the Python subprocesses the tests start.
-source = ["sverify", "sverify_dev", "sverify_polars", "sverify_spark", "sverify_duckdb", "sverify_fabric"]
+source = ["sverify", "sverify_dev", "sverify_polars", "sverify_spark", "sverify_duckdb", "sverify_fabric", "sverify_snowflake"]
 branch = true
 patch = ["subprocess"]
 # Paths relative to the repository, so the shards' data files combine (CI's `coverage` job).
@@ -231,7 +237,7 @@ skip_empty = true
 
 [tool.ruff]
 line-length = 100
-src = ["src", "tools", "tests", "tests/chaos", "scripts/release", "../engines/polars/src", "../engines/polars/tests", "../engines/spark/src", "../engines/spark/tests", "../engines/duckdb/src", "../engines/duckdb/tests", "../engines/fabric/src", "../engines/fabric/tests"]
+src = ["src", "tools", "tests", "tests/chaos", "scripts/release", "../engines/polars/src", "../engines/polars/tests", "../engines/spark/src", "../engines/spark/tests", "../engines/duckdb/src", "../engines/duckdb/tests", "../engines/fabric/src", "../engines/fabric/tests", "../engines/snowflake/src", "../engines/snowflake/tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
@@ -239,7 +245,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 [tool.pyrefly]
 project-includes = ["src", "tools", "tests", "scripts"]
 # The engine packages are checked from their own directories (`typecheck`).
-search-path = ["src", "tools", "tests", "tests/chaos", "scripts/release", "../engines/polars/src", "../engines/spark/src", "../engines/duckdb/src", "../engines/fabric/src"]
+search-path = ["src", "tools", "tests", "tests/chaos", "scripts/release", "../engines/polars/src", "../engines/spark/src", "../engines/duckdb/src", "../engines/fabric/src", "../engines/snowflake/src"]
 
 # The developer tasks live in the root pyproject.toml (`poe` from anywhere in
 # the repository; docs/development.md).

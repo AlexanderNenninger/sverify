@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 #: The engine packages sverify has an extra of.
-ENGINES = ("duckdb", "polars", "spark")
+ENGINES = ("duckdb", "polars", "spark", "snowflake")
 #: The files, and the pins each holds besides its own `version`. The Fabric
 #: Warehouse's package (#3016) has no extra of sverify's yet.
 PINS = {

@@ -29,7 +29,7 @@ def Profile.snowflake.stated : List String :=
    "null_order", "clustered", "tie_order", "tie_pick", "negative_start", "case_sensitivity",
    "string_positions", "decimal_rescale", "null_handling"]
 
-/-- Snowflake's choices, for the SQL `sverify.sql.snowflake` writes, under
+/-- Snowflake's choices, for the SQL `sverify_snowflake.dialect` writes, under
 the session parameters `sverify._engine_settings` checks. -/
 def Profile.snowflake.table : ProfileTable where
   name := "snowflake"
