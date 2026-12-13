@@ -405,6 +405,11 @@ A second example: a constant subexpression that raises (`1 // 0 = 1`)
 counts as raising for the whole plan (#609, under D19), since DuckDB may
 evaluate it when it plans the query.
 
+Note 2026-11-29 (rulings 100 and 303): Polars has the same reason. It
+evaluates a branch whose inputs are only literals on every row, and under
+`group_by().agg` and `over()` every branch
+([polars-exec-when-eager](../engines/polars/facts/polars-exec-when-eager.json)).
+
 ### D22. Four route classes, and tolerances are observations
 
 A route's class is one of four: `exact` (every result the engine gives is one
