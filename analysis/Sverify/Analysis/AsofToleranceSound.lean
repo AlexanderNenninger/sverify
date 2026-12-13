@@ -28,6 +28,8 @@ checker decides issues apart from them (#2006, ruling 424 amendments E and F).
 
 namespace Substrait
 
+open scoped List
+
 variable [Boxes.Ambient]
 
 /-! ## The first row of each partition -/
@@ -68,19 +70,21 @@ theorem windowRows_rowNumber_firsts (part : List Nat) :
       rw [hv]
       simp
 
+omit [Boxes.Ambient] in
 theorem firstsOf_append (part : List Nat) :
     ∀ (pre a b : List Row),
       firstsOf part pre (a ++ b) = firstsOf part pre a ++ firstsOf part (pre ++ a) b
   | pre, [], b => by simp [firstsOf]
   | pre, x :: a, b => by
     simp only [List.cons_append, firstsOf, firstsOf_append part (pre ++ [x]) a b,
-      List.append_assoc, List.singleton_append]
+      List.append_assoc, List.nil_append]
 
 omit [Boxes.Ambient] in
 theorem List.isEmpty_append' {α : Type} : ∀ a b : List α, (a ++ b).isEmpty = (a.isEmpty && b.isEmpty)
   | [], _ => rfl
   | _ :: _, _ => rfl
 
+omit [Boxes.Ambient] in
 /-- `firstsOf` reads the rows before only through their partitions. -/
 theorem firstsOf_congr (part : List Nat) :
     ∀ {p q : List Row} (s : List Row),
@@ -93,6 +97,7 @@ theorem firstsOf_congr (part : List Nat) :
     refine firstsOf_congr part s fun y hy => ?_
     simp only [List.filter_append, List.isEmpty_append', h y (List.mem_cons_of_mem _ hy)]
 
+omit [Boxes.Ambient] in
 /-- Rows of partitions of their own are all first. -/
 theorem firstsOf_fresh (part : List Nat) :
     ∀ {pre : List Row} (s : List Row), (∀ x ∈ s, ∀ u ∈ pre, samePart part x u = false) →
@@ -103,13 +108,14 @@ theorem firstsOf_fresh (part : List Nat) :
       rw [List.isEmpty_iff, List.filter_eq_nil_iff]
       intro u hu
       simp [h x List.mem_cons_self u hu]
-    rw [firstsOf, he, if_pos rfl, firstsOf_fresh part s ?_ (List.pairwise_cons.mp hp).2]
+    rw [firstsOf, he, ite_eq_left rfl, firstsOf_fresh part s ?_ (List.pairwise_cons.mp hp).2]
     · rfl
     · intro y hy u hu
       rcases List.mem_append.mp hu with hu | hu
       · exact h y (List.mem_cons_of_mem _ hy) u hu
       · rw [List.mem_singleton.mp hu]; exact (List.pairwise_cons.mp hp).1 y hy
 
+omit [Boxes.Ambient] in
 /-- A first row is a row of `s`, in no partition of the rows before. -/
 theorem firstsOf_mem (part : List Nat) :
     ∀ {pre s : List Row} {u : Row}, u ∈ firstsOf part pre s →
@@ -128,6 +134,7 @@ theorem firstsOf_mem (part : List Nat) :
     · obtain ⟨hs, hw⟩ := firstsOf_mem part h
       exact ⟨List.mem_cons_of_mem _ hs, fun w hw' => hw w (List.mem_append_left _ hw')⟩
 
+omit [Boxes.Ambient] in
 /-- First rows are in different partitions. -/
 theorem firstsOf_pairwise (part : List Nat) :
     ∀ (pre s : List Row), (firstsOf part pre s).Pairwise (fun u v => samePart part v u = false)
@@ -140,6 +147,7 @@ theorem firstsOf_pairwise (part : List Nat) :
       rw [hux]
       exact (firstsOf_mem part hv).2 x (List.mem_append_right _ (List.mem_singleton.mpr rfl))
 
+omit [Boxes.Ambient] in
 /-- **A predicate that holds of the earlier rows of a partition once it holds
 of a later one keeps the first row of each partition** (ruling 424 L2):
 filtering by it before or after taking the first rows gives the same rows. -/
@@ -173,6 +181,7 @@ theorem firstsOf_filter (part : List Nat) (b : Row → Bool) :
         List.filter_nil]
       split <;> simp [hb]
 
+omit [Boxes.Ambient] in
 /-- A first row passes a predicate that holds of the earlier rows of a
 partition once it holds of a later one, when a row of its partition does. -/
 theorem firstsOf_first (part : List Nat) (b : Row → Bool) :
@@ -180,7 +189,7 @@ theorem firstsOf_first (part : List Nat) (b : Row → Bool) :
       s.Pairwise (fun u v => samePart part u v = true → b v = true → b u = true) →
       ∀ {u : Row}, u ∈ firstsOf part pre s → ∀ v ∈ s, samePart part u v = true →
         b v = true → b u = true
-  | _, [], _, _, h => by simp [firstsOf] at h
+  | _, [], _, _, h, _, _, _, _ => by simp [firstsOf] at h
   | pre, x :: s, hp, u, h, v, hv, hs, hb => by
     simp only [firstsOf, List.mem_append] at h
     rcases h with h | h
@@ -195,6 +204,7 @@ theorem firstsOf_first (part : List Nat) (b : Row → Bool) :
         rw [← hvx, hs] at this; cases this
       · exact firstsOf_first part b (List.pairwise_cons.mp hp).2 h v hv hs hb
 
+omit [Boxes.Ambient] in
 /-- Every partition has a first row. -/
 theorem firstsOf_cover (part : List Nat) :
     ∀ {pre s : List Row} {v : Row}, v ∈ s →
@@ -239,6 +249,7 @@ theorem windowRows_filter_firsts {part : List Nat} {β : Row → Bool} {s : List
   rw [hf, firstsOf_filter part β [] s (by rw [List.nil_append]; exact hmono)]
   rfl
 
+omit [Boxes.Ambient] in
 /-- Rows that pass `P`, as many as `o` has, and `o`'s other rows: a
 reordering of `o` whose rows that pass `P` are `L`. -/
 theorem perm_filter_split {α : Type} (P : α → Bool) {L o : List α} (hP : ∀ a ∈ L, P a = true)
@@ -251,10 +262,10 @@ theorem perm_filter_split {α : Type} (P : α → Bool) {L o : List α} (hP : �
 
 /-! ## Relations -/
 
+omit [Boxes.Ambient] in
 /-- Two rows of a keyed relation that agree on the key are the same row:
 `KeyOn.eq_of_keyOf` of `FunctionalDeps.lean`, which imports all of
 `Contracts`; private here so the two never meet in one environment. -/
-omit [Boxes.Ambient] in
 private theorem KeyOn.eq_of_keyOf' {k : List Nat} :
     ∀ {xs : Relation}, KeyOn k xs → ∀ {a b : Row}, a ∈ xs → b ∈ xs → keyOf k a = keyOf k b → a = b
   | [], _, _, _, ha, _, _ => by simp at ha
@@ -317,26 +328,25 @@ theorem List.all_filter_split {α : Type} (p f : α → Bool) :
     have ih := List.all_filter_split p f L
     cases hp : p a <;> cases hf : f a <;>
       simp only [List.all_cons, List.filter_cons, hp, hf, ih, Bool.not_false, Bool.not_true,
-        ite_true, ite_false, Bool.false_eq_true, Bool.true_and, Bool.false_and, Bool.and_false,
-        Bool.and_true, Bool.and_self, Bool.and_comm, Bool.and_left_comm]
+        ite_true, ite_false, Bool.false_eq_true, Bool.true_and, Bool.false_and, Bool.and_comm]
 
 omit [Boxes.Ambient] in
 theorem List.all_filter_beq {α : Type} [DecidableEq α] (f : α → Bool) (c : α) :
-    ∀ L : List α, c ∈ L → (L.filter fun a => a == c).all f = f c
+    ∀ L : List α, c ∈ L → (L.filter fun a => decide (a = c)).all f = f c
   | [], h => by simp at h
   | a :: L, h => by
     by_cases ha : a = c
     · subst ha
       by_cases hL : a ∈ L
-      · simp [List.filter_cons, List.all_filter_beq f a L hL]
-      · have : (L.filter fun b => b == a) = [] :=
-          List.filter_eq_nil_iff.mpr fun b hb he => hL (by simpa using (beq_iff_eq.mp he) ▸ hb)
-        simp [List.filter_cons, this]
+      · simp [List.all_filter_beq f a L hL]
+      · have : (L.filter fun b => decide (b = a)) = [] :=
+          List.filter_eq_nil_iff.mpr fun b hb he => hL (of_decide_eq_true he ▸ hb)
+        simp [this]
     · have hL : c ∈ L := by
         rcases List.mem_cons.mp h with h | h
         · exact absurd h.symm ha
         · exact h
-      simp [List.filter_cons, ha, List.all_filter_beq f c L hL]
+      simp [ha, List.all_filter_beq f c L hL]
 
 /-- The site's condition is TRUE exactly where its plain condition and the
 tolerance's conjunct are. -/
@@ -348,7 +358,7 @@ theorem AsofSite.on_isTrue {s : AsofSite} {ct : Expr} (hr : s.rest = [ct])
   congr 1
   rw [hr]
   have : (s.on.conjuncts.filter fun a => !!([ct].contains a)) =
-      s.on.conjuncts.filter fun a => a == ct := List.filter_congr fun a _ => by simp
+      s.on.conjuncts.filter fun a => decide (a = ct) := List.filter_congr fun a _ => by simp
   rw [this, List.all_filter_beq _ ct _ hm]
 
 /-- What a site's condition says: its other conjuncts, and its `on` conjunct. -/
@@ -368,17 +378,18 @@ theorem Rel.asofSite_conjuncts {cat : Catalog} {r : Rel} {s : AsofSite}
         split at hpa
         · rename_i p hp
           obtain ⟨plon, pron⟩ := p
-          simp only [Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hpa
+          simp only [Option.some.injEq, Prod.mk.injEq] at hpa
           obtain ⟨-, rfl, rfl, rfl⟩ := hpa
           refine ⟨rfl, ?_⟩
           have : (plon, pron) ∈ on.conjuncts.filterMap (Expr.asofOn (l.arity cat)) := by
             rw [hp]; exact List.mem_singleton.mpr rfl
           simpa using List.mem_filterMap.mp this
         · simp at hpa
-      · simp at hpa
-    · simp at hpa
+      · cases hpa
+    · cases hpa
   · simp at hs
 
+omit [Boxes.Ambient] in
 theorem Expr.asofBound_eq {n ron : Nat} {c e : Expr} (h : c.asofBound n ron = some e) :
     c = .un .not (.bin .lt (.field (n + ron)) e) ∧ e.refsLtB n = true := by
   unfold Expr.asofBound at h
@@ -393,6 +404,7 @@ theorem Expr.asofBound_eq {n ron : Nat} {c e : Expr} (h : c.asofBound n ron = so
     · cases h
   · cases h
 
+omit [Boxes.Ambient] in
 theorem Expr.asofOn_eq {n : Nat} {c : Expr} {lon ron : Nat} (h : c.asofOn n = some (lon, ron)) :
     c = .un .not (.bin .lt (.field lon) (.field (n + ron))) := by
   unfold Expr.asofOn at h
@@ -431,6 +443,7 @@ omit [Boxes.Ambient] in
 theorem sortLe_single (k : SortKey) (a b : Row) : sortLe [k] a b = k.le a b := by
   simp [sortLe, lexLe]
 
+omit [Boxes.Ambient] in
 /-- A row whose key is NULL sorts after every row where NULLs go last, and
 before every row where they go first. -/
 theorem sortLe_null {k : SortKey} {a b : Row} :
@@ -459,7 +472,7 @@ theorem boundConj_isTrue {e : Expr} {n ron : Nat} (he : e.refsLtB n = true) {xr 
     ((tolConj n ron e).eval (xr ++ t)).isTrue =
       (e.eval xr).notBelow ((xr ++ t).getD (n + ron) .null) := by
   simp only [tolConj, Expr.eval]
-  rw [Expr.eval_append_of_refsLtB t (by rw [hx]; exact he)]
+  rw [Expr.eval_append t (Expr.refsLtB_iff.mp he) hx]
   rfl
 
 /-- **The bound passes an earlier candidate once it passes a later one**:
@@ -485,7 +498,7 @@ theorem bound_mono {e : Expr} {n ron : Nat} {k : SortKey} {nk : NumKind} {kl kr 
   obtain ⟨t, ht, htk⟩ := Option.map_eq_some_iff.mp hek
   have hxu : Row.HasKinds (kl ++ kr) (xr ++ yu) := Row.HasKinds.append hxk huk (by rw [hkl, hx])
   have hte := Expr.kindT_sound hxu ht
-  rw [Expr.eval_append_of_refsLtB yu (by rw [hx]; exact he)] at hte
+  rw [Expr.eval_append yu (Expr.refsLtB_iff.mp he) hx] at hte
   simp only [KT.has, htk] at hte
   by_cases hen : e.eval xr = .null
   · rw [hen, Value.notBelow_null] at hb; cases hb
@@ -494,7 +507,7 @@ theorem bound_mono {e : Expr} {n ron : Nat} {k : SortKey} {nk : NumKind} {kl kr 
   rw [hb', hj, Value.notBelow_val, decide_eq_true_eq] at hb
   rw [sortLe_single] at hs
   have hle := SortKey.le_val hs (by rw [hkc, hgu, ha]) (by rw [hkc, hgv, hb'])
-  rw [hd, if_pos rfl] at hle
+  rw [hd, ite_eq_left rfl] at hle
   exact Int.le_trans hb hle
 
 /-! ## The ranking above the join -/
@@ -521,17 +534,6 @@ theorem asofTop_eq {n m j : Nat} {em : List Nat} {ps : List Expr}
     have : (t : Int) ≠ 1 := by omega
     simp [BinFn.apply, Value.isTrue, *]
 
-/-- A left row and right columns, the right part replaced by `fill`. -/
-theorem map_range_getD {l : Row} {a k : Nat} (h : a + k ≤ l.length) :
-    (List.range k).map (fun j => l.getD (a + j) .null) = (l.drop a).take k := by
-  apply List.ext_getElem
-  · simp; omega
-  · intro i h1 h2
-    simp only [List.length_map, List.length_range] at h1
-    simp [List.getD_eq_getElem?_getD, show a + i < l.length by omega]
-
-/-- The left join's step on a ranked row: the right columns kept where the
-row has a match that passes the bound, set to NULL otherwise. -/
 /-- The left join's step (`AsofSite.toleranceLayers`): each right column kept
 where the row has a match that passes the bound, NULL otherwise. -/
 def tolMasks (n m ron : Nat) (b : Expr) : List Expr :=
@@ -554,30 +556,27 @@ theorem asofMask_eq {n m ron : Nat} {b : Expr} {z : Row} (hz : z.length = n + m)
         else List.replicate m .null) ++ [.int t] := by
   unfold maskRow tolEmit tolMasks
   generalize hT : ((z.getD (n + ron) .null != .null) && (b.eval z).isTrue) = T
-  have htest : ((Expr.ifThen (.un .not (.un .isNull (.field (n + ron)))) b
-      (.lit (.bool false))).eval (z ++ [.int t])).isTrue = T := by
-    have hg : (z ++ [Value.int t]).getD (n + ron) .null = z.getD (n + ron) .null := by
-      simp [List.getD_eq_getElem?_getD, List.getElem?_append_left (show n + ron < z.length by omega)]
-    simp only [Expr.eval, hg]
-    rw [← hT]
-    cases hn : (UnFn.apply .not (UnFn.apply .isNull (z.getD (n + ron) .null))).isTrue
-    · simp only [Impl.lean] at hn
-      rw [Value.not_isNull_isTrue] at hn
-      simp [hn, Impl.lean]
-    · simp only [Impl.lean] at hn
-      rw [Value.not_isNull_isTrue] at hn
-      simp [hn, Impl.lean, hb]
+  have hg : (z ++ [Value.int t]).getD (n + ron) .null = z.getD (n + ron) .null := by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_append_left (show n + ron < z.length by omega)]
+  -- The match test, in the form `Expr.eval` unfolds to.
+  have htest : (if (UnFn.apply .not (UnFn.apply .isNull ((z ++ [Value.int t]).getD (n + ron) .null))).isTrue
+      then b.eval (z ++ [Value.int t]) else Value.bool false).isTrue = T := by
+    rw [hg, ← hT, Value.not_isNull_isTrue]
+    cases (z.getD (n + ron) .null != .null)
+    · simp [Value.isTrue]
+    · simp [hb]
   have hM : ((List.range m).map fun j =>
       Expr.ifThen (.ifThen (.un .not (.un .isNull (.field (n + ron)))) b (.lit (.bool false)))
         (.field (n + j)) (.lit .null)).map (·.eval (z ++ [.int t])) =
       if T then z.drop n else List.replicate m .null := by
     rw [List.map_map]
-    simp only [Function.comp_def, Expr.eval, htest]
-    split
-    · rw [map_range_getD (by simp; omega)]
-      rw [List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega)]
-      rw [List.take_of_length_le (by simp; omega)]
+    simp only [Function.comp_def, Expr.eval, Impl.lean, htest]
+    cases T
     · simp [List.map_const']
+    · simp only [ite_true]
+      rw [map_range_getD_off (z ++ [Value.int t]) n m (by simp; omega),
+        List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega),
+        List.take_of_length_le (by simp; omega)]
   rw [hM]
   have hlen : (z ++ [Value.int t]).length = n + m + 1 := by simp [hz]
   have hMl : (if T then z.drop n else List.replicate m .null).length = m := by
@@ -585,30 +584,19 @@ theorem asofMask_eq {n m ron : Nat} {b : Expr} {z : Row} (hz : z.length = n + m)
   simp only [List.map_append]
   congr 1
   · congr 1
-    · have := map_range_getD (l := z ++ [Value.int t] ++ (if T then z.drop n else
-        List.replicate m .null)) (a := 0) (k := n) (by simp; omega)
-      simp only [Nat.zero_add, List.drop_zero] at this
+    · have := map_range_getD (z ++ [Value.int t] ++ (if T then z.drop n else
+        List.replicate m .null)) n (by rw [List.length_append, hlen, hMl]; omega)
       rw [this, List.take_append_of_le_length (by simp; omega),
         List.take_append_of_le_length (by omega)]
     · rw [List.map_map]
-      have := map_range_getD (l := z ++ [Value.int t] ++ (if T then z.drop n else
-        List.replicate m .null)) (a := n + m + 1) (k := m) (by simp; omega)
+      have := map_range_getD_off (z ++ [Value.int t] ++ (if T then z.drop n else
+        List.replicate m .null)) (n + m + 1) m (by rw [List.length_append, hlen, hMl]; omega)
       simp only [Function.comp_def]
       rw [this, List.drop_left' hlen, List.take_of_length_le (by omega)]
-  · simp [List.getD_eq_getElem?_getD, List.getElem?_append_left (show n + m < (z ++ [Value.int t]).length by simp; omega), hz]
+  · simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true]
+    rw [getD_append_left' (by simp; omega), ← hz, ← Nat.add_zero z.length, getD_append_right'] <;> rfl
 
 /-! ## Lists -/
-
-omit [Boxes.Ambient] in
-theorem getD_append_left' {l t : Row} {i : Nat} (h : i < l.length) :
-    (l ++ t).getD i .null = l.getD i .null := by
-  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_append_left h]
-
-omit [Boxes.Ambient] in
-theorem getD_append_right' {l t : Row} {i : Nat} :
-    (l ++ t).getD (l.length + i) .null = t.getD i .null := by
-  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-    List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
 
 omit [Boxes.Ambient] in
 theorem flatMap_congr_mem {α β : Type} {f g : α → List β} :
@@ -628,20 +616,21 @@ theorem flatMap_append_perm {α β : Type} (f g : α → List β) :
       (List.perm_append_comm_assoc _ _ _)).append_left (f a)
 
 omit [Boxes.Ambient] in
-theorem flatMap_ite_singleton {α β : Type} (p : α → Bool) (f : α → β) :
+theorem flatMap_ite_singletonB {α β : Type} (p : α → Bool) (f : α → β) :
     ∀ l : List α, (l.flatMap fun a => if p a then [f a] else []) = (l.filter p).map f
   | [] => rfl
   | a :: l => by
-    rw [List.flatMap_cons, flatMap_ite_singleton p f l, List.filter_cons]
+    rw [List.flatMap_cons, flatMap_ite_singletonB p f l, List.filter_cons]
     cases h : p a <;> simp
 
 omit [Boxes.Ambient] in
 theorem keyOf_take {c n : Nat} {z : Row} (hc : c < n) (hl : n ≤ z.length) :
     keyOf [c] z = keyOf [c] (z.take n) := by
-  conv_lhs => rw [← List.take_append_drop n z]
+  rw [show keyOf [c] z = keyOf [c] (z.take n ++ z.drop n) by rw [List.take_append_drop]]
   exact keyOf_append_left fun c' hc' => by
     rw [List.mem_singleton.mp hc', List.length_take]; omega
 
+omit [Boxes.Ambient] in
 /-- Filtering rows of a ranking by `rankOne` after a map that keeps each row's
 number. -/
 theorem map_filter_rankOne {g : Row → Row} {L : List Row}
@@ -854,7 +843,7 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
   have hljm : ∀ {xr v : Row}, v ∈ ms xr → v ∈ leftJoinRow plain m y xr := by
     intro xr v hv
     have hne : (ms xr).isEmpty = false := List.isEmpty_eq_false_iff.mpr (List.ne_nil_of_mem hv)
-    rw [hljEq, hne, if_neg Bool.false_ne_true]
+    rw [hljEq, hne, ite_eq_right Bool.false_ne_true]
     exact hv
   have hmsm : ∀ {xr z : Row}, z ∈ ms xr →
       ∃ yr ∈ y, z = xr ++ yr ∧ (plain.eval z).isTrue = true := by
@@ -946,11 +935,11 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
     rw [hkeep] at hk'
     cases hnz : nn (xr ++ t)
     · rcases hlj hl with ⟨-, hp⟩ | hm'
-      · rw [if_neg (by simp)]; exact hp.symm
+      · rw [ite_eq_right (by simp)]; exact hp.symm
       · rw [hmsnn hm'] at hnz; cases hnz
     · rw [hnz] at hk'
       simp only [Bool.not_true, Bool.false_or] at hk'
-      rw [if_pos (by rw [hk']; rfl), List.drop_left' (hxr xr hx').1]
+      rw [ite_eq_left (by rw [hk']; rfl), List.drop_left' (hxr xr hx').1]
   have hdropId : ∀ z, keep z = false → mask0 z = z.take n ++ List.replicate m .null := by
     intro z hk'
     have hc' : ¬ ((nn z && β z) = true) := by
@@ -958,7 +947,7 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
       simp only [Bool.and_eq_true] at hc'
       rw [hkeep, hc'.1, hc'.2] at hk'
       cases hk'
-    rw [hmask0, if_neg hc']
+    rw [hmask0, ite_eq_right hc']
   -- The left rows whose matches all fail the bound.
   have hT : ((firstsOf [c] [] s').filter fun z => !keep z).map (·.take n) ~ x.filter Q := by
     refine (List.perm_ext_iff_of_nodup ?_ ?_).2 fun xr => ⟨fun h => ?_, fun h => ?_⟩
@@ -1096,7 +1085,7 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
         simp [hkeep, hpad xr hx']
     rw [flatMap_congr_mem hper]
     refine List.Perm.trans ?_ (flatMap_append_perm _ _ x).symm
-    rw [flatMap_ite_singleton, ← List.filter_flatMap]
+    rw [flatMap_ite_singletonB, ← List.filter_flatMap]
     exact ((hs'.trans hj).filter keep).append (List.Perm.refl _)
   have hNnull : ∀ p ∈ (x.filter Q).map (· ++ List.replicate m .null), p.getD k.col .null = .null := by
     intro p hp
@@ -1201,7 +1190,8 @@ theorem AsofLayer.apply_closedB_eq {r : Rel} :
 same layers with the conjunct's step directly above the ranking. -/
 theorem AsofSite.ranked_spec {cat : Catalog} {s : AsofSite} {e : Expr}
     (h : s.ranked cat = true) :
-    ∃ c k ps em j pre, s.layers = pre.reverse ++ [.filter (.bin .eq (.field j) (.lit (.int 0))),
+    ∃ (c : Nat) (k : SortKey) (ps : List Expr) (em : List Nat) (j : Nat) (pre : List AsofLayer),
+      s.layers = pre.reverse ++ [.filter (.bin .eq (.field j) (.lit (.int 0))),
         .emit em, .project ps, .window [c] [k] [.rowNumber]] ∧
       s.tolerated cat e = AsofLayer.apply pre.reverse (AsofLayer.apply
         ([.filter (.bin .eq (.field j) (.lit (.int 0))), .emit em, .project ps] ++
@@ -1222,7 +1212,7 @@ theorem AsofSite.ranked_spec {cat : Catalog} {s : AsofSite} {e : Expr}
       rw [← List.reverse_reverse s.layers, hrev]; simp
     refine ⟨c, k, ps, em, j, pre, hlay, ?_, hc, hn, hkc, hd, hem⟩
     unfold AsofSite.tolerated
-    rw [if_pos h]
+    rw [ite_eq_left h]
     dsimp only
     rw [hrev, ← AsofLayer.apply_append]
     congr 1
@@ -1241,7 +1231,8 @@ theorem AsofSite.ctx {cat : Catalog} {tk : String → List Kind} {r : Rel} {s : 
     (hs : r.asofSite cat = some s) (hwf : r.WF cat) (hcl : r.closedB = true) {e : Expr}
     (he : s.tolerance cat = some e) (hr : s.ranked cat = true)
     (hkd : s.toleranceKinded cat tk = true) :
-    ∃ c k ps em j pre kl kr nk,
+    ∃ (c : Nat) (k : SortKey) (ps : List Expr) (em : List Nat) (j : Nat) (pre : List AsofLayer)
+      (kl kr : List Kind) (nk : NumKind),
       AsofCtx cat tk s.numbered s.right (s.numbered.arity cat) (s.right.arity cat) c s.ron k e
         s.plainOn kl kr nk ∧
       (∀ row, (s.on.eval row).isTrue = ((s.plainOn.eval row).isTrue &&
@@ -1362,7 +1353,7 @@ theorem Expr.andList_refsLt {n : Nat} :
     ∀ {L : List Expr}, (∀ c ∈ L, c.refsLt n) → (Expr.andList L).refsLt n
   | [], _ => trivial
   | [e], h => h e List.mem_cons_self
-  | e :: e' :: es, h =>
+  | e :: _ :: _, h =>
     ⟨h e List.mem_cons_self, Expr.andList_refsLt fun c hc => h c (List.mem_cons_of_mem _ hc)⟩
 
 /-- A site's native form reads what the site reads: as wide, well-formed and
@@ -1412,7 +1403,7 @@ theorem AsofSite.tolerated_wf {cat : Catalog} {tk : String → List Kind} {r : R
             [s.numbered.arity cat + s.right.arity cat]).length =
             s.numbered.arity cat + s.right.arity cat + 1 := by
           simp; omega
-        refine ⟨⟨⟨⟨⟨⟨⟨hJ', hpart, hsort, hfns⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, hF⟩
+        refine ⟨⟨⟨⟨⟨⟨hJ', hpart, hsort, hfns⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, hF⟩
         · intro x hx
           obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
           have := List.mem_range.mp hi
@@ -1432,6 +1423,7 @@ theorem AsofSite.tolerated_wf {cat : Catalog} {tk : String → List Kind} {r : R
           exact hem' i hi
   · cases s.type <;> rfl
 
+omit [Boxes.Ambient] in
 /-- `r` with its node's site in its native form, where it has one: as wide,
 well-formed and closed as `r`, and a refinement of it. -/
 theorem Rel.tolerateAt_cases {cat : Catalog} {tk : String → List Kind} {r : Rel}
@@ -1542,20 +1534,20 @@ theorem Rel.tolerateSites_refines {cat : Catalog} {tk : String → List Kind} (h
   | .read _, _, _ | .values _ _, _, _ => Rel.Refines.refl _ _
   | .filter r c, hw, hc => by
     obtain ⟨h1, h2, h3⟩ := Rel.tolerateSites_wf (tk := tk) (r := r) hw.1 hc
-    exact (Rel.tolerateAt_refines hcat hk ⟨h1, by rw [h2]; exact hw.2⟩ h3).trans
-      ((Rel.tolerateSites_refines hcat hk hw.1 hc).filter c)
+    exact (Rel.tolerateAt_refines (tk := tk) (r := .filter (r.tolerateSites cat tk) c) hcat hk
+      ⟨h1, by rw [h2]; exact hw.2⟩ h3).trans ((Rel.tolerateSites_refines hcat hk hw.1 hc).filter c)
   | .project r es, hw, hc => by
     obtain ⟨h1, h2, h3⟩ := Rel.tolerateSites_wf (tk := tk) (r := r) hw.1 hc
-    exact (Rel.tolerateAt_refines hcat hk ⟨h1, by rw [h2]; exact hw.2⟩ h3).trans
-      ((Rel.tolerateSites_refines hcat hk hw.1 hc).project es)
+    exact (Rel.tolerateAt_refines (tk := tk) (r := .project (r.tolerateSites cat tk) es) hcat hk
+      ⟨h1, by rw [h2]; exact hw.2⟩ h3).trans ((Rel.tolerateSites_refines hcat hk hw.1 hc).project es)
   | .emit r m, hw, hc => by
     obtain ⟨h1, h2, h3⟩ := Rel.tolerateSites_wf (tk := tk) (r := r) hw.1 hc
-    exact (Rel.tolerateAt_refines hcat hk ⟨h1, by rw [h2]; exact hw.2⟩ h3).trans
-      ((Rel.tolerateSites_refines hcat hk hw.1 hc).emit m)
+    exact (Rel.tolerateAt_refines (tk := tk) (r := .emit (r.tolerateSites cat tk) m) hcat hk
+      ⟨h1, by rw [h2]; exact hw.2⟩ h3).trans ((Rel.tolerateSites_refines hcat hk hw.1 hc).emit m)
   | .window r p s f, hw, hc => by
     obtain ⟨h1, h2, h3⟩ := Rel.tolerateSites_wf (tk := tk) (r := r) hw.1 hc
-    exact (Rel.tolerateAt_refines hcat hk ⟨h1, by rw [h2]; exact hw.2.1, by rw [h2]; exact hw.2.2.1,
-      by rw [h2]; exact hw.2.2.2⟩ h3).trans
+    exact (Rel.tolerateAt_refines (tk := tk) (r := .window (r.tolerateSites cat tk) p s f) hcat hk
+      ⟨h1, by rw [h2]; exact hw.2.1, by rw [h2]; exact hw.2.2.1, by rw [h2]; exact hw.2.2.2⟩ h3).trans
       ((Rel.tolerateSites_refines hcat hk hw.1 hc).bag.window p s f)
   | .fetch r o n, hw, hc => (Rel.tolerateSites_refines hcat hk (r := r) hw hc).fetch o n
   | .orderBy r keys, hw, hc => (Rel.tolerateSites_refines hcat hk (r := r) hw.1 hc).bag.orderBy keys
