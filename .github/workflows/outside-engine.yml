@@ -99,6 +99,7 @@ jobs:
           SVERIFY_PREBUILT_CHECKER: ${{ env.PKG }}/.lake/build/bin/dummy-check
         run: |
           cp "$SVERIFY_PREBUILT_CHECKER" docs/templates/engine/toysql/src/sverify_toysql/toysql-check
-          uv run --locked --project python --extra duckdb \
-            --with-editable docs/templates/engine/toysql \
-            pytest docs/templates/engine/toysql/tests -p no:cacheprovider
+          uv sync --locked --project python --extra duckdb
+          # Without its dependencies: they are this commit's, not PyPI's.
+          uv pip install --no-deps -e docs/templates/engine/toysql
+          .venv/bin/pytest docs/templates/engine/toysql/tests -p no:cacheprovider
