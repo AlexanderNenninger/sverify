@@ -1,7 +1,7 @@
 {
   "id": "polars-mean-empty",
   "engine": "polars",
-  "engine_version": "py-2.2.0",
+  "engine_version": "2.2.0",
   "title": "`mean` of no values is NULL, in a group, without rows and over a window",
   "verdict": "native: NULL for no values or NULLs only, for integer, double and decimal arguments",
   "area": "aggregates",
