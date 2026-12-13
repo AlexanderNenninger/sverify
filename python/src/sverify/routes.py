@@ -924,39 +924,26 @@ def seen_by(report: Report) -> Lenses:
 
 
 def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
-    """Prove the report's contract again under `profile`.
+    """The re-check of the report's contract under `profile`, off for every
+    engine (ruling 418).
+
+    The checker labels a contract checked under an engine's profile with the
+    reference's verdict (ruling 308, V1). The verdict under the profile
+    licenses no run either: the profile keeps the reference's raises where
+    an unguarded run returns a value. For Polars the route returns with
+    native runs (#3811, ruling 419, which amends 418), reading the checker's
+    `meaning`.
 
     Returns:
-        Whether it was proved (None: the checker cannot check under that
-        profile), and why in words.
+        Whether it was proved, None while the route is off, and why in words.
     """
-    from sverify.engine import run_checker
-
     if report._contract is None:
         return None, "the report keeps no contract to check again"
-    try:
-        code, out, err = run_checker(
-            ("--contract",), json.dumps({**report._contract, "profile": profile})
-        )
-    except Exception as e:  # noqa: BLE001
-        return None, f"the checker failed: {e}"
-    if code not in (0, 4):
-        return None, f"the checker failed: {err.strip()}"
-    res = json.loads(out)
-    if res.get("profile") != profile:
-        return None, (
-            f'the checker cannot check under semantics="{profile}" yet (#444); '
-            "verify with semantics='portable' to reach every engine"
-        )
-    unproved = [e["name"] for e in res.get("ensures", []) if not e.get("proved")]
-    unproved += ["a key" for k in res.get("keys", []) if not k.get("proved")]
-    errors = [f"{i['kind']}: {i['expr']}" for i in res.get("issues", []) if i.get("error")]
-    if unproved or errors:
-        return False, 'under semantics="{}": {}'.format(
-            profile,
-            "; ".join([f"not proved: {u}" for u in unproved] + [f"may fail: {e}" for e in errors]),
-        )
-    return True, f'proved again under semantics="{profile}"'
+    return None, (
+        f'a contract checked under semantics="{profile}" carries the reference\'s verdict, '
+        f"which licenses no run on {profile} (ruling 418; native Polars runs: #3811); "
+        "verify with semantics='portable' to reach every engine"
+    )
 
 
 # -- choosing the route (D13) -------------------------------------------------
