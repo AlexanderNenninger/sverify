@@ -1,6 +1,6 @@
 """DuckDB's `first`, `last` and `list` without NULLs, against the reference,
 which skips NULLs (`Measure.inputs`, D78). DuckDB's own functions keep them
-(duckdb-list-functions-nulls): the checker's plan filters them out
+(duckdb-agg-keeps-nulls): the checker's plan filters them out
 (`AggShimKind.nulls`, `AggShimKind.collect`), and the writer writes a measure's
 filter as the aggregate's `FILTER (WHERE …)`, not as a NULL mask the function
 would keep (ruling 347). Over a window the plan states the filter as
