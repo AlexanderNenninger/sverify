@@ -309,7 +309,7 @@
       }
     },
     "sql_front_ends": {
-      "description": "The SQL front-ends that read the transformation's SQL, one per dialect: the dialect, the package that provides the front-end, its version (null where it is not installed as a distribution) and the engine version and settings its reading assumes (empty where it states none). Empty for a transformation without SQL; absent in documents written before sverify 1.0.",
+      "description": "The SQL front-ends that read the transformation's SQL, one per dialect: the dialect, the package that provides the front-end, its version (null where it is not installed as a distribution) and the engine version and settings its reading assumes (empty where it states none). Empty for a transformation without SQL; absent in documents written before sverify 0.11.0.",
       "type": "array",
       "items": {
         "type": "object",
