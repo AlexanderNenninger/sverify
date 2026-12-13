@@ -178,7 +178,7 @@ request's diff. The expected results are in `catalogue/status.json`, which
 Sverify made these reference changes before 1.0, so that 1.0 starts from
 the tighter reference:
 
-- [Correctly rounded float aggregates](reference-semantics.md#of-doubles):
+- [Correctly rounded float aggregates](reference-semantics.md#aggregates-of-doubles):
   a `SUM`, `AVG` or statistical aggregate of doubles is the correctly rounded
   value of the exact sum or moments. A postcondition at a rounding boundary
   can move by one ulp, which `sv.approx` absorbs.
