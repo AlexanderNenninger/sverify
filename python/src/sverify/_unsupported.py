@@ -97,6 +97,26 @@ class SverifyError(Exception):
     code: ClassVar[str] = "error"
 
 
+#: The constructs of the functions that read the clock (`CURRENT_TIMESTAMP`,
+#: `NOW()`): each run gives another value, so the SQL lift refuses them, and a
+#: caller with the run's time as a constant can offer it instead
+#: (`UnsupportedError.reads_clock`).
+CLOCKS = frozenset(
+    f"function {name}"
+    for name in (
+        "current_timestamp",
+        "current_date",
+        "current_time",
+        "current_datetime",
+        "now",
+        "today",
+        "get_current_timestamp",
+        "get_current_time",
+        "transaction_timestamp",
+    )
+)
+
+
 class UnsupportedError(SverifyError, ValueError):
     """Sverify refuses the input: the SQL lift or the Ibis producer cannot
     read it, Lean's model does not cover it, or an engine or SQL dialect
@@ -133,6 +153,14 @@ class UnsupportedError(SverifyError, ValueError):
         """What to do instead, as the end of the message says it (a rewrite sverify
         reads, or the reason a construct stays refused); None where the refusal
         gives none."""
+
+    @property
+    def reads_clock(self) -> bool:
+        """Whether the refused construct reads the clock, as `CURRENT_TIMESTAMP`
+        or `NOW()` do: its value differs on every run, and a constant for the
+        run's time, written in its place, is read. `random()` and `uuid()` are
+        refused too, but have no such constant."""
+        return self.construct in CLOCKS
 
 
 Unsupported = UnsupportedError

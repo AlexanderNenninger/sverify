@@ -377,14 +377,6 @@ theorem Catalog.noDoubles_read (hcat : cat.WF) (hk : cat.HasKinds tk) {tb : Stri
   simpa using hd _ hmem
 
 omit [Boxes.Ambient] in
-theorem flatMap_congr_mem {α β : Type} {l : List α} {f g : α → List β} (h : ∀ a ∈ l, f a = g a) :
-    l.flatMap f = l.flatMap g := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => simp only [List.flatMap_cons, h a (List.mem_cons_self ..),
-      ih fun b hb => h b (List.mem_cons_of_mem _ hb)]
-
-omit [Boxes.Ambient] in
 theorem NoDoubles.append_row {x y : Row} (hx : ∀ v ∈ x, v.hasDouble = false)
     (hy : ∀ v ∈ y, v.hasDouble = false) : ∀ v ∈ x ++ y, v.hasDouble = false := fun v hv => by
   rcases List.mem_append.mp hv with h | h
@@ -479,7 +471,7 @@ theorem Rel.allowedI_noDouble (hI : I.Within t) (hcat : cat.WF) (hk : cat.HasKin
       fun row hrow => by
         unfold leftJoinRow
         rw [List.filter_congr fun r hr => by rw [Expr.evalI_noDouble hI hd.2 hc (hm row hrow r hr)]]
-    refine ⟨⟨x, y, hx', hy', (flatMap_congr_mem heq) ▸ ho⟩, NoDoubles.perm (fun r hr => ?_) ho⟩
+    refine ⟨⟨x, y, hx', hy', (flatMap_congr heq) ▸ ho⟩, NoDoubles.perm (fun r hr => ?_) ho⟩
     obtain ⟨row, hrow, hr⟩ := List.mem_flatMap.mp hr
     unfold leftJoinRow at hr
     dsimp only at hr

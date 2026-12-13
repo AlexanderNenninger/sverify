@@ -8,7 +8,8 @@ representative pipelines keeps, against the data it has read.
 Per pipeline, engine and size N: four inserts of N/4 rows through a node
 (`StaticSource.pipe`, or a Delta table with its Change Data Feed under
 `--source delta`), each followed by a refresh. With `--sink` the node is
-written to a `DeltaSink` too, which each refresh updates. Each case runs in a
+written to a `DeltaSink` too, over another writer's table, which the first
+refresh replaces and each later one updates. Each case runs in a
 process of its own, twice:
 
 * timed: the refresh of each insert, and the driver's peak memory
@@ -216,9 +217,15 @@ def case(
     else:
         node = src.pipe(transform)
     if sink:  # the stored node holds the stage
+        from deltalake import write_deltalake
+
         from sverify.io import DeltaSink
 
-        node = node.write(DeltaSink(tempfile.mkdtemp() + "/out"))
+        # Another writer's table: the first refresh replaces its rows, as a
+        # replace after a conflict or a deploy does (ruling 449).
+        table = tempfile.mkdtemp() + "/out"
+        write_deltalake(table, pa.table({"other": ["a"]}))
+        node = node.write(DeltaSink(table))
     # The sized run alone measures the data, so the timed run builds no
     # buffers of its own beyond the batches the source keeps.
     data = parquet_bytes(orders(k, 0)) if sized else 0

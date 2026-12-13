@@ -3,7 +3,7 @@
   "engine": "spark",
   "engine_version": "4.3.0",
   "title": "`[LEFT] ASOF JOIN ... MATCH_CONDITION (l.t >= r.t) ON eqs` matches the shape of sverify.asof_join",
-  "verdict": "no-finding: the join returns a result the as-of shape allows, behind `spark.sql.join.asofJoin.enabled`",
+  "verdict": "no-finding: the join returns a result the as-of shape allows, behind `spark.sql.join.asofJoin.enabled`; sverify does not write it at 4.3 (spark-asof-join-scan)",
   "area": "relations",
   "options": [],
   "rows": [],
@@ -24,15 +24,17 @@
     "Per left row, the right row of its equality group with the greatest `r.t` at or before `l.t` (equal values match). A NULL key or a NULL `t` on either side never matches. LEFT keeps the unmatched left rows with NULLs, the plain form drops them. Equal left rows each keep their match. At a tie on `r.t` the result is one of the tied rows, whole. Without `ON` there is one group. An empty right side matches nothing; an empty left side gives no rows.",
     "Doubles compare as the reference's do: NaN equals NaN and is the greatest value, and the two zeros are equal, in the key and in `t`. Probed on INT and BIGINT (their bounds included: the operator's distance `l.t - r.t` raises nothing under ANSI), DOUBLE, DECIMAL, STRING, DATE, TIMESTAMP and TIMESTAMP_NTZ `t`, and on INT, DOUBLE and BOOLEAN keys.",
     "The physical operator is `SortMergeAsOfJoin` over both sides sorted by the keys and `t`, with and without `ON`. A further conjunct in `ON` (`r.t >= l.t - 1`) filters the right rows before the closest one is picked, and stays in the same operator as its condition.",
-    "The strict and mirrored comparisons (`>`, `<=`, `<`) are not covered: the writer emits `>=` only."
+    "The strict and mirrored comparisons (`>`, `<=`, `<`) are not covered: the writer emits `>=` only.",
+    "Sverify writes no `ASOF JOIN` for Spark at this version (ruling 440): the operator scans a key group from its start for each left row (spark-asof-join-scan), so an as-of join runs as a union and a window (spark-asof-union-window), which gives this join's rows on the grid above. This fact stays as the record of what the operator returns."
   ],
   "reference": [
-    "`sverify.asof_join` writes the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. At a tie on `r.t` any tied row is allowed, and the report says `deterministic` is false there. The writer runs the shape as this join (#3824). A tolerance is the join and the conjunct `r.t >= l.t - tolerance` on the matched pair, for a plan in which the checker finds no runtime error; Spark writes its checks as on every run (ruling 424, amendments E to G; #3833)."
+    "`sverify.asof_join` writes the shape: the left rows numbered, the inner (left) join on the equalities and `NOT(l.t < r.t)`, ranked per left row by `r.t` descending, the first kept. At a tie on `r.t` any tied row is allowed, and the report says `deterministic` is false there. The writer ran the shape as this join from #3824 to #3933, and writes the union and the window of spark-asof-union-window since. A tolerance is the join and the conjunct `r.t >= l.t - tolerance` on the matched pair, for a plan in which the checker finds no runtime error; Spark writes its checks as on every run (ruling 424, amendments E to G; #3833)."
   ],
   "status": "no-finding",
   "evidence": "probe",
   "issues": [
-    3824
+    3824,
+    3933
   ],
   "provenance": [
     {

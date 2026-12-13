@@ -127,7 +127,6 @@ def Profile.substrait.table : ProfileTable where
     -- open (D6, ST-7). `CLUSTERED` is `relations/basics.md`'s.
     (none, "null_order", yaml ["NULLS_FIRST", "NULLS_LAST"]),
     (none, "clustered", .oneOf ["ADJACENT"]),
-    (none, "ntile_spread", openAt "ntile_spread"),
     -- A cast to an integer names no rounding; `FAILURE_BEHAVIOR_UNSPECIFIED`
     -- is not described (ST-6).
     (none, "float_to_int", openAt "float_to_int"),
@@ -141,8 +140,6 @@ def Profile.substrait.table : ProfileTable where
     (none, "agg_nulls", openAt "agg_nulls"),
     -- A finite double operation past the largest double (ST-9).
     (none, "float_overflow", openAt "float_overflow"),
-    -- A join keeps the rows its condition is true for; `equal` of a NULL is NULL.
-    (none, "null_join_keys", .oneOf ["NO_MATCH"]),
     -- Positions count characters from 1.
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"])]
 

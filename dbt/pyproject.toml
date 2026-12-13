@@ -25,7 +25,8 @@ dependencies = [
     "sverify==0.12.0.dev0",
     # sverify-dbt reads each model's inputs from DuckDB and checks on it.
     "duckdb>=2.0.0,<2.1",
-    "ibis-framework[duckdb]>=12.0.0",
+    # Capped with sverify's Ibis (python/pyproject.toml, #3582).
+    "ibis-framework[duckdb]>=12.0.0,<13",
     # Rewrites the relations of each model's compiled SQL to its inputs' names,
     # in the range sverify supports.
     "sqlglot",

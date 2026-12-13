@@ -2,7 +2,7 @@
 
 A package outside this repository can give sverify an engine: a profile to verify plans under, a runtime to run them, a SQL dialect to write or read, or any of the three. This page is for an engine author who has a Python package (and, for a profile, a Lean package) and wants sverify to find it. It takes the entry point, the plugin object and the checks that keep it in step with sverify. The in-tree engines [`sverify-duckdb`](../engines/duckdb/README.md), [`sverify-polars`](../engines/polars/README.md) and [`sverify-spark`](../engines/spark/README.md) register through the same interface, and private plugins use the same API.
 
-The interface is documented and outside the 1.x promise: it may change in a minor release, and each change bumps `PLUGIN_API` ([stability](stability.md#the-python-api)).
+The interface gets one minor release of notice: a part that is to go or to change incompatibly is deprecated in one minor release and changed in the next, which bumps `PLUGIN_API`. A new optional part needs neither ([stability](stability.md#the-python-api)).
 
 ## Choose what the engine brings
 
@@ -33,7 +33,9 @@ In `my_package/__init__.py`, check the interface before anything else. A build f
 # skip: needs a package that installs beside sverify
 from sverify import profiles
 
-if getattr(profiles, "PLUGIN_API", None) != 14:
+BUILT_FOR = ...  # sverify.profiles.PLUGIN_API in the release you build against
+
+if getattr(profiles, "PLUGIN_API", None) != BUILT_FOR:
     raise ImportError(
         "my-package needs a sverify of its own build: "
         "install both from the same release (`pip install -U sverify my-package`)"
@@ -48,7 +50,7 @@ PLUGIN = ProfilePlugin(
 )
 ```
 
-The check and the plugin follow [`sverify_fabric/__init__.py`](../engines/fabric/src/sverify_fabric/__init__.py), the smallest of the in-tree ones; `14` is the value of `sverify.profiles.PLUGIN_API` at the time of writing. [`sverify.profiles.ProfilePlugin`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/profiles.py) documents each field in its docstring, and `SQLFrontEnd` says what `lift` takes and returns.
+The check and the plugin follow [`sverify_fabric/__init__.py`](../engines/fabric/src/sverify_fabric/__init__.py), the smallest of the in-tree ones. `BUILT_FOR` is the package's own constant, the value of `sverify.profiles.PLUGIN_API` in the sverify release it builds against. Update it when you rebuild against a release that bumps `PLUGIN_API`. [`sverify.profiles.ProfilePlugin`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/profiles.py) documents each field in its docstring, and `SQLFrontEnd` says what `lift` takes and returns.
 
 Pin the sverify version the package was built for in its dependencies. An engine has one record. A package's record replaces a built-in one of the same engine whole, as a package that brings Snowflake's profile replaces sverify's own Snowflake writer, so it names every part, its dialect too. Where two installed packages register one engine, sverify warns and refuses the engine's name until one is uninstalled.
 
@@ -61,7 +63,7 @@ Give the plugin a runtime and a dialect to run and write plans. [`sverify_duckdb
 - `profile.settings`: the engine settings the profile assumes (`Setting`), checked before a routed run;
 - `functions`, `window_functions`, `refuses` and `guards`: the functions the engine runs that not every engine runs, and the ones it refuses with a reason.
 
-Four methods of `Runtime` have defaults a runtime may override: `read` returns the rows of a table format's files (`Scan`), `ibis` the Ibis backend a connection's own Ibis queries run on, `sink_writer` the writer of a Delta or Iceberg sink's files from the engine's state, and `limits` a note where the engine cannot apply a memory limit. DuckDB's runtime overrides the first three. Polars's and Spark's take DuckDB's `read` and `ibis`, and Polars's `limits` says it has no memory cap.
+Six methods of `Runtime` have defaults a runtime may override: `read` returns the rows of a table format's files (`Scan`), `ibis` the Ibis backend a connection's own Ibis queries run on, `sink_writer` the writer of a Delta or Iceberg sink's files from the engine's state, `write_files` writes a state's rows as Parquet files into a sink's new directory, `footer_bounds` says for which column types the engine's Parquet footers hold bounds a reader may skip files by, and `limits` a note where the engine cannot apply a memory limit. `footer_bounds` takes at most the types `sverify.profiles.probed_footer_type` accepts, the ones the writer facts probe. DuckDB's runtime overrides the first three. Polars's and Spark's take DuckDB's `read` and `ibis`, and Polars's `limits` says it has no memory cap.
 
 A runtime takes no secrets as values. It lists them in `Runtime.credentials`, and the run passes each as a `Secret` that the runtime resolves when it connects ([credentials](how-to-credentials.md)).
 

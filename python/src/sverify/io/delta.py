@@ -27,8 +27,8 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Iterable, Iterator, Mapping, Sequence
-from datetime import timedelta
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Literal
@@ -37,6 +37,7 @@ from urllib.parse import unquote, urlparse
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.dataset as ds
+import pyarrow.parquet as pq
 import sqlglot as sg
 
 try:
@@ -71,7 +72,7 @@ from sverify.io._common import (
     q,
 )
 from sverify.io._credentials import Access, CredentialUse, store_uses
-from sverify.io._sink import SinkChange, _SinkWriter, _TableSink, breaking_rows
+from sverify.io._sink import SinkChange, _TableSink, breaking_rows
 from sverify.io._storage import Options, Storage, resolve
 from sverify.observation import Lenses
 
@@ -784,17 +785,68 @@ def _refuse_misread(
         )
 
 
-def _add_action(writer: _SinkWriter, name: str, path: str, schema: pa.Schema) -> AddAction:
-    """The add action of a file `writer` wrote at `path` (`name` in the
-    table's directory), with its statistics."""
+def _add_action(
+    name: str, path: str, schema: pa.Schema, bounded: Callable[[pa.DataType], bool]
+) -> AddAction:
+    """The add action of a file written at `path` (`name` in the table's
+    directory), with its statistics from its footer (`footer_stats`)."""
     return AddAction(
         name,
         os.path.getsize(path),
         {},
         int(time.time() * 1000),
         True,
-        writer.delta_stats(path, schema),
+        footer_stats(path, schema, bounded),
     )
+
+
+def _bound(v: Any, t: pa.DataType) -> Any:
+    """A footer's bound in Delta's JSON statistics as delta-rs writes them,
+    or None for none: NaN and infinities, which JSON cannot hold, and
+    decimals, which a JSON number would round."""
+    if isinstance(v, Decimal):
+        return None
+    if isinstance(v, float):
+        return v if math.isfinite(v) else None
+    if isinstance(v, datetime):
+        if pa.types.is_timestamp(t) and t.tz is not None:  # type: ignore[attr-defined]
+            utc = v.astimezone(UTC) if v.tzinfo else v.replace(tzinfo=UTC)
+            return utc.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        return v.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+    if isinstance(v, date):
+        return v.isoformat()
+    return v
+
+
+def footer_stats(path: str, schema: pa.Schema, bounded: Callable[[pa.DataType], bool]) -> str:
+    """A Delta add action's statistics for the Parquet file `path`, from
+    its footer alone: the row count, each top-level column's NULL count
+    where every row group has one, and its bounds where every row group has
+    them and `bounded` takes its type (the engine's writer fact says its
+    footer bounds bound the values, ruling 449). The driver reads no data
+    page."""
+    meta = pq.ParquetFile(path).metadata
+    leaves = {meta.schema.column(j).path: j for j in range(meta.num_columns)}
+    stats: dict[str, Any] = {"numRecords": meta.num_rows, "minValues": {}, "maxValues": {}}
+    nulls: dict[str, int] = {}
+    for f in schema:
+        j = leaves.get(f.name)
+        if j is None or pa.types.is_nested(f.type):
+            continue
+        groups = [meta.row_group(g).column(j).statistics for g in range(meta.num_row_groups)]
+        if all(g is not None and g.has_null_count for g in groups):
+            nulls[f.name] = sum(g.null_count for g in groups)  # type: ignore[union-attr]
+        if not bounded(f.type):
+            continue
+        ranged = [g for g in groups if g is not None and g.num_values]
+        if not ranged or not all(g.has_min_max for g in ranged):
+            continue
+        lo = _bound(min(g.min for g in ranged), f.type)
+        hi = _bound(max(g.max for g in ranged), f.type)
+        if lo is not None and hi is not None:
+            stats["minValues"][f.name], stats["maxValues"][f.name] = lo, hi
+    stats["nullCount"] = nulls
+    return json.dumps(stats)
 
 
 def _is_in(column: pa.ChunkedArray, values: tuple[str, ...]) -> pa.ChunkedArray:
@@ -1223,19 +1275,108 @@ class DeltaSink(_TableSink[DeltaTable]):
         root = local_path(self.uri)
         if root is None:
             return None
-        mode: Literal["created", "merge"] = "created" if created else "merge"
         commit = self._commit_properties(change.contract)
-        done = self._commit_files(table, root, mode, change, self._missing, commit)
+        done = self._commit_files(table, root, change, self._missing, commit)
         if done is None:
             return None
         contract = change.contract
         inserted, deleted = done
         return SinkWrite(
-            mode=mode,
+            mode="merge",
             version=None,
             contract=contract,
             inserts=inserted,
             deletes=deleted,
+            constraints=contract.checks,
+        )
+
+    def _replace_native(
+        self, table: DeltaTable, created: bool, change: SinkChange
+    ) -> SinkWrite | None:
+        """Have the view's engine write the state's files in a directory of
+        their own in the table's (`SinkChange._write_files`), and commit them
+        in place of the table's rows with the contract and the epoch, as
+        `_write_arrow` commits the Arrow table (#3746, ruling 449). The rows
+        never pass through the process: the constraints are checked by the
+        engine and from the footers, and the statistics come from the
+        footers. None where the engine writes no files or the table is not
+        on a local path."""
+        root = local_path(self.uri)
+        if root is None:
+            return None
+        directory = os.path.join(root, f"sverify-{uuid.uuid4()}")
+        files = change._write_files(directory)
+        if files is None:
+            return None
+        try:
+            return self._commit_replace(table, created, change, root, files)
+        except BaseException:
+            import shutil
+
+            shutil.rmtree(directory, ignore_errors=True)
+            raise
+
+    def _commit_replace(
+        self, dt: DeltaTable, created: bool, change: SinkChange, root: str, files: list[str]
+    ) -> SinkWrite:
+        started = time.monotonic()
+        contract, schema, missing, read = change.contract, change.schema, self._missing, self._read
+        metas = [pq.ParquetFile(f).metadata for f in files]
+        broken = change._checks_broken() | change._nulls_broken(metas, self.location)
+        if broken:
+            raise _breaks_constraints(self.location, contract, broken)
+        rows = sum(m.num_rows for m in metas)
+        now = int(time.time() * 1000)
+        actions: list[AddAction | RemoveAction] = [
+            AddAction(
+                os.path.relpath(f, root).replace(os.sep, "/"),
+                os.path.getsize(f),
+                {},
+                now,
+                True,
+                footer_stats(f, schema, change._view.store.footer_bounds),
+            )
+            for f in files
+        ]
+        mode: Literal["created", "overwrite"] = "created" if created else "overwrite"
+        commit = self._commit_properties(contract)
+        # As `_write_arrow`: the constraints hold once the rows are in, so a
+        # job that stops in between writes the state again.
+        kept = read if isinstance(read, int) else -1
+        first = (
+            CommitProperties(
+                app_transactions=[Transaction(self.app_id, kept)], max_commit_retries=0
+            )
+            if missing
+            else commit
+        )
+        metrics = _native_metrics(mode, rows, 0, 0, len(actions), 0, started)
+        self._check(dt, contract, read)
+        dt.create_write_transaction(
+            actions,
+            mode="overwrite",
+            schema=schema,
+            commit_properties=CommitProperties(
+                custom_metadata={
+                    **(first.custom_metadata or {}),
+                    "operationParameters": {"sverify": mode},
+                    "operationMetrics": metrics,
+                },
+                app_transactions=first.app_transactions,
+                max_commit_retries=0,
+            ),
+        )
+        if missing:
+            # `create_write_transaction` leaves `dt` at the version it read.
+            dt.update_incremental()
+            self._check(dt, contract, kept)
+            dt.alter.add_constraint(missing, commit_properties=commit)
+        return SinkWrite(
+            mode=mode,
+            version=None,
+            contract=contract,
+            inserts=rows,
+            deletes=0,
             constraints=contract.checks,
         )
 
@@ -1303,13 +1444,11 @@ class DeltaSink(_TableSink[DeltaTable]):
         self,
         dt: DeltaTable,
         root: str,
-        mode: Literal["created", "merge"],
         change: SinkChange,
         missing: dict[str, str],
         commit: CommitProperties,
     ) -> tuple[int, int] | None:
-        """Have DuckDB write the files of the state (`created`) or of the
-        change (`merge`), and commit them in one transaction with the
+        """Have DuckDB write the files of the change, and commit them in one transaction with the
         contract and the epoch: the files holding rows the change deletes
         are rewritten without them, and the rows it inserts are a new file,
         as delta-rs's MERGE does. The constraints are the node's proved
@@ -1326,7 +1465,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         raise `PostconditionError`, and nothing is committed."""
         assert change._native is not None
         started = time.monotonic()
-        rows, delta = change._native
+        _, delta = change._native
         writer = change._writer
         assert writer is not None
         schema = change.schema
@@ -1338,7 +1477,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             path = os.path.join(root, name)
             n = writer.copy(sql, path, schema)
             if n:
-                actions.append(_add_action(writer, name, path, schema))
+                actions.append(_add_action(name, path, schema, change._view.store.footer_bounds))
             else:
                 os.remove(path)
             return n
@@ -1347,67 +1486,54 @@ class DeltaSink(_TableSink[DeltaTable]):
         # the commit: a proof can rest on a source fact the files contradict
         # (#3122). DuckDB checks them in one scan; where it cannot read one,
         # the Arrow path writes, and delta-rs checks them.
-        inserting = (
-            writer.rows_sql(rows, schema)
-            if mode == "created"
-            else writer.inserts_sql(delta, schema)
-        )
-        broken = writer.breaking(inserting, _row_checks(change.contract))
+        broken = writer.breaking(writer.inserts_sql(delta, schema), _row_checks(change.contract))
         if broken is None:
             return None
         if broken:
             raise _breaks_constraints(self.location, change.contract, broken)
-        if mode == "created":
-            # An empty table: adding its constraints reads no rows.
-            if missing:
-                dt.alter.add_constraint(missing, commit_properties=_ONCE)
-            inserted, deleted = add(writer.rows_sql(rows, schema)), 0
-        else:
-            # No change still commits the record: the table then holds this
-            # state's epoch, and the next refresh need not replace it (#3756).
-            inserted, deleted = writer.counts(delta)
-            gone: dict[str, list[int]] = {}
-            if deleted:
-                # The files of the version `contract()` read, which the commit
-                # is conditional on: another writer's compaction since makes
-                # the commit fail, not the lookup below (#3745).
-                source = DeltaSource(self.uri, storage_options=self.storage_options)
-                snap = source._native(dt.version())
-                found = writer.deletes_by_file(
-                    change._scan(None if snap is None else snap.scan), delta
-                )
-                if found is None:
-                    return None
-                gone = found
-            if missing:
-                dt.alter.add_constraint(missing, commit_properties=_ONCE)
-            if gone:
-                logged = _file_uris(root, file_stats(dt)) or {}
-                by_local = {v: k for k, v in logged.items()}
-                for file, at in gone.items():
-                    name = f"part-{uuid.uuid4()}-sverify.parquet"
-                    path = os.path.join(root, name)
-                    pos = pa.table({"pos": pa.array(at, pa.int64())})
-                    kept = writer.rewrite(file, pos, path)
-                    copied += kept
-                    if kept:
-                        actions.append(_add_action(writer, name, path, schema))
-                    else:
-                        os.remove(path)
-                    now = int(time.time() * 1000)
+        # No change still commits the record: the table then holds this
+        # state's epoch, and the next refresh need not replace it (#3756).
+        inserted, deleted = writer.counts(delta)
+        gone: dict[str, list[int]] = {}
+        if deleted:
+            # The files of the version `contract()` read, which the commit
+            # is conditional on: another writer's compaction since makes
+            # the commit fail, not the lookup below (#3745).
+            source = DeltaSource(self.uri, storage_options=self.storage_options)
+            snap = source._native(dt.version())
+            found = writer.deletes_by_file(change._scan(None if snap is None else snap.scan), delta)
+            if found is None:
+                return None
+            gone = found
+        if missing:
+            dt.alter.add_constraint(missing, commit_properties=_ONCE)
+        if gone:
+            logged = _file_uris(root, file_stats(dt)) or {}
+            by_local = {v: k for k, v in logged.items()}
+            for file, at in gone.items():
+                name = f"part-{uuid.uuid4()}-sverify.parquet"
+                path = os.path.join(root, name)
+                pos = pa.table({"pos": pa.array(at, pa.int64())})
+                kept = writer.rewrite(file, pos, path)
+                copied += kept
+                if kept:
                     actions.append(
-                        RemoveAction(by_local[file], True, now, os.path.getsize(file), {})
+                        _add_action(name, path, schema, change._view.store.footer_bounds)
                     )
-            if inserted:
-                add(writer.inserts_sql(delta, schema))
+                else:
+                    os.remove(path)
+                now = int(time.time() * 1000)
+                actions.append(RemoveAction(by_local[file], True, now, os.path.getsize(file), {}))
+        if inserted:
+            add(writer.inserts_sql(delta, schema))
         self._check(dt, change.contract, self._read)
         added = sum(isinstance(a, AddAction) for a in actions)
         metrics = _native_metrics(
-            mode, inserted, deleted, copied, added, len(actions) - added, started
+            "merge", inserted, deleted, copied, added, len(actions) - added, started
         )
         logged: dict[str, Any] = {
             **(commit.custom_metadata or {}),
-            "operationParameters": {"sverify": mode},
+            "operationParameters": {"sverify": "merge"},
             "operationMetrics": metrics,
         }
         dt.create_write_transaction(

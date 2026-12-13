@@ -559,6 +559,7 @@ def to_json(report: Report) -> Json:
             "needs": suggested_json(report.ties),
         },
         "dialect_differences": [dataclasses.asdict(d) for d in report.dialect_differences],
+        "sql_front_ends": [dataclasses.asdict(r) for r in report.sql_front_ends],
         "rewrites": {
             "rules": list(report._rewrite_rules),
             "gate": report._run_gate,
@@ -601,6 +602,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
     """`Report.from_json`: see there."""
     from sverify._dialect import DialectDifference
     from sverify.conditions import Inferred
+    from sverify.profiles import Reading
     from sverify.report import Report, TiePlace, black_boxes_from_json
 
     d = json.loads(data) if isinstance(data, str) else data
@@ -655,6 +657,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _run_gates=dict(rewrites["runs"]),
         _proposals=_proposals(rewrites.get("proposals") or []),
         dialect_differences=tuple(DialectDifference(**x) for x in d.get("dialect_differences", [])),
+        sql_front_ends=tuple(Reading(**x) for x in d.get("sql_front_ends", [])),
         rows=d.get("rows"),
         semantics=_portable(d.get("semantics", "portable"), fmt < 4),
         # A verdict is the reference's unless the document says otherwise: a

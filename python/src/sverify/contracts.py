@@ -96,7 +96,7 @@ from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import SverifyWarning as _SverifyWarning
 from sverify._unsupported import Unsupported as _Unsupported
 from sverify._user_text import did_you_mean
-from sverify._verdict import apply_open_measures, split_assumed, verdict
+from sverify._verdict import apply_open_measures, contract_request, split_assumed, verdict
 from sverify.conditions import (
     ON_DATA,
     Inferred,
@@ -181,6 +181,7 @@ if TYPE_CHECKING:
     from sverify.counterexample import Counterexample
     from sverify.observation import Lenses
     from sverify.openlineage import Query
+    from sverify.profiles import Reading
     from sverify.report import ColumnFacts, Issue, Needed, Report, VerificationError
 
 type Policies = dict[str, dict[str, set[Policy | None]]]
@@ -642,7 +643,8 @@ def _refuse_context_named(tables: Mapping[str, Any] | None, *conditions: Any) ->
     if tables is not None and _context.CONTEXT in tables:
         raise ValueError(
             f"tables: {_context.CONTEXT} is the name of the context, the input sverify "
-            "supplies for CURRENT_TIMESTAMP and CURRENT_DATE; give the input another name"
+            "supplies for CURRENT_TIMESTAMP, CURRENT_DATE and the unbound parameters; give the "
+            "input another name"
         )
     for c in _flat_conditions(conditions):
         table = getattr(c, "table", None)  # a `references`' target, else no string
@@ -914,7 +916,10 @@ def verify(
     _distinct(by_input, ensures)
     if context is not None:
         tables = {**(tables or {}), _context.CONTEXT: context}
-        by_input = {**by_input, _context.CONTEXT: [_unique(), *stated]}
+        by_input = {
+            **by_input,
+            _context.CONTEXT: [_unique(), *stated, *_context.clock_ranges(context)],
+        }
     report = infer_bounds(
         transform,
         requires=by_input,
@@ -1766,20 +1771,22 @@ def _prove_once(
     # The context has its one row (D80): verify adds it, and a run binds it
     # (ruling 391, M5). No other input states a lower bound.
     min_rows = {_context.CONTEXT: 1} if _context.CONTEXT in schemas else {}
-    contract = {
-        "requires": req_plans,
-        "ensures": ens_plans,
-        "transform": transform_plan,
-        "keys": keys,
-        "ensures_keys": ensures_keys,
-        "references": foreign_keys,
-        "max_rows": caps,
-        "min_rows": min_rows,
-        "rows_per": per_key,
-        "ranges": ranges,
-        "columns": {t: list(column_names(s)) for t, s in schemas.items()},
-        "text": {t: _declared_text(names(t), cs) for t, cs in requires.items()},
-    }
+    contract = contract_request(
+        req_plans,
+        ens_plans,
+        transform_plan,
+        {
+            "keys": keys,
+            "ensures_keys": ensures_keys,
+            "references": foreign_keys,
+            "max_rows": caps,
+            "min_rows": min_rows,
+            "rows_per": per_key,
+            "ranges": ranges,
+            "columns": {t: list(column_names(s)) for t, s in schemas.items()},
+            "text": {t: _declared_text(names(t), cs) for t, cs in requires.items()},
+        },
+    )
 
     # What the checker needs to report each postcondition's ignored components
     # itself (#1071, `Report.ignores` and `Report.tableIgnores` in
@@ -2062,8 +2069,7 @@ def _prove_once(
             report._hints += division_hints(transform)
     report._hints += contradictions(requires, schemas)
     report.dialect_differences = tuple(differences)
-    if not isinstance(transform, str):
-        report._sql_front_ends = _sql_front_ends(transform)
+    report.sql_front_ends = _sql_front_ends(transform)
     if later is not None and missed:
         kept = mentioned()
 
@@ -2135,13 +2141,16 @@ def _partial_sum(expr: str, partial: PartialSums, shown: Any) -> str | None:
     )
 
 
-def _sql_front_ends(transform: Any) -> tuple[str, ...]:
-    """The front-ends of the `sv.sql` steps of `transform` other than DuckDB's."""
+def _sql_front_ends(transform: Any) -> tuple[Reading, ...]:
+    """The front-ends that read the SQL of `transform`, one per dialect: its
+    `sv.sql` steps', or DuckDB's for a SQL string."""
     from sverify.ibis_substrait.relations import SQLModel
-    from sverify.profiles import front_end_label
+    from sverify.profiles import read_by
 
+    if isinstance(transform, str):
+        return (read_by(SQL_DIALECT),)
     found = {op.dialect for op in transform.op().find(SQLModel)}
-    return tuple(front_end_label(d) for d in sorted(found - {None, SQL_DIALECT}))
+    return tuple(read_by(d) for d in sorted(found - {None}))
 
 
 def _finite_bounds(
@@ -3363,7 +3372,6 @@ class ContractedTransform:
         """The `Report` of the proof of the postconditions in the last call,
         or None before the first call: the report of this transform, as a
         node's `report` is the node's."""
-        self._counterexamples: int | None = None
         self._cache: dict[tuple, Report] = {}
         functools.update_wrapper(self, fn)
 
@@ -3410,6 +3418,7 @@ class ContractedTransform:
         inputs: Collection[str] = (),
         infer: bool = False,
         unread: Mapping[str, ibis.Schema] | None = None,
+        counterexamples: int | None = None,
     ) -> Report:
         """Prove `ensures` of `body`, inferring bounds on the tables in
         `inputs` with `infer` (`infer_bounds`). `unread` holds the schemas
@@ -3429,9 +3438,7 @@ class ContractedTransform:
                 "ibis.literal(...)"
             )
         inputs = frozenset(inputs)
-        budget = (
-            default_counterexamples() if self._counterexamples is None else self._counterexamples
-        )
+        budget = default_counterexamples() if counterexamples is None else counterexamples
         key = (
             tag,
             inputs,
@@ -3486,6 +3493,7 @@ class ContractedTransform:
         conds: list[Condition],
         found: list[Discharged],
         entry: Collected | None = None,
+        counterexamples: int | None = None,
     ) -> _Abstraction:
         """Discharge this transformation's preconditions on a derived input by
         proving them from what produced it (assume-guarantee composition).
@@ -3511,7 +3519,13 @@ class ContractedTransform:
         )
         if not needed:
             return out
-        report = self._verify(inner.body, inner.assumptions, needed, f"link {param}")
+        report = self._verify(
+            inner.body,
+            inner.assumptions,
+            needed,
+            f"link {param}",
+            counterexamples=counterexamples,
+        )
         unproved = [c for c, e in _paired(needed, report) if not e.proved]
         if not unproved:
             return out
@@ -3601,6 +3615,9 @@ class ContractedTransform:
             counterexamples: Inputs tried per unproved postcondition for one
                 that breaks it (`sverify.counterexample`); 0 skips the
                 search. Default: `default_counterexamples()`, as a call uses.
+                A transform with an input of that name takes it as the input,
+                and searches with the default, unless the input is given by
+                position.
             **kwargs: The inputs by parameter name, likewise.
 
         Returns:
@@ -3611,6 +3628,12 @@ class ContractedTransform:
                 one is no table or schema (a source or a node: check the
                 transform on its `schema` instead).
         """
+        if (
+            counterexamples is not None
+            and "counterexamples" in self.signature.parameters
+            and "counterexamples" not in self.signature.bind_partial(*args).arguments
+        ):
+            kwargs["counterexamples"], counterexamples = counterexamples, None
         bound = self.signature.bind(*args, **kwargs)
         for name, value in bound.arguments.items():
             if isinstance(value, ir.Table):
@@ -3623,14 +3646,16 @@ class ContractedTransform:
                     f"not {type(value).__name__}"
                 )
             bound.arguments[name] = ibis.table(value, name=name)
-        before = self._counterexamples
-        self._counterexamples = counterexamples
         try:
-            self._build(bound.args, bound.kwargs, node=False, raise_unproved=False)
+            self._build(
+                bound.args,
+                bound.kwargs,
+                node=False,
+                raise_unproved=False,
+                counterexamples=counterexamples,
+            )
         except _VerificationError as e:  # from a link of a composed input
             self.report = e.report
-        finally:
-            self._counterexamples = before
         assert self.report is not None
         return self.report
 
@@ -3641,6 +3666,7 @@ class ContractedTransform:
         *,
         node: bool,
         raise_unproved: bool = True,
+        counterexamples: int | None = None,
     ) -> ir.Table:
         """The result and its proof. A `node` result (`nodes.derive`, on
         placeholder tables) has its runtime-checked postconditions checked
@@ -3675,7 +3701,7 @@ class ContractedTransform:
                 if self.check_requires:
                     self._check_on_data(value, param, conds, found)
                 continue
-            link = self._link(param, value, conds, found, entry)
+            link = self._link(param, value, conds, found, entry, counterexamples)
             _merge(external, link.external)
             _merge_policies(policies, link.policies)
             unproved_links += link.unproved_links
@@ -3708,6 +3734,7 @@ class ContractedTransform:
             {*base, *plain},
             self.on_inferred != "off",
             unread,
+            counterexamples,
         )
         # Inferred bounds on the inputs are preconditions like the rest:
         # checked on the data (or proved from metadata) and passed on,

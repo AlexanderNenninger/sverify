@@ -9,7 +9,7 @@
   "handling": "The lift refuses a number with an underscore not between two digits (`_check_numbers`).",
   "found_by": "sqllogictest replay through the lift, `parser/digit_separators.test`, `parser/unquoted_underscore_digit_identifiers.test`",
   "files": [
-    "python/src/sverify/sql_lift/_base.py"
+    "engines/duckdb/src/sverify_duckdb/sql.py"
   ],
   "checked": [
     {

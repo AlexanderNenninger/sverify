@@ -209,7 +209,16 @@ def validate(docs: dict[Path, Fact], root: Path = ROOT, functions: Path = FUNCTI
     repeat, checklist items and rows that do not exist, an `evidence` level
     other than the provenance's strongest, and references to files, probes or
     facts that do not exist."""
-    import jsonschema  # Imported here: it takes most of a second, and `load` doesn't need it.
+    # Imported here, and without `rfc3987_syntax`: `jsonschema` imports that optional
+    # package for its `format` checks, compiling its grammars (0.4 s), and the schema
+    # has no `format` and the validator no format checker.
+    if "jsonschema" not in sys.modules and "rfc3987_syntax" not in sys.modules:
+        sys.modules["rfc3987_syntax"] = None  # type: ignore[assignment]
+        try:
+            import jsonschema
+        finally:
+            del sys.modules["rfc3987_syntax"]
+    import jsonschema
 
     validator = jsonschema.Draft202012Validator(json.loads((root / SCHEMA.name).read_text()))
     repo = root.parent
@@ -443,6 +452,39 @@ def profile_problems(docs: dict[Path, Fact], root: Path = ROOT) -> list[str]:
     return problems
 
 
+def superseded_citations(docs: dict[Path, Fact], root: Path = ROOT) -> list[str]:
+    """Where a Lean source cites a fact that a later one supersedes (#3601): a choice
+    row, an observation row, a rerun, a rendering or a lowering entry. A row resting on
+    such a fact says nothing of the version its successor found different, so it cites
+    the successor, or a fact that still holds, instead. Citing it stays right only for a
+    profile not probed at the successor's version: the table rests on the old one."""
+    from sverify import _lean_tables
+
+    repo = root.parent
+    versions = {
+        e: p.get("versions") or [] for e, p in _lean_tables.export("options")["profiles"].items()
+    }
+    byid = {f["id"]: f for f in docs.values()}
+    stale = {
+        i: f["superseded_by"]
+        for i, f in byid.items()
+        if "superseded_by" in f
+        and byid.get(f["superseded_by"], {}).get("engine_version") in versions.get(f["engine"], [])
+    }
+    if not stale:
+        return []
+    cited = re.compile(r'"(' + "|".join(map(re.escape, sorted(stale))) + r')"')
+    sources = subprocess.run(
+        ["git", "ls-files", "*.lean"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.split()
+    problems = []
+    for name in sources:
+        for n, line in enumerate((repo / name).read_text(encoding="utf-8").splitlines(), 1):
+            for m in cited.finditer(line):
+                problems.append(f"{name}:{n}: cites {m[1]}, superseded by {stale[m[1]]}")
+    return problems
+
+
 Coverage = dict[str, dict[str, list[str]]]
 
 
@@ -563,7 +605,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"wrote {TRACKING}")
         return
     docs = load()
-    problems = validate(docs) + profile_problems(docs)
+    problems = validate(docs) + profile_problems(docs) + superseded_citations(docs)
     if problems:
         sys.exit("\n".join(problems))
     if args.strict:

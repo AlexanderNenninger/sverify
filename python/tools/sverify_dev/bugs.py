@@ -76,12 +76,28 @@ def validate(docs: dict[Path, Bug], root: Path = ROOT) -> list[str]:
         for file in b.get("files", []):
             if not (repo / file).exists():
                 problems.append(f"{where}: no file {file}")
+        problems += [f"{where}: {m}" for m in _unlisted_workarounds(b, repo)]
         for fact in b.get("facts", []):
             if fact not in fact_ids:
                 problems.append(f"{where}: no fact {fact}")
         if classify(b) == "report" and "title" not in b:
             problems.append(f"{where}: a bug to report has a title (REPORT.md lists it)")
     return problems
+
+
+def _unlisted_workarounds(b: dict, repo: Path) -> list[str]:
+    """The private names `handling` gives in backticks (`_check_using`) that
+    none of the record's `files` defines: a workaround renamed or moved
+    since the record was written (#3579)."""
+    sources = [(repo / f).read_text() for f in b.get("files", []) if (repo / f).is_file()]
+    handling = b.get("handling", "")
+    text = handling if isinstance(handling, str) else " ".join(handling)
+    out = []
+    for name in dict.fromkeys(re.findall(r"`(_[A-Za-z]\w*)`", text)):
+        defined = re.compile(rf"^\s*(?:def|class)\s+{name}\b|^\s*{name}\s*[:=]", re.M)
+        if not any(defined.search(src) for src in sources):
+            out.append(f"`{name}` in handling is defined in none of its files")
+    return out
 
 
 #: The classes of the report, in its order, with what each means.

@@ -3945,8 +3945,10 @@ class Translator:
         tolerance. The form runs only where none of the run's checks is an
         issue of the condition (`Translator.checks`: the checker found the
         plan free of them), so nothing in it can raise (ruling 424, amendment
-        E); the step from the plan's range join to it is trusted until #3833
-        proves it.
+        E). It is the form `AsofSite.tolerated` states, for a site the checker
+        reads as the builder's ranking with the bound and the `on` column
+        numbers of one kind (`ranked`, `tolerance_kinded`), and
+        `Rel.tolerateSites_refines` proves that it refines the plan (#3833).
 
         Raises:
             Unsupported: A key or the `on` column has a type `join_asof` is not
@@ -4046,11 +4048,14 @@ class Translator:
                     "`on - tolerance` cannot overflow, or run it with engine='duckdb' "
                     f"({ISSUE_3833})"
                 )
-            if dtypes[lon] in (pl.String, pl.Boolean):
-                # A tolerance is read on numbers of one kind (ruling 424 G7).
+            if not (site.get("ranked") and site.get("tolerance_kinded")):
+                # The form `Rel.tolerateSites_refines` proves (#3833): the builder's
+                # ranking, the bound and the `on` column numbers of one kind (ruling
+                # 424 G6, G7 and amendment H).
                 raise Unsupported(
-                    f"asof_join is not run on Polars: a tolerance on a {dtypes[lon]} `on` "
-                    f"column; {ASOF_EXITS}"
+                    "asof_join is not run on Polars: its tolerance is run natively only for "
+                    "`sverify.asof_join`'s ranking with the bound and the `on` column numbers "
+                    f"of one kind; {ASOF_EXITS}"
                 )
             on = conds[0].expr
             for c in conds[1:]:
