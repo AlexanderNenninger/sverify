@@ -142,9 +142,8 @@ def _encloses(node: sge.Expr, cte: sge.CTE) -> bool:
 
 def _declared_names(tree: sge.Expr, src: sge.Expr) -> list[tuple[str, bool]] | None:
     """The column names `src` declares, each with whether its spelling is read
-    here: an input table's schema, or the aliases of a CTE's or a subquery's
-    selects. A select without an alias is not read (False): DuckDB spells it
-    as its own source declares it. None where the names can't be read at all
+    here: an input table's schema, or a CTE's or a subquery's selects
+    (`_select_name`). None where the names can't be read at all
     (a `*`, an unknown table, a CTE name used twice or only out of scope:
     DuckDB takes the innermost in scope, and the table where none is)."""
     if isinstance(src, sge.Subquery):
@@ -168,7 +167,24 @@ def _declared_names(tree: sge.Expr, src: sge.Expr) -> list[tuple[str, bool]] | N
         for e in inner.expressions
     ):
         return None
-    return [(e.alias_or_name, isinstance(e, sge.Alias)) for e in inner.expressions]
+    return [_select_name(tree, inner, e) for e in inner.expressions]
+
+
+def _select_name(tree: sge.Expr, select: sge.Select, e: sge.Expr) -> tuple[str, bool]:
+    """A select's output name, and whether its spelling is read: an alias as
+    written, or a column of the select's one source (a table or a CTE in
+    scope, no join) as that source declares it, as DuckDB spells it."""
+    if isinstance(e, sge.Alias):
+        return e.alias, True
+    src = select.args.get("from_")
+    src = src.this if isinstance(src, sge.From) else None
+    if not isinstance(e, sge.Column) or select.args.get("joins") or not isinstance(src, sge.Table):
+        return e.alias_or_name, False
+    if e.table and e.table.lower() != src.alias_or_name.lower():
+        return e.alias_or_name, False
+    names = _declared_names(tree, src)
+    found = [(d, ok) for d, ok in names or [] if d.lower() == e.name.lower()]
+    return found[0] if len(found) == 1 else (e.name, False)
 
 
 def _unpivot(tree: sge.Expr) -> sge.Expr:
@@ -180,8 +196,9 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
     An unlabelled column's row is named as `src` declares the column, not as
     the `IN` list spells it: DuckDB resolves names without case, and names the
     row by the declaration (#4076). Where the declaration can't be read (a
-    select without an alias, a `*`, a CTE name used twice), or matches the
-    name more than once, an unlabelled column is refused."""
+    `*`, a column selected over a join, a CTE name used twice or out of
+    scope), or matches the name more than once, an unlabelled column is
+    refused."""
 
     def node(n: sge.Expr) -> sge.Expr:
         pivots = n.args.get("pivots") if isinstance(n, sge.Table | sge.Subquery) else None

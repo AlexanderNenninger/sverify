@@ -104,7 +104,7 @@ QUERIES = [
     "SELECT col0 + col1 AS s FROM (VALUES (1, 2), (3, 4))",
     # #804: UNPIVOT, and its UNNEST form, as a UNION ALL.
     "SELECT id, k, v FROM orders UNPIVOT (v FOR k IN (amount, qty))",
-    "SELECT * FROM (SELECT id, qty AS qty, price AS price FROM orders) UNPIVOT INCLUDE NULLS"
+    "SELECT * FROM (SELECT id, qty, price FROM orders) UNPIVOT INCLUDE NULLS"
     " (v FOR k IN (qty, price AS 'p'))",
     "SELECT u.k, count(*) AS n FROM orders UNPIVOT (v FOR k IN (amount, qty)) AS u GROUP BY u.k",
     "SELECT id, unnest(['amount', 'qty']) AS k, unnest([amount, qty]) AS v FROM orders",

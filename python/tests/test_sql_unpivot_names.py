@@ -36,6 +36,17 @@ def _duckdb(sql: str) -> list[tuple]:
         "UNPIVOT(sales FOR month IN (jan, feb))",
         "WITH s AS (SELECT empid, jan AS Jan, feb AS Feb FROM monthly_sales) "
         "SELECT * FROM s UNPIVOT(sales FOR month IN (JAN, feb))",
+        # A select without an alias over one source: DuckDB spells the column as the source
+        # declares it, not as the select spells it.
+        "SELECT * FROM (SELECT empid, jan, feb FROM monthly_sales) "
+        "UNPIVOT(sales FOR month IN (jan, feb))",
+        "SELECT * FROM (SELECT monthly_sales.jan, monthly_sales.feb FROM monthly_sales) "
+        "UNPIVOT(sales FOR month IN (jan, feb))",
+        "WITH s AS (SELECT jan, feb FROM monthly_sales) "
+        "SELECT * FROM (SELECT JAN, FEB FROM s) UNPIVOT(sales FOR month IN (jan, feb))",
+        # The coverage target's shape (relations: UNPIVOT).
+        "SELECT empid, month, sales FROM (SELECT empid, jan, Feb FROM monthly_sales) "
+        "UNPIVOT (sales FOR month IN (jan, feb))",
     ],
 )
 def test_the_row_is_named_as_the_input_declares_the_column(sql: str) -> None:
@@ -66,13 +77,9 @@ def test_an_alias_names_the_column_as_written() -> None:
     [
         # A `*`: the names are not read.
         "SELECT * FROM (SELECT * FROM monthly_sales) UNPIVOT(sales FOR month IN (jan, feb))",
-        # A select without an alias: DuckDB spells it as declared (`Jan`), not as selected.
-        "SELECT * FROM (SELECT empid, jan, feb FROM monthly_sales) "
-        "UNPIVOT(sales FOR month IN (jan, feb))",
-        "WITH s AS (SELECT jan, feb FROM monthly_sales) "
-        "SELECT * FROM s UNPIVOT(sales FOR month IN (jan, feb))",
-        "SELECT * FROM (SELECT monthly_sales.jan, monthly_sales.feb FROM monthly_sales) "
-        "UNPIVOT(sales FOR month IN (jan, feb))",
+        # A select without an alias over a join: its source is not read.
+        "SELECT * FROM (SELECT a.empid, a.jan, b.feb FROM monthly_sales a "
+        "JOIN monthly_sales b ON a.empid = b.empid) UNPIVOT(sales FOR month IN (jan, feb))",
         # Two CTEs named `s`: DuckDB takes the innermost in scope (`jAN`).
         "WITH s AS (SELECT Jan AS Jan, Feb AS Feb FROM monthly_sales) SELECT * FROM "
         "(WITH s AS (SELECT Jan AS jAN, Feb AS fEB FROM monthly_sales) "
