@@ -582,7 +582,7 @@ theorem asofMask_eq {n m ron : Nat} {b : Expr} {z : Row} (hz : z.length = n + m)
       rfl
     rw [List.map_congr_left hpt]
     cases T
-    · simp
+    · simp only [Bool.false_eq_true, ↓reduceIte, List.map_const', List.length_range]
     · simp only [↓reduceIte]
       rw [map_range_getD_off (z ++ [Value.int t]) n m (by simp; omega),
         List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega),
@@ -615,15 +615,6 @@ theorem flatMap_congr_mem {α β : Type} {f g : α → List β} :
   | a :: l, h => by
     rw [List.flatMap_cons, List.flatMap_cons, h a List.mem_cons_self,
       flatMap_congr_mem fun b hb => h b (List.mem_cons_of_mem _ hb)]
-
-omit [Boxes.Ambient] in
-theorem flatMap_append_perm {α β : Type} (f g : α → List β) :
-    ∀ l : List α, List.Perm (l.flatMap fun a => f a ++ g a) (l.flatMap f ++ l.flatMap g)
-  | [] => by simp
-  | a :: l => by
-    simp only [List.flatMap_cons, List.append_assoc]
-    exact (((flatMap_append_perm f g l).append_left (g a)).trans
-      (List.perm_append_comm_assoc _ _ _)).append_left (f a)
 
 omit [Boxes.Ambient] in
 theorem flatMap_ite_singletonB {α β : Type} (p : α → Bool) (f : α → β) :
@@ -1023,9 +1014,8 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
     have h1 := ((List.filter_append_perm keep (firstsOf [c] [] s')).map mask0).symm
     rw [List.map_append] at h1
     have h2 : ((firstsOf [c] [] s').filter keep).map mask0 = (firstsOf [c] [] s').filter keep := by
-      conv_rhs => rw [← List.map_id ((firstsOf [c] [] s').filter keep)]
-      exact List.map_congr_left fun z hz =>
-        hkeepId z (hFsub z (List.mem_filter.mp hz).1) (List.mem_filter.mp hz).2
+      refine (List.map_congr_left (g := id) fun z hz => ?_).trans (List.map_id _)
+      exact hkeepId z (hFsub z (List.mem_filter.mp hz).1) (List.mem_filter.mp hz).2
     have h3 : ((firstsOf [c] [] s').filter fun z => !keep z).map mask0 =
         (((firstsOf [c] [] s').filter fun z => !keep z).map (·.take n)).map
           (· ++ List.replicate m .null) := by
@@ -1089,7 +1079,7 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
       · rw [List.isEmpty_iff.mp he]
         simp [hkeep, hpad xr hx']
     rw [flatMap_congr_mem hper]
-    refine List.Perm.trans ?_ (flatMap_append_perm _ _ x).symm
+    refine List.Perm.trans ?_ (flatMap_append_perm x _ _).symm
     rw [flatMap_ite_singletonB, ← List.filter_flatMap]
     exact ((hs'.trans hj).filter keep).append (List.Perm.refl _)
   have hNnull : ∀ p ∈ (x.filter Q).map (· ++ List.replicate m .null), p.getD k.col .null = .null := by
@@ -1319,10 +1309,10 @@ theorem AsofSite.tolerated_refines {cat : Catalog} {tk : String → List Kind} (
   refine AsofLayer.apply_refines ?_ pre.reverse
   cases hty : s.type
   · simp only [AsofSite.toleranceLayers, hty, AsofSite.boundConj, List.reverse_cons,
-      List.reverse_nil, List.nil_append, List.cons_append, List.singleton_append, AsofLayer.apply]
+      List.reverse_nil, List.nil_append, List.cons_append, AsofLayer.apply]
     exact asofInner_refines hcat hk hC hem hon
   · simp only [AsofSite.toleranceLayers, hty, AsofSite.boundConj, List.reverse_cons,
-      List.reverse_nil, List.nil_append, List.cons_append, List.singleton_append, AsofLayer.apply]
+      List.reverse_nil, List.nil_append, List.cons_append, AsofLayer.apply]
     exact asofLeft_refines hcat hk hC hem hon
 
 /-! ## The whole plan -/
