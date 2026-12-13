@@ -43,10 +43,24 @@ def test_sqlglot_range():
     except metadata.PackageNotFoundError:
         pytest.skip("sverify is not installed")
     (sqlglot_req,) = [r for r in map(Requirement, requires) if r.name == "sqlglot" and not r.marker]
-    # From the version SQLMesh pins to the one fakesnow pins, and the
-    # development environment resolves inside it (#2955).
-    assert "30.8.0" in sqlglot_req.specifier
-    assert "30.7.9" not in sqlglot_req.specifier
+    # The version the tests run, which fakesnow pins (#2955, #3578).
+    assert "30.35.0" in sqlglot_req.specifier
+    assert "30.34.9" not in sqlglot_req.specifier
     assert "30.35.9" in sqlglot_req.specifier
     assert "30.36.0" not in sqlglot_req.specifier
     assert sqlglot.__version__ in sqlglot_req.specifier
+
+
+def test_ibis_is_capped_at_the_next_major():
+    """The Ibis producer reads Ibis's operations, so an Ibis nobody tested is
+    out of range; the PR that moves the lock raises the cap (#3582)."""
+    try:
+        requires = metadata.requires("sverify") or []
+    except metadata.PackageNotFoundError:
+        pytest.skip("sverify is not installed")
+    ibis_reqs = [r for r in map(Requirement, requires) if r.name == "ibis-framework"]
+    assert ibis_reqs
+    for req in ibis_reqs:
+        assert "12.0.0" in req.specifier
+        assert "13.0.0" not in req.specifier
+        assert ibis.__version__ in req.specifier
