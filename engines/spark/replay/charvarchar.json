@@ -215,21 +215,21 @@
    "line": 1235,
    "query": "e26bb3fc962f30b1",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_varchar",
    "issue": 3499
   },
   {
    "line": 1243,
    "query": "211f9153c0d7663e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_varchar",
    "issue": 3499
   },
   {
    "line": 1251,
    "query": "28ab6c872f0485b3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_varchar",
    "issue": 3499
   }
  ]

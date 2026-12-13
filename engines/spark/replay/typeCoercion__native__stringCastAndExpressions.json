@@ -217,7 +217,7 @@
    "line": 612,
    "query": "1c2b02c6252f4b08",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_tuple",
    "issue": 3499
   },
   {
