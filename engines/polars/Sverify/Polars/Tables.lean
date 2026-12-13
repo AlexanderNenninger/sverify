@@ -21,7 +21,12 @@ def Profile.polars.table : ProfileTable where
     (none, "overflow", .oneOf ["SILENT"]),
     (none, "on_division_by_zero", .oneOf ["NULL"]),
     (some "fp.div", "on_division_by_zero", .oneOf ["IEEE"]),
+    -- `%` of doubles by a zero is NaN, IEEE's (polars-double-modulus).
+    (some "fp.mod", "on_division_by_zero", .oneOf ["IEEE"]),
     (none, "on_domain_error", .oneOf ["NAN"]),
+    -- `arctan2(0, 0)` is 0 and `arctan2(±0, x < 0)` is `±π` (polars-atan2), a finite
+    -- value no behaviour of the option names: uncharacterized.
+    (some "fp.atan2", "on_domain_error", .loose ["NAN", "NULL", "ERROR"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "division_type", .oneOf ["FLOOR"]),
@@ -217,8 +222,9 @@ def Profile.polars.obs : ObsTable := [
   -- DuckDB's `lo · (1 - w) + hi · w` has neither.
   (none, "quantile_interp",
     { ObsRow.quantGuard "Polars's" "polars-quantile" with engine := some "in-memory" }),
-  -- `max` is NaN where the group holds one; `min`, which skips NaN, agrees
-  -- with NaN as the greatest double (`Polars.min_ignore_nan`).
+  -- `min` and `max` skip NaN unless every value is NaN (polars-min-max-nan): `min`
+  -- agrees with NaN as the greatest double (`Polars.min_ignore_nan`), and the
+  -- `max_nan_greatest` shim makes `max` NaN where the group holds one.
   (some "agg.order", "nan_order", ({ ObsRow.shimmed "max_nan_greatest"
       "MAX written as NaN where the group holds one" ["polars-min-max-nan"] with
     note := "MIN and MAX. Over a window, the fold skips NaN and `shims.min_ignore_nan` reads NaN where every value of the frame is NaN (`Polars.min_ignore_nan`); MAX reads `shims.max_nan_greatest` of the frame." }).proved
