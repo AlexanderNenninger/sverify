@@ -2273,7 +2273,8 @@ def Measure.finiteMayOverflow (m : Measure) (grp : Relation) : Bool :=
 -- The issue's group may overflow in an order that adds the finite values
 -- first; one value well inside the margin beside an infinity may not, nor
 -- may small values.
-#guard let big := Value.float (FloatCode.ofFloat 1.7e308)
+#guard letI := Boxes.Ambient.none
+  let big := Value.float (FloatCode.ofFloat 1.7e308)
   let grp (vs : List Value) : Relation := vs.map ([·])
   let m : Measure := { fn := .fsum, arg := .field 0 }
   m.finiteMayOverflow (grp [big, big, .float FloatCode.negInf]) &&
