@@ -1,7 +1,10 @@
 """Spark 4.3.0 (ANSI): an as-of join written as a union of both sides and one window,
-against Spark's own `ASOF JOIN` on the grid of spark-asof-join (#3933): ties, NULL keys,
-NULL `t`, doubles, the column types, two keys, no key, and how the time of each form
-grows with the rows of a key group."""
+in the shape sverify's Spark dialect writes it (`Spark.asof_join`, #3933, ruling 440),
+against Spark's own `ASOF JOIN`: the grid of spark-asof-join (ties, NULL keys, NULL
+`t`, doubles, the column types, two keys, no key), the zeros by themselves, sides of
+two integer or float widths, a matched row of NULLs, a chained join, shuffled sides,
+the type of every carried column (binary and map among them), the operators Spark
+plans, and how the time of each form grows with the rows of a key group."""
 
 import sys
 import time
@@ -20,31 +23,41 @@ spark = (
 spark.sparkContext.setLogLevel("OFF")
 print("spark", spark.version)
 
+Casts = dict[str, str]
+
 
 def asof(left: str, right: str, keys: list[str], inner: bool = False) -> str:
-    """Spark's own join: each left row `(keys, t, id)` with its right row `(keys, t, v)`."""
-    on = f" ON {' AND '.join(f'l.{k} = r.{k}' for k in keys)}" if keys else ""
+    """Spark's own join as a FROM clause over `la` and `ra`."""
+    on = f" ON {' AND '.join(f'la.{k} = ra.{k}' for k in keys)}" if keys else ""
     kind = "ASOF JOIN" if inner else "LEFT ASOF JOIN"
-    return (
-        f"SELECT l.id, r.v, r.t AS rt FROM ({left}) l {kind} ({right}) r "
-        f"MATCH_CONDITION (l.t >= r.t){on}"
-    )
+    return f"({left}) la {kind} ({right}) ra MATCH_CONDITION (la.t >= ra.t){on}"
 
 
-def window(left: str, right: str, keys: list[str], inner: bool = False) -> str:
-    """The same join as one sort: both sides in one relation, the right rows first at
+def window(
+    left: str, right: str, keys: list[str], inner: bool = False, casts: Casts | None = None
+) -> str:
+    """The same join as one sort, as a FROM clause: one derived table `la` that holds
+    the left side's columns and a struct column `ra`, the matched right row.
+
+    Both sides go into one relation, each row whole in a struct of its side, beside its
+    key and time at the type they are compared at (`casts`). The right rows sort first at
     equal times, and each left row takes the last right row before it."""
-    ks = "".join(f"{k}, " for k in keys)
-    usable = " AND ".join(f"{c} IS NOT NULL" for c in [*keys, "t"])
-    part = f"PARTITION BY {', '.join(keys)} " if keys else ""
+    casts = casts or {}
+    col = lambda a, c: f"CAST({a}.{c} AS {casts[c]})" if c in casts else f"{a}.{c}"  # noqa: E731
+    lk = "".join(f"{col('la', k)} AS _k{i}, " for i, k in enumerate(keys))
+    rk = "".join(f"{col('ra', k)} AS _k{i}, " for i, k in enumerate(keys))
+    usable = " AND ".join(f"ra.{c} IS NOT NULL" for c in [*keys, "t"])
+    part = f"PARTITION BY {', '.join(f'_k{i}' for i in range(len(keys)))} " if keys else ""
     return (
-        "SELECT id, m.v AS v, m.t AS rt FROM (SELECT side, id, "
-        "last_value(CASE WHEN side = 0 THEN named_struct('t', t, 'v', v) END, true) OVER ("
-        f"{part}ORDER BY t ASC NULLS FIRST, side ASC "
-        "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS m FROM ("
-        f"SELECT 1 AS side, {ks}t, id, NULL AS v FROM ({left}) UNION ALL "
-        f"SELECT 0 AS side, {ks}t, NULL AS id, v FROM ({right}) WHERE {usable})) "
-        "WHERE side = 1" + (" AND m IS NOT NULL" if inner else "")
+        "(SELECT _l.*, _m AS ra FROM (SELECT _side, _l, last_value(_r, true) OVER ("
+        f"{part}ORDER BY _t ASC NULLS FIRST, _side ASC "
+        "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS _m FROM ("
+        f"SELECT 1 AS _side, {lk}{col('la', 't')} AS _t, struct(la.*) AS _l, NULL AS _r "
+        f"FROM ({left}) AS la UNION ALL "
+        f"SELECT 0 AS _side, {rk}{col('ra', 't')} AS _t, NULL AS _l, struct(ra.*) AS _r "
+        f"FROM ({right}) AS ra WHERE {usable})) WHERE _side = 1"
+        + (" AND _m IS NOT NULL" if inner else "")
+        + ") AS la"
     )
 
 
@@ -78,20 +91,79 @@ RF = values(
 L2 = values("(1,'a',5,1),(1,'b',5,2),(1,NULL,5,3),(NULL,'a',5,4),(2,'a',1,5)", "k,j,t,id")
 R2 = values("(1,'a',4,100),(1,'b',6,101),(1,NULL,1,102),(NULL,'a',1,103),(2,'a',1,104)", "k,j,t,v")
 
-
-def typed(left: str, right: str) -> tuple[str, str, list[str]]:
-    return values(left, "t,id"), values(right, "t,v"), []
+Case = tuple[str, str, list[str], Casts]
 
 
-CASES: dict[str, tuple[str, str, list[str]]] = {
-    "grid by k": (L, R, ["k"]),
-    "grid, no key": (L, R, []),
-    "empty right": (L, f"SELECT * FROM ({R}) WHERE false", ["k"]),
-    "empty left": (f"SELECT * FROM ({L}) WHERE false", R, ["k"]),
+def typed(left: str, right: str, casts: Casts | None = None) -> Case:
+    return values(left, "t,id"), values(right, "t,v"), [], casts or {}
+
+
+BIG = {"k": "BIGINT", "t": "BIGINT"}
+CASES: dict[str, Case] = {
+    "grid by k": (L, R, ["k"], BIG),
+    "grid, no key": (L, R, [], BIG),
+    "grid by k, both sides shuffled": (
+        f"SELECT * FROM ({L}) ORDER BY hash(id, 7)",
+        f"SELECT * FROM ({R}) ORDER BY hash(v, 3)",
+        ["k"],
+        BIG,
+    ),
+    "empty right": (L, f"SELECT * FROM ({R}) WHERE false", ["k"], BIG),
+    "empty left": (f"SELECT * FROM ({L}) WHERE false", R, ["k"], BIG),
     "equal left rows": typed("(5,1),(5,1)", "(5,100)"),
-    "doubles by k": (LF, RF, ["k"]),
-    "doubles, no key": (LF, RF, []),
-    "two keys": (L2, R2, ["k", "j"]),
+    "doubles by k": (LF, RF, ["k"], {"k": "DOUBLE", "t": "DOUBLE"}),
+    "doubles, no key": (LF, RF, [], {"t": "DOUBLE"}),
+    # The zeros by themselves: the only candidate of a left zero is the other zero.
+    "left -0.0, right 0.0, in t": typed("(-0D,1)", "(0D,100)", {"t": "DOUBLE"}),
+    "left 0.0, right -0.0, in t": typed("(0D,1)", "(-0D,100)", {"t": "DOUBLE"}),
+    "left -0.0, right 0.0, in k": (
+        values("(-0D,5,1)", "k,t,id"),
+        values("(0D,4,100)", "k,t,v"),
+        ["k"],
+        {"k": "DOUBLE"},
+    ),
+    "left 0.0, right -0.0, in k": (
+        values("(0D,5,1)", "k,t,id"),
+        values("(-0D,4,100)", "k,t,v"),
+        ["k"],
+        {"k": "DOUBLE"},
+    ),
+    "left NaN, right NaN, in k and t": (
+        values("(double('nan'),double('nan'),1)", "k,t,id"),
+        values("(double('nan'),double('nan'),100),(double('nan'),double('inf'),101)", "k,t,v"),
+        ["k"],
+        {"k": "DOUBLE", "t": "DOUBLE"},
+    ),
+    "two keys": (L2, R2, ["k", "j"], {"k": "BIGINT", "j": "STRING", "t": "BIGINT"}),
+    # Sides of two widths: the key and the time are cast to the wider on both sides.
+    "INT left, BIGINT right": (
+        values(
+            "(CAST(1 AS INT),CAST(5 AS INT),1),(CAST(2 AS INT),CAST(2147483647 AS INT),2)", "k,t,id"
+        ),
+        values("(1L,4L,100),(2L,2147483648L,101),(2L,2147483647L,102)", "k,t,v"),
+        ["k"],
+        BIG,
+    ),
+    "FLOAT left, DOUBLE right": (
+        values(
+            "(CAST(0.1 AS FLOAT),CAST(0.1 AS FLOAT),1),"
+            "(CAST(2 AS FLOAT),CAST(16777216 AS FLOAT),2)",
+            "k,t,id",
+        ),
+        values(
+            "(CAST(CAST(0.1 AS FLOAT) AS DOUBLE),0.1D,100),(0.1D,0D,101),(2D,16777217D,102),"
+            "(2D,16777215D,103)",
+            "k,t,v",
+        ),
+        ["k"],
+        {"k": "DOUBLE", "t": "DOUBLE"},
+    ),
+    "a matched right row of NULLs": (
+        values("(1,5,1),(2,5,2)", "k,t,id"),
+        f"SELECT k, t, CAST(NULL AS INT) AS v FROM ({values('(1,4,0)', 'k,t,v')})",
+        ["k"],
+        BIG,
+    ),
     "BIGINT bounds": typed(
         "(9223372036854775807L,1),(-9223372036854775808L,2),(0L,3)",
         "(-9223372036854775808L,10),(9223372036854775807L,11)",
@@ -121,13 +193,16 @@ CASES: dict[str, tuple[str, str, list[str]]] = {
         values("(true,5,1),(false,5,2),(CAST(NULL AS BOOLEAN),5,3)", "k,t,id"),
         values("(true,4,1),(false,5,2),(CAST(NULL AS BOOLEAN),5,3)", "k,t,v"),
         ["k"],
+        {},
     ),
     "string key, case and spaces": (
         values("('a',5,1),('A',5,2),('a ',5,3),('',5,4)", "k,t,id"),
         values("('a',4,10),('A',3,11),('a ',2,12),('',1,13)", "k,t,v"),
         ["k"],
+        {},
     ),
 }
+ITEMS = "la.id, ra.v, ra.t AS rt"
 
 
 def rows(sql: str) -> list[tuple] | str:
@@ -136,7 +211,7 @@ def rows(sql: str) -> list[tuple] | str:
     try:
         return sorted((tuple(r) for r in spark.sql(sql).collect()), key=repr)
     except Exception as e:  # noqa: BLE001 - a probe records what Spark raises
-        return f"{type(e).__name__}: {' '.join(str(e).split())[:110]}"
+        return f"{type(e).__name__}: {' '.join(str(e).split())[:160]}"
 
 
 def same(a: list[tuple] | str, b: list[tuple] | str) -> bool:
@@ -152,38 +227,129 @@ def same(a: list[tuple] | str, b: list[tuple] | str) -> bool:
 
 
 differ = 0
-for name, (left, right, keys) in CASES.items():
+
+
+def compare(name: str, own_sql: str, form_sql: str) -> None:
+    global differ
+    own, form = rows(own_sql), rows(form_sql)
+    ok = same(own, form) if len(ITEMS.split(",")) == 3 else repr(own) == repr(form)
+    differ += not ok
+    print(f"{name}: {'same' if ok else 'DIFFERS'}: {form}")
+    if not ok:
+        print(f"  ASOF JOIN gives: {own}")
+
+
+for name, (left, right, keys, casts) in CASES.items():
     for inner in (False, True):
-        own = rows(asof(left, right, keys, inner))
-        form = rows(window(left, right, keys, inner))
-        ok = same(own, form)
-        differ += not ok
-        kind = "INNER" if inner else "LEFT"
-        print(f"{name}, {kind}: {'same' if ok else 'DIFFERS'}: {form}")
-        if not ok:
-            print(f"  ASOF JOIN gives: {own}")
+        compare(
+            f"{name}, {'INNER' if inner else 'LEFT'}",
+            f"SELECT {ITEMS} FROM {asof(left, right, keys, inner)}",
+            f"SELECT {ITEMS} FROM {window(left, right, keys, inner, casts)}",
+        )
+
+# A chained join: one as-of join's output is the left side of the next.
+THIRD = values("(1,3,1000),(1,9,1001),(2,7,1002)", "k,t,v")
+
+
+def chain(form) -> str:  # noqa: ANN001 - `asof` or `window`
+    first = f"SELECT la.k, la.t, la.id, ra.v AS v1 FROM {form(L, R, ['k'])}"
+    return f"SELECT la.id, la.v1 AS v, ra.t AS rt FROM {form(first, THIRD, ['k'])}"
+
+
+compare("chained, LEFT", chain(asof), chain(window))
+
+# The type and the value of every carried column, binary and map among them (D67).
+WIDE = (
+    "CAST({n} AS TINYINT) AS a, CAST({n} AS SMALLINT) AS b, CAST({n} AS INT) AS c, "
+    "CAST({n} AS BIGINT) AS d, CAST({n} AS FLOAT) AS e, CAST({n} AS DOUBLE) AS f, "
+    "CAST({n} AS DECIMAL(5,2)) AS g, CAST({n} AS DECIMAL(38,10)) AS h, 's{n}' AS i, "
+    "DATE '2024-01-0{n}' AS j, TIMESTAMP '2024-01-0{n} 01:02:03.456789' AS k2, "
+    "TIMESTAMP_NTZ '2024-01-0{n} 01:02:03.456789' AS l2, array({n}, NULL) AS m2, "
+    "CAST('b{n}' AS BINARY) AS n2, map('k{n}', {n}) AS o, {n} > 1 AS p, "
+    "named_struct('x', {n}, 'y', 's') AS q, INTERVAL '{n}' DAY AS r2"
+)
+WL = (
+    f"SELECT 1 AS k, 5 AS t, {WIDE.format(n=1)} UNION ALL "
+    f"SELECT 1 AS k, 9 AS t, {WIDE.format(n=2)} UNION ALL "
+    f"SELECT 7 AS k, 9 AS t, {WIDE.format(n=3)}"
+)
+WR = (
+    f"SELECT 1 AS k, 4 AS t, {WIDE.format(n=4)} UNION ALL SELECT 1 AS k, 8 AS t, {WIDE.format(n=5)}"
+)
+COLS = [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g",
+    "h",
+    "i",
+    "j",
+    "k2",
+    "l2",
+    "m2",
+    "n2",
+    "o",
+    "p",
+    "q",
+    "r2",
+]
+for form, label in ((asof, "ASOF JOIN"), (window, "union and window")):
+    frm = form(WL, WR, ["k"])
+    types = spark.sql(
+        "SELECT DISTINCT "
+        + ", ".join(f"typeof(la.{c}), typeof(ra.{c})" for c in COLS)
+        + f" FROM {frm}"
+    ).collect()
+    out = rows("SELECT " + ", ".join(f"la.{c}, ra.{c}" for c in COLS) + f" FROM {frm}")
+    print(f"carried columns, {label}: types {[tuple(r) for r in types]}")
+    print(f"carried columns, {label}: rows {out}")
+
+plan = spark.sql(f"SELECT {ITEMS} FROM {window(L, R, ['k'], False, BIG)}")
+tree = plan._jdf.queryExecution().executedPlan().toString()
+print("operators, union and window:", [ln.strip(" +-:").split(" ")[0] for ln in tree.splitlines()])
 print("cases that differ:", differ)
 
-plan = spark.sql(window(L, R, ["k"]))._jdf.queryExecution().executedPlan().toString()
-print("operators, union and window:", [ln.strip(" +-:").split(" ")[0] for ln in plan.splitlines()])
 
-# The time of each form against the rows of one key group: two groups, n rows a side.
-for n in [int(a) for a in sys.argv[1:]]:
+def timed(form, groups: int, n: int, heavy: bool = False) -> tuple[tuple, float]:  # noqa: ANN001
+    """`n` rows a side in `groups` key groups; `heavy` puts half the rows in one group."""
+    key = f"CASE WHEN id % 2 = 0 THEN 0 ELSE 1 + id % {groups} END" if heavy else f"id % {groups}"
     spark.range(n).selectExpr(
-        "id % 2 AS k", "(id * 7919) % 1000003 AS t", "id"
+        f"{key} AS k", "(id * 7919) % 1000003 AS t", "id"
     ).createOrReplaceTempView("pl")
     spark.range(n).selectExpr(
-        "id % 2 AS k", "(id * 104729) % 1000003 AS t", "id AS v"
+        f"{key} AS k", "(id * 104729) % 1000003 AS t", "id AS v"
     ).createOrReplaceTempView("pr")
-    out = {}
-    for label, form_of in (("ASOF JOIN", asof), ("union and window", window)):
-        t0 = time.time()
-        q = form_of("SELECT * FROM pl", "SELECT * FROM pr", ["k"])
-        row = spark.sql(f"SELECT count(*), count(v), sum(v), sum(rt) FROM ({q})").first()
-        out[label] = (tuple(row), time.time() - t0)
-    agree = out["ASOF JOIN"][0] == out["union and window"][0]
+    keys = ["k"] if groups else []
+    t0 = time.time()
+    q = f"SELECT {ITEMS} FROM {form('SELECT * FROM pl', 'SELECT * FROM pr', keys)}"
+    row = spark.sql(f"SELECT count(*), count(v), sum(v), sum(rt) FROM ({q})").first()
+    return tuple(row), time.time() - t0
+
+
+# The time of each form against the rows of one key group: two groups, n rows a side.
+for n in [int(a) for a in sys.argv[1:] if not a.startswith("--")]:
+    own, form = timed(asof, 2, n), timed(window, 2, n)
     print(
-        f"{n} rows a side, {n // 2} a group: ASOF JOIN {out['ASOF JOIN'][1]:.2f} s, "
-        f"union and window {out['union and window'][1]:.2f} s, same result: {agree}"
+        f"{n} rows a side, {n // 2} a group: ASOF JOIN {own[1]:.2f} s, "
+        f"union and window {form[1]:.2f} s, same result: {own[0] == form[0]}"
     )
+if "--large" in sys.argv:
+    # At size, the form alone: 100 groups; half the rows in one group; no key at all,
+    # where the window has no partition and Spark sorts every row in one task.
+    for label, groups, heavy in (("100 groups", 100, False), ("half in one group", 100, True)):
+        res, secs = timed(window, groups, 1_000_000, heavy)
+        print(f"1,000,000 rows a side, {label}: union and window {secs:.2f} s, {res}")
+    spark.range(1_000_000).selectExpr("(id * 7919) % 1000003 AS t", "id").createOrReplaceTempView(
+        "pl"
+    )
+    spark.range(1_000_000).selectExpr(
+        "(id * 104729) % 1000003 AS t", "id AS v"
+    ).createOrReplaceTempView("pr")
+    t0 = time.time()
+    q = f"SELECT {ITEMS} FROM {window('SELECT * FROM pl', 'SELECT * FROM pr', [])}"
+    res = tuple(spark.sql(f"SELECT count(*), count(v), sum(v), sum(rt) FROM ({q})").first())
+    print(f"1,000,000 rows a side, no key: union and window {time.time() - t0:.2f} s, {res}")
 spark.stop()
