@@ -741,6 +741,13 @@ producer and checks Lean's evaluation against it.
 | `v.round()` | half away from zero: `2.5 → 3` | same | half to even |
 | `v.cast("int64")` (double) | truncates; NaN, ±inf and out-of-range values are an error | rounds half to even | truncates |
 | `ts.cast("timestamp(3)")`, `"timestamp(0)"` | floors to the unit: `00:00:00.0005` is `00:00:00` | rounds a timestamp or a string to the nearest unit, keeps a double's microseconds | floors, except to `timestamp(0)`: keeps a timestamp's microseconds, refuses a string |
+| `ts.time().truncate("h")` | the time truncated to the unit: `13:45:01` is `13:00:00` | error: DuckDB has no `date_trunc` of a `TIME` ([IB-2](upstream/bugs/IB-2.json)) | error: no translation |
+| `ts.date() - d > ibis.interval(days=3)` | compares the interval between the dates | error: compares a day count with an interval ([IB-15](upstream/bugs/IB-15.json)) | same |
+| `x << 1` with `x = -3` | `-6`: the bits shifted out are dropped | error: a left shift of a negative number | same |
+| `v.corr(w)` of one pair, or a side with no spread | NULL | NaN | NaN |
+| `v.sign()` with `v = NaN` | NaN | `0` | NaN |
+| `x.argmin(y)`, `x.argmax(y)` | skips a row with a NULL on either side: `7` from rows `(NULL, 1.0)` and `(7, 2.0)` | keeps the NULL `x`, and gives a value where every `y` is NULL ([IB-3](upstream/bugs/IB-3.json)) | keeps the NULL `x` |
+| `s.find(t, start)` | `start` is a non-negative integer constant; another start is refused, since a negative start has no agreed meaning | same for such a start | same |
 | `v == 0.0` with `v = -0.0` | true: one zero | true | true |
 | `x == ibis.null()` | `x IS NULL` (TRUE for NULL rows) | same | same |
 | `ibis.row_number()` | 0-based | same | same |
@@ -798,11 +805,21 @@ report is then about the expression with that value, and says so in
 
 An unbound parameter is refused by `to_sql`, by a transform, a pipeline or
 a sink, and in a type the context cannot hold (`time`, a timestamp with a
-time zone, `binary`, arrays, intervals). A precondition sverify infers on a
-parameter, such as an overflow bound, cannot be stated in `requires` yet:
-bind the parameter at `verify`, or take `on_inferred="warn"` and each run
-checks it on the binding
+time zone, `binary`, arrays, intervals).
+
+`requires` keys a parameter's conditions by the parameter, as it keys a
+table's by the table's name: `requires={threshold: [_ > 0]}`, where `_` is
+the parameter. A condition there is an Ibis boolean expression that reads
+parameters only, the key's and others (`lo <= hi`). The report lists it
+under `parameters`, and each run checks it on the binding before anything
+runs. `requires` refuses there a SQL string, `unique`, `references` and
+`max_rows`, and a key that `verify` binds with `params=`. A condition on a
+table, or a postcondition, that reads an unbound parameter relates two
+inputs, and `verify` refuses it
 ([issue #354](https://github.com/AlexanderNenninger/sverify/issues/354)).
+A precondition sverify infers on a parameter, such as an overflow bound,
+is stated in that form in `Report.needs`, keyed by the name the report
+shows the parameter by: `requires={param1: [(_ < 9 * 10**18)]}`.
 
 ## Options
 

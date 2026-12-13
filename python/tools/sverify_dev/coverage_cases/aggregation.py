@@ -173,22 +173,25 @@ UNORDERED_LISTS = {"collect"}
 # which the written plan keeps between them (#53).
 APPROXIMATE = {"std", "cov, corr", "median, quantile", "quantile of several"}
 
+# Each reason names what allows the difference (D74, ruling 425): its row of
+# D74, its class under D47, the decision under which the reference raises, or
+# the test that shows agreement (`tests/test_coverage_skips.py` checks it).
 NO_DUCKDB_SQL = {
     # CORR is NULL for fewer than two pairs or a flat side (the SQL standard);
     # DuckDB's own CORR gives NaN there (#54).
-    "cov, corr": "DuckDB's CORR gives NaN where the reference gives NULL",
+    "cov, corr": "D74 row 8: DuckDB's CORR gives NaN where the reference gives NULL",
     # Rows tied in the order go in Lean's list order in the written plan; in
     # Ibis's own SQL, in DuckDB's (`Rel.windowsTotal` reports it, #55).
-    "first, last ordered": "ties in ORDER BY are the engine's",
+    "first, last ordered": "D47 tie_order: ties in ORDER BY are the engine's",
     # Without an order, Ibis's own FIRST takes any row's value.
-    "distinct(on=)": "FIRST without ORDER BY is any row's value",
-    "arbitrary": "FIRST without ORDER BY is any row's value",
-    "group_concat ordered": "ties in ORDER BY are the engine's",
-    "group_concat": "without ORDER BY the order is the engine's",
+    "distinct(on=)": "D47 tie_pick: FIRST without ORDER BY is any row's value",
+    "arbitrary": "D47 tie_pick: FIRST without ORDER BY is any row's value",
+    "group_concat ordered": "D47 tie_order: ties in ORDER BY are the engine's",
+    "group_concat": "D47 tie_order: without ORDER BY the order is the engine's",
     # Ibis writes MODE(x), whose ties DuckDB breaks in its own order; the
     # plan takes the smallest of them (#53).
-    "mode": "DuckDB's MODE breaks ties in its own order",
-    "mode of an expression": "DuckDB's MODE breaks ties in its own order",
+    "mode": "D47 tie_pick: DuckDB's MODE breaks ties in its own order",
+    "mode of an expression": "D47 tie_pick: DuckDB's MODE breaks ties in its own order",
     # Ibis writes FIRST(x ORDER BY y), which keeps a NULL x; ARG_MIN skips it.
-    "argmin, argmax": "Ibis's FIRST keeps NULLs, and ties are the engine's",
+    "argmin, argmax": "D74 row 10: Ibis's FIRST keeps a NULL x; D47 tie_pick: ties",
 }

@@ -254,10 +254,12 @@ class TiePlace:
     """The relation's operator: `window`, `aggregate` or `fetch`."""
     what: str
     """What is open there, with columns as `$i` of the relation's input."""
-    kind: Literal["tie", "class", "open"] = "tie"
+    kind: Literal["tie", "class", "zero", "open"] = "tie"
     """`"class"`: the place only picks a member of a class of doubles
     (`-0.0` or `0.0`, a NaN; D31), which an observation that reads one zero
-    and one NaN cannot tell apart (D48); `"tie"`: the order of ties is open;
+    and one NaN cannot tell apart (D48); `"zero"`: a double `SUM` or `AVG`
+    whose zero the engine's order of additions picks (ruling 411), open
+    under the same observations; `"tie"`: the order of ties is open;
     `"open"`: what the class level leaves open, a tie or an expression that
     reads a picked value (`Report.deterministic`)."""
 
@@ -644,7 +646,9 @@ class Report:
     _exact: bool = field(default=True, repr=False)
     """Every result the reference allows is one up to row order, members of
     a class included (`check_deterministic_sound`): `deterministic` with no
-    class pick. The SQL writers' tie-free windows read this level."""
+    class pick and no open zero (ruling 411). The rerun and the lenses that
+    read members (`zeros="exact"`) read this level; the SQL writers'
+    tie-free windows read `_tie_free`."""
     _class_places: list[TiePlace] = field(default_factory=list, repr=False)
     """What the class level leaves open, one entry per place; empty exactly
     when `deterministic` (`Request.classDeterminedIn_eq`)."""
@@ -657,8 +661,8 @@ class Report:
     _tie_places: list[TiePlace] = field(default_factory=list, repr=False)
     """Where the plan leaves its result open, one entry per window, ordered
     aggregate, `LIMIT` or value the reference leaves open, class picks
-    included (kind `"class"`); empty exactly when `_exact`
-    (`Request.deterministicIn_eq`)."""
+    (kind `"class"`) and open zeros (kind `"zero"`) included; empty exactly
+    when `_exact` (`Request.deterministicIn_eq`)."""
     issues: list[Issue] = field(default_factory=list)
     """Runtime errors, SUM overflows among them, the checker could not rule out; when
     empty, the transformation provably runs without them."""
@@ -1164,7 +1168,7 @@ class Report:
         # The checker wrote the plan with its sorts stated; a dialect that takes the
         # engine plan gets the shims where its table opens one (#2902).
         written = writer_plan(plan, d, stated=True)
-        sql = to_sql(written, d, deterministic=self._exact, finite=finite, rows=self._rows)
+        sql = to_sql(written, d, deterministic=self._tie_free, finite=finite, rows=self._rows)
         if self._context is not None:
             sql = self._bind_context(sql, d)
         reads = self._rewrite_reads() if plan != written_plan(self.internal_plan) else []
@@ -1299,6 +1303,16 @@ class Report:
         return Rewrites(rules=rules, gate=self._run_gate, runs=dict(self._run_gates))
 
     @property
+    def _tie_free(self) -> bool:
+        """Does the plan leave the order of its ties to no engine: `_exact`, or
+        each place it leaves open is a zero an engine's additions pick (kind
+        `"zero"`, ruling 411), where `Rel.detPlan` holds? The SQL writers'
+        tie-free windows and a run's tie-free sorts read this, so an open zero
+        moves no route or run (ruling 411 Z4)."""
+        places = self._tie_places
+        return self._exact or (bool(places) and all(t.kind == "zero" for t in places))
+
+    @property
     def _rows(self) -> Literal["sequence", "multiset"]:
         """What the observation reads of the rows, as `to_sql`'s `rows`:
         their order only under a `rows="sequence"` lens."""
@@ -1418,7 +1432,7 @@ class Report:
             filled = shared.fill(
                 con,
                 lambda p: _run_plan(
-                    con, p, engine, finite=finite, tie_free=self._exact, rows="multiset"
+                    con, p, engine, finite=finite, tie_free=self._tie_free, rows="multiset"
                 ),
             )
         except Unsupported:
@@ -1485,7 +1499,7 @@ class Report:
         # report read back by `from_substrait`) but the conditions on the whole
         # table (keys, references, row counts, arrival).
         ranges = [
-            f"{self._table_params.get(t, t)}: {label(c)}"
+            f"{self._input_name(t)}: {label(c)}"
             for t, cs in self._conditions.items()
             for c in cs
             if not isinstance(c, TableCondition)
@@ -1618,7 +1632,7 @@ class Report:
                         if col in types
                     )
                     raise PreconditionError(
-                        f"the parameters' binding {bound} breaks {label(c)}, an inferred "
+                        f"the parameters' binding {bound} breaks {label(c)}, a "
                         "precondition the plan was proved under: refused before the run; bind "
                         "a value that meets it",
                         source=t,
@@ -2037,7 +2051,7 @@ class Report:
                 # Every check kept: the theorems that let a run drop them speak
                 # of the plan as written over its checked tables.
                 return _run_plan(
-                    con, shared.plan, engine, finite=finite, tie_free=self._exact, rows=rows
+                    con, shared.plan, engine, finite=finite, tie_free=self._tie_free, rows=rows
                 )
             # A plan the table lowers with a one-sided entry (Polars's decimal
             # multiply) keeps its guards (`Engine.PolarsSide`, ruling 282).
@@ -2051,7 +2065,7 @@ class Report:
                 finite=finite,
                 # A proved report's exact level justifies Spark's windows
                 # without a row-order tiebreak (`to_sql`'s `deterministic`).
-                tie_free=self._exact and kind != "unverified",
+                tie_free=self._tie_free and kind != "unverified",
                 unchecked=self._marks_of(plan) if marked else None,
                 rows=rows,
                 # No runtime error is left in the plan, none is assumed (an
@@ -2470,7 +2484,7 @@ class Report:
                 extra.append((t, ref, label(ref)))
         for t, c, lab in extra:
             if t == _context.CONTEXT:
-                continue  # no requires states a parameter's yet (ruling 434, C8)
+                continue  # keyed by the parameter itself: `needs` says how (ruling 434, C6)
             have = out.setdefault(t, [])
             if c is not None and lab not in {label(x) for x in have}:
                 have.append(c)
@@ -2485,7 +2499,8 @@ class Report:
         where = f", inferred from `{issues[0].what}` ({kinds} otherwise)" if issues else ""
         both = " and ".join(labs)
         if table == _context.CONTEXT:
-            return f"{both}{where} {_context.ON_PARAMETER}"
+            stated = _context.where(table, ", ".join(f"`{lab}`" for lab in labs))
+            return f"{both}{where}: state {stated}"
         it = "it" if len(labs) == 1 else "them"
         cond = labs[0] if len(labs) == 1 else " & ".join(labs)
         return (
@@ -2686,6 +2701,11 @@ class Report:
             lines.append(self._no_facts[0].upper() + self._no_facts[1:])
         return "\n".join(lines)
 
+    def _input_name(self, table: str) -> str:
+        """An input as the report names it: the context's stated conditions
+        are on its parameters (ruling 434, C5)."""
+        return "parameters" if table == _context.CONTEXT else self._table_params.get(table, table)
+
     def _rows_line(self) -> str:
         """The output's row bound, with its data size where Lean bounds a
         row's bytes too (`Rel.bytes_le_capped_all`, #219)."""
@@ -2739,7 +2759,7 @@ class Report:
         for table, conds in self.requires.items():
             if sources is not None and table not in sources:
                 continue
-            shown = self._table_params.get(table, table)
+            shown = self._input_name(table)
             inferred = {label(c) for c in self._inferred.get(table, [])}
             checks += [
                 f"{shown}: {plain(c)}" + (self._inferred_note(c) if c in inferred else "")
@@ -2795,7 +2815,7 @@ class Report:
         for table, conds in self.requires.items():
             inferred = {label(c) for c in self._inferred.get(table, [])}
             lines += [
-                f"requires {self._table_params.get(table, table)}: {c}"
+                f"requires {self._input_name(table)}: {c}"
                 + (self._inferred_note(c) if c in inferred else "")
                 for c in conds
                 if c not in needed.get(table, ())
