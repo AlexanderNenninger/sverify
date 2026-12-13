@@ -8,6 +8,7 @@ from __future__ import annotations
 import ibis
 
 import sverify
+from sverify_dev.d77_census import TABLE_FREE, tally
 from sverify_dev.d77_census import branches as d77_branches
 
 T = ibis.table({"k": "int64", "x": "int64"}, name="t")
@@ -38,3 +39,22 @@ def test_distinct_stays_on_branch_ii() -> None:
     branch = branches(T.select("k").distinct())["duckdb"]
     assert branch["branch"] == "ii"
     assert "DISTINCT or UNNEST" in branch["reasons"]
+
+
+def test_the_census_counts_the_plans_the_table_free_check_keeps_out() -> None:
+    """Ruling 364: the census counts, per engine, the plans with the table-free
+    any-value reason, and that reason, beside the "no basis" it repeats, holds no
+    plan alone."""
+    no_basis = {"branch": "ii", "reasons": ["no basis: list_null_order"]}
+    kept_out = {
+        "branch": "ii",
+        "reasons": ["no basis: list_null_order", f"{TABLE_FREE} list_null_order"],
+    }
+    plain = {"branch": "i", "reasons": []}
+    got = tally([{"polars": kept_out, "spark": no_basis}, {"polars": plain, "spark": plain}])
+    assert got["kept_out_by_table_free_check"] == {"polars": 1, "spark": 0}
+    assert got["held_alone_by_option"] == {
+        "polars": {"list_null_order": 1},
+        "spark": {"list_null_order": 1},
+    }
+    assert got["branches"] == {"polars": {"ii": 1, "i": 1}, "spark": {"ii": 1, "i": 1}}
