@@ -315,7 +315,8 @@ def Profile.spark.shimCosts : List (String × ShimCost) :=
   [("int_sum_decimal", .expression), ("int_avg_decimal", .expression),
    ("null_order", .argument), ("sort on the keys", .sort), ("decimal_negate_sub", .expression),
    ("decimal_cast", .expression), ("quantile_guard", .sort), ("agg_nulls", .expression),
-   ("collect_nulls_empty", .expression), ("writer_sort", .sort)]
+   ("collect_nulls_empty", .expression), ("writer_sort", .sort),
+   ("integer power as checked products", .expression), ("log(b, x) domain guard", .expression)]
 
 theorem Profile.spark_leB : Profile.spark.table.leB Profile.core.table = true := by
   decide +kernel
