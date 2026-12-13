@@ -112,6 +112,12 @@ Snowflake support is out of tree ([the engines](stability.md#engines)).
   - `Engine.Sound` proves that the rows the engine's model computes are a
     result the reference allows.
 
+  Where an engine gives a value and its profile raises, the profile keeps
+  the raise. The engine's functions (`Engine.impl`) record the engine's own
+  value there, citing the engine fact that records it. `Polars.impl` does
+  this for a wrapped integer ([ruling 255](ledger.md#f255),
+  [`engines/polars/Sverify/Polars/Engine.lean`](../engines/polars/Sverify/Polars/Engine.lean)).
+
   Some engines choose an option differently from the reference
   (`sum_order`, `stat_algo`). There, the engine's result is within the
   plan's tolerance of one the reference allows (`Relation.Near`,
