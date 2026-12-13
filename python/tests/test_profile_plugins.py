@@ -319,7 +319,7 @@ def test_an_engine_beside_a_sverify_of_another_build_says_which_to_align(engine)
 
 #: PLUGIN_API and ProfilePlugin's fields; change both together.
 PINNED = (
-    14,
+    15,
     (
         "engine",
         "title",
@@ -376,6 +376,7 @@ PINNED_PARTS = {
         "duplicate_key_rows",
         "duplicate_keys",
         "expanded",
+        "footer_bounds",
         "has_negative",
         "ibis",
         "kept",
@@ -397,6 +398,7 @@ PINNED_PARTS = {
         "widen",
         "with_keys",
         "without_keys",
+        "write_files",
     ),
 }
 
