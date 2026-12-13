@@ -622,8 +622,10 @@ theorem absF_lt {v : Value} {c : Int}
     simp only [NumKind.val] at e2
     rw [NumKind.norm_float, NumKind.norm_float] at e2
     rw [hb, e2] at h
-    simp only [↓reduceIte, Value.isTrue, decide_eq_true_eq] at h
-    split at hcb <;> omega
+    have hlt : FloatCode.canon b < FloatCode.canon c := by simpa [Value.isTrue] using h
+    by_cases ha : FloatCode.canon a < 0
+    · rw [if_pos ha] at hcb; omega
+    · rw [if_neg ha] at hcb; omega
   all_goals simp [absV, BinFn.apply, Value.numPair, Value.isTrue] at h
 
 theorem absF_le {v : Value} {c : Int}
@@ -637,9 +639,11 @@ theorem absF_le {v : Value} {c : Int}
     simp only [NumKind.val] at e2
     rw [NumKind.norm_float, NumKind.norm_float] at e2
     rw [hb, e2] at h
-    simp only [↓reduceIte, UnFn.apply, Value.isTrue, Bool.not_eq_true', decide_eq_false_iff_not,
-      Int.not_lt] at h
-    split at hcb <;> omega
+    have hle : ¬ FloatCode.canon c < FloatCode.canon b := by
+      simpa [Value.isTrue, UnFn.apply] using h
+    by_cases ha : FloatCode.canon a < 0
+    · rw [if_pos ha] at hcb; omega
+    · rw [if_neg ha] at hcb; omega
   all_goals simp [absV, BinFn.apply, Value.numPair, Value.isTrue, UnFn.apply] at h
 
 omit [Boxes.Ambient] in
