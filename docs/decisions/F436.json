@@ -1,0 +1,20 @@
+{
+  "id": "F436",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#3949: the report names the input a parameter's conditions are on `sverify_context`, the context's existing public name, in `Report.requires`, `Needed.table`, the report JSON and the text; no name is added or reserved. `parameters` as a key and reserved table name is declined, and so is the parameter's shown name as a key. K7 stands: a contract states nothing by the context's name, and the report's record under that name is no such statement.",
+  "issues": [
+    3949,
+    354
+  ],
+  "prs": [
+    3948
+  ],
+  "amends": [
+    "F434"
+  ],
+  "source": "fable-ruling-436-3949-context-key-one-name.md",
+  "note": "Asked by lane L13 after #3948, which keyed the data by `sverify_context` and labelled the text `parameters`. `sverify_context` was public before: the refusal's message, `Report.notes` for the clock, `to_sql`'s first CTE (F395) and the plan's read tables say it. `parameters` would reserve a common word as a table name, be a second name for one input, and make `Needed.table` name something the plan does not read; K7's 'yet' would later give one input two keys. The shown name as a key would put tables and parameters in one string namespace and has no single key for a condition over two parameters. What changes: `Report._input_name` loses its context branch, so the text says `requires sverify_context: param1 > 0`; the note on unbound parameters and the refusal's message say the context holds the parameters; two doc sentences, two docstrings and one test line follow. `suggested_requires` keeps skipping the context, and `Needed.text` keeps the form `requires={param1: [...]}`. Asked of the PR, read from source and not run: that a need inferred on `now` or `today` is never shown in the parameter form. Amends F434's C5 with the name. No new public name, no new refusal, no D-number. The maintainer's word would replace this if they prefer the friendlier label."
+}
