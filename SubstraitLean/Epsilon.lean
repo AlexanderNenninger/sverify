@@ -383,6 +383,14 @@ def opExtra (es : List EngineProfile) (engine : String) (e : Expr) : Option Rat 
     | some v => some (2 * v)
     | none => if ep.sameLibm then some 0 else none
 
+/-- Does `engine`'s table allow `RECIPROCAL` at `fp.div` `rounding`: may it divide by
+multiplying with the divisor's reciprocal (polars-scalar-divisor)? -/
+def divRecip (es : List EngineProfile) (engine : String) : Bool :=
+  (engineNamed? es engine).any fun ep =>
+    (ep.table.allows "fp.div" "rounding" []).contains "RECIPROCAL"
+
+#guard (builtinEngines.filter fun ep => divRecip builtinEngines ep.name).map (·.name) == ["polars"]
+
 /-- The largest `|x|` for which an engine's `sin`, `cos` and `tan` are bounded:
 Java gives them one ulp for every argument, where glibc's large-argument
 reduction, the reference's side, errs by more (ruling 132). -/
@@ -451,12 +459,13 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let (ea, pa) ← exprEps es engine env cols a
     let (eb, pb) ← exprEps es engine env cols b
     let u := unitRound
-    -- Polars multiplies by the reciprocal for a length-1 divisor against a longer dividend
-    -- (polars-scalar-divisor), and the plan does not show the divisor's length: a projected
-    -- constant reaches the division as a column (#3690). So every Polars division, IEEE
-    -- division included (#3691), takes the reciprocal's bound, which `rule_div_le_recip`
-    -- says also covers the exact kernel.
-    let recip := engine == "polars" && (f == .fdiv || f == .fdivIeee)
+    -- An engine whose table allows `RECIPROCAL` at `fp.div` `rounding` (Polars, for a
+    -- length-1 divisor against a longer dividend, polars-scalar-divisor) may multiply by the
+    -- reciprocal, and the plan does not show the divisor's length: a projected constant
+    -- reaches the division as a column (#3690). So every such division, IEEE division
+    -- included (#3691), takes the reciprocal's bound, which `rule_div_le_recip` says also
+    -- covers the exact kernel. The table decides, not the engine's name (#3572).
+    let recip := (f == .fdiv || f == .fdivIeee) && divRecip es engine
     match f with
     | .fadd | .fsub =>
       if ea == 0 && eb == 0 then return (0, pa && pb)
@@ -572,6 +581,19 @@ private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : E
     (divBy49 "polars" f [] lit).any (0 < ·) &&
     divBy49 "polars" f env (.field 0) == divBy49 "polars" f [] lit &&
     divBy49 "polars" f [tenth.absD [] []] (.field 0) != some 0
+
+-- An engine from outside whose table allows `RECIPROCAL` takes the reciprocal's bound too:
+-- Polars's table under another name divides `98 / 49` as Polars does (#3572).
+#guard letI := Boxes.Ambient.none
+  let outside := builtinEngines.filterMap fun ep =>
+    if ep.name == "polars" then some { ep with table := { ep.table with name := "outside" } }
+    else none
+  let lit : Expr := .lit (.float (FloatCode.ofInt 49))
+  let q (es : List EngineProfile) (engine : String) :=
+    (exprEps es engine [] [some (0, true)]
+      (.bin .fdiv (.lit (.float (FloatCode.ofInt 98))) lit)).map (·.1)
+  q (builtinEngines ++ outside) "outside" == q builtinEngines "polars" &&
+    (q builtinEngines "polars").any (0 < ·)
 
 /-- A source mark over `x / y`, for `x = 98` and `y = 49` projected, as each engine computes it. -/
 private def markedQuotient (engine : String) : Option (Rat × Bool) :=
