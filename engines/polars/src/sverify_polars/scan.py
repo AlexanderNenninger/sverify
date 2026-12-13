@@ -76,46 +76,20 @@ def lazy_scan(scan: Scan) -> pl.LazyFrame:
     dtypes = pl.from_arrow(scan.schema.empty_table()).schema  # type: ignore[union-attr]
     if not scan.files:
         return pl.LazyFrame(schema=dtypes)
-    deleted: dict[str, list[int]] = {}
-    if scan.deleted is not None:
-        for f, p in zip(
-            scan.deleted.column("file").to_pylist(),
-            scan.deleted.column("pos").to_pylist(),
-            strict=True,
-        ):
-            deleted.setdefault(f, []).append(p)
-    pieces = []
+    deleted = scan.deleted_by_file()
     store = _Store(scan)
-    values = _partition_values(scan)
-    for names, files in _runs(scan, store, deleted, values):
-        here = dict(zip(_constant(scan), values.get(files[0], ()), strict=False))
-        pieces.append(_read(files, names, scan, store, dtypes, here, deleted.get(files[0])))
+    names = {f: _renaming(f, store.footer(f), scan) for f in scan.files}
+    values = scan.partition_values()
+    pieces = []
+    for files in scan.runs(names.__getitem__):
+        here = dict(zip(scan.partition_columns(), values.get(files[0], ()), strict=False))
+        pieces.append(
+            _read(files, names[files[0]], scan, store, dtypes, here, deleted.get(files[0]))
+        )
     lf = pl.concat(pieces, how="vertical")
     for e in scan.equality:
         lf = _equality(lf, e, store, dtypes)
     return lf.drop(_FILE)
-
-
-def _runs(
-    scan: Scan, store: _Store, deleted: dict[str, list[int]], values: dict[str, tuple[Any, ...]]
-) -> list[tuple[dict[str, str], list[str]]]:
-    """The files in the descriptor's order, in runs that one scan reads: files
-    named alike (`{physical name: logical name}`, by field id for Iceberg) and
-    partitioned alike, none with deleted positions or under an equality delete,
-    which are scanned alone: the file is tagged with the descriptor's own string,
-    so no match between it and a path Polars reports can fail silently."""
-    alone = set(deleted).union(*(e.applies_to for e in scan.equality))
-    out: list[tuple[dict[str, str], list[str]]] = []
-    keys: list[tuple[Any, ...]] = []
-    for f in scan.files:
-        names = _renaming(f, store.footer(f), scan)
-        key = (names, values.get(f))
-        if out and keys[-1] == key and f not in alone and out[-1][1][0] not in alone:
-            out[-1][1].append(f)
-        else:
-            out.append((names, [f]))
-            keys.append(key)
-    return out
 
 
 def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
@@ -134,7 +108,7 @@ def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
         else:
             raw = (f.metadata or {}).get(_FIELD_ID)
             logical = by_id.get(int(raw)) if raw is not None else None
-        if logical is None or logical in _constant(scan):
+        if logical is None or logical in scan.partition_columns():
             continue
         want = scan.schema.field(logical).type
         if not Scan.widens(f.type, want):
@@ -143,28 +117,6 @@ def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
                 f"declare the table's column with the file's type ({f.type}), or rewrite the file"
             )
         out[f.name] = logical
-    return out
-
-
-def _constant(scan: Scan) -> list[str]:
-    """The partition columns: their values are the log's, one per file."""
-    if scan.partitions is None:
-        return []
-    return [c for c in scan.partitions.column_names if c != "file"]
-
-
-def _partition_values(scan: Scan) -> dict[str, tuple[Any, ...]]:
-    """Each file's partition values, in the order of `_constant`, keyed by the
-    descriptor's own file string. A file the descriptor has no values for
-    raises: its partition columns would be NULL."""
-    if scan.partitions is None:
-        return {}
-    cols = [scan.partitions.column(c).to_pylist() for c in _constant(scan)]
-    out = dict(
-        zip(scan.partitions.column("file").to_pylist(), zip(*cols, strict=True), strict=True)
-    )
-    if missing := [f for f in scan.files if f not in out]:
-        raise ValueError(f"{scan.origin}: no partition values for {missing[0]}")
     return out
 
 
