@@ -221,7 +221,9 @@ def _polars_plans_stream(monkeypatch: pytest.MonkeyPatch, request: pytest.Fixtur
     node on the in-memory engine but those `ALLOWED_FALLBACKS` lists, each
     an operation Polars 2.2.0 cannot stream (#444). A new fallback fails the
     test that meets it, and so does a plan Polars cannot describe, except in
-    a test marked `polars_uninspectable` (#2801)."""
+    a test marked `polars_uninspectable` (#2801). Where inspecting the plan
+    fails otherwise, the plan's own error from `collect` stands, or else the
+    test fails with the inspection's: the check never passes unchecked (#3735)."""
     try:
         from sverify_polars import engine as polars_engine
     except ImportError:
@@ -231,9 +233,9 @@ def _polars_plans_stream(monkeypatch: pytest.MonkeyPatch, request: pytest.Fixtur
 
     def checked(lf):
         try:
-            found = polars_engine.disallowed_fallbacks(lf)
-        except Exception:  # noqa: BLE001 - the plan's own error comes from `collect`
-            found = []
+            found, failed = polars_engine.disallowed_fallbacks(lf), None
+        except Exception as e:  # noqa: BLE001 - the plan's own error comes from `collect`
+            found, failed = [], e
         if uninspectable:
             found = [n for n in found if n != polars_engine.UNINSPECTABLE]
         if found:
@@ -241,7 +243,10 @@ def _polars_plans_stream(monkeypatch: pytest.MonkeyPatch, request: pytest.Fixtur
                 "the streaming plan runs these nodes on the in-memory engine, which "
                 "polars_engine.ALLOWED_FALLBACKS does not allow:\n" + "\n".join(found)
             )
-        return collect(lf)
+        out = collect(lf)
+        if failed is not None:
+            raise AssertionError("Polars ran a plan whose streaming was not checked") from failed
+        return out
 
     monkeypatch.setattr(polars_engine, "collect", checked)
 

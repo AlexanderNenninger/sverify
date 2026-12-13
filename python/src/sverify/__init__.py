@@ -131,6 +131,8 @@ class _Module(_types.ModuleType):
 
 _sys.modules[__name__].__class__ = _Module
 
+# A literal, which the API reference reads; `test_public_api` keeps it, `_LAZY`
+# and the `TYPE_CHECKING` imports alike.
 __all__ = [
     "ContractedTransform",
     "Node",

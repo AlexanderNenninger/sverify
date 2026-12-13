@@ -79,7 +79,7 @@ untriaged collect or a test that no longer agrees, as `duckdb-replay` does for D
 below is rewritten on main from the ledgers (`--write-summary`).
 
 <!-- replay:start -->
-Totals over 14804 tests of Polars's `py-2.2.0` suite: 1571 agree, 0 disagree, 6 unattributed, 1457 refused, 93 unproved, 11677 skipped.
+Totals over 14804 tests of Polars's `py-2.2.0` suite: 1573 agree, 0 disagree, 6 unattributed, 1457 refused, 93 unproved, 11675 skipped.
 
 | Module | Agree | Disagree | Unattributed | Refused | Unproved | Skipped |
 |---|---:|---:|---:|---:|---:|---:|
@@ -162,7 +162,7 @@ Totals over 14804 tests of Polars's `py-2.2.0` suite: 1571 agree, 0 disagree, 6 
 | [operations/test_join](../replay/operations__test_join.json) | 122 | 0 | 0 | 52 | 3 | 419 |
 | [operations/test_join_asof](../replay/operations__test_join_asof.json) | 17 | 0 | 0 | 1 | 0 | 203 |
 | [operations/test_join_right](../replay/operations__test_join_right.json) | 0 | 0 | 0 | 0 | 0 | 5 |
-| [operations/test_over](../replay/operations__test_over.json) | 1 | 0 | 0 | 2 | 0 | 41 |
+| [operations/test_over](../replay/operations__test_over.json) | 2 | 0 | 0 | 2 | 0 | 40 |
 | [operations/test_queries](../replay/operations__test_queries.json) | 7 | 0 | 0 | 9 | 0 | 14 |
 | [operations/test_rank](../replay/operations__test_rank.json) | 2 | 0 | 0 | 0 | 0 | 6 |
 | [operations/test_rename](../replay/operations__test_rename.json) | 6 | 0 | 0 | 0 | 1 | 4 |
@@ -176,7 +176,7 @@ Totals over 14804 tests of Polars's `py-2.2.0` suite: 1571 agree, 0 disagree, 6 
 | [operations/test_sort](../replay/operations__test_sort.json) | 87 | 0 | 2 | 28 | 1 | 155 |
 | [operations/test_statistics](../replay/operations__test_statistics.json) | 3 | 0 | 0 | 2 | 0 | 43 |
 | [operations/test_top_k](../replay/operations__test_top_k.json) | 19 | 0 | 0 | 0 | 0 | 22 |
-| [operations/test_window](../replay/operations__test_window.json) | 6 | 0 | 1 | 5 | 3 | 116 |
+| [operations/test_window](../replay/operations__test_window.json) | 7 | 0 | 1 | 5 | 3 | 115 |
 | [operations/test_with_columns](../replay/operations__test_with_columns.json) | 3 | 0 | 0 | 0 | 0 | 5 |
 | [operations/unique/test_is_unique](../replay/operations__unique__test_is_unique.json) | 1 | 0 | 0 | 0 | 0 | 11 |
 | [operations/unique/test_n_unique](../replay/operations__unique__test_n_unique.json) | 1 | 0 | 0 | 1 | 0 | 9 |
