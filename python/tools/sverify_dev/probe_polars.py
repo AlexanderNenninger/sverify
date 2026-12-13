@@ -1014,6 +1014,23 @@ def _column_outcomes(
 TILE = 6000
 
 
+_MATERIALIZED_DIVISOR = (
+    "(lambda f: {n: f(df(g=list(range(n)), x=[49.0] * n, y=[49.0] * n)) for n in (4, 3000)})"
+    "(lambda t: {k: v.item(0, 0) for k, v in {"
+    "'col': t.select(pl.col('x') % pl.col('y')),"
+    "'lit': t.select(pl.col('x') % 49.0),"
+    "'with_lit': t.with_columns(w=pl.lit(49.0)).select(pl.col('x') % pl.col('w')),"
+    "'case_col': t.select(pl.col('x') % pl.when(pl.col('x') > 0).then('y').otherwise(7.0)),"
+    "'case_lit': t.select(pl.col('x') % pl.when(pl.col('x') > 0).then(49.0).otherwise(7.0)),"
+    "'coalesce_lit': t.select(pl.col('x') % pl.coalesce(pl.lit(49.0), 'y')),"
+    "'over': t.select(pl.col('x') % pl.col('y').max().over('g')),"
+    "'agg': t.group_by('g').agg(pl.col('x').first(), pl.col('y').max())"
+    ".select(pl.col('x') % pl.col('y')),"
+    "'cross_one': t.join(t.head(1).select(z='y'), how='cross').select(pl.col('x') % pl.col('z')),"
+    "}.items()})"
+)
+
+
 #: Observations for `engine_diff` alone: where the streaming engine's source
 #: reads differently from the in-memory one's (facts polars-sum-float,
 #: -var-std, -first-last, -sort-stability, -exec-when-eager,
@@ -1080,6 +1097,12 @@ STREAMING_OBSERVATIONS: list[Observation] = [
     _o("s-scalar-divisor", "doubles",
        "df(x=[49.0, 0.0, 1e-300] * 3000).select((pl.col('x') % 49.0).alias('m'),"
        " (pl.col('x') // 49.0).alias('f'), (pl.col('x') / 1e-310).alias('d')).rows()[:3]"),
+    # Which divisors Polars holds at the frame's height: 49.0 % d is 0.0 by the
+    # exact kernel and 49.0 by the reciprocal's (polars-materialized-divisor).
+    # Four rows stream as one-row morsels on more than one thread.
+    _o("s-materialized-divisor", "doubles", _MATERIALIZED_DIVISOR),
+    _o("s-materialized-divisor-1t", "doubles", _MATERIALIZED_DIVISOR, POLARS_MAX_THREADS="1"),
+    _o("s-materialized-divisor-small", "doubles", _MATERIALIZED_DIVISOR, **SMALL),
     _o("s-cov-decimal", "aggregates",
        "df(x=([Decimal('1.00'), Decimal('2.50'), Decimal('4.00')], pl.Decimal(10, 2)),"
        " y=([Decimal('1.00'), Decimal('2.00'), Decimal('4.50')], pl.Decimal(10, 2)))"

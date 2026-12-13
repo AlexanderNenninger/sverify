@@ -162,7 +162,8 @@ def sources (es : List EngineProfile) : List EngineProfile :=
 
 /-- One engine's verdict, as JSON. -/
 def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (reads : List Read)
-    (rowsExact : Bool) (exceptions : List (String × List String) := []) : Json :=
+    (rowsExact : Bool) (exceptions : List (String × List String) := [])
+    (floorsReciprocal : Unit → Bool := fun _ => false) : Json :=
   let rows := rowsAt E ds
   let cls := planClass E rows rowsExact
   let facts := (rows.flatMap fun (_, r) => r.evidence.facts).eraseDups
@@ -181,8 +182,11 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
       some (Json.mkObj ([("code", toJson "option_refused")] ++ where_ d ++
         [("facts", toJson r.evidence.facts)]))
     else none
+  -- A floor of a quotient the engine divides through the reciprocal (ruling 441) is the
+  -- threshold's cause the report names; computed only where the threshold refuses.
   let threshold := if planClass.threshold E rows rowsExact
-    then [Json.mkObj [("code", toJson "threshold")]] else []
+    then [Json.mkObj [("code", toJson (if floorsReciprocal () then "scalar_divisor" else "threshold"))]]
+    else []
   Json.mkObj ([
     ("class", toJson cls.name),
     -- The class is computed from the rows; no theorem connects it to the
@@ -837,6 +841,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     (Functions.rowOf c).map (·.name)
   -- Without the threshold analysis's answer, the rows may differ.
   let exact (e : String) : Bool := (rowsExact.getObjValAs? Bool e).toOption.getD false
+  let floors (e : String) : Bool := (Epsilon.floorsReciprocalOn es P e).getD false
   -- What the postcondition observes (#1071): `seen`, the double columns it holds to the
   -- reference's exact value, and each engine's rows met against both.
   let obs := (input.getObjVal? "observation").toOption
@@ -861,7 +866,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let profiled := es.map fun E =>
     let because := testedBecause E input rep robust
     let v := engineJson es E ds all (exact E.name)
-      ((exceptionsOf E.name).filter fun (f, _) => called.contains f)
+      ((exceptionsOf E.name).filter fun (f, _) => called.contains f) fun _ => floors E.name
     let proved := (v.getObjValAs? String "evidence").toOption == some "proved"
     let epsE := epsilonBounds (some E.name) eps
     let v := v.setObjVal! "profile" (toJson true)

@@ -1,5 +1,6 @@
 import Sverify.Polars.DivideFirst
 import Sverify.Polars.Engine
+import Sverify.Polars.Held
 import Sverify.Polars.Lowering
 import Sverify.Polars.LoweringLemmas
 import Sverify.Polars.LoweringOn.Bits
