@@ -191,9 +191,11 @@ def test_a_chain_of_as_of_joins(spark):
 
 
 def test_sides_of_two_integer_widths_join_by_value(spark):
-    """An INT side against a BIGINT side: the key and `on` are cast to the
-    type they are compared at on both sides, so the union widens neither on
-    its own, and each side's columns come back at their own type (W2)."""
+    """An INT side against a BIGINT side: the key and `on` are cast on both
+    sides to BIGINT, the type of the kind they are compared at, so the union
+    widens neither on its own, and each side's columns come back at their own
+    type (ruling 440, W2). A right time of 2^32 + 5 is after every left time;
+    read as an INT it would be 5, the latest at or before the first left row."""
     left = pa.table(
         {
             "k": pa.array([1, 2], pa.int32()),
@@ -203,16 +205,21 @@ def test_sides_of_two_integer_widths_join_by_value(spark):
     )
     right = pa.table(
         {
-            "k": pa.array([1, 2, 2], pa.int64()),
-            "t": pa.array([4, 2**31, 2**31 - 1], pa.int64()),
-            "v": pa.array([100, 101, 102], pa.int64()),
+            "k": pa.array([1, 1, 2, 2], pa.int64()),
+            "t": pa.array([4, 2**32 + 5, 2**31, 2**31 - 1], pa.int64()),
+            "v": pa.array([100, 103, 101, 102], pa.int64()),
         }
     )
     con = connect()
     con.put("l", left)
     con.put("r", right)
-    out = sv.verify(sv.asof_join(con.table("l"), con.table("r"), on="t", by="k")).run(con, "spark")
-    out = out.sort_by("id")
+    report = sv.verify(sv.asof_join(con.table("l"), con.table("r"), on="t", by="k"))
+    assert report.internal_plan is not None
+    sql = to_sql(json.loads(written_plan(report.internal_plan)), "spark")
+    assert "last_value(" in sql
+    for helper in ("`_asof_k0`", "`_asof_on`"):
+        assert sql.count(f"AS BIGINT) AS {helper}") == 2, sql
+    out = report.run(con, "spark").sort_by("id")
     assert out.column("v").to_pylist() == [100, 102]
     assert out.schema.field("t").type == pa.int32() and out.schema.field("k").type == pa.int32()
     assert out.schema.field("t_right").type == pa.int64()

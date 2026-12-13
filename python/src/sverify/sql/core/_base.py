@@ -5135,7 +5135,10 @@ class _Writer:
         if d.asof_sides:
             lks = kinds(site.left)
             compared = [k for k in (lks[c] for c in (*(a for a, _ in site.keys), site.lon)) if k]
-            assert len(compared) == len(site.keys) + 1  # `native_asof` refused the others
+            rks = kinds(site.right)
+            # `native_asof` refused a column of no kind, and sides of two kinds.
+            assert len(compared) == len(site.keys) + 1
+            assert compared == [rks[c] for c in (*(b for _, b in site.keys), site.ron)]
             join = d.asof_join(lsub, rsub, eqs, on, site.outer, aliases=(la, ra), kinds=compared)
         else:
             join = d.asof_join(lsub, rsub, eqs, on, site.outer)
