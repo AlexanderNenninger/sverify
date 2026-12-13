@@ -1,14 +1,15 @@
 /* The landing page (`docs/landing.md`, written to `index.md` by `scripts/ci/docs_pages.py`):
-   Ink & Cobalt, with amber only for the counterexample. `brand.css` loads the fonts. The page
-   links this file itself, so no other page loads it; every rule is under `.svl`, the page's
+   Ink & Cobalt, with amber only for the counterexample. `brand.css` loads the fonts and sets the
+   panel fill and muted text (`--sv-surface`, `--sv-muted`), which the navbar's menus share. The
+   page links this file itself, so no other page loads it; every rule is under `.svl`, the page's
    wrapper. Quarto wraps each heading and what follows it in a `<section>`, which takes the
    heading's classes too, so heading rules name the heading element and spacing comes from
    margins. */
 .svl {
   --svl-ink: #16181D;
-  --svl-muted: #555A64;
+  --svl-muted: var(--sv-muted);
   --svl-line: #DEDED7;
-  --svl-panel: #FFFFFF;
+  --svl-panel: var(--sv-surface);
   --svl-code: #ECECE6;
   --svl-blue: #1D4ED8;
   --svl-on-blue: #FFFFFF;
@@ -24,9 +25,7 @@
 }
 html.quarto-dark .svl, body.quarto-dark .svl {
   --svl-ink: #F1F1EC;
-  --svl-muted: #A3A9B4;
   --svl-line: #2E323B;
-  --svl-panel: #1C1F25;
   --svl-code: #22262D;
   --svl-blue: #60A5FA;
   --svl-on-blue: #16181D;
