@@ -20,6 +20,7 @@ from ibis import _
 import sverify as sv
 from _repo import needs_repo
 from sverify import substrait_export as se
+from sverify._verdict import contract_facts
 from sverify.engine import connect, put_table
 from sverify.errors import PreconditionError
 from sverify.substrait_export import ExportError, read
@@ -176,6 +177,23 @@ def test_round_trip(case: str, fmt: Literal["json", "binary"]) -> None:
     imp = read(out)
     assert again.internal_plan is not None
     assert json.loads(again.internal_plan) == imp.plan
+
+
+def test_a_recheck_asks_what_verify_asked() -> None:
+    """The import replays every fact of verify's request (#3597): here the
+    context's one row (`min_rows`, ruling 391), without which the maximum of
+    `CURRENT_DATE` may be NULL."""
+    report = sv.verify(
+        "select max(current_date) as d",
+        tables={},
+        ensures=[_.d.notnull()],
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.ensures[0].proved
+    again = sv.Report.from_substrait(report.to_substrait())
+    assert [(c.label, c.proved) for c in again.ensures] == [("d.notnull()", True)]
+    assert contract_facts(again._contract or {}) == contract_facts(report._contract or {})
 
 
 def test_from_substrait_needs_the_contract() -> None:
