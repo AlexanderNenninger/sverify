@@ -34,9 +34,9 @@ CASES = [
 ]
 
 
-def show(label: str, make) -> None:
+def show(label: str, query, semantics: str, **kwargs) -> None:
     try:
-        report = make()
+        report = sv.verify(query, semantics=semantics, **kwargs)
         issues = [f"{i.code}" for i in report.issues]
         print(f"{label} | verdict {report.verdict.value} | issues {issues}")
     except Exception as e:
@@ -45,14 +45,11 @@ def show(label: str, make) -> None:
 
 for name, duck, spark in CASES:
     for semantics in ("portable", "duckdb"):
-        show(
-            f"{name} duckdb-sql semantics={semantics}",
-            lambda: sv.verify(duck, tables=TABLES, semantics=semantics),
-        )
+        show(f"{name} duckdb-sql semantics={semantics}", duck, semantics, tables=TABLES)
     for semantics in ("portable", "spark"):
-        show(
-            f"{name} spark-sql semantics={semantics}",
-            lambda: sv.verify(
-                sv.sql(spark, dialect="spark", tables=IBIS_TABLES), semantics=semantics
-            ),
-        )
+        try:
+            query = sv.sql(spark, dialect="spark", tables=IBIS_TABLES)
+        except Exception as e:
+            print(f"{name} spark-sql | {type(e).__name__}: {str(e).splitlines()[0][:120]}")
+            continue
+        show(f"{name} spark-sql semantics={semantics}", query, semantics)
