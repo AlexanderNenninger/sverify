@@ -14,7 +14,7 @@ from sverify import _functions as fns
 from sverify import _lean_tables
 from sverify._engines import DIALECTS as SQL_DIALECTS
 from sverify.engine import checker_path
-from sverify.sql_lift import _base as lift_base
+from sverify.sql_lift import surface as lift_surface
 from sverify_duckdb.sql import DUCKDB_SQL
 
 
@@ -214,12 +214,12 @@ def test_the_duckdb_lift_is_one_of_duckdbs_choices() -> None:
     """The DuckDB lift's behaviour at each option is one DuckDB's table allows:
     its own where the table leaves several (`log_zero`, `corr_degenerate`, both
     engine extras; `test_duckdbs_log_of_zero_is_its_fact` pins the first). The
-    portable lift is the reference's choices (`sql_lift._base.PORTABLE`). The
+    portable lift is the reference's choices (`sql_lift.surface.PORTABLE`). The
     DuckDB lift is a verification semantics, where D76 asks for a nonzero
     divisor, so Lean's `IEEE` row for `fp.div` is DuckDB's engine fact, not the
     lift's."""
     duckdb = DUCKDB_SQL.profiles["duckdb"]
-    for field, (group, option) in lift_base._OPTIONS.items():
+    for field, (group, option) in lift_surface._OPTIONS.items():
         if field == "float_division_by_zero":
             continue
         c = fns.choice("duckdb", group, option)

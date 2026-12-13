@@ -24,21 +24,10 @@ from sverify.plan_json import (
     literal,
     make_date_json,
 )
-from sverify.sql_lift._base import (
-    _KNOWN,
-    ANONYMOUS,
-    CONSTANT_FIX,
-    Column,
-    E,
-    Sub,
-    _Lift,
-    _overflow,
-    _shown,
-    _sql,
-    fn,
-    register,
-)
+from sverify.sql_lift._base import _Lift
 from sverify.sql_lift.strings import _ANONYMOUS_STRINGS
+from sverify.sql_lift.surface import _KNOWN, CONSTANT_FIX, _shown, _sql
+from sverify.sql_lift.toolkit import ANONYMOUS, Column, E, Sub, _overflow, fn, register
 
 
 def _temporal_literals(es: list[E], issue: int | None) -> list[E]:

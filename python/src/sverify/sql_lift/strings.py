@@ -21,17 +21,9 @@ from sverify.plan_json import (
     logical,
     substring_left,
 )
-from sverify.sql_lift._base import (
-    CONSTANT_FIX,
-    Column,
-    E,
-    Sub,
-    _Lift,
-    _option,
-    _shown,
-    fn,
-    register,
-)
+from sverify.sql_lift._base import _Lift
+from sverify.sql_lift.surface import CONSTANT_FIX, _shown
+from sverify.sql_lift.toolkit import Column, E, Sub, _option, fn, register
 
 # -- strings ---------------------------------------------------------------
 

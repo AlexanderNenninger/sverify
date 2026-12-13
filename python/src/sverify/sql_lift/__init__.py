@@ -55,26 +55,19 @@ import importlib
 from sverify.plan_json import SqlUnsupported, literal
 
 # Re-exported: what other modules, tests and tools import from `sverify.sql_lift`.
-from sverify.sql_lift._base import (  # noqa: F401
+from sverify.profiles import Lifted  # noqa: F401
+from sverify.sql_lift._base import lift  # noqa: F401
+from sverify.sql_lift.parse import expand_table_shorthand, parse  # noqa: F401
+from sverify.sql_lift.surface import (  # noqa: F401
     DUCKDB,
     IS_PREDICATES,
     PORTABLE,
-    RULES,
-    E,
-    Lifted,
-    LiftTable,
     Profile,
     Surface,
-    expand_table_shorthand,
-    fn,
     full_name,
-    lift,
-    lift_table,
-    parse,
-    read_once,
     reading,
-    register,
 )
+from sverify.sql_lift.toolkit import RULES, E, LiftTable, fn, lift_table, read_once, register  # noqa: F401
 
 # The front-end's toolkit beside the lift itself: what a dialect's
 # translations (`Surface.translations`) build with. `E` is a lifted
@@ -110,5 +103,5 @@ for _area in AREAS:
 # or without the raise at `MIN % -1`, a number as DuckDB types it, and the
 # options of exact arithmetic and an elementary function as the generated
 # table lifts it.
-from sverify.sql_lift._base import _option, _overflow  # noqa: E402, F401
 from sverify.sql_lift.core import _number, generated_elementary, modulus  # noqa: E402, F401
+from sverify.sql_lift.toolkit import _option, _overflow  # noqa: E402, F401

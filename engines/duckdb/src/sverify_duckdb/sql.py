@@ -16,7 +16,7 @@ from ibis.backends.sql.datatypes import DuckDBType
 
 from sverify.plan_json import Unsupported
 from sverify.sql_lift import DUCKDB, Lifted, Surface, lift, reading
-from sverify.sql_lift._base import _KNOWN, CONTEXT_WORDS, context_column, full_name
+from sverify.sql_lift.surface import _KNOWN, CONTEXT_WORDS, context_column, full_name
 
 #: Quoted text (strings, quoted names) and comments, which hold no numbers.
 _QUOTED = re.compile(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|--[^\n]*|/\*.*?\*/", re.S)
