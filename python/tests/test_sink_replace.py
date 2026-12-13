@@ -9,6 +9,7 @@ the table's earlier files and log, no files of a write that was refused, and
 footer bounds that bound the values."""
 
 import glob
+import math
 import warnings
 
 import pyarrow as pa
@@ -116,22 +117,35 @@ def test_a_refused_replace_leaves_no_files(tmp_path, monkeypatch, engine):
 
 
 @pytest.mark.parametrize("engine", PROFILED)
-def test_footer_bounds_bound_the_values(tmp_path, engine):
-    """Every bound a sink takes from a footer bounds the values written,
-    for every type the engine's runtime takes bounds of (`footer_bounds`,
-    the engine's `parquet-writer` fact)."""
+def _order(v, signed_zero: bool):
+    """Delta compares -0.0 and 0.0 equal; Iceberg orders -0.0 below 0.0."""
+    if signed_zero and isinstance(v, float):
+        return (v, math.copysign(1.0, v))
+    return v
+
+
+@pytest.mark.parametrize("signed_zero", [False, True], ids=["delta", "iceberg"])
+@pytest.mark.parametrize("engine", PROFILED)
+def test_footer_bounds_bound_the_values(tmp_path, engine, signed_zero):
+    """Every bound a sink takes from a footer bounds the values of its file,
+    in the order the table format compares them, for every type the engine's
+    runtime takes bounds of (`footer_bounds`, the engine's `parquet-writer`
+    fact)."""
     nan = float("nan")
     table = pa.table(
         {
-            "i": pa.array([-(2**63), 2**63 - 1, None], pa.int64()),
-            "d": pa.array([nan, -0.0, 1.5], pa.float64()),
-            "e": pa.array([-0.0, -0.0, None], pa.float64()),
-            "s": pa.array(["", "z" * 100, None]),
-            "t": pa.array([0, 2**50, None], pa.timestamp("us", "UTC")),
+            "i": pa.array([-(2**63), 2**63 - 1, None, 0], pa.int64()),
+            "d": pa.array([nan, -0.0, 1.5, None], pa.float64()),
+            "e": pa.array([-0.0, -0.0, None, None], pa.float64()),
+            "z": pa.array([-0.0, 0.0, None, None], pa.float64()),
+            "y": pa.array([0.0, -0.0, None, None], pa.float64()),
+            "m": pa.array([-0.0, 0.0, 1.0, None], pa.float64()),
+            "s": pa.array(["", "z" * 100, None, "a"]),
+            "t": pa.array([0, 2**50, None, 1], pa.timestamp("us", "UTC")),
         }
     )
     store = store_for(engine)
-    state = store.kept(table.append_column("__weight", pa.array([1, 1, 1], pa.int64())))
+    state = store.kept(table.append_column("__weight", pa.array([1] * 4, pa.int64())))
     files = store.write_files(state, table.schema, str(tmp_path / "w"))
     assert files
     for f in files:
@@ -139,14 +153,16 @@ def test_footer_bounds_bound_the_values(tmp_path, engine):
         back = pq.read_table(f)
         leaves = {meta.schema.column(j).path: j for j in range(meta.num_columns)}
         for field in table.schema:
-            if not store.footer_bounds(field.type):
+            if not store.footer_bounds(field.type, signed_zero=signed_zero):
                 continue
             j = leaves[field.name]
-            for g in range(meta.num_row_groups):
-                st = meta.row_group(g).column(j).statistics
-                if st is None or not st.has_min_max:
-                    continue
-                values = [v for v in back.column(field.name).to_pylist() if v is not None]
-                values = [v for v in values if v == v]  # NaN aside
-                assert st.min == st.min and st.max == st.max, (field.name, st)
-                assert all(st.min <= v <= st.max for v in values), (field.name, st)
+            stats = [meta.row_group(g).column(j).statistics for g in range(meta.num_row_groups)]
+            ranged = [st for st in stats if st is not None and st.has_min_max]
+            if not ranged:
+                continue
+            lo = min((st.min for st in ranged), key=lambda v: _order(v, signed_zero))
+            hi = max((st.max for st in ranged), key=lambda v: _order(v, signed_zero))
+            assert lo == lo and hi == hi, (field.name, lo, hi)  # no NaN bound
+            values = [v for v in back.column(field.name).to_pylist() if v is not None and v == v]
+            key = lambda v: _order(v, signed_zero)  # noqa: E731
+            assert all(key(lo) <= key(v) <= key(hi) for v in values), (field.name, lo, hi)

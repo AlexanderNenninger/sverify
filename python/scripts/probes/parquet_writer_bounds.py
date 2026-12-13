@@ -40,6 +40,9 @@ COLUMNS: dict[str, tuple[pa.DataType, list[Any]]] = {
     "double": (pa.float64(), [NAN, -0.0, 0.0, -INF, INF, 1.5, None]),
     "double_nan_only": (pa.float64(), [NAN, NAN, None]),
     "double_signed_zero": (pa.float64(), [-0.0, -0.0, None]),
+    "double_mixed_zero": (pa.float64(), [-0.0, 0.0, 1.0, None]),
+    "double_zeros": (pa.float64(), [-0.0, 0.0, None]),
+    "double_zeros_reversed": (pa.float64(), [0.0, -0.0, None]),
     "double_nan_and_values": (pa.float64(), [NAN, 2.0, -3.0, None]),
     "string": (pa.string(), ["", LONG, "zz", None]),
     "string_high": (pa.string(), [HIGH, "b", None]),
@@ -54,19 +57,25 @@ COLUMNS: dict[str, tuple[pa.DataType, list[Any]]] = {
 }
 
 
-def _key(v: Any) -> Any:
-    return v.replace(tzinfo=None) if isinstance(v, datetime) and v.tzinfo else v
+def _key(v: Any, signed_zero: bool = False) -> Any:
+    if isinstance(v, datetime) and v.tzinfo:
+        return v.replace(tzinfo=None)
+    if signed_zero and isinstance(v, float):
+        return (v, math.copysign(1.0, v))  # -0.0 < 0.0
+    return v
 
 
-def _holds(lo: Any, hi: Any, values: list[Any]) -> bool:
-    """Whether [lo, hi] holds every non-NULL, non-NaN value: -0.0 and 0.0
-    compare equal, as the formats compare doubles."""
+def _holds(lo: Any, hi: Any, values: list[Any], signed_zero: bool = False) -> bool:
+    """Whether [lo, hi] holds every non-NULL, non-NaN value. Delta compares
+    -0.0 and 0.0 equal; Iceberg orders -0.0 below 0.0 (`signed_zero`), so a
+    maximum of -0.0 over a file holding 0.0 would let its readers skip the
+    file."""
     for v in values:
         if v is None or (isinstance(v, float) and math.isnan(v)):
             continue
         if isinstance(lo, float) and math.isnan(lo) or isinstance(hi, float) and math.isnan(hi):
             return False
-        if not (_key(lo) <= _key(v) <= _key(hi)):
+        if not (_key(lo, signed_zero) <= _key(v, signed_zero) <= _key(hi, signed_zero)):
             return False
     return True
 
@@ -94,14 +103,18 @@ def main(engine: str) -> None:
         arrow = metas[0].schema.to_arrow_schema()
         for name in COLUMNS:
             groups, physical, logical = [], None, None
-            for meta in metas:
+            per_file = []  # (lo, hi, values) of each file: readers skip by file
+            for f, meta in zip(files, metas, strict=True):
                 leaves = {meta.schema.column(j).path: j for j in range(meta.num_columns)}
                 j = leaves[name]
                 physical = meta.schema.column(j).physical_type
                 logical = str(meta.schema.column(j).logical_type)
-                groups += [
-                    meta.row_group(g).column(j).statistics for g in range(meta.num_row_groups)
-                ]
+                mine = [meta.row_group(g).column(j).statistics for g in range(meta.num_row_groups)]
+                groups += mine
+                mine = [g for g in mine if g is not None and g.has_min_max]
+                if mine:
+                    vals = pq.read_table(f, columns=[name]).column(name).to_pylist()
+                    per_file.append((min(g.min for g in mine), max(g.max for g in mine), vals))
             values = back.column(name).to_pylist()
             ranged = [g for g in groups if g is not None and g.has_min_max]
             lo = min((g.min for g in ranged), default=None)
@@ -120,7 +133,10 @@ def main(engine: str) -> None:
                 ),
                 "lo": repr(lo),
                 "hi": repr(hi),
-                "bounded": None if lo is None else _holds(lo, hi, values),
+                "bounded": None if lo is None else all(_holds(*p) for p in per_file),
+                "bounded_iceberg": None
+                if lo is None
+                else all(_holds(*p, signed_zero=True) for p in per_file),
                 "read_back_equal": repr(values) == repr(table.column(name).to_pylist()),
             }
     print(json.dumps(out, indent=2))

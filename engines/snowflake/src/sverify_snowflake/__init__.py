@@ -30,7 +30,7 @@ from sverify.profiles import Profile, ProfilePlugin, Runtime, Setting
 
 # An engine built from main beside PyPI's sverify of the same version number
 # fails deep inside sverify (#1585): check the interface first.
-PLUGIN_API = 14
+PLUGIN_API = 15
 
 if _CORE_API != PLUGIN_API:
     from importlib.metadata import version

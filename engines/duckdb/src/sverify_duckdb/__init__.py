@@ -35,7 +35,7 @@ from ibis.backends.sql.datatypes import DuckDBType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 14:
+if getattr(_profiles, "PLUGIN_API", None) != 15:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -287,10 +287,11 @@ class DuckDBStore(WeightedSQL, Runtime[Any]):
 
     keep = True
 
-    def footer_bounds(self, t: pa.DataType) -> bool:
+    def footer_bounds(self, t: pa.DataType, *, signed_zero: bool = False) -> bool:
         # `duckdb-parquet-writer`: every probed type; a double column holding
-        # a NaN gets no bounds.
-        return probed_footer_type(t)
+        # a NaN gets no bounds. DuckDB takes -0.0 and 0.0 as equal, so over
+        # both its maximum may be -0.0: no double bounds under Iceberg's order.
+        return probed_footer_type(t) and not (signed_zero and pa.types.is_floating(t))
 
     def reads(self, scan: Scan, engine: object) -> bool:
         return reaches(scan)
