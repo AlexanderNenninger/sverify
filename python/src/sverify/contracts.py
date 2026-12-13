@@ -1221,9 +1221,9 @@ def _infer_bounds(
     semantics: Semantics,
     observed: _observation.Lenses | None = None,
 ) -> Report:
-    def once(reqs: Mapping[str, Sequence[Condition]], n: int):
+    def once(reqs: Mapping[str, Sequence[Condition]], n: int, later: list | None = None):
         return _verify_once(
-            transform, reqs, ensures, tables, n, params, inputs, semantics, observed
+            transform, reqs, ensures, tables, n, params, inputs, semantics, observed, later=later
         )
 
     def finish(report: Report, schemas: Mapping[str, Any], widened) -> Report:
@@ -1247,8 +1247,10 @@ def _infer_bounds(
     if not infer:
         report, _raw, schemas = once(requires, counterexamples)
         return finish(report, schemas, requires)
-    # Counterexamples only for the final proof.
-    report, raw, schemas = once(requires, 0)
+    # Counterexamples only for the final proof: searched on this one where
+    # nothing is inferred (`later`).
+    later: list[Callable[[int], None]] = []
+    report, raw, schemas = once(requires, 0, later)
     # What the stated preconditions alone prove (#701): the postconditions
     # and the columns' facts.
     stated = [c.proved for c in report.ensures]
@@ -1258,8 +1260,7 @@ def _infer_bounds(
     }
     if extra:
         guarded = and_or_hints(report.issues, transform)
-        widened = {t: list(cs) for t, cs in requires.items()}
-        _merge(widened, extra)
+        widened = _widen(requires, extra)
         first = report.issues
         report = once(widened, counterexamples)[0]
         report._inferred = {t: list[Condition](cs) for t, cs in extra.items()}
@@ -1273,12 +1274,10 @@ def _infer_bounds(
         # An inferred precondition that a guard under AND/OR would have made
         # unnecessary with a CASE (#604): say so.
         report._hints += [h for h in guarded if h not in report._hints]
-    elif counterexamples and report.unproved:
-        report = once(requires, counterexamples)[0]
+    elif counterexamples and later:
+        later[0](counterexamples)
     report = _null_preconditions(transform, report, requires, ensures, inputs, once)
-    widened = {t: list(cs) for t, cs in requires.items()}
-    _merge(widened, report._inferred)
-    report = finish(report, schemas, widened)
+    report = finish(report, schemas, _widen(requires, report._inferred))
     report.ensures = [
         replace(c, _inferred_used=True) if c.proved and not alone else c
         for c, alone in zip(report.ensures, stated, strict=True)
@@ -1335,22 +1334,20 @@ def _null_preconditions(
             origin[label(new)] = k
     if not found:
         return report
-    widened = {t: list(cs) for t, cs in requires.items()}
-    _merge(widened, report._inferred)
-    _merge(widened, found)
-    again = once(widened, 0)[0]
+    again = once(_widen(requires, report._inferred, found), 0)[0]
     if not all(c.proved or again.ensures[k].proved for k, c, _ in rows):
         # Only where it proves every postcondition that failed on NULL alone.
-        found = {
+        kept = {
             t: [x for x in cs if again.ensures[origin[label(x)]].proved] for t, cs in found.items()
         }
-        found = {t: cs for t, cs in found.items() if cs}
-        if not found:
+        kept = {t: cs for t, cs in kept.items() if cs}
+        if not kept:
             return report
-        widened = {t: list(cs) for t, cs in requires.items()}
-        _merge(widened, report._inferred)
-        _merge(widened, found)
-        again = once(widened, 0)[0]
+        # Proved again only without some: the same preconditions give the same
+        # proof (#3587).
+        if sum(map(len, kept.values())) < sum(map(len, found.values())):
+            found = kept
+            again = once(_widen(requires, report._inferred, found), 0)[0]
     inferred = {t: list(cs) for t, cs in report._inferred.items()}
     _merge(inferred, found)
     again._inferred = inferred
@@ -1372,9 +1369,7 @@ def _confirm_hints(report: Report, requires, once) -> Report:
                 sorted((t, sorted(label(c) for c in cs)) for t, cs in i.suggested_requires.items())
             )
             if key not in tried:
-                widened = {t: list(cs) for t, cs in requires.items()}
-                _merge(widened, report._inferred)
-                _merge(widened, i.suggested_requires)
+                widened = _widen(requires, report._inferred, i.suggested_requires)
                 again = once(widened, 0)[0]
                 tried[key] = {(j.kind, j.expr) for j in again.issues if j.error}
             if (i.kind, i.expr) in tried[key]:
@@ -1542,9 +1537,7 @@ def _confirm_suggestions(
             sharing.setdefault(tuple(sorted(f"{n.table}.{n.label}" for n in c.needs)), []).append(k)
     confirmed: set[int] = set()
     for ks in sharing.values():
-        widened = {t: list(cs) for t, cs in requires.items()}
-        _merge(widened, report._inferred)
-        _merge(widened, _by_table(report.ensures[ks[0]].needs))
+        widened = _widen(requires, report._inferred, _by_table(report.ensures[ks[0]].needs))
         conds = [pairs[k][0] for k in ks]
         confirmed |= {k for k, ok in zip(ks, proved(widened, conds), strict=True) if ok}
     return replace(
@@ -1630,10 +1623,13 @@ def _prove_once(
     inputs: Collection[str] | None,
     semantics: Semantics = "portable",
     observed: _observation.Lenses | None = None,
+    later: list[Callable[[int], None]] | None = None,
 ) -> tuple[Report, list[dict], dict[str, ibis.Schema]]:
     """One proof (see `verify`), with the bounds Lean inferred and the input
-    schemas."""
-    from sverify.ibis_substrait.prune import drop_unmentioned, mentioned
+    schemas. Without counterexamples, a list `later` gets a function that
+    searches for them, with a budget, and puts them on the report: what a
+    proof with that budget gives, without proving again (#3587)."""
+    from sverify.ibis_substrait.prune import drop_unmentioned, mentioned, mentioning
 
     if semantics in _profile_requests() and isinstance(transform, str):
         raise ValueError(
@@ -1877,8 +1873,15 @@ def _prove_once(
     ens_iter = iter(ens_plans)
     key_iter = iter(ensures_keys)
 
-    def find(target: dict | Sequence[int]) -> Counterexample | None:
-        if not counterexamples:
+    # The postconditions a counterexample is searched for, by position, and
+    # what is searched: for `later`, where this proof searches none.
+    missed: list[tuple[int, dict | Sequence[int]]] = []
+
+    def find(
+        target: dict | Sequence[int], budget: int = counterexamples, out_types: Any = out_types
+    ) -> Counterexample | None:
+        if not budget:
+            missed.append((len(checked), target))
             return None
         with _stages.stage("counterexamples"):
             found = SEARCH.propose(
@@ -1890,7 +1893,7 @@ def _prove_once(
                         "keys": keys,
                         "transform": transform_plan,
                         "ensures": target,
-                        "budget": counterexamples,
+                        "budget": budget,
                         "references": foreign_keys,
                         "output_types": out_types,
                         "rows": min_rows,
@@ -2045,6 +2048,17 @@ def _prove_once(
     report.dialect_differences = tuple(differences)
     if not isinstance(transform, str):
         report._sql_front_ends = _sql_front_ends(transform)
+    if later is not None and missed:
+        kept = mentioned()
+
+        def fill(budget: int) -> None:
+            types = _output_types(transform, schemas)
+            with mentioning(kept or ()):
+                for k, target in missed:
+                    cex = find(target, budget, types)
+                    report.ensures[k] = replace(report.ensures[k], counterexample=cex)
+
+        later.append(fill)
     return report, out["inferred"], schemas
 
 
@@ -2483,8 +2497,7 @@ def _confirmed_ties(
     keys = {t: ks for t, ks in keys.items() if ks}
     if not keys:
         return {}
-    widened = {t: list(cs) for t, cs in requires.items()}
-    _merge(widened, report._inferred)
+    widened = _widen(requires, report._inferred)
     for t, ks in keys.items():
         for k in ks:
             cols = re.fullmatch(r"unique\((.*)\)", k)
@@ -3091,6 +3104,16 @@ def _paired(conds: Sequence[Condition], report: Report) -> list[tuple[Condition,
     order and leaves the observation out: by position, never by label, which
     two callables of one name share (#3087)."""
     return list(zip(_observation.split(conds)[1], report.ensures, strict=True))
+
+
+def _widen(
+    requires: Mapping[str, Sequence[Condition]], *more: Mapping[str, Sequence[Condition]]
+) -> dict[str, list[Condition]]:
+    """A copy of `requires` with each of `more` merged in (`_merge`)."""
+    out = {t: list(cs) for t, cs in requires.items()}
+    for extra in more:
+        _merge(out, extra)
+    return out
 
 
 def _merge(into: dict[str, list[Condition]], extra: Mapping[str, Sequence[Condition]]) -> None:
