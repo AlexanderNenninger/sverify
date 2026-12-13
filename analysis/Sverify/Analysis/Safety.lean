@@ -2274,6 +2274,40 @@ def Measure.finiteAnyOrder (m : Measure) (abs : Expr → AVal) (n : Option Nat) 
   | .avg, some ⟨some lo, some hi⟩, some k => (abs m.arg).kindOnly .float && finiteSumBound 4 lo hi k
   | _, _, _ => false
 
+/-- **May some order of the aggregate's finite double values overflow?**
+(ruling 417, amendment A): for a `SUM` or `AVG`, where its finite values fail
+`Measure.finiteAnyOrder`'s bound, `finiteSumBound` with the same margin, over
+the least and the greatest of their canonical codes and their count. Where it
+holds, no summation order of them overflows (`Measure.finiteAnyOrder_sound`).
+An infinity or a NaN among the values does not count: an engine may add the
+finite ones first, so it may raise `infinite` there (`Shim.sum_unexplained`)
+though the reference has a value. For the statistical aggregates it is
+`makesInf`, whose infinite inputs raise a domain error. The checker reports it
+apart from `--assumed` (`--may-raise`), for the replay's and the fuzz's
+oracle; no theorem reads it. -/
+def Measure.finiteMayOverflow (m : Measure) (grp : Relation) : Bool :=
+  let cs := (m.inputs grp).filterMap fun
+    | .float c => if isFiniteCode (FloatCode.canon c) then some (FloatCode.canon c) else none
+    | _ => none
+  let over (c : Nat) : Bool := match cs.min?, cs.max? with
+    | some lo, some hi => !finiteSumBound c lo hi cs.length
+    | _, _ => false
+  match m.fn with
+  | .fsum => over 2
+  | .avg => over 4
+  | _ => m.makesInf grp
+
+-- The issue's group may overflow in an order that adds the finite values
+-- first; one value well inside the margin beside an infinity may not, nor
+-- may small values.
+#guard letI := Boxes.Ambient.none
+  let big := Value.float (FloatCode.ofFloat 1.7e308)
+  let grp (vs : List Value) : Relation := vs.map ([·])
+  let m : Measure := { fn := .fsum, arg := .field 0 }
+  m.finiteMayOverflow (grp [big, big, .float FloatCode.negInf]) &&
+    !m.finiteMayOverflow (grp [.float (FloatCode.ofFloat 1e307), .float FloatCode.negInf]) &&
+    !m.finiteMayOverflow (grp [.float (FloatCode.ofFloat 1.0), .float FloatCode.posInf])
+
 /-! ## Conditions that read some of a join's inputs (#1484, R3)
 
 An engine may evaluate a part of a filter or join condition on one input of

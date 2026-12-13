@@ -116,8 +116,7 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.fsum's float_overflow (#1985)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -147,12 +146,8 @@
   "avg-within-abs-cap": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: agg.fsum's float_overflow (#1985)",
-          "tolerance bound not proved (#1985)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
         "class": "observed",
@@ -474,8 +469,7 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.fsum's float_overflow (#1985)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -529,7 +523,6 @@
       "duckdb": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.fsum's float_overflow (#1985)",
           "row tested: cmp's nan_order (#1985)",
           "row tested: cmp's zero_sign (#1985)"
         ],
@@ -568,7 +561,6 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "row tested: agg.fsum's float_overflow (#1985)",
           "row tested: cmp's nan_order (#1985)",
           "row tested: cmp's zero_sign (#1985)"
         ],
@@ -753,7 +745,6 @@
       "duckdb": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.fsum's float_overflow (#1985)",
           "row tested: fp.arith's float_overflow (#1985)",
           "row tested: fp.arith's rounding (#1985)",
           "row tested: fp.arith's zero_sign (#1985)"
@@ -791,7 +782,6 @@
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
           "row tested: agg.fsum's empty_group_aggregates (#1985)",
-          "row tested: agg.fsum's float_overflow (#1985)",
           "row tested: win.agg's window_sum_algo (#1985)"
         ],
         "class": "observed",
@@ -940,11 +930,8 @@
   "sum-cap-approx": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: agg.fsum's float_overflow (#1985)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
         "class": "observed",
@@ -1013,8 +1000,7 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.fsum's float_overflow (#1985)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1045,8 +1031,7 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.fsum's float_overflow (#1985)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1077,8 +1062,7 @@
     "engines": {
       "duckdb": {
         "causes": [
-          "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.fsum's float_overflow (#1985)"
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1152,11 +1136,8 @@
   "sum-within-rel-cap": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: agg.fsum's float_overflow (#1985)"
-        ],
         "class": "observed",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
         "class": "observed",

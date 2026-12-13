@@ -3,7 +3,7 @@
   "engine": "duckdb",
   "engine_version": "2.0.0",
   "title": "Integer `sum`",
-  "verdict": "deviation: unbounded, and reported as a warning",
+  "verdict": "shimmed: `SUM(BIGINT)` is a HUGEINT in DuckDB; the written plan raises past `i64`, as the reference does",
   "area": "aggregates",
   "options": [
     "overflow",
@@ -41,7 +41,7 @@
   ],
   "reference": [
     "Substrait and the reference: `sum` of `i8`…`i64` returns `i64?`; with `overflow` omitted, a sum outside `i64` raises.",
-    "Lean: deviation. The sum is unbounded, and `verify` reports it as a warning (`may wrap around`, `sumWraps`); the parser accepts only `SILENT`. `SUM(b)` of values summing past `2⁶³` answers `4611686018427388403500`, and `SUM(b)::BIGINT` the same, since a cast to `BIGINT` is not checked.",
+    "Lean: a sum outside `i64` is the issue `sumWraps` (`Issue.assumed`), an error of the reference that an inferred precondition rules out, checked on the data while the job runs where the bounds do not prove it (ruling 311). DuckDB's HUGEINT sum does not raise there, so the written plan casts it back to `BIGINT`, which raises past `i64`.",
     "`avg` of integers (decided on #209, fixed): it follows the plan's declared output type. With `fp64` (DataFusion's plans), it is the mean as a double; with `i64` (Substrait's own impl), it is the exact mean truncated toward zero (`AggFn.iavg`), which always fits."
   ],
   "status": "deviation",

@@ -96,6 +96,9 @@ GUARDS: tuple[Guard, ...] = (
     Guard("domain error", "sum_makes_nan", "NaN from +inf and -inf",
           "polars-nonfinite-aggregates"),
     Guard("overflow to infinity", "makes_infinite", "±inf (IEEE)", "polars-double-arith"),
+    Guard("overflow to infinity", "sum_unexplained",
+          "a partial sum overflows to ±inf, NaN beside the other infinity",
+          "polars-sum-partial-overflow"),
     Guard("domain error", "fractional_power_of_negative",
           "x ** 0.5 is sqrt(x): NaN for -inf, where IEEE pow gives +inf", "polars-double-arith"),
 )  # fmt: skip
@@ -281,17 +284,29 @@ def float_avg(values: pl.Expr) -> pl.Expr:
     return values.mean()
 
 
-def sum_makes_nan(values: pl.Expr) -> pl.Expr:
+def sum_makes_nan(pos: pl.Expr, neg: pl.Expr) -> pl.Expr:
     """Do the values hold both `+∞` and `-∞`, whose sum Polars makes NaN
-    (`nan_creation`, polars-nonfinite-aggregates)? The reference raises."""
-    return (values == float("inf")).any() & (values == float("-inf")).any()
+    (`nan_creation`, polars-nonfinite-aggregates)? The reference raises.
+    `pos` and `neg` are whether the group holds each, aggregated already
+    (`sum_unexplained` reads them too)."""
+    return pos & neg
 
 
-def agg_makes_infinite(total: pl.Expr, finite: pl.Expr) -> pl.Expr:
-    """Do finite values give a `±∞` `SUM` or `AVG` (`Measure.makesInf`,
-    #575)? `total` is the group's sum and `finite` whether all its values are
-    finite, both aggregated already: the flag reads the sum the result reads."""
-    return finite & total.is_infinite()
+def sum_unexplained(total: pl.Expr, pos: pl.Expr, neg: pl.Expr, nan_in: pl.Expr) -> pl.Expr:
+    """Is a double `SUM` or `AVG` one its values do not explain
+    (`Shim.sumUnexplained`, ruling 417)? Where a value is not finite, IEEE
+    gives `+∞` only for a `+∞` (`pos`) with no `-∞` (`neg`) and no NaN
+    (`nan_in`), `-∞` likewise, and NaN for a NaN or both infinities; where
+    every value is finite, a finite sum. Anything else is a finite partial
+    sum that overflowed. All four are aggregated already, so the flag reads
+    the sum the result reads."""
+    inf = float("inf")
+    return (
+        ((total == inf) & ~(pos & ~neg & ~nan_in))
+        | ((total == -inf) & ~(neg & ~pos & ~nan_in))
+        | (total.is_nan() & ~nan_in & ~(pos & neg))
+        | (total.is_finite() & (pos | neg | nan_in))
+    )
 
 
 def max_nan_greatest(maximum: pl.Expr, has_nan: pl.Expr) -> pl.Expr:

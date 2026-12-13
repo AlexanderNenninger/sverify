@@ -365,8 +365,7 @@
     "choice": {
      "behaviours": [
       "DECLARED_TYPE",
-      "FP64",
-      "EXACT_TRUNCATE"
+      "FP64"
      ],
      "kind": "loose"
     },
@@ -628,6 +627,40 @@
    {
     "choice": {
      "behaviours": [
+      "IEEE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "duckdb-R2",
+     "duckdb-R15-int-divide",
+     "duckdb-R3",
+     "duckdb-R4",
+     "duckdb-R15-double-modulus"
+    ],
+    "group": "fp.mod",
+    "option": "on_division_by_zero",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-R2",
+     "duckdb-R15-int-divide",
+     "duckdb-R3",
+     "duckdb-R4",
+     "duckdb-R15-double-modulus"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Lowering.duckdb_exact",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -643,6 +676,42 @@
      "duckdb-float-math-double"
     ],
     "group": null,
+    "option": "on_domain_error",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-R15-double-arith",
+     "duckdb-int-div-domain",
+     "duckdb-R15-math-domain",
+     "duckdb-R15-atan2",
+     "duckdb-float-math-double"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Lowering.duckdb_exact",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NAN",
+      "NULL",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "duckdb-R15-double-arith",
+     "duckdb-int-div-domain",
+     "duckdb-R15-math-domain",
+     "duckdb-R15-atan2",
+     "duckdb-float-math-double"
+    ],
+    "group": "fp.atan2",
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
@@ -833,7 +902,8 @@
    {
     "choice": {
      "behaviours": [
-      "ERROR"
+      "ERROR",
+      "ZERO"
      ],
      "kind": "oneOf"
     },
@@ -904,7 +974,8 @@
    {
     "choice": {
      "behaviours": [
-      "TIE_AWAY_FROM_ZERO"
+      "TIE_AWAY_FROM_ZERO",
+      "TIE_TO_EVEN"
      ],
      "default": [
       "TIE_AWAY_FROM_ZERO"
@@ -918,7 +989,8 @@
      "duckdb-R15-round",
      "duckdb-round-digits-3",
      "duckdb-float-math-double",
-     "duckdb-ulp-round"
+     "duckdb-ulp-round",
+     "duckdb-round-even"
     ],
     "group": "fp.round",
     "note": "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the reference (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825).",
@@ -930,7 +1002,8 @@
      "duckdb-R15-round",
      "duckdb-round-digits-3",
      "duckdb-float-math-double",
-     "duckdb-ulp-round"
+     "duckdb-ulp-round",
+     "duckdb-round-even"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -1317,7 +1390,7 @@
    {
     "choice": {
      "behaviours": [
-      "EXACT_TRUNCATE"
+      "FP64"
      ],
      "kind": "oneOf"
     },
@@ -2286,6 +2359,34 @@
     },
     "class": "refines",
     "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "duckdb-sum-partial-overflow",
+     "duckdb-double-overflow"
+    ],
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-sum-partial-overflow",
+     "duckdb-double-overflow"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Shim.sum_unexplained",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "INFINITY"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
     "evidence": "tested",
     "facts": [
      "duckdb-double-overflow"
@@ -2461,6 +2562,36 @@
    {
     "choice": {
      "behaviours": [
+      "IEEE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "polars-int-divide",
+     "polars-int-modulus",
+     "polars-double-modulus"
+    ],
+    "group": "fp.mod",
+    "option": "on_division_by_zero",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-int-divide",
+     "polars-int-modulus",
+     "polars-double-modulus"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Rel.polars_sound",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -2476,6 +2607,42 @@
      "polars-math-domain"
     ],
     "group": null,
+    "option": "on_domain_error",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-double-divide",
+     "polars-atan2",
+     "polars-int-div-domain",
+     "polars-int-pow-exponent",
+     "polars-math-domain"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Rel.polars_sound",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NAN",
+      "NULL",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "polars-double-divide",
+     "polars-atan2",
+     "polars-int-div-domain",
+     "polars-int-pow-exponent",
+     "polars-math-domain"
+    ],
+    "group": "fp.atan2",
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
@@ -4214,6 +4381,44 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
+     "polars-ulp-arith",
+     "polars-elem-rounding",
+     "polars-ulp-libm"
+    ],
+    "group": "fp.pow",
+    "issue": 2544,
+    "note": "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the reference's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved.",
+    "option": "rounding",
+    "q": {
+     "floats": {
+      "bound": "plan"
+     }
+    },
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-ulp-arith",
+     "polars-elem-rounding",
+     "polars-ulp-libm"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "TIE_TO_EVEN"
+     ],
+     "default": [
+      "TIE_TO_EVEN"
+     ],
+     "kind": "asked"
+    },
+    "class": "approx",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
      "polars-log-base",
      "polars-ulp-libm"
     ],
@@ -4264,6 +4469,34 @@
     ],
     "rerun_issue": 2544,
     "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "INFINITY"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "polars-sum-partial-overflow",
+     "polars-nonfinite-aggregates"
+    ],
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-sum-partial-overflow",
+     "polars-nonfinite-aggregates"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Shim.sum_unexplained",
     "version": "2.2.0"
    },
    {
@@ -6964,6 +7197,34 @@
     },
     "class": "refines",
     "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "spark-sum-partial-overflow",
+     "spark-nonfinite-aggregates"
+    ],
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-sum-partial-overflow",
+     "spark-nonfinite-aggregates"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Shim.sum_unexplained",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "INFINITY"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
     "evidence": "tested",
     "facts": [
      "spark-nonfinite-aggregates"
@@ -9566,7 +9827,8 @@
        "duckdb-R15-round",
        "duckdb-round-digits-3",
        "duckdb-float-math-double",
-       "duckdb-ulp-round"
+       "duckdb-ulp-round",
+       "duckdb-round-even"
       ],
       "proved": "Lowering.duckdb_exact"
      },
@@ -9619,6 +9881,31 @@
        "duckdb-R15-double-arith",
        "duckdb-double-overflow"
       ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "duckdb-sum-partial-overflow",
+       "duckdb-double-overflow"
+      ],
+      "proved": "Shim.sum_unexplained"
      },
      "q": {
       "decimals": "exact",
@@ -10994,6 +11281,34 @@
     }
    },
    {
+    "group": "fp.pow",
+    "option": "rounding",
+    "row": {
+     "class": "approx",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-ulp-arith",
+       "polars-elem-rounding",
+       "polars-ulp-libm"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": {
+       "bound": "plan"
+      },
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": "fp.log",
     "option": "rounding",
     "row": {
@@ -11083,6 +11398,31 @@
        "polars-nonfinite-aggregates"
       ],
       "proved": "Shim.makes_infinite"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "polars-sum-partial-overflow",
+       "polars-nonfinite-aggregates"
+      ],
+      "proved": "Shim.sum_unexplained"
      },
      "q": {
       "decimals": "exact",
@@ -12761,6 +13101,31 @@
     }
    },
    {
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "spark-sum-partial-overflow",
+       "spark-nonfinite-aggregates"
+      ],
+      "proved": "Shim.sum_unexplained"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": "agg.var",
     "option": "float_overflow",
     "row": {
@@ -14344,17 +14709,12 @@
   {
    "core": [
     "DECLARED_TYPE",
-    "FP64",
-    "EXACT_TRUNCATE"
+    "FP64"
    ],
    "extra": [
     [
      "FP64",
      "polars-avg-int"
-    ],
-    [
-     "EXACT_TRUNCATE",
-     "duckdb-avg-int-rendering"
     ]
    ],
    "id": "avg_int_result",

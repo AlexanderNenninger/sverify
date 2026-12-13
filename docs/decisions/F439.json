@@ -1,0 +1,15 @@
+{
+  "id": "F439",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#3938: eager aggregation is measured before any Lean is built for its size bound. The issue's first precondition, a NOT NULL foreign key, is dropped: there the join is removed first. The bench runs without a foreign key at three match rates and two group counts, and ruling 150's gate is read over every case. If it fails, the rule stays off with its reason in the docs. If it passes, `TableCond` gains the row caps and the bound becomes the rule's own precondition, so every rule keeps `Rel.Small` and `Rule.keepsSmall` goes. A site-aware `use` and a size hypothesis on the plan that runs are declined.",
+  "issues": [
+    3938,
+    3840,
+    1787
+  ],
+  "source": "fable-ruling-439-3938-eager-aggregation-small.md",
+  "note": "Asked by the coordinator for the optimizer session, whose note found that join elimination fires before eager aggregation wherever the foreign key holds, and that the row caps are not visible where the rule fires. The rule's real domain is then a join that can drop left rows; the rewrite aggregates rows the join would have dropped, and no contract states how many. There is no cost model, so a rule on by default cannot lose on a case its precondition admits. The maintainer's rule of 2026-11-21 (U-2026-11-21-land-optimizations) decides whether a narrow rule is worth having, so nothing was put to them. If the caps are built: they stay written once in the request, `optimize_small` loses the hypothesis `huse`, the run-level theorems keep their statements, and that PR's entry amends ruling 129's item C. The narrower rule in the every-rule pass is acceptable, since no public selector reaches an off rule (F426). Corrected in the relay: by the written-SQL lengths in `docs/optimizations.md`, #3840's row measured eager aggregation on its most favourable case, not join elimination; the bench is asked to record the rules that fired. Not verified: the session's account of `Rel.rule`'s order, and that every caller of `TableCond.Hold` holds the caps. No D-number."
+}
