@@ -1109,7 +1109,7 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
         exact List.pairwise_of_forall_mem_list fun a ha b _ => sortLe_null.2 (hNnull a ha) hf
       · rw [firstsOf_append, List.nil_append,
           firstsOf_fresh [c] (pre := []) _ (fun _ _ _ h' => by simp at h') hNp,
-          firstsOf_congr [c] (p := (x.filter Q).map (· ++ List.replicate m .null)) (q := [])
+          firstsOf_congr [c] (p := (x.filter Q).map (· ++ List.replicate m Value.null)) (q := [])
             (s'.filter keep) ?_, hfS]
         · exact hmaskP
         · intro z hz
