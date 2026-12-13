@@ -3016,6 +3016,22 @@ class Pipeline:
                 input_updates[t] = (state, rows, merged, old)
                 new_tables[t] = self.con.get(t)
                 continue
+            if isinstance(state, Native) and _deletes(rows):
+                # A delete from a state the engine holds as files: the rows equal
+                # to the deleted ones, found by a filter of the state, are added
+                # to the change; the rest is kept by the filter's complement. Both
+                # stream on the engine, so the driver holds the change's rows,
+                # never the whole input added up to look for a negative weight
+                # (#4125).
+                cols = [c for c in merge.schema.names if c != WEIGHT]
+                merged = arrow_of(merge(store.matching(state, rows), rows))
+                _refuse_missing(store, merged, f"cannot delete rows from {t}")
+                left = merged.filter(_call("greater", merged.column(WEIGHT), 0))
+                rest = store.without_keys(state, cols, rows.select(cols))
+                new = merge(rest, store.kept(left), keep=True)
+                new_inputs[t] = (new, merge)
+                new_tables[t] = self._expanded(t, new)
+                continue
             new = merge(state, store.kept(rows), keep=True)
             _refuse_missing(store, new, f"cannot delete rows from {t}")
             new_inputs[t] = (new, merge)
@@ -3222,6 +3238,12 @@ def _in_place(src: object) -> str | None:
     every `sverify.io.Source`, which hold their table and check a change
     against it. None for the rest, which keep a store copy (S4)."""
     return getattr(src, "_vouches", None)
+
+
+def _deletes(rows: pa.Table) -> bool:
+    """Whether a weighted change deletes a row: a negative weight."""
+    low = _call("min", rows.column(WEIGHT)).as_py() if rows.num_rows else None
+    return low is not None and low < 0
 
 
 def _refuse_missing(store: profiles.Runtime, merged: State, what: str) -> None:
