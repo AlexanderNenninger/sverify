@@ -12,6 +12,9 @@
   "amends": [
     "F428"
   ],
+  "amended_by": [
+    "F433"
+  ],
   "source": "fable-ruling-429-958-normal-form.md",
   "note": "Design by the checker-proofs lane; the maintainer chose on 2026-12-12 to run #958 beside F428's slice, as the coordinator relayed. The statement follows the proved rewrites: `Rel.refines_of_perm` with `detPlan` of the proposed plan, then `Rel.RefinesUpTo_mono` for coarser lenses; refinement stated directly waits for a measured need (ruling 390's Q8). Above a region the result climbs through filter, project, emit, unionAll, orderBy under a multiset lens, and aggregates whose measures ignore row order; distinct, fetch, windows, outer and semi joins are refused. The proposal's four codes are F428's, and `sv.same`, not in this slice, adds no second word. Limits are fixed constants and refusals (5,040 permutations, eight times the region's size). Amends F428: a bare plan is no longer refused outright, its two moves and the third move are not built, and the facts about joins are proved once. Conditions N1-N7, among them no new axiom, `aggregate_perm_congr` proved before use, the exact lens refused, and the count of census plans that pass the gate. No D-number."
 }

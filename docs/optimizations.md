@@ -568,15 +568,12 @@ the rewrite only where the gate below lets it
   of the others determines and carries it through `MIN`, which is the
   group's one value, NULL included (`Measure.eval_min_const`). The groups
   stay the same (`dedup_parallel`), so the result is the same list of rows.
-  [`bench_optimizations.py`](../python/scripts/bench/bench_optimizations.py)
-  measured it on a laptop under load
-  ([#118](https://github.com/AlexanderNenninger/sverify/pull/118)). It ran
-  10⁶ line items through a TPC-H Q3-style
-  `GROUP BY l_orderkey, o_date, o_prio` after a join on the order key.
-  DuckDB took 57 ms as written and 67 ms by key; Polars took 420 ms and
-  600 ms. Neither engine gains: both hash a few more key columns more
-  cheaply than they compute the `MIN`s. The rewrite may pay off on engines
-  with costly wide hash keys or spilling, which is not measured here.
+  It is off by default. On 10⁶ line items through a TPC-H Q3-style
+  `GROUP BY l_orderkey, o_date, o_prio` after a join on the order key, the
+  rewrite is slower on DuckDB and gains nothing beyond the spread on Polars
+  and Spark (the table below, #3840). The engines hash a few more key columns
+  more cheaply than they compute the `MIN`s. The rewrite may pay off on
+  engines with costly wide hash keys or spilling, which is not measured here.
 - Eager aggregation below joins (for joins on a key). Take a
   `GROUP BY` of left columns over `R ⋈ S`, where the condition determines a
   key of `S` (so each left row has at most one partner,
@@ -587,15 +584,11 @@ the rewrite only where the gate below lets it
   scaling of `COUNT` or `SUM` is needed, since every multiplicity is 0 or 1.
   The general case, without a key, needs measures scaled by match counts
   (`AggFn.combine_apply` in `Partition.lean`) and is not done.
-  [`bench_optimizations.py`](../python/scripts/bench/bench_optimizations.py)
-  measured it on a laptop
-  ([#127](https://github.com/AlexanderNenninger/sverify/pull/127)), with
-  10⁶ line items grouped by order key, 4 rows per group. DuckDB took 10 ms
-  as written and 12 ms aggregated first; Polars took 78 ms and 131 ms. With
-  1000 rows per group, DuckDB
-  is even (4.9 ms and 4.2 ms) and Polars still slower (31 ms and 43 ms). The
-  join to a small keyed table is cheap in both engines, so aggregating first
-  saves little.
+  It is off by default whatever it gains: it keeps no `Rel.Small` bound on
+  the rows it aggregates (`Rule.keepsSmall`), so the plan to run can't take
+  it. On 10⁶ line items grouped by order key, 4 rows per group, it was the
+  one rule of the four to run faster, 1.55× on Polars and 1.42× on DuckDB,
+  though not beyond the spread (the table below, #3840).
 
 ### When an engine runs a rewrite
 
@@ -656,21 +649,23 @@ Default column is the `on` field that `substrait-check --rules` prints, and
 `tests/test_run_plan.py` checks the two agree. Ruling 150 turned seven rules
 on. A later bench with a median below 1 beyond the spread on DuckDB, Polars
 or Spark turns a rule off again. The other rules stay reachable through the
-request's `"rules"`.
+request's `"rules"`. The four off rules were measured again for
+[#3840](https://github.com/AlexanderNenninger/sverify/issues/3840), with the
+median of 15 runs; that issue has both sides' spreads.
 
 | Rule | Default | Polars | DuckDB | Spark | Written SQL | Why |
 |---|---|---|---|---|---|---|
 | filter implied by the contract | on | 2.1× (±77 %) | 1.15× (±21 %) | 1.20× (±23 %) | 244 → 122 | gain |
 | filter the contract rules out | on | 2.3× (±42 %) | 1.9× (±29 %) | 15× (±129 %) | 238 → 175 | gain |
-| left join under a filter rejecting NULLs | off | 1.32× (±26 %) | 0.89× (±44 %) | 0.97× (±24 %) | 505 → 506 | off: no gain beyond the spread |
-| left join on a foreign key | off | 1.14× (±35 %) | 0.87× (±43 %) | 1.04× (±24 %) | 399 → 400 | off: no gain beyond the spread |
+| left join under a filter rejecting NULLs | off | 0.74× (±71 %) | 1.09× (±33 %) | 1.09× (±37 %) | 385 → 386 | off: no gain beyond the spread; the engines already join inner |
+| left join on a foreign key | off | 0.95× (±35 %) | 0.82× (±42 %) | 0.97× (±68 %) | 365 → 366 | off: no gain beyond the spread |
 | DISTINCT on a key | on | 423× (±13 %) | 2.6× (±38 %) | 1.27× (±23 %) | 227 → 122 | gain |
 | GROUP BY a key | on | 12.6× (±26 %) | 2.5× (±16 %) | 1.01× (±31 %) | 276 → 301 | gain |
 | DISTINCT aggregate of a key | on | 8.2× (±19 %) | 3.7× (±48 %) | 1.28× (±39 %) | 244 → 235 | gain |
 | join on a foreign key, no column used | on | 106× (±18 %) | 4.0× (±55 %) | 1.30× (±36 %) | 364 → 172 | gain |
 | left join on a key, no column used | on | 119× (±21 %) | 4.0× (±41 %) | 1.14× (±28 %) | 363 → 172 | gain |
-| GROUP BY columns that others determine | off | slower | slower | not measured | | off: slower above |
-| aggregate below a join on a key | off | slower | slower | not measured | | off: slower above |
+| GROUP BY columns that others determine | off | 1.15× (±111 %) | 0.63× (±31 %) | 0.95× (±87 %) | 843 → 922 | off: slower on DuckDB |
+| aggregate below a join on a key | off | 1.55× (±56 %) | 1.42× (±50 %) | 1.09× (±31 %) | 685 → 772 | off: no `Rel.Small` bound |
 
 ## 4. Partition and file pruning
 

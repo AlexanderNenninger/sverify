@@ -10,5 +10,5 @@ does not read before anything runs. The report's notes and counterexamples
 show each parameter as `param1 (int64) = 5`. It runs on DuckDB, Polars and
 Spark. `to_sql`, transforms, pipelines and sinks still refuse an unbound
 parameter, as do the types `time`, timestamps with a time zone, `binary`,
-arrays and intervals. A `requires` on a parameter follows
+arrays and intervals
 ([#354](https://github.com/AlexanderNenninger/sverify/issues/354)).

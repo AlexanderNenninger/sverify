@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -24,6 +25,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 import sqlglot as sg
+from ibis.common.deferred import Deferred
 
 from sverify import _engines
 from sverify.ibis_substrait._base import _REFUSED
@@ -36,11 +38,15 @@ __all__ = [
     "CONTEXT",
     "ON_PARAMETER",
     "RECOMPUTES",
+    "Stated",
     "bind",
     "column_types",
+    "keyed",
+    "refuse_reads",
     "of_ibis",
     "of_sql",
     "schema",
+    "stated",
     "where",
 ]
 
@@ -91,20 +97,191 @@ def shown(name: str, dtype: Any, value: Any = None, *, bound: bool = True) -> st
     return f"{name} ({dtype})" + (f" = {value!r}" if bound else "")
 
 
-#: What a needed condition on a parameter says: no `requires` states one yet,
-#: and a report never asks for a line `verify` refuses (ruling 434, C8).
-ON_PARAMETER = (
-    "on a parameter, which no requires states yet: bind it at verify (params=), or take "
-    "on_inferred='warn', which checks it on each run's binding"
-)
+#: The other fixes for a needed condition on a parameter.
+ON_PARAMETER = "or bind it at verify (params=), or take on_inferred='warn'"
 
 
 def where(table: str, conditions: str) -> str:
     """Where the `conditions` a report suggests for `table` go: its
-    `requires`, or, on the context, the fixes `ON_PARAMETER` names."""
-    if table == CONTEXT:
-        return f"{conditions} {ON_PARAMETER}"
-    return f"{conditions} in the requires of {table!r}"
+    `requires`, or, on the context, the `requires` keyed by each parameter
+    they read, where `_` is the parameter (ruling 434, C1 and C6):
+    `_.param1 < 10` becomes `requires={param1: [_ < 10]}`."""
+    if table != CONTEXT:
+        return f"{conditions} in the requires of {table!r}"
+    by: dict[str, list[str]] = {}
+    for c in re.findall(r"`([^`]*)`", conditions) or [conditions]:
+        names = list(dict.fromkeys(re.findall(r"\b_\.(param\d+)\b", c)))
+        if len(names) == 1:
+            by.setdefault(names[0], []).append(re.sub(rf"\b_\.{names[0]}\b", "_", c))
+        else:  # several parameters: each by its own name
+            by.setdefault(names[0] if names else "param", []).append(re.sub(r"\b_\.", "", c))
+    entries = ", ".join(f"{n}: [{', '.join(cs)}]" for n, cs in by.items())
+    return (
+        f"requires={{{entries}}}, keyed by the ibis.param shown as {' and '.join(by)} "
+        f"({ON_PARAMETER})"
+    )
+
+
+def keyed(requires: Any) -> tuple[Any, dict[Any, Sequence[Any]]]:
+    """`requires` without its parameters' entries, and those entries by the
+    parameter's node: a parameter is an input, keyed as a table is (ruling
+    434, C1). The list form is one table's conditions (C4)."""
+    if not isinstance(requires, Mapping):
+        return requires, {}
+    tables: dict[Any, Any] = {}
+    params: dict[Any, Sequence[Any]] = {}
+    for k, cs in requires.items():
+        if isinstance(k, ir.Expr) and isinstance(k.op(), ops.ScalarParameter):
+            params[k.op()] = list(cs) if isinstance(cs, list | tuple) else [cs]
+        else:
+            tables[k] = cs
+    return tables, params
+
+
+class Stated:
+    """A condition `requires` states on parameters (ruling 434, C1), as a
+    condition on the context: called with the context's table, it reads each
+    parameter from its column. Its label is its SQL on those columns
+    (`param1 > 0`)."""
+
+    def __init__(self, expr: ir.BooleanValue, columns: Mapping[Any, str]):
+        self._expr = expr
+        self._columns = dict(columns)
+        ctx = ibis.table({c: p.dtype for p, c in self._columns.items()}, name=CONTEXT)
+        sql = ibis.to_sql(ctx.select(c=self(ctx)), dialect="duckdb")
+        tree = sg.parse_one(sql, read="duckdb").expressions[0].this
+        tree = tree.transform(
+            lambda n: sg.exp.column(n.name) if isinstance(n, sg.exp.Column) else n
+        )
+        self.__name__ = tree.sql("duckdb")
+
+    def __call__(self, table: ir.Table) -> ir.BooleanValue:
+        mapping = {p: table[c].op() for p, c in self._columns.items()}
+        return self._expr.op().replace(mapping).to_expr()  # pyrefly: ignore[bad-return]
+
+
+def stated(
+    by_param: Mapping[Any, Sequence[Any]],
+    unbound: Mapping[Any, str],
+    literals: Mapping[Any, Any],
+) -> list[Stated]:
+    """The conditions `requires` states under parameters (`keyed`), on the
+    context's columns: `_` is the key's parameter, and a condition may read
+    the other parameters too (`lo <= hi`). A parameter `verify` binds is
+    read as its value (`literals`).
+
+    Raises:
+        ValueError: A key is a parameter `verify` binds (ruling 434, C7), or
+            one the plan does not read; or a condition is not an Ibis
+            boolean expression over the plan's parameters: a SQL string,
+            `unique`, `references` or `max_rows`, or one that reads a table.
+    """
+    out: list[Stated] = []
+    for p, conds in by_param.items():
+        if p in literals:
+            raise ValueError(
+                f"requires: ibis.param({p.dtype}) is bound at verify (params=), so no condition "
+                "on it is assumed; check its value before verify, or leave it unbound and keep "
+                "its condition in requires"
+            )
+        if p not in unbound:
+            raise ValueError(
+                f"requires: a key is an ibis.param({p.dtype}) the plan does not read; the keys "
+                "are the plan's tables and the unbound parameters it reads"
+            )
+        key = shown(unbound[p], p.dtype, bound=False)
+        for c in conds:
+            expr = _on_parameter(c, p, key)
+            reads = expr.op().find(ops.ScalarParameter)
+            if other := [q for q in reads if q not in unbound and q not in literals]:
+                ty = other[0].dtype  # pyrefly: ignore[missing-attribute]
+                raise ValueError(
+                    f"requires: a condition under {key} reads an ibis.param({ty}) the plan does "
+                    "not read"
+                )
+            expr = expr.op().replace(dict(literals)).to_expr()
+            out.append(Stated(expr, {q: unbound[q] for q in reads if q in unbound}))
+    return out
+
+
+def _on_parameter(c: Any, p: Any, key: str) -> ir.BooleanValue:
+    """The condition `c` under the parameter `p`: an Ibis boolean expression
+    over parameters only, or a deferred where `_` is `p` (ruling 434, C1).
+
+    Raises:
+        ValueError: `c` is of another kind, or reads a table.
+    """
+    if isinstance(c, str):
+        raise ValueError(
+            f"requires: {c!r} under {key} is a SQL string; a parameter's condition is an Ibis "
+            "boolean expression, such as _ > 0"
+        )
+    if isinstance(c, Deferred):
+        c = c.resolve(p.to_expr())
+    if not isinstance(c, ir.BooleanValue):
+        what = getattr(c, "label", None) or type(c).__name__
+        raise ValueError(
+            f"requires: {what} under {key} is not supported: a parameter's condition is an "
+            "Ibis boolean expression, such as _ > 0; unique, references and max_rows hold of "
+            "a table's rows"
+        )
+    if c.op().find(ops.Relation):
+        raise ValueError(
+            f"requires: a condition under {key} reads a table; a parameter's condition reads "
+            "parameters only"
+        )
+    return c
+
+
+def refuse_reads(unbound: Mapping[Any, str], requires: Any, ensures: Sequence[Any]) -> None:
+    """Refuse a condition under a table, or a postcondition, that reads an
+    unbound parameter: it relates two inputs (ruling 434, C3).
+
+    Raises:
+        ValueError: Such a condition.
+    """
+    if not unbound:
+        return
+    tables = requires.items() if isinstance(requires, Mapping) else [(None, requires or [])]
+    for place, conds in [*tables, ("ensures", ensures)]:
+        found = [p for p in _parameters_in(conds) if p in unbound]
+        if not found:
+            continue
+        what = (
+            "a postcondition"
+            if place == "ensures"
+            else "a condition in requires"
+            if place is None
+            else f"a condition in the requires of {place!r}"
+        )
+        raise ValueError(
+            f"{what} reads the unbound parameter "
+            f"{shown(unbound[found[0]], found[0].dtype, bound=False)}: a condition across two "
+            "inputs is not supported yet; state the parameter's own conditions under its key, "
+            "requires={param: [...]}, or bind it at verify (params=)"
+        )
+
+
+def _parameters_in(c: Any) -> list[Any]:
+    """The `ibis.param`s a condition reads, through deferreds and the
+    wrappers that hold one (`approx`, `threshold`). A function's are not
+    read."""
+    if isinstance(c, ir.Expr):
+        return list(c.op().find(ops.ScalarParameter))
+    if isinstance(c, ops.Node):
+        return list(c.find(ops.ScalarParameter))
+    if isinstance(c, Deferred):
+        return _parameters_in(c._resolver)
+    if isinstance(c, list | tuple):
+        return [p for x in c for p in _parameters_in(x)]
+    if isinstance(c, str | int | float | bool) or c is None:
+        return []
+    out: list[Any] = []
+    for slot in getattr(type(c), "__slots__", ()):
+        out += _parameters_in(getattr(c, slot, None))
+    if (inner := getattr(c, "cond", None)) is not None:
+        out += _parameters_in(inner)
+    return out
 
 
 #: The types a parameter's column may have: those whose one-row read (`max`
