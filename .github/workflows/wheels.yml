@@ -3,7 +3,8 @@ name: Wheels
 # Each wheel bundles the substrait-check binary for its platform, so every
 # platform builds on its own runner. Each one builds the sdist and then the
 # wheel from it, which checks that the sdist is complete. Tags `v*` also
-# publish the wheels and one sdist to PyPI, and then the release's notebooks
+# publish the engine packages, then sverify's wheels and one sdist and
+# sverify-dbt, to PyPI, and then the release's notebooks
 # to the `published` branch, which molab opens; PRs that change the packaging
 # only build and test. Every platform builds only for releases, the nightly
 # and weekly runs and manual runs; PRs build on x86 Linux alone. The nightly
@@ -224,8 +225,8 @@ jobs:
           name: dist-sdist
           path: dist/*.tar.gz
       # `engine-*`, not `dist-*`: `publish-engines` uploads it from the
-      # engine's own environment, and `publish` refuses the tag until each
-      # engine project has a trusted publisher (`vars.PUBLISH_ENGINES`, the
+      # engine's own environment, and refuses the tag until each engine
+      # project has a trusted publisher (`vars.PUBLISH_ENGINES`, the
       # release skill's "Engine packages").
       - if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -736,44 +737,21 @@ jobs:
             exit 1
           fi
 
-  publish:
-    if: startsWith(github.ref, 'refs/tags/v') && !needs.nightly.outputs.version
-    # A release that breaks on a newer Python is not published.
-    needs: [nightly, build, build-dbt, test-pythons]
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      id-token: write
-    steps:
-      - *checkout
-      - name: Check the tag matches the package version
-        env:
-          PUBLISH_ENGINES: ${{ vars.PUBLISH_ENGINES }}
-        run: |
-          # sverify's extras pin the engine packages, which go out with it:
-          # without their publisher (`vars.PUBLISH_ENGINES`), nothing goes out.
-          test "$PUBLISH_ENGINES" = true || {
-            echo "vars.PUBLISH_ENGINES is not true: the engine packages cannot be published (release skill, Engine packages)"
-            exit 1
-          }
-          # sverify, sverify-dbt and the engine packages, pinned both ways, all
-          # at the tag's version.
-          python3 python/scripts/release/set_version.py --check "${GITHUB_REF_NAME#v}"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: dist-*
-          path: dist
-          merge-multiple: true
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-
-  # Each engine package (#1189) goes out after sverify, from an environment of
-  # its own: PyPI takes one pending trusted publisher per repository,
-  # workflow and environment, so each project has its own (`pypi-<engine>`,
-  # the release skill's "Engine packages"). `publish` checked the version, the
-  # pins and `vars.PUBLISH_ENGINES`.
+  # The engine packages (#1189) go out first, then sverify and sverify-dbt,
+  # which pin them: an engine upload that fails leaves nothing on PyPI that
+  # cannot install, and the engines pin `sverify==<version>`, so nothing
+  # resolves them alone meanwhile. Each engine has an environment of its own:
+  # PyPI takes one pending trusted publisher per repository, workflow and
+  # environment (`pypi-<engine>`, the release skill's "Engine packages").
+  # Only a tag's push publishes, after every install check of the run; a
+  # manual run on a tag, or one with `dry_run`, never does.
   publish-engines:
-    if: startsWith(github.ref, 'refs/tags/v') && !needs.nightly.outputs.version
-    needs: [nightly, build, publish]
+    if: >-
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      && !needs.nightly.outputs.version
+    # A release that breaks on a newer Python, or whose packages fail to
+    # install together, alone or with each extra, is not published.
+    needs: [nightly, build, build-dbt, test-pythons, packages, extras, dbt-demo, notebooks-wheels]
     strategy:
       fail-fast: false
       matrix:
@@ -784,25 +762,50 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - name: Check the engine packages can be published
+      - *checkout
+      - name: Check the tag matches the package versions
         env:
           PUBLISH_ENGINES: ${{ vars.PUBLISH_ENGINES }}
-        run: test "$PUBLISH_ENGINES" = true
+        run: |
+          # sverify's extras pin the engine packages: without their publishers
+          # (`vars.PUBLISH_ENGINES`), nothing goes out.
+          test "$PUBLISH_ENGINES" = true || {
+            echo "vars.PUBLISH_ENGINES is not true: the engine packages cannot be published (release skill, Engine packages)"
+            exit 1
+          }
+          # sverify, sverify-dbt and the engine packages, pinned both ways, all
+          # at the tag's version.
+          python3 python/scripts/release/set_version.py --check "${GITHUB_REF_NAME#v}"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: engine-${{ matrix.engine }}
           path: dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
+  # sverify and sverify-dbt, once every engine package is up.
+  publish:
+    needs: [publish-engines]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
   # molab opens notebooks straight from GitHub, so the README's links point at
   # the `published` branch: the release's notebooks, rewritten to install that
   # version from PyPI (`python/scripts/release/publish_notebooks.py`), one commit per
-  # release, never force-pushed. On a tag it runs after `publish`; by hand,
-  # with `notebooks: <version>`, it republishes a release.
+  # release, never force-pushed. On a tag it runs after `publish`, which runs
+  # after the engine packages; by hand, with `notebooks: <version>`, it
+  # republishes a release.
   publish-notebooks:
-    # The notebooks install sverify's extras, so the engine packages too.
-    needs: [publish, publish-engines]
-    if: ${{ !cancelled() && ((needs.publish.result == 'success' && needs.publish-engines.result == 'success') || inputs.notebooks) }}
+    needs: [publish]
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || inputs.notebooks) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -831,15 +834,17 @@ jobs:
           uv run --no-project python python/scripts/release/publish_notebooks.py \
             "$VERSION" "$src" "$RUNNER_TEMP/published"
 
-      # PyPI's index can lag the upload by a few minutes.
+      # PyPI's index can lag the upload by a few minutes. The notebooks install
+      # sverify's extras and sverify-dbt, so wait until all five packages
+      # resolve at the version.
       - name: Wait until PyPI serves the release
         run: |
-          echo "sverify==$VERSION" > "$RUNNER_TEMP/req.txt"
+          printf '%s\n' "sverify[duckdb,polars,spark]==$VERSION" "sverify-dbt==$VERSION" > "$RUNNER_TEMP/req.txt"
           for _ in $(seq 30); do
-            uv pip compile -q --refresh --no-deps "$RUNNER_TEMP/req.txt" > /dev/null 2>&1 && exit 0
+            uv pip compile -q --refresh --python-version 3.12 "$RUNNER_TEMP/req.txt" > /dev/null 2>&1 && exit 0
             sleep 20
           done
-          echo "PyPI does not serve sverify==$VERSION"; exit 1
+          echo "PyPI does not serve all of:"; cat "$RUNNER_TEMP/req.txt"; exit 1
 
       # Outside the repository, each in the sandbox its header describes. A dry
       # run against an older release may fail on features it lacks: it shows
@@ -886,10 +891,11 @@ jobs:
   # new wheels go up next to the earlier builds' (their names differ by
   # version), so a pinned wheel URL keeps working. Wheels older than
   # `KEEP_DAYS` go. It is never marked latest, and its tag never starts with
-  # `v`, so `publish` never sees it.
+  # `v`, so `publish-engines` and `publish` never see it.
   publish-nightly:
     if: needs.nightly.outputs.version
-    needs: [nightly, build, build-dbt, test-pythons]
+    # The same checks as a release's.
+    needs: [nightly, build, build-dbt, test-pythons, packages, extras, dbt-demo, notebooks-wheels]
     runs-on: ubuntu-latest
     permissions:
       contents: write
