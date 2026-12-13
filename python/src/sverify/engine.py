@@ -49,7 +49,7 @@ from sverify._scan import Native, Resident, Scan
 from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
-from sverify.profiles import SQL_DIALECT, Finite, sql_front_end
+from sverify.profiles import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
 from sverify.sql_lift._base import CONTEXT
 
 Engine = str
@@ -416,8 +416,8 @@ def lift_sql_plan(
     schemas: Mapping[str, ibis.Schema],
     semantics: str = "portable",
     dialect: str = SQL_DIALECT,
-) -> Any:
-    """The lift of `query` (`sverify.sql_lift.Lifted`) by the installed
+) -> Lifted:
+    """The lift of `query` (`sverify.profiles.Lifted`) by the installed
     front-end of `dialect`, DuckDB's by default, over the tables of `schemas`
     whose name the query reads, in the argument order of every lift
     (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
@@ -425,7 +425,7 @@ def lift_sql_plan(
     _, front = sql_front_end(dialect)
     read = _names_read(query, front.read)
     inputs = {n: s for n, s in schemas.items() if _name(n, front.read) in read}
-    return front.lift(query, inputs, semantics)
+    return lift_sql(dialect, query, inputs, semantics)
 
 
 def _names_read(sql: str, dialect: str) -> set[str]:

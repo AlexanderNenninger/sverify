@@ -119,6 +119,7 @@ reference:
       - types.Meaning
       - types.Rewrites
       - types.DialectDifference
+      - types.Reading
 
   - title: Transforms, nodes and refresh
     desc: >
@@ -316,6 +317,7 @@ reference:
       - profiles.Runtime
       - profiles.Setting
       - profiles.SQLFrontEnd
+      - profiles.Lifted
       - profiles.plugins
       - profiles.PLUGIN_API
       - profiles.Finite

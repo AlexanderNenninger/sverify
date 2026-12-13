@@ -167,7 +167,6 @@ def test_options_rows_for_python():
     pinned = {
         ("duckdb", "str.sub", "substring_range"),
         ("duckdb", "agg.var", "distribution"),
-        ("duckdb", "win.ntile", "ntile_spread"),
         # The shift keeps the reference's value in ruling 290's form (ruling 414).
         ("spark", None, "shift_range"),
     }

@@ -67,6 +67,21 @@ def test_check_counterexamples() -> None:
     assert unit.verify(orders=SCHEMA).ensures[0].counterexample is not None
 
 
+def test_an_input_named_counterexamples_is_the_input() -> None:
+    """The keyword names the transform's input where it has one of that name
+    (#3633), and the search keeps its default."""
+
+    @sv.transform(ensures=[_.unit >= 0])
+    def ratio(counterexamples):
+        return counterexamples.select(unit=counterexamples.amount // counterexamples.qty)
+
+    report = ratio.verify(counterexamples=SCHEMA)  # pyrefly: ignore[bad-argument-type]
+    assert report.inputs == {"counterexamples": ibis.schema(SCHEMA)}
+    assert report.ensures[0].counterexample is not None
+    # Given by position, the input leaves the keyword to the budget.
+    assert ratio.verify(SCHEMA, counterexamples=0).ensures[0].counterexample is None
+
+
 def test_check_refuses_what_is_no_table() -> None:
     with pytest.raises(TypeError, match="orders must be an Ibis table or a schema"):
         unit.verify(orders=3)

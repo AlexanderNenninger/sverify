@@ -430,16 +430,6 @@
    {
     "choice": {
      "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "ntile_spread"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "TRUNCATE",
       "TIE_AWAY_FROM_ZERO",
       "TIE_TO_EVEN"
@@ -503,17 +493,6 @@
     },
     "group": null,
     "option": "float_overflow"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "NO_MATCH",
-      "MATCH"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "null_join_keys"
    },
    {
     "choice": {
@@ -1580,7 +1559,8 @@
      "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
-     "duckdb-first-last-rendering"
+     "duckdb-first-last-rendering",
+     "duckdb-agg-keeps-nulls"
     ],
     "group": "agg.first",
     "option": "agg_nulls",
@@ -1591,7 +1571,8 @@
      "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
-     "duckdb-first-last-rendering"
+     "duckdb-first-last-rendering",
+     "duckdb-agg-keeps-nulls"
     ],
     "rerun_issue": 3638,
     "shim": "agg_nulls",
@@ -1611,7 +1592,8 @@
     "facts": [
      "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
-     "duckdb-collect-empty"
+     "duckdb-collect-empty",
+     "duckdb-agg-keeps-nulls"
     ],
     "group": "agg.list",
     "option": "agg_nulls",
@@ -1621,7 +1603,8 @@
     "rerun_facts": [
      "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
-     "duckdb-collect-empty"
+     "duckdb-collect-empty",
+     "duckdb-agg-keeps-nulls"
     ],
     "rerun_issue": 3638,
     "shim": "collect_nulls_empty",
@@ -1712,32 +1695,6 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
-    "version": "2.0.0"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "NO_MATCH"
-     ],
-     "kind": "oneOf"
-    },
-    "class": "refines",
-    "deterministic": true,
-    "evidence": "tested",
-    "facts": [
-     "duckdb-null-keys"
-    ],
-    "group": null,
-    "issue": 1985,
-    "option": "null_join_keys",
-    "q": {},
-    "rerun": {},
-    "rerun_evidence": "tested",
-    "rerun_facts": [
-     "duckdb-null-keys"
-    ],
-    "rerun_issue": 1985,
-    "shim": null,
     "version": "2.0.0"
    },
    {
@@ -1939,16 +1896,6 @@
    {
     "choice": {
      "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "oneOf"
-    },
-    "group": "win.ntile",
-    "option": "ntile_spread"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "ACCEPT_NULLS"
      ],
      "kind": "oneOf"
@@ -2086,16 +2033,6 @@
     },
     "group": null,
     "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "ntile_spread"
    },
    {
     "choice": {
@@ -3893,32 +3830,6 @@
    {
     "choice": {
      "behaviours": [
-      "NO_MATCH"
-     ],
-     "kind": "oneOf"
-    },
-    "class": "refines",
-    "deterministic": true,
-    "evidence": "tested",
-    "facts": [
-     "polars-null-keys"
-    ],
-    "group": null,
-    "issue": 2544,
-    "option": "null_join_keys",
-    "q": {},
-    "rerun": {},
-    "rerun_evidence": "tested",
-    "rerun_facts": [
-     "polars-null-keys"
-    ],
-    "rerun_issue": 2544,
-    "shim": null,
-    "version": "2.2.0"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "ERROR"
      ],
      "kind": "oneOf"
@@ -4169,16 +4080,6 @@
     },
     "group": null,
     "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "ntile_spread"
    },
    {
     "choice": {
@@ -5478,24 +5379,6 @@
    {
     "choice": {
      "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "oneOf"
-    },
-    "class": "refines",
-    "evidence": "proved",
-    "facts": [],
-    "group": null,
-    "option": "ntile_spread",
-    "q": {},
-    "shim": null,
-    "theorem": "Rel.allowedP_reference",
-    "tool": "choose",
-    "version": ""
-   },
-   {
-    "choice": {
-     "behaviours": [
       "TRUNCATE"
      ],
      "kind": "oneOf"
@@ -5609,24 +5492,6 @@
     "shim": null,
     "theorem": "Rel.allowedP_reference",
     "tool": "raise",
-    "version": ""
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "NO_MATCH"
-     ],
-     "kind": "oneOf"
-    },
-    "class": "refines",
-    "evidence": "proved",
-    "facts": [],
-    "group": null,
-    "option": "null_join_keys",
-    "q": {},
-    "shim": null,
-    "theorem": "Rel.allowedP_reference",
-    "tool": "choose",
     "version": ""
    },
    {
@@ -6782,32 +6647,6 @@
    {
     "choice": {
      "behaviours": [
-      "NO_MATCH"
-     ],
-     "kind": "oneOf"
-    },
-    "class": "refines",
-    "deterministic": true,
-    "evidence": "tested",
-    "facts": [
-     "spark-null-keys"
-    ],
-    "group": null,
-    "issue": 2544,
-    "option": "null_join_keys",
-    "q": {},
-    "rerun": {},
-    "rerun_evidence": "tested",
-    "rerun_facts": [
-     "spark-null-keys"
-    ],
-    "rerun_issue": 2544,
-    "shim": null,
-    "version": "4.3.0"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "ERROR"
      ],
      "kind": "oneOf"
@@ -7035,16 +6874,6 @@
     },
     "group": null,
     "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "ntile_spread"
    },
    {
     "choice": {
@@ -8379,16 +8208,6 @@
    {
     "choice": {
      "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "ntile_spread"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "TRUNCATE",
       "TIE_AWAY_FROM_ZERO",
       "TIE_TO_EVEN"
@@ -8473,16 +8292,6 @@
     },
     "group": null,
     "option": "float_overflow"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "NO_MATCH"
-     ],
-     "kind": "oneOf"
-    },
-    "group": null,
-    "option": "null_join_keys"
    },
    {
     "choice": {
@@ -8684,7 +8493,6 @@
    "window_sum_algo"
   ],
   "win.ntile": [
-   "ntile_spread",
    "tie_order"
   ],
   "win.rank": [
@@ -9806,7 +9614,8 @@
        "duckdb-list-functions-nulls",
        "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
        "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
-       "duckdb-first-last-rendering"
+       "duckdb-first-last-rendering",
+       "duckdb-agg-keeps-nulls"
       ],
       "proved": "Rel.AllowedI.aggShims"
      },
@@ -9832,7 +9641,8 @@
       "facts": [
        "duckdb-list-functions-nulls",
        "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
-       "duckdb-collect-empty"
+       "duckdb-collect-empty",
+       "duckdb-agg-keeps-nulls"
       ],
       "proved": "Rel.AllowedI.aggShims"
      },
@@ -10084,30 +9894,6 @@
        "duckdb-R13"
       ],
       "proved": "Lowering.duckdb_exact"
-     },
-     "q": {
-      "decimals": "exact",
-      "elements": "sequence",
-      "errors": "exact",
-      "floats": "exact",
-      "rows": "sequence",
-      "strings": "exact",
-      "timestamps": "exact",
-      "zeros": "exact"
-     },
-     "shim": null
-    }
-   },
-   {
-    "group": null,
-    "option": "null_join_keys",
-    "row": {
-     "class": "refines",
-     "evidence": {
-      "issue": 1985,
-      "tested": [
-       "duckdb-null-keys"
-      ]
      },
      "q": {
       "decimals": "exact",
@@ -11640,30 +11426,6 @@
     }
    },
    {
-    "group": null,
-    "option": "null_join_keys",
-    "row": {
-     "class": "refines",
-     "evidence": {
-      "issue": 2544,
-      "tested": [
-       "polars-null-keys"
-      ]
-     },
-     "q": {
-      "decimals": "exact",
-      "elements": "sequence",
-      "errors": "exact",
-      "floats": "exact",
-      "rows": "sequence",
-      "strings": "exact",
-      "timestamps": "exact",
-      "zeros": "exact"
-     },
-     "shim": null
-    }
-   },
-   {
     "group": "dec.arith",
     "option": "overflow",
     "row": {
@@ -12532,28 +12294,6 @@
    },
    {
     "group": null,
-    "option": "ntile_spread",
-    "row": {
-     "class": "refines",
-     "evidence": {
-      "facts": [],
-      "proved": "Rel.allowedP_reference"
-     },
-     "q": {
-      "decimals": "exact",
-      "elements": "sequence",
-      "errors": "exact",
-      "floats": "exact",
-      "rows": "sequence",
-      "strings": "exact",
-      "timestamps": "exact",
-      "zeros": "exact"
-     },
-     "shim": null
-    }
-   },
-   {
-    "group": null,
     "option": "float_to_int",
     "row": {
      "class": "refines",
@@ -12665,28 +12405,6 @@
    {
     "group": null,
     "option": "float_overflow",
-    "row": {
-     "class": "refines",
-     "evidence": {
-      "facts": [],
-      "proved": "Rel.allowedP_reference"
-     },
-     "q": {
-      "decimals": "exact",
-      "elements": "sequence",
-      "errors": "exact",
-      "floats": "exact",
-      "rows": "sequence",
-      "strings": "exact",
-      "timestamps": "exact",
-      "zeros": "exact"
-     },
-     "shim": null
-    }
-   },
-   {
-    "group": null,
-    "option": "null_join_keys",
     "row": {
      "class": "refines",
      "evidence": {
@@ -14064,30 +13782,6 @@
    },
    {
     "group": null,
-    "option": "null_join_keys",
-    "row": {
-     "class": "refines",
-     "evidence": {
-      "issue": 2544,
-      "tested": [
-       "spark-null-keys"
-      ]
-     },
-     "q": {
-      "decimals": "exact",
-      "elements": "sequence",
-      "errors": "exact",
-      "floats": "exact",
-      "rows": "sequence",
-      "strings": "exact",
-      "timestamps": "exact",
-      "zeros": "exact"
-     },
-     "shim": null
-    }
-   },
-   {
-    "group": null,
     "option": "window_sum_algo",
     "row": {
      "class": "approx",
@@ -14438,7 +14132,12 @@
     "TIE_TO_EVEN",
     "TRUNCATE"
    ],
-   "extra": [],
+   "extra": [
+    [
+     "TIE_TO_EVEN",
+     "polars-decimal-casts"
+    ]
+   ],
    "id": "decimal_rescale",
    "substrait": null,
    "yaml": []
@@ -14755,6 +14454,10 @@
     [
      "GREATEST",
      "duckdb-R11"
+    ],
+    [
+     "LEAST",
+     "polars-list-order-2"
     ]
    ],
    "id": "list_null_order",
@@ -14772,6 +14475,10 @@
    ],
    "extra": [
     [
+     "ANY",
+     "duckdb-sum-double"
+    ],
+    [
      "SEQUENTIAL",
      "polars-sum-float-streaming"
     ],
@@ -14781,7 +14488,7 @@
     ],
     [
      "COMPENSATED",
-     "duckdb-kahan-sum"
+     "duckdb-fsum-infinity"
     ],
     [
      "SCALED_CONSTANT",
@@ -14820,7 +14527,16 @@
     "RUNNING_ADD",
     "SLIDING"
    ],
-   "extra": [],
+   "extra": [
+    [
+     "TREE",
+     "duckdb-window-sum-order"
+    ],
+    [
+     "RUNNING_ADD",
+     "duckdb-window-sum-order"
+    ]
+   ],
    "id": "window_sum_algo",
    "substrait": null,
    "yaml": []
@@ -14926,15 +14642,6 @@
   },
   {
    "core": [
-    "STANDARD"
-   ],
-   "extra": [],
-   "id": "ntile_spread",
-   "substrait": null,
-   "yaml": []
-  },
-  {
-   "core": [
     "TRUNCATE",
     "TIE_AWAY_FROM_ZERO",
     "TIE_TO_EVEN"
@@ -14999,7 +14706,7 @@
    "extra": [
     [
      "KEEP",
-     "duckdb-list-functions-nulls"
+     "duckdb-agg-keeps-nulls"
     ]
    ],
    "id": "agg_nulls",
@@ -15018,16 +14725,6 @@
     ]
    ],
    "id": "float_overflow",
-   "substrait": null,
-   "yaml": []
-  },
-  {
-   "core": [
-    "NO_MATCH",
-    "MATCH"
-   ],
-   "extra": [],
-   "id": "null_join_keys",
    "substrait": null,
    "yaml": []
   },
@@ -15119,9 +14816,6 @@
   }
  },
  "relations": {
-  "rel.join": [
-   "null_join_keys"
-  ],
   "rel.keys": [
    "nan_equality",
    "zero_sign"
@@ -15496,16 +15190,6 @@
    "tool": "leave_open"
   },
   {
-   "option": "ntile_spread",
-   "precondition": "",
-   "shims": {
-    "duckdb": 0,
-    "polars": 0,
-    "spark": 0
-   },
-   "tool": "choose"
-  },
-  {
    "option": "float_to_int",
    "precondition": "",
    "shims": {
@@ -15564,16 +15248,6 @@
     "spark": 0
    },
    "tool": "raise"
-  },
-  {
-   "option": "null_join_keys",
-   "precondition": "",
-   "shims": {
-    "duckdb": 0,
-    "polars": 0,
-    "spark": 0
-   },
-   "tool": "choose"
   },
   {
    "option": "string_positions",

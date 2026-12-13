@@ -186,8 +186,10 @@ sequential sum. The bounds cost a few integer operations per measure.
   rounded once.
 - The sequential sum's tolerances hold too. Take a cap `n ≤ 2³²` and an
   input interval `[lo, hi]` within `2⁴⁰⁰`. A `SUM` lies in
-  `[min(lo, n·lo) − τ, max(hi, n·hi) + τ]`, and an `AVG` in
-  `[lo − τ', hi + τ']` (`floatSumCR_mem`, `floatAvgCR_mem`). The result
+  `[min(lo, n·lo) − τ, max(hi, n·hi) + τ]` (`floatSumCR_mem`). An `AVG` lies
+  in `[lo − τ', hi + τ']` with no cap, since its error is at most `B / 2⁵²`
+  for `B` the larger magnitude of the ends (`floatAvgCR_within`,
+  `floatAvgCR_mem`). The result
   rounded once lies inside these intervals, so the tolerances add nothing.
   `floatBound` (`Measure.abs`) is the bound above. It keeps the sign where
   the values have no finite bound or a `SUM` has no cap (`signBound`).
