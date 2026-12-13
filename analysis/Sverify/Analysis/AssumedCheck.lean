@@ -369,10 +369,15 @@ theorem Expr.finiteE_eval {x : Expr} {row : Row} {c : Int} (hx : x.eval row = .f
 
 theorem Expr.infE_eval {x : Expr} {row : Row} {c : Int} (hx : x.eval row = .float c)
     (hc : isInfCode c = true) : (x.infE.eval row).isTrue = true := by
+  have hne : FloatCode.negInf ≠ FloatCode.posInf := by
+    have := fp64.negInf_lt_zero; have := fp64.zero_lt_posInf
+    show fp64.negInf ≠ fp64.posInf; omega
   simp only [isInfCode, Bool.or_eq_true, beq_iff_eq] at hc
-  rcases hc with rfl | rfl <;>
-    simp [Expr.infE, Expr.eval, hx, BinFn.apply, or3, Value.isTrue, FloatCode.canon_negInf,
+  rcases hc with rfl | rfl
+  · simp [Expr.infE, Expr.eval, hx, BinFn.apply, or3, Value.isTrue, FloatCode.canon_negInf,
       FloatCode.canon_posInf]
+  · simp [Expr.infE, Expr.eval, hx, BinFn.apply, or3, Value.isTrue, FloatCode.canon_negInf,
+      FloatCode.canon_posInf, hne]
 
 omit [Boxes.Ambient] in
 /-- `ANY_MATCH` is `TRUE` where its lambda is `TRUE` on some element. -/
@@ -487,7 +492,7 @@ theorem Expr.assumedFlag_of_issue {p : Issue × Expr} (hp : p.1 = .infinite) :
         refine orFlag_right (f := .ifThen c g ((e.assumedFlag p).getD (.lit (.bool false))))
           (by rw [hg]; cases e.assumedFlag p <;> rfl) ?_
         simp [Expr.eval, hc, hgt]
-      · simp only [hc, ↓reduceIte] at h
+      · simp only [hc] at h
         obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp e h
         refine orFlag_right (f := .ifThen c ((t.assumedFlag p).getD (.lit (.bool false))) g)
           (by rw [hg]; cases t.assumedFlag p <;> rfl) ?_
