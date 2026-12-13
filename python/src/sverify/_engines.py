@@ -114,7 +114,10 @@ def sql_dialect() -> Callable[[], Any]:
 
 def translations() -> dict[str, str]:
     """The translation from the reference to each engine that has one of its
-    own, with what makes it sound: every engine a route may reach."""
+    own, with what makes it sound: every engine a route may reach. It is the
+    installed engines', so it decides where a plan runs, never whether it is
+    verified: a portable verdict reads the checker's own engines
+    (`_lean_tables.checker_engines`, #3652)."""
     return {
         e: p.profile.translation
         for e, p in plugins().items()

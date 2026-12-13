@@ -190,7 +190,7 @@ def test_a_condition_keyed_by_the_parameter_is_assumed_and_checked(con):
     report = sv.verify(expr, requires={"u": [_.x.notnull()], p: [_ > 0]}, ensures=[_.y > 0])
     assert report.verdict == sv.Verdict.PROVED, str(report)
     assert report.requires["sverify_context"] == ["param1 > 0"]
-    assert "parameters: param1 > 0" in str(report)
+    assert "sverify_context: param1 > 0" in str(report)
     assert {r["y"] for r in report.run(con, params={p: 3}).to_pylist()} == {3}
     broken = re.escape("param1 (!int64) = -1 breaks param1 > 0")
     with pytest.raises(PreconditionError, match=broken):

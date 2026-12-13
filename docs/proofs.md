@@ -26,9 +26,15 @@ multisets; `Equiv` and `Near`, results equal up to an observation or within a
 tolerance; `RefinesUpTo`, one plan refining another; `zeval`, the Z-set
 evaluation of changes. An `_all` twin of a theorem over `eval` states it
 over `OrderAllowed`, and `Rel.eval_orderAllowed` gives the one from the
-other. Each theorem assumes the catalog is well formed (`Catalog.WF`), the
-plan too (`Rel.WF`, decided by `checkWF`), and that the input rows meet the
-contract's preconditions.
+other. The usual assumptions are a well-formed catalog (`Catalog.WF`), a
+well-formed plan (`Rel.WF`, decided by `checkWF`) and input rows that meet
+the contract's preconditions.
+
+Every `OrderAllowed` result is `Allowed` (`Rel.orderAllowed_allowed`). This
+gives the order proofs for keys, functional dependencies and range conditions.
+`AllowedI` describes results for a given profile table and implementation.
+For the reference table and `Impl.lean`, it coincides with `Allowed`
+(`Rel.allowedI_reference`), so the row bounds also hold for every order.
 
 | Guarantee | Layer | Theorem | Module |
 |---|---|---|---|
@@ -51,19 +57,22 @@ contract's preconditions.
 | The same on one hypothesis, the analysis's (`Knowledge`) | `eval`, `OrderAllowed` | `Knowledge.contract_sound`, `Knowledge.contract_sound_all`, `Knowledge.duckdb_sound` | `Knowledge.lean` |
 | The analysis is sound: what it knows of a relation holds of its rows | `eval`, `OrderAllowed` | `Rel.analyse_sound`, `Rel.analyse_sound_all` | `Knowledge.lean` |
 | The abstract evaluation bounds every column of every row | `eval`, `OrderAllowed` | `Rel.aeval_sound`, `Rel.aeval_sound_all` | `Contracts/Sound.lean` |
-| … and every result an engine's approximate table allows, with `approx := true` (#2539 C1) | `AllowedI` | `Rel.aeval_sound_approx`, `Rel.facts_sound_allI`, `Rel.maxRows_sound_allI` | `Contracts/Approx.lean` |
+| … and every result an engine's approximate table allows, with `approx := true` (#2539 C1) | `AllowedI` | `Rel.aeval_sound_approx`, `Rel.facts_sound_allI` | `Contracts/Approx.lean` |
 | … and every result the reference allows, whichever values its open measures take (`QUANTILE_CONT` between its neighbours, a black box over any order), with window keys sound there; a postcondition the checker proves holds on every allowed result (rulings 377, 381, 382, M3) | `Allowed` | `Rel.aeval_sound_allowed`, `Rel.aeval_sound_allowedSz`, `Measure.abs_sound_allowed`, `Rel.allowed_true`, `contract_sound_allowed_unkeyed`, `check_proved_allowed` | `Contracts/AllowedSound.lean`, `ContractCheck.lean` |
 | … and with the foreign-key rewrite: a LEFT JOIN a foreign key matches reads as an inner join on every allowed result (M3) | `Allowed` | `Rel.fkLeft_allowed`, `Rel.fkMatchS_sound_allowed`, `contract_sound_allowed_fk` | `LeftFkAllowed.lean` |
 | The relational facts derived through a plan hold of its rows | `eval`, `OrderAllowed` | `Rel.facts_sound`, `Rel.facts_sound_all` | `Contracts/Facts.lean` |
-| A plan's row bound holds | `eval`, `OrderAllowed` | `Rel.maxRows_sound`, `Rel.maxRows_sound_all` | `Contracts/Plan.lean` |
+| A plan's upper row bound holds for any profile table and implementation. Its lower bound holds given lower bounds for the input tables | `AllowedI` | `Rel.maxRows_sound_allI`, `Rel.minRows_sound_allI` | `Contracts/Plan.lean` |
+| The same bounds hold for every order and for evaluation | `OrderAllowed`, `eval` | `Rel.maxRows_sound_all`, `Rel.minRows_sound_all`, `Rel.maxRows_sound`, `Rel.minRows_sound` | `Contracts/Plan.lean` |
 | A join whose condition determines a key of its right side has at most its left side's rows, and the abstract interpreter bounds an aggregate's input so (#2643, ruling 344) | `OrderAllowed` | `Rel.maxRowsK_sound_all`, `partners_le_one` | `Contracts/Plan.lean`, `Contracts/JoinCols.lean` |
 | A foreign-key match the optimizer relies on holds: every row of the child has a parent row the join condition accepts (a rewrite's side condition; `references` as a precondition has no theorem of its own) | `eval` | `Rel.fkMatch_sound` | `Semantic.lean` |
 | A derived key holds on the output | `eval`, `OrderAllowed` | [`Rel.keys_sound`](theorems/keys_sound.md), `Rel.keys_sound_all` | `Keys.lean` |
 | A derived functional dependency holds on the output, and a key it leads to is a key: a key a join or a `GROUP BY` loses survives as a dependency, so grouping by a key and its attributes keeps the key (#1993, rulings 194 and 196) | `eval`, `OrderAllowed` | `Rel.keysFds_sound_all`, `Rel.fds_sound`, `KeyOn.of_fd`, `closeKeys_sound` | `Keys.lean`, `FunctionalDeps.lean` |
-| … and on every result the reference allows: a key reads an aggregate's group columns, never an open measure's value (M3, ruling 382) | `Allowed` | `Rel.keysFds_sound_allowed`, `Rel.keys_sound_allowed`, `aggAllowed_key` | `KeysAllowed.lean` |
+| … and on every result the reference allows. An aggregate key reads only the group columns (M3, ruling 382) | `Allowed` | `Rel.keysFds_sound_allowed`, `aggAllowed_key`, `Rel.keys_sound_allowed` | `Keys.lean`, `KeysAllowed.lean` |
+| Derived range conditions hold on every result the reference allows | `Allowed` | `Rel.ranges_sound_allowed` | `Keys.lean` |
 | A left join or inner join on non-overlapping ranges gives each left row at most one partner, so the left side's keys stay keys (`sv.non_overlapping`, #814) | `eval`, `OrderAllowed` | `Rel.ranges_sound_all`, `partners_le_one_range`, `Rel.keys_sound_all` | `Keys.lean` |
 | `sv.asof_join`'s promises, stated in `ensures`: the match at or before it and within the tolerance; at most one output row per left row, so a key of the left table is a key of the output (`copiedFds_sound` carries the left key's dependency onto the row number through the ranking's projection, #1992). The join is a range join and a ranking window | `eval`, `OrderAllowed` | `contract_sound_all` | `Contracts/Sound.lean` |
 | `sv.asof_join(how="left")` keeps one row per left row: every allowed result has as many rows as the numbered left input, by three facts of one operator each (`ROW_NUMBER` gives 1 once per partition, a LEFT join gives every left row a row that starts with it, `ROW_NUMBER` over the whole input numbers its rows), for a site of the builder's shape (`AsofSite.leftExact`, the checker's `left_exact`) (#1992, ruling 194) | `Allowed` | `AsofSite.left_exactly_one` | `AsofExact.lean` |
+| An as-of join with a tolerance runs as the engine's own as-of join, then the tolerance's conjunct on the matched pair: every result the reference allows for that form it allows for the plan, for the builder's sites whose `on` column and bound are numbers of one kind (`AsofSite.ranked`, `AsofSite.toleranceKinded`, the checker's `ranked` and `tolerance_kinded`) (#3833, ruling 424) | `Allowed` | `Rel.tolerateSites_refines` | `AsofToleranceSound.lean` |
 | A window's result does not depend on how its ties are broken | `eval`, `OrderAllowed` | `Rel.window_deterministic`, `Rel.keyedWindows_soundAll` | `Keys.lean` |
 | A plan with no reported issue raises no runtime error | `eval` | `Rel.mayIssues_sound` | `Safety.lean` |
 | … on every order of the ties the reference allows: an engine that breaks a window's ties another way meets no unreported issue either (#1484) | `OrderAllowed` | `Rel.mayIssues_sound_all` | `Safety.lean` |
@@ -262,7 +271,7 @@ as the guard. Engines-common and the modules below import it as
 | `Contracts/Refine.lean` | Refinement by filter conditions, and by a guard `p IS NOT FALSE` (`Expr.refineNF_sound`, D50-e); `Expr.refine_sound` |
 | `Contracts/Facts.lean` | Relational facts through a plan; `Rel.facts_sound` |
 | `Contracts/JoinCols.lean` | Join conditions that determine columns: `Expr.eqCols`, `determinedCol`, `partners_le_one` |
-| `Contracts/Plan.lean` | Abstract plan evaluation: `Rel.maxRows`, `Rel.maxRowsK`, `Rel.aeval` and its one pass, `Rel.lane` |
+| `Contracts/Plan.lean` | Row bounds (`Rel.maxRows` and `Rel.minRows` over `AllowedI`, `Rel.maxRowsK` over `OrderAllowed`), abstract plan evaluation `Rel.aeval` and its one-pass form `Rel.lane` |
 | `Contracts/Sound.lean` | `Rel.aeval_sound`, `contract_sound` |
 | `Contracts/Approx.lean` | The analysis over an engine's approximate choices (`approx := true`): `ProfileTable.Approx`, `Rel.aeval_sound_approx` over `AllowedI` |
 | `Contracts/AllowedSound.lean` | The analysis over every result the reference allows, without window keys: `Rel.aeval_sound_allowed`, `Rel.allowed_true`, `contract_sound_allowed_unkeyed` |
@@ -273,8 +282,9 @@ as the guard. Engines-common and the modules below import it as
 | `FiniteSum.lean` | A finite double sum has finite addends, for the summation orders with a shape (`SumOrder.isFinCode`: `ANY`, `PAIRWISE`, `SEQUENTIAL`, `EXACT`); the writer's two-stage `SUM` and `AVG` reads it (ruling 212) |
 | `Rows.lean` | Row caps that rule out `SUM` overflow |
 | `Bytes.lean` | The data size of a relation, each cell rounded up to its column kind's slot (`Value.cellSize`, `Kind.slot`), and its bound from the abstract values (`AVal.cellMax_sound`, `Rel.bytes_le_allowed`; #219, ruling 399) |
-| `Keys.lean` | Derived keys and functional dependencies, in one walk, and window tie-breaking |
-| `KeysAllowed.lean` | Derived keys and functional dependencies on every result the reference allows (`Rel.keysFds_sound_allowed`), and the window keys sound there (`Rel.keyedWindows_soundAllI`) |
+| `Keys.lean` | Keys, functional dependencies and range conditions on every allowed result (`Rel.keysFds_sound_allowed`, `Rel.ranges_sound_allowed`), their corollaries for every order, and window tie-breaking |
+| `KeysAllowed.lean` | Derived keys on every result the reference allows (`Rel.keys_sound_allowed`), and the window keys sound there (`Rel.keyedWindows_soundAllI`) |
+| `KindsAllowed.lean` | Row kinds on every result the reference allows (`Rel.allowed_kinds`), as `Rel.kinds_sound` proves them for `Rel.eval`'s rows |
 | `LeftFkAllowed.lean` | The foreign-key rewrite on every result the reference allows: `Rel.fkLeft_allowed`, `contract_sound_allowed_fk` |
 | `Taint.lean` | Which output columns, rows and order the sources (options without a basis) can move: `Rel.taint`, `TaintSources.ofReset` (ruling 384) |
 | `TaintSim.lean` | The taint's simulation: where two tables and two function sets differ only at the sources, each result of one agrees with a result of the other on the clean columns, up to the order where the order is tainted (`Rel.taint_sim`, ruling 384 S1) |
@@ -284,7 +294,8 @@ as the guard. Engines-common and the modules below import it as
 | `Guards.lean` | Guard elimination for the SQL writers |
 | `AsofExact.lean` | A LEFT as-of join of `sv.asof_join`'s shape keeps one row per left row (`AsofSite.leftExact`, `AsofSite.left_exactly_one`, #1992). A tolerance's order argument under the reference's comparison: the latest candidates within the bound are the latest candidates when one of those is within it, and none are otherwise (`latest_notBelow`, `notBelow_nil`, #3824) |
 | `AsofSite.lean` | As-of joins read off a plan (`Rel.asofSite`, `Rel.asofSite_sound`: the site rebuilds its plan), a tolerance recognised on a site (`AsofSite.tolerance`) and the sites a builder writes (`AsofSite.written`), which an engine runs as its own as-of join (#1447, #3824). The order argument of a tolerance, for any order (`latest_filter_of_pass`, `filter_pass_nil`) |
-| `AsofTolerance.lean` | An as-of join with a tolerance in the form an engine runs it: the plain site with the tolerance's conjunct above the ranking (`AsofSite.tolerated`), for a site that ranks its matches latest first (`AsofSite.ranked`) and whose `on` column and bound have one numeric kind (`AsofSite.toleranceKinded`); `Rel.tolerateSites` applies it across a plan (#3833) |
+| `AsofTolerance.lean` | An as-of join with a tolerance in the form an engine runs it: the plain site with the tolerance's conjunct above the ranking (`AsofSite.tolerated`), for the builder's sites, which rank each left row's matches latest first by its row number (`AsofSite.ranked`), and whose `on` column and bound have one numeric kind (`AsofSite.toleranceKinded`); `Rel.tolerateSites` applies it across a plan (#3833) |
+| `AsofToleranceSound.lean` | A tolerance's native form refines the as-of join it stands for: every result the reference allows for `AsofSite.tolerated` it allows for the site (`AsofSite.tolerated_refines`), and for a whole plan with its sites in that form (`Rel.tolerateSites_refines`). The argument is ruling 424's L2 on the first row of each partition (`firstsOf_filter`): the matches of one left row that pass the bound are an upper part of them. Raising is outside it (#2006, ruling 424 amendments E and F) (#3833) |
 | `Knowledge.lean` | `Knowledge`, what the analysis knows of a relation, `Rel.analyse` and its one soundness theorem, the consumers on one hypothesis |
 | `ProfileImpl.lean` | The reference's values are a faithful implementation (`Profile.reference_faithful`); a reference raise is an issue that is not assumed (`Rel.hasIssue_of_raises`, `Rel.not_raises_of_assumed`) |
 | `AllowedAnalysis.lean` | What the analysis proves of the allowed results: plans without choices, row caps, postconditions on every allowed result |
@@ -356,7 +367,7 @@ the guard. The modules below it import it as
 | `Transfer.lean` | The options a plan meets, and transfer between profiles |
 | `AggShims.lean` | Aggregate shims on the plan (#2539 B2): the kinds the checker writes (`aggShimKinds`, one line each), and their soundness, the rewritten plan allowing only what the engine's table with the reference's behaviour at the kinds' options allows for the plan (`Rel.AllowedI.aggShims`) |
 | `AggShims/Kind.lean` | An aggregate shim kind (`AggShimKind`: the block of measures computed in place of a measure, a guard and its soundness for one measure) and the rewrite over any list of kinds, proved once for covered, well-formed plans (`Rel.AllowedI.aggShimsWith`, with `Rel.AllowedI.arity` in `AllowedP.lean`) |
-| `AggShims/Empty.lean` | The `empty_group_aggregates` kind: where an engine's table opens it, a `SUM` or `AVG`, grouped or over a window's frame, gets its `COUNT` beside it and is read as NULL where that is 0 (`AggShimKind.empty`) |
+| `AggShims/Empty.lean` | The `empty_group_aggregates` kind: where an engine's table opens it, a `SUM` or an integer `AVG`, grouped or over a window's frame, gets its `COUNT` beside it and is read as NULL where that is 0 (`AggShimKind.empty`) |
 | `AggShims/Nulls.lean` | The `agg_nulls` kind (D78): where an engine's table keeps a NULL in `first` or `last`, the measure is read again with `AND NOT v IS NULL` in its filter, a no-op under the reference; the filter's calls are value-blind, so exact under every table (`AggShimKind.nulls`, `Impl.Within.un_valueBlind`) |
 | `AggShims/Collect.lean` | The `array_agg` kind (rulings 316, 330): where an engine's table opens `empty_group_aggregates` or `agg_nulls` at it, the list is read again with `AND NOT v IS NULL` in its filter, beside its `COUNT`, and is NULL where that is 0 (`AggShimKind.collect`) |
 | `ProfileReport.lean` | The engine's own report (#2545): where every option a plan reads is transferred or unreached (`Rel.HitsAll`), the engine's table allows only reference results (`Rel.allowed_of_unreached`) |
@@ -382,9 +393,9 @@ build as the guard. The modules below import it as `Sverify.DuckDB.*`.
 
 | Module | Job |
 |---|---|
-| `DuckDB/Functions.lean` | `Profile.duckdb` under DuckDB's settings and `Profile.duckdbWritten`, as the SQL printer writes it, on the core alone |
+| `DuckDB/Functions.lean` | `Profile.duckdb` under DuckDB's settings, and the functions the SQL printer writes through the lowering (`BinFn.duckdbWritten`, `UnFn.duckdbWritten`), on the core alone |
 | `DuckDB/Tables.lean` | DuckDB's choice table and observation rows, refining the core for every setting |
-| `DuckDB/Profile.lean` | DuckDB as the SQL printer writes it is faithful where the reference does not raise, [`Rel.duckdb_sound`](theorems/duckdb_sound.md), `Rel.duckdb_marks` and `Rel.duckdb_marks_written` |
+| `DuckDB/Profile.lean` | DuckDB as the SQL printer writes it (`Profile.duckdbWritten`, through the lowering's entries) is faithful where the reference does not raise, [`Rel.duckdb_sound`](theorems/duckdb_sound.md), `Rel.duckdb_marks` and `Rel.duckdb_marks_written` |
 | `DuckDB/Boxes.lean` | DuckDB's black-box catalogue `Boxes.duckdb`: its rows, Lean's evaluators, the opaque functions, `Boxes.duckdb_wf`, and the scoped instance `Substrait.DuckDB.boxes` |
 | `DuckDB/VarcharCasts.lean` | Lean's evaluators of the casts from VARCHAR (black boxes, #806): DuckDB's value on a subset, the strings it rejects for sure, a panic elsewhere |
 | `DuckDB/SQL.lean` | What each DuckDB SQL function means under each semantics |

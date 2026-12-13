@@ -197,7 +197,7 @@ sum's `window_sum_algo` (`SlidingSum`). A function group's options are all read,
 a call's through `CallExtra`, an aggregate's through `AggExtra` and
 `aggInterpreted`, and `agg_nulls` at the measure, before its NULLs are dropped
 (`MeasureExtra`, D78). At every other option a plan reads (a key's `zero_sign` and
-`nan_equality`, a join's `null_join_keys`), `AllowedI` takes the reference's
+`nan_equality`), `AllowedI` takes the reference's
 behaviour, so a table must be within the reference there
 (`ProfileTable.unmodelled`, ruling 289 N2). -/
 def relInterpreted : List (String × String) :=

@@ -9,7 +9,7 @@ import ast
 import subprocess
 import sys
 import textwrap
-from collections.abc import Iterator
+from collections.abc import Callable
 from dataclasses import replace
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -122,18 +122,8 @@ def test_without_the_entry_points_sverify_names_no_engine() -> None:
     assert done.returncode == 0, done.stderr
 
 
-class _EntryPoint:
-    def __init__(self, name: str, value: object) -> None:
-        self.name = name
-        self.value = "test:TWIN"
-        self._value = value
-
-    def load(self) -> object:
-        return self._value
-
-
 @pytest.fixture
-def twin(monkeypatch: pytest.MonkeyPatch) -> Iterator[ProfilePlugin]:
+def twin(install_plugins: Callable[..., None]) -> ProfilePlugin:
     """An engine from outside, `twin`, beside sverify's own: DuckDB's runner
     and dialect under another name, with a setting of its own."""
     duckdb = profiles.plugins()["duckdb"]
@@ -153,11 +143,8 @@ def twin(monkeypatch: pytest.MonkeyPatch) -> Iterator[ProfilePlugin]:
             settings=(profiles.Setting("twin_mode", ("strict",), "refuse", affects="every value"),),
         ),
     )
-    found = [*entry_points(group=profiles.GROUP), _EntryPoint("twin", plugin)]
-    monkeypatch.setattr(profiles, "entry_points", lambda group: found)
-    profiles.plugins.cache_clear()
-    yield plugin
-    profiles.plugins.cache_clear()
+    install_plugins(("twin", plugin))
+    return plugin
 
 
 def test_an_engine_from_outside_runs_as_the_built_ins_do(twin: ProfilePlugin) -> None:

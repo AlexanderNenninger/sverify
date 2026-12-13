@@ -1,7 +1,7 @@
 import SubstraitLean.ShardCheck
 import SubstraitLean.EngineTables
 import Sverify.Core.MarginCheck
-import Sverify.Analysis.AsofExact
+import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
 import Sverify.Core.ExactBound
 
@@ -1117,7 +1117,10 @@ keys as (left column, right column) pairs, `lon` and `ron` (the left columns
 are the join's left input's, the right ones the right input's own), whether
 it is a LEFT join, whether it has a tolerance (`AsofSite.tolerance`) and
 whether it has the shape that keeps one row per left row (`left_exact`,
-`AsofSite.left_exactly_one`). A writer writes each as its engine's own as-of
+`AsofSite.left_exactly_one`), and whether a tolerance's native form is
+proved for it (#3833): the builder's ranking (`ranked`, `AsofSite.ranked`)
+with the bound and the `on` column numbers of one kind (`tolerance_kinded`,
+`AsofSite.toleranceKinded`), which `Rel.tolerateSites_refines` covers. A writer writes each as its engine's own as-of
 join or refuses it; a site that is not `written` is the user's own range
 join and is not listed. -/
 def asofSitesJson (plan : Plan) (cat : Catalog) (sites : List (List Nat × AsofSite)) : Json :=
@@ -1126,7 +1129,9 @@ def asofSitesJson (plan : Plan) (cat : Catalog) (sites : List (List Nat × AsofS
       ("form", toJson s.form.name),
       ("keys", toJson (s.keys.map fun (l, r) => [l, r])), ("lon", toJson s.lon),
       ("ron", toJson s.ron), ("outer", toJson (s.type == .left)),
-      ("tolerance", toJson (s.tolerance cat).isSome), ("left_exact", toJson (s.leftExact cat))]
+      ("tolerance", toJson (s.tolerance cat).isSome), ("left_exact", toJson (s.leftExact cat)),
+      ("ranked", toJson (s.ranked cat)),
+      ("tolerance_kinded", toJson (s.toleranceKinded cat plan.tableKinds))]
 
 /-- `"asof_checks"` of a `--contract` request: `asofSitesJson` of its plan's
 as-of joins, one per join, at its outermost node (`Rel.asofSites`). -/
