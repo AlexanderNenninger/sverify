@@ -91,7 +91,6 @@ TARGETS: list[tuple[str, int]] = [
     ("-262145-12-31 23:59:59.999999", at(-262145, 12, 31, DAY - 1)),
     ("-290308-12-22 00:00:00", DUCK_FIRST),
     ("-290308-12-22 00:00:00 - 1 us", DUCK_FIRST - 1),
-    ("-290308-12-22 00:00:00 - 1 day", DUCK_FIRST - DAY),
     ("2^63 - 2", MAX - 1),
     ("2^63 - 1", MAX),
     ("-2^63", MIN),
@@ -102,6 +101,7 @@ TARGETS: list[tuple[str, int]] = [
     ("-2^63 - 1", MIN - 1),
     ("2^63 - 1 + 1 day", MAX + DAY),
     ("-2^63 - 1 day", MIN - DAY),
+    ("-290308-12-22 00:00:00 - 1 day", DUCK_FIRST - DAY),
 ]
 
 
@@ -191,14 +191,20 @@ class Tally:
     name: str
     differing: bool
     rows: int = 0
+    raises: int = 0
     sums: int = 0
     days: int = 0
+    raised: int = 0
 
     def row(self, c: Case, total: Outcome, day: Outcome) -> None:
         ok_sum, ok_day = same(c.total, total), same(c.day, day)
         self.rows += 1
-        self.sums += ok_sum
-        self.days += ok_day
+        if c.total == RAISE:
+            self.raises += 1
+            self.raised += ok_sum and ok_day
+        else:
+            self.sums += ok_sum
+            self.days += ok_day
         if self.differing and ok_sum and ok_day:
             return
         print(
@@ -222,9 +228,11 @@ class Tally:
         )
 
     def summary(self) -> None:
+        values = self.rows - self.raises
         print(
-            f"SUMMARY {self.name}: {self.rows} cases; the sum as the model's on {self.sums}, "
-            f"the day as the model's on {self.days}",
+            f"SUMMARY {self.name}: {self.rows} cases. Where the model has a value ({values}): "
+            f"the sum as the model's on {self.sums}, the day on {self.days}. Where the model "
+            f"raises ({self.raises}): raised on {self.raised}",
             flush=True,
         )
 
