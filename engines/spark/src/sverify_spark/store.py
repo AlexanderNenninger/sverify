@@ -9,7 +9,8 @@ the cluster.
 A view with no merge plan (an opaque column, `sverify._state.Merger`) is
 added up in the driver's memory on a local session, and refused on a cluster
 or Spark Connect session, where that would pull its whole state through the
-driver (ruling 438).
+driver (ruling 438). A view with a map column is refused on any session
+(`SparkStore.weighted`): Spark compares no map values.
 """
 
 from __future__ import annotations
@@ -200,6 +201,21 @@ class SparkStore(PartsRows, WeightedSQL, PartsStore):
 
         return SparkBackend(engine.session())
 
+    def weighted(self, rows: Any, weight: int = 1) -> Any:
+        """Refuses a view with a map column: Spark compares no map values
+        (`SET_OPERATION_ON_MAP_TYPE`), and looking a state's rows up (a delete,
+        a sink's merge) compares every column (ruling 438, C2)."""
+        for f in rows.schema:
+            if _holds_map(f.type):
+                from sverify.engines import UnsupportedError
+
+                raise UnsupportedError(
+                    f"column `{f.name}` ({f.type}): a maintained view on Spark can't hold a "
+                    "map column, since Spark compares no map values; drop the column from "
+                    "the view and join it back by key downstream, or run on DuckDB or Polars"
+                )
+        return super().weighted(rows, weight)
+
     def read(self, scan: Scan) -> pa.Table:
         return read_scan(scan)
 
@@ -221,3 +237,14 @@ class SparkStore(PartsRows, WeightedSQL, PartsStore):
 
         session = engine if _is_session(engine) else spark.session()
         return (scan.where is None or scan.local()) and reads(session, scan)
+
+
+def _holds_map(t: pa.DataType) -> bool:
+    """Whether the Arrow type `t` holds a map anywhere."""
+    if pa.types.is_map(t):
+        return True
+    if pa.types.is_struct(t):
+        return any(_holds_map(t.field(i).type) for i in range(t.num_fields))
+    if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+        return _holds_map(t.value_type)
+    return False

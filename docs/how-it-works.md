@@ -216,12 +216,15 @@ Two kinds of view have no merge plan:
 
 For these, the refresh adds the states up in the driver's memory, not on the
 engine. It compares an opaque column's values only for sameness, so the
-state holds the view's rows and counts (ruling 438). The refresh says so
-once per view with a `SverifyWarning` that names the column. On DuckDB,
-Polars and a local Spark session the refresh goes on. On a Spark cluster or
-Spark Connect session the view is refused, since its whole state would pass
-through the driver. To keep such a state on the engine, leave the column
-out of the maintained view and join it back by key downstream.
+state holds the view's rows and counts (ruling 438). When the refresh
+builds such a view's state, it says so with a `SverifyWarning` that names
+the column. On DuckDB, Polars and a local Spark session the refresh goes on.
+On a Spark cluster or Spark Connect session the view is refused, since its
+whole state would pass through the driver. Spark refuses a view with a map
+column on any session: Spark compares no map values, and a delete or a
+sink's merge looks the state's rows up by every column. To keep such a
+state on the engine, leave the column out of the maintained view and join
+it back by key downstream.
 
 On DuckDB, a refresh changes a view's state in place, at the cost of the
 change (the store's `apply`). The refresh looks up the state rows equal to a

@@ -102,35 +102,25 @@ def test_the_reference_evaluator_refuses_an_opaque_column():
 
 
 def rows(table):
-    """The rows of a table with `i`, `b` and `m`, in order, maps as sorted pairs."""
+    """The rows of a table with `i`, `b` and maybe `m`, in order, maps as sorted pairs."""
+    m = maps(table.column("m")) if "m" in table.column_names else [None] * table.num_rows
     return sorted(
-        zip(
-            table.column("i").to_pylist(),
-            table.column("b").to_pylist(),
-            maps(table.column("m")),
-            strict=True,
-        ),
+        zip(table.column("i").to_pylist(), table.column("b").to_pylist(), m, strict=True),
         key=repr,
     )
 
 
-@pytest.mark.parametrize("engine", PROFILED)
-def test_a_maintained_view_adds_up_its_opaque_columns_in_the_driver(engine, tmp_path):
-    """Ruling 438: no plan adds up the state of a view with an opaque column
-    (D67 refuses one as a grouping key), so the store adds it up in the
-    driver's memory and the refresh says so once. Through an insert, an update
-    and a delete, the sink equals a recompute; the insert repeats every row,
-    so equal binary and map values add up."""
-    if engine == "spark":
-        from spark_session import session
-
-        session()  # skips without pyspark or a JVM
+def maintain(engine, tmp_path, data):
+    """Refresh a view of `data` with a sink through an insert that repeats every
+    row, an update and a delete; after each, the sink equals a recompute. The
+    messages that name the driver-side merge."""
+    tmp_path.mkdir(exist_ok=True)
     src, out = str(tmp_path / "src"), str(tmp_path / "out")
-    write_deltalake(src, DATA, configuration={"delta.enableChangeDataFeed": "true"})
+    write_deltalake(src, data, configuration={"delta.enableChangeDataFeed": "true"})
     node = DeltaSource(src).pipe(lambda o: o.filter(o.i > 1)).write(DeltaSink(out))
     steps = [
         lambda: None,
-        lambda: write_deltalake(src, DATA, mode="append"),
+        lambda: write_deltalake(src, data, mode="append"),
         lambda: DeltaTable(src).update({"i": "i + 10"}, predicate="i = 2"),
         lambda: DeltaTable(src).delete("i = 4"),
     ]
@@ -142,5 +132,25 @@ def test_a_maintained_view_adds_up_its_opaque_columns_in_the_driver(engine, tmp_
             want = DeltaTable(src).to_pyarrow_table().filter(pc.field("i") > 1)
             assert rows(DeltaTable(out).to_pyarrow_table()) == rows(want)
     named = [str(w.message) for w in caught if "driver's memory" in str(w.message)]
-    assert len(named) == 1, named
-    assert "column `b` (binary)" in named[0]
+    # Said when the refresh builds the view's state, never per merge.
+    assert 1 <= len(named) <= len(steps), named
+    return named
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_maintained_view_adds_up_its_opaque_columns_in_the_driver(engine, tmp_path):
+    """Ruling 438: no plan adds up the state of a view with an opaque column
+    (D67 refuses one as a grouping key), so the store adds it up in the
+    driver's memory and the refresh says so, naming the column; equal binary
+    and map values add up, and retractions cancel. Spark compares no map
+    values, so a view with a map column is refused there by name (C2)."""
+    data = DATA
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+        with pytest.raises(Unsupported, match="column `m`.*map"):
+            maintain(engine, tmp_path / "map", DATA)
+        data = DATA.drop_columns(["m"])
+    named = maintain(engine, tmp_path / "view", data)
+    assert all("view `out`" in m and "column `b` (" in m and "binary)" in m for m in named)

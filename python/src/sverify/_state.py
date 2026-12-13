@@ -20,7 +20,8 @@ elements), and a store for another engine runs the same plan there.
 
 Where no plan adds the states up, the rows are added up in Arrow, in the
 driver's memory, with the store's `Runtime.consolidated`, and the refresh
-says so once per view (a `SverifyWarning`). That is a view with an opaque
+says so when it builds the view's state (a `SverifyWarning`, once per
+`Merger`). That is a view with an opaque
 column (binary, map; D67 refuses one as a grouping key), or one whose
 engine's lowering refuses the plan (a struct column on DuckDB, #94). Adding
 up compares an opaque column's carried values for sameness only, outside any
@@ -124,7 +125,7 @@ class Merger:
             if isinstance(z, PartsState | Lazy) and (why := z.backend.kept_off_driver()):
                 raise Unsupported(
                     f"{self.name}: no plan adds its state up ({self._why}), and {why}, "
-                    "or keep the column out of the maintained view and join it back by "
+                    "or drop the column from the maintained view and join it back by "
                     "key downstream"
                 )
 
@@ -134,7 +135,7 @@ class Merger:
             return
         import warnings
 
-        from sverify.errors import SverifyWarning
+        from sverify._unsupported import SverifyWarning
 
         self._warned = True
         warnings.warn(
