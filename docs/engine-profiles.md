@@ -88,7 +88,9 @@ it, the run gives a result the reference allows (`Engine.Sound`, in
 [Sound.lean](../engines/Sverify/Engines/Sound.lean);
 `Engine.duckdb_sound` under `Engine.NoRaiseSide`, `Engine.polars_sound`,
 `Engine.spark_sound`). Partial correctness, without a side condition, is
-`Rel.duckdb_shim_sound` ([Reference profile](#reference-profile)).
+`Rel.duckdb_shim_sound` for DuckDB ([Reference profile](#reference-profile)),
+`Rel.polars_sound_or_raises` for Polars and `Rel.spark_sound_or_raises` for
+Spark.
 
 Sverify reads SQL strings through SQLGlot and its own lift
 (`sverify.sql_lift`). DuckDB's SQL goes through
