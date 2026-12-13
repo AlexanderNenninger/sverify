@@ -127,6 +127,11 @@ def Profile.spark.obs : ObsTable := [
     note := "round(x) rounds halves away from zero; round(x, d) rounds the double's shortest decimal text (round(2.675, 2) is 2.68), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the reference does (FloatCode.roundTo) and never calls it." }).proved "Rel.spark_sound"),
   (none, "nan_creation", (ObsRow.native ["spark-double-arith", "spark-nonfinite-aggregates", "spark-double-divide", "spark-double-modulus"]).proved "Rel.spark_sound"),
   (none, "float_overflow", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
+  -- A finite partial sum that overflows beside an infinity is NaN, as on DuckDB (ruling 417,
+  -- #3802); the written plan raises where the inputs do not explain the value.
+  (some "agg.fsum", "float_overflow",
+    (ObsRow.native ["spark-sum-partial-overflow"]).proved
+      "Shim.sum_unexplained"),
   -- A variance or covariance whose correctly rounded value overflows is `+inf`
   -- (spark-nonfinite-aggregates, #1601). `Shim.makes_infinite` is about binary
   -- operations; no theorem states Spark's aggregate guard yet (#185).
