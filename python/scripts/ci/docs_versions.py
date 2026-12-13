@@ -55,7 +55,15 @@ PUBLISHED_SCHEMAS = ("openlineage-contract-facet", "refresh", "quarantine", "cli
 #: The oldest minor release with a page of its own.
 FIRST = (0, 9)
 #: The options of this tree's `great-docs.yml` that make up the brand, laid over every version.
-BRAND_KEYS = ("logo", "favicon", "navbar_color", "accent_color", "site", "pre_render")
+BRAND_KEYS = (
+    "logo",
+    "favicon",
+    "navbar_color",
+    "accent_color",
+    "site",
+    "pre_render",
+    "social_cards",
+)
 DEV = "dev"
 TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 VERSION_MAP = re.compile(r"""<meta name="gd-version-map" content=("[^"]*"|'[^']*')>""")
