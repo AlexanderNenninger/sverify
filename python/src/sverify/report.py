@@ -443,7 +443,7 @@ def _sum_assumed(issue: Issue) -> str:
     `DECIMAL(min(38, p + 10), s)` for a decimal one (`Measure.sumOk`, #316)."""
     if m := _DECIMAL_ARG.match(issue.expr):
         p, s = int(m[1]), int(m[2])
-        sp, ss = _decimals.sum_of((p, s))
+        sp, ss = _decimals.sum_digits((p, s))
         return SUM_ASSUMED.format(f"DECIMAL({sp}, {ss})")
     return SUM_ASSUMED.format("64 bits")
 
@@ -550,23 +550,48 @@ _REWRITE_RULES: dict[str, str] = {
 }
 
 
+def _rule_ids(names: Sequence[str]) -> list[str]:
+    """The checker's rule sentences as ids, in order and once each; a sentence
+    this table does not know (a newer checker's rule) stays as it is."""
+    ids = {name: i for i, name in _REWRITE_RULES.items()}
+    return list(dict.fromkeys(ids.get(n, n) for n in names))
+
+
+#: Why the checker keeps the plan as written (`Rewrites.gate`): the first check
+#: of `Request.runPlanIn` that failed, by `RunGate.name` in
+#: `SubstraitLean/RunPlan.lean`. `tests/test_run_plan.py` checks the two agree.
+RewriteGate = Literal[
+    "profile", "no_rewrite", "rows", "issues", "guard_free", "near", "closed", "reads", "functions"
+]
+
+#: Why a run took the plan as written where the checker gave a rewrite
+#: (`Rewrites.runs`). `tests/test_run_plan.py` checks these are the codes `run`
+#: and `to_sql` write.
+RewriteRunReason = Literal["route", "unchecked", "optimize", "writer"]
+
+
 @dataclass(frozen=True)
 class Rewrites:
     """What the checker rewrote in the plan, and whether a run took the rewrite:
     `Report.rewrites`.
 
-    The rewrite rests on the preconditions (`requires`), so a run takes it only
-    where it checked them on its data (`docs/optimizations.md`, "The gate").
+    A rewrite is taken by default exactly where its preconditions are checked
+    on the data: `run` checks them, so it takes the rewrite; `to_sql` checks
+    nothing, so it writes the plan as written. The checks that decide whether a
+    run may take it are in `docs/optimizations.md`, "When an engine runs a
+    rewrite".
     """
 
     rules: tuple[str, ...]
-    """The rules the checker applied, by id such as `"distinct_key"`, in the order
-    it first applied them. Empty where it rewrote nothing."""
-    gate: str | None
+    """The rules of the rewrite the checker gives a run, by id such as
+    `"distinct_key"`, in the order they first fired. Empty where `gate` keeps
+    the plan as written. `rules` describes the rewrite, and `runs` which runs
+    took it."""
+    gate: RewriteGate | None
     """Why the plan stays as written where the checker gave no rewrite to run
     (`"no_rewrite"`, `"profile"`, `"rows"`, `"issues"`, `"guard_free"`, `"near"`,
     `"closed"`, `"reads"` or `"functions"`), or None where it gave one."""
-    runs: Mapping[str, str]
+    runs: Mapping[str, RewriteRunReason]
     """Per engine, or `"to_sql"`, why its last run took the plan as written
     where the checker gave a rewrite: `"route"` (a route that does not rest on
     this report), `"unchecked"` (the run did not check the preconditions on its
@@ -687,8 +712,14 @@ class Report:
     the same rows (`check_optimized_sound`), which says nothing of the errors it
     raises, so no theorem licenses running it. The plan an engine runs is
     `_run_plan` (`check_run_plan_sound`). None if Lean did not return one."""
-    _rewrite_names: list[str] = field(default_factory=list, repr=False)
-    """The rewrites in `_optimized`, such as "DISTINCT on a key"."""
+    _optimized_rules: list[str] = field(default_factory=list, repr=False, compare=False)
+    """The rules of the rewrite in `optimized`, with every rule on, by id
+    (`_rule_ids` of the checker's `rewrites`): what `Rel.optimize` does, which
+    the tests of the rules and the bench read. A run reads `_rewrite_rules`."""
+    _rewrite_rules: list[str] = field(default_factory=list, repr=False)
+    """The rules that fired in the plan to run (`_run_plan`), by id such as
+    `"distinct_key"`, in the order they first fired (the checker's
+    `run_rules`); empty where a gate keeps the plan as written."""
     _fk_joins: list[tuple[str, str, str, str, bool]] = field(default_factory=list, repr=False)
     """The transformation's left joins on a foreign key, as (table, column,
     referenced table, column, declared): the proofs read the declared ones as
@@ -700,11 +731,9 @@ class Report:
     on, where every gate passes (`Request.runPlanIn` in
     `SubstraitLean/RunPlan.lean`, `check_run_plan_sound`). None where a gate
     keeps the plan as written (`_run_gate`)."""
-    _run_gate: str | None = field(default=None, repr=False)
-    """The gate that kept the plan as written (`"no_rewrite"`, `"profile"`,
-    `"rows"`, `"issues"`, `"guard_free"`, `"near"`, `"closed"`, `"reads"`,
-    `"functions"`, or `"writer"` where an engine's writer refused the
-    rewrite), or None where the plan to run is the rewrite."""
+    _run_gate: RewriteGate | None = field(default=None, repr=False)
+    """The gate that kept the plan as written (`RewriteGate`), or None where
+    the plan to run is the rewrite."""
     _run_unchecked: dict | None = field(default=None, repr=False)
     """`_unchecked` for `_run_plan`, as the checker writes it: the marks of
     its expressions (ruling 226)."""
@@ -722,7 +751,7 @@ class Report:
     plan as written (`assumedCheck`, `Sverify/Analysis/AssumedCheck.lean`),
     and the issue each column checks, by the checker's kind and expression.
     None without assumed issues."""
-    _run_gates: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+    _run_gates: dict[str, RewriteRunReason] = field(default_factory=dict, repr=False, compare=False)
     """Per engine (or `"to_sql"`), why its last run took the plan as written
     where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route
     that does not rest on this report), `"unchecked"` (the run did not check
@@ -1120,10 +1149,12 @@ class Report:
                 (`sverify.sql.dialect_of`). Default: the default engine's
                 (DuckDB's where it is installed).
             optimize: Write the plan the checker rewrote with the facts of
-                the preconditions (`docs/optimizations.md`, "The gate"), where
-                it gave one. It gives the plan's rows only on data that meets
-                the preconditions it reads, which nothing checks for this SQL,
-                so pass it only for data you know meets them. The SQL then
+                the preconditions (`docs/optimizations.md`, "When an engine
+                runs a rewrite"), where it gave one. A rewrite is taken by
+                default exactly where its preconditions are checked on the
+                data, and nothing checks the data this SQL runs on: it gives
+                the plan's rows only on data that meets the preconditions it
+                reads, so pass it only for data you know meets them. The SQL then
                 starts with a comment naming each of them in the terms of
                 `requires`, and has none where the rewrite reads none. Default
                 False: the plan as written.
@@ -1299,10 +1330,9 @@ class Report:
         preconditions are checked on the data; every rewrite is proved to give the
         plan's rows (`Rel.optimize_sound`). The read is a snapshot: `runs` fills as
         runs happen."""
-        ids = {name: i for i, name in _REWRITE_RULES.items()}
-        # A checker newer than this table names a rule by its sentence until it is added.
-        rules = tuple(dict.fromkeys(ids.get(n, n) for n in self._rewrite_names))
-        return Rewrites(rules=rules, gate=self._run_gate, runs=dict(self._run_gates))
+        return Rewrites(
+            rules=tuple(self._rewrite_rules), gate=self._run_gate, runs=dict(self._run_gates)
+        )
 
     @property
     def _tie_free(self) -> bool:
@@ -1501,7 +1531,7 @@ class Report:
         # report read back by `from_substrait`) but the conditions on the whole
         # table (keys, references, row counts, arrival).
         ranges = [
-            f"{self._table_params.get(t, t)}: {label(c)}"
+            f"{self._input_name(t)}: {label(c)}"
             for t, cs in self._conditions.items()
             for c in cs
             if not isinstance(c, TableCondition)
@@ -1634,7 +1664,7 @@ class Report:
                         if col in types
                     )
                     raise PreconditionError(
-                        f"the parameters' binding {bound} breaks {label(c)}, an inferred "
+                        f"the parameters' binding {bound} breaks {label(c)}, a "
                         "precondition the plan was proved under: refused before the run; bind "
                         "a value that meets it",
                         source=t,
@@ -1859,10 +1889,11 @@ class Report:
                 runs it. Either way a chosen route records the nodes in
                 `Route.fallbacks`.
             optimize: Run the plan the checker rewrote with the facts of the
-                preconditions (`docs/optimizations.md`, "The gate"), where it
-                gave one and this run checks the preconditions on the data
-                (`check_requires`). Default True; False runs the plan as
-                written. The name is provisional (#1787).
+                preconditions (`docs/optimizations.md`, "When an engine runs a
+                rewrite"), where it gave one and this run checks the
+                preconditions on the data (`check_requires`): a rewrite is
+                taken by default exactly where its preconditions are checked
+                on the data. Default True; False runs the plan as written.
             params: A value for each `ibis.param` `verify` left unbound, as
                 `verify(params=...)` and Ibis's `execute(params=...)` take
                 them. The run reads them from the context, and the report's
@@ -2524,7 +2555,7 @@ class Report:
                 extra.append((t, ref, label(ref)))
         for t, c, lab in extra:
             if t == _context.CONTEXT:
-                continue  # no requires states a parameter's yet (ruling 434, C8)
+                continue  # keyed by the parameter itself: `needs` says how (ruling 434, C6)
             have = out.setdefault(t, [])
             if c is not None and lab not in {label(x) for x in have}:
                 have.append(c)
@@ -2539,7 +2570,8 @@ class Report:
         where = f", inferred from `{issues[0].what}` ({kinds} otherwise)" if issues else ""
         both = " and ".join(labs)
         if table == _context.CONTEXT:
-            return f"{both}{where} {_context.ON_PARAMETER}"
+            stated = _context.where(table, ", ".join(f"`{lab}`" for lab in labs))
+            return f"{both}{where}: state {stated}"
         it = "it" if len(labs) == 1 else "them"
         cond = labs[0] if len(labs) == 1 else " & ".join(labs)
         return (
@@ -2740,6 +2772,11 @@ class Report:
             lines.append(self._no_facts[0].upper() + self._no_facts[1:])
         return "\n".join(lines)
 
+    def _input_name(self, table: str) -> str:
+        """An input as the report names it: the context's stated conditions
+        are on its parameters (ruling 434, C5)."""
+        return "parameters" if table == _context.CONTEXT else self._table_params.get(table, table)
+
     def _rows_line(self) -> str:
         """The output's row bound, with its data size where Lean bounds a
         row's bytes too (`Rel.bytes_le_capped_all`, #219)."""
@@ -2793,7 +2830,7 @@ class Report:
         for table, conds in self.requires.items():
             if sources is not None and table not in sources:
                 continue
-            shown = self._table_params.get(table, table)
+            shown = self._input_name(table)
             inferred = {label(c) for c in self._inferred.get(table, [])}
             checks += [
                 f"{shown}: {plain(c)}" + (self._inferred_note(c) if c in inferred else "")
@@ -2849,7 +2886,7 @@ class Report:
         for table, conds in self.requires.items():
             inferred = {label(c) for c in self._inferred.get(table, [])}
             lines += [
-                f"requires {self._table_params.get(table, table)}: {c}"
+                f"requires {self._input_name(table)}: {c}"
                 + (self._inferred_note(c) if c in inferred else "")
                 for c in conds
                 if c not in needed.get(table, ())

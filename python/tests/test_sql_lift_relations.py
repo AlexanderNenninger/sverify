@@ -200,6 +200,9 @@ QUERIES = [
     " WHERE p.customer = orders.customer)",
     "SELECT customer, count(*) AS n FROM orders o WHERE o.amount < (SELECT max(p.amount)"
     " FROM orders p WHERE p.customer = o.customer) GROUP BY customer",
+    # A key of a CTE, typed by SQLGlot rather than read from the catalog.
+    "WITH p AS (SELECT customer, amount FROM orders) SELECT id FROM orders o"
+    " WHERE o.amount > (SELECT avg(p.amount) FROM p WHERE p.customer = o.customer)",
 ]
 
 
