@@ -384,6 +384,11 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         hooks=[
             Hook(uid, when, sql)
             for uid, n in manifest["nodes"].items()
+            # An operation is an on-run-start or on-run-end hook. dbt-core 1.12.6
+            # runs it in RunTask.safe_run_hooks (dbt/task/run.py), as its own
+            # compiled_code (get_hook_sql), and never through a materialization,
+            # where a config's hooks run: BuildTask.RUNNER_MAP (dbt/task/build.py)
+            # has no runner for it (ruling 437, H3 amended).
             if n["resource_type"] != "operation"
             for when in ("pre-hook", "post-hook")
             for h in (n.get("config") or {}).get(when) or []
