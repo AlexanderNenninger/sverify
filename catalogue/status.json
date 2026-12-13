@@ -6686,7 +6686,6 @@
     "class": "shim",
     "evidence": "tested",
     "shims": [
-     "agg.fsum's empty_group_aggregates: sum_empty_null",
      "agg.isum's empty_group_aggregates: sum_empty_null"
     ],
     "rerun": {
