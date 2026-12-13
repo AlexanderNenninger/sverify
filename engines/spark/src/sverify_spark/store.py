@@ -5,6 +5,11 @@ The parts, their lifetimes, the compaction rule and the exits that add them up
 are `sverify._parts`; this module is what Spark supplies to it (`SparkBackend`).
 Spark writes a frame with `df.write.parquet`, so on a cluster the rows stay on
 the cluster.
+
+A view with no merge plan (an opaque column, `sverify._state.Merger`) is
+added up in the driver's memory on a local session, and refused on a cluster
+or Spark Connect session, where that would pull its whole state through the
+driver (ruling 438).
 """
 
 from __future__ import annotations
@@ -36,6 +41,16 @@ class SparkBackend(Backend):
 
     def __init__(self, spark: Any):
         self.spark = spark
+
+    def kept_off_driver(self) -> str | None:
+        from sverify_spark.scan import shares_filesystem
+
+        if shares_filesystem(self.spark):
+            return None
+        return (
+            "a Spark cluster or Spark Connect session keeps the state off the driver: "
+            "run on a local session"
+        )
 
     def remove(self, path: str) -> None:
         if "://" not in path:

@@ -207,6 +207,22 @@ sums the weights and leaves out the groups of weight 0. Each engine's
 lowering groups rows as the reference compares them, so the merge gives the
 same state on every engine (`python/tests/test_state.py` runs it on each).
 
+Two kinds of view have no merge plan:
+
+- a view with an opaque column (binary or map), which no plan groups by
+  ([D67](decisions.md#d67-opaque-columns-a-kind-with-no-operations));
+- on DuckDB, a view with a struct column, which DuckDB's lowering refuses
+  ([#94](https://github.com/AlexanderNenninger/sverify/issues/94)).
+
+For these, the refresh adds the states up in the driver's memory, not on the
+engine. It compares an opaque column's values only for sameness, so the
+state holds the view's rows and counts (ruling 438). The refresh says so
+once per view with a `SverifyWarning` that names the column. On DuckDB,
+Polars and a local Spark session the refresh goes on. On a Spark cluster or
+Spark Connect session the view is refused, since its whole state would pass
+through the driver. To keep such a state on the engine, leave the column
+out of the maintained view and join it back by key downstream.
+
 On DuckDB, a refresh changes a view's state in place, at the cost of the
 change (the store's `apply`). The refresh looks up the state rows equal to a
 row of the change, with a null-safe equality join on the canonical values.

@@ -3,16 +3,20 @@ unchanged, and `IS NULL` reads it; every other use is refused, naming the use.
 Facts: `duckdb-opaque-carry`, `polars-opaque-carry`, `spark-opaque-carry`."""
 
 import json
+import warnings
 
 import ibis
 import pyarrow as pa
+import pyarrow.compute as pc
 import pytest
+from deltalake import DeltaTable, write_deltalake
 
 import sverify as sv
 from _engines import PROFILED
 from sverify._lean_eval import inline_tables
 from sverify._unsupported import Unsupported
 from sverify.ibis_substrait import to_substrait_json
+from sverify.io import DeltaSink, DeltaSource
 
 T = ibis.table({"i": "!int64", "b": "binary", "m": "map<string, int64>"}, name="t")
 BLOBS = [b"\x00", b"", None, b"x" * 100_000]
@@ -95,3 +99,48 @@ def test_the_reference_evaluator_refuses_an_opaque_column():
     plan = json.loads(to_substrait_json(T.select("i", "b")))
     with pytest.raises(TypeError, match="opaque column"):
         inline_tables(plan, {"t": [(1, b"x", None)]})
+
+
+def rows(table):
+    """The rows of a table with `i`, `b` and `m`, in order, maps as sorted pairs."""
+    return sorted(
+        zip(
+            table.column("i").to_pylist(),
+            table.column("b").to_pylist(),
+            maps(table.column("m")),
+            strict=True,
+        ),
+        key=repr,
+    )
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_maintained_view_adds_up_its_opaque_columns_in_the_driver(engine, tmp_path):
+    """Ruling 438: no plan adds up the state of a view with an opaque column
+    (D67 refuses one as a grouping key), so the store adds it up in the
+    driver's memory and the refresh says so once. Through an insert, an update
+    and a delete, the sink equals a recompute; the insert repeats every row,
+    so equal binary and map values add up."""
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    src, out = str(tmp_path / "src"), str(tmp_path / "out")
+    write_deltalake(src, DATA, configuration={"delta.enableChangeDataFeed": "true"})
+    node = DeltaSource(src).pipe(lambda o: o.filter(o.i > 1)).write(DeltaSink(out))
+    steps = [
+        lambda: None,
+        lambda: write_deltalake(src, DATA, mode="append"),
+        lambda: DeltaTable(src).update({"i": "i + 10"}, predicate="i = 2"),
+        lambda: DeltaTable(src).delete("i = 4"),
+    ]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for step in steps:
+            step()
+            node.refresh(engine=engine)
+            want = DeltaTable(src).to_pyarrow_table().filter(pc.field("i") > 1)
+            assert rows(DeltaTable(out).to_pyarrow_table()) == rows(want)
+    named = [str(w.message) for w in caught if "driver's memory" in str(w.message)]
+    assert len(named) == 1, named
+    assert "column `b` (binary)" in named[0]

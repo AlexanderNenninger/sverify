@@ -1453,7 +1453,7 @@ class IncrementalView:
     def _set_schema(self, schema: pa.Schema) -> None:
         self.schema = schema = instants_schema(schema)
         weighted_schema = pa.schema([*schema, pa.field(WEIGHT, pa.int64())])
-        self._merge = Merger(self.con, weighted_schema, self.store)
+        self._merge = Merger(self.con, weighted_schema, self.store, f"view `{self.name}`")
         """Adds up weighted tables of the view's rows by a plan Lean
         checked."""
 
@@ -2037,7 +2037,7 @@ class Pipeline:
                 self.kept[t] = keep
                 table = self._pruned(t, table)
             schema = pa.schema([*table.schema, pa.field(WEIGHT, pa.int64())])
-            merge = Merger(self.con, schema, store)
+            merge = Merger(self.con, schema, store, f"source `{t}`")
             # Rows equal on the kept columns are one row, added up on the engine at
             # seal (ruling 324, J1; #3757); every later write is a merge, which adds up too.
             rows = weighted(table, 1)
