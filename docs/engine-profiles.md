@@ -796,6 +796,34 @@ An installed plugin works as sverify's own engines do
 An engine with a SQL dialect and no profile gets the reference's
 translation, with no class claimed.
 
+### An engine that runs on another engine
+
+The toysql example is an engine from outside, from its SQL to a run, in
+two parts. Toy SQL is the dialect of
+[Add a SQL dialect from outside](how-to-sql-dialect-plugin.md), and its
+engine runs plans on DuckDB.
+
+The Lean part is
+[`ToyEngine.lean`](templates/engine/SubstraitCheckExamples/ToyEngine.lean).
+`Engine.toy` reuses DuckDB's table, lowering and functions under the name
+`toysql`. Its run is sound by `Engine.duckdb_sound`
+([What is proved for DuckDB](#what-is-proved-for-duckdb)). Its table keeps
+every option DuckDB's keeps open, since no fact pins a narrower choice.
+
+The Python part is the package
+[`templates/engine/toysql/`](templates/engine/toysql/):
+
+- its front-end reads Toy SQL under `semantics="toysql"` or `"portable"`;
+- its `Profile` names the checker of the outside package, which holds the
+  entries of `dummy` and `toysql`;
+- its runtime is DuckDB's.
+
+Its tests verify a Toy SQL query under `semantics="toysql"`, run it on the
+engine, and read `toysql`'s theorem and side condition from
+`substrait-check --realizability`. The
+[Outside engine workflow](../.github/workflows/outside-engine.yml) builds
+the checker with the `dummy` and `toysql` entries and runs those tests.
+
 ## The translations today
 
 Each engine reaches the reference through a translation, a function from a
