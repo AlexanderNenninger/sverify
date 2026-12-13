@@ -197,9 +197,26 @@ def test_a_tagged_raise_of_a_reported_assumption_is_not_a_finding():
     q = Query("SELECT SUM(i) AS c0 FROM t AS q", {"c0": fuzz.INT})
     big = 2**62
     row = (big, None, None, None, None, None)
-    engines = ("rows", "engines")
+    engines = ("rows", "engines", "runtime")
     assert check(q, {"t": [row, row, row], "u": []}, engines) == []
     assert check(q, {"t": [(1, None, None, None, None, None)], "u": []}, engines) == []
+
+
+def test_duckdbs_raise_on_a_broken_assumption_is_not_a_finding():
+    # DuckDB's own SQL sums BIGINT as HUGEINT and raises casting the result
+    # back: the report assumes the SUM fits 64 bits and the data breaks that,
+    # so the raise is DuckDB's own, as a value there would be (#2162).
+    q = Query("SELECT SUM(k) AS c0 FROM u AS q", {"c0": fuzz.INT})
+    assert check(q, {"u": [(2**63 - 1, "a"), (3, "")]}, ("runtime",)) == []
+
+
+def test_a_step_the_writer_refuses_is_not_a_finding():
+    # The writer refuses a decimal rescale and names its issue (#27): outside
+    # the model, as for the producer; the other oracles still run.
+    cast = "CAST(1.25 AS DECIMAL(10, 2))"
+    sql = f"SELECT COUNT(b) AS c0 FROM t AS q WHERE ({cast} IS DISTINCT FROM {cast})"
+    q = Query(sql, {"c0": fuzz.INT})
+    assert check(q, {"t": [(1, 2, 0.5, "a", True, None)], "u": []}) == []
 
 
 def test_a_checked_double_sum_overflow_is_not_a_finding():

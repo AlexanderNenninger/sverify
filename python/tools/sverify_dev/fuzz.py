@@ -36,6 +36,7 @@ This module needs Hypothesis, which only the `dev` group installs.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import json
 import math
@@ -57,6 +58,7 @@ from hypothesis.errors import NoSuchExample
 from sverify._checker import CheckerMemoryError
 from sverify._lean_eval import EPOCH, LeanRaised, inline_tables, lean_assumed, lean_values
 from sverify._lean_tables import export, issue_name
+from sverify._unsupported import UnsupportedError
 from sverify.contracts import verify
 from sverify.engine import (
     ENGINES,
@@ -574,8 +576,12 @@ def lean_kind(error: LeanRaised) -> frozenset[str]:
 def breaks_assumption(s: Session, plan: str, sql: str) -> bool:
     """Whether the data breaks an assumption the report lists, as Lean finds
     it (`lean_assumed`): DuckDB's SQL runs without the written plan's check
-    of it, so its value there is its own (#2162)."""
-    kind = lean_assumed(s.written_with_data(plan))
+    of it, so its value or its raise there is its own (#2162). False where the
+    writer refuses the plan."""
+    try:
+        kind = lean_assumed(s.written_with_data(plan))
+    except UnsupportedError:
+        return False
     return kind is not None and any(i.split(":", 1)[0] == kind for i in listed_issues(sql))
 
 
@@ -632,6 +638,7 @@ def check(
         "runtime" in oracles
         and df_error is not None
         and not reports_runtime_error(s, query.sql, duckdb_kinds(df_error))
+        and not breaks_assumption(s, plan, query.sql)
     ):
         found("runtime", f"DuckDB raises {df_error!r}; verify reports no runtime error of its kind")
     if (
@@ -641,8 +648,13 @@ def check(
         and not breaks_assumption(s, plan, query.sql)
     ):
         found("rows", f"Lean:   {lean!r}\nDuckDB: {df!r}")
+    written = None
     if "engines" in oracles and df_error is None:
-        written = written_plan(plan)
+        # The writer may refuse a step the model does not cover yet, naming
+        # its issue: outside the model, as for the producer.
+        with contextlib.suppress(UnsupportedError):
+            written = written_plan(plan)
+    if written is not None:
         for engine in engines:
             try:
                 # As `Report.run` runs it: a result whose order no ORDER BY
