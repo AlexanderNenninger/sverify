@@ -433,7 +433,7 @@ def test_a_tolerance_runs_as_the_plans_range_join_on_duckdb(tolerance, how, left
 BOUNDED = {"l": [_.t >= 0, _.t <= 100]}
 
 
-@pytest.mark.parametrize("tolerance", ["two", "zero", "negative", "null"])
+@pytest.mark.parametrize("tolerance", ["two", "zero", "negative"])
 @pytest.mark.parametrize("how", ["left", "inner"])
 def test_polars_checks_a_tolerance_on_the_pair_its_join_matched(tolerance, how):
     """For a plan the checker finds free of runtime errors, Polars runs a
@@ -443,6 +443,19 @@ def test_polars_checks_a_tolerance_on_the_pair_its_join_matched(tolerance, how):
     unsorted, with ties, NULL keys and NULL right times."""
     left = [(k, t) for k, t in UNSORTED[0] if t is not None]
     _check_allowed("polars", "int", how, left, UNSORTED[1], TOLERANCES[tolerance], BOUNDED)
+
+
+@pytest.mark.parametrize("how", ["left", "inner"])
+def test_polars_refuses_a_null_tolerance(how):
+    """A NULL tolerance's bound `on - NULL` has no numeric kind in the model, so
+    `Rel.tolerateSites_refines` doesn't cover it (`AsofSite.toleranceKinded`),
+    and Polars refuses rather than run an unproved form. It matches nothing, and
+    DuckDB runs it as the plan's range join."""
+    from sverify.errors import UnsupportedError
+
+    left = [(k, t) for k, t in UNSORTED[0] if t is not None]
+    with pytest.raises(UnsupportedError, match=r"tolerance is run natively only"):
+        _check_allowed("polars", "int", how, left, UNSORTED[1], TOLERANCES["null"], BOUNDED)
 
 
 def test_a_tolerance_needs_its_bound_declared_and_then_runs_as_join_asof():

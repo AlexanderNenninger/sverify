@@ -1,6 +1,6 @@
 {
-  "duckdb": "2.0.0",
-  "source": "duckdb/duckdb@v2.0.0 (d54cbbe3df17e8e5ce68312f483b4155836112aa)",
+  "duckdb": "2.0.1",
+  "source": "duckdb/duckdb@v2.0.1 (8d78114e90a53823803660bf821f6073ac87da8c)",
   "license": "test/sql \u00a9 Stichting DuckDB Foundation, MIT (LICENSE-duckdb)",
   "area": "types/uuid",
   "summary": {"agree": 0, "disagree": 0, "refused": 20, "skipped": 2},
@@ -9,7 +9,7 @@
   "skipped_files": {},
   "results": [
     {"file": "types/uuid/test_uuid_cast.test", "line": 6, "sql": "select try_cast(try_cast('00112233-4455-6677-8899-aabbccddeeff'::UUID AS BLOB) as uuid) as test;", "cls": "refused", "reason": "lift: Unsupported: type uuid is not supported; read it as text with CAST(column AS VARCHAR) in the source query, and co…"},
-    {"file": "types/uuid/test_uuid_cast.test", "line": 12, "sql": "SELECT '00112233-4455-6677-8899-aabbccddeeff'::UUID::BLOB;", "cls": "refused", "reason": "lift: Unsupported: sverify reads no binary values (#1918): encode them as text at the source (hex or base64), or leave …"},
+    {"file": "types/uuid/test_uuid_cast.test", "line": 12, "sql": "SELECT '00112233-4455-6677-8899-aabbccddeeff'::UUID::BLOB;", "cls": "refused", "reason": "lift: Unsupported: type uuid is not supported; read it as text with CAST(column AS VARCHAR) in the source query, and co…"},
     {"file": "types/uuid/test_uuid_cast.test", "line": 18, "sql": "SELECT '\\x00\\x11\\x223DUfw\\x88\\x99\\xAA\\xBB\\xCC\\xDD\\xEE\\xFF'::BLOB::UUID;", "cls": "refused", "reason": "lift: Unsupported: type uuid is not supported; read it as text with CAST(column AS VARCHAR) in the source query, and co…"},
     {"file": "types/uuid/test_uuid_cast.test", "line": 24, "sql": "SELECT '00112233-4455-6677-8899-aabbccddeeff'::UUID::BLOB::UUID;", "cls": "refused", "reason": "lift: Unsupported: type uuid is not supported; read it as text with CAST(column AS VARCHAR) in the source query, and co…"},
     {"file": "types/uuid/test_uuid_cast.test", "line": 30, "sql": "SELECT try_cast(try_cast('{00112233-4455-6677-8899-aabbccddeeff}'::UUID AS BLOB) as uuid) as test;", "cls": "refused", "reason": "lift: Unsupported: type uuid is not supported; read it as text with CAST(column AS VARCHAR) in the source query, and co…"},

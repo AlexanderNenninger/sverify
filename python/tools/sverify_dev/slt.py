@@ -1324,7 +1324,9 @@ KNOWN: tuple[Known, ...] = (
         (
             "cast/signed_cast_repro.test",
             "error/test_try_in_clause.test",
+            "function/generic/case_short_circuit.test",
             "function/generic/constant_argument_errors.test",
+            "projection/coalesce_error.test",
         ),
     ),
     # `MIN % -1` raised at 2.0.0 and is 0 at 2.0.1 (D70, error-side).
@@ -1335,9 +1337,14 @@ KNOWN: tuple[Known, ...] = (
             "function/numeric/test_modulo_min_by_minus_one.test",
         ),
     ),
-    # A cast of a list of structs to the same field kinds under other names is the identity in
-    # the model, and DuckDB pairs the fields by name (#2376).
-    Known("#2376", ("cast/struct_cast_can_throw.test",), r"STRUCT\("),
+    # UNPIVOT names a row by the IN list's spelling, DuckDB by the column's declaration (#4076).
+    Known("#4076", ("pivot/test_unpivot.test",), r"UNPIVOT"),
+    # The harness fetches TIMESTAMP_NS through Python's datetime, which drops the nanoseconds
+    # of the tables inlined for Lean (#4077).
+    Known(
+        "#4077",
+        ("storage/types/test_timestamp_storage.test", "types/timestamp/test_timestamp_types.test"),
+    ),
     # A double that overflows is ±inf in DuckDB; the reference raises.
     Known(
         "duckdb-double-overflow",
@@ -1366,7 +1373,9 @@ KNOWN: tuple[Known, ...] = (
     # A cast below a join: DuckDB 2.0.1 still raises natively, the written plan no longer does
     # (error-side; `verify` flags the cast at both versions).
     Known(
-        "duckdb-exec-filter-pushdown", ("optimizer/secure_view_pushdown.test",), r"sec\.s::INT = 42"
+        "duckdb-exec-filter-pushdown",
+        ("function/generic/test_barrier.test", "optimizer/secure_view_pushdown.test"),
+        r"sec\.s::INT = 42",
     ),
 )
 

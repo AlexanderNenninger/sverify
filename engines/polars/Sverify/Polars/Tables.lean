@@ -365,8 +365,8 @@ def Profile.polars.reruns : RerunTable := [
   (some "agg.stat", "stat_degenerate", .upTo Obs.exact,
     .proved "Polars.corr_degenerate_null" ["polars-corr-2", "polars-corr-degenerate-ungrouped"]),
   rerunExactOn (some "agg.var") "stat_degenerate"
-    ["polars-var-std", "polars-corr-degenerate-ungrouped"],
-  rerunExactOn (some "agg.var") "distribution" ["polars-var-std"],
+    ["polars-var-std-streaming", "polars-corr-degenerate-ungrouped"],
+  rerunExactOn (some "agg.var") "distribution" ["polars-var-std-streaming"],
   rerunExactOn (some "time.arith") "date_range" ["polars-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["polars-month-arith"],
   rerunExactOn (some "fp.floor") "float_to_int" ["polars-cast-double-to-int"],

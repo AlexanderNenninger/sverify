@@ -261,9 +261,12 @@ wherever the reference does not raise (`Profile.duckdbWritten_faithful`).
 Guard elimination (`Rel.guardFree_sound`) then gives `Rel.duckdb_sound`. On
 every catalog that meets the preconditions, the plan evaluated with DuckDB's
 functions gives `Rel.eval`'s rows. DuckDB raises on two functions where the
-reference gives a value, `MIN % -1` and `<<`. These two belong to the SQL
-printer's profile (`Profile.duckdbWritten`), which writes them out even
-without guards. The catalogue's benchmark queries are checked this way
+reference gives a value, `MIN % -1` and `<<`. The SQL printer writes these,
+and a double cast to an integer, through their entries in DuckDB's lowering,
+with or without guards (`Profile.duckdbWritten`). The generator proves those
+entries exact (`Lowering.duckdb_allExact`), so the profile's agreement comes
+from the lowering, and the printer is trusted only as for every lowered
+template. The catalogue's benchmark queries are checked this way
 (`verified_sql`).
 
 Partial correctness covers a plan that may raise, such as one with an
