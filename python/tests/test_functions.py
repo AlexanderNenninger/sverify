@@ -183,8 +183,8 @@ def test_core_semantics_groups_are_lean() -> None:
 def test_each_profile_states_its_own_double_to_decimal(engine: str, status: str) -> None:
     """A double cast to a decimal reads `decimal_rescale` (ruling 278): DuckDB's
     profile takes the reference's cast, so its generated lowering writes the
-    native one; Polars's rounds the product half to even and Spark's rounds within
-    one unit, so their lowerings refuse it rather than write the native cast."""
+    native one; Polars's rounds the product half to even and Spark's rounds the
+    double's text, so their lowerings refuse it rather than write the native cast."""
     name = {"duckdb": "DuckDB", "polars": "Polars", "spark": "Spark"}[engine]
     table = ROOT / "engines" / engine / "Sverify" / name / "LoweringOn" / "Table.lean"
     rows = re.findall(r'\("UnFn\.ftod", "([a-z]+)"', table.read_text(encoding="utf-8"))
