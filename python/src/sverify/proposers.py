@@ -151,13 +151,13 @@ class Proposal:
     proposer: str
     value: Any
     """By kind: the conditions per table (`Inferred`), a `Counterexample`, or
-    a `Script`."""
+    a `Script`. None in a proposal read back from a report's JSON."""
     verdict: Confirmation | None = None
     """None until something confirms or refuses it."""
     result: Any = None
     """What the confirmer returned: for a rewrite, the plan the checker
     accepted, or the transformation as written where it refused (Substrait
-    JSON)."""
+    JSON). None in a proposal read back from a report's JSON."""
 
 
 class Proposer(Protocol):
@@ -551,6 +551,10 @@ def propose_rewrite(
     timeout runs on in the background and its result is dropped. A proposal
     that is not a `Script` is refused; a bare plan is `Script(steps=(),
     plan=...)`, which #958's normal form confirms (ruling 429).
+
+    The proposal it returns is also recorded on the report, in
+    `Report.rewrites.proposals`; a None return records nothing. The record
+    changes no plan a run takes.
     """
     p = proposers()[proposer] if isinstance(proposer, str) else proposer
     if "rewrite" not in p.kinds:
@@ -568,6 +572,9 @@ def propose_rewrite(
     if found is None:
         return None
     if not isinstance(found.value, Script):
-        return Proposal(found.proposer, found.value, Confirmation("refused", reason=_NOT_A_SCRIPT))
-    verdict, plan = confirm(report, found.value)
-    return Proposal(found.proposer, found.value, verdict, plan)
+        out = Proposal(found.proposer, found.value, Confirmation("refused", reason=_NOT_A_SCRIPT))
+    else:
+        verdict, plan = confirm(report, found.value)
+        out = Proposal(found.proposer, found.value, verdict, plan)
+    report._proposals.append(out)
+    return out

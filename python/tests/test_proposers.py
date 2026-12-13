@@ -3,8 +3,13 @@ the inference's bounds and the counterexample search."""
 
 from __future__ import annotations
 
-import ibis
+import json
+from pathlib import Path
 
+import ibis
+import pytest
+
+import sverify as sv
 from sverify import counterexample, proposers
 from sverify.counterexample import Counterexample
 from sverify.proposers import INFER, SEARCH, Confirmation, Kind, Obligation, Proposal, Script, Step
@@ -118,7 +123,16 @@ def test_a_rule_at_its_node_is_confirmed_by_replay():
     assert ob.data["keys"]
     # The plan it gives, proposed with the script, is confirmed too.
     again = Script((Step(path, DISTINCT_KEY),), p.result)
-    assert _v(proposers.propose_rewrite(report, _Fixed(again))).ok
+    q = proposers.propose_rewrite(report, _Fixed(again))
+    assert q is not None and _v(q).ok
+    # Both are recorded on the report, in call order; the plan to run stays.
+    rules = report.rewrites.rules
+    assert report.rewrites.proposals == (p, q)
+    assert report.rewrites.rules == rules
+    back = sv.Report.from_json(report.to_json()).rewrites.proposals
+    assert [(b.proposer, b.verdict, b.value, b.result) for b in back] == [
+        (x.proposer, x.verdict, None, None) for x in (p, q)
+    ]
 
 
 def test_a_script_that_does_not_apply_is_refused_with_the_plan_as_written():
@@ -196,11 +210,11 @@ def test_a_proposer_that_fails_or_hangs_leaves_nothing():
     assert proposers.propose_rewrite(report, Crash(None)) is None
     assert proposers.propose_rewrite(report, Slow(None), timeout=0.1) is None
     assert proposers.propose_rewrite(report, _Fixed(None)) is not None  # a value, refused
+    # Only the proposal with a verdict is recorded.
+    assert [_v(x).code for x in report.rewrites.proposals] == ["refused"]
 
 
 def test_a_proposer_of_another_kind_is_refused():
-    import pytest
-
     with pytest.raises(ValueError, match="does not propose rewrites"):
         proposers.propose_rewrite(_keyed(), INFER)
 
@@ -216,3 +230,46 @@ def test_an_observation_that_keeps_the_order_refuses_a_script():
     p = proposers.propose_rewrite(report, _Fixed(Script((Step((), DISTINCT_KEY),))))
     assert _v(p).code == "refused"
     assert "order of rows" in (_v(p).reason or "")
+
+
+def test_a_report_writes_its_proposals_only_where_it_has_some():
+    """`rewrites.proposals` in the report's JSON: absent without a proposal,
+    so a report writes what it wrote before, and read back with each verdict
+    and neither the script nor the plan (#2245). Needs no checker."""
+    jsonschema = pytest.importorskip("jsonschema")
+    here = Path(__file__).resolve().parent
+    schema = json.loads(
+        (Path(sv.__file__).resolve().parent / "schemas" / "report.schema.json").read_text()
+    )
+    report = sv.Report.from_json(
+        (here / "formats" / "0.10.0" / "report" / "proved.json").read_text()
+    )
+    assert report.rewrites.proposals == ()
+    assert "proposals" not in json.loads(report.to_json())["rewrites"]
+    refused = Confirmation("refused", reason="step 1 does not apply where the script puts it")
+    confirmed = Confirmation("confirmed", ("replay", "normal-form"))
+    report._proposals += [
+        Proposal("a", Script((Step((0,), DISTINCT_KEY),)), refused, {"plan": 1}),
+        Proposal("b", Script(()), confirmed, {"plan": 2}),
+    ]
+    doc = json.loads(report.to_json())
+    jsonschema.validate(doc, schema)
+    assert doc["rewrites"]["proposals"] == [
+        {
+            "proposer": "a",
+            "code": "refused",
+            "proved_by": [],
+            "reason": refused.reason,
+            "bound": None,
+        },
+        {
+            "proposer": "b",
+            "code": "confirmed",
+            "proved_by": ["replay", "normal-form"],
+            "reason": None,
+            "bound": None,
+        },
+    ]
+    back = sv.Report.from_json(doc)
+    assert back.rewrites.proposals == (Proposal("a", None, refused), Proposal("b", None, confirmed))
+    assert json.loads(back.to_json())["rewrites"] == doc["rewrites"]
