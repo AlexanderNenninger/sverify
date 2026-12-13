@@ -550,11 +550,6 @@ def test_a_job_resumed_from_a_delta_sink_stays_exact(tmp_path, engine):
     assert sorted(rows(kept)) == sorted(rows(again))
 
 
-# Not strict: the engine's order varies between runs, and an order that adds
-# the two large values first meets the exact sum by chance.
-@pytest.mark.xfail(
-    strict=False, reason="#3920: a first build sums in the engine's order, not from the exact state"
-)
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_fresh_and_a_resumed_build_agree(tmp_path, engine):
     """A new job over the same input holds what the resumed job holds
