@@ -500,7 +500,7 @@ def _code(v: object) -> object:
 def lean_reference(plan: str, data: dict[str, pa.Table]) -> list[tuple]:
     """`Rel.eval`'s rows of the plan over the synthetic tables, with values
     as `_code` writes them."""
-    from sverify.testing import inline_tables, lean_values
+    from sverify._lean_eval import inline_tables, lean_values
 
     rows = {n: [tuple(r.values()) for r in t.to_pylist()] for n, t in data.items()}
     return lean_values(json.dumps(inline_tables(json.loads(plan), rows)))
@@ -510,8 +510,8 @@ def lean_choices(plan: str, data: dict[str, pa.Table]) -> list[list[tuple]] | No
     """`Rel.evalChoices`'s rows of the plan over the synthetic tables: the
     values every order of the ties allows (D24), with values as `_code`
     writes them; None where the data leaves a choice it does not list."""
-    from sverify.testing import inline_tables
-    from sverify.testing import lean_choices as choices
+    from sverify._lean_eval import inline_tables
+    from sverify._lean_eval import lean_choices as choices
 
     rows = {n: [tuple(r.values()) for r in t.to_pylist()] for n, t in data.items()}
     return choices(json.dumps(inline_tables(json.loads(plan), rows)))
@@ -524,7 +524,7 @@ def _same(a: object, b: object) -> bool:
 
 def _allowed(rows: list[tuple] | None, choices: list[list[tuple]]) -> bool:
     """Whether the rows are a result every-order evaluation allows."""
-    from sverify.testing import allows_rows
+    from sverify._lean_eval import allows_rows
 
     if rows is None:
         return False

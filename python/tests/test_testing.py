@@ -5,6 +5,7 @@ The plugin's tests run pytest inside pytest (pytester), on
 `test_plugin_example.py` and on small test files written here.
 """
 
+import math
 import warnings
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -17,6 +18,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import testing
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.testing import (
     assert_contract,
     assert_engines_agree,
@@ -294,6 +296,48 @@ def test_engines_that_disagree_are_diffed(monkeypatch):
         assert_engines_agree(node, data, engines=["duckdb"])
 
 
+@pytest.mark.parametrize("dropping", ["duckdb", "polars"])
+def test_an_engine_that_drops_a_column_is_reported(monkeypatch, dropping):
+    node = doubled(orders_source())
+    run_plan = testing.run_plan
+
+    def narrow(con, plan, engine):
+        out = run_plan(con, plan, engine)
+        return out.select(["id", "doubled"]) if engine == dropping else out
+
+    monkeypatch.setattr(testing, "run_plan", narrow)
+    with pytest.raises(AssertionError) as e:
+        assert_engines_agree(node, {"orders": [(1, "a", 1)]}, engines=["duckdb", "polars"])
+    assert "  polars differs from duckdb:" in str(e.value).splitlines()
+    assert "columns" in str(e.value)
+
+
+def test_an_engine_is_compared_once():
+    with pytest.raises(ValueError, match="at least two distinct"):
+        assert_engines_agree(doubled(orders_source()), {"orders": []}, engines=["duckdb"] * 2)
+
+
+def test_double_keys_are_compared_exactly():
+    """1.0 and the next double are two keys, as on DuckDB: a reference to one
+    does not match the other, and the two do not repeat a key."""
+    above = math.nextafter(1.0, 2.0)
+
+    @sv.transform(
+        requires={
+            "c": [sv.references("k", to=("p", "k"))],
+            "p": [sv.unique("k")],
+        }
+    )
+    def matched(c, p):
+        return c.join(p, c.k == p.k).select(c.k)
+
+    keys = {"k": "!float64"}
+    node = matched(source([], keys, name="c"), source([], keys, name="p"))
+    with pytest.raises(AssertionError, match=r"1 row\(s\) of c violate references"):
+        assert_contract(node, data={"c": [(above,)], "p": [(1.0,)]})
+    assert_contract(node, data={"c": [(1.0,)], "p": [(1.0,), (above,)]})
+
+
 def test_an_engine_that_fails_is_reported(monkeypatch):
     node = doubled(orders_source())
     run_plan = testing.run_plan
@@ -375,6 +419,50 @@ def test_cases_copy_a_composite_foreign_key_from_one_referenced_row():
     assert seen > 0
 
 
+def test_cases_meet_the_table_conditions():
+    """`max_rows` and `non_overlapping` hold on every example, as `unique`
+    and the foreign keys do (#3734)."""
+
+    @sv.transform(requires={"t": [sv.max_rows(2), sv.non_overlapping("lo", "hi")]})
+    def same(t):
+        return t
+
+    node = same(source([], {"lo": "!int64", "hi": "!int64"}, name="t"))
+    seen = 0
+
+    @settings(max_examples=60, deadline=None, derandomize=True)
+    @given(cases(node, max_rows=4))
+    def check(data):
+        nonlocal seen
+        assert_contract(node, data=data)  # raises on data that violates `requires`
+        seen += data["t"].num_rows
+
+    check()
+    assert seen > 0
+
+
+def test_cases_draw_timestamps_from_a_range():
+    """Under `unique(ts)` a table gets more than two rows: the timestamps are
+    drawn from a range, not only the epoch, 2024-01-01 and the plan's
+    constants, so a device's readings can follow one another."""
+
+    @sv.transform(requires={"r": [sv.unique("ts")]})
+    def same(r):
+        return r
+
+    node = same(source([], {"ts": "!timestamp"}, name="r"))
+    most = 0
+
+    @settings(max_examples=20, deadline=None, derandomize=True)
+    @given(cases(node, max_rows=5))
+    def check(data):
+        nonlocal most
+        most = max(most, data["r"].num_rows)
+
+    check()
+    assert most >= 3
+
+
 def test_cases_refuses_types_it_cannot_generate():
     @sv.transform()
     def same(t):
@@ -427,8 +515,8 @@ def test_inline_tables_types_nested_values_from_the_columns():
     ]
 
     def lean(expr):
-        return testing.lean_values(
-            json.dumps(testing.inline_tables(json.loads(to_substrait_json(expr)), {"t": rows}))
+        return lean_values(
+            json.dumps(inline_tables(json.loads(to_substrait_json(expr)), {"t": rows}))
         )
 
     assert sorted(lean(t.select("id", n=t.ss.length(), c=t.ss.contains("a")))) == [
@@ -440,7 +528,7 @@ def test_inline_tables_types_nested_values_from_the_columns():
     # Tuples are the read's columns, in order: here the struct is not read.
     plan = json.loads(to_substrait_json(t.select("id", n=t.ss.length())))
     with pytest.raises(ValueError, match="reads 2 columns"):
-        testing.inline_tables(plan, {"t": [(1, ["a"], {"a": 1, "b": "x"})]})
+        inline_tables(plan, {"t": [(1, ["a"], {"a": 1, "b": "x"})]})
 
 
 def test_inline_tables_reads_rows_and_structs_by_name():
@@ -464,7 +552,7 @@ def test_inline_tables_reads_rows_and_structs_by_name():
         {"k": 2, "l": [], "s": None},
     ]
     expr = t.select("k", n=t.l.length(), w=t.l[0].w, b=t.s.b, c=t.s.a.c, d=t.s.a.d)
-    plan = testing.inline_tables(json.loads(to_substrait_json(expr)), {"t": rows})
-    assert sorted(testing.lean_values(json.dumps(plan))) == [
+    plan = inline_tables(json.loads(to_substrait_json(expr)), {"t": rows})
+    assert sorted(lean_values(json.dumps(plan))) == [
         (1, 1, 7, "y", 3, 4), (2, 0, None, None, None, None)
     ]  # fmt: skip
