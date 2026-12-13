@@ -29,6 +29,11 @@ def not_yet(engine: str) -> str:
 
 #: Where #1725 is: an engine that has no map for a UTC-zoned timestamp (an instant) yet.
 ISSUE_1725 = "see #1725, https://github.com/AlexanderNenninger/sverify/issues/1725"
+#: An as-of join with a tolerance, on an engine whose own as-of join takes none,
+#: in a run that carries checks: the checker's run plan writes the tolerance
+#: as a condition on the matched pair once that step is proved (ruling 424,
+#: amendment E).
+ISSUE_3833 = "see #3833, https://github.com/AlexanderNenninger/sverify/issues/3833"
 #: Why a quantile of a DECIMAL is refused (by design, ruling 191, #1921): both
 #: frontends say it, each adding its own way out (`CAST(x AS DOUBLE)`,
 #: `x.cast('float64')`).
