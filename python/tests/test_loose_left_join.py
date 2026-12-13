@@ -66,3 +66,18 @@ def test_a_scalar_subquery_without_a_filter_stays_never_null() -> None:
         counterexamples=0,
     )
     assert report.ensures[0].proved
+
+
+@pytest.mark.parametrize(
+    "right",
+    ["SELECT 1 AS y WHERE FALSE", "SELECT count(*) AS y FROM t HAVING FALSE"],
+)
+def test_a_null_test_on_an_emptied_right_side_keeps_its_branch(right: str) -> None:
+    """Ruling 443: the right side's one row is filtered away, so `r.y` is NULL
+    and the branch that divides by `b.v` runs. Before ruling 442 the report
+    proved the plan."""
+    sql = (
+        f"SELECT b.k FROM b LEFT JOIN ({right}) r ON TRUE "
+        "WHERE CASE WHEN r.y IS NULL THEN 1 // b.v ELSE 1 END > 0"
+    )
+    assert any("division by zero" in i for i in _issues(sql))
