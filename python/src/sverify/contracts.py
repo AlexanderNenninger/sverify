@@ -1843,6 +1843,18 @@ def _prove_once(
     from sverify.routes import Printed
 
     out = json.loads(stdout, parse_float=Printed)
+    # The checker labels its verdict with the profile it was checked under: the
+    # reference's, or Substrait's (`underProfile`); an engine's own verdict
+    # comes as `meaning`, under its name. Compared on receipt under every
+    # semantics, so a verdict under another profile is never read as this one
+    # (#4005).
+    under = "substrait" if semantics == "substrait" else "reference"
+    if out.get("profile") != under:
+        raise ValueError(
+            f"the checker answered with a verdict under {out.get('profile')!r}, where "
+            f'semantics="{semantics}" needs one under {under!r}: set SVERIFY_CHECKER to a '
+            "checker that matches this sverify"
+        )
     meaning = out.get("meaning")
     if semantics in _profile_requests() and (meaning or {}).get("profile") == semantics:
         # The verdict under the engine's own profile comes as `meaning` (#2545);

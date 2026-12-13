@@ -27,7 +27,6 @@ def _facts():
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DIALECTS = {"", *SQL_DIALECTS}
 
 
 def test_the_snapshot_is_the_checkers() -> None:
@@ -218,9 +217,15 @@ def test_duckdbs_log_of_zero_is_its_fact() -> None:
 
 
 def test_consumers_exist() -> None:
-    """The SQL dialects, SQLGlot nodes and Ibis operations the rows name exist."""
+    """The SQLGlot nodes and Ibis operations the rows name exist, and the
+    functions the SQL dialects spell or refuse are rows (#3611)."""
+    from sverify.sql import dialect_of
+
+    names = {f.name for f in fns.FUNCTIONS}
+    for d in map(dialect_of, SQL_DIALECTS):
+        assert set(d.spellings) | set(d.refusals) <= names, d.name
+        assert not set(d.spellings) & set(d.refusals), d.name
     for f in fns.FUNCTIONS:
-        assert set(f.sql) <= DIALECTS, f.name
         assert not f.expr or f.sql, f.name
         assert all(isinstance(getattr(ops, n, None), type) for n in f.ibis), f.name
         assert all(isinstance(getattr(sge, n, None), type) for n in f.lift), f.name
