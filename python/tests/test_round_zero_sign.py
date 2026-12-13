@@ -15,9 +15,9 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engines import ENGINES
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import inline_tables, lean_values
 
 XS = [-0.0, 0.0, -0.004, 0.004, -4.0, 4.0, -0.4, -42.0]
 

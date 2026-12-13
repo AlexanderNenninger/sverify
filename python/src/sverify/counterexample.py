@@ -7,7 +7,7 @@ When Lean cannot prove a postcondition, `verify` searches for small input
 tables that meet the preconditions and make the postcondition fail: a row
 where it is FALSE or NULL, or for `unique`, two output rows with the same
 key. Each candidate is evaluated by `Rel.eval` (`substrait-check` on the plans
-with the tables inlined, `sverify.testing`), so a counterexample is real.
+with the tables inlined, `sverify._lean_eval`), so a counterexample is real.
 Finding none says nothing: the search is bounded.
 
 Candidates are drawn from a small domain per column type: a few simple

@@ -1,13 +1,15 @@
 """Proposers: what proposes a precondition or a counterexample for an
-obligation the checker leaves open (#2245).
+obligation the checker leaves open, or a rewrite of a plan (#2245).
 
-Internal: not part of sverify's public API (`docs/stability.md`); it may
-change in any release.
+Documented and outside the 1.x promise (`docs/stability.md`); it may
+change in a minor release.
 
 A proposer only proposes. A report relies on a proposal only once it is
 confirmed: a precondition by proving the postcondition again under it
-(`verify` with `infer`), a counterexample by `Rel.eval`. A proposal's
-`verdict` says whether it is confirmed yet.
+(`verify` with `infer`), a counterexample by `Rel.eval`, a rewrite by the
+checker replaying its script (`substrait-check --confirm`). A proposal's
+`verdict` says whether it is confirmed yet: `confirmed`, `refuted`,
+`unconfirmed` or `refused`, and by what.
 
 sverify has two proposers, and `verify` runs them itself:
 
@@ -26,27 +28,46 @@ myproposer = "my_package:PROPOSER"
 ```
 
 `proposers()` lists them; `verify` runs none but its own two yet (#2245).
+
+A rewrite proposer (an optimizer: a join-order search, an e-graph, an agent)
+has the kind `"rewrite"`. It gets the transformation as Substrait JSON, the
+checker's rules, the request's keys, references and ranges, the caller's
+statistics and the target engine, and proposes a `Script`: steps of those
+rules, each at a position in the plan, and optionally the plan it expects.
+`propose_rewrite` runs one by name and has the checker confirm its script;
+nothing runs one by default, and a confirmed script changes no plan sverify
+runs yet (rulings 428 and 429).
 """
 
 from __future__ import annotations
 
+import functools
+import json
+import subprocess
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from importlib.metadata import entry_points
 from typing import Any, Literal, Protocol
 
 from sverify import _decimals, _engines, counterexample
-from sverify._checker import MAX_MAG, decode_double
+from sverify._checker import MAX_MAG, checker_path, decode_double, run_checker
 from sverify.conditions import TextFact
 from sverify.report import Inferred
 
 #: The entry-point group a package registers its proposer under.
 GROUP = "sverify.proposers"
 
-Kind = Literal["precondition", "counterexample"]
-"""What an obligation asks for: preconditions that would prove it, or input
-tables on which it fails."""
+Kind = Literal["precondition", "counterexample", "rewrite"]
+"""What an obligation asks for: preconditions that would prove it, input
+tables on which it fails, or a rewrite of the plan."""
+
+Code = Literal["confirmed", "refuted", "unconfirmed", "refused"]
+"""A proposal's verdict: confirmed (by `Confirmation.proved_by`), refuted (shown
+wrong, by a counterexample), unconfirmed (neither), or refused (the
+confirmer would not take it, `Confirmation.reason` says why)."""
 
 
 @dataclass(frozen=True)
@@ -61,16 +82,64 @@ class Obligation:
     """The rest, by kind. A precondition: `needs`, the checker's bounds
     (`{table, col, lo, hi}`, `{table, col, ne}`, `{table, col, not_null}` or
     `{table, col, text}`). A counterexample: the keyword arguments of
-    `sverify.counterexample.search` after the schemas."""
+    `sverify.counterexample.search` after the schemas. A rewrite: `plan`
+    (the transformation, Substrait JSON), `rules` (`substrait-check
+    --rules`), `keys`, `references` and `ranges` (the request's), `stats`
+    (the caller's, untrusted) and `engine`."""
 
 
 @dataclass(frozen=True)
-class Verdict:
-    """Whether a proposal is confirmed, and by what."""
+class Confirmation:
+    """Whether a proposal is confirmed, and by what, or why not.
 
-    ok: bool
-    proved_by: str
-    """`"Rel.eval"` for a counterexample evaluated on the plan."""
+    For a rewrite, `confirmed` is a refinement of the rows only: running the
+    confirmed plan still needs the checker's run gate, which decides where it
+    may raise."""
+
+    code: Code
+    proved_by: tuple[str, ...] = ()
+    """What confirmed it: `"Rel.eval"` for a counterexample evaluated on the
+    plan, `"replay"` for a rewrite script the checker replayed."""
+    reason: str | None = None
+    """Why it is not confirmed, in words."""
+    bound: int | None = None
+    """For `unconfirmed`: the size up to which the search found no difference,
+    when there was one."""
+
+    @property
+    def ok(self) -> bool:
+        """Is it confirmed?"""
+        return self.code == "confirmed"
+
+
+@dataclass(frozen=True)
+class Step:
+    """One step of a rewrite script: a rule's name (`substrait-check --rules`)
+    at a position in the plan, the path from the root in input positions (`0`
+    an operator's input or a join's left one, `1` its right one)."""
+
+    path: tuple[int, ...]
+    rule: str
+
+
+@dataclass(frozen=True)
+class Script:
+    """A rewrite proposal: the steps, in order, and optionally the plan the
+    proposer expects them to give (Substrait JSON), which the checker's
+    replay must give exactly."""
+
+    steps: tuple[Step, ...]
+    plan: Any | None = None
+
+    def to_json(self) -> dict[str, Any]:
+        """The proposal as `--confirm` reads it."""
+        out: dict[str, Any] = {
+            "kind": "rewrite",
+            "script": [{"path": list(s.path), "rule": s.rule} for s in self.steps],
+        }
+        if self.plan is not None:
+            out["plan"] = self.plan
+        return out
 
 
 @dataclass(frozen=True)
@@ -79,9 +148,14 @@ class Proposal:
 
     proposer: str
     value: Any
-    """By kind: the conditions per table (`Inferred`), or a `Counterexample`."""
-    verdict: Verdict | None = None
-    """None until something confirms it."""
+    """By kind: the conditions per table (`Inferred`), a `Counterexample`, or
+    a `Script`."""
+    verdict: Confirmation | None = None
+    """None until something confirms or refuses it."""
+    result: Any = None
+    """What the confirmer returned: for a rewrite, the plan the checker
+    accepted, or the transformation as written where it refused (Substrait
+    JSON)."""
 
 
 class Proposer(Protocol):
@@ -134,12 +208,18 @@ def _year_of(code: int, per_year_unit: timedelta) -> int:
     return (_EPOCH + timedelta(microseconds=us)).year
 
 
+def _names(col: str) -> tuple[str, str]:
+    """How a condition names `col`: as an Ibis deferred (`_.col`, or
+    `_["col"]` where it is no identifier) and as a quoted SQL identifier."""
+    ref = f"_.{col}" if col.isidentifier() else f"_[{col!r}]"
+    return ref, '"' + col.replace('"', '""') + '"'
+
+
 def _bound_conditions(col: str, dtype: Any, lo: int | None, hi: int | None) -> list[Inferred]:
     """`lo <= col <= hi` as conditions, rounded inward to round numbers (or
     whole years), each side its own condition. Empty for a type the
     inference does not write bounds for."""
-    ref = f"_.{col}" if col.isidentifier() else f"_[{col!r}]"
-    sql = '"' + col.replace('"', '""') + '"'
+    ref, sql = _names(col)
     # NULL cannot overflow, so a bound lets it pass.
     null = f"{sql} IS NULL OR " if dtype.nullable else ""
     out = []
@@ -290,8 +370,7 @@ def _double_conditions(
 
 def _ne_condition(col: str, dtype: Any, k: int) -> Inferred | None:
     """`col != k`, for a code `k` of the column's type (a divisor's 0)."""
-    ref = f"_.{col}" if col.isidentifier() else f"_[{col!r}]"
-    sql = '"' + col.replace('"', '""') + '"'
+    ref, sql = _names(col)
     null = f"{sql} IS NULL OR " if dtype.nullable else ""
     if dtype.is_integer():
         v = str(k)
@@ -306,8 +385,7 @@ def _ne_condition(col: str, dtype: Any, k: int) -> Inferred | None:
 
 def _not_null_condition(col: str) -> Inferred:
     """`col IS NOT NULL` (a divisor's `COUNT` of the column)."""
-    ref = f"_.{col}" if col.isidentifier() else f"_[{col!r}]"
-    sql = '"' + col.replace('"', '""') + '"'
+    ref, sql = _names(col)
     return Inferred(f"{sql} IS NOT NULL", f"{ref}.notnull()")
 
 
@@ -323,8 +401,7 @@ def _text_condition(col: str, fact: TextFact) -> Inferred:
     from sverify.sql.core import ascii_text, case_class
 
     dialect = _engines.sql_dialect()
-    sql = '"' + col.replace('"', '""') + '"'
-    ref = f"_.{col}" if col.isidentifier() else f"_[{col!r}]"
+    ref, sql = _names(col)
     if fact in ("upper_agreed", "lower_agreed"):
         which: Literal["upper", "lower"] = "upper" if fact == "upper_agreed" else "lower"
         bad = case_class(which)
@@ -385,7 +462,7 @@ class Search:
         found = counterexample.search(obligation.schemas, **obligation.data)
         if found is None:
             return None
-        return Proposal(self.name, found, Verdict(True, "Rel.eval"))
+        return Proposal(self.name, found, Confirmation("confirmed", ("Rel.eval",)))
 
 
 INFER = Infer()
@@ -400,3 +477,97 @@ def proposers() -> dict[str, Proposer]:
         if ep.name not in out:
             out[ep.name] = ep.load()
     return out
+
+
+_BARE_PLAN = (
+    "a plan with no script is confirmed only by a normal form, which is not built yet (#958)"
+)
+
+#: How long `propose_rewrite` waits for a proposer, in seconds.
+TIMEOUT = 60.0
+
+
+def _table(flag: str) -> Any:
+    """A checker table that takes no input (`--rules`), cached per checker."""
+    return _checker_table(str(checker_path()), flag)
+
+
+@functools.cache
+def _checker_table(checker: str, flag: str) -> Any:
+    out = subprocess.run(
+        [checker, flag], capture_output=True, text=True, check=True, timeout=60
+    ).stdout
+    return json.loads(out)
+
+
+def rewrite_obligation(
+    report: Any, *, stats: Mapping[str, Any] | None = None, engine: str | None = None
+) -> Obligation:
+    """What a rewrite proposer gets for a report's transformation."""
+    contract = report._contract or {}
+    if "transform" not in contract:
+        raise ValueError("the report has no transformation to rewrite")
+    data = {
+        "plan": contract["transform"],
+        "rules": _table("--rules"),
+        **{k: contract.get(k, {}) for k in ("keys", "references", "ranges")},
+        "stats": dict(stats or {}),
+        "engine": engine,
+    }
+    return Obligation("rewrite", report.inputs, data)
+
+
+def confirm(report: Any, script: Script) -> tuple[Confirmation, Any]:
+    """The checker's verdict on a rewrite script for a report's
+    transformation, and the plan it returns: the one it accepted, or the
+    transformation as written."""
+    from sverify.engine import checker_failed
+
+    request = {**(report._contract or {}), "proposal": script.to_json()}
+    code, out, err = run_checker(("--confirm",), json.dumps(request))
+    if code != 0:
+        raise checker_failed("--confirm", err)
+    answer = json.loads(out)
+    verdict = Confirmation(
+        answer["verdict"], tuple(answer["proved_by"]), answer["reason"], answer.get("bound")
+    )
+    return verdict, answer["plan"]
+
+
+def propose_rewrite(
+    report: Any,
+    proposer: str | Proposer,
+    *,
+    stats: Mapping[str, Any] | None = None,
+    engine: str | None = None,
+    timeout: float = TIMEOUT,
+) -> Proposal | None:
+    """Run a rewrite proposer on a report's transformation and have the
+    checker confirm what it proposes.
+
+    None where the proposer proposes nothing, fails or takes longer than
+    `timeout` seconds: a proposer is outside the trusted base, and the report
+    stays as it was. A thread cannot be stopped, so a proposer past its
+    timeout runs on in the background and its result is dropped. A proposal
+    that is not a `Script` is refused: a bare plan is confirmed only by #958's
+    normal form, which is not built yet.
+    """
+    p = proposers()[proposer] if isinstance(proposer, str) else proposer
+    if "rewrite" not in p.kinds:
+        raise ValueError(f"the proposer {p.name} does not propose rewrites")
+    obligation = rewrite_obligation(report, stats=stats, engine=engine)
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        found = pool.submit(p.propose, obligation).result(timeout=timeout)
+    except FutureTimeout:
+        return None
+    except Exception:  # noqa: BLE001 - a proposer's failure leaves the report as it was
+        return None
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    if found is None:
+        return None
+    if not isinstance(found.value, Script):
+        return Proposal(found.proposer, found.value, Confirmation("refused", reason=_BARE_PLAN))
+    verdict, plan = confirm(report, found.value)
+    return Proposal(found.proposer, found.value, verdict, plan)
