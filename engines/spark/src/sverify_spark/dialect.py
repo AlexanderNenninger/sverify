@@ -270,10 +270,6 @@ SPARK_CONF: dict[str, str] = {
     # TIME arithmetic (spark-time-type). A plan without one reads nothing it
     # changes (spark-exec-settings, F287).
     "spark.sql.timeType.enabled": "true",
-    # The as-of join: off by default at 4.3, Spark refuses `ASOF JOIN` without
-    # it (spark-asof-join, ruling 424). A plan without one reads nothing it
-    # changes (spark-exec-settings, F287).
-    "spark.sql.join.asofJoin.enabled": "true",
     # A scan read by Parquet field id (Iceberg, Delta's column mapping by id):
     # only a read whose schema carries `parquet.field.id` changes. Spark reads it
     # from the session, not from a reader's options (#3684).
@@ -313,8 +309,11 @@ class SparkDialect(Dialect):
     orders_text: bool = True
     # NaN equals NaN and sorts above `+inf` (spark-nan-order, spark-nan-equality).
     nan_orders: ClassVar[bool] = True
-    # `ASOF JOIN`, a sort-merge join of its own (spark-asof-join).
+    # An as-of join as a union of both sides and one window: one sort, where
+    # Spark 4.3's own `ASOF JOIN` scans a key group once per left row
+    # (spark-asof-union-window, spark-asof-join-scan; ruling 440).
     native_asof: ClassVar[bool] = True
+    asof_sides: ClassVar[bool] = True
     # Spark orders a NULL element of a list lowest (spark-list-order).
     list_sort_keys: ClassVar[bool] = False
     list_constructor: ClassVar[bool] = True
@@ -344,12 +343,59 @@ class SparkDialect(Dialect):
         eqs: Sequence[tuple[str, str]],
         on: tuple[str, str],
         outer: bool,
+        *,
+        aliases: tuple[str, str] | None = None,
+        kinds: Sequence[Kind] = (),
     ) -> str:
-        # The keys go into `ON`, and nothing else: a further conjunct there
-        # makes the join look back past the latest row (spark-asof-join).
-        cond = f" ON {' AND '.join(f'{a} = {b}' for a, b in eqs)}" if eqs else ""
-        kind = "LEFT ASOF JOIN" if outer else "ASOF JOIN"
-        return f"{left} {kind} {right} MATCH_CONDITION ({on[0]} >= {on[1]}){cond}"
+        """The join as one sort (spark-asof-union-window, ruling 440): a
+        derived table under the left alias that holds the left side's columns
+        and, as a struct named by the right alias, the matched right row.
+
+        Both sides go into one relation, each row whole in a struct of its
+        side beside its keys and its `on` value. A window per key group,
+        ordered by `on` with the right rows first at equal values, gives each
+        left row the last right row before it:
+
+        * a right row with a NULL key or a NULL `on` is left out, and a left
+          row with a NULL key meets no right row in its group;
+        * a left row with a NULL `on` sorts first and so matches nothing;
+        * the frame up to the left row holds the right rows of its keys at or
+          before its `on`, and the last of them is the latest. At equal `on`
+          values it is one of the tied rows;
+        * a left row without a match has a NULL struct, so each of its right
+          columns reads NULL, and an inner join keeps the rows whose struct
+          is not NULL.
+
+        The union coerces no column (ruling 440, W2): the keys and `on` are
+        cast on both sides to the type of the kind they are compared at, and
+        each side's rows travel in a struct of their own, beside an untyped
+        NULL that takes the other struct's type as it is."""
+        assert aliases is not None and len(kinds) == len(eqs) + 1
+        la, ra = aliases
+        q = self.quote
+        side, lrow, rrow, match = q("_asof_side"), q("_asof_l"), q("_asof_r"), q("_asof_m")
+        names = [q(f"_asof_k{i}") for i in range(len(eqs))] + [q("_asof_on")]
+        pairs = [*eqs, on]
+        lcols = "".join(
+            f"{self.cast(a, k)} AS {n}, " for (a, _), k, n in zip(pairs, kinds, names, strict=True)
+        )
+        rcols = "".join(
+            f"{self.cast(b, k)} AS {n}, " for (_, b), k, n in zip(pairs, kinds, names, strict=True)
+        )
+        usable = " AND ".join(f"{b} IS NOT NULL" for _, b in pairs)
+        over = self.over_frame(
+            names[:-1],
+            [f"{names[-1]} ASC NULLS FIRST", f"{side} ASC"],
+            "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW",
+        )
+        both = (
+            f"SELECT 1 AS {side}, {lcols}struct({la}.*) AS {lrow}, NULL AS {rrow} FROM {left} "
+            f"UNION ALL SELECT 0 AS {side}, {rcols}NULL AS {lrow}, struct({ra}.*) AS {rrow} "
+            f"FROM {right} WHERE {usable}"
+        )
+        matched = f"SELECT {side}, {lrow}, last_value({rrow}, true) {over} AS {match} FROM ({both})"
+        keep = f"{side} = 1" + ("" if outer else f" AND {match} IS NOT NULL")
+        return f"(SELECT {lrow}.*, {match} AS {ra} FROM ({matched}) WHERE {keep}) AS {la}"
 
     def union_all(self, *branches: str) -> str:
         if len(branches) <= self.union_width:
