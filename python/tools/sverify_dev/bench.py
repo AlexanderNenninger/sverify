@@ -16,7 +16,8 @@ of its own. Each time is split by stage (`sverify._stages`): `lift`,
 `checker`, `counterexamples`, `plan` and `other`, the rest.
 
 The report is Markdown, written to stdout and, in GitHub Actions, to the
-job's summary. `--budgets` fails (exit 1) past `BUDGETS`.
+job's summary. `--budgets` warns past `BUDGETS` and still exits 0: a
+performance check reports and never blocks (docs/build-performance.md).
 """
 
 from __future__ import annotations
@@ -37,16 +38,17 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[3]
 STAGES = ("lift", "checker", "counterexamples", "plan", "other")
 
-#: Budgets in seconds (#745, #825): the median catalogue transform cold, the
-#: slowest cold, every transform warm, and `sverify check` warm end to end.
-#: They are for CI's `ubuntu-latest` runner, about twice as slow as a recent
-#: laptop. On the runner, with #825, the first three were 0.09 s, a few
-#: seconds and 0.15 s, and `sverify check` warm 1.05 s, most of it Python's
-#: imports.
+#: Budgets in seconds (#745, #825, #3591): the median catalogue transform
+#: cold, the slowest cold, every transform warm, and `sverify check` warm end
+#: to end. They are for CI's `ubuntu-latest` runner, about twice as slow as a
+#: recent laptop, and about three times the slowest of five runs there
+#: (2026-12-12, merge batches 48965089209 to 48974607855): 0.11 s, 0.60 s,
+#: 0.15 s and 1.19 s, the last mostly Python's imports. CI's `bench` job warns
+#: past a budget (docs/build-performance.md).
 BUDGETS = {
-    "typical_cold": 2.0,
-    "slowest_cold": 30.0,
-    "slowest_warm": 1.0,
+    "typical_cold": 0.3,
+    "slowest_cold": 1.8,
+    "slowest_warm": 0.45,
     "cli_warm": 3.0,
 }
 #: Runs of `sverify check` per measurement; the fastest counts, so that a
@@ -314,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--notebooks", action="store_true", help="also run the tour notebooks")
     parser.add_argument("--no-cli", action="store_true", help="skip `sverify check` end to end")
     parser.add_argument("--json", type=Path, help="write the times as JSON to this file")
-    parser.add_argument("--budgets", action="store_true", help="exit 1 past the budgets")
+    parser.add_argument("--budgets", action="store_true", help="warn past the budgets")
     args = parser.parse_args(argv)
     with tempfile.TemporaryDirectory(prefix="sverify-bench-") as d:
         cache = Path(d)
@@ -334,8 +336,7 @@ def main(argv: list[str] | None = None) -> int:
         args.json.write_text(json.dumps(to_json(results), indent=2) + "\n")
     if args.budgets and (over := over_budget(results)):
         for line in over:
-            print(f"::error::{line}" if os.environ.get("GITHUB_ACTIONS") else line)
-        return 1
+            print(f"::warning::{line}" if os.environ.get("GITHUB_ACTIONS") else line)
     return 0
 
 
