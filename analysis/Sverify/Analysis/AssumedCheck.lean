@@ -341,6 +341,173 @@ def assumedCheck (cat : Catalog) (r : Rel) (ps : List (Issue × Expr)) : Option 
     -- (`eval_crossTree_foldl`): the flags in the order of `ps`'s sites.
     some (crossTree ((s, i) :: rest |>.map (·.1.verdict)), i :: rest.map (·.2))
 
+/-! ## The flags are sound (#4020, ruling 444)
+
+Where evaluating `e` runs into an overflow to `±∞`, `Expr.assumedFlag`
+names a condition, and the condition is `TRUE` on that row: a check whose
+flags are all false rules the issue out. -/
+
+omit [Boxes.Ambient] in
+theorem orFlag_left {a b : Option Expr} {f : Expr} {row : Row} (ha : a = some f)
+    (hf : (f.eval row).isTrue = true) : ∃ g, orFlag a b = some g ∧ (g.eval row).isTrue = true := by
+  subst ha
+  cases b with
+  | none => exact ⟨f, rfl, hf⟩
+  | some q => exact ⟨_, rfl, by simp [Expr.eval, BinFn.apply, isTrue_or3, hf]⟩
+
+omit [Boxes.Ambient] in
+theorem orFlag_right {a b : Option Expr} {f : Expr} {row : Row} (hb : b = some f)
+    (hf : (f.eval row).isTrue = true) : ∃ g, orFlag a b = some g ∧ (g.eval row).isTrue = true := by
+  subst hb
+  cases a with
+  | none => exact ⟨f, rfl, hf⟩
+  | some q => exact ⟨_, rfl, by simp [Expr.eval, BinFn.apply, isTrue_or3, hf]⟩
+
+omit [Boxes.Ambient] in
+theorem Expr.finiteE_eval {x : Expr} {row : Row} {c : Int} (hx : x.eval row = .float c)
+    (hc : isFiniteCode (FloatCode.canon c) = true) : (x.finiteE.eval row).isTrue = true := by
+  simp only [isFiniteCode, Bool.and_eq_true, decide_eq_true_eq] at hc
+  simp [Expr.finiteE, Expr.eval, hx, BinFn.apply, isTrue_and3, Value.isTrue, FloatCode.canon_negInf,
+    FloatCode.canon_posInf, hc.1, hc.2]
+
+omit [Boxes.Ambient] in
+theorem Expr.infE_eval {x : Expr} {row : Row} {c : Int} (hx : x.eval row = .float c)
+    (hc : isInfCode c = true) : (x.infE.eval row).isTrue = true := by
+  simp only [isInfCode, Bool.or_eq_true, beq_iff_eq] at hc
+  rcases hc with rfl | rfl <;>
+    simp [Expr.infE, Expr.eval, hx, BinFn.apply, isTrue_or3, Value.isTrue, FloatCode.canon_negInf,
+      FloatCode.canon_posInf]
+
+omit [Boxes.Ambient] in
+/-- `ANY_MATCH` is `TRUE` where its lambda is `TRUE` on some element. -/
+theorem anyMatch_isTrue {p : Value → Value} :
+    ∀ {vs : List Value} {x : Value}, x ∈ vs → (p x).isTrue = true →
+      (HoFn.anyMatch.apply (.list vs) p).isTrue = true
+  | y :: vs, x, hx, hp => by
+    simp only [HoFn.apply, List.foldr_cons, isTrue_or3, Bool.or_eq_true]
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact .inl hp
+    · exact .inr (by simpa [HoFn.apply] using anyMatch_isTrue (p := p) hx hp)
+
+/-- The call `e` of finite operands whose value is `±∞`, which `infIssue`
+reports where the call raises nothing first, satisfies `e.infFlag`. -/
+theorem Expr.infFlag_un {f : UnFn} {a : Expr} {row : Row}
+    (h : f.infIssue (a.eval row) = some .infinite) :
+    ∃ g, (Expr.un f a).infFlag = some g ∧ (g.eval row).isTrue = true := by
+  unfold UnFn.infIssue at h
+  split at h
+  · rename_i x r hv hr
+    split at h
+    · rename_i hc
+      simp only [Bool.and_eq_true] at hc
+      refine ⟨_, rfl, ?_⟩
+      have he : (Expr.un (.fmath .exp) a).eval row = .float r := by simp [Expr.eval, hv, hr]
+      simp only [Expr.eval, BinFn.apply, isTrue_and3, Bool.and_eq_true]
+      exact ⟨Expr.finiteE_eval hv hc.1, Expr.infE_eval he hc.2⟩
+    · cases h
+  · cases h
+
+theorem Expr.infFlag_bin {f : BinFn} {a b : Expr} {row : Row} (hi : f.issue (a.eval row) (b.eval row) = none)
+    (h : f.infIssue (a.eval row) (b.eval row) = some .infinite) :
+    ∃ g, (Expr.bin f a b).infFlag = some g ∧ (g.eval row).isTrue = true := by
+  unfold BinFn.infIssue at h
+  split at h
+  · rename_i x y r hx hy hr
+    split at h
+    · rename_i hc
+      simp only [Bool.and_eq_true] at hc
+      obtain ⟨⟨⟨hm, hfa⟩, hfb⟩, hinf⟩ := hc
+      have he : (Expr.bin f a b).eval row = .float r := by simp [Expr.eval, hx, hy, hr]
+      have base : ((Expr.bin .and (.bin .and a.finiteE b.finiteE) (Expr.bin f a b).infE).eval row).isTrue
+          = true := by
+        simp only [Expr.eval, BinFn.apply, isTrue_and3, Bool.and_eq_true]
+        exact ⟨⟨Expr.finiteE_eval hx hfa, Expr.finiteE_eval hy hfb⟩, Expr.infE_eval he hinf⟩
+      simp only [Expr.infFlag, hm, ↓reduceIte]
+      split
+      · rename_i hdiv
+        refine ⟨_, rfl, ?_⟩
+        -- A division by a zero raises first (`BinFn.issue`), so `b` is not zero.
+        have hb : FloatCode.canon y ≠ 0 := by
+          intro h0
+          simp only [Bool.or_eq_true, beq_iff_eq] at hdiv
+          rcases hdiv with rfl | rfl <;> simp [BinFn.issue, hx, hy, h0] at hi
+        simp only [Expr.eval, BinFn.apply, isTrue_and3, Bool.and_eq_true]
+        refine ⟨base, ?_⟩
+        simp [Expr.eval, UnFn.apply, BinFn.apply, hy, FloatCode.canon_zero, hb, Value.isTrue]
+      · exact ⟨_, rfl, base⟩
+    · cases h
+  · cases h
+
+/-- **Where evaluating `e` overflows to `±∞`, its flag is `TRUE`.** For an
+issue `p` of the kind `.infinite` (the one assumed issue an expression
+raises; a `SUM` that leaves its type arises in an aggregate), `p` among the
+issues of `e` on `row` gives a flag that holds on `row`. -/
+theorem Expr.assumedFlag_of_issue {p : Issue × Expr} (hp : p.1 = .infinite) :
+    ∀ (e : Expr) {row : Row}, p ∈ e.issues row →
+      ∃ f, e.assumedFlag p = some f ∧ (f.eval row).isTrue = true
+  | .lit _, _, h | .field _, _, h => by simp [Expr.issues] at h
+  | .un f a, row, h => by
+    simp only [Expr.issues, List.mem_append, Option.mem_toList, Option.mem_def, Option.map_eq_some_iff]
+      at h
+    rcases h with h | ⟨k, hk, rfl⟩
+    · obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp a h
+      exact orFlag_left hg hgt
+    · simp only at hp; subst hp
+      simp only [UnFn.issueAll] at hk
+      cases hi : f.issue (a.eval row) with
+      | some k => rw [hi] at hk; cases hk; exact absurd hi (f.issue_ne_infinite _)
+      | none =>
+        rw [hi] at hk
+        obtain ⟨g, hg, hgt⟩ := Expr.infFlag_un (a := a) (row := row) (by simpa using hk)
+        exact orFlag_right (by simp [hg]) hgt
+  | .bin f a b, row, h => by
+    simp only [Expr.issues, List.mem_append, Option.mem_toList, Option.mem_def, Option.map_eq_some_iff]
+      at h
+    rcases h with (h | h) | ⟨k, hk, rfl⟩
+    · obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp a h
+      obtain ⟨g', hg', hgt'⟩ := orFlag_left (b := b.assumedFlag p) hg hgt
+      exact orFlag_left hg' hgt'
+    · obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp b h
+      obtain ⟨g', hg', hgt'⟩ := orFlag_right (a := a.assumedFlag p) hg hgt
+      exact orFlag_left hg' hgt'
+    · simp only at hp; subst hp
+      simp only [BinFn.issueAll] at hk
+      cases hi : f.issue (a.eval row) (b.eval row) with
+      | some k => rw [hi] at hk; cases hk; exact absurd hi (f.issue_ne_infinite _ _)
+      | none =>
+        rw [hi] at hk
+        obtain ⟨g, hg, hgt⟩ := Expr.infFlag_bin hi (by simpa using hk)
+        exact orFlag_right (by simp [hg]) hgt
+  | .ifThen c t e, row, h => by
+    simp only [Expr.issues, List.mem_append] at h
+    rcases h with h | h
+    · obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp c h
+      exact orFlag_left hg hgt
+    · simp only [Expr.assumedFlag]
+      by_cases hc : (c.eval row).isTrue = true
+      · rw [if_pos hc] at h
+        obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp t h
+        refine orFlag_right (f := .ifThen c g ((e.assumedFlag p).getD (.lit (.bool false))))
+          (by rw [hg]) ?_
+        simp [Expr.eval, hc, hgt]
+      · rw [if_neg hc] at h
+        obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp e h
+        refine orFlag_right (f := .ifThen c ((t.assumedFlag p).getD (.lit (.bool false))) g)
+          (by rw [hg]; cases t.assumedFlag p <;> rfl) ?_
+        simp [Expr.eval, hc, hgt]
+  | .hof _ l b, row, h => by
+    simp only [Expr.issues, List.mem_append, List.mem_flatMap] at h
+    rcases h with h | ⟨x, hx, h⟩
+    · obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp l h
+      exact orFlag_left hg hgt
+    · obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp b h
+      refine orFlag_right (by simp [hg]) ?_
+      cases hl : l.eval row with
+      | list vs =>
+        rw [hl] at hx
+        simpa [Expr.eval, hl] using anyMatch_isTrue (p := fun y => g.eval (y :: row)) hx hgt
+      | _ => rw [hl] at hx; simp [Value.elems] at hx
+
 /-! ## Checks of the flags
 
 `Expr.finiteE` and `Expr.infE` say what `isFiniteCode` and `Value.isInf` say,
