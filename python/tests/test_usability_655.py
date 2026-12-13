@@ -249,6 +249,36 @@ def test_non_deterministic_sql_is_refused_as_such(con, call) -> None:
         sv.verify(f"SELECT {call} AS v FROM t", tables={"t": t})
 
 
+@pytest.mark.parametrize(
+    ("call", "clock"),
+    [
+        ("current_timestamp(3)", True),
+        ("current_time", True),
+        ("transaction_timestamp()", True),
+        ("get_current_time()", True),
+        ("random()", False),
+        ("uuid()", False),
+        ("gen_random_uuid()", False),
+    ],
+)
+def test_a_refusal_says_whether_it_reads_the_clock(con, call: str, clock: bool) -> None:
+    """A clock's value can come in as a constant, a random one cannot:
+    `reads_clock` tells them apart, for a caller that has a constant to offer
+    (sverify-dbt's `run_started_at`, #3681)."""
+    t = con.table("t")
+    with pytest.raises(Unsupported) as e:
+        sv.verify(f"SELECT {call} AS v FROM t", tables={"t": t})
+    assert e.value.reads_clock is clock, e.value.construct
+
+
+def test_a_random_call_is_refused_before_an_unknown_one(con) -> None:
+    """The lift refuses a run-dependent call wherever it stands, before an
+    unknown call written ahead of it."""
+    t = con.table("t")
+    with pytest.raises(Unsupported, match="gives another value on every run"):
+        sv.verify("SELECT no_such_fn(s) AS a, random() AS v FROM t", tables={"t": t})
+
+
 # -- route classes and observations -------------------------------------------
 
 

@@ -47,6 +47,7 @@ Closed since:
 | 17 | [substrait-lean#708](https://github.com/AlexanderNenninger/sverify/issues/708) | A finite value set per string column in the range analysis, up to 64 strings |
 | — | [substrait-lean#3196](https://github.com/AlexanderNenninger/sverify/issues/3196) | `sverify.threshold(cond, passes=, fails=, none_failing=, empty=)`: whether a test with `error_if` or `warn_if` passes when no row fails it, and so is proved by its strict condition (`mapping.test_conditions`) |
 | — | [substrait-lean#3197](https://github.com/AlexanderNenninger/sverify/issues/3197) | `sverify.DATASET_KINDS`: the kinds of check on a model as a whole, each with its refusal and reason code (`mapping_tables.TABLE_LEVEL`, `TestResult.reason`) |
+| — | [substrait-lean#3681](https://github.com/AlexanderNenninger/sverify/issues/3681) | `UnsupportedError.reads_clock`: whether the refused construct reads the clock, so a constant for the run's time can replace it; sverify-dbt then gives `run_started_at` as the hint (`check._refusal`) |
 
 Landed after substrait-lean#685, from the checklist [substrait-lean#692](https://github.com/AlexanderNenninger/sverify/issues/692):
 

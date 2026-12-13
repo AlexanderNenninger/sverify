@@ -889,25 +889,6 @@ _CLOCK_HINT = (
 )
 
 
-#: The constructs of the clock functions the lift refuses as giving another
-#: value on every run (`sql_lift`'s `_NONDETERMINISTIC` and
-#: `_NONDETERMINISTIC_NAMES`, less `random()` and `uuid()`).
-_CLOCKS = frozenset(
-    f"function {name}"
-    for name in (
-        "current_timestamp",
-        "current_date",
-        "current_time",
-        "current_datetime",
-        "now",
-        "today",
-        "get_current_timestamp",
-        "get_current_time",
-        "transaction_timestamp",
-    )
-)
-
-
 def _refusal(e: BaseException) -> str:
     """sverify's refusal of a model, in the user's terms: all of its message,
     so the exit sverify names at its end stays."""
@@ -915,7 +896,7 @@ def _refusal(e: BaseException) -> str:
     construct, hint = (e.construct, e.hint) if isinstance(e, UnsupportedError) else (None, None)
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
-    if hint and construct in _CLOCKS:
+    if hint and isinstance(e, UnsupportedError) and e.reads_clock:
         msg = msg.removesuffix(" ".join(hint.split())) + _CLOCK_HINT
     head, sep, tail = msg.partition(" is not supported")
     if sep:
