@@ -405,6 +405,11 @@ A second example: a constant subexpression that raises (`1 // 0 = 1`)
 counts as raising for the whole plan (#609, under D19), since DuckDB may
 evaluate it when it plans the query.
 
+Note 2026-11-29 (rulings 100 and 303): Polars has the same reason. It
+evaluates a branch whose inputs are only literals on every row, and under
+`group_by().agg` and `over()` every branch
+([polars-exec-when-eager](../engines/polars/facts/polars-exec-when-eager.json)).
+
 ### D22. Four route classes, and tolerances are observations
 
 A route's class is one of four: `exact` (every result the engine gives is one
@@ -1271,6 +1276,11 @@ Signed 2026-11-15 by the theory advisor ([#1446](https://github.com/AlexanderNen
 It states what `Profile.reference.table`
 (`core/Sverify/Core/Options.lean`) does and changes no behaviour.
 
+Amended 2026-12-12 by ruling 414: `ntile_spread` and `null_join_keys` left the
+core and this table. Each had one behaviour any engine is recorded to compute,
+so neither stated a choice. A `NULL` join key matches nothing, as D26 reads
+`=`, and `NTILE` spreads its remainder as the SQL standard does (#3571).
+
 An option enters the core with the reference's value for it recorded as a
 decision. These options had none: some were named nowhere in this record,
 others only in D34's scope table, which gives their scope and no value, or in
@@ -1292,7 +1302,7 @@ each is:
 | `rounding` | `TIE_AWAY_FROM_ZERO` at `fp.round`, beside `TIE_TO_EVEN` elsewhere (native doubles) | #335; D5 for `TIE_TO_EVEN`; [D55](#d55-a-sql-cast-of-a-double-to-an-integer-rounds-half-to-even-as-a-composition) for `TIE_TO_EVEN` at `fp.round` |
 | `quantile_interp` | `BETWEEN` | D13 names the option without a value; the value is this decision |
 | `on_domain_error` | `ERROR`: outside its domain an elementary function raises | D37 |
-| `on_log_zero` | `ERROR`: a logarithm of zero raises | D37 |
+| `on_log_zero` | `ERROR`: a logarithm of zero raises; the core also holds Spark's `NULL` (2026-12-12, ruling 414) | D37 |
 | `window_sum_algo` | `RECOMPUTE`: the frame's sum is computed anew | D25's note of #1032; D35 |
 | `case_sensitivity` | `CASE_SENSITIVE`: string matching is case-sensitive; the other values are refused | this decision |
 | `null_handling` | `ACCEPT_NULLS` (`concat` with a `NULL` is `NULL`); `IGNORE_NULLS` is refused | this decision |
@@ -1301,10 +1311,8 @@ each is:
 | `list_null_order` | `NULL` in `<` of lists; `GREATEST` in `ORDER BY`, `MIN` and `MAX` (`agg.order`) | #207 |
 | `avg_int_result` | `DECLARED_TYPE`: the plan's output type, `fp64` or `i64` truncated | this decision |
 | `clustered` | `ADJACENT`: equal keys are adjacent, the groups in any order | the `CLUSTERED` direction of Substrait's `relations/basics.md` |
-| `ntile_spread` | `STANDARD`: the SQL standard's spread of the remainder | this decision |
 | `distribution` | `SAMPLE` unless the plan asks for `POPULATION` | #54 |
 | `empty_group_aggregates` | `NULL`: a `SUM` of no values or of `NULL`s only (the YAML's `sum`; `sum0` is `0`) | this decision |
-| `null_join_keys` | `NO_MATCH`: a `NULL` key matches nothing, SQL's `=` | this decision |
 | `string_positions` | `ONE_BASED_CHARS`: characters from 1, the YAML's | this decision |
 | `substring_range` | `ERROR`: an offset outside `[-2³², 2³²)` or a length of `2³²` or more raises | #336 (`core/Sverify/Core/Text.lean`) |
 
@@ -1688,6 +1696,13 @@ Interim limits, until step D50-d (a gate for 1.0):
   depth 4 took 5,171 s in the checker. Since the lift has the eager value
   wherever the eager reading returns (`Expr.andLift_refines`), a plan proved
   under the cap stays proved when D50-d lifts the lower levels.
+  Dated 2026-12-13: D50-d binds a filter's condition without a subquery, and a
+  projection without a subquery or a window function. Elsewhere the cap stays, and the
+  maintainer approved it as a stated limit for `JOIN … ON` conditions and
+  lambda bodies (2026-11-19), and for a filter whose condition holds a subquery, a
+  projection with a window function, and an aggregate's expressions (2026-12-13). A
+  projection that holds a subquery is capped today, and binding it is 1.0 work (the
+  maintainer, 2026-12-13).
 - The analysis proves zero and null guards (`x <> c`, `0 <= c < x`). A pattern
   guard before a string cast (`s LIKE '1%' AND CAST(s AS BIGINT) > 1`) runs
   correctly on the engines, but stays an inferred precondition.
@@ -2041,6 +2056,14 @@ which image, and equality of two outputs in the model is equality of the engines
 values. The law is that a plan commutes with every injective renaming of that sort. It
 lifts a refusal: sverify carries such a column and states nothing about its content.
 
+Amended (2026-12-13, ruling 438; [#3906](https://github.com/AlexanderNenninger/sverify/issues/3906)):
+where the store's merge plan is refused, the store adds a view's weighted states up
+outside any plan, and compares an opaque column's carried values for sameness. That
+states nothing about the column's content: the view's plan never compares it, so the
+state holds the plan's rows and counts as long as the engine gives the same carried
+value for the same row each time, which the carry facts show for binary. An opaque
+column as a grouping key of a plan stays refused. Recomputes sinks: no.
+
 ### D69. A calendar function of a UTC instant in Ibis reads its UTC wall clock
 
 Decided 2026-11-20 (theory advisor, ruling 193; [#1725](https://github.com/AlexanderNenninger/sverify/issues/1725)).
@@ -2275,12 +2298,12 @@ quotient that is not an integer is at least `1/|b|` from the nearest integer, wh
 the division's rounding error. Where Ibis on DuckDB gives a decimal sum, difference or product,
 its value is the frontend's (`2.00 * 3.00` is `6.00` on both). `tests/test_ibis_vs_duckdb.py`
 tests the statement with random expressions over tables with NULLs and edge values. They leave
-out the first two exceptions and generate no cast to a timestamp. They skip a case where Ibis on
+out rows 1 and 2 and generate no cast to a timestamp (row 4). They skip a case where Ibis on
 DuckDB raises only when the reference raises too, or when the expression holds a decimal `+`,
-`-` or `*` and the message is one of the third row's. Tests of their own take `//` at
+`-` or `*` and the message is one of row 3's. Tests of their own take `//` at
 2⁵³ − 1, 2⁵³ and 2⁵³ + 1 on each side, and decimals within Ibis's type, past it, and at
-products of 18 and 19 digits; `tests/test_timestamp_precisions.py` asserts both values of the
-fourth row, from a double, a timestamp and a string. `test_ibis_vs_duckdb.py` compares doubles rounded to six decimal places, with one zero and one NaN (`round(float(v), 6) + 0.0`), so the statement is
+products of 18 and 19 digits; `tests/test_timestamp_precisions.py` asserts both values of row
+4, from a double, a timestamp and a string. `test_ibis_vs_duckdb.py` compares doubles rounded to six decimal places, with one zero and one NaN (`round(float(v), 6) + 0.0`), so the statement is
 tested at that precision.
 
 `isnan()` of NULL is NULL, the reference's `is_nan`, in plans and in contracts. A filter on
@@ -2290,13 +2313,13 @@ rejects the NULL rows, and an `ensures` of it is not proved. Written
 NOT NULL, `~_.v.isnan()` stays as it is. `find_in_set` of NULL is NULL.
 
 Amended 2026-12-12 (ruling 421, [#3827](https://github.com/AlexanderNenninger/sverify/issues/3827)):
-the fourth row. Refusing the cast is declined: `cast("timestamp(3)")` is an ordinary Ibis
+row 4. Refusing the cast is declined: `cast("timestamp(3)")` is an ordinary Ibis
 spelling, and the values differ only below the target's unit. The SQL lift still refuses the
 same cast, since lifted SQL means its engine's value (D54, D73). A test that leaves the Ibis
 oracle out names its row of this table, in the differential fuzz and outside it.
 
 Amended 2026-12-13 (ruling 425, [#3831](https://github.com/AlexanderNenninger/sverify/issues/3831)):
-rows five to ten, each from a case the coverage tests' Ibis oracle skipped, and each asserted on
+rows 5 to 10, each from a case the coverage tests' Ibis oracle skipped, and each asserted on
 both sides by `tests/test_ibis_d74_rows.py`. `find` from a start takes a non-negative integer
 literal: the two differ only at a negative start, to which no decision gives a meaning, so a
 negative or computed start is refused. `epoch_seconds` and `find_in_set` need no row: Ibis's

@@ -109,7 +109,8 @@
      "behaviours": [
       "NAN",
       "ERROR",
-      "MINUS_INFINITY"
+      "MINUS_INFINITY",
+      "NULL"
      ],
      "kind": "loose"
     },
@@ -365,8 +366,7 @@
     "choice": {
      "behaviours": [
       "DECLARED_TYPE",
-      "FP64",
-      "EXACT_TRUNCATE"
+      "FP64"
      ],
      "kind": "loose"
     },
@@ -426,16 +426,6 @@
     },
     "group": null,
     "option": "clustered"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "ntile_spread"
    },
    {
     "choice": {
@@ -503,17 +493,6 @@
     },
     "group": null,
     "option": "float_overflow"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "NO_MATCH",
-      "MATCH"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "null_join_keys"
    },
    {
     "choice": {
@@ -628,6 +607,40 @@
    {
     "choice": {
      "behaviours": [
+      "IEEE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "duckdb-R2",
+     "duckdb-R15-int-divide",
+     "duckdb-R3",
+     "duckdb-R4",
+     "duckdb-R15-double-modulus"
+    ],
+    "group": "fp.mod",
+    "option": "on_division_by_zero",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-R2",
+     "duckdb-R15-int-divide",
+     "duckdb-R3",
+     "duckdb-R4",
+     "duckdb-R15-double-modulus"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Lowering.duckdb_exact",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -643,6 +656,42 @@
      "duckdb-float-math-double"
     ],
     "group": null,
+    "option": "on_domain_error",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-R15-double-arith",
+     "duckdb-int-div-domain",
+     "duckdb-R15-math-domain",
+     "duckdb-R15-atan2",
+     "duckdb-float-math-double"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Lowering.duckdb_exact",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NAN",
+      "NULL",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "duckdb-R15-double-arith",
+     "duckdb-int-div-domain",
+     "duckdb-R15-math-domain",
+     "duckdb-R15-atan2",
+     "duckdb-float-math-double"
+    ],
+    "group": "fp.atan2",
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
@@ -833,7 +882,8 @@
    {
     "choice": {
      "behaviours": [
-      "ERROR"
+      "ERROR",
+      "ZERO"
      ],
      "kind": "oneOf"
     },
@@ -904,7 +954,8 @@
    {
     "choice": {
      "behaviours": [
-      "TIE_AWAY_FROM_ZERO"
+      "TIE_AWAY_FROM_ZERO",
+      "TIE_TO_EVEN"
      ],
      "default": [
       "TIE_AWAY_FROM_ZERO"
@@ -918,7 +969,8 @@
      "duckdb-R15-round",
      "duckdb-round-digits-3",
      "duckdb-float-math-double",
-     "duckdb-ulp-round"
+     "duckdb-ulp-round",
+     "duckdb-round-even"
     ],
     "group": "fp.round",
     "note": "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the reference (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825).",
@@ -930,7 +982,8 @@
      "duckdb-R15-round",
      "duckdb-round-digits-3",
      "duckdb-float-math-double",
-     "duckdb-ulp-round"
+     "duckdb-ulp-round",
+     "duckdb-round-even"
     ],
     "rerun_issue": 3638,
     "shim": null,
@@ -1098,7 +1151,7 @@
     "evidence": "proved",
     "facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2",
+     "duckdb-round-digits-3",
      "duckdb-R15-atan2",
      "duckdb-float-round-floor-fp32"
     ],
@@ -1109,7 +1162,7 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2",
+     "duckdb-round-digits-3",
      "duckdb-R15-atan2",
      "duckdb-float-round-floor-fp32"
     ],
@@ -1130,7 +1183,7 @@
     "evidence": "proved",
     "facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2",
+     "duckdb-round-digits-3",
      "duckdb-R15-atan2",
      "duckdb-float-round-floor-fp32"
     ],
@@ -1141,7 +1194,7 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-R15-round",
-     "duckdb-round-digits-2",
+     "duckdb-round-digits-3",
      "duckdb-R15-atan2",
      "duckdb-float-round-floor-fp32"
     ],
@@ -1317,7 +1370,7 @@
    {
     "choice": {
      "behaviours": [
-      "EXACT_TRUNCATE"
+      "FP64"
      ],
      "kind": "oneOf"
     },
@@ -1503,10 +1556,10 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
-     "duckdb-first-last-rendering"
+     "duckdb-first-last-rendering",
+     "duckdb-agg-keeps-nulls"
     ],
     "group": "agg.first",
     "option": "agg_nulls",
@@ -1514,10 +1567,10 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
      "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
-     "duckdb-first-last-rendering"
+     "duckdb-first-last-rendering",
+     "duckdb-agg-keeps-nulls"
     ],
     "rerun_issue": 3638,
     "shim": "agg_nulls",
@@ -1535,9 +1588,9 @@
     "deterministic": true,
     "evidence": "proved",
     "facts": [
-     "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
-     "duckdb-collect-empty"
+     "duckdb-collect-empty",
+     "duckdb-agg-keeps-nulls"
     ],
     "group": "agg.list",
     "option": "agg_nulls",
@@ -1545,9 +1598,9 @@
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "duckdb-list-functions-nulls",
      "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
-     "duckdb-collect-empty"
+     "duckdb-collect-empty",
+     "duckdb-agg-keeps-nulls"
     ],
     "rerun_issue": 3638,
     "shim": "collect_nulls_empty",
@@ -1638,32 +1691,6 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
-    "version": "2.0.0"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "NO_MATCH"
-     ],
-     "kind": "oneOf"
-    },
-    "class": "refines",
-    "deterministic": true,
-    "evidence": "tested",
-    "facts": [
-     "duckdb-null-keys"
-    ],
-    "group": null,
-    "issue": 1985,
-    "option": "null_join_keys",
-    "q": {},
-    "rerun": {},
-    "rerun_evidence": "tested",
-    "rerun_facts": [
-     "duckdb-null-keys"
-    ],
-    "rerun_issue": 1985,
-    "shim": null,
     "version": "2.0.0"
    },
    {
@@ -1865,16 +1892,6 @@
    {
     "choice": {
      "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "oneOf"
-    },
-    "group": "win.ntile",
-    "option": "ntile_spread"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "ACCEPT_NULLS"
      ],
      "kind": "oneOf"
@@ -1921,7 +1938,8 @@
      "behaviours": [
       "NAN",
       "ERROR",
-      "MINUS_INFINITY"
+      "MINUS_INFINITY",
+      "NULL"
      ],
      "kind": "loose"
     },
@@ -2011,16 +2029,6 @@
     },
     "group": null,
     "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "ntile_spread"
    },
    {
     "choice": {
@@ -2286,6 +2294,34 @@
     },
     "class": "refines",
     "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "duckdb-sum-partial-overflow",
+     "duckdb-double-overflow"
+    ],
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-sum-partial-overflow",
+     "duckdb-double-overflow"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Shim.sum_unexplained",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "INFINITY"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
     "evidence": "tested",
     "facts": [
      "duckdb-double-overflow"
@@ -2461,6 +2497,36 @@
    {
     "choice": {
      "behaviours": [
+      "IEEE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "polars-int-divide",
+     "polars-int-modulus",
+     "polars-double-modulus"
+    ],
+    "group": "fp.mod",
+    "option": "on_division_by_zero",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-int-divide",
+     "polars-int-modulus",
+     "polars-double-modulus"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Rel.polars_sound",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -2476,6 +2542,42 @@
      "polars-math-domain"
     ],
     "group": null,
+    "option": "on_domain_error",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-double-divide",
+     "polars-atan2",
+     "polars-int-div-domain",
+     "polars-int-pow-exponent",
+     "polars-math-domain"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Rel.polars_sound",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NAN",
+      "NULL",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "polars-double-divide",
+     "polars-atan2",
+     "polars-int-div-domain",
+     "polars-int-pow-exponent",
+     "polars-math-domain"
+    ],
+    "group": "fp.atan2",
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
@@ -3724,32 +3826,6 @@
    {
     "choice": {
      "behaviours": [
-      "NO_MATCH"
-     ],
-     "kind": "oneOf"
-    },
-    "class": "refines",
-    "deterministic": true,
-    "evidence": "tested",
-    "facts": [
-     "polars-null-keys"
-    ],
-    "group": null,
-    "issue": 2544,
-    "option": "null_join_keys",
-    "q": {},
-    "rerun": {},
-    "rerun_evidence": "tested",
-    "rerun_facts": [
-     "polars-null-keys"
-    ],
-    "rerun_issue": 2544,
-    "shim": null,
-    "version": "2.2.0"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "ERROR"
      ],
      "kind": "oneOf"
@@ -3909,7 +3985,8 @@
      "behaviours": [
       "NAN",
       "ERROR",
-      "MINUS_INFINITY"
+      "MINUS_INFINITY",
+      "NULL"
      ],
      "kind": "loose"
     },
@@ -3999,16 +4076,6 @@
     },
     "group": null,
     "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "ntile_spread"
    },
    {
     "choice": {
@@ -4214,6 +4281,44 @@
     "deterministic": true,
     "evidence": "tested",
     "facts": [
+     "polars-ulp-arith",
+     "polars-elem-rounding",
+     "polars-ulp-libm"
+    ],
+    "group": "fp.pow",
+    "issue": 2544,
+    "note": "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the reference's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved.",
+    "option": "rounding",
+    "q": {
+     "floats": {
+      "bound": "plan"
+     }
+    },
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-ulp-arith",
+     "polars-elem-rounding",
+     "polars-ulp-libm"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "TIE_TO_EVEN"
+     ],
+     "default": [
+      "TIE_TO_EVEN"
+     ],
+     "kind": "asked"
+    },
+    "class": "approx",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
      "polars-log-base",
      "polars-ulp-libm"
     ],
@@ -4264,6 +4369,34 @@
     ],
     "rerun_issue": 2544,
     "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "INFINITY"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "polars-sum-partial-overflow",
+     "polars-nonfinite-aggregates"
+    ],
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-sum-partial-overflow",
+     "polars-nonfinite-aggregates"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Shim.sum_unexplained",
     "version": "2.2.0"
    },
    {
@@ -5242,24 +5375,6 @@
    {
     "choice": {
      "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "oneOf"
-    },
-    "class": "refines",
-    "evidence": "proved",
-    "facts": [],
-    "group": null,
-    "option": "ntile_spread",
-    "q": {},
-    "shim": null,
-    "theorem": "Rel.allowedP_reference",
-    "tool": "choose",
-    "version": ""
-   },
-   {
-    "choice": {
-     "behaviours": [
       "TRUNCATE"
      ],
      "kind": "oneOf"
@@ -5373,24 +5488,6 @@
     "shim": null,
     "theorem": "Rel.allowedP_reference",
     "tool": "raise",
-    "version": ""
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "NO_MATCH"
-     ],
-     "kind": "oneOf"
-    },
-    "class": "refines",
-    "evidence": "proved",
-    "facts": [],
-    "group": null,
-    "option": "null_join_keys",
-    "q": {},
-    "shim": null,
-    "theorem": "Rel.allowedP_reference",
-    "tool": "choose",
     "version": ""
    },
    {
@@ -5539,6 +5636,16 @@
    },
    {
     "choice": {
+     "behaviours": [
+      "DROP_BITS"
+     ],
+     "kind": "oneOf"
+    },
+    "group": null,
+    "option": "shift_range"
+   },
+   {
+    "choice": {
      "kind": "any"
     },
     "class": "refines",
@@ -5570,29 +5677,23 @@
     "choice": {
      "kind": "any"
     },
-    "class": "refines",
+    "class": "shim",
     "deterministic": true,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
-     "spark-math-domain",
-     "spark-double-divide",
-     "spark-int-divide",
      "spark-int-pow"
     ],
     "group": "int.pow",
+    "issue": 2544,
     "option": "on_domain_error",
     "q": {},
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-math-domain",
-     "spark-double-divide",
-     "spark-int-divide",
      "spark-int-pow"
     ],
-    "rerun_issue": 3638,
-    "shim": null,
-    "theorem": "Rel.spark_sound",
+    "rerun_issue": 2544,
+    "shim": "integer power as checked products",
     "version": "4.3.0"
    },
    {
@@ -5750,7 +5851,8 @@
    {
     "choice": {
      "behaviours": [
-      "TIE_AWAY_FROM_ZERO"
+      "TIE_AWAY_FROM_ZERO",
+      "TIE_TO_EVEN"
      ],
      "default": [
       "TIE_AWAY_FROM_ZERO"
@@ -5764,7 +5866,7 @@
      "spark-round"
     ],
     "group": "fp.round",
-    "note": "round(x) rounds halves away from zero; round(x, d) rounds the double's shortest decimal text (round(2.675, 2) is 2.68), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the reference does (FloatCode.roundTo) and never calls it.",
+    "note": "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the reference's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the reference does (FloatCode.roundTo) and never calls it.",
     "option": "rounding",
     "q": {},
     "rerun": {},
@@ -6541,32 +6643,6 @@
    {
     "choice": {
      "behaviours": [
-      "NO_MATCH"
-     ],
-     "kind": "oneOf"
-    },
-    "class": "refines",
-    "deterministic": true,
-    "evidence": "tested",
-    "facts": [
-     "spark-null-keys"
-    ],
-    "group": null,
-    "issue": 2544,
-    "option": "null_join_keys",
-    "q": {},
-    "rerun": {},
-    "rerun_evidence": "tested",
-    "rerun_facts": [
-     "spark-null-keys"
-    ],
-    "rerun_issue": 2544,
-    "shim": null,
-    "version": "4.3.0"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "ERROR"
      ],
      "kind": "oneOf"
@@ -6691,19 +6767,11 @@
    {
     "choice": {
      "behaviours": [
-      "ERROR",
-      "ZERO",
       "DROP_BITS"
      ],
-     "kind": "loose"
+     "kind": "oneOf"
     },
     "group": null,
-    "open_scope": {
-     "groups": [
-      "int.shift"
-     ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
-    },
     "option": "shift_range"
    },
    {
@@ -6711,7 +6779,8 @@
      "behaviours": [
       "NAN",
       "ERROR",
-      "MINUS_INFINITY"
+      "MINUS_INFINITY",
+      "NULL"
      ],
      "kind": "loose"
     },
@@ -6805,16 +6874,6 @@
    {
     "choice": {
      "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "ntile_spread"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "THROW_EXCEPTION",
       "RETURN_NULL"
      ],
@@ -6903,6 +6962,62 @@
    {
     "choice": {
      "behaviours": [
+      "ERROR"
+     ],
+     "default": [
+      "ERROR"
+     ],
+     "kind": "asked"
+    },
+    "class": "shim",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-int-pow"
+    ],
+    "group": "int.pow",
+    "issue": 2544,
+    "option": "overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-int-pow"
+    ],
+    "rerun_issue": 2544,
+    "shim": "integer power as checked products",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NAN",
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "shim",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-math-domain"
+    ],
+    "group": "fp.log",
+    "issue": 2544,
+    "option": "on_domain_error",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-math-domain"
+    ],
+    "rerun_issue": 2544,
+    "shim": "log(b, x) domain guard",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "TRUNCATE"
      ],
      "default": [
@@ -6953,6 +7068,34 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound_or_raises",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "INFINITY"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "spark-sum-partial-overflow",
+     "spark-nonfinite-aggregates"
+    ],
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-sum-partial-overflow",
+     "spark-nonfinite-aggregates"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Shim.sum_unexplained",
     "version": "4.3.0"
    },
    {
@@ -8061,16 +8204,6 @@
    {
     "choice": {
      "behaviours": [
-      "STANDARD"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "ntile_spread"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "TRUNCATE",
       "TIE_AWAY_FROM_ZERO",
       "TIE_TO_EVEN"
@@ -8155,16 +8288,6 @@
     },
     "group": null,
     "option": "float_overflow"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "NO_MATCH"
-     ],
-     "kind": "oneOf"
-    },
-    "group": null,
-    "option": "null_join_keys"
    },
    {
     "choice": {
@@ -8366,7 +8489,6 @@
    "window_sum_algo"
   ],
   "win.ntile": [
-   "ntile_spread",
    "tie_order"
   ],
   "win.rank": [
@@ -9125,7 +9247,7 @@
      "evidence": {
       "facts": [
        "duckdb-R15-round",
-       "duckdb-round-digits-2",
+       "duckdb-round-digits-3",
        "duckdb-R15-atan2",
        "duckdb-float-round-floor-fp32"
       ],
@@ -9485,10 +9607,10 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "duckdb-list-functions-nulls",
        "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls",
        "../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls",
-       "duckdb-first-last-rendering"
+       "duckdb-first-last-rendering",
+       "duckdb-agg-keeps-nulls"
       ],
       "proved": "Rel.AllowedI.aggShims"
      },
@@ -9512,9 +9634,9 @@
      "class": "refines",
      "evidence": {
       "facts": [
-       "duckdb-list-functions-nulls",
        "../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls",
-       "duckdb-collect-empty"
+       "duckdb-collect-empty",
+       "duckdb-agg-keeps-nulls"
       ],
       "proved": "Rel.AllowedI.aggShims"
      },
@@ -9566,7 +9688,8 @@
        "duckdb-R15-round",
        "duckdb-round-digits-3",
        "duckdb-float-math-double",
-       "duckdb-ulp-round"
+       "duckdb-ulp-round",
+       "duckdb-round-even"
       ],
       "proved": "Lowering.duckdb_exact"
      },
@@ -9619,6 +9742,31 @@
        "duckdb-R15-double-arith",
        "duckdb-double-overflow"
       ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "duckdb-sum-partial-overflow",
+       "duckdb-double-overflow"
+      ],
+      "proved": "Shim.sum_unexplained"
      },
      "q": {
       "decimals": "exact",
@@ -9740,30 +9888,6 @@
        "duckdb-R13"
       ],
       "proved": "Lowering.duckdb_exact"
-     },
-     "q": {
-      "decimals": "exact",
-      "elements": "sequence",
-      "errors": "exact",
-      "floats": "exact",
-      "rows": "sequence",
-      "strings": "exact",
-      "timestamps": "exact",
-      "zeros": "exact"
-     },
-     "shim": null
-    }
-   },
-   {
-    "group": null,
-    "option": "null_join_keys",
-    "row": {
-     "class": "refines",
-     "evidence": {
-      "issue": 1985,
-      "tested": [
-       "duckdb-null-keys"
-      ]
      },
      "q": {
       "decimals": "exact",
@@ -10994,6 +11118,34 @@
     }
    },
    {
+    "group": "fp.pow",
+    "option": "rounding",
+    "row": {
+     "class": "approx",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-ulp-arith",
+       "polars-elem-rounding",
+       "polars-ulp-libm"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": {
+       "bound": "plan"
+      },
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": "fp.log",
     "option": "rounding",
     "row": {
@@ -11083,6 +11235,31 @@
        "polars-nonfinite-aggregates"
       ],
       "proved": "Shim.makes_infinite"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "polars-sum-partial-overflow",
+       "polars-nonfinite-aggregates"
+      ],
+      "proved": "Shim.sum_unexplained"
      },
      "q": {
       "decimals": "exact",
@@ -11240,30 +11417,6 @@
       "zeros": "exact"
      },
      "shim": "strpos from the split"
-    }
-   },
-   {
-    "group": null,
-    "option": "null_join_keys",
-    "row": {
-     "class": "refines",
-     "evidence": {
-      "issue": 2544,
-      "tested": [
-       "polars-null-keys"
-      ]
-     },
-     "q": {
-      "decimals": "exact",
-      "elements": "sequence",
-      "errors": "exact",
-      "floats": "exact",
-      "rows": "sequence",
-      "strings": "exact",
-      "timestamps": "exact",
-      "zeros": "exact"
-     },
-     "shim": null
     }
    },
    {
@@ -12135,28 +12288,6 @@
    },
    {
     "group": null,
-    "option": "ntile_spread",
-    "row": {
-     "class": "refines",
-     "evidence": {
-      "facts": [],
-      "proved": "Rel.allowedP_reference"
-     },
-     "q": {
-      "decimals": "exact",
-      "elements": "sequence",
-      "errors": "exact",
-      "floats": "exact",
-      "rows": "sequence",
-      "strings": "exact",
-      "timestamps": "exact",
-      "zeros": "exact"
-     },
-     "shim": null
-    }
-   },
-   {
-    "group": null,
     "option": "float_to_int",
     "row": {
      "class": "refines",
@@ -12268,28 +12399,6 @@
    {
     "group": null,
     "option": "float_overflow",
-    "row": {
-     "class": "refines",
-     "evidence": {
-      "facts": [],
-      "proved": "Rel.allowedP_reference"
-     },
-     "q": {
-      "decimals": "exact",
-      "elements": "sequence",
-      "errors": "exact",
-      "floats": "exact",
-      "rows": "sequence",
-      "strings": "exact",
-      "timestamps": "exact",
-      "zeros": "exact"
-     },
-     "shim": null
-    }
-   },
-   {
-    "group": null,
-    "option": "null_join_keys",
     "row": {
      "class": "refines",
      "evidence": {
@@ -12508,6 +12617,78 @@
       "zeros": "exact"
      },
      "shim": null
+    }
+   },
+   {
+    "group": "int.pow",
+    "option": "overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-int-pow"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "integer power as checked products"
+    }
+   },
+   {
+    "group": "int.pow",
+    "option": "on_domain_error",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-int-pow"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "integer power as checked products"
+    }
+   },
+   {
+    "group": "fp.log",
+    "option": "on_domain_error",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-math-domain"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "log(b, x) domain guard"
     }
    },
    {
@@ -12746,6 +12927,31 @@
        "spark-nonfinite-aggregates"
       ],
       "proved": "Shim.makes_infinite"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.fsum",
+    "option": "float_overflow",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "spark-sum-partial-overflow",
+       "spark-nonfinite-aggregates"
+      ],
+      "proved": "Shim.sum_unexplained"
      },
      "q": {
       "decimals": "exact",
@@ -13570,30 +13776,6 @@
    },
    {
     "group": null,
-    "option": "null_join_keys",
-    "row": {
-     "class": "refines",
-     "evidence": {
-      "issue": 2544,
-      "tested": [
-       "spark-null-keys"
-      ]
-     },
-     "q": {
-      "decimals": "exact",
-      "elements": "sequence",
-      "errors": "exact",
-      "floats": "exact",
-      "rows": "sequence",
-      "strings": "exact",
-      "timestamps": "exact",
-      "zeros": "exact"
-     },
-     "shim": null
-    }
-   },
-   {
-    "group": null,
     "option": "window_sum_algo",
     "row": {
      "class": "approx",
@@ -13944,7 +14126,12 @@
     "TIE_TO_EVEN",
     "TRUNCATE"
    ],
-   "extra": [],
+   "extra": [
+    [
+     "TIE_TO_EVEN",
+     "polars-decimal-casts"
+    ]
+   ],
    "id": "decimal_rescale",
    "substrait": null,
    "yaml": []
@@ -14008,9 +14195,15 @@
    "core": [
     "NAN",
     "ERROR",
-    "MINUS_INFINITY"
+    "MINUS_INFINITY",
+    "NULL"
    ],
-   "extra": [],
+   "extra": [
+    [
+     "NULL",
+     "spark-math-domain"
+    ]
+   ],
    "id": "on_log_zero",
    "substrait": "on_log_zero",
    "yaml": [
@@ -14255,6 +14448,10 @@
     [
      "GREATEST",
      "duckdb-R11"
+    ],
+    [
+     "LEAST",
+     "polars-list-order-2"
     ]
    ],
    "id": "list_null_order",
@@ -14272,6 +14469,10 @@
    ],
    "extra": [
     [
+     "ANY",
+     "duckdb-sum-double"
+    ],
+    [
      "SEQUENTIAL",
      "polars-sum-float-streaming"
     ],
@@ -14281,7 +14482,7 @@
     ],
     [
      "COMPENSATED",
-     "duckdb-kahan-sum"
+     "duckdb-fsum-infinity"
     ],
     [
      "SCALED_CONSTANT",
@@ -14320,7 +14521,16 @@
     "RUNNING_ADD",
     "SLIDING"
    ],
-   "extra": [],
+   "extra": [
+    [
+     "TREE",
+     "duckdb-window-sum-order"
+    ],
+    [
+     "RUNNING_ADD",
+     "duckdb-window-sum-order"
+    ]
+   ],
    "id": "window_sum_algo",
    "substrait": null,
    "yaml": []
@@ -14344,17 +14554,12 @@
   {
    "core": [
     "DECLARED_TYPE",
-    "FP64",
-    "EXACT_TRUNCATE"
+    "FP64"
    ],
    "extra": [
     [
      "FP64",
      "polars-avg-int"
-    ],
-    [
-     "EXACT_TRUNCATE",
-     "duckdb-avg-int-rendering"
     ]
    ],
    "id": "avg_int_result",
@@ -14431,15 +14636,6 @@
   },
   {
    "core": [
-    "STANDARD"
-   ],
-   "extra": [],
-   "id": "ntile_spread",
-   "substrait": null,
-   "yaml": []
-  },
-  {
-   "core": [
     "TRUNCATE",
     "TIE_AWAY_FROM_ZERO",
     "TIE_TO_EVEN"
@@ -14504,7 +14700,7 @@
    "extra": [
     [
      "KEEP",
-     "duckdb-list-functions-nulls"
+     "duckdb-agg-keeps-nulls"
     ]
    ],
    "id": "agg_nulls",
@@ -14523,16 +14719,6 @@
     ]
    ],
    "id": "float_overflow",
-   "substrait": null,
-   "yaml": []
-  },
-  {
-   "core": [
-    "NO_MATCH",
-    "MATCH"
-   ],
-   "extra": [],
-   "id": "null_join_keys",
    "substrait": null,
    "yaml": []
   },
@@ -14624,9 +14810,6 @@
   }
  },
  "relations": {
-  "rel.join": [
-   "null_join_keys"
-  ],
   "rel.keys": [
    "nan_equality",
    "zero_sign"
@@ -14646,7 +14829,7 @@
    "shims": {
     "duckdb": 1,
     "polars": 0,
-    "spark": 2
+    "spark": 3
    },
    "tool": "raise"
   },
@@ -14716,7 +14899,7 @@
    "shims": {
     "duckdb": 2,
     "polars": 0,
-    "spark": 0
+    "spark": 2
    },
    "tool": "raise"
   },
@@ -15001,16 +15184,6 @@
    "tool": "leave_open"
   },
   {
-   "option": "ntile_spread",
-   "precondition": "",
-   "shims": {
-    "duckdb": 0,
-    "polars": 0,
-    "spark": 0
-   },
-   "tool": "choose"
-  },
-  {
    "option": "float_to_int",
    "precondition": "",
    "shims": {
@@ -15069,16 +15242,6 @@
     "spark": 0
    },
    "tool": "raise"
-  },
-  {
-   "option": "null_join_keys",
-   "precondition": "",
-   "shims": {
-    "duckdb": 0,
-    "polars": 0,
-    "spark": 0
-   },
-   "tool": "choose"
   },
   {
    "option": "string_positions",

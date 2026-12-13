@@ -1,0 +1,19 @@
+{
+  "id": "F437",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#3801: in sverify-dbt a hook on any node can change a relation between its tests and its reader, so if any node of the manifest has a non-empty pre-hook or post-hook, no test of the project is skippable; the proofs stay, and the tests are listed as proved of their SELECT. A finer rule is sound too: a test is skippable only if every node with a hook is strictly downstream of every node the test reads. `on-run-start` and `on-run-end` do not count. Reading a hook's SQL for statements that write no data is declined as the next step. The docs state what the skip claim still assumes: during the build, a relation's rows change only when dbt builds that relation.",
+  "issues": [
+    3801,
+    3701,
+    3693
+  ],
+  "prs": [
+    3796,
+    4035
+  ],
+  "source": "fable-ruling-437-3801-dbt-hooks-skippable.md",
+  "note": "Asked by the sverify-dbt correctness session, which proposed the project-wide rule now and a statement allow-list later. A skip needs the model to read each input as its tests saw it, and the built table to be its SELECT's rows when its test would run. dbt starts a node only after its upstream nodes and their tests have finished, which sverify-dbt already trusts, so a hook on a strict descendant runs too late to break either; a hook on the model, on an upstream node or on an unrelated node can. Every non-empty hook of any manifest node counts, whatever its kind, and none is read for what it does. The effect takes #3796's path: listed as proved of the SELECT, run by dbt build, and a proved test that does not block the build is not assumed downstream (F392). The allow-list is declined as written: the manifest holds hooks unrendered, and 'writes no data' is not the property, since a `SET` or a role grant under a row-access policy changes what a reader gets; it may come later per adapter on engine facts. Asked of the PR: the skippable counts before and after on the measured projects, and one reproduction on dbt-duckdb. Not read by sverify-dbt, and trusted: a statement a model's Jinja runs, a Python model or custom materialization writing to another relation, and any other writer to the build's tables, a source loaded during the build among them. dbt's behaviour is from the issue's account, not from a run. No new option, no public name, no D-number. Left to the coordinator: sverify-dbt reads no engine settings of the project. Amended the same day (A), as built in #4035: `operation` nodes (the on-run-start and on-run-end hooks themselves) are left out of 'every node', provided the code and the PR cite where dbt-core at the pinned version runs no config hook of an operation; else they stay counted. On the measured projects no number changes. The finer rule (every hooked node strictly downstream of every node a test reads) is the first follow-up."
+}

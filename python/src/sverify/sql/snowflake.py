@@ -71,10 +71,11 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import ClassVar, Literal
 
+from sverify import _functions
 from sverify._plan_read import SUBSTR_MAX
 from sverify._unsupported import ISSUE_1725, SNOWFLAKE_OUT_OF_TREE
 from sverify.sql.core import Dec, Dialect, GuardIssue, Kind, Lst, Unsupported, _timestamp_text
@@ -98,6 +99,32 @@ _TYPES: dict[str, str] = {
 
 @dataclass(frozen=True)
 class SnowflakeDialect(Dialect):
+    # The functions Snowflake spells its own way (`sverify._functions`).
+    spellings: ClassVar[Mapping[str, str]] = {
+        "bitwise_and": "BITAND({0}, {1})",
+        "bitwise_or": "BITOR({0}, {1})",
+        "bitwise_xor": "BITXOR({0}, {1})",
+        "character_length": "LENGTH({0})",
+        "starts_with": "STARTSWITH({0}, {1})",
+        "ends_with": "ENDSWITH({0}, {1})",
+        "levenshtein": "EDITDISTANCE({0}, {1})",
+    }
+    # Its elementary functions of doubles are not documented to be C's libm, which
+    # the Lean model uses, and its bit shifts are not 64-bit.
+    refusals: ClassVar[Mapping[str, str]] = {
+        **{
+            f.name: f"Snowflake's {f.name.upper()} is not documented to be C's libm, "
+            "which the Lean model uses"
+            for f in _functions.FUNCTIONS
+            if f.op == "fmath"
+        },
+        "atan2": "Snowflake's ATAN2 is not documented to be C's libm",
+        **{
+            f.name: f"Snowflake's bit shifts are not 64-bit ({f.name})"
+            for f in _functions.FUNCTIONS
+            if f.op == "bit" and "shift" in f.name
+        },
+    }
     not_yet = SNOWFLAKE_OUT_OF_TREE
     # Snowflake tables have no row order, so ties and the rows of a `LIMIT` are open.
     rows = "multiset"

@@ -9,6 +9,9 @@
     271,
     1130
   ],
+  "amended_by": [
+    "F282"
+  ],
   "source": "fable-ruling-277-271-spark-step2.md",
   "note": "Builds on F248 (`cat.Dbl`), F249 (the one-sided entry rests on ANSI), F254 (`onDbl`), F255 N5 and F256; amends nothing, no D-number. `NoRaiseSide` is D70's law: a raise on Spark stops the run and gives no wrong value, which the old statement assumed for completed rows without saying so. The guarded branch writes its `keep` in the statement, and its docstring cites `spark-double-divide` and #1130's obligation 2. A failed `ConstsDbl` check is an internal error naming the literal. The writer drops guards on Spark only when the checker reports `ExactOnB` for the plan, read per plan by `run_guard_free` with no second list in Python. Conditions: C1, axioms unchanged. C2, the PR lists each theorem's hypotheses before and after, and the catalogue's Spark plans that now keep their guards. C3, Spark's table rows citing `Rel.spark_sound` cite the branch that proves them. C4, Improvement lines for the writer hooks and `Profile.sparkWritten` removed. C5, Fixes #271 if the Polars side has landed, otherwise Part of #271."
 }

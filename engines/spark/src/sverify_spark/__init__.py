@@ -29,7 +29,7 @@ from ibis.backends.sql.datatypes import PySparkType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 12:
+if getattr(_profiles, "PLUGIN_API", None) != 14:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -121,7 +121,14 @@ DEFAULTS: Mapping[str, str] = {
 
 
 def _run(
-    con: Any, plan_json: str, session: Any, *, keep: bool, finite: Finite, tie_free: bool
+    con: Any,
+    plan_json: str,
+    session: Any,
+    *,
+    keep: bool,
+    finite: Finite,
+    tie_free: bool,
+    issue_free: bool = False,
 ) -> Any:
     from sverify.engines.plan import read_tables, rename_tables
     from sverify_spark import engine as spark_engine
@@ -135,14 +142,18 @@ def _run(
     if keep:
         from sverify_spark.store import lazy_plan
 
-        df = spark_engine.run_df(plan, tables, spark, deterministic=tie_free, finite=finite)
+        df = spark_engine.run_df(
+            plan, tables, spark, deterministic=tie_free, finite=finite, issue_free=issue_free
+        )
         return lazy_plan(df, spark)
-    return spark_engine.run(plan, tables, session, deterministic=tie_free, finite=finite)
+    return spark_engine.run(
+        plan, tables, session, deterministic=tie_free, finite=finite, issue_free=issue_free
+    )
 
 
 #: Why a table the connection holds as Arrow is read as Arrow: it was given
-#: as one, or sverify's own reader read it, as for an Iceberg table in object
-#: storage until #3760.
+#: as one, or sverify's own reader read it, as for an Iceberg table in an
+#: object store other than S3 (#3760).
 _GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
 
 
@@ -171,9 +182,11 @@ def _read_route(con: Any, name: str, session: Any) -> tuple[str, str]:
     if not table.readable():
         return "arrow", "some of its files are gone"
     from sverify_spark import engine as spark_engine
-    from sverify_spark.scan import reads, shares_filesystem, why_not
+    from sverify_spark.scan import positions_off_driver, reads, shares_filesystem, why_not
 
     spark = session if session is not None else spark_engine.session()
+    if (refused := positions_off_driver(spark, table)) is not None:
+        return "refused", refused
     shares = shares_filesystem(spark)
     if table.where is None and (reads(spark, table) or not shares):
         return "native", (
@@ -282,6 +295,7 @@ class SparkRuntime(SparkStore):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    issue_free = True
     read_route = staticmethod(_read_route)
     session = staticmethod(_is_session)
     modules = ("pyspark",)

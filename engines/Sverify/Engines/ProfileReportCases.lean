@@ -92,10 +92,10 @@ theorem Rel.orderAllowed_loose_sub {cat : Catalog} :
     simp only [Rel.looseSub, Rel.distinctFree, Bool.and_eq_true] at hs hd
     obtain ⟨x', hx', hxs⟩ := orderAllowed_loose_sub (r := a) hs.1 hd.1 hx
     obtain ⟨y', hy', hys⟩ := orderAllowed_loose_exact (r := b) hs.2 hd.2 hy
-    refine ⟨_, ⟨x', y', hx', hy', .refl _⟩, fun row h => ?_⟩
+    refine ⟨_, ⟨x', y', hx', hy'.filter_true, .refl _⟩, fun row h => ?_⟩
     obtain ⟨xr, hxr, h⟩ := List.mem_flatMap.mp (hp.mem_iff.mp h)
     refine List.mem_flatMap.mpr ⟨xr, hxs xr hxr, ?_⟩
-    rw [Rel.loose_arity]
+    rw [Rel.arity_filter, Rel.loose_arity]
     rcases mem_leftJoinRow.mp h with ⟨yr, hyr, he, rfl⟩ | ⟨hn, rfl⟩
     · exact mem_leftJoinRow.mpr (.inl ⟨yr, (hys yr).mpr hyr, he, rfl⟩)
     · exact mem_leftJoinRow.mpr (.inr ⟨fun yr hyr => hn yr ((hys yr).mp hyr), rfl⟩)
@@ -141,8 +141,8 @@ theorem Rel.orderAllowed_loose_exact {cat : Catalog} :
     simp only [Rel.looseExact, Rel.distinctFree, Bool.and_eq_true] at he hd
     obtain ⟨x', hx', hxs⟩ := orderAllowed_loose_exact (r := a) he.1 hd.1 hx
     obtain ⟨y', hy', hys⟩ := orderAllowed_loose_exact (r := b) he.2 hd.2 hy
-    refine ⟨_, ⟨x', y', hx', hy', .refl _⟩, fun row => ?_⟩
-    rw [hp.mem_iff, List.mem_flatMap, List.mem_flatMap, Rel.loose_arity]
+    refine ⟨_, ⟨x', y', hx', hy'.filter_true, .refl _⟩, fun row => ?_⟩
+    rw [hp.mem_iff, List.mem_flatMap, List.mem_flatMap, Rel.arity_filter, Rel.loose_arity]
     have key : ∀ xr, row ∈ leftJoinRow on (b.arity cat) y' xr ↔ row ∈ leftJoinRow on (b.arity cat) y xr :=
       fun xr => by
         rw [mem_leftJoinRow, mem_leftJoinRow]

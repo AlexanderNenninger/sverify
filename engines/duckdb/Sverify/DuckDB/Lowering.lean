@@ -56,7 +56,7 @@ exact product decide a midpoint there (duckdb-round-digits-3, #2825). -/
 def Lowering.duckdbRenderings : List Rendering :=
   let test := "engines/duckdb/tests/test_duckdb_renderings.py"
   [ { construct := "BinFn.listFn", hook := "list_fn", facts := ["duckdb-list-contains-null"], test },
-    { construct := "BinFn.pair", hook := "pair", facts := ["duckdb-list-functions-nulls"], test },
+    { construct := "BinFn.pair", hook := "pair", facts := ["duckdb-list-value-null"], test },
     { construct := "BinFn.substr", hook := "substring", facts := ["duckdb-R13"], test },
     { construct := "BinFn.eq", hook := "decimal_compare",
       facts := ["duckdb-decimal-compare-scale"], test },

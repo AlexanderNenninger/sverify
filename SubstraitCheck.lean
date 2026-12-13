@@ -26,7 +26,7 @@ changes shape (a JSON field added, renamed or dropped, a new mode), when sverify
 starts reading a new key or row of it, or when the plans the checker writes
 change (a shim added or dropped), so that a stale build fails with a clear
 message instead of a `KeyError` or a plan its writers misread (#3843). -/
-def protocol : Nat := 4
+def protocol : Nat := 5
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -122,6 +122,19 @@ def reads (plan : Plan) : IO UInt32 := do
         (fun i => Lean.toJson i)).toArray
     else .str "all"
   IO.println (Lean.Json.mkObj (r.tables.eraseDups.map fun t => (t, cols t))).compress
+  return 0
+
+/-- `--asof-sites`: the as-of join sites of a plan in its written form
+(`Epsilon.asofSitesJson`), which an engine's writer writes as its own as-of
+join. A writer asks for the plan it takes, so the paths are that plan's. A
+join is listed at every node above it that reads as a site
+(`Rel.asofSitesAt`), outermost first: the writer takes the innermost whose
+layers are a builder's, and what the plan does above that node stays. -/
+def asofSites (plan : Plan) : IO UInt32 := do
+  if let some (code, msg) := checkPlan plan then
+    IO.eprintln msg; return code
+  let sites := plan.root.asofSitesAt plan.catalog []
+  IO.println (Epsilon.asofSitesJson plan plan.catalog sites).compress
   return 0
 
 /-- A result value, printed by its column's kind: integers (unbounded in the
@@ -254,35 +267,43 @@ def raises (plan : Plan) : IO UInt32 := do
 its data, evaluated as `Rel.HasIssue` states it: `Expr.issues` on every row an
 operator evaluates (its loose input under a filter or join, `Rel.loose`), and
 per group the true `SUM` (`Measure.sumOk`) and an aggregate of finite doubles
-that is `±∞` (`Measure.makesInf`). A window's aggregates are not evaluated:
-none where the plan has one. The test oracle of the assumed check (#2018). -/
-def relAssumed (cat : Catalog) : Bool → Rel → Option (Issue × Expr)
+that is `±∞` (`Measure.makesInf`). With `may`, an aggregate of doubles
+counts where some order of its finite values overflows instead
+(`Measure.finiteMayOverflow`, ruling 417): where an engine may raise
+`infinite` though the reference has a value. A window's aggregates are not
+evaluated: none where the plan has one. The test oracle of the assumed check
+(#2018). -/
+def relAssumed (cat : Catalog) (may : Bool := false) : Bool → Rel → Option (Issue × Expr)
   | _, .read _ | _, .values _ _ => none
-  | _, .filter r c => relAssumed cat true r <|> exprAssumed (r.loose.evalFast cat) [c]
+  | _, .filter r c => relAssumed cat may true r <|> exprAssumed (r.loose.evalFast cat) [c]
   | u, .project r es =>
-    relAssumed cat u r <|> exprAssumed ((if u then r.loose else r).evalFast cat) es
+    relAssumed cat may u r <|> exprAssumed ((if u then r.loose else r).evalFast cat) es
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
-    relAssumed cat u r
+    relAssumed cat may u r
   | _, .window _ _ _ _ => none
-  | u, .cross a b | u, .unionAll a b => relAssumed cat u a <|> relAssumed cat u b
+  | u, .cross a b | u, .unionAll a b => relAssumed cat may u a <|> relAssumed cat may u b
   | _, .join a b _ on | _, .semi a b _ on =>
-    relAssumed cat true a <|> relAssumed cat true b <|>
+    relAssumed cat may true a <|> relAssumed cat may true b <|>
       exprAssumed ((Rel.cross a.loose b.loose).evalFast cat) [on]
   | u, .aggregate r gs ms =>
     let rows := r.evalFast cat
-    relAssumed cat u r <|>
+    relAssumed cat may u r <|>
       exprAssumed ((if u then r.loose else r).evalFast cat) (gs ++ ms.flatMap Measure.exprs) <|>
       ms.findSome? fun m => (aggGroups gs rows).findSome? fun grp =>
         if m.fn = .sum ∧ !m.sumOk (intSum (m.inputs grp)) then some (.sumWraps, m.arg)
-        else if m.makesInf grp then some (.infinite, m.arg) else none
+        else if (if may then m.finiteMayOverflow grp else m.makesInf grp) then
+          some (.infinite, m.arg)
+        else none
 where
   exprAssumed (rows : Relation) (es : List Expr) : Option (Issue × Expr) :=
     rows.findSome? fun row => es.findSome? fun e => (e.issues row).find? (·.1.assumed)
 
 /-- `--assumed`: the first assumed issue the plan runs into on its data
-(`relAssumed`), printed as its name; nothing where it runs into none. -/
-def assumed (plan : Plan) : IO UInt32 := do
-  if let some (i, _) := relAssumed plan.catalog false plan.root then
+(`relAssumed`), printed as its name; nothing where it runs into none. With
+`may` (`--may-raise`), the first an engine may raise on it, an overflow of
+some order of an aggregate's finite doubles included (ruling 417). -/
+def assumed (may : Bool) (plan : Plan) : IO UInt32 := do
+  if let some (i, _) := relAssumed plan.catalog may false plan.root then
     IO.println (Issue.name i)
   return 0
 
@@ -627,7 +648,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     let robust := (EngineRobust.robust es P).toOption.getD (Lean.Json.arr #[])
     -- The margin checks of threshold filters on double sums (#929).
     let margins := (Epsilon.marginChecksJson es P).toOption.getD (Lean.Json.arr #[])
-    -- The pair counts of its as-of joins (#1447).
+    -- Its as-of joins, for an engine's writer (#1447, #3824).
     let asofs := (Epsilon.asofChecksJson P).toOption.getD (Lean.Json.arr #[])
     -- Per engine, the plan's class, evidence and what refuses it (#1166).
     let engines := (Realize.enginesJson es P rowsExact report robust eps exceptionsOf).toOption.getD []
@@ -788,6 +809,8 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     run := writeEngine es },
   planMode "--delta" .check "the plan an engine runs to maintain this one incrementally" delta,
   planMode "--reads" .check "per table, the columns the output needs (#1329), as JSON" reads,
+  planMode "--asof-sites" .check "the as-of joins a writer writes natively (#3824), as JSON"
+    asofSites,
   { flag := "--contract", group := .check, arg := "<contract.json>",
     help := "prove a contract's postconditions; a JSON report, exit 4 if one fails",
     run := contract es },
@@ -804,7 +827,10 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
   planMode "--outcomes-duckdb-stopgap" .diagnostics "--outcomes under DuckDB's profile (internal)"
     (outcomes (Profile.duckdb {})),
   planMode "--raises" .diagnostics "the first error the reference raises in the plan" raises,
-  planMode "--assumed" .diagnostics "the first assumed issue the plan runs into (#2018)" assumed,
+  planMode "--assumed" .diagnostics "the first assumed issue the plan runs into (#2018)"
+    (assumed false),
+  planMode "--may-raise" .diagnostics
+    "the first assumed issue an engine may raise on the plan's data (ruling 417); for sverify_dev's oracles only" (assumed true),
   { flag := "--entry", group := .tables, arg := "<request.json>",
     help := "one lowering table's entry, {\"engine\", \"fn\", \"params\"} in, its template as JSON out (null where there is none)",
     run := entryRequest },

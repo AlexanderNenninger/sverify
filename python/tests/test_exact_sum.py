@@ -550,11 +550,6 @@ def test_a_job_resumed_from_a_delta_sink_stays_exact(tmp_path, engine):
     assert sorted(rows(kept)) == sorted(rows(again))
 
 
-# Not strict: the engine's order varies between runs, and an order that adds
-# the two large values first meets the exact sum by chance.
-@pytest.mark.xfail(
-    strict=False, reason="#3920: a first build sums in the engine's order, not from the exact state"
-)
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_fresh_and_a_resumed_build_agree(tmp_path, engine):
     """A new job over the same input holds what the resumed job holds
@@ -563,6 +558,65 @@ def test_a_fresh_and_a_resumed_build_agree(tmp_path, engine):
     from sverify.io import DeltaSource
 
     path, again, _ = _resumed(tmp_path, engine)
+    fresh = sums(DeltaSource(path))
+    fresh.refresh(engine=engine)
+    assert sorted(rows(fresh)) == sorted(rows(again))
+
+
+def cancelling(groups: int = 32) -> list[tuple[int, float]]:
+    """Per group, values whose large ones cancel, each group in its own
+    order: summed in an engine's order, a group meets its exact sum 4.0 only
+    if the order cancels the large values first (about 1 run in 8 on DuckDB),
+    so all 32 groups meeting it by chance is negligible (ruling 435)."""
+    out = []
+    for g in range(groups):
+        xs = [1.0, 1e16, 2.0, -1e16, 1.0]
+        random.Random(g).shuffle(xs)
+        out += [(g, x) for x in xs]
+    return out
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_first_build_is_exact(engine):
+    """A view's first rows are finished from the exact state, as a change's
+    are, and a change to a group then replaces exactly that row (#3920,
+    ruling 435)."""
+    src = StaticSource(table(cancelling()), name="t")
+    node = src.pipe(sums)
+    node.refresh(engine=engine)
+    assert sorted(r[:2] for r in rows(node)) == [(g, 4.0) for g in range(32)]
+    src.apply(Changes(inserts=table([(1, 0.5)])))
+    node.refresh(engine=engine)
+    want = [(g, 4.5 if g == 1 else 4.0) for g in range(32)]
+    assert sorted(r[:2] for r in rows(node)) == want
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_sink_from_the_old_first_build_is_computed_once(tmp_path, engine, monkeypatch):
+    """A sink written by a first build that summed in the engine's order is
+    recomputed once, the refresh names #3920, and the job then holds the
+    exact sums, as a new job does (ruling 435, F6)."""
+    from deltalake import DeltaTable, write_deltalake
+
+    from sverify import incremental
+    from sverify.io import DeltaSink, DeltaSource
+
+    path, out = str(tmp_path / "t"), str(tmp_path / "sums")
+    DeltaTable.create(path, SCHEMA)
+    write_deltalake(path, table(cancelling()), mode="append")
+
+    def job():
+        return sums(DeltaSource(path)).write(DeltaSink(out))
+
+    with monkeypatch.context() as m:
+        # The release before the fix: no #3920, and the plan's own sums.
+        m.setattr(incremental, "MEANING_CHANGES", incremental.MEANING_CHANGES[:-1])
+        m.setattr(incremental.IncrementalView, "_exact_first", lambda self: None)
+        job().refresh(engine=engine)
+    again = job()
+    started = again.refresh(engine=engine)["sums"].started
+    assert started is not None and "(#3920)" in started
+    assert sorted(r[:2] for r in rows(again)) == [(g, 4.0) for g in range(32)]
     fresh = sums(DeltaSource(path))
     fresh.refresh(engine=engine)
     assert sorted(rows(fresh)) == sorted(rows(again))

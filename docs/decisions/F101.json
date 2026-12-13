@@ -9,13 +9,13 @@
     1725
   ],
   "supersedes": [
-    "F97.Z4",
     "F99.Z3a-d"
   ],
   "amends": [
     "D53",
     "F97",
-    "F99"
+    "F99",
+    "F97.Z4"
   ],
   "source": "fable-ruling-utc-timestamps-staging.md",
   "note": "D53's last sentence corrected: 'The conversion is a function of the core that returns its argument; nothing else in Rel.eval and Rel.Allowed changes.' No new D-number."

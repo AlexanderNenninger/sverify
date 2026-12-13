@@ -666,20 +666,26 @@ def _lift(
     query, inputs and semantics: a `sverify.sql` step is read for its schema,
     its plan and its context (`sverify._context`), each from one lift. The
     plan is shared, and its readers (`_splice`) copy what they change."""
-    from sverify.profiles import sql_front_end
+    from sverify.profiles import lift_sql, sql_front_end
 
     lift = sql_front_end(dialect)[1].lift
     key = tuple(tables.items())
     try:
         hash(key)
     except TypeError:  # an input given as something other than a schema
-        return lift(query, tables, semantics)
-    return _lifted(lift, query, key, semantics)
+        return lift_sql(dialect, query, tables, semantics)
+    return _lifted(lift, dialect, query, key, semantics)
 
 
 @functools.lru_cache(maxsize=256)
-def _lifted(lift: Callable[..., Any], query: str, tables: tuple, semantics: str) -> Any:
-    return lift(query, dict(tables), semantics)
+def _lifted(
+    lift: Callable[..., Any], dialect: str, query: str, tables: tuple, semantics: str
+) -> Any:
+    """`lift_sql`, cached by the front-end's lift itself, so that another
+    installed front-end of the dialect is not served this one's plan."""
+    from sverify.profiles import lift_sql
+
+    return lift_sql(dialect, query, dict(tables), semantics)
 
 
 def _backend_sql(backends: Iterable[Any]) -> tuple[str, str]:

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Iterable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal, overload
@@ -46,10 +46,10 @@ from sverify._dialect import DialectDifference
 from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._scan import Native, Resident, Scan
-from sverify._unsupported import SverifyError
+from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
-from sverify.profiles import SQL_DIALECT, Finite, sql_front_end
+from sverify.profiles import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
 from sverify.sql_lift._base import CONTEXT
 
 Engine = str
@@ -58,8 +58,10 @@ Engine = str
 plans on the local ones (`ENGINES`); `sverify.engines.run` and
 `Node.refresh` also run them on Spark."""
 ENGINES: tuple[Engine, ...] = _engines.LOCAL
-"""The engines a `Connection` runs plans on: `"duckdb"` (the default) and
-`"polars"`. Loop over it to run a plan on each, as the tests do.
+"""The engines a `Connection` runs plans on: every installed plugin whose
+runtime is local, such as `"duckdb"` and `"polars"` with their extras; the
+default is the one whose plugin says it is. Loop over it to run a plan on
+each, as the tests do.
 `sverify.engines.run` also takes `"spark"` or a Spark session."""
 
 
@@ -414,8 +416,8 @@ def lift_sql_plan(
     schemas: Mapping[str, ibis.Schema],
     semantics: str = "portable",
     dialect: str = SQL_DIALECT,
-) -> Any:
-    """The lift of `query` (`sverify.sql_lift.Lifted`) by the installed
+) -> Lifted:
+    """The lift of `query` (`sverify.profiles.Lifted`) by the installed
     front-end of `dialect`, DuckDB's by default, over the tables of `schemas`
     whose name the query reads, in the argument order of every lift
     (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
@@ -423,7 +425,7 @@ def lift_sql_plan(
     _, front = sql_front_end(dialect)
     read = _names_read(query, front.read)
     inputs = {n: s for n, s in schemas.items() if _name(n, front.read) in read}
-    return front.lift(query, inputs, semantics)
+    return lift_sql(dialect, query, inputs, semantics)
 
 
 def _names_read(sql: str, dialect: str) -> set[str]:
@@ -741,7 +743,6 @@ def run_plan(
     keep: Literal[False] = False,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table: ...
 
@@ -755,7 +756,6 @@ def run_plan(
     keep: bool,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table | Resident: ...
 
@@ -768,7 +768,6 @@ def run_plan(
     keep: bool = False,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table | Resident:
     """Run a plan in Lean's written form on `engine` (default: the
@@ -808,10 +807,6 @@ def run_plan(
             they run with the sort keys alone (`to_sql`'s `deterministic`).
             Default: False; `Report.run` and a stored node's refresh pass
             the report's fact.
-        asof: The plan's as-of join sites, as the checker reports them
-            (`asof_checks`): on DuckDB, the plan's as-of joins run as its
-            ASOF JOIN where the writer can (`to_sql`'s `asof`). Other
-            engines are not given any. Default: none.
         credentials: For an engine whose runner takes secrets
             (`Runtime.credentials`): a secret's name or reference
             (`sverify.io.Secret`) by keyword, in place of the plugin's
@@ -864,7 +859,6 @@ def run_plan(
         keep=keep,
         finite=finite,
         tie_free=tie_free,
-        asof=asof,
         credentials=credentials,
     )
 
@@ -923,10 +917,10 @@ def _run_plan(
     keep: bool = False,
     finite: Finite = True,
     tie_free: bool = False,
-    asof: Sequence[dict] = (),
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] | None = None,
     credentials: Mapping[str, Any] | None = None,
+    issue_free: bool = False,
 ) -> pa.Table | Resident:
     """`run_plan`, and with `unchecked` the plan's marks (`Rel.marks`):
     `Report.run` passes them on a checked run, to an engine the checker names
@@ -950,7 +944,7 @@ def _run_plan(
     # A session of the caller's (Spark's) runs the plan there; a name, on the
     # engine's own.
     session = None if isinstance(engine, str) else engine
-    extra: dict[str, Any] = {"asof": asof} if asof else {}
+    extra: dict[str, Any] = {}
     if unchecked is not None and _shape(written) == _shape(plan_json):
         # The marks are the plan's (`Rel.marks`). Where the checker wrote the
         # engine's shims into it (`Rel.aggShims`), the plan the writer takes
@@ -959,6 +953,9 @@ def _run_plan(
     plan_json = written
     if rows is not None and _engines.rows(plugin) == "sequence":
         extra["rows"] = rows
+    if issue_free and runtime.issue_free:
+        # The report's word that no check of the plan can fire (`Runtime.issue_free`).
+        extra["issue_free"] = True
     if runtime.credentials or credentials:
         extra["credentials"] = _credentials(plugin.engine, runtime.credentials, credentials or {})
     out = runtime.run(con, plan_json, session, keep=keep, finite=finite, tie_free=tie_free, **extra)
@@ -1178,11 +1175,11 @@ def _calendar_columns(
     if isinstance(table, Scan) and _parquet_in_calendar(table.files, [c for c, _ in columns]):
         return []
     if not rows_checked:
-        raise SverifyError(
+        raise UnsupportedError(
             f"table {name!r} has date or timestamp columns that the files' statistics do not "
-            "show to lie within 0001-01-01 to 9999-12-31 (D32), and only a DuckDB connection "
-            "checks the rows: put it on a DuckDB connection, or rewrite the files with "
-            "Parquet statistics"
+            "show to lie within 0001-01-01 to 9999-12-31 (D32), and this connection's engine "
+            "does not check the rows: put it on a connection whose engine checks them, or "
+            "rewrite the files with Parquet statistics"
         )
     return columns
 

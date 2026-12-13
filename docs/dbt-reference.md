@@ -63,7 +63,11 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 
 - A table or view is checked.
 - An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`.
-- An incremental model's tests are skippable (`--selectors`) only under `merge` or `delete+insert` on a `unique_key` that a proved `unique` test names. Then the row-level tests are skippable (`not_null`, `accepted_values`, `accepted_range`, `expression_is_true`), and so is `unique` over that key or more columns. Its other proved tests are listed as proved for the full refresh, and `dbt build` still runs them.
+- An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a `merge` that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
+- A model with a materialization other than table, view, incremental or ephemeral is checked as its SELECT. The materialization may change the table before dbt tests it, so its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
+- In a project where any node has a pre-hook or post-hook, no proved test is skippable. dbt runs a node's hooks right before and after it, after the tests of its inputs, and a hook may write to any relation, such as a table another model reads ([#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)). The report lists each hook with its node, and the tests as proved of their SELECT. An `on-run-start` or `on-run-end` hook doesn't count: dbt runs it once, before the first node or after the last.
+- Sverify-dbt reads hooks only. It doesn't read a statement a model's Jinja runs (`run_query`), a Python model or materialization that writes to another relation, or another job that loads a source while the build runs. A row loaded after the source's tests reaches the models untested.
+- A test proved of a SELECT only is a precondition downstream only where it blocks `dbt build` (severity error, no threshold).
 - An ephemeral model is inlined, so its readers are read through it. It prints a note, and no test runs on it.
 - A snapshot is an input only.
 - A Python model is refused.
@@ -71,6 +75,7 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 ## Limits
 
 - Generic data tests only. Singular tests and unit tests (`given`/`expect`) are listed as not checked. A singular test that reads several models is listed once, under the project.
+- A generic test is read as the macro dbt runs for it: dbt's own, or dbt_utils', dbt_expectations' or dbt_constraints'. A test macro of the project or another package, or the project's `default__test_<name>` or `<adapter>__test_<name>`, leaves the test to dbt. A `dispatch:` setting in `dbt_project.yml` that puts another package first is not read ([#3700](https://github.com/AlexanderNenninger/sverify/issues/3700)).
 - A model is refused, with the reason named, where:
   - sverify cannot read its SQL, such as `WITH RECURSIVE`;
   - it reads a table that is no `ref` or `source`;

@@ -6,11 +6,12 @@
   "status": "in-force",
   "summary": "#1642 (D48 parts 3-4): plan-level refusal at a class pick accepted (with text fixes noting DuckDB's stable-pick row); _resolve unchanged. New D48 step 5 (engine stable pick) and step 6 (refinement order reads the class predicate).",
   "issues": [
-    900
+    900,
+    4008
   ],
   "prs": [
     1642
   ],
   "source": "fable-ruling-1642-d48-python.md",
-  "note": "Night log entry 58. Corrects two bullets of Fable's own D48 section 2.3 (second bullet: predicate applies before _resolve; fourth bullet replaced by the plan-level refusal). Cross-stage class-pick finding has no ruling yet."
+  "note": "Night log entry 58. Corrects two bullets of Fable's own D48 section 2.3 (second bullet: predicate applies before _resolve; fourth bullet replaced by the plan-level refusal). Cross-stage class-pick finding has no ruling yet. Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: what this ruling left to do is still open, listed in #4008, After 1.0."
 }

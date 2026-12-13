@@ -129,8 +129,8 @@ Checker: ✓ verified, ✗ rejected by `substrait-check`, – fails before a pla
 
 | id | query | checker | engines | missing |
 |---|---|---|---|---|
-| ts-asof-trades-quotes | [Trades with the prevailing quote (as-of join)](https://pandas.pydata.org/docs/reference/api/pandas.merge_asof.html) | ✓ | NPDS |  |
-| ts-asof-fx-tolerance | [Currency conversion at the latest rate within a day](https://docs.pola.rs/user-guide/transformations/joins/) | ✓ | NPDS |  |
+| ts-asof-trades-quotes | [Trades with the prevailing quote (as-of join)](https://pandas.pydata.org/docs/reference/api/pandas.merge_asof.html) | ✓ | NPD |  |
+| ts-asof-fx-tolerance | [Currency conversion at the latest rate within a day](https://docs.pola.rs/user-guide/transformations/joins/) | ✓ | ND |  |
 | ts-resample-15min | [Resample sensor readings to 15-minute means](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.resample.html) | ✓ | NPDS |  |
 | ts-hourly-rollup | [Hourly rollup of sensor readings](https://docs.pola.rs/user-guide/transformations/time-series/rolling/) | ✓ | NPDS |  |
 | ts-rolling-time-window | [Rolling one-hour mean](https://docs.pola.rs/user-guide/transformations/time-series/rolling/) | ✓ | NPDS |  |

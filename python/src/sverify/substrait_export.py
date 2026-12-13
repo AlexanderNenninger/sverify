@@ -1764,9 +1764,9 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
         "deterministic": report.deterministic,
         "rows": report.rows,
         "params": list(report._params),
-        # The as-of join cap a run holds to (#1863); the checks themselves
-        # come from the checker again at import.
-        "asof_max_pairs": report._asof_max_pairs,
+        # A key of the manifest that holds nothing since #3824: an as-of
+        # join runs as the engine's own, with no cap on its pairs.
+        "asof_max_pairs": None,
         "output": {k: str(v) for k, v in report.output.items()},
         "checker_contract": {
             k: report._contract[k]
@@ -1944,7 +1944,7 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
             # A key proved on every allowed result proves its condition there
             # too, as in `verify` (D1).
             key_allowed[0] = False
-            checked.append(_table_condition(e["entry"]).ensured(out, next_key))
+            checked.append(_table_condition(e["entry"])._ensured(out, next_key))
             if key_allowed[0] and checked[-1].proved:
                 checked[-1] = dataclasses.replace(checked[-1], allowed=True)
     requires: dict[str, list[str]] = {}
@@ -1990,7 +1990,6 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
         _params=list(m.get("params") or []),
     )
     report._conditions = conditions
-    report._asof_max_pairs = m.get("asof_max_pairs")
     return split_assumed(report)
 
 

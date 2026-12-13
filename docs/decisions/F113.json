@@ -6,11 +6,12 @@
   "status": "in-force",
   "summary": "Rel.evalChoices: first fix exact-equality grouping/dedup to distinctRows; prove acceptance implies allowed (Rel.evalChoices_allowed, val matches by =, multiset); the proposed allowed-implies-accepted direction is false and recorded as the oracle's known gap.",
   "issues": [
-    1484
+    1484,
+    4008
   ],
   "amended_by": [
     "F120"
   ],
   "source": "fable-ruling-evalchoices-statement.md",
-  "note": "No D-number. Staging set by ruling 120 (fable-ruling-113-staging.md)."
+  "note": "No D-number. Staging set by ruling 120 (fable-ruling-113-staging.md). Per the decision audit's close-out of 2026-12-13, read on main at 0acd7776d2: what this ruling left to do is still open, listed in #4008, After 1.0."
 }

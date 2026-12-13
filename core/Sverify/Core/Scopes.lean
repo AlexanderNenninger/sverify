@@ -238,7 +238,6 @@ def optionScope (o : String) (c : Ctor) (args : List Value)
   | "tie_order" => true
   | "null_order" => true
   | "clustered" => true
-  | "ntile_spread" => true
   | "float_to_int" => true
   | "cast_failure" => iss == some .badCast
   | "distribution" => true
@@ -249,7 +248,6 @@ def optionScope (o : String) (c : Ctor) (args : List Value)
   -- Finite arguments, an infinite correctly rounded result.
   | "float_overflow" => iss == some .infinite ||
       (isAgg && args.all Value.finiteOrOther && r.isInf)
-  | "null_join_keys" => true
   | "string_positions" => positionReads c
   | _ => true
 
@@ -298,8 +296,8 @@ def scopedOptions : List String :=
    "case_sensitivity", "char_set", "null_handling", "date_range", "time_interval_months",
    "list_null_order", "sum_order", "stat_algo", "window_sum_algo", "stat_degenerate",
    "avg_int_result", "quantile_interp", "tie_pick", "tie_order", "null_order", "clustered",
-   "ntile_spread", "float_to_int", "cast_failure", "distribution", "empty_group_aggregates", "agg_nulls",
-   "float_overflow", "null_join_keys", "string_positions"]
+   "float_to_int", "cast_failure", "distribution", "empty_group_aggregates", "agg_nulls",
+   "float_overflow", "string_positions"]
 
 -- Every option of the catalogue has its scope here, and nothing else does.
 #guard options.map (·.id) == scopedOptions

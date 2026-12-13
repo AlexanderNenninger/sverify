@@ -31,7 +31,7 @@ def prototypeSlice : List String :=
    "rounding", "nan_creation", "zero_sign", "round_zero_sign", "pow_one_inf", "nan_kind", "nan_order",
    "nan_equality", "sum_order", "avg_int_result", "empty_group_aggregates", "null_order", "clustered",
    "tie_order", "tie_pick", "negative_start", "case_sensitivity", "string_positions",
-   "null_join_keys", "float_overflow", "stat_algo", "quantile_interp", "decimal_rescale",
+   "float_overflow", "stat_algo", "quantile_interp", "decimal_rescale",
    "window_sum_algo", "list_null_order", "float_to_int", "null_handling", "agg_nulls"]
 
 /-- The theorems of the package `float-bounds` (Mathlib, kept out of the core)
@@ -124,7 +124,7 @@ def rerunExact : List String :=
   ["overflow", "on_division_by_zero", "on_domain_error", "division_type", "min_mod_neg_one",
    "rounding", "nan_creation", "float_overflow", "negative_start", "case_sensitivity",
    "string_positions", "avg_int_result", "empty_group_aggregates", "null_order",
-   "null_join_keys", "quantile_interp", "decimal_rescale",
+   "quantile_interp", "decimal_rescale",
    -- Functions of each row's values, or a total order with the NaNs one class (ruling 291).
    "float_to_int", "nan_equality", "nan_order", "null_handling", "pow_one_inf",
    "round_zero_sign",
@@ -278,14 +278,14 @@ narrower (the `#guard` below). -/
 def everyCallOptions : List String :=
   ["shift_range", "decimal_rescale", "rounding", "case_sensitivity", "char_set",
    "sum_order", "stat_algo", "window_sum_algo",
-   "quantile_interp", "tie_pick", "tie_order", "null_order", "clustered", "ntile_spread",
-   "float_to_int", "distribution", "null_join_keys"]
+   "quantile_interp", "tie_pick", "tie_order", "null_order", "clustered",
+   "float_to_int", "distribution"]
 
 theorem optionScope_everyCall [Boxes.Ambient] {o : String} (h : o ∈ everyCallOptions)
     (c : Functions.Ctor) (args : List Value) : optionScope o c args = true := by
   simp only [everyCallOptions, List.mem_cons, List.not_mem_nil, or_false] at h
   rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl <;>
+    rfl | rfl <;>
     simp [optionScope]
 
 -- Every other option of a function group has a call outside its scope: a small
@@ -437,7 +437,7 @@ def degenerateFacts : List (String × AggFn × List Value × Bool × Bool) :=
     ("polars-var-pop-one-nan-2", .var false false, [inf], true, false),
     ("polars-var-pop-one-nan-2", .var false false, [nan, d 1], false, false),
     -- A sample of one is NULL, as in the reference.
-    ("polars-var-std", .var true false, [d 3], true, false),
+    ("polars-var-std-streaming", .var true false, [d 3], true, false),
     -- Spark: NaN for one NaN, NULL for one pair or a constant side, as in the reference.
     ("spark-var-pop-one-nan", .var false false, [nan], true, false),
     ("spark-var-pop-one-nan", .var false false, [nan, d 1], false, false),

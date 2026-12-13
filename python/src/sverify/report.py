@@ -58,7 +58,7 @@ from sverify.routes import RouteError
 if TYPE_CHECKING:
     from sverify._margin_input import Shared
     from sverify._proposal import Proposal
-    from sverify.profiles import Finite
+    from sverify.profiles import Finite, Reading
     from sverify.routes import Route, RouteKind
 from sverify.conditions import (
     DATA_CHECK,
@@ -896,13 +896,11 @@ class Report:
     column, #568), as the checker computes it for this plan; None where it
     does not."""
     _asof_checks: list[dict[str, Any]] = field(default_factory=list, repr=False, compare=False)
-    """Per as-of join of the plan (#1447, `Rel.asofSite`), a plan that counts
-    the pairs its range join compares (`AsofSite.pairs`). `run` runs each on
-    the engine first and refuses the run above `_asof_max_pairs`
-    (`_check_asof_pairs`)."""
-    _asof_max_pairs: int | None = field(default=None, repr=False, compare=False)
-    """The smallest `max_pairs` of the transform's `asof_join` calls; None: no
-    cap (a SQL query's `ASOF JOIN`, or `max_pairs=None`)."""
+    """The plan's as-of joins (#1447, `Rel.asofSite`): where each is and what
+    it joins on, and whether it keeps one row per left row (`left_exact`). An
+    engine's writer reads the sites of the plan it takes itself
+    (`sverify._checker.asof_sites`) and runs each as the engine's own as-of
+    join."""
     _margin_checks: list[dict[str, Any]] = field(default_factory=list, repr=False, compare=False)
     """The margin checks of the plan's threshold filters on double sums
     (#929): per filter, a plan that counts the groups whose sum lies within
@@ -935,8 +933,9 @@ class Report:
     transfer check from each other profile. None from a checker without it."""
     _checker: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
     """The checker that made this report (`sverify._checker.checker_record`,
-    #3705): `generated_proofs`, its binary's `sha256` and its `source`. Empty
-    in a report read back from one written before 1.0."""
+    #3705): `generated_proofs`, its binary's `sha256` and its `source`, and
+    the host it ran on, its `platform` and `libm` (#3794). Empty in a report
+    read back from one written before 1.0."""
 
     @property
     def _generated_proofs(self) -> bool | None:
@@ -961,10 +960,11 @@ class Report:
     """For a result not determined up to row order (`deterministic`), the
     `sv.unique(...)` per input table that would determine it: the partition
     (or grouping) and order columns of its windows and ordered aggregates."""
-    _sql_front_ends: tuple[str, ...] = field(default=(), compare=False)
-    """The SQL front-ends other than DuckDB's that read the plan's SQL
-    (`sverify.sql(dialect=)`), each as `package version (dialect)`: what the
-    SQL means is theirs (`docs/trusted-base.md`)."""
+    sql_front_ends: tuple[Reading, ...] = field(default=(), compare=False)
+    """The SQL front-ends that read the transformation's SQL, one per dialect
+    (`sverify.sql(dialect=)`, DuckDB's for a SQL string), each with its
+    package, version and what its reading assumes: what the SQL means is
+    theirs (`docs/trusted-base.md`). Empty for a transformation without SQL."""
     dialect_differences: tuple[DialectDifference, ...] = field(default=(), compare=False)
     """For SQL, where the reference reads the text differently from DuckDB, as
     a value it gives and DuckDB does not: a double or decimal cast to an
@@ -2052,7 +2052,6 @@ class Report:
             # The proof is about this schema, so it is checked whatever
             # `check_requires` says.
             self._check_schema(con, target)
-        self._check_asof_pairs(con, engine, skip=self._native_asof(plan, run_engine))
         plugin = profiles.find(target)
         if plugin is not None and plugin.runtime is not None and chosen is not None:
             chosen = self._record_reads(con, chosen, plugin.runtime, target, plan)
@@ -2121,12 +2120,16 @@ class Report:
                 plan,
                 engine,
                 finite=finite,
-                asof=self._native_asof(plan, run_engine),
                 # A proved report's exact level justifies Spark's windows
                 # without a row-order tiebreak (`to_sql`'s `deterministic`).
                 tie_free=self._tie_free and kind != "unverified",
                 unchecked=self._marks_of(plan) if marked else None,
                 rows=rows,
+                # No runtime error is left in the plan, none is assumed (an
+                # assumed `SUM` or `±∞` keeps a live check), and its
+                # preconditions were checked on these tables: no check of the
+                # run can fire.
+                issue_free=checked and not self.issues and not self.assumed,
             )
 
         try:
@@ -2178,47 +2181,6 @@ class Report:
             fields.append(f)
         schema = pa.schema(fields, metadata=out.schema.metadata)
         return out if schema.equals(out.schema) else out.cast(schema)
-
-    def _native_asof(self, plan: str, engine: str) -> list[dict[str, Any]]:
-        """The as-of join sites (`_asof_checks`) `engine` writes as its own
-        ASOF JOIN when it runs `plan` (#1447, ruling 162): `plan` is the plan as
-        written, which the sites describe, and the engine's writer takes the
-        site (`sverify.sql.native_asof_sites`)."""
-        from sverify import profiles
-        from sverify.sql.core import native_asof_sites
-
-        plugin = profiles.find(engine)
-        if not self._asof_checks or plugin is None or plugin.dialect is None:
-            return []
-        assert self.internal_plan is not None
-        if plan != written_plan(self.internal_plan):
-            return []
-        return native_asof_sites(plan, plugin.dialect(), self._asof_checks)
-
-    def _check_asof_pairs(
-        self, con: Connection, engine: Any, skip: Sequence[dict[str, Any]] = ()
-    ) -> None:
-        """Count, on `engine`, the pairs each as-of join of the plan compares
-        (`_asof_checks`), over the tables of `con` the plan reads too, and
-        refuse the run where a count is over the cap (`_asof_max_pairs`).
-        The sites in `skip` are the ones the engine runs as its own ASOF JOIN,
-        which does not compare the pairs.
-
-        Raises:
-            UnsupportedError: An as-of join compares more pairs than the cap.
-        """
-        from sverify._asof_cap import too_many
-
-        cap = self._asof_max_pairs
-        if cap is None:
-            return
-        for chk in self._asof_checks:
-            if any(chk is k for k in skip):
-                continue
-            res = run_plan(con, written_plan(json.dumps(chk["plan"])), engine)
-            n = int(res.column(0)[0].as_py() or 0)
-            if n > cap:
-                raise UnsupportedError(too_many(n, cap))
 
     def _check_margins(
         self,
@@ -2658,7 +2620,7 @@ class Report:
                 )
             )
         out += [f"dialect: {d}" for d in self.dialect_differences]
-        out += [f"sql read by {f}" for f in self._sql_front_ends]
+        out += [f"sql read by {f}" for f in self.sql_front_ends if f.dialect != SQL_DIALECT]
         return out
 
     def route(
@@ -3548,11 +3510,11 @@ def _table_counts(
         # on a connection's tables).
         backend = ibis.get_backend(table)
         return [
-            c.settle(c.count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())
+            c._settle(c._count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())
             for c in conds
         ]
     on = engine or con.engine
-    queries = [c.count_query(table, con.table) for c in conds]
+    queries = [c._count_query(table, con.table) for c in conds]
     if len(queries) > 1:
         tagged = [
             q.select(i=ibis.literal(i, "int64"), v=q.v.cast("int64")) for i, q in enumerate(queries)
@@ -3564,9 +3526,9 @@ def _table_counts(
             pass  # a writer that takes one count at a time, below
         else:
             got = dict(zip(out.column(0).to_pylist(), out.column(1).to_pylist(), strict=True))
-            return [c.settle(got[i]) for i, c in enumerate(conds)]
+            return [c._settle(got[i]) for i, c in enumerate(conds)]
     return [
-        c.settle(run_plan(con, written_plan(plan_json(con, q)), on).column(0)[0].as_py())
+        c._settle(run_plan(con, written_plan(plan_json(con, q)), on).column(0)[0].as_py())
         for c, q in zip(conds, queries, strict=True)
     ]
 

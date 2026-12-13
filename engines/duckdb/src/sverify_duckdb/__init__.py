@@ -5,8 +5,8 @@ and the table store (`DuckDBStore`),
 registered as the `ProfilePlugin` `PLUGIN` under the entry-point group
 `sverify.profiles`. DuckDB is sverify's default engine.
 
-DuckDB's settings: sverify runs each plan on a cursor of its own on the
-process's database (`sverify_duckdb.engine`), so a session's `SET` on another
+DuckDB's settings (duckdb-exec-settings): sverify runs each plan on a cursor
+of its own on the process's database (`sverify_duckdb.engine`), so a session's `SET` on another
 cursor leaves it alone; `SET GLOBAL` reaches it, and that is what the check
 sees. Not checked, since no choice depends on them: display settings, threads
 (the order of a double `SUM`, `sum_order`, which every route allows within
@@ -34,7 +34,7 @@ from ibis.backends.sql.datatypes import DuckDBType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 12:
+if getattr(_profiles, "PLUGIN_API", None) != 14:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -145,7 +145,8 @@ SETTINGS: tuple[Setting, ...] = (
         ("",),
         "refuse",
         affects="how strings compare; NOCASE changes `=`, sorting and grouping, and from "
-        "2.0.1 `LIKE`, `contains`, `starts_with` and `strpos` too (`replace` is unchanged)",
+        "2.0.1 `LIKE`, `contains`, `starts_with` and `strpos` too (`replace` is unchanged; "
+        "duckdb-default-collation-matching)",
     ),
     Setting(
         "scalar_subquery_error_on_multiple_rows",
@@ -175,8 +176,8 @@ SETTINGS: tuple[Setting, ...] = (
 
 
 #: Why a table the connection holds as Arrow is read as Arrow: it was given
-#: as one, or sverify's own reader read it, as for an Iceberg table in object
-#: storage until #3760.
+#: as one, or sverify's own reader read it, as for an Iceberg table in an
+#: object store other than S3 (#3760).
 _GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
 
 
@@ -202,7 +203,6 @@ def _run(
     keep: bool,
     finite: Finite,
     tie_free: bool,
-    asof: Sequence[dict] = (),
     unchecked: dict | None = None,
     rows: Literal["sequence", "multiset"] = "sequence",
 ) -> Any:
@@ -219,7 +219,6 @@ def _run(
         tables,
         keep=keep,
         finite=finite,
-        asof=asof,
         unchecked=unchecked,
         rows=rows,
         deterministic=tie_free and rows == "multiset",

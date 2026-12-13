@@ -334,6 +334,8 @@ def checked_json(c: Postcondition) -> Json:
             "detail": c.detail,
             **({"profile_open": list(c._profile_open)} if c._profile_open else {}),
             **({"profile_why": c._profile_why} if c._profile_why else {}),
+            **({"open_measure": c._open_measure} if c._open_measure is not None else {}),
+            **({"allowed": True} if c.allowed else {}),
             "checked": c.checked,
             "ignores": list(c.ignores),
             "reads": None if c.reads is None else list(c.reads),
@@ -378,6 +380,8 @@ def checked(d: Mapping[str, Any]) -> Postcondition:
         detail=p.get("detail"),
         _profile_open=tuple(p.get("profile_open", ())),
         _profile_why=p.get("profile_why"),
+        _open_measure=p.get("open_measure"),
+        allowed=p.get("allowed", False),
     )
 
 
@@ -555,6 +559,7 @@ def to_json(report: Report) -> Json:
             "needs": suggested_json(report.ties),
         },
         "dialect_differences": [dataclasses.asdict(d) for d in report.dialect_differences],
+        "sql_front_ends": [dataclasses.asdict(r) for r in report.sql_front_ends],
         "rewrites": {
             "rules": list(report._rewrite_rules),
             "gate": report._run_gate,
@@ -579,11 +584,12 @@ def to_json(report: Report) -> Json:
         "checker": {"generated_proofs": None, **report._checker},
         "depends": report._depends,
         # What a run checks on the data (#1863): a report read back prints the
-        # same checks and keeps the as-of join's cap.
+        # same checks. `asof_max_pairs` is a key of the format that holds
+        # nothing since #3824: an as-of join runs as the engine's own.
         "run_checks": {
             "margin": list(report._margin_checks),
             "asof": list(report._asof_checks),
-            "asof_max_pairs": report._asof_max_pairs,
+            "asof_max_pairs": None,
         },
         "black_boxes": black_boxes_json(report.black_boxes),
         # The profile the verdict is under, where it is not the reference's
@@ -596,6 +602,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
     """`Report.from_json`: see there."""
     from sverify._dialect import DialectDifference
     from sverify.conditions import Inferred
+    from sverify.profiles import Reading
     from sverify.report import Report, TiePlace, black_boxes_from_json
 
     d = json.loads(data) if isinstance(data, str) else data
@@ -650,6 +657,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _run_gates=dict(rewrites["runs"]),
         _proposals=_proposals(rewrites.get("proposals") or []),
         dialect_differences=tuple(DialectDifference(**x) for x in d.get("dialect_differences", [])),
+        sql_front_ends=tuple(Reading(**x) for x in d.get("sql_front_ends", [])),
         rows=d.get("rows"),
         semantics=_portable(d.get("semantics", "portable"), fmt < 4),
         # A verdict is the reference's unless the document says otherwise: a
@@ -667,7 +675,6 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _depends=d.get("depends"),
         _margin_checks=list((d.get("run_checks") or {}).get("margin") or []),
         _asof_checks=list((d.get("run_checks") or {}).get("asof") or []),
-        _asof_max_pairs=(d.get("run_checks") or {}).get("asof_max_pairs"),
         black_boxes=black_boxes_from_json(d.get("black_boxes")),
         routes={e: route(r, fmt) for e, r in (d.get("routes") or {}).items()},
         _transfer=d.get("transfer"),

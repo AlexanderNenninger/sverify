@@ -13,7 +13,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
-from sverify import _checker
+from sverify import _checker, _proof_cache
 from sverify.report import UNCHECKED_CHECKER, Report
 
 orders = ibis.table({"id": "int64", "total": "int64"}, name="orders")
@@ -94,8 +94,6 @@ def test_missing_binary_is_unknown(tmp_path: Path) -> None:
 def test_the_report_names_its_checker(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     """The JSON records the checker's SHA-256 and where it comes from, never
     its path (#3705)."""
-    from sverify import _proof_cache
-
     path = _checker.checker_path()
     monkeypatch.delenv("SVERIFY_CHECKER", raising=False)
     monkeypatch.setattr(_checker, "_checker_source", lambda: (path, "bundled"))
@@ -104,8 +102,40 @@ def test_the_report_names_its_checker(monkeypatch: pytest.MonkeyPatch, tmp_path)
         "generated_proofs": True,
         "sha256": _proof_cache.binary_hash(str(path)),
         "source": "bundled",
+        **_proof_cache.host_record(),
     }
     assert str(path) not in json.dumps(checker)
+
+
+def test_the_checkers_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The record names the checker's host by platform and libm (#3794): glibc
+    by its version on Linux, libSystem by the OS version on macOS, and None
+    where Python can't tell."""
+    import platform
+
+    def host(system: str, mac: str = "", libc: tuple[str, str] = ("", "")) -> dict:
+        monkeypatch.setattr(platform, "system", lambda: system)
+        monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+        monkeypatch.setattr(platform, "mac_ver", lambda: (mac, ("", "", ""), ""))
+        monkeypatch.setattr(platform, "libc_ver", lambda: libc)
+        _proof_cache.host_record.cache_clear()
+        return _proof_cache.host_record()
+
+    try:
+        assert host("Linux", libc=("glibc", "2.39")) == {
+            "platform": "Linux-x86_64",
+            "libm": "glibc 2.39",
+        }
+        assert host("Darwin", mac="15.2")["libm"] == "libSystem 15.2"
+        assert host("Linux")["libm"] is None  # musl: no version Python reads
+        # The proof cache keys on the host: an OS update's libm misses it.
+        host("Linux", libc=("glibc", "2.39"))
+        before = _proof_cache.key("b", ("--contract",), "{}")
+        host("Linux", libc=("glibc", "2.40"))
+        assert _proof_cache.key("b", ("--contract",), "{}") != before
+    finally:
+        monkeypatch.undo()
+        _proof_cache.host_record.cache_clear()
 
 
 def test_the_checkers_source(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
