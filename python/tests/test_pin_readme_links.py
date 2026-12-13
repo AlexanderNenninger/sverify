@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+import yaml
 
 from _repo import needs_repo
 
@@ -60,15 +61,16 @@ def test_other_links_stay(script):
 
 
 def test_the_script_pins_every_package_readme(script):
-    """Each package with a `readme` that a workflow publishes is pinned; the
-    Fabric package isn't published yet."""
+    """The packages the Wheels workflow publishes are sverify, sverify-dbt
+    and the engines of `publish-engines`; each one's `readme` is pinned.
+    An engine package no workflow publishes yet (Fabric, Snowflake) isn't."""
+    wheels = yaml.safe_load((ROOT / ".github/workflows/wheels.yml").read_text(encoding="utf-8"))
+    engines = wheels["jobs"]["publish-engines"]["strategy"]["matrix"]["engine"]
     declared = set()
-    for manifest in (ROOT / "python", ROOT / "dbt", *sorted((ROOT / "engines").glob("*/"))):
+    for manifest in (ROOT / "python", ROOT / "dbt", *(ROOT / "engines" / e for e in engines)):
         path = manifest / "pyproject.toml"
-        if path.exists() and manifest.name != "fabric":
-            readme = tomllib.loads(path.read_text(encoding="utf-8"))["project"].get("readme")
-            if readme:
-                declared.add(manifest / readme)
+        readme = tomllib.loads(path.read_text(encoding="utf-8"))["project"]["readme"]
+        declared.add(manifest / readme)
     assert declared == set(script.READMES)
 
 
