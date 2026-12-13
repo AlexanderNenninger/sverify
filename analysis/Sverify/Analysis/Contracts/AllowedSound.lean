@@ -16,8 +16,9 @@ case, with no change to the analysis:
   `QUANTILE_CONT`, a member of the class for `MIN`, `MAX` and `QUANTILE_DISC`;
 * the aggregate facts read only `MIN`, `MAX`, an integer `AVG`, `SUM` and
   `COUNT` (`pairFacts`, `ratioFacts`), whose allowed values are fixed, so no fact
-  reads a black box's column (E4). The facts and row bounds over the reference's
-  table (`Rel.facts_sound_allI`, `Rel.maxRows_sound_allI`) give them.
+  reads a black box's column (E4). `Rel.facts_sound_allI` (`Approx.lean`),
+  `Rel.minRows_sound_allI` (`Plan.lean`) and `Rel.maxRowsK_sound_allowed` (here)
+  give them.
 
 `Rel.aeval_sound_allowedSz` takes window keys that are keys of every allowed
 result (`WindowKeys.SoundAllI`); `Rel.keyedWindows_soundAllI` (`KeysAllowed.lean`)
