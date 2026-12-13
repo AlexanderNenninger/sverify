@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
     from sverify.conditions import Postcondition
     from sverify.observation import Lenses
+    from sverify.proposers import Proposal
     from sverify.report import ColumnFacts, Issue, Needed, Report
     from sverify.routes import Route
 
@@ -695,11 +696,12 @@ def _rewrites(d: Mapping[str, Any], fmt: int) -> Json:
     return {"rules": rules, "gate": gate, "runs": {}}
 
 
-def _proposal_json(p: Any) -> Json:
+def _proposal_json(p: Proposal) -> Json:
     """A proposal in `rewrites.proposals`: its proposer and the checker's
     verdict, in the keys of `Confirmation` and of `--confirm`'s answer. The
     script and the plan stay out: both come from outside the trusted base."""
     v = p.verdict
+    assert v is not None, "a recorded proposal has its verdict"
     return {
         "proposer": p.proposer,
         "code": v.code,
@@ -709,7 +711,7 @@ def _proposal_json(p: Any) -> Json:
     }
 
 
-def _proposals(rows: Sequence[Mapping[str, Any]]) -> list[Any]:
+def _proposals(rows: Sequence[Mapping[str, Any]]) -> list[Proposal]:
     """`rewrites.proposals` read back: each `Proposal` with its verdict and
     neither its value nor its result."""
     from sverify.proposers import Confirmation, Proposal

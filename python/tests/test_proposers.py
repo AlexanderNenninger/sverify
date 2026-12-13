@@ -248,6 +248,7 @@ def test_a_report_writes_its_proposals_only_where_it_has_some():
     assert "proposals" not in json.loads(report.to_json())["rewrites"]
     refused = Confirmation("refused", reason="step 1 does not apply where the script puts it")
     confirmed = Confirmation("confirmed", ("replay", "normal-form"))
+    # Recorded by hand: `propose_rewrite` needs the checker, this test none.
     report._proposals += [
         Proposal("a", Script((Step((0,), DISTINCT_KEY),)), refused, {"plan": 1}),
         Proposal("b", Script(()), confirmed, {"plan": 2}),
