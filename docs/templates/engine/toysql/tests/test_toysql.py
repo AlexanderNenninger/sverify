@@ -59,7 +59,8 @@ def test_a_verified_query_runs_on_toysql() -> None:
         semantics="toysql",
         tables={"orders": con.table("orders")},
     )
-    report = sv.verify(step, semantics="toysql")
+    # `amount + 1` overflows at the top of int64: the run checks the bound on the data.
+    report = sv.verify(step, requires={"orders": ["amount < 1000"]}, semantics="toysql")
     assert report.run(con).to_pylist() == [{"id": 1, "next": 6}]
 
 
