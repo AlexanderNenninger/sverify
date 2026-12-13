@@ -132,6 +132,7 @@ from sverify.engine import (  # noqa: F401  (NotIncrementalError, delta_plans: r
     Connection,
     Engine,
     NotIncrementalError,
+    _check_calendar,
     _run_plan,
     arrow_rows,
     checker_failed,
@@ -3098,19 +3099,25 @@ class Pipeline:
             deltas[v.name] = delta
             # A checked key is checked on the whole new state.
             keyed = any(map(_on_state, v.checked))
-            if isinstance(v.state, Resident) and not audit and v.name not in read_new and not keyed:
+            updated = (
+                isinstance(v.state, Resident) and not audit and v.name not in read_new and not keyed
+            )
+            if updated:
                 # Only the state rows the change touches, merged with it.
-                old = v.store.matching(v.state, delta)
-                merged = v._merge(old, delta)
-                if v.store.has_negative(merged):
-                    raise ValueError(f"changes delete rows that are not in the inputs of {v.name}")
-                checked += v._check_change(delta, None)
-                in_place[v.name] = arrow_of(merged)
-                before[v.name] = old
-                continue
-            merged = v._merge(v.state, delta, keep=v.store.keep)
+                before[v.name] = v.store.matching(v.state, delta)
+                merged = v._merge(before[v.name], delta)
+            else:
+                merged = v._merge(v.state, delta, keep=v.store.keep)
             if v.store.has_negative(merged):
                 raise ValueError(f"changes delete rows that are not in the inputs of {v.name}")
+            if updated:
+                # The view's rows were published before the update, so the
+                # rows it inserts get the read's calendar check here (D32,
+                # #4131), before anything is applied.
+                _check_calendar(rows_of(positive(delta)))
+                checked += v._check_change(delta, None)
+                in_place[v.name] = arrow_of(merged)
+                continue
             new_tables[v.name] = v.store.expanded(merged)
             checked += v._check_change(delta, new_tables[v.name])
             states[v.name] = merged

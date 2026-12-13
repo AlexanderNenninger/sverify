@@ -158,6 +158,16 @@ def positionReads : Ctor → Bool
   | .bin .startsWith | .bin .endsWith | .bin .like | .un (.replace _ _) => false
   | _ => true
 
+/-- Does a call of `c` read `empty_group_aggregates`? The aggregates an engine renders
+through a sum, whose value of no values is the sum's: `SUM` of integers and of doubles,
+`array_agg`, and the integer `AVG` (F329). A double `AVG` the engine computes itself
+does not read it (ruling 414, part 6). A window reads the option through the same
+predicate, so its double `AVG` rests on the window translation, a trusted reader; if
+windows get a read of their own, the windowed `AVG` takes its proved guard back (H8). -/
+def emptyReads : Ctor → Bool
+  | .agg .sum | .agg .fsum | .agg .collect | .agg .iavg => true
+  | _ => false
+
 /-- **The scope of option `o`** at a call of `c` on `args` (an aggregate's
 values for `.agg`): where its behaviours may differ from the reference
 (D34). A `SUM`'s type is its measure's: `sumDigits` are the measure's digits
@@ -241,7 +251,7 @@ def optionScope (o : String) (c : Ctor) (args : List Value)
   | "float_to_int" => true
   | "cast_failure" => iss == some .badCast
   | "distribution" => true
-  | "empty_group_aggregates" => isAgg && args.isEmpty
+  | "empty_group_aggregates" => emptyReads c && args.isEmpty
   -- A NULL among an aggregate's values (D78). `MeasureExtra` reads it on the
   -- values the measure keeps, NULLs included; `Measure.inputs` has none.
   | "agg_nulls" => isAgg && args.any (· == .null)
@@ -258,7 +268,7 @@ it applies to no call: `addMonths` adds them to a date or a timestamp. -/
 def optionApplies (o : String) (c : Ctor) : Bool :=
   match o with
   | "avg_int_result" => c == .agg .iavg
-  | "empty_group_aggregates" => match c with | .agg _ => true | _ => false
+  | "empty_group_aggregates" => emptyReads c
   | "agg_nulls" => match c with | .agg _ => true | _ => false
   | "zero_sign" => !c.valueBlind
   | "string_positions" => positionReads c
@@ -280,7 +290,7 @@ theorem optionApplies_of_scope {o : String} {c : Ctor} {args : List Value} {q : 
   unfold optionApplies
   split
   · simpa [optionScope] using h
-  · cases c <;> simp_all [optionScope]
+  · simp only [optionScope, Bool.and_eq_true] at h; exact h.1
   · cases c <;> simp_all [optionScope]
   · simp only [optionScope, Bool.and_eq_true] at h; exact h.1.1
   · simpa [optionScope] using h

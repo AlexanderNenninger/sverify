@@ -391,6 +391,12 @@ def divRecip (es : List EngineProfile) (engine : String) : Bool :=
 
 #guard (builtinEngines.filter fun ep => divRecip builtinEngines ep.name).map (·.name) == ["polars"]
 
+/-- The bound on an engine's own error at one call: `extra` times `u` per unit of the
+result's magnitude `m`, and the same multiple of `u · 2⁻¹⁰²²` absolute, since a rounding
+below the smallest normal loses up to half an ulp there whatever `m` is, `2⁻¹⁰⁷⁵`, as the
+sum and product rules charge it (#3958). -/
+def elemErr (extra m : Rat) : Rat := extra * unitRound * (m + tiny)
+
 /-- The largest `|x|` for which an engine's `sin`, `cos` and `tan` are bounded:
 Java gives them one ulp for every argument, where glibc's large-argument
 reduction, the reference's side, errs by more (ruling 132). -/
@@ -505,7 +511,7 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       let extra ← opExtra es engine e
       if ea == 0 && eb == 0 && extra == 0 then return (0, pa && pb && !inexact e)
       guard (ea == 0 && eb == 0)
-      return (extra * u * (← resultMag env e), false)
+      return (elemErr extra (← resultMag env e), false)
   | .un (.fmath .sqrt) a => do
     -- `rule_sqrt`: correctly rounded on both sides.
     let (ea, pa) ← exprEps es engine env cols a
@@ -544,7 +550,7 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       | some a' => guard ((magOf env a').any (· ≤ trigArgMax))
       | none => pure ()
     if ea == 0 && extra == 0 then return (0, pa && !inexact e)
-    if ea == 0 then return (extra * unitRound * (← resultMag env e), false)
+    if ea == 0 then return (elemErr extra (← resultMag env e), false)
     none
   | .ifThen c@(.bin .lt a (.lit (.float 0))) t@(.un .fneg a₁) f => do
     -- `abs` as the parser writes it: `rule_abs`, whatever the sign of `a`.
@@ -594,6 +600,20 @@ private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : E
       (.bin .fdiv (.lit (.float (FloatCode.ofInt 98))) lit)).map (·.1)
   q (builtinEngines ++ outside) "outside" == q builtinEngines "polars" &&
     (q builtinEngines "polars").any (0 < ·)
+
+-- An engine's extra error keeps its absolute term where the result's bound is 0 (#3958):
+-- `elemErr` at magnitude 0 is the entry's ulps at subnormal spacing, not 0. No call reaches
+-- it yet: the analysis bounds no elementary result (`Bound.top`), so `resultMag` is one of
+-- its constants, all at least 1, or none, and `x ** 3` at `x = 0` has no bound on Polars
+-- rather than a zero one. The term keeps `opExtra` sound once a smaller magnitude reaches it;
+-- #4110 pins it on a plan then.
+#guard elemErr 18 0 == 18 * unitRound * tiny && 0 < elemErr 18 0
+#guard letI := Boxes.Ambient.none
+  let env := [(Expr.lit (.float (FloatCode.ofInt 0))).absD [] []]
+  let e : Expr := .bin .fpow (.field 0) (.lit (.float (FloatCode.ofInt 3)))
+  resultMag env e == none &&
+    exprEps builtinEngines "polars" env [some (0, true)] e == none &&
+    (exprEps builtinEngines "duckdb" env [some (0, true)] e).map (·.1) == some 0
 
 /-- A source mark over `x / y`, for `x = 98` and `y = 49` projected, as each engine computes it. -/
 private def markedQuotient (engine : String) : Option (Rat × Bool) :=

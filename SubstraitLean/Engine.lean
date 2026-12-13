@@ -49,11 +49,12 @@ theorem builtinEntries_honoursNulls :
   decide +kernel
 
 -- Of the built-in engines, only Polars's table opens `empty_group_aggregates` at the sums
--- (`AggFn.emptyOpen`); every one opens an option at `array_agg` (`AggFn.collectOpen`):
+-- (`AggFn.emptyOpen`), and a double `AVG` reads it nowhere (`emptyReads`, ruling 414); every one opens an option at `array_agg` (`AggFn.collectOpen`):
 -- `empty_group_aggregates` on Polars and Spark, `agg_nulls` on DuckDB and Polars (rulings
 -- 316, 330). The checker writes those through `Rel.aggShims`.
 #guard letI := Boxes.Ambient.none; builtinEntries.all fun e =>
-  [AggFn.sum, .iavg, .fsum, .avg].all (·.emptyOpen e.engine.table == (e.engine.name == "polars")) &&
+  [AggFn.sum, .iavg, .fsum].all (·.emptyOpen e.engine.table == (e.engine.name == "polars")) &&
+    !AggFn.avg.emptyOpen e.engine.table &&
     AggFn.collect.collectOpen e.engine.table
 #guard letI := Boxes.Ambient.none; builtinEntries.any fun e => e.engine.name == "polars"
 
