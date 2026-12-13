@@ -42,7 +42,9 @@ def test_a_reason_drops_object_addresses() -> None:
     reason = "translator: Aggregate(<ibis.relations.DatabaseTable object at 0x7c2e2836b110>, {})"
     again = reason.replace("0x7c2e2836b110", "0x7501bc0b63f0")
     assert rl.normalize(reason) == rl.normalize(again)
-    assert rl.normalize(reason) == "translator: Aggregate(<ibis.relations.DatabaseTable object>, {})"
+    assert rl.normalize(reason) == (
+        "translator: Aggregate(<ibis.relations.DatabaseTable object>, {})"
+    )
 
 
 def test_changes_compare_with_the_stored_ledgers(tmp_path: Path) -> None:
