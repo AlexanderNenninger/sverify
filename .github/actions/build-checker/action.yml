@@ -3,7 +3,7 @@ description: >-
   substrait-check from the cache keyed on every Lean input, or built with lake
   on a miss, uploaded as the run's `substrait-check` artifact that
   `./.github/actions/checker` downloads. The lake build skips the generated
-  proofs (`lean` checks them), so it restores the lake cache without saving it.
+  proofs (`lean` checks them).
 inputs:
   upload:
     description: Upload the checker as the run's artifact (false when only this job uses it, as in regen.yml)
@@ -31,8 +31,6 @@ runs:
         key: ${{ steps.key.outputs.key }}
     - if: steps.cache.outputs.cache-hit != 'true'
       uses: ./.github/actions/setup-lean
-      with:
-        save: "false"
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
