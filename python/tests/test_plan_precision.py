@@ -163,14 +163,14 @@ def test_an_export_over_nanosecond_values_is_read_back():
     assert sv.Report.from_substrait(good).verdict == "proved"
 
 
-@pytest.mark.parametrize(
-    "cell", [_cell(6, NANOS // 1000), {"timestamp": str(NANOS // 1000)}], ids=["micros", "old"]
-)
-def test_an_export_with_mislabelled_nanosecond_cells_is_refused(cell):
+def test_an_export_with_mislabelled_nanosecond_cells_is_refused():
     """A cell labelled microseconds in a nanosecond column is malformed: refused, where the
-    checker read its count as nanoseconds, a factor of 1,000 off."""
+    checker read its count as nanoseconds, a factor of 1,000 off. (The older `timestamp`
+    literal has no field in Substrait's protobuf, which `from_substrait` reads, so it reaches
+    the checker only as JSON: `test_a_cell_of_another_precision_than_its_column_is_refused`.)"""
     import sverify as sv
 
+    cell = _cell(6, NANOS // 1000)
     with pytest.raises(ValueError, match="cannot hold"):
         sv.Report.from_substrait(_values(_export(), [cell, cell]))
 
