@@ -1,0 +1,22 @@
+{
+  "id": "F438",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#3906: D67 stands, and an opaque column stays refused as a grouping key of a plan, the store's merge plan included; an exemption for one client of the core is declined. Where the merge plan is refused, the store's fallback adds a view's states up in the driver, comparing carried values for sameness, which is sound because the view's plan never compares the column. The fallback is named once per view with the column and its type, a `map` column is shown by a test or refused, and on Spark off a local session the view is refused. Lifting the refusal for uses that only compare two carried values is an amendment of D67 for every plan and gets its own issue.",
+  "issues": [
+    3906,
+    3684,
+    1958,
+    1329
+  ],
+  "prs": [
+    3767
+  ],
+  "amends": [
+    "D67"
+  ],
+  "source": "fable-ruling-438-3906-opaque-column-merge-plan.md",
+  "note": "Asked by the session on #3684, which found that `Merger` groups by every column and that a `binary` column is refused on every engine; its homelab result is taken as reported. D67 gains a dated line: the store compares an opaque column's carried values outside any plan, and the state holds the plan's rows and counts as long as the engine gives the same carried value for the same row each time, which the carry facts show for binary. `Rel.eval`, `Rel.Allowed` and the kind checker do not change. Conditions on the code PR: the fallback's reason comes from the schema and not from the checker's text; on a Spark session that does not share the driver's filesystem the view is refused before any state is read, as F413's amendment A does for scans; `docs/how-it-works.md` and three docstrings state the limit; the PR is queue-alone. The general rule would need an engine fact per carried type, a Lean answer to what the model groups, since `Rel.eval` canonicalises keys, and the reference evaluator and counterexample search, which refuse an opaque column. Put to the maintainer: a view with a binary column does not meet the bar of 2026-11-23, state never whole in the driver, so either 1.0 ships with that as a stated limit, which the advisor recommends, or the general rule is 1.0 work. Not verified: the homelab output, and that the fallback's grouping compares binary bytewise and can group a map."
+}
