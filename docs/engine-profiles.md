@@ -28,7 +28,7 @@ agree (`Rel.duckdb_sound`).
 The reference also makes a size hypothesis. Integers have their declared
 widths, and so do lengths, positions and ranks. The reference assumes the
 bounds of [Overrides](reference-semantics.md#overrides) on strings, windows
-and aggregates, as every engine's memory guarantees. The hypothesis is
+and aggregates, which every engine's memory guarantees. The hypothesis is
 trusted and stated where it is used:
 
 - `Text.sizeCap` caps `CHARACTER_LENGTH`, `strpos`, `levenshtein` and
@@ -68,8 +68,8 @@ options. Neither ISO SQL nor DuckDB is the standard there
 ([how facts are judged](../engines/README.md)). Polars and Spark followed,
 each with its profile and shims in Lean
 ([Polars as a profile](#polars-as-a-profile),
-[Spark as a profile](#spark-as-a-profile)). That a profile matches its
-engine is trusted, and tested against the engine.
+[Spark as a profile](#spark-as-a-profile)). Each profile is trusted to
+match its engine, and tested against it.
 
 ## Engines
 
@@ -110,7 +110,7 @@ default oracle.
   - `atan2(0, 0)` is 0;
   - `MIN % -1` raises;
   - `<<` raises where bits are shifted out, and `>>` gives 0 for shifts
-    outside 0–63.
+    outside 0 to 63.
 
   Integers divided by zero follow `error_on_division_by_zero` (on by
   default since 2.0). `duckBin` and `duckUn` hold the differences, and the
@@ -166,13 +166,14 @@ The search does not run in a build. `poe regen-lowering`
 (`python/scripts/lean/RegenLowering.lean`, with `RegenLoweringPolars.lean`
 and `RegenLoweringSpark.lean` for the other engines) runs it and writes each
 entry it found, with its proof, to the engine's `LoweringOn` directory.
-DuckDB's, `engines/duckdb/Sverify/DuckDB/LoweringOn`, has one module per area (`Native`, `Integers`, `Doubles`, `Math`,
-`Bits`) and a `Table`, and `lake build` checks them in parallel.
+DuckDB's, `engines/duckdb/Sverify/DuckDB/LoweringOn`, has one module per
+area (`Native`, `Integers`, `Doubles`, `Math`, `Bits`) and a `Table`, and
+`lake build` checks them in parallel.
 
 The table is for DuckDB's default settings, with `error_on_division_by_zero`
-and `ieee_floating_point_ops` on. These are the only settings sverify runs
-DuckDB with. Its SQL for DuckDB assumes them, and `Lowering.duckdb` exists
-for `Profile.duckdb {}` alone. A plan meant to run under other settings has
+and `ieee_floating_point_ops` on. Sverify runs DuckDB with these settings
+only, its SQL for DuckDB assumes them, and `Lowering.duckdb` exists for
+`Profile.duckdb {}` alone. A plan meant to run under other settings has
 no proved lowering. Tables for other settings are tracked in
 [issue #241](https://github.com/AlexanderNenninger/sverify/issues/241).
 
@@ -213,7 +214,7 @@ the writer's `guards=False`, which only `Report.run` passes.
 The search is the same for every engine. An engine's hand-written schemas
 are an argument of `generate_lowering`; DuckDB's are in
 `engines/duckdb/Sverify/DuckDB/LoweringSchemas.lean`. Equality saturation
-(lean-egg) was considered and set aside. It proves equalities and finds no
+(lean-egg) was considered and set aside: it proves equalities and finds no
 terms, it is deprecated, and it needs Lean 4.30 and Rust.
 
 ### Generated lift
@@ -223,7 +224,7 @@ The lift is generated too: it is the lowering search run backwards.
 mean under `semantics="duckdb"` and `"portable"` (`DuckFn`, at one signature
 each). There, `/` of integers divides as doubles, `%` of doubles is C's
 `fmod`, and `log` is base 10. With DuckDB's semantics, `±∞` and NaN appear
-where DuckDB gives them. This spec is trusted, like a profile, and tested
+where DuckDB gives them. Like a profile, this spec is trusted and tested
 against the engine (the DuckDB replay).
 
 `generate_lift` (`engines/duckdb/Sverify/DuckDB/LiftSearch.lean`) searches
@@ -245,7 +246,7 @@ cached template first. A cache entry is only a hint: the parser still reads
 it, and the search still proves it. An entry the search does not reach can
 be seeded by hand (`source = "seeded: …"`).
 
-As for the lowering, a build does not search. `poe regen-lift`
+A build does not run this search either. `poe regen-lift`
 (`python/scripts/lean/RegenLift.lean`) writes each entry with its proof to
 `engines/duckdb/Sverify/DuckDB/Lift/Duckdb` and `Reference`. Each has one
 module per area (`Arith`, `Math`, `Compare`, `Casts`, `Aggregates`) and a
@@ -261,7 +262,7 @@ wherever the reference does not raise (`Profile.duckdbWritten_faithful`).
 Guard elimination (`Rel.guardFree_sound`) then gives `Rel.duckdb_sound`. On
 every catalog that meets the preconditions, the plan evaluated with DuckDB's
 functions gives `Rel.eval`'s rows. DuckDB raises on two functions where the
-reference gives a value, `MIN % -1` and `<<`. These two belong to the SQL
+reference gives a value: `MIN % -1` and `<<`. Both belong to the SQL
 printer's profile (`Profile.duckdbWritten`), which writes them out even
 without guards. The catalogue's benchmark queries are checked this way
 (`verified_sql`).
@@ -270,7 +271,7 @@ Partial correctness covers a plan that may raise, such as one with an
 overflow check or a division. Every lowered expression, run with DuckDB's
 functions, gives the reference's value on every row where it does not raise
 (`Lowering.duckdb_exact`). `Rel.duckdb_shim_sound` lifts this to plans
-(`Lowering.lowerRel`). Unless an expression raises on a row it is evaluated
+(`Lowering.lowerRel`): unless an expression raises on a row it is evaluated
 on, DuckDB gives `Rel.eval`'s rows. So DuckDB returns the rows a contract is
 proved about, or an error, and no other rows. The theorem needs neither a
 contract nor guard elimination, so it covers left joins and windows too
@@ -294,7 +295,7 @@ Each profile refines the loose core of
 ### The Polars example
 
 Polars 2.2.0's characterization
-([Polars's facts](../engines/polars/facts/README.md)) lists where Polars differs from the reference. Sorted into three kinds, the differences are as follows.
+([Polars's facts](../engines/polars/facts/README.md)) lists where Polars differs from the reference. The differences fall into three kinds.
 
 On the error side, 15 differences need no shim for a proved plan. The
 reference raises on each, so a proved plan never reaches Polars's behaviour:
@@ -374,10 +375,10 @@ So 15 of Polars's differences cost a proved plan nothing, 7 cost a
 written argument, and the 23 run-time shims left each implement a value the
 reference chose.
 
-`engines/polars/Sverify/Polars/Shims.lean` proves the shims, each shim of
+`engines/polars/Sverify/Polars/Shims.lean` proves each shim of
 `engines/polars/src/sverify_polars/shims.py` once, as `Polars.<name>`. The
-proofs are against a model of Polars's own functions taken from its facts.
-That model is the trusted part, as `Profile.duckdb` is for DuckDB. The
+proofs are against a model of Polars's own functions, taken from its facts;
+that model is the trusted part, as `Profile.duckdb` is for DuckDB. The
 proofs cover:
 
 - the value shims:
@@ -393,20 +394,20 @@ proofs cover:
   `agg_makes_infinite`. Each flags exactly the rows or groups where the
   reference's issue is, so a guard refuses exactly the batches the
   precondition rules out. Polars sums a double `SUM` in its own order
-  (`sum_order`). So `agg_makes_infinite` flags the groups whose own sum
+  (`sum_order`), so `agg_makes_infinite` flags the groups whose own sum
   overflows, which differ from the sequential sum's only at the edge;
 - the error side. `Polars.impl` is Polars's functions: `Profile.polars`'s
   values, and Polars's own where the profile raises (a wrapped integer,
-  `NULL` for a zero divisor, NaN). Take a plan that `verify` proves free of
-  issues, up to the assumed ones whose guards stay. Lowered by Polars's
-  table, it runs on Polars as `Rel.eval` (`Rel.polars_sound`).
+  `NULL` for a zero divisor, NaN). A plan that `verify` proves free of
+  issues, up to the assumed ones whose guards stay, runs on Polars as
+  `Rel.eval` once lowered by Polars's table (`Rel.polars_sound`).
 
 Integer `//` and `%`, `round` and `ceil` have no shims of their own. The
 translation writes them from the generated lowering table
-(`sverify_polars/lowering.py`). `Lowering.polars_exact` proves that table's
-templates exact under `Profile.polars` (#271). The Polars rows of
-`--options` name these theorems as their evidence. The `clustered` row stays
-tested, and so do the rows these theorems do not cover.
+(`sverify_polars/lowering.py`), and `Lowering.polars_exact` proves that
+table's templates exact under `Profile.polars` (#271). The Polars rows of
+`--options` name these theorems as their evidence. The `clustered` row and
+the rows these theorems do not cover stay tested.
 
 ## The engine's own report
 
@@ -453,7 +454,7 @@ An option with no basis leaves the postconditions unproved under the
 profile, and `Report.meaning.open` names it. An option whose scope is every
 call (`sum_order`, `stat_algo`, `decimal_rescale`, `rounding`) has no basis.
 
-`Report.meaning` (`sverify.types.Meaning`) holds three fields:
+`Report.meaning` (`sverify.types.Meaning`) has three fields:
 
 - `proved`, the verdict;
 - `bases`, the basis of each option where the engine's table allows more;
@@ -469,8 +470,8 @@ proved with no option open repeats a portable failure. For example,
 `under spark's own profile: not proved`, because the reference's `%`
 truncates. The report's counterexample, `x = -1`, is the reference's.
 
-The engine's table may also open such an option at a function group. Then
-the engine's model allows any value at every call of the group. The
+The engine's table may also open such an option at a function group, and
+the engine's model then allows any value at every call of the group. The
 checker's `--realizability` lists these pairs per engine as `any_value`.
 For such a call, the line adds that the call is proved for the lowered run,
 which takes the reference's translation, and is any value under the
@@ -491,7 +492,7 @@ option by option. `verify(semantics="polars")` reports two verdicts
 - `Report.meaning` is the verdict on the plan's meaning under Polars's
   profile.
 - The rest of the report is the portable route's verdict. The plan runs on
-  Polars by that route, the translated route.
+  Polars by that route, which is the translated route.
 
 The verdict under the profile is the reference's proof carried over
 ([the engine's own report](#the-engines-own-report)).
@@ -510,11 +511,10 @@ The verdict under the profile is the reference's proof carried over
 A plan states the choice. Under `semantics="polars"`, the Ibis producer
 writes integer `//` and `%` as `divide` and `modulus` with
 `division_type: FLOOR`. The parser reads them as `Expr.floorDivOf` and
-`Expr.floorModOf`. These are templates in the reference's truncating
-operations, which cannot overflow on 64-bit operands. `Write` writes them
-back as the calls. So the checker needs no profile of its own. It checks the
-plan the parser reads, and the report says `"profile": "polars"`. Lean
-proves:
+`Expr.floorModOf`, templates in the reference's truncating operations,
+which cannot overflow on 64-bit operands. `Write` writes them back as the
+calls, so the checker needs no profile of its own: it checks the plan the
+parser reads, and the report says `"profile": "polars"`. Lean proves:
 
 - On 64-bit integers, the templates are Polars's `//` and `%`
   (`Profile.polars_idiv`, `Profile.polars_imod`). Polars's operators are
@@ -536,17 +536,17 @@ reference's report and the translated route, which computes the stated
 `FLOOR`.
 
 The SQL writer computes a stated `FLOOR` on every dialect from the
-truncating operations, as `Expr.floorDivOf` and `Expr.floorModOf` do. So the
+truncating operations, as `Expr.floorDivOf` and `Expr.floorModOf` do, so the
 written plan runs on DuckDB, Spark and Snowflake too. The transfer check
 refuses the route to DuckDB, since it fails on `division_type`. The re-check
-route targets the profile too. `--contract` with `"profile": "polars"`
+route also targets the profile. `--contract` with `"profile": "polars"`
 proves the reference plan again, with its unstated `//` and `%` as the
 reference's `TRUNCATE`, which the translation shims.
 
-Two things are tested and trusted. Polars computes `Polars.floorDiv` and
-`Polars.floorMod`: `engines/polars/tests/test_polars_profile.py` runs them
-against Python's floor division on random 64-bit values. The translation
-writes the stated calls as Polars's operators.
+Two things are tested and trusted. First, Polars computes `Polars.floorDiv`
+and `Polars.floorMod`; `engines/polars/tests/test_polars_profile.py` runs them
+against Python's floor division on random 64-bit values. Second, the
+translation writes the stated calls as Polars's operators.
 
 ### Spark as a profile
 
@@ -606,11 +606,11 @@ are within Spark's at every option the proof depends on.
   running the plan its generated lowering writes (`Lowering.spark`), gives
   `Rel.eval`'s rows on a catalog of doubles. This holds for a plan whose
   only issues are assumed ones and that calls no IEEE division, as
-  `Rel.polars_sound` does for Polars. It also holds for any plan, every
-  guard kept, where Spark does not raise (ruling 277). Spark's own values on
-  the error side (NaN, a `date_add` wrapped past 2³¹ days, SP-2) are where
-  the reference raises. The NaN values are rows of `Profile.spark.table`.
-  The wrap is `sparkBin`'s `date_add` arm, within the table through the
+  `Rel.polars_sound` does for Polars, and for any plan, every guard kept,
+  where Spark does not raise (ruling 277). Spark's own values on the error
+  side (NaN, a `date_add` wrapped past 2³¹ days, SP-2) are where the
+  reference raises. The NaN values are rows of `Profile.spark.table`, and
+  the wrap is `sparkBin`'s `date_add` arm, within the table through the
   uncharacterized `date_range` option.
 - `Spark.decimal_negate_sub`. Spark's `-x` and `abs` round a decimal past
   34 significant digits ([SP-1](upstream/bugs/SP-1.json)). There the writer
@@ -621,13 +621,14 @@ are within Spark's at every option the proof depends on.
 
 Decimals run on Spark at the reference's types, which are Spark's own up to
 38 digits. Past 38 digits Spark cuts the scale to no less than 6
-([decimal-arith](../engines/spark/facts/spark-decimal-arith.json)). So a sum
+([decimal-arith](../engines/spark/facts/spark-decimal-arith.json)), so a sum
 or product whose type would pass 38 digits at a scale above 6 is refused.
+
 Spark's own cast from a double to a decimal reads the double's shortest
 text: `CAST(0.145 AS DECIMAL(10,2))` is 0.15 there and 0.14 in the
-reference. So a double becomes a decimal as `round(x · 10ˢ)` in doubles,
-through `BIGINT`, and a target past 18 digits is refused. Division by an
-integer, which an `AVG` of decimals is, is refused too, since Spark's
+reference. A double therefore becomes a decimal as `round(x · 10ˢ)` in
+doubles, through `BIGINT`, and a target past 18 digits is refused. Division
+by an integer, which an `AVG` of decimals is, is refused too, since Spark's
 decimal quotient first rounds at a scale of its own.
 
 A run on Spark reads the session's settings (`sverify._engine_settings`).
@@ -648,8 +649,8 @@ plan without a time of day never reads it.
 
 A run on an unprobed Spark 4.3 patch warns, and a run on another minor is
 refused ([D70](decisions.md#d70-engine-versions-probed-in-range-out-of-range)).
-The version your session reports decides. That Spark computes as the model
-says is tested and trusted (`engines/spark/tests/test_spark_profile.py`,
+The version the session reports decides. The model's agreement with Spark
+is tested and trusted (`engines/spark/tests/test_spark_profile.py`,
 `engines/spark/tests/test_sql_spark.py`).
 
 ## Engine profiles from outside
@@ -670,27 +671,26 @@ entry's `EngineEntry.rows`). These facts include `Epsilon.statsProvedOn`,
 `EngineRobust.signKeptOn`, and the `--options` and `--realizability`
 tables.
 
-The package's Lean side does four things:
-
-1. It requires this repository.
-2. It proves its engine sound.
-3. It writes its entry with `engine_entry%` from that theorem.
-4. It checks the entry with `#check_engine_profiles`.
+The package's Lean side requires this repository and proves its engine
+sound. It writes its entry with `engine_entry%` from that theorem and checks
+the entry with `#check_engine_profiles`.
 
 `#check_engine_profiles` fails the build unless every theorem the entry's
-rows name exists. It also fails the build unless the rows are well-formed,
-within the core, consistent, evidenced and tracked. The package then builds
+rows name exists and the rows are well-formed, within the core, consistent,
+evidenced and tracked. The package then builds
 a checker of its own,
 `Substrait.Checker.checkerMain (builtinEntries ++ [its entry])`, a superset
 of `substrait-check`. Such a package copies
 [`SubstraitCheckExamples/DummyEngine.lean`](templates/engine/SubstraitCheckExamples/DummyEngine.lean).
 
 [`templates/engine/outside/`](templates/engine/outside/) is that package,
-without its `DummyEngine.lean`, which it copies from the template. It holds
+without the template's modules (`DummyEngine.lean`, `ToyEngine.lean`),
+which it copies in. It holds
 a [`lakefile.lean`](templates/engine/outside/lakefile.lean) and its
 [`Main.lean`](templates/engine/outside/Main.lean). The lakefile requires
-substrait-lean by git and builds the checker `dummy-check`. Pin the
-requirement to a commit or tag; the template says `main`:
+substrait-lean by git and builds the checker `dummy-check` over
+`builtinEntries ++ [dummy, toysql]`. Pin the requirement to a commit or
+tag; the template says `main`:
 
 ```lean
 require «substrait-lean» from git
@@ -701,22 +701,22 @@ The build takes substrait-lean's generated entries as proved, as
 substrait-lean's plain `lake build` does
 (`engines/Sverify/Engines/Generated.lean`). Adding
 ``with NameMap.empty.insert `check_generated "true"`` checks their proofs
-too, as substrait-lean's CI does. It makes a cold build several times as
-long. Only a build outside the root package shows that an engine from
-outside resolves, since inside the root package every module is in scope.
+too, as substrait-lean's CI does, and makes a cold build several times as
+long. Inside the root package every module is in scope, so only a build
+outside it shows that an engine from outside resolves.
 
 The [Outside engine workflow](../.github/workflows/outside-engine.yml)
 builds this package outside the workspace, with the requirement set to the
-commit under test. It runs on pushes to `main` that change a Lean input,
-weekly and by hand. It then runs `dummy-check`'s table modes and a fixture
-plan.
+commit under test, then runs `dummy-check`'s table modes, a fixture plan
+and the toysql package's tests. It runs on pushes to `main` that change a Lean input, weekly and by
+hand.
 
 The package's Python side registers a `sverify.profiles.ProfilePlugin`
 under the entry-point group `sverify.profiles`. Sverify finds engines in
 that group and nowhere else. Snowflake's dialect and Substrait's profile
 register theirs there too, from `sverify._builtin`. DuckDB, Polars and
 Spark register theirs from their engine packages in `engines/duckdb/`,
-`engines/polars/` and `engines/spark/`. These are the distributions
+`engines/polars/` and `engines/spark/`, the distributions
 `sverify-duckdb`, `sverify-polars` and `sverify-spark`. `sverify` installs
 the first, and `sverify[polars]` and `sverify[spark]` the others.
 `tests/test_engines_table.py` checks that with the entry points gone,
@@ -813,7 +813,7 @@ every option DuckDB's keeps open, since no fact pins a narrower choice.
 The Python part is the package
 [`templates/engine/toysql/`](templates/engine/toysql/):
 
-- its front-end reads Toy SQL under `semantics="toysql"` or `"portable"`;
+- its frontend reads Toy SQL under `semantics="toysql"` or `"portable"`;
 - its `Profile` names the checker of the outside package, which holds the
   entries of `dummy` and `toysql`;
 - its runtime is DuckDB's.
@@ -841,9 +841,9 @@ Lean theorems prove the table's templates against the engine's profile
 - `Lowering.polars_exact` for Polars;
 - `Lowering.spark_exact_except` for Spark, every entry but IEEE division.
 
-What stays trusted is the code that writes a template
-(`sverify/sql/lowering.py`, `sverify_polars/lowering.py`) and the code that
-writes the relational operators. Branch (i) of
+The code that writes a template (`sverify/sql/lowering.py`,
+`sverify_polars/lowering.py`) stays trusted, as does the code that writes
+the relational operators. Branch (i) of
 [D77](decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states)
 evaluates those operators with each engine's own relational choices, decided
 on request ([Stated limits](trusted-base.md#stated-limits)). Each engine's
@@ -857,17 +857,17 @@ translation:
 A translation compensates for its engine where it can: an exact `SUM`
 through `DECIMAL(38,0)`, `canonical` doubles, explicit `NULLS FIRST/LAST`,
 guards that raise. Where it cannot, it refuses the plan
-(`UnsupportedError`). "Raise rather than differ" is the standard each
-translation is tested against. The tests compare it with `Rel.eval`
-(`lean_rows`) or another engine's rows, or expect a raised error. Guard
-elimination (`analysis/Sverify/Analysis/Guards.lean`) is the part already
-proved in Lean.
+(`UnsupportedError`). Each translation is tested to raise wherever it would
+differ: the tests compare it with `Rel.eval` (`lean_rows`) or another
+engine's rows, or expect a raised error. Guard elimination
+(`analysis/Sverify/Analysis/Guards.lean`) is the part already proved in
+Lean.
 
 ### Polars
 
-Polars runs Lean's own serialisation of the checked plan. That is the plan
-as `substrait-check --write` writes it back out from the parsed `Rel`
-(`sverify.engines.plan.written_plan`). Polars also runs the delta plans of
+Polars runs Lean's own serialisation of the checked plan, the plan as
+`substrait-check --write` writes it back out from the parsed `Rel`
+(`sverify.engines.plan.written_plan`). It also runs the delta plans of
 `--delta`, which use the same writer. `sverify_polars/engine.py` translates
 only that small, canonical form to a `LazyFrame`, and raises
 `UnsupportedError` on anything else. The translator does not go through
@@ -879,69 +879,69 @@ semantics and takes no Polars defaults:
   ([`polars-kleene`](../engines/polars/facts/polars-kleene.json)). Equi-join
   keys never match on NULL. Semi joins keep the left rows with a TRUE match,
   and anti joins those without, so an anti join keeps a row whose key is
-  NULL. Lean writes an outer join as a
-  left join plus the unmatched right rows (an anti join), padded with NULLs.
+  NULL. Lean writes an outer join as a left join plus the unmatched right
+  rows (an anti join), padded with NULLs.
 - Rows come out in `Rel.eval`'s order. Joins are left-major, with a left
   join's padded row in its place, and windows emit their sorted order. Sorts
   are stable, so ties keep their input order, and `DISTINCT` keeps the first
-  of each set of equal rows in place. So `FetchRel` takes the same rows as
-  Lean, and the tests compare Polars with Lean row for row.
+  of each set of equal rows in place. `FetchRel` therefore takes the same
+  rows as Lean, and the tests compare Polars with Lean row for row.
 - Doubles compare, join, partition and sort with one zero and one NaN
-  (`-inf < … < 0.0 < … < inf < NaN`), as the reference reads the float codes. Sorts place NULLs
-  as each key says. `DISTINCT` compares rows as `Value`s: NULLs are equal,
+  (`-inf < … < 0.0 < … < inf < NaN`), as the reference reads the float
+  codes. Sorts place NULLs as each key says. `DISTINCT` compares rows as `Value`s: NULLs are equal,
   and so are -0.0 and 0.0, and all NaNs.
 - Aggregates (`aggregateEval`): one row per group, in order of first
   occurrence (or exactly one without `GROUP BY`), grouping as `DISTINCT`
   compares. Each measure skips NULLs and the rows its `FILTER` drops;
   `DISTINCT` measures keep the first of equal values. Integer `SUM` is exact
-  and raises `IntegerOverflow` outside 64 bits. `SUM`
-  and `AVG` of doubles are the exact sum and mean rounded once
-  ([correctly rounded sums](reference-semantics.md#of-doubles)),
-  whatever the order of the rows.
+  and raises `IntegerOverflow` outside 64 bits. `SUM` and `AVG` of doubles
+  are the exact sum and mean rounded once, whatever the order of the rows
+  ([correctly rounded sums](reference-semantics.md#of-doubles)).
 - Strings are sequences of Unicode scalar values: `character_length`,
-  `strpos` and `substring` count characters, and `substring` with
-  a start below 1 keeps only the positions that exist. `LIKE` escapes with a
+  `strpos` and `substring` count characters, and `substring` with a start
+  below 1 keeps only the positions that exist. `LIKE` escapes with a
   backslash, and a trailing one stands for itself. `UPPER`, `LOWER` and
   regular expressions are black boxes in Lean; Polars computes regular
   expressions with Rust's `regex` crate
   ([polars-regex](../engines/polars/facts/polars-regex.json)).
 - `date_part` and `date_trunc` follow `core/Sverify/Core/Time.lean`: parts
   within a day are integer arithmetic on the microseconds, the calendar comes
-  from chrono, and `date_part` is NULL outside the years
-  chrono represents.
+  from chrono, and `date_part` is NULL outside the years chrono represents.
 - Integers are unbounded in Lean. Polars computes on 128 bits, and a result
-  outside 64 bits raises `IntegerOverflow`. Integer division and remainder truncate
-  toward zero, as `Int.tdiv` and `Int.tmod` do (Polars's own operators floor).
-- Runtime errors are the `Issue`s of `analysis/Sverify/Analysis/Safety.lean`: division by
-  zero, `MIN / -1`, bad `POWER`s, out-of-range casts, regular expressions
-  that do not compile, and calendar functions outside the reference's timestamps
-  (0001-01-01 to 9999-12-31). Each expression
-  carries a per-row flag for each one, masked by `CASE` as `Expr.issues`
-  masks it. The operator raises the matching error if a flag is set on a row
-  it evaluates. Polars runs filters where the plan puts them, so a filter
+  outside 64 bits raises `IntegerOverflow`. Integer division and remainder
+  truncate toward zero, as `Int.tdiv` and `Int.tmod` do (Polars's own
+  operators floor).
+- Runtime errors are the `Issue`s of `analysis/Sverify/Analysis/Safety.lean`:
+  division by zero, `MIN / -1`, bad `POWER`s, out-of-range casts, regular
+  expressions that do not compile, and calendar functions outside the
+  reference's timestamps (0001-01-01 to 9999-12-31). Each expression carries
+  a per-row flag for each one, masked by `CASE` as `Expr.issues` masks it.
+  An operator raises the matching error when a flag is set on a row it
+  evaluates. Polars runs filters where the plan puts them, so a filter
   guards the projections above it. `Rel.loose` models an engine that merges
   filters.
 - Doubles divide in numpy: Polars divides a column by a one-row divisor by
   multiplying with its reciprocal, which rounds differently. The plan doesn't
-  show a divisor's length, so every Polars division takes the reciprocal's bound.
+  show a divisor's length, so every Polars division takes the reciprocal's
+  bound.
 
-`engines/polars/tests/test_polars.py` runs every golden fixture (among them sorts,
-`DISTINCT`, semi, anti and outer joins, and the string and time functions),
-the window and rewrite queries of the other suites, and every delta plan of
-the example pipelines on both engines. It checks Polars against DuckDB as bags and
-against Lean's `Rel.eval` in order. It also has targeted tests for NULL join
-keys, three-valued filters, NULL and NaN order in windows, overflow, and each
-runtime error and its guards. The
+`engines/polars/tests/test_polars.py` runs every golden fixture (among them
+sorts, `DISTINCT`, semi, anti and outer joins, and the string and time
+functions), the window and rewrite queries of the other suites, and every
+delta plan of the example pipelines on both engines. It checks Polars
+against DuckDB as bags and against Lean's `Rel.eval` in order. Its targeted
+tests cover NULL join keys, three-valued filters, NULL and NaN order in
+windows, overflow, and each runtime error and its guards. The
 incremental-view tests run on both engines.
 
 `python/tests/test_backends.py` runs every Ibis operation the coverage
-harness verifies on random tables. It runs each on Polars and DuckDB against
-DuckDB running Ibis's own SQL. It also generates the operation's Snowflake
-SQL and runs its Spark SQL on a local Spark session. `test_text.py` and
+harness verifies on random tables, on Polars and DuckDB, against DuckDB
+running Ibis's own SQL. It also generates each operation's Snowflake SQL and
+runs its Spark SQL on a local Spark session. `test_text.py` and
 `test_time.py` run their edge cases on all three engines.
 
-Known gaps: the writer gives virtual tables placeholder `i64` column types and
-writes `FetchRel`'s deprecated `offset`/`count`. Doubles in a
+The writer has known gaps. It gives virtual tables placeholder `i64` column
+types and writes `FetchRel`'s deprecated `offset`/`count`, and doubles in a
 virtual table come out as their integer codes. The translator refuses `lt`
 on strings and booleans; the model compares strings by code point
 ([reference semantics](reference-semantics.md#strings)).
@@ -950,14 +950,14 @@ on strings and booleans; the model compares strings by code point
 
 `engine="duckdb"` runs plans on [DuckDB](https://duckdb.org) as SQL that
 `sverify.sql.to_sql(plan, DUCKDB)` generates from them. Sverify does not use
-DuckDB's Substrait extension. Like Polars, DuckDB runs Lean's written plans over the
-tables of `con`, which are copied into a fresh in-process database for each
-run.
+DuckDB's Substrait extension. Like Polars, DuckDB runs Lean's written plans
+over the tables of `con`, which are copied into a fresh in-process database
+for each run.
 
 The SQL generator (`python/src/sverify/sql/`) reads Substrait JSON as
-`Parse.lean` does. It accepts exactly the plans `substrait-check` accepts and
-raises `UnsupportedError` on everything else. It then writes SQL whose result is
-`Rel.eval`. The query spells out every semantic choice and leaves none to
+`Parse.lean` does. It accepts exactly the plans `substrait-check` accepts,
+raises `UnsupportedError` on everything else, and writes SQL whose result
+is `Rel.eval`. The query spells out every semantic choice and leaves none to
 the engine:
 
 - subqueries name their columns `c0, c1, …`;
@@ -966,8 +966,8 @@ the engine:
   `POWER` or `CAST(double AS BIGINT)`, Lean's value is NULL and the SQL
   raises;
 - doubles have one zero and one NaN (`-inf < … < 0.0 < … < inf < NaN`) in
-  comparisons, joins, partitions and sorts, and −0.0 is made 0.0 wherever it
-  could arise;
+  comparisons, joins, partitions and sorts, and the SQL turns −0.0 into 0.0
+  wherever it could arise;
 - every `ORDER BY` key says `NULLS FIRST`/`LAST`;
 - filters keep only TRUE rows; semi and anti joins are `[NOT] EXISTS` over
   the rows where the condition is TRUE;
@@ -987,8 +987,8 @@ the engine:
   milliseconds within the minute), and the SQL raises where the reference's
   calendar truncation fails;
 - where the observation's `rows` is `"sequence"`, an ordinal column carries
-  Lean's list order below a `FETCH`, a window or a sort. So `LIMIT` and ties
-  pick Lean's rows, and a sorted result comes out in Lean's order. Under the
+  Lean's list order below a `FETCH`, a window or a sort, so `LIMIT` and ties
+  pick Lean's rows and a sorted result comes out in Lean's order. Under the
   default `rows="multiset"`, ties are open as `Rel.Allowed` leaves them. The
   sort's keys order the rows, and only a plan's last sort orders its result.
   A window node with two or more functions that read the order of tied rows
@@ -999,13 +999,14 @@ the engine:
 Engine differences go through the hooks of a `Dialect`
 (`sverify/sql/core/_base.py`). DuckDB's is `sverify_duckdb/dialect.py`.
 
-`python/tests/test_sql.py` checks the generator. Every golden fixture and every
-delta plan of the incremental fixtures and example pipelines runs on DuckDB
-with random tables. The results must agree with Lean's `Rel.eval` (row for row, in Lean's order, when `FETCH` or a window
-makes order matter). The file also has targeted tests for engine traps: NULL
-join keys, three-valued logic, NULL ordering in windows, refused integer
-division, overflow, and NaN and signed zeros. It keeps snapshots of the
-generated SQL in `python/tests/sql_snapshots/`. The incremental, window,
+`python/tests/test_sql.py` checks the generator. Every golden fixture and
+every delta plan of the incremental fixtures and example pipelines runs on
+DuckDB with random tables, and the results must agree with Lean's `Rel.eval`
+(row for row, in Lean's order, when `FETCH` or a window makes order matter).
+Its targeted tests cover engine traps: NULL join keys, three-valued logic,
+NULL ordering in windows, refused integer division, overflow, and NaN and
+signed zeros. The file keeps snapshots of the generated SQL in
+`python/tests/sql_snapshots/`. The incremental, window,
 rewrite and ASOF differential tests run on DuckDB too.
 
 ### Snowflake
@@ -1015,8 +1016,8 @@ sverify writes. The checks in this section run on an emulator,
 [fakesnow](https://github.com/tekumara/fakesnow).
 
 `to_sql(plan, SNOWFLAKE)` (from `sverify.sql.snowflake`) writes checked plans
-and Lean delta plans as Snowflake SQL. The SQL is written to match Lean where
-Snowflake's documented behaviour differs:
+and Lean delta plans as Snowflake SQL. Where Snowflake's documented
+behaviour differs from Lean, the SQL matches Lean:
 
 - integers are `NUMBER(38,0)` and are checked against the 64-bit range;
   division and remainder truncate (through `MOD`, as `/` rounds to six
@@ -1027,8 +1028,8 @@ Snowflake's documented behaviour differs:
 - every identifier is quoted, so create tables and columns with quoted
   lower-case names.
 
-Where Snowflake can't match, the plan is refused (`UnsupportedError`) or the query
-raises when it would answer differently:
+Where Snowflake can't match, the plan is refused
+(`UnsupportedError`), or the query raises when it would answer differently:
 
 - `rows="sequence"` is refused: Snowflake tables have no row order.
 - A `SUM` or `AVG` of doubles runs natively, within the plan's bound of the
@@ -1050,18 +1051,18 @@ and delta plan, and parses it with sqlglot's Snowflake parser. It runs that
 SQL on [fakesnow](https://github.com/tekumara/fakesnow) against Lean's
 `Rel.eval`, along with sorts, `DISTINCT`, aggregates, semi, anti and outer
 joins and string functions. fakesnow emulates Snowflake on DuckDB, so these
-tests check the SQL and say nothing about Snowflake's behaviour. To run the
-same checks on a real account, set `SNOWFLAKE_ACCOUNT`,
-`SNOWFLAKE_USER`, a credential (`SNOWFLAKE_PASSWORD`,
-`SNOWFLAKE_AUTHENTICATOR` or `SNOWFLAKE_PRIVATE_KEY_FILE`) and
-`SNOWFLAKE_WAREHOUSE`/`DATABASE`/`SCHEMA`.
+tests check the SQL and say nothing about Snowflake's behaviour. The same
+checks run on a real account when `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, a
+credential (`SNOWFLAKE_PASSWORD`, `SNOWFLAKE_AUTHENTICATOR` or
+`SNOWFLAKE_PRIVATE_KEY_FILE`) and `SNOWFLAKE_WAREHOUSE`/`DATABASE`/`SCHEMA`
+are set.
 
 ### Spark
 
 `to_sql(plan, SPARK)` (from `sverify_spark.dialect`) writes checked plans and
 Lean delta plans as Spark SQL, for Spark 4 and Databricks SQL. With the
 `spark` extra, `sverify.engines.run(con, plan, "spark")` runs a plan over a
-connection's tables on a local session, or on the session you pass as the
+connection's tables on a local session, or on a session passed as the
 engine. The session needs the settings of `SPARK_CONF`:
 
 - ANSI mode (`spark.sql.ansi.enabled`), without which an overflow wraps
@@ -1087,7 +1088,7 @@ The SQL matches Lean where Spark differs:
 - backslashes and control characters in strings are escaped, and every
   identifier is quoted with backticks.
 
-As Snowflake does, Spark refuses `rows="sequence"`, since its tables have no
+Spark refuses `rows="sequence"`, as Snowflake does, since its tables have no
 row order. It also refuses `POWER` of doubles, which is Java's `Math.pow`
 (within 1 ulp of C's).
 
@@ -1098,8 +1099,8 @@ order).
 sqlglot's Spark parser. On a local Spark session, it runs the Snowflake
 suite's queries, the hooks, and `date_part`/`date_trunc` at the calendar's
 edges against `Rel.eval`. `test_backends.py` runs every coverage case there.
-The session needs a JVM (Java 17 or 21: `JAVA_HOME` or `java` on `PATH`),
-or the Spark tests are skipped. `poe test-spark` runs them.
+The session needs a JVM (Java 17 or 21: `JAVA_HOME` or `java` on `PATH`);
+without one, the Spark tests are skipped. `poe test-spark` runs them.
 
 <a id="decimals-27"></a>
 
@@ -1138,8 +1139,8 @@ Polars computes every `+`, `-`, `×` and `/` of decimals as a
 `Decimal(38, max(s₁, s₂))`, rounds half to even, and averages to a `Float64`
 ([polars-decimal-arith](../engines/polars/facts/polars-decimal-arith.json),
 [polars-decimal-casts](../engines/polars/facts/polars-decimal-casts.json)).
-`sverify_polars.engine` keeps each value in the plan's `Decimal(p, s)` and computes
-the rest on the unscaled values (`to_physical`, an `Int128`):
+`sverify_polars.engine` keeps each value in the plan's `Decimal(p, s)` and
+computes the rest on the unscaled values (`to_physical`, an `Int128`):
 
 | Reference | Polars by itself | Translation |
 |---|---|---|
@@ -1151,15 +1152,15 @@ the rest on the unscaled values (`to_physical`, an `Int128`):
 | a double becomes `x · 10ˢ`, rounded once, then half away from zero | the same product, half to even | `round_half_away` on the product; a scale over 22, where Polars's `10ˢ` is inexact, is refused |
 | decimal → double is correctly rounded, → integer truncates, comparisons are exact | the same | native |
 
-`engines/polars/tests/test_polars_decimal.py` runs each operation's written plan on Polars
-and on DuckDB against `Rel.eval`, and the 40 proved catalogue queries with
-decimal columns run on Polars (`catalogue/status.json`).
+`engines/polars/tests/test_polars_decimal.py` runs each operation's written
+plan on Polars and on DuckDB against `Rel.eval`, and the 40 proved catalogue
+queries with decimal columns run on Polars (`catalogue/status.json`).
 
 #### `MIN` and `MAX` of doubles on Polars
 
-The reference orders doubles by their codes: NaN above `+∞`, one zero.
-Polars's `min` and `max` differ, in aggregates and over windows, on the
-streaming engine. They skip NaN unless every value is NaN
+The reference orders doubles by their codes: NaN above `+∞`, one zero. On
+the streaming engine, Polars's `min` and `max` differ in aggregates and over
+windows. They skip NaN unless every value is NaN
 ([polars-min-max-nan](../engines/polars/facts/polars-min-max-nan.json)),
 and they keep whichever zero `f64::min` picks
 ([polars-min-max-zero](../engines/polars/facts/polars-min-max-zero.json)):
@@ -1171,5 +1172,6 @@ and they keep whichever zero `f64::min` picks
 | `MIN` and `MAX` of `0.0` and `-0.0` are a zero | `-0.0` for `min` on macOS arm64, a member of the class | native (D47 rule 1, as amended) |
 | no values give NULL | the same | native |
 
-`engines/polars/tests/test_polars_shims.py` runs grouped, global, filtered, `DISTINCT` and
-windowed `MIN` and `MAX` of these cases on Polars, DuckDB and `Rel.eval`.
+`engines/polars/tests/test_polars_shims.py` runs grouped, global, filtered,
+`DISTINCT` and windowed `MIN` and `MAX` of these cases on Polars, DuckDB and
+`Rel.eval`.
