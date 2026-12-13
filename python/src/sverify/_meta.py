@@ -25,7 +25,7 @@ PROTOCOL = 5
 #: without it behaves as before, nothing is claimed for it, and its default is
 #: the conservative reading. A member whose absence would weaken a check, or a
 #: change to what an existing member means, bumps it.
-PLUGIN_API = 16
+PLUGIN_API = 17
 
 #: The column of a weighted table that holds each row's copies (int64),
 #: negative for a change that deletes them (`sverify._weighted`): part of the

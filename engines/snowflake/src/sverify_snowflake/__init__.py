@@ -29,7 +29,7 @@ from sverify.profiles import RANGE_GUARD, Profile, ProfilePlugin, Runtime, Setti
 
 # An engine built from main beside PyPI's sverify of the same version number
 # fails deep inside sverify (#1585): check the interface first.
-PLUGIN_API = 16
+PLUGIN_API = 17
 
 if _CORE_API != PLUGIN_API:
     from importlib.metadata import version

@@ -8,6 +8,6 @@
   `from sverify_snowflake.dialect import SNOWFLAKE` ([upgrading](upgrading.md#after-010)).
 - The writer's refusals of what Snowflake does not run yet point to the open
   coverage issues, as the other engines' do.
-- `PLUGIN_API` is now 16: sverify no longer carries Snowflake's writer, so a
+- `PLUGIN_API` is now 17: sverify no longer carries Snowflake's writer, so a
   `sverify-snowflake` from an earlier release cannot load. Engine packages need
   the same release.
