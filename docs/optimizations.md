@@ -584,11 +584,19 @@ the rewrite only where the gate below lets it
   scaling of `COUNT` or `SUM` is needed, since every multiplicity is 0 or 1.
   The general case, without a key, needs measures scaled by match counts
   (`AggFn.combine_apply` in `Partition.lean`) and is not done.
-  It is off by default whatever it gains: it keeps no `Rel.Small` bound on
-  the rows it aggregates (`Rule.keepsSmall`), so the plan to run can't take
-  it. On 10⁶ line items grouped by order key, 4 rows per group, it was the
-  one rule of the four to run faster, 1.55× on Polars and 1.42× on DuckDB,
-  though not beyond the spread (the table below, #3840).
+  It is off by default: the gain depends on how many left rows have no
+  partner and how far the grouping shrinks the left side, and no contract
+  states either. Where a foreign key gives every left row a partner, join
+  elimination fires first and removes the join, so eager aggregation runs
+  only where the join may drop left rows. There it aggregates the rows the
+  join would have dropped. On 10⁶ line items without a foreign key
+  ([#3938](https://github.com/AlexanderNenninger/sverify/issues/3938)), it
+  gains where every line item has an order (1.65× on Polars and 1.37× on
+  DuckDB over 2.5 × 10⁵ groups), and loses where one in ten has
+  one: 0.28× on Polars, 0.37× on DuckDB and 0.73× on Spark, far beyond the
+  spread. With no cost model it can't tell the two apart, so it stays off.
+  It also keeps no `Rel.Small` bound on the rows it aggregates
+  (`Rule.keepsSmall`), so the plan to run never takes it.
 
 ### When an engine runs a rewrite
 
@@ -637,9 +645,7 @@ written, so that the SQL stays the user's: "No, we want to reproduce the user-wr
 
 A rule is on by default only with a measured gain on one engine, in run time
 or written SQL, and no loss beyond the bench's run-to-run spread on DuckDB,
-Polars and Spark. Snowflake was not measured. Eager aggregation keeps no bound
-on the rows it aggregates (`Rule.keepsSmall`), so the plan to run never uses
-it.
+Polars and Spark. Snowflake was not measured.
 
 `python/scripts/bench/bench_optimizations.py 1000000 rules` measured each rule on
 homelab: 12 cores, 10⁶ rows, the median of 7 runs. Each cell is as written /
@@ -651,7 +657,11 @@ on. A later bench with a median below 1 beyond the spread on DuckDB, Polars
 or Spark turns a rule off again. The other rules stay reachable through the
 request's `"rules"`. The four off rules were measured again for
 [#3840](https://github.com/AlexanderNenninger/sverify/issues/3840), with the
-median of 15 runs; that issue has both sides' spreads.
+median of 15 runs; that issue has both sides' spreads. Eager aggregation's row
+is its worst of six cases, one in ten line items matched over 2.5 × 10⁵
+groups, from the 15-run bench of
+[#3938](https://github.com/AlexanderNenninger/sverify/issues/3938), which has
+all six with their interquartile ranges.
 
 | Rule | Default | Polars | DuckDB | Spark | Written SQL | Why |
 |---|---|---|---|---|---|---|
@@ -665,7 +675,7 @@ median of 15 runs; that issue has both sides' spreads.
 | join on a foreign key, no column used | on | 106× (±18 %) | 4.0× (±55 %) | 1.30× (±36 %) | 364 → 172 | gain |
 | left join on a key, no column used | on | 119× (±21 %) | 4.0× (±41 %) | 1.14× (±28 %) | 363 → 172 | gain |
 | GROUP BY columns that others determine | off | 1.15× (±111 %) | 0.63× (±31 %) | 0.95× (±87 %) | 843 → 922 | off: slower on DuckDB |
-| aggregate below a join on a key | off | 1.55× (±56 %) | 1.42× (±50 %) | 1.09× (±31 %) | 685 → 772 | off: no `Rel.Small` bound |
+| aggregate below a join on a key | off | 0.28× (±55 %) | 0.37× (±34 %) | 0.73× (±34 %) | 685 → 772 | off: slower where the join drops most rows |
 
 ## 4. Partition and file pruning
 
