@@ -149,7 +149,7 @@ also reads through Arrow:
 - a Delta table with other reader features, column mapping over nested
   columns, partition columns whose type the log's values do not give
   exactly, or deletion vectors on S3;
-- a store other than S3;
+- a store other than S3, or an Iceberg file under `s3a://` or `s3n://`;
 - an Iceberg table whose files are not Parquet or have no field ids.
 
 Polars reads S3 files with the same options. It finds an Iceberg file's
