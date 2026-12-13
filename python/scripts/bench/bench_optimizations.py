@@ -35,6 +35,7 @@ from ibis import _
 import sverify as sv
 from sverify.engine import connect, plan_json, substrait_json, written_plan
 from sverify.partition import run_sharded
+from sverify.report import _rule_ids
 from sverify.sql import to_sql
 from sverify_duckdb import engine as duckdb_engine
 from sverify_duckdb.dialect import DUCKDB
@@ -129,7 +130,7 @@ def rule_case(
     if ONLY and label not in ONLY:
         return
     report = sv.verify(expr, requires=requires)
-    assert rule in report._rewrite_names, (label, report._rewrite_names)
+    assert _rule_ids([rule])[0] in report._optimized_rules, (label, report._optimized_rules)
     assert report.internal_plan is not None and report._optimized is not None
     p = json.loads(written_plan(report.internal_plan))
     q = report._optimized

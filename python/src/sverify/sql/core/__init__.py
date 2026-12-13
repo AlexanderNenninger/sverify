@@ -31,7 +31,9 @@ defaults:
   the plan has a `FETCH` or a window.
 
 Engines differ in syntax and in a few semantics; those go through the hooks of
-a `Dialect` (see `sverify_duckdb.dialect`).
+a `Dialect` (see `sverify_duckdb.dialect`). A dialect writes a function the
+engine's generated, proved lowering covers from its table (`#241`): `render`
+writes a call from its template, and `entry` gives one template.
 """
 
 from sverify.sql.core import black_box, nested, strings, temporal
@@ -118,6 +120,7 @@ from sverify.sql.core._base import (
 )
 from sverify.sql.core.strings import REPEAT_MAX, regex_groups, unicode_classes
 from sverify.sql.core.temporal import DATE_PARTS, TIME_UNITS
+from sverify.sql.lowering import entry, render
 
 #: The areas, which register their cases on import; no two share a function.
 AREAS = (strings, temporal, nested, black_box)
@@ -152,6 +155,7 @@ __all__ = [
     "ascii_text",
     "case_class",
     "case_raises",
+    "entry",
     "GuardIssue",
     "raised_issue",
     "I64_MAX",
@@ -204,6 +208,7 @@ __all__ = [
     "parse_plan",
     "pow10",
     "regex_groups",
+    "render",
     "register",
     "replace",
     "to_sql",

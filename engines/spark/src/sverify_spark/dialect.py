@@ -78,8 +78,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
-from sverify._plan_read import capture_groups, quantile_fraction
-from sverify._unsupported import DUCKDB_ONLY
+from sverify._plan_read import capture_groups
+from sverify.engines.plan import quantile_fraction
 from sverify.sql.core import (
     I64_MAX,
     I64_MIN,
@@ -91,6 +91,14 @@ from sverify.sql.core import (
     Unsupported,
     _timestamp_text,
     raised_issue,
+    render,
+)
+
+#: The end of a refusal of what only DuckDB runs: its exit (the core's
+#: `DUCKDB_ONLY`, written here as the engine's own text).
+DUCKDB_ONLY = (
+    "run it with engine='duckdb' (see the open coverage issues, "
+    "https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
 )
 
 #: RE2's `\s` (`Regex.perl`): Java's adds `\x0B`.
@@ -520,9 +528,7 @@ class SparkDialect(Dialect):
     def lowered(
         self, fn: str, args: list[str], kind: Kind, consts: Sequence[float | int | None] = ()
     ) -> str | None:
-        from sverify.sql import lowering
-
-        return lowering.render(
+        return render(
             fn,
             args,
             lambda message, dep: self.raise_(message, dep, kind, raised_issue(message)),
