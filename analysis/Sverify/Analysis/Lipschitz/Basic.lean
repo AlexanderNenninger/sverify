@@ -30,16 +30,6 @@ def Tol.ctx (t : Tol) : ObsCtx := ObsCtx.ofTol t.kind t
 /-- The tolerance that leaves every column exact. -/
 def Tol.exact : Tol := fun _ => none
 
-/-- `a` no looser than `b`: exact, or both bounds with `a ≤ b`. -/
-def OLe : Option Nat → Option Nat → Prop
-  | none, _ => True
-  | some a, some b => a ≤ b
-  | some _, none => False
-
-theorem OLe.refl : ∀ o, OLe o o
-  | none => trivial
-  | some a => Nat.le_refl a
-
 /-- Two values of column `j` within `t`. -/
 def Tol.Cell (t : Tol) (j : Nat) (v w : Value) : Prop := Value.Equiv nearObs t.ctx j v w
 
