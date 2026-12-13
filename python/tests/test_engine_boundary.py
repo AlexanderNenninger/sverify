@@ -108,10 +108,10 @@ PRIVATE = frozenset(
         ("sverify.sql_lift", "_overflow"),
         ("sverify.sql_lift", "generated_elementary"),
         ("sverify.sql_lift", "modulus"),
-        ("sverify.sql_lift._base", "CONTEXT_WORDS"),
-        ("sverify.sql_lift._base", "_KNOWN"),
-        ("sverify.sql_lift._base", "context_column"),
-        ("sverify.sql_lift._base", "full_name"),
+        ("sverify.sql_lift.surface", "CONTEXT_WORDS"),
+        ("sverify.sql_lift.surface", "_KNOWN"),
+        ("sverify.sql_lift.surface", "context_column"),
+        ("sverify.sql_lift.surface", "full_name"),
     }
 )
 
