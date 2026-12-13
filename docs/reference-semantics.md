@@ -241,7 +241,7 @@ tables below use. The other columns are:
 | `nan_creation` (sverify's: `∞ − ∞`, `0 · ∞`, `∞ / ∞`, `fmod(±∞, y)`, a `SUM` or `AVG` of `+∞` and `−∞`, a variance, standard deviation, covariance or correlation of an infinity) | `NAN`, raise | IEEE: NaN | raise | `NAN` ([R15-double-arith](../engines/duckdb/facts/duckdb-R15-double-arith.json), [R15-double-modulus](../engines/duckdb/facts/duckdb-R15-double-modulus.json), [nonfinite-aggregates](../engines/duckdb/facts/duckdb-nonfinite-aggregates.json)) |
 | `float_overflow` (sverify's: a finite double operation, `SUM` or `AVG` whose result overflows) | `ERROR`, `INFINITY` | IEEE: `±∞` | `ERROR`: an inferred precondition, proved from the bounds or checked on the data | `INFINITY` ([double-overflow](../engines/duckdb/facts/duckdb-double-overflow.json)) |
 | `zero_sign` (sverify's) | `IEEE` (two zeros), `ONE_ZERO` | IEEE; grouping and order of `-0.0` unspecified | `ONE_ZERO` at the identity boundaries, IEEE's signed zeros elsewhere (an override) | `ONE_ZERO`: values are IEEE's (`1.0 / -0.0 = -∞` under `on_division_by_zero = IEEE`) and the zeros are peers at `=`, `<`, keys and sort keys; the written plan prints raw values, and `+ 0.0` where DuckDB's pick among equal zeros depends on row order (`MIN`, `MAX`, keys) ([R14](../engines/duckdb/facts/duckdb-R14.json)) |
-| `round_zero_sign` (sverify's: which zero `round` and `ceil` give a negative value that rounds to zero) | `ANY`, `IEEE` (`-0.0`), `POSITIVE` (`+0.0`) | unspecified | `ANY`, observed up to `canon`; `eval` gives `+0.0` | `IEEE` (`round(-0.4)` is `-0.0`, [R15-round](../engines/duckdb/facts/duckdb-R15-round.json)); the written plan prints the proved template (`0.0`). Polars too; Spark gives `+0.0` ([spark-round](../engines/spark/facts/spark-round.json)), and its `ceil` is a `BIGINT` ([spark-floor-ceil-bigint](../engines/spark/facts/spark-floor-ceil-bigint.json)) |
+| `round_zero_sign` (sverify's: which zero `round` and `ceil` give a negative value that rounds to zero) | `ANY`, `IEEE` (`-0.0`), `POSITIVE` (`+0.0`) | unspecified | `ANY`, observed up to `canon`; `eval` gives IEEE's `-0.0` ([D75](decisions.md#d75-the-reference-keeps-ieees-zero-under-rounding)) | `IEEE` (`round(-0.4)` is `-0.0`, [R15-round](../engines/duckdb/facts/duckdb-R15-round.json)); the written plan prints the proved template (`0.0`). Polars too; Spark gives `+0.0` ([spark-round](../engines/spark/facts/spark-round.json)), and its `ceil` is a `BIGINT` ([spark-floor-ceil-bigint](../engines/spark/facts/spark-floor-ceil-bigint.json)) |
 | `pow_one_inf` (sverify's: `power(±1, ±∞)` and `power(1, NaN)`) | `ONE`, `NAN` | unspecified | `ONE`, C's `pow` ([D40](decisions.md#d40-power1--is-cs-pow)) | `ONE` ([pow-one-inf](../engines/duckdb/facts/duckdb-pow-one-inf.json)); Polars too ([pow-one-inf](../engines/polars/facts/polars-pow-one-inf.json)); Spark's `StrictMath.pow` gives `NAN` ([math-domain](../engines/spark/facts/spark-math-domain.json)), and its writer refuses double `power` |
 | `nan_equality` (sverify's for `=`, grouping, `DISTINCT`, joins; Substrait's for `index_in`) | `NAN_IS_NAN`, `NAN_IS_NOT_NAN` | IEEE `=` (NaN unequal); `index_in` takes the option | `NAN_IS_NAN` (an override) | `NAN_IS_NAN`, either sign ([nan-equality](../engines/duckdb/facts/duckdb-nan-equality.json)) |
 | `nan_order` (sverify's: sort, `MIN`, `MAX`, `<`) | `GREATEST`, `UNORDERED` | IEEE comparisons (`NaN < x` false) | `GREATEST`, above `+∞` | `GREATEST` ([arg-min-nulls](../engines/duckdb/facts/duckdb-arg-min-nulls.json), [quantile-disc](../engines/duckdb/facts/duckdb-quantile-disc.json)) |
@@ -1054,10 +1054,13 @@ The Lean model represents and evaluates a plan as follows.
   other functions are Java's `StrictMath`). Snowflake runs `&`, `|` and `^`
   only: its shifts are not 64-bit, and its libm is not documented. Checked
   by `python/tests/test_math.py`.
-- Timestamps are microseconds (UTC). `date_part` and `date_trunc` are
-  computed exactly, checked against DuckDB and Python's calendar by
+- A timestamp is microseconds since 1970-01-01, without a time zone. An
+  instant (`timestampTz`,
+  [D53](decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant))
+  is a kind of its own, at UTC, and the nanosecond precisions are
+  [D61](decisions.md#d61-timestamp-precisions)'s ([Temporal](#temporal)).
+  `date_part` and `date_trunc` are computed exactly, checked against DuckDB and Python's calendar by
   `python/tests/test_time.py`, including at the ends of the nanosecond range.
-  [Temporal](#temporal) gives the dates.
 - Integer `//` from Ibis is exact. Ibis compiles it through doubles
   (`CAST(FLOOR(CAST(a AS DOUBLE) / b) AS BIGINT)`), which is wrong beyond
   2⁵³. Sverify compiles it to integer division.
