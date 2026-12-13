@@ -199,7 +199,7 @@ def run(
     """Run a Substrait JSON plan on Snowflake over `tables`, loaded as
     temporary tables of the plan's names. `conn` is a `snowflake.connector`
     connection; default `connection()`."""
-    from sverify.sql import to_sql
+    from sverify.sql.core import to_sql
     from sverify.sql.snowflake import SNOWFLAKE
 
     sql = to_sql(plan, SNOWFLAKE, deterministic=deterministic, finite=finite)
