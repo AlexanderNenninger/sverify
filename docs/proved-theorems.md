@@ -71,7 +71,8 @@ at most `strCap` (64), the `AVal` lists them; past that it allows any string.
   - A `GROUP BY` of left columns over a join on a key of the right side is
     computed before the join (eager aggregation).
 
-  `sv.verify(...).optimized` is the rewritten plan.
+  `sv.verify(...).rewrites` names the rules applied, and `Report.run` takes
+  the rewrite where its gate lets it ([Optimizations](optimizations.md#when-an-engine-runs-a-rewrite)).
 - Key rules for ASOF, all in `Rel.keys_sound`:
   - `ROW_NUMBER()` with the partition columns is a key
     (`windowRows_rowNumber_key`).

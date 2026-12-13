@@ -125,8 +125,10 @@ class Step:
 @dataclass(frozen=True)
 class Script:
     """A rewrite proposal: the steps, in order, and optionally the plan the
-    proposer expects them to give (Substrait JSON), which the checker's
-    replay must give exactly."""
+    proposer expects them to give (Substrait JSON). The checker confirms the
+    plan where its replay gives it, or where #958's normal form matches it
+    with the replay's result (ruling 429). A bare plan is
+    `Script(steps=(), plan=...)`."""
 
     steps: tuple[Step, ...]
     plan: Any | None = None
@@ -479,9 +481,7 @@ def proposers() -> dict[str, Proposer]:
     return out
 
 
-_BARE_PLAN = (
-    "a plan with no script is confirmed only by a normal form, which is not built yet (#958)"
-)
+_NOT_A_SCRIPT = "a rewrite proposal is a Script; a bare plan is Script(steps=(), plan=...)"
 
 #: How long `propose_rewrite` waits for a proposer, in seconds.
 TIMEOUT = 60.0
@@ -549,8 +549,8 @@ def propose_rewrite(
     `timeout` seconds: a proposer is outside the trusted base, and the report
     stays as it was. A thread cannot be stopped, so a proposer past its
     timeout runs on in the background and its result is dropped. A proposal
-    that is not a `Script` is refused: a bare plan is confirmed only by #958's
-    normal form, which is not built yet.
+    that is not a `Script` is refused; a bare plan is `Script(steps=(),
+    plan=...)`, which #958's normal form confirms (ruling 429).
     """
     p = proposers()[proposer] if isinstance(proposer, str) else proposer
     if "rewrite" not in p.kinds:
@@ -568,6 +568,6 @@ def propose_rewrite(
     if found is None:
         return None
     if not isinstance(found.value, Script):
-        return Proposal(found.proposer, found.value, Confirmation("refused", reason=_BARE_PLAN))
+        return Proposal(found.proposer, found.value, Confirmation("refused", reason=_NOT_A_SCRIPT))
     verdict, plan = confirm(report, found.value)
     return Proposal(found.proposer, found.value, verdict, plan)

@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from sverify._checker import generated_proofs
+from sverify._checker import checker_record
 
 if TYPE_CHECKING:
     from sverify.report import Issue, Report
@@ -48,7 +48,14 @@ def verdict(
         final.
     """
     from sverify.conditions import RelationRows
-    from sverify.report import Meaning, Report, black_boxes_from_json, class_places, tie_places
+    from sverify.report import (
+        Meaning,
+        Report,
+        _rule_ids,
+        black_boxes_from_json,
+        class_places,
+        tie_places,
+    )
     from sverify.routes import probed_version
 
     semantics = context.get("semantics", "portable")
@@ -65,7 +72,8 @@ def verdict(
         _guard_free=out["guard_free"],
         _unchecked=out.get("unchecked"),
         _optimized=out.get("optimized"),
-        _rewrite_names=out.get("rewrites", []),
+        _optimized_rules=_rule_ids(out.get("rewrites", [])),
+        _rewrite_rules=_rule_ids(out.get("run_rules", [])),
         _fk_joins=_fk_joins(out.get("fk_joins"), request.get("columns") or {}),
         _assumed_check=_assumed_check(out.get("assumed_check"), out["issues"]),
         _run_plan=out.get("run_plan"),
@@ -87,7 +95,7 @@ def verdict(
         _engines=out.get("engines"),
         _sorted=out.get("sorted"),
         _sequence_determined=out.get("sequence_determined", False),
-        _generated_proofs=generated_proofs(),
+        _checker=checker_record(),
         _contract=dict(request),
         _transfer=(out.get("transfer") or {}).get("failures") if semantics == "substrait" else None,
         meaning=Meaning._from_json(out.get("meaning")),

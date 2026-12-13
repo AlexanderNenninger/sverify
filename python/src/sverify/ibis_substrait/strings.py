@@ -210,6 +210,16 @@ def _string_find(x: Exprs, op: Any) -> Json:
     arg, sub, one = x(op.arg), x(op.substr), literal(1, dt.int64)
     if op.start is None:
         return call("subtract", [call("strpos", [arg, sub]), one])
+    # Ibis on DuckDB and the reference differ only at a negative start, which no
+    # decision gives a meaning: a start is a non-negative integer literal (D74,
+    # ruling 425).
+    value = op.start.value if isinstance(op.start, ops.Literal) else None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ProducerUnsupported(
+            "find from a start other than a non-negative integer literal is not supported; "
+            "give the start as a literal, or slice the string before the find",
+            construct="function find",
+        )
     # From `start`: `COALESCE(NULLIF(strpos(substring(s, start + 1), t) + start,
     # start), 0) - 1`, -1 when absent.
     start = x(op.start, dt.int64)

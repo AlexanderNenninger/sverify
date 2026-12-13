@@ -198,7 +198,6 @@ def test_the_engines_use_no_more_of_the_toolkits():
 #: private modules (Amendment J): each copy, by module, and the core's original.
 _COPIES = {
     "DUCKDB_ONLY": (("sverify_polars.engine", "sverify_spark.dialect"), "sverify._unsupported"),
-    "ISSUE_1725": (("sverify_spark.dialect",), "sverify._unsupported"),
     "ISSUE_2849": (("sverify_polars", "sverify_spark"), None),
 }
 

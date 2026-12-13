@@ -9,7 +9,7 @@ from pathlib import PureWindowsPath
 import pytest
 
 from sverify._scan import file_uri_path, local_path
-from sverify.io.delta import _basename
+from sverify.io.delta import _basename, _file_uris
 
 
 @pytest.mark.parametrize(
@@ -56,3 +56,40 @@ def test_a_file_uri_on_another_host_is_no_local_path():
     read as `/otherhost/x` here, so it is no local path (the review of #2280)."""
     assert local_path("file://otherhost/share/x.parquet") is None
     assert local_path("file://localhost/tmp/x.parquet") == "/tmp/x.parquet"
+
+
+@pytest.mark.parametrize(
+    ("root", "path"),
+    [
+        ("/data/lake/orders", "../other/part-2.parquet"),
+        ("/data/lake/orders", "/elsewhere/part-3.parquet"),
+        ("/data/lake/orders", "file:///elsewhere/part-3.parquet"),
+        ("/data/lake/orders", "../orders2/part-4.parquet"),
+        ("s3://bucket/orders", "file:///elsewhere/part-3.parquet"),
+        ("s3://bucket/orders", "s3://other-bucket/x.parquet"),
+        ("s3://bucket/orders", "../../other-bucket/x.parquet"),
+    ],
+)
+def test_a_log_cannot_point_a_scan_outside_its_table(root, path):
+    """A Delta log names its files, and the native scan reads them: one
+    outside the table's directory, or outside its bucket, makes the read
+    fall back (#3706)."""
+    assert _file_uris(root, ["part-1.parquet", path]) is None
+
+
+def test_the_files_of_a_table_keep_their_paths():
+    root = "/data/lake/orders"
+    got = _file_uris(
+        root, ["part-1.parquet", "k=a%20b/part-2.parquet", "file:///data/lake/orders/p"]
+    )
+    assert got == {
+        "part-1.parquet": "/data/lake/orders/part-1.parquet",
+        "k=a%20b/part-2.parquet": "/data/lake/orders/k=a b/part-2.parquet",
+        "file:///data/lake/orders/p": "/data/lake/orders/p",
+    }
+    # Delta allows absolute paths: in the table's bucket they stay.
+    remote = _file_uris("s3://bucket/orders", ["p.parquet", "s3://bucket/shared/q.parquet"])
+    assert remote == {
+        "p.parquet": "s3://bucket/orders/p.parquet",
+        "s3://bucket/shared/q.parquet": "s3://bucket/shared/q.parquet",
+    }
