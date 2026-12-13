@@ -1859,9 +1859,8 @@ class Exprs:
                 return Val(lowering.native("Substrait.UnFn.fround", e), t, a.issues)
             # `|x|`, which a split double's partial rows report (#428).
             if name == "abs":
-                # The reference's `if x < 0 then -x else x`: `abs(-0.0)` is `-0.0`, as it is
-                # in the written SQL (Polars's own `abs` gives `+0.0`).
-                return Val(pl.when(e < 0.0).then(-e).otherwise(e), t, a.issues)
+                # D57: `abs(-0.0)` is `+0.0`, as Polars's own `abs` gives (polars-abs-zero).
+                return Val(e.abs(), t, a.issues)
             if name in FMATH_NATIVE or name in FMATH_LOGS:
                 return self.fmath(name, a)
         raise Unsupported(f"unsupported function {name}/1 on {t}")
