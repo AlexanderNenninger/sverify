@@ -1688,12 +1688,13 @@ Interim limits, until step D50-d (a gate for 1.0):
   depth 4 took 5,171 s in the checker. Since the lift has the eager value
   wherever the eager reading returns (`Expr.andLift_refines`), a plan proved
   under the cap stays proved when D50-d lifts the lower levels.
-  Dated 2026-12-13: the cap is a stated limit wherever D50-d binds nothing. D50-d binds
-  a filter's condition without a subquery, and a projection without a subquery or a
-  window function. The maintainer approved the limit for `JOIN … ON` conditions and
-  lambda bodies (2026-11-19), and for a filter's condition or a projection that holds a
-  subquery, a projection with a window function, and an aggregate's expressions
-  (2026-12-13).
+  Dated 2026-12-13: D50-d binds a filter's condition without a subquery, and a
+  projection without a subquery or a window function. Elsewhere the cap stays, and the
+  maintainer approved it as a stated limit for `JOIN … ON` conditions and
+  lambda bodies (2026-11-19), and for a filter whose condition holds a subquery, a
+  projection with a window function, and an aggregate's expressions (2026-12-13). A
+  projection that holds a subquery is capped the same way and awaits the maintainer's
+  word.
 - The analysis proves zero and null guards (`x <> c`, `0 <= c < x`). A pattern
   guard before a string cast (`s LIKE '1%' AND CAST(s AS BIGINT) > 1`) runs
   correctly on the engines, but stays an inferred precondition.
