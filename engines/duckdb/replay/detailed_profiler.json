@@ -12,6 +12,6 @@
     {"file": "detailed_profiler/test_detailed_profiler.test", "line": 32, "sql": "SELECT min (a + a ) FROM exprtest", "expected": "ok", "duckdb": "[[\"84\"]]", "lean": "[[\"84\"]]", "engine": "[[\"84\"]]", "cls": "agree"},
     {"file": "detailed_profiler/test_detailed_profiler.test", "line": 35, "sql": "SELECT a FROM exprtest WHERE a BETWEEN 43 AND 44", "expected": "ok", "duckdb": "[[\"43\"]]", "lean": "[[\"43\"]]", "engine": "[[\"43\"]]", "cls": "agree"},
     {"file": "detailed_profiler/test_detailed_profiler.test", "line": 38, "sql": "SELECT CASE a WHEN 42 THEN 100 WHEN 43 THEN 200 ELSE 300 END FROM exprtest", "expected": "ok", "duckdb": "[[\"100\"], [\"200\"], [\"300\"], [\"300\"]]", "lean": "[[\"100\"], [\"200\"], [\"300\"], [\"300\"]]", "engine": "[[\"100\"], [\"200\"], [\"300\"], [\"300\"]]", "cls": "agree"},
-    {"file": "detailed_profiler/test_detailed_profiler.test", "line": 45, "sql": "SELECT COUNT(*) > 0 FROM read_csv('/tmp/sverify-slt-1t11jz3y/test.txt', columns={'c': 'VARCHAR'}, delim='', header=0, q…", "cls": "refused", "reason": "lift: SqlUnsupported: FROM READ_CSV('/tmp/sverify-slt-1t11jz3y/test.txt', \"columns\" ...: only the inputs' tables can be…"}
+    {"file": "detailed_profiler/test_detailed_profiler.test", "line": 45, "sql": "SELECT COUNT(*) > 0 FROM read_csv('/tmp/sverify-slt-mo9_8swg/test.txt', columns={'c': 'VARCHAR'}, delim='', header=0, q…", "cls": "refused", "reason": "lift: SqlUnsupported: FROM READ_CSV('/tmp/sverify-slt-mo9_8swg/test.txt', \"columns\" ...: only the inputs' tables can be…"}
   ]
 }
