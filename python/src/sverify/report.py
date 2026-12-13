@@ -925,8 +925,9 @@ class Report:
     transfer check from each other profile. None from a checker without it."""
     _checker: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
     """The checker that made this report (`sverify._checker.checker_record`,
-    #3705): `generated_proofs`, its binary's `sha256` and its `source`. Empty
-    in a report read back from one written before 1.0."""
+    #3705): `generated_proofs`, its binary's `sha256` and its `source`, and
+    the host it ran on, its `platform` and `libm` (#3794). Empty in a report
+    read back from one written before 1.0."""
 
     @property
     def _generated_proofs(self) -> bool | None:
