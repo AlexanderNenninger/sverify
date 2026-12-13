@@ -112,24 +112,32 @@ def where(table: str, conditions: str) -> str:
     `requires`, or, on the context, the `requires` keyed by each parameter
     they read, where `_` is the parameter (ruling 434, C1 and C6):
     `_.param1 < 10` becomes `requires={param1: [_ < 10]}`. A condition that
-    reads no parameter is on the clock, which no contract can state yet (K7,
-    ruling 436 V1): its text names the fixes that exist instead."""
+    reads the clock, or no parameter, is on the clock, which no contract can
+    state yet (K7, ruling 436 V1): its text names the fixes that exist
+    instead, after the parameters' form where the others have one."""
     if table != CONTEXT:
         return f"{conditions} in the requires of {table!r}"
     by: dict[str, list[str]] = {}
+    clock = False
     for c in re.findall(r"`([^`]*)`", conditions) or [conditions]:
         names = list(dict.fromkeys(re.findall(r"\b_\.(param\d+)\b", c)))
-        if not names:
-            return ON_CLOCK
+        # A condition that reads the clock is not statable, even beside a
+        # parameter (K7: statable when it reads parameters only).
+        if not names or re.search(rf"\b_\.({'|'.join(CLOCK)})\b", c):
+            clock = True
+            continue
         if len(names) == 1:
             by.setdefault(names[0], []).append(re.sub(rf"\b_\.{names[0]}\b", "_", c))
         else:  # several parameters: each by its own name
             by.setdefault(names[0], []).append(re.sub(r"\b_\.", "", c))
+    if not by:
+        return ON_CLOCK
     entries = ", ".join(f"{n}: [{', '.join(cs)}]" for n, cs in by.items())
-    return (
+    stated = (
         f"requires={{{entries}}}, keyed by the ibis.param shown as {' and '.join(by)} "
         f"({ON_PARAMETER})"
     )
+    return f"{stated}; on the clock, {ON_CLOCK}" if clock else stated
 
 
 def keyed(requires: Any) -> tuple[Any, dict[Any, Sequence[Any]]]:

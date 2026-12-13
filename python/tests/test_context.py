@@ -632,23 +632,35 @@ def test_a_condition_on_the_clock_is_never_suggested_in_the_parameter_form():
     assert _context.where(_context.CONTEXT, "`(_.param1 < 10)`").startswith(
         "requires={param1: [(_ < 10)]}"
     )
+    mixed = _context.where(_context.CONTEXT, "`(_.now < 10)`, `(_.param1 < 10)`")
+    assert mixed.startswith("requires={param1: [(_ < 10)]}")
+    assert mixed.endswith(f"on the clock, {_context.ON_CLOCK}")
+    both = _context.where(_context.CONTEXT, "`(_.now < _.param1)`")
+    assert both == _context.ON_CLOCK
 
 
-@pytest.mark.parametrize(
-    "build",
-    [
-        lambda t: t.select(x=ibis.now() + ibis.interval(seconds=10**12)),
-        lambda t: t.select(x=ibis.today() + ibis.interval(days=10**6)),
-        lambda t: t.select(x=ibis.now().epoch_seconds() * t.qty),
-    ],
-    ids=["now plus", "today plus", "now times a column"],
-)
-def test_arithmetic_on_the_clock_asks_for_no_condition_a_contract_cannot_state(build):
-    """Ruling 436, V1: where the clock's arithmetic can overflow, a need on
-    the clock, if the inference gives one, says no contract can state it, and
-    the report suggests no `requires` for the context."""
+#: Clock arithmetic that can leave the reference's dates, and whether the
+#: inference gives a need on the clock, as a homelab probe at #4108's head
+#: found it (ruling 436, V1): a date's day arithmetic bounds `today`; the
+#: product's bound lands on `qty`; the two `now` forms get no need.
+CLOCK_ARITHMETIC = {
+    "today plus": (lambda t: t.select(x=ibis.today() + ibis.interval(days=10**6)), True),
+    "today minus": (lambda t: t.select(x=ibis.today() + ibis.interval(days=-7)), True),
+    "now times a column": (lambda t: t.select(x=ibis.now().epoch_seconds() * t.qty), False),
+    "now plus": (lambda t: t.select(x=ibis.now() + ibis.interval(seconds=10**12)), False),
+    "now minus": (lambda t: t.select(x=ibis.now() + ibis.interval(hours=-1)), False),
+}
+
+
+@pytest.mark.parametrize("case", CLOCK_ARITHMETIC)
+def test_arithmetic_on_the_clock_asks_for_no_condition_a_contract_cannot_state(case):
+    """Ruling 436, V1: a need on the clock says no contract can state it and
+    names the fixes, and the report suggests no `requires` for the context.
+    Where the inference gives no need on the clock, the case pins that."""
+    build, on_the_clock = CLOCK_ARITHMETIC[case]
     t = ibis.table({"qty": "int64"}, name="t")
     report = sv.verify(build(t), on_inferred="error")
     on_clock = [n for n in report.needs if n.table == _context.CONTEXT]
-    assert all(_context.ON_CLOCK in n.text for n in on_clock)
+    assert bool(on_clock) == on_the_clock
+    assert all(n.column in _context.CLOCK and _context.ON_CLOCK in n.text for n in on_clock)
     assert _context.CONTEXT not in report.suggested_requires

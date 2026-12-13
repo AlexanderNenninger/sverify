@@ -3154,8 +3154,11 @@ class ColumnFacts:
 
 
 def _beyond(k: int, span: tuple[int, int], upper: bool) -> bool:
-    """Whether a bound reaches the edge of `span` on its own side."""
-    return k >= span[1] if upper else k <= span[0]
+    """Whether a bound reaches the edge of `span` on its own side, or lies
+    past its other edge, where no value of the type is (an output that always
+    raises, such as `now() + 10**12` seconds, ruling 436 V1)."""
+    lo, hi = span
+    return (k >= hi or k < lo) if upper else (k <= lo or k > hi)
 
 
 def _bound_value(k: int | None, abstract: Mapping[str, Any], dtype: Any, upper: bool) -> Any:
