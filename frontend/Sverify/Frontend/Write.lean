@@ -319,8 +319,10 @@ def writeLitBody (k : WKind) (v : Value) : Json :=
   | .time, .null => obj [("null", obj [("precisionTimestamp", obj [("precision", toJson 6)])])]
   -- A timestamp in nanoseconds is a count of nanoseconds, at precision 9 (ruling 457): only a
   -- virtual table's cell has one, and the parser reads it in its column's unit.
-  | .timeNs, .ts ns | .instantNs, .ts ns =>
+  | .timeNs, .ts ns =>
     obj [("precisionTimestamp", obj [("precision", toJson 9), ("value", toJson (toString ns))])]
+  | .instantNs, .ts ns =>
+    obj [("precisionTimestampTz", obj [("precision", toJson 9), ("value", toJson (toString ns))])]
   | .timeNs, .null | .instantNs, .null => obj [("null", kindType k.toKind)]
   | .date, .null => obj [("null", obj [("date", obj [])])]
   | .interval, .null => obj [("null", obj [("intervalDayToSecond", obj [("precision", toJson 6)])])]

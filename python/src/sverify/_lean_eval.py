@@ -94,8 +94,10 @@ def typed_code(t: dict, v: int) -> dict:
     elsewhere. The model's values have their kinds, so a code alone is an
     integer (#923)."""
     if "precisionTimestamp" in t or "timestamp" in t or "precisionTimestampTz" in t:
-        p = 9 if _nanos(t) else 6
-        return {"literal": {"precisionTimestamp": {"precision": p, "value": str(v)}}}
+        if _nanos(t):
+            tag = "precisionTimestampTz" if "precisionTimestampTz" in t else "precisionTimestamp"
+            return {"literal": {tag: {"precision": 9, "value": str(v)}}}
+        return {"literal": {"precisionTimestamp": {"precision": 6, "value": str(v)}}}
     if "date" in t:
         return {"literal": {"date": v}}
     if "precisionTime" in t or "time" in t:

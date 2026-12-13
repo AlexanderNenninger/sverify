@@ -101,6 +101,20 @@ def test_a_nanosecond_cell_is_read_and_written_with_its_nanoseconds():
     assert json.dumps(_cell(9, NANOS)).replace(" ", "") in out.replace(" ", ""), out
 
 
+def test_a_zoned_nanosecond_cell_is_written_with_its_zone():
+    """A cell of a `precision_timestamp_tz(9)` column is written as one, as the parser checks
+    a cell against its column."""
+    plan = json.loads(to_substrait_json(NS))
+    (read,) = _reads(plan)
+    types = read["baseSchema"]["struct"]["types"]
+    for i, ty in enumerate(types):
+        types[i] = {"precisionTimestampTz": ty["precisionTimestamp"]}
+    cell = {"precisionTimestampTz": {"precision": 9, "value": str(NANOS)}}
+    code, out, err = run_checker(("--write",), _values(plan, [cell, cell]))
+    assert code == 0, err
+    assert json.dumps(cell).replace(" ", "") in out.replace(" ", ""), out
+
+
 @pytest.mark.parametrize(
     ("column", "cell"),
     [
