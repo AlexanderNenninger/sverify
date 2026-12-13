@@ -23,6 +23,11 @@ variable [Boxes.Ambient]
 
 /-! ## The loose plan has the rows -/
 
+theorem Rel.AllowedI.filter_true {t : ProfileTable} {I : Impl} {cat : Catalog} {r : Rel}
+    {i : Relation} (h : r.AllowedI t I cat i) :
+    (Rel.filter r (.lit (.bool true))).AllowedI t I cat i :=
+  ⟨i, h, by simp [Expr.eval, Value.isTrue]⟩
+
 /-- `loose` of a plan `Rel.looseExact` admits has, for each result `t` allows, one with
 the same rows. -/
 theorem Rel.looseExact_memI {t : ProfileTable} {cat : Catalog} :
@@ -64,7 +69,7 @@ theorem Rel.looseExact_memI {t : ProfileTable} {cat : Catalog} :
     obtain ⟨x', hx', hex⟩ := looseExact_memI h.1 hx
     obtain ⟨y', hy', hey⟩ := looseExact_memI h.2 hy
     refine ⟨x'.flatMap fun row => leftJoinRow on (b.loose.arity cat) y' row,
-      ⟨x', y', hx', hy', .refl _⟩, fun row => ?_⟩
+      ⟨x', y', hx', hy'.filter_true, .refl _⟩, fun row => ?_⟩
     rw [hp.mem_iff]
     simp only [List.mem_flatMap, mem_leftJoinRow, loose_arity]
     have hy : ∀ (P : Row → Prop), (∀ z ∈ y', P z) ↔ ∀ z ∈ y, P z :=
@@ -293,10 +298,10 @@ theorem Rel.sub_looseI {t : ProfileTable} {cat : Catalog} :
     simp only [looseSubI, Bool.and_eq_true] at hs
     obtain ⟨x', hx', hsx⟩ := sub_looseI hs.1.1 hx
     obtain ⟨y', hy', hey⟩ := looseExact_memI hs.1.2 hy
-    refine ⟨_, ⟨x', y', hx', hy', .refl _⟩, fun row hr => ?_⟩
+    refine ⟨_, ⟨x', y', hx', hy'.filter_true, .refl _⟩, fun row hr => ?_⟩
     obtain ⟨u, hu, h⟩ := List.mem_flatMap.mp (hp.mem_iff.mp hr)
     refine List.mem_flatMap.mpr ⟨u, hsx u hu, ?_⟩
-    rw [loose_arity]
+    rw [arity_filter, loose_arity]
     rw [mem_leftJoinRow] at h ⊢
     rcases h with ⟨z, hz, ht, rfl⟩ | ⟨hn, rfl⟩
     · exact .inl ⟨z, (hey z).mpr hz, ht, rfl⟩
