@@ -11,7 +11,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -80,7 +80,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -102,7 +102,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -130,7 +130,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -155,7 +155,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "class": "observed",
@@ -183,7 +183,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -211,7 +211,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "class": "shim",
@@ -236,7 +236,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "class": "shim",
@@ -261,7 +261,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "class": "shim",
@@ -287,7 +287,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -317,7 +317,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -354,7 +354,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -433,7 +433,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -455,7 +455,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -483,7 +483,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -508,7 +508,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -541,7 +541,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -578,7 +578,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -605,7 +605,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -686,7 +686,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -730,7 +730,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -762,7 +762,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -797,7 +797,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -832,7 +832,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -866,7 +866,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -917,7 +917,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -939,7 +939,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "class": "observed",
@@ -1014,7 +1014,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -1045,7 +1045,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -1076,7 +1076,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
@@ -1145,7 +1145,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "class": "observed",
@@ -1167,7 +1167,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -1189,7 +1189,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -1211,7 +1211,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "outcome": "refused",
@@ -1241,7 +1241,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: the checker cannot check under semantics=\"snowflake\" yet (#444); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
       },
       "spark": {
         "causes": [
