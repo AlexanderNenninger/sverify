@@ -1,8 +1,9 @@
-### `Dialect.asof_join` can take the two sides' aliases
+### `Dialect.asof_join` takes the two sides' aliases and kinds
 
-- `Dialect.asof_join` has two keyword parameters, `aliases` and `kinds`: the
-  names of the two sides and the kinds their keys and `on` columns are
-  compared at. A dialect gets them where it sets `Dialect.asof_sides`, as
-  Spark's does to write the join as one relation over both sides
-  ([#3933](https://github.com/AlexanderNenninger/sverify/issues/3933)). A
-  dialect without the flag is called as before.
+- Breaking for a dialect plugin: `Dialect.asof_join` has two more
+  parameters, keyword-only and required: `aliases`, the names of the two
+  sides, and `kinds`, the kinds their keys and `on` columns are compared at.
+  Spark's dialect needs them to write the join as one relation over both
+  sides ([#3933](https://github.com/AlexanderNenninger/sverify/issues/3933));
+  a dialect that writes its engine's own as-of join takes them and reads
+  neither.

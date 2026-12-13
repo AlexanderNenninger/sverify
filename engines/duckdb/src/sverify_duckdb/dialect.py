@@ -170,11 +170,11 @@ class DuckDBDialect(Dialect):
         on: tuple[str, str],
         outer: bool,
         *,
-        aliases: tuple[str, str] | None = None,
-        kinds: Sequence[Kind] = (),
+        aliases: tuple[str, str],
+        kinds: Sequence[Kind],
     ) -> str:
-        # DuckDB's own join over the two sides, which needs neither their
-        # aliases nor the compared kinds (`Dialect.asof_sides`).
+        # DuckDB's own join over the two sides, which reads neither their
+        # aliases nor the compared kinds.
         cond = " AND ".join([*(f"{a} = {b}" for a, b in eqs), f"{on[0]} >= {on[1]}"])
         return f"{left} ASOF {'LEFT ' if outer else ''}JOIN {right} ON {cond}"
 

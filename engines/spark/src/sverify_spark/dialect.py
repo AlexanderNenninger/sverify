@@ -313,7 +313,6 @@ class SparkDialect(Dialect):
     # Spark 4.3's own `ASOF JOIN` scans a key group once per left row
     # (spark-asof-union-window, spark-asof-join-scan; ruling 440).
     native_asof: ClassVar[bool] = True
-    asof_sides: ClassVar[bool] = True
     # Spark orders a NULL element of a list lowest (spark-list-order).
     list_sort_keys: ClassVar[bool] = False
     list_constructor: ClassVar[bool] = True
@@ -344,8 +343,8 @@ class SparkDialect(Dialect):
         on: tuple[str, str],
         outer: bool,
         *,
-        aliases: tuple[str, str] | None = None,
-        kinds: Sequence[Kind] = (),
+        aliases: tuple[str, str],
+        kinds: Sequence[Kind],
     ) -> str:
         """The join as one sort (spark-asof-union-window, ruling 440): a
         derived table under the left alias that holds the left side's columns
@@ -370,7 +369,6 @@ class SparkDialect(Dialect):
         cast on both sides to the type of the kind they are compared at, and
         each side's rows travel in a struct of their own, beside an untyped
         NULL that takes the other struct's type as it is."""
-        assert aliases is not None and len(kinds) == len(eqs) + 1
         la, ra = aliases
         q = self.quote
         side, lrow, rrow, match = q("_asof_side"), q("_asof_l"), q("_asof_r"), q("_asof_m")

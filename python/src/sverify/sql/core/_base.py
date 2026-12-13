@@ -1287,16 +1287,6 @@ class Dialect:
     engine's own as-of join takes, runs as the plan states it. A dialect
     without it refuses the plan (ruling 424, amendment E)."""
 
-    asof_sides: ClassVar[bool] = False
-    """The dialect's `asof_join` takes the two sides' aliases and the kinds
-    their keys and `on` columns are compared at (`aliases`, `kinds`): it
-    writes the join as a relation of its own over both sides, where an
-    engine's own join needs neither.
-
-    The flag keeps the hook's change additive (F416): a dialect without it is
-    called as before. It goes at the next `PLUGIN_API` bump, when `asof_join`
-    takes the two parameters for every dialect (#3872)."""
-
     def asof_join(
         self,
         left: str,
@@ -1305,8 +1295,8 @@ class Dialect:
         on: tuple[str, str],
         outer: bool,
         *,
-        aliases: tuple[str, str] | None = None,
-        kinds: Sequence[Kind] = (),
+        aliases: tuple[str, str],
+        kinds: Sequence[Kind],
     ) -> str:
         """The as-of join of `left` and `right` as a FROM clause (DuckDB's
         `left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`): per
@@ -1315,9 +1305,10 @@ class Dialect:
 
         Above it the writer reads a left column as `<left alias>.<column>`
         and a matched right column as `<right alias>.<column>`, NULL for a
-        left row without a match. `aliases` are those two names and `kinds`
-        the kinds of the keys and then of `on`, the same on both sides; a
-        dialect gets them where it sets `asof_sides`."""
+        left row without a match. `aliases` are those two names, and `kinds`
+        the kinds of the keys and then of `on`, the same on both sides: what a
+        dialect needs to write the join as a relation of its own over both
+        sides, and an engine's own join does not read."""
         raise self.not_written("an ASOF JOIN")
 
     def union_all(self, *branches: str) -> str:
@@ -5132,16 +5123,12 @@ class _Writer:
         ]
         eqs = [(self.ref(la, self.c(a)), self.ref(ra, self.c(b))) for a, b in site.keys]
         on = (self.ref(la, self.c(site.lon)), self.ref(ra, self.c(site.ron)))
-        if d.asof_sides:
-            lks = kinds(site.left)
-            compared = [k for k in (lks[c] for c in (*(a for a, _ in site.keys), site.lon)) if k]
-            rks = kinds(site.right)
-            # `native_asof` refused a column of no kind, and sides of two kinds.
-            assert len(compared) == len(site.keys) + 1
-            assert compared == [rks[c] for c in (*(b for _, b in site.keys), site.ron)]
-            join = d.asof_join(lsub, rsub, eqs, on, site.outer, aliases=(la, ra), kinds=compared)
-        else:
-            join = d.asof_join(lsub, rsub, eqs, on, site.outer)
+        lks, rks = kinds(site.left), kinds(site.right)
+        compared = [k for k in (lks[c] for c in (*(a for a, _ in site.keys), site.lon)) if k]
+        # `native_asof` refused a column of no kind, and sides of two kinds.
+        assert len(compared) == len(site.keys) + 1
+        assert compared == [rks[c] for c in (*(b for _, b in site.keys), site.ron)]
+        join = d.asof_join(lsub, rsub, eqs, on, site.outer, aliases=(la, ra), kinds=compared)
         within = None
         if site.bound is not None:
             nl = arity(site.left)
