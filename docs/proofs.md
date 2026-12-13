@@ -276,6 +276,7 @@ as the guard. Engines-common and the modules below import it as
 | `Bytes.lean` | The data size of a relation, each cell rounded up to its column kind's slot (`Value.cellSize`, `Kind.slot`), and its bound from the abstract values (`AVal.cellMax_sound`, `Rel.bytes_le_allowed`; #219, ruling 399) |
 | `Keys.lean` | Derived keys and functional dependencies, in one walk, and window tie-breaking |
 | `KeysAllowed.lean` | Derived keys and functional dependencies on every result the reference allows (`Rel.keysFds_sound_allowed`), and the window keys sound there (`Rel.keyedWindows_soundAllI`) |
+| `KindsAllowed.lean` | Row kinds on every result the reference allows (`Rel.allowed_kinds`), as `Rel.kinds_sound` proves them for `Rel.eval`'s rows |
 | `LeftFkAllowed.lean` | The foreign-key rewrite on every result the reference allows: `Rel.fkLeft_allowed`, `contract_sound_allowed_fk` |
 | `Taint.lean` | Which output columns, rows and order the sources (options without a basis) can move: `Rel.taint`, `TaintSources.ofReset` (ruling 384) |
 | `TaintSim.lean` | The taint's simulation: where two tables and two function sets differ only at the sources, each result of one agrees with a result of the other on the clean columns, up to the order where the order is tainted (`Rel.taint_sim`, ruling 384 S1) |
