@@ -219,7 +219,7 @@ def _on_parameter(c: Any, p: Any, key: str) -> ir.BooleanValue:
     if isinstance(c, Deferred):
         c = c.resolve(p.to_expr())
     if not isinstance(c, ir.BooleanValue):
-        what = getattr(c, "label", None) or type(c).__name__
+        what = getattr(c, "_label", None) or type(c).__name__
         raise ValueError(
             f"requires: {what} under {key} is not supported: a parameter's condition is an "
             "Ibis boolean expression, such as _ > 0; unique, references and max_rows hold of "

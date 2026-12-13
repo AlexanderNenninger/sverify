@@ -19,6 +19,7 @@ from typing import Any
 
 import sqlglot as sg
 from sqlglot.optimizer.scope import Scope, traverse_scope
+from sverify import label
 from sverify.errors import ConditionError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
@@ -609,7 +610,7 @@ class _Checker:
                 except (UnsupportedError, ValueError) as e:
                     requires[t] = [x for x in requires[t] if x is not c]
                     res.not_assumed.append(
-                        f"{t}: {_label(c)}: sverify cannot read it ({_first_line(e)})"
+                        f"{t}: {label(c)}: sverify cannot read it ({_first_line(e)})"
                     )
         for tr, cs in ensures:
             if tr.status == "not_checked":
@@ -631,15 +632,15 @@ class _Checker:
         dropped = False
         for name, err in e.errors.items():
             for t, cs in requires.items():
-                hit = [c for c in cs if _label(c) == name]
+                hit = [c for c in cs if label(c) == name]
                 if hit:
                     requires[t] = [c for c in cs if c not in hit]
                     res.not_assumed.append(
-                        f"{t}: {_label(hit[0])}: sverify cannot read it ({_first_line(err)})"
+                        f"{t}: {label(hit[0])}: sverify cannot read it ({_first_line(err)})"
                     )
                     dropped = True
             for tr, cs in ensures:
-                if tr.status != "not_checked" and any(_label(c) == name for c in cs):
+                if tr.status != "not_checked" and any(label(c) == name for c in cs):
                     tr.skip(f"sverify cannot read its condition: {_first_line(err)}")
                     dropped = True
         return dropped
@@ -955,11 +956,6 @@ def _why(c: Any, engine: str) -> str:
         return c.why
     why = _WHY.get(c.reason)
     return why.format(engine=engine) if why else f"sverify only knows it is {c.value}"
-
-
-def _label(c: Any) -> str:
-    """A condition as the keys of `ConditionError.errors` name it."""
-    return c if isinstance(c, str) else c.label
 
 
 def _user_table(name: str, checker: _Checker) -> str:
