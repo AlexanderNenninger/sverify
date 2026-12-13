@@ -4,12 +4,12 @@
   "license": "MIT",
   "module": "operations__test_over",
   "summary": {
-    "agree": 1,
+    "agree": 2,
     "disagree": 0,
     "unattributed": 0,
     "refused": 2,
     "unproved": 0,
-    "skipped": 41
+    "skipped": 40
   },
   "results": {
     "test_agg_after_scalar_over[in-memory]": {
@@ -83,8 +83,8 @@
       "reason": "translator: Over of Literal"
     },
     "test_over_duplicate_name_27443[expr5]": {
-      "outcome": "skipped",
-      "reason": "lean: the data leaves a choice not listed"
+      "outcome": "agree",
+      "collects": 2
     },
     "test_over_duplicate_name_27443[expr6]": {
       "outcome": "skipped",
