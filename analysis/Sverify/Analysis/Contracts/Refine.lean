@@ -608,7 +608,7 @@ theorem absV_float (a : Int) : ∃ b, absV (.float a) = .float b ∧
   by_cases ha : FloatCode.canon a < 0
   · exact ⟨FloatCode.negI a, by simp [absV, e, ha, UnFn.apply], by rw [canon_negI_of_neg ha]; simp [ha]⟩
   · by_cases hz : FloatCode.canon a = 0
-    · exact ⟨0, by simp [absV, e, z, ha, hz, Value.isTrue], by simp [ha, hz, FloatCode.canon_zero]⟩
+    · exact ⟨0, by simp [absV, e, z, hz, Value.isTrue], by simp [hz, FloatCode.canon_zero]⟩
     · exact ⟨a, by simp [absV, e, z, ha, hz, Value.isTrue], by simp [ha]⟩
 
 theorem absF_lt {v : Value} {c : Int}
