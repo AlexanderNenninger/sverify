@@ -23,13 +23,14 @@ import sverify as sv
 from _pipelines import arrow_table as table
 from _pipelines import rows
 from _sql_lift import CUSTOMER_ROWS, CUSTOMERS, ORDER_ROWS, ORDERS, SCHEMAS, TABLES
+from sverify._lean_eval import lean_values
 from sverify.engine import run_checker
 from sverify.engines import UnsupportedError
 from sverify.errors import VerificationError
 from sverify.io import StaticSource
 from sverify.plan_json import Unsupported as Refused
 from sverify.sql_lift import DUCKDB, PORTABLE
-from sverify.testing import LeanRaised, lean_values
+from sverify.testing import LeanRaised
 from sverify_dev import catalogue, slt
 from sverify_dev.lift import check, duckdb_result, order_keys, same_rows, score
 from sverify_duckdb.sql import lift_duckdb as lift
@@ -982,7 +983,7 @@ def _signed(v: Any) -> Any:
 def test_a_zeros_sign_is_duckdbs(query):
     """The lift's `Rel.eval` gives DuckDB's zero, its sign included (#2799,
     duckdb-literal-sign)."""
-    from sverify.testing import inline_tables
+    from sverify._lean_eval import inline_tables
 
     schema = {"r": ibis.schema({"k": "int64", "x": "float64"})}
     plan = lift(query, schema).plan

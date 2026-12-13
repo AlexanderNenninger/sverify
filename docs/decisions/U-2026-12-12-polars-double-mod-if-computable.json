@@ -1,0 +1,16 @@
+{
+  "id": "U-2026-12-12-polars-double-mod-if-computable",
+  "date": "2026-12-12",
+  "decided_by": "user",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "Polars's double `%` may be refused for now, and is included again if a reasonably computable model of it is found. The user's words: \"double % was weird on polars. If we can get to a reasonably computable model we can include it.\"",
+  "issues": [
+    3909
+  ],
+  "prs": [
+    3887
+  ],
+  "source": "The maintainer's answer of 2026-12-12 in the coordinating session to the theory advisor's question on ruling 432, as that session relayed it to the theory advisor.",
+  "note": "The question was whether a double `%` with no verified route on Polars is acceptable for 1.0, given the parity ruling of 2026-11-28. F432's refusal stands. #3909 (milestone 1.0 Release, not a gate) holds the two routes F432 names for lifting it; the theory advisor makes the design call before it is built: which route, and what reasonably computable means in proof and analysis cost."
+}

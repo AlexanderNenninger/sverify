@@ -25,11 +25,11 @@ The engine is fixed to one minor version, DuckDB 2.0, the one its facts probe ([
 
 ## What sverify proves on DuckDB
 
-Sverify verifies a plan under the reference profile and runs it on DuckDB as SQL that a generated lowering writes. The lowering's entries are proved against a model of DuckDB's functions. The proof states the result: for a plan proved never to raise, DuckDB returns what the reference computes. The code that writes the SQL is tested against the reference and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
+Sverify verifies a plan under the reference profile and runs it on DuckDB as SQL that a generated lowering writes. The lowering's entries are proved against a model of DuckDB's functions: for a plan proved never to raise, DuckDB returns what the reference computes. The code that writes the SQL is tested against the reference and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
 With `semantics="duckdb"`, `verify` proves the plan's meaning under DuckDB's profile. The route then says how the proof reaches DuckDB ([Verifying: the two paths](verifying.md)).
 
-## The profile in plain words
+## DuckDB's profile
 
 DuckDB's profile states what DuckDB 2.0 computes under its default settings, from its [facts](../engines/duckdb/facts):
 
@@ -39,7 +39,7 @@ DuckDB's profile states what DuckDB 2.0 computes under its default settings, fro
 - Casts of doubles to integers round half to even, and casts of decimals round half away from zero ([R9](../engines/duckdb/facts/duckdb-R9.json)).
 - A sum of doubles adds in the order the parallel plan delivers ([sum-double](../engines/duckdb/facts/duckdb-sum-double.json)), so the proof allows it within the plan's float bound.
 
-Each engine profile stands beside the others; none refines another or the reference ([Engine profiles](engine-profiles.md)).
+The engine profiles are siblings, and no engine profile refines another or the reference ([Engine profiles](engine-profiles.md)).
 
 ## Shims
 
@@ -66,7 +66,7 @@ The counts and each option's class are in the [realizability table](realizabilit
 
 ## Known engine differences
 
-The facts record each difference with its evidence and the engine version. The ones that shape a plan:
+The facts record each difference with its evidence and the engine version. These differences shape a plan:
 
 - Integer `SUM` returns a `HUGEINT` that never overflows at 64 bits, so the written SQL casts the result back and raises past `i64` ([R6](../engines/duckdb/facts/duckdb-R6.json)).
 - Integer `AVG` is a `DOUBLE` within a bound of the exact mean ([avg-int](../engines/duckdb/facts/duckdb-avg-int.json)).

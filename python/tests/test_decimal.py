@@ -21,10 +21,9 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
-from sverify._lean_eval import LeanRaised
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify.engine import connect, put_table, run_checker, run_plan, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import inline_tables, lean_values
 
 TABLES = {
     "t": pa.table(

@@ -52,7 +52,8 @@ def _field(x: Exprs, op: Any) -> Json:
     if op.rel not in x.offsets:
         raise ProducerUnsupported(
             f"column {op.name} refers to a relation outside its input "
-            "(correlated subqueries are only supported in EXISTS)",
+            "(a correlated subquery is supported in EXISTS, and as a scalar subquery of "
+            "aggregates filtered by equalities with the outer table)",
             construct="SUBQUERY",
         )
     return field_ref(x.offsets[op.rel] + op.rel.schema.names.index(op.name))

@@ -147,10 +147,37 @@ def test_without_the_key_the_rule_does_not_apply():
     assert _v(p).code == "refused"
 
 
-def test_a_bare_plan_is_refused_until_the_normal_form():
+def test_a_proposal_that_is_not_a_script_is_refused():
     report = _keyed()
     p = proposers.propose_rewrite(report, _Fixed(_transform(report)))
-    assert _v(p).code == "refused" and "#958" in (_v(p).reason or "")
+    assert _v(p).code == "refused" and "Script(steps=()" in (_v(p).reason or "")
+
+
+A = ibis.table({"k": "int64", "x": "int64"}, name="a")
+B = ibis.table({"k": "int64", "y": "int64"}, name="b")
+
+
+def _join(first, second, on):
+    """`first` joined to `second` on `on`, with `a`'s columns first."""
+    import sverify as sv
+
+    return sv.verify(first.join(second, on).select(A.k, A.x, B.y))
+
+
+def test_a_bare_plan_is_confirmed_by_the_normal_form():
+    report = _join(A, B, A.k == B.k)
+    # The same plan: equal, so the replay's.
+    same = proposers.propose_rewrite(report, _Fixed(Script((), _transform(report))))
+    assert _v(same) == Confirmation("confirmed", ("replay",))
+    # The join the other way round, its columns put back: the normal form's.
+    swapped = _transform(_join(B, A, B.k == A.k))
+    p = proposers.propose_rewrite(report, _Fixed(Script((), swapped)))
+    assert _v(p) == Confirmation("confirmed", ("normal-form",))
+    assert p is not None and p.result is not None
+    # Another condition is another plan.
+    other = _transform(_join(B, A, B.y == A.x))
+    q = proposers.propose_rewrite(report, _Fixed(Script((), other)))
+    assert _v(q).code == "refused" and "another plan" in (_v(q).reason or "")
 
 
 def test_a_proposer_that_fails_or_hangs_leaves_nothing():

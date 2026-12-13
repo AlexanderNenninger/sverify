@@ -1,8 +1,8 @@
 # The raise set
 
-The reference raises on a short list of edge cases, its raise set. These
-are the cases where engines disagree on the answer. Each has a precondition
-that rules it out, and sverify works most of them out for you.
+The reference raises on a short list of edge cases, its raise set: the
+cases where engines disagree on the answer. Each has a precondition that
+rules it out, and sverify works most of them out for you.
 
 ## Where the reference raises
 
@@ -33,7 +33,7 @@ constant.
 precisely. [Options](reference-semantics.md#options) gives the value each
 option takes.
 
-## Preconditions, mostly inferred
+## Inferred preconditions
 
 You can state every precondition in `requires`, but most you don't have
 to. Sverify infers, from the operations the plan runs, the weakest
@@ -54,7 +54,7 @@ A `SUM` that may leave its type, and a double operation that may overflow to
 the run checks them on the data.
 
 A guard counts only where it holds on every engine. `AND` and `OR` evaluate
-both operands, as DuckDB and Polars do. So `(n != 0) & (x // n > 1)` still
+both operands, as DuckDB and Polars do, so `(n != 0) & (x // n > 1)` still
 needs `n != 0` as a precondition. A `CASE` branch, `NULLIF` or a filter
 below the division guards it.
 
