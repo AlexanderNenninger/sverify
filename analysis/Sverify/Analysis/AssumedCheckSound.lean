@@ -52,52 +52,46 @@ def Rel.ExprIssue (cat : Catalog) : Bool → Rel → Issue × Expr → Prop
         p ∈ e.issues row
 
 /-- An expression site's issue is an issue. -/
-theorem Rel.ExprIssue.hasIssue {cat : Catalog} :
-    ∀ {u : Bool} {r : Rel} {p : Issue × Expr}, r.ExprIssue cat u p → r.HasIssue cat u p
-  | _, .read _, _, h | _, .values _ _, _, h => h.elim
-  | _, .filter _ _, _, h => h.imp Rel.ExprIssue.hasIssue id
-  | _, .project _ _, _, h => h.imp Rel.ExprIssue.hasIssue id
-  | _, .emit _ _, _, h | _, .fetch _ _ _, _, h | _, .orderBy _ _, _, h
-  | _, .distinct _, _, h | _, .unnest _ _, _, h => Rel.ExprIssue.hasIssue h
-  | _, .window _ _ _ _, _, h => .inl (Rel.ExprIssue.hasIssue h)
-  | _, .cross _ _, _, h | _, .unionAll _ _, _, h =>
-    h.imp Rel.ExprIssue.hasIssue Rel.ExprIssue.hasIssue
-  | _, .join _ _ _ _, _, h | _, .semi _ _ _ _, _, h =>
-    h.imp Rel.ExprIssue.hasIssue (Or.imp Rel.ExprIssue.hasIssue id)
-  | _, .aggregate _ _ _, _, h => h.imp Rel.ExprIssue.hasIssue .inl
+theorem Rel.ExprIssue.hasIssue {cat : Catalog} {u : Bool} {r : Rel} {p : Issue × Expr}
+    (h : r.ExprIssue cat u p) : r.HasIssue cat u p := by
+  induction r generalizing u <;> simp only [Rel.ExprIssue, Rel.HasIssue] at h ⊢
+  case filter ih => exact h.imp (ih (u := true)) id
+  case project ih => exact h.imp (ih (u := _)) id
+  case emit ih | fetch ih | orderBy ih | distinct ih | unnest ih => exact ih (u := _) h
+  case window ih => exact .inl (ih (u := _) h)
+  case cross iha ihb | unionAll iha ihb => exact h.imp (iha (u := _)) (ihb (u := _))
+  case join iha ihb | semi iha ihb => exact h.imp (iha (u := true)) (Or.imp (ihb (u := true)) id)
+  case aggregate ih => exact h.imp (ih (u := _)) .inl
 
 /-- **The bridge**: an overflow to `±∞` whose expression is no measure's
 argument is an expression site's issue. A measure clause of `Rel.HasIssue`
 names a measure's argument, or an issue other than `.infinite`. -/
-theorem Rel.HasIssue.exprIssue {cat : Catalog} :
-    ∀ {u : Bool} {r : Rel} {p : Issue × Expr}, r.HasIssue cat u p → p.1 = .infinite →
-      p.2 ∉ r.aggArgs → r.ExprIssue cat u p
-  | _, .read _, _, h, _, _ | _, .values _ _, _, h, _, _ => h.elim
-  | _, .filter _ _, _, h, hp, ha => h.imp (Rel.HasIssue.exprIssue · hp ha) id
-  | _, .project _ _, _, h, hp, ha => h.imp (Rel.HasIssue.exprIssue · hp ha) id
-  | _, .emit _ _, _, h, hp, ha | _, .fetch _ _ _, _, h, hp, ha | _, .orderBy _ _, _, h, hp, ha
-  | _, .distinct _, _, h, hp, ha | _, .unnest _ _, _, h, hp, ha => Rel.HasIssue.exprIssue h hp ha
-  | _, .window _ _ _ _, _, h, hp, ha => by
-    simp only [Rel.aggArgs, List.mem_append, not_or, List.mem_map] at ha
-    rcases h with h | ⟨_, _, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨m, hm, rfl, _⟩
-    · exact Rel.HasIssue.exprIssue h hp ha.1
-    · cases hp
-    · cases hp
-    · exact (ha.2 ⟨m, hm, rfl⟩).elim
-  | _, .cross _ _, _, h, hp, ha | _, .unionAll _ _, _, h, hp, ha => by
-    simp only [Rel.aggArgs, List.mem_append, not_or] at ha
-    exact h.imp (Rel.HasIssue.exprIssue · hp ha.1) (Rel.HasIssue.exprIssue · hp ha.2)
-  | _, .join _ _ _ _, _, h, hp, ha | _, .semi _ _ _ _, _, h, hp, ha => by
-    simp only [Rel.aggArgs, List.mem_append, not_or] at ha
-    exact h.imp (Rel.HasIssue.exprIssue · hp ha.1) (Or.imp (Rel.HasIssue.exprIssue · hp ha.2) id)
-  | _, .aggregate _ _ _, _, h, hp, ha => by
-    simp only [Rel.aggArgs, List.mem_append, not_or, List.mem_map] at ha
-    rcases h with h | h | ⟨_, _, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨m, hm, rfl, _⟩
-    · exact .inl (Rel.HasIssue.exprIssue h hp ha.1)
+theorem Rel.HasIssue.exprIssue {cat : Catalog} {u : Bool} {r : Rel} {p : Issue × Expr}
+    (h : r.HasIssue cat u p) (hp : p.1 = .infinite) (ha : p.2 ∉ r.aggArgs) :
+    r.ExprIssue cat u p := by
+  induction r generalizing u <;>
+    simp only [Rel.ExprIssue, Rel.HasIssue, Rel.aggArgs, List.mem_append, not_or, List.mem_map]
+      at h ha ⊢
+  case filter ih => exact h.imp (fun h => ih (u := true) h ha) id
+  case project ih => exact h.imp (fun h => ih (u := _) h ha) id
+  case emit ih | fetch ih | orderBy ih | distinct ih | unnest ih => exact ih (u := _) h ha
+  case window ih =>
+    rcases h with h | ⟨_, _, _, hpe, _⟩ | ⟨_, _, hpe, _⟩ | ⟨m, hm, hpe, _⟩
+    · exact ih (u := _) h ha.1
+    · rw [hpe] at hp; cases hp
+    · rw [hpe] at hp; cases hp
+    · exact (ha.2 ⟨m, hm, by rw [hpe]⟩).elim
+  case cross iha ihb | unionAll iha ihb =>
+    exact h.imp (fun h => iha (u := _) h ha.1) (fun h => ihb (u := _) h ha.2)
+  case join iha ihb | semi iha ihb =>
+    exact h.imp (fun h => iha (u := true) h ha.1) (Or.imp (fun h => ihb (u := true) h ha.2) id)
+  case aggregate ih =>
+    rcases h with h | h | ⟨_, _, _, hpe, _⟩ | ⟨_, _, hpe, _⟩ | ⟨m, hm, hpe, _⟩
+    · exact .inl (ih (u := _) h ha.1)
     · exact .inr h
-    · cases hp
-    · cases hp
-    · exact (ha.2 ⟨m, hm, rfl⟩).elim
+    · rw [hpe] at hp; cases hp
+    · rw [hpe] at hp; cases hp
+    · exact (ha.2 ⟨m, hm, by rw [hpe]⟩).elim
 
 /-! ## Sites -/
 
@@ -130,56 +124,54 @@ theorem mem_exprSite {p : Issue × Expr} {r : Rel} {es : List Expr} {e : Expr} (
 
 /-- **An expression site's overflow has a site whose flag holds** on one of
 the site's rows. -/
-theorem Rel.assumedSites_of_exprIssue {cat : Catalog} {p : Issue × Expr} (hp : p.1 = .infinite) :
-    ∀ {u : Bool} {r : Rel}, r.ExprIssue cat u p →
-      ∃ s ∈ r.assumedSites cat p u, ∃ row ∈ s.1.eval cat, (s.2.eval row).isTrue = true
-  | _, .read _, h | _, .values _ _, h => h.elim
-  | _, .filter r c, h => by
+theorem Rel.assumedSites_of_exprIssue {cat : Catalog} {p : Issue × Expr} (hp : p.1 = .infinite)
+    {u : Bool} {r : Rel} (h : r.ExprIssue cat u p) :
+    ∃ s ∈ r.assumedSites cat p u, ∃ row ∈ s.1.eval cat, (s.2.eval row).isTrue = true := by
+  induction r generalizing u <;> simp only [Rel.ExprIssue] at h
+  case filter r c ih =>
     rcases h with h | ⟨row, hrow, hi⟩
-    · obtain ⟨s, hs, hrest⟩ := Rel.assumedSites_of_exprIssue hp h
+    · obtain ⟨s, hs, hrest⟩ := ih (u := true) h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · obtain ⟨g, hg, ht⟩ := Expr.assumedFlag_of_issue hp c hi
       obtain ⟨f, hf, hft⟩ := mem_exprSite (r := r.loose) (List.mem_singleton_self c) hg ht
       exact ⟨(r.loose, f), by simp [Rel.assumedSites, hf], row, hrow, hft⟩
-  | u, .project r es, h => by
+  case project r es ih =>
     rcases h with h | ⟨row, hrow, e, he, hi⟩
-    · obtain ⟨s, hs, hrest⟩ := Rel.assumedSites_of_exprIssue hp h
+    · obtain ⟨s, hs, hrest⟩ := ih (u := _) h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · obtain ⟨g, hg, ht⟩ := Expr.assumedFlag_of_issue hp e hi
       obtain ⟨f, hf, hft⟩ := mem_exprSite (r := if u then r.loose else r) he hg ht
-      exact ⟨((if u then r.loose else r), f), by simp only [Rel.assumedSites, List.mem_append]; exact .inr hf,
-        row, hrow, hft⟩
-  | _, .emit _ _, h | _, .fetch _ _ _, h | _, .orderBy _ _, h | _, .distinct _, h
-  | _, .unnest _ _, h => by
-    obtain ⟨s, hs, hrest⟩ := Rel.assumedSites_of_exprIssue hp h
+      exact ⟨((if u then r.loose else r), f),
+        by simp only [Rel.assumedSites, List.mem_append]; exact .inr hf, row, hrow, hft⟩
+  case emit ih | fetch ih | orderBy ih | distinct ih | unnest ih | window ih =>
+    obtain ⟨s, hs, hrest⟩ := ih (u := _) h
     exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
-  | _, .window _ _ _ _, h => by
-    obtain ⟨s, hs, hrest⟩ := Rel.assumedSites_of_exprIssue hp h
-    exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
-  | _, .cross _ _, h | _, .unionAll _ _, h => by
+  case cross iha ihb | unionAll iha ihb =>
     rcases h with h | h
-    · obtain ⟨s, hs, hrest⟩ := Rel.assumedSites_of_exprIssue hp h
+    · obtain ⟨s, hs, hrest⟩ := iha (u := _) h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
-    · obtain ⟨s, hs, hrest⟩ := Rel.assumedSites_of_exprIssue hp h
+    · obtain ⟨s, hs, hrest⟩ := ihb (u := _) h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
-  | _, .join a b _ on, h | _, .semi a b _ on, h => by
+  case join a b _ on iha ihb | semi a b _ on iha ihb =>
     rcases h with h | h | ⟨x, hx, y, hy, hi⟩
-    · obtain ⟨s, hs, hrest⟩ := Rel.assumedSites_of_exprIssue hp h
+    · obtain ⟨s, hs, hrest⟩ := iha (u := true) h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
-    · obtain ⟨s, hs, hrest⟩ := Rel.assumedSites_of_exprIssue hp h
+    · obtain ⟨s, hs, hrest⟩ := ihb (u := true) h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · obtain ⟨g, hg, ht⟩ := Expr.assumedFlag_of_issue hp on hi
-      obtain ⟨f, hf, hft⟩ := mem_exprSite (r := .cross a.loose b.loose) (List.mem_singleton_self on) hg ht
-      exact ⟨(.cross a.loose b.loose, f), by simp only [Rel.assumedSites, List.mem_append]; exact .inr hf, x ++ y,
+      obtain ⟨f, hf, hft⟩ :=
+        mem_exprSite (r := .cross a.loose b.loose) (List.mem_singleton_self on) hg ht
+      exact ⟨(.cross a.loose b.loose, f),
+        by simp only [Rel.assumedSites, List.mem_append]; exact .inr hf, x ++ y,
         by simp only [Rel.eval]; exact mem_crossRows.mpr ⟨x, hx, y, hy, rfl⟩, hft⟩
-  | u, .aggregate r _ _, h => by
+  case aggregate r _ _ ih =>
     rcases h with h | ⟨row, hrow, e, he, hi⟩
-    · obtain ⟨s, hs, hrest⟩ := Rel.assumedSites_of_exprIssue hp h
+    · obtain ⟨s, hs, hrest⟩ := ih (u := _) h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · obtain ⟨g, hg, ht⟩ := Expr.assumedFlag_of_issue hp e hi
       obtain ⟨f, hf, hft⟩ := mem_exprSite (r := if u then r.loose else r) he hg ht
-      exact ⟨((if u then r.loose else r), f), by simp only [Rel.assumedSites, List.mem_append]; exact .inl (.inr hf),
-        row, hrow, hft⟩
+      exact ⟨((if u then r.loose else r), f),
+        by simp only [Rel.assumedSites, List.mem_append]; exact .inl (.inr hf), row, hrow, hft⟩
 
 /-! ## The verdict -/
 
