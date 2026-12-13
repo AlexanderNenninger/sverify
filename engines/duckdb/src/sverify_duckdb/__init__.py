@@ -34,7 +34,7 @@ from ibis.backends.sql.datatypes import DuckDBType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 10:
+if getattr(_profiles, "PLUGIN_API", None) != 11:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -170,6 +170,26 @@ SETTINGS: tuple[Setting, ...] = (
         affects="the order of rows without an ORDER BY, which no route relies on",
     ),
 )
+
+
+#: Why a table the connection holds as Arrow is read as Arrow: it was given
+#: as one, or sverify's own reader read it, as for an Iceberg table in object
+#: storage until #3760.
+_GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
+
+
+def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
+    """How DuckDB reads table `name` of the connection (`Runtime.read_route`):
+    a `Scan`'s files and a table it holds where they are, an Arrow table as
+    a view of it."""
+    from sverify.engines import Native, Scan
+
+    table = con.get(name)
+    if isinstance(table, Scan):
+        return "native", "Parquet files, with read_parquet"
+    if isinstance(table, Native):
+        return "native", "a table DuckDB holds"
+    return "arrow", _GIVEN_AS_ARROW
 
 
 def _run(
@@ -449,6 +469,7 @@ class DuckDBRuntime(DuckDBStore):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    read_route = staticmethod(_read_route)
     # The package writes DuckDB SQL without DuckDB; running plans needs it
     # (`pip install sverify[duckdb]`).
     local = find_spec("duckdb") is not None

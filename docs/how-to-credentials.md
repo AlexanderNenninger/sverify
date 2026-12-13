@@ -78,7 +78,10 @@ time. `cache_seconds = 0` in `[tool.sverify.secrets]` keeps no answer, and
 
 Each refresh entry lists the credentials its node used, by name, for
 reading or writing (`StageRefresh.credentials`, `"credentials"` in
-`Refresh.to_json`). `node.credentials()` lists them before any run.
+`Refresh.to_json`). `node.credentials()` lists them before any run. For a
+source or sink of your own, the list holds what it declares in
+`credentials=`: secret names, or a `Storage`, whose `reads=` and `writes=`
+give the scope. Sverify doesn't see what your code opens.
 
 `sverify check` prints them and warns in two cases:
 

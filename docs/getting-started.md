@@ -53,8 +53,8 @@ extras and the nightly builds.
    ([optimizations.md](optimizations.md)).
 
 Correlated scalar subqueries are not in the model. Sverify checks an
-`ibis.param` with its value bound, as in
-`sv.verify(expr, params={threshold: 50})`, and refuses an unbound one. [The Ibis coverage table](coverage.md)
+`ibis.param` for every value of its type, and each run binds it, as in
+`report.run(con, params={threshold: 50})`. [The Ibis coverage table](coverage.md)
 lists what gets through.
 
 ## 1. A contract, proved and run

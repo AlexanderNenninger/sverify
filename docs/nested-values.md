@@ -80,8 +80,8 @@ step is in `Contracts/TransferSound.lean`, `Contracts/Refine.lean` and
 The abstraction does not describe relations between the elements of one
 list (sorted, distinct, the first larger than the last). It describes
 nothing of a list's elements past one level of `elems` through `flatten`.
-The other list functions and `pair` give `AVal.top`. Those list functions
-are `list_prepend`, `list_concat`, `list_contains` and `list_position`.
+The other list functions (`list_prepend`, `list_concat`, `list_contains`
+and `list_position`) and `pair` give `AVal.top`.
 
 `=` on two lists is their structural equality (`BinFn.apply .eq`).
 
@@ -193,12 +193,11 @@ its list's or struct's description, and a cardinality by its length.
 Sverify refuses a cast to a type that holds a struct: a struct or a list of
 structs (`casts of structs are not supported`). The core cannot build a
 struct from expressions. The three engines also pair a struct cast's fields
-differently:
-
-- DuckDB by name ([DuckDB](../engines/duckdb/facts/duckdb-struct-cast-by-name.json)),
-- Polars by position, with the same names in the same order
-  ([Polars](../engines/polars/facts/polars-struct-cast-by-name-2.json)),
-- Spark by position ([Spark](../engines/spark/facts/spark-struct-cast-by-position.json)).
+differently: DuckDB by name
+([DuckDB](../engines/duckdb/facts/duckdb-struct-cast-by-name.json)), Polars
+by position with the same names in the same order
+([Polars](../engines/polars/facts/polars-struct-cast-by-name-2.json)), and
+Spark by position ([Spark](../engines/spark/facts/spark-struct-cast-by-position.json)).
 
 To change a struct's field types, cast its fields and read them with `s.a`.
 Or build the struct in SQL, `{'a': CAST(s.a AS BIGINT), 'b': s.b}`. Pairing
@@ -227,7 +226,7 @@ binder (`mapFields`, `shift`, `subst`, `dropCols`). The analyses read a body
 over the element in front of the row, that is, over the list's elements,
 without facts. Ibis's `contains(v)` still takes a constant `v`. Polars runs
 lambdas that read only their parameter, since `pl.element()` sees nothing
-else. Polars refuses the other lambdas.
+else, and refuses the others.
 
 - Errors: the body runs on every element, so its issues on any element are
   the row's (`Expr.issues`, `Expr.mayIssues_sound`). `verify` reports
@@ -260,7 +259,10 @@ DuckDB's SQL runs these:
 - `UNNEST`, as a lateral `UNNEST(l) WITH ORDINALITY`. An order-dependent
   operation above it then sees each row's elements in order.
 
-Snowflake and Spark refuse them, and the message points to the
+Spark's SQL runs list literals, list elements (`try_element_at`),
+`cardinality`, `collect` (`collect_list`) and `UNNEST` (`posexplode`), as
+[its dialect](../engines/spark/src/sverify_spark/dialect.py) writes them.
+Snowflake refuses them, and the message points to the
 [open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
 
 Polars also runs struct fields, list elements, `cardinality` and the

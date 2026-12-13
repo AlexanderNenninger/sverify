@@ -41,6 +41,7 @@ import Sverify.Analysis.AllowedAnalysis
 import Sverify.Analysis.Refines
 import Sverify.Engines.Rewrite
 import SubstraitLean.RunPlan
+import Sverify.Analysis.Replay
 import SubstraitLean.Statements
 import SubstraitLean.Engine
 import SubstraitLean.ContractCheck
@@ -472,6 +473,8 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.rule_small
 #print axioms Substrait.Rel.optimize_small
 #print axioms Substrait.transferB_of_reads_sub
+-- #2245, ruling 428 O1: the replay of an optimizer's script adds no axiom.
+#print axioms Substrait.Rel.replay_sound
 #print axioms Substrait.ContractCheck.run_plan_noRaise_duckdb
 #print axioms Substrait.ContractCheck.Request.issuesIn_sound
 #print axioms Substrait.Rel.unsorted_refinesBag_not_refines

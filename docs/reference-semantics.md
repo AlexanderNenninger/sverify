@@ -777,14 +777,32 @@ result not `deterministic`. The plan runs on DuckDB only.
 
 ### Parameters
 
-An `ibis.param` has no value until the expression runs, so `verify` takes
-one, as Ibis's `execute(params=...)` does. `sv.verify(expr, params={p: 5})`
-replaces each parameter with a literal of its type before compiling. The
-report is then about the expression with those values, and says so in
-`Report.notes`: a proof for `p = 5` says nothing about `p = 0`. A parameter
-left unbound is refused. Proving a contract for every value of a
-parameter, as an unknown value of its type, is tracked in
-[issue #354](https://github.com/AlexanderNenninger/sverify/issues/354).
+An `ibis.param` has no value until the expression runs. `verify` proves a
+contract for every value of a parameter left unbound, as an unknown of its
+type: NULL among them unless the type is non-null (`ibis.param("!int64")`).
+Each run then binds it, as Ibis's `execute(params=...)` does:
+`report.run(con, params={threshold: 50})`.
+
+`Report.notes` names the parameters and their types, as
+`param1 (int64)`. A run needs a value for each of them, and refuses a
+missing one, a value of the wrong type, or a parameter the plan does not
+read, before anything runs. A counterexample shows the parameter's value
+beside the rows. The parameters are read as columns of
+[the context source](decisions.md#d80-environment-values-are-inputs-the-context-source),
+so they run on every engine.
+
+`sv.verify(expr, params={p: 5})` binds a value at verification instead: it
+replaces the parameter with a literal of its type before compiling. The
+report is then about the expression with that value, and says so in
+`Report.notes`: a proof for `p = 5` says nothing about `p = 0`.
+
+An unbound parameter is refused by `to_sql`, by a transform, a pipeline or
+a sink, and in a type the context cannot hold (`time`, a timestamp with a
+time zone, `binary`, arrays, intervals). A precondition sverify infers on a
+parameter, such as an overflow bound, cannot be stated in `requires` yet:
+bind the parameter at `verify`, or take `on_inferred="warn"` and each run
+checks it on the binding
+([issue #354](https://github.com/AlexanderNenninger/sverify/issues/354)).
 
 ## Options
 

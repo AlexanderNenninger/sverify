@@ -194,6 +194,13 @@ class EqualityDelete:
 class Scan(Native):
     """The rows of a table at one version, as files to read.
 
+    Whoever builds a scan meets its precondition: each file stores each column
+    of `schema` at the column's type or at a type `widens` to it. An engine's
+    read is claimed only for files that meet it. Delta's and Iceberg's sources
+    meet it from the format's protocol, which sverify trusts
+    (docs/trusted-base.md); Spark reads the files at `schema`'s types without
+    comparing each file's own.
+
     Attributes:
         files: The Parquet files, as local paths.
         schema: The table's schema.
@@ -253,7 +260,7 @@ class Scan(Native):
         `expected` by every engine without changing a value: the same type, a
         signed integer to a wider one, `float32` to `float64`, a decimal to a
         greater precision at the same scale, a list whose element widens, or
-        one string type to another."""
+        one string, binary or list type to another of its family."""
         return widens(actual, expected)
 
     def to_arrow(self) -> pa.Table:
@@ -285,7 +292,9 @@ def widens(actual: pa.DataType, expected: pa.DataType) -> bool:
     without changing a value (design note #173, section 5.2): the same type;
     a signed integer to a wider signed one (unsigned integers do not widen);
     `float32` to `float64`; a decimal to a greater precision at the same scale;
-    a list whose element widens; one string type to another."""
+    a list whose element widens; one string, binary or list type to another of
+    the same family, since a Parquet file stores no offset width (ruling 420
+    amendment A)."""
     types = pa.types
     if actual == expected:
         return True
@@ -295,13 +304,21 @@ def widens(actual: pa.DataType, expected: pa.DataType) -> bool:
         return True
     if types.is_decimal(actual) and types.is_decimal(expected):
         return actual.scale == expected.scale and actual.precision <= expected.precision
-    if types.is_list(actual) and types.is_list(expected):
+    if _is_list(actual) and _is_list(expected):
         return widens(actual.value_type, expected.value_type)
-    return _is_text(actual) and _is_text(expected)
+    return any(family(actual) and family(expected) for family in (_is_text, _is_binary))
 
 
 def _is_text(t: pa.DataType) -> bool:
     return pa.types.is_string(t) or pa.types.is_large_string(t) or pa.types.is_string_view(t)
+
+
+def _is_binary(t: pa.DataType) -> bool:
+    return pa.types.is_binary(t) or pa.types.is_large_binary(t) or pa.types.is_binary_view(t)
+
+
+def _is_list(t: pa.DataType) -> bool:
+    return pa.types.is_list(t) or pa.types.is_large_list(t)
 
 
 def schema_mismatches(expected: pa.Schema, actual: pa.Schema) -> list[Mismatch]:
