@@ -3,12 +3,16 @@ import Sverify.Core.Profile
 /-!
 # DuckDB's functions as a profile (#185)
 
-What DuckDB's scalar functions give, under its settings, as a diff against
-the reference (`Profile.duckdb`, from `engines/duckdb/facts/`), and the
-profile as the SQL printer writes it (`Profile.duckdbWritten`). Definitions
-over the core alone, so the lowering's lemmas and the engine tables need not
-wait for the analysis; the soundness of running a verified plan on it
-(`Rel.duckdb_sound`) is in `DuckDB/Profile.lean`.
+What DuckDB's scalar functions give, under its settings (`Profile.duckdb`,
+from `engines/duckdb/facts/`): DuckDB's own function where a fact records a
+difference from the reference, and elsewhere the reference's function,
+which is trusted and tested. The module also holds the
+functions the SQL printer writes through the lowering's entry
+(`BinFn.duckdbWritten`, `UnFn.duckdbWritten`). Definitions over the core alone,
+so the lowering's lemmas and the engine tables need not wait for the analysis;
+the profile as written (`Profile.duckdbWritten`, from the lowering) and the
+soundness of running a verified plan on it (`Rel.duckdb_sound`) are in
+`DuckDB/Profile.lean`.
 -/
 
 namespace Substrait
@@ -140,9 +144,9 @@ logarithm of zero (R15). -/
 def duckUn (s : DuckDBSettings) : UnFn → Int → Option Outcome
   | .fmath f, x =>
     if s.ieeeOps ∧ f.apply x = none then some (.ok (.float (duckElementary f x))) else none
-  -- `round`, `round_even`, `ceil` and `round(x, d)` are the reference's: a negative
-  -- value that rounds to zero is IEEE's `-0.0` on both (duckdb-R15-round,
-  -- duckdb-round-digits-2, D75).
+  -- `round`, `round_even`, `ceil` and `round(x, d)` are the reference's, `round(x, d)`
+  -- as the SQL printer writes it (the formula at 1 to 22 digits, duckdb-round-digits-3):
+  -- a negative value that rounds to zero is IEEE's `-0.0` on both (duckdb-R15-round, D75).
   -- `CAST` of a double to an integer rounds half to even (duckdb-R9, ruling 284
   -- D2), where the reference truncates: the lowering truncates first.
   | .ftoi, x => some (DuckDBSQL.castOut (FloatCode.roundEven x))
@@ -161,9 +165,10 @@ def DuckDB.dtruncExcepted (k : Nat) (v : Value) : Bool :=
   | none => false
 
 variable [Boxes.Ambient]
-/-- **DuckDB's profile**, as a diff against the reference (`duckBin`,
-`duckUn`): what DuckDB 2.0 computes under the settings `s`, as probed
-(`sverify_dev.probe`). Functions not probed are taken to be the reference's.
+/-- **DuckDB's profile**: what DuckDB 2.0 computes under the settings `s`.
+Where a fact records a difference from the reference (`duckBin`, `duckUn`,
+probed by `sverify_dev.probe`), the profile states DuckDB's own function;
+elsewhere it takes the reference's function, which is trusted and tested.
 On decimals it states the SQL the printer writes (a cast to the plan's type
 around each operation, `TRUNC` before a cast to an integer, the exact cast to a
 double), not DuckDB's own decimal functions: those compensations are tested,
@@ -203,22 +208,18 @@ theorem Profile.duckdb_imod_pos (s : DuckDBSettings) (a m : Int) (hm : 0 < m) :
   simp [Profile.duckdb, duckBin, BinFn.onFloats, h0, h1]
 
 /-- Where DuckDB raises though the reference gives a value (R15): `MIN % -1`,
-and `<<` of a negative number or shifting out a bit. Even without guards, the
-SQL printer writes these out (`sverify_duckdb.dialect`: `int_mod`, `bitwise`). -/
+and `<<` of a negative number or shifting out a bit. The SQL printer writes
+these through their entries in DuckDB's lowering, checked or not
+(`Lowering.duckdb`: `imod` as `0` at `-1`, `<<` as a wrapping product), which
+are exact (`Profile.duckdbWritten`, `DuckDB/Profile.lean`). -/
 def BinFn.duckdbWritten : BinFn → Bool
   | .imod | .bit .shl => true
   | _ => false
 
-/-- The casts of a double to an integer, which the SQL printer truncates first
-(`Lowering.ftoiTruncT`, ruling 284). -/
+/-- The casts of a double to an integer, which the SQL printer truncates first,
+through their entries in DuckDB's lowering (`Lowering.ftoiTruncT`, ruling 284). -/
 def UnFn.duckdbWritten : UnFn → Bool
   | .ftoi | .ftoiOrNull => true
   | _ => false
-
-/-- DuckDB's profile with the functions of `BinFn.duckdbWritten` and
-`UnFn.duckdbWritten` as the SQL printer writes them: the reference's. -/
-def Profile.duckdbWritten (s : DuckDBSettings) : Profile where
-  un f := if f.duckdbWritten then Profile.reference.un f else (Profile.duckdb s).un f
-  bin f := if f.duckdbWritten then Profile.reference.bin f else (Profile.duckdb s).bin f
 
 end Substrait

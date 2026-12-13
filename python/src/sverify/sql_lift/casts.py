@@ -17,20 +17,11 @@ from sverify.plan_json import (
     literal,
     type_json,
 )
-from sverify.sql_lift._base import (
-    Column,
-    E,
-    Sub,
-    _fits,
-    _generated,
-    _Lift,
-    _numeric,
-    _same,
-    _sql,
-    fn,
-    register,
-)
+from sverify.plan_json import same_type as _same
+from sverify.sql_lift._base import _Lift
+from sverify.sql_lift.surface import _sql
 from sverify.sql_lift.temporal import _temporal
+from sverify.sql_lift.toolkit import Column, E, Sub, _fits, _generated, _numeric, fn, register
 
 #: The black box of a cast from VARCHAR to each target (#806), by the
 #: target's type: `varchar_<name>`, `try_varchar_<name>` for `TRY_CAST`.

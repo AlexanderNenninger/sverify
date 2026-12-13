@@ -69,6 +69,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from sverify._engines import translations
+from sverify._lean_tables import checker_engines
 from sverify._unsupported import SverifyError, SverifyWarning
 from sverify.observation import Lenses, Within
 
@@ -860,11 +861,18 @@ def plan_bound(epsilon: Mapping[str, Mapping[str, Any]] | None) -> Within | None
 
 def floats_on(report: Report) -> dict[str, list[str]]:
     """For an observation that states its doubles (`floats="exact"` or a
-    tolerance), per engine the reference translates to and has a choices
-    table for, the problems that observation meets on the engine's doubles
-    and the plan's bound (`epsilon`) does not: empty where the engine meets
-    it (the checker's `"floats_added"`). Empty under any profile but the
-    reference's (a native route is exact), and for a plan without doubles.
+    tolerance), per engine the checker's own tables profile
+    (`checker_engines`), the problems that observation meets on the
+    engine's doubles and the plan's bound (`epsilon`) does not: empty where
+    the engine meets it (the checker's `"floats_added"`). Empty under any
+    profile but the reference's (a native route is exact), and for a plan
+    without doubles.
+
+    The engines are the checker's, never the installed ones: a portable
+    verdict is a function of the plan, its observation and the checker's
+    answer, and installing an engine package changes where a plan runs, not
+    whether it is verified (#3652, ruling 409). An out-of-tree engine's
+    doubles are judged on its own route.
 
     Fails closed (#3099): an engine the request named that the checker's
     answer has no verdict for (a pass that failed leaves the section empty)
@@ -875,7 +883,7 @@ def floats_on(report: Report) -> dict[str, list[str]]:
     if not any(getattr(t, "is_floating", bool)() for t in report.output.values()):
         return {}
     out: dict[str, list[str]] = {}
-    for e in translations():
+    for e in checker_engines():
         if (v := verdict(report, e)) is None:
             out[e] = [f"the checker gave no verdict on {e}"]
         elif v.get("profile") is not False:

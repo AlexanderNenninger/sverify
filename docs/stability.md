@@ -178,7 +178,7 @@ request's diff. The expected results are in `catalogue/status.json`, which
 Sverify made these reference changes before 1.0, so that 1.0 starts from
 the tighter reference:
 
-- [Correctly rounded float aggregates](reference-semantics.md#of-doubles):
+- [Correctly rounded float aggregates](reference-semantics.md#aggregates-of-doubles):
   a `SUM`, `AVG` or statistical aggregate of doubles is the correctly rounded
   value of the exact sum or moments. A postcondition at a rounding boundary
   can move by one ulp, which `sv.approx` absorbs.
@@ -265,8 +265,8 @@ change incompatibly is deprecated in one minor release, and the next one
 changes it and bumps `PLUGIN_API`. The release that deprecates it supports
 both forms. A new optional member needs neither notice nor a bump; a new
 member every plugin must provide is an incompatible change. The toolkits
-beside it (`sverify.engines.plan`, `sverify.engines.parts`, `Dialect`'s
-methods) stay outside the promise. Custom sources and sinks are the stable extension
+beside it (`sverify.engines.plan`, `sverify.engines.parts`, `sverify.sql_lift`,
+`Dialect`'s methods) stay outside the promise. Custom sources and sinks are the stable extension
 points.
 
 The checker, `substrait-check`, ships in the wheel as part of the package.
@@ -356,7 +356,7 @@ engine
 | DuckDB 2.0 | `engine="duckdb"`, the default | `dialect="duckdb"` | `"duckdb"` | for plans proved never to raise | yes | `sverify[duckdb]`; its SQL, `sverify` |
 | Polars 2.2, streaming | `engine="polars"` | | `"polars"` | for plans without guards | yes | `sverify[polars]` |
 | Spark 4.3 | `engine="spark"`, or a Spark session | `dialect="spark"` | `"spark"` | for plans without guards | yes | `sverify[spark]` |
-| Snowflake | in your account, from the written SQL | `dialect="snowflake"` | none: a plugin out of tree, after 1.0 | | the written SQL | `sverify` |
+| Snowflake | in your account, from the written SQL | `dialect="snowflake"` | `"snowflake"`, with the package's checker | | the written SQL | `sverify[snowflake]` |
 
 `semantics="portable"`, the default, verifies under the reference profile.
 Each engine is fixed to the one minor version its facts probe
@@ -381,8 +381,9 @@ The refusal names the reason or points to
 [the open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
 
 DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL
-sverify writes. Its profile and its SQL as input come after 1.0, in a plugin
-out of tree ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)).
+sverify writes; its package (`engines/snowflake/`) brings the writer, the
+profile and the runner. Its SQL as input comes after 1.0
+([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)).
 The Fabric Warehouse (`engines/fabric/`,
 [#3016](https://github.com/AlexanderNenninger/sverify/issues/3016)) is outside
 the 1.x promise: its T-SQL input is unreleased and it has no profile. The

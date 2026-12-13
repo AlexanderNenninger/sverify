@@ -379,6 +379,10 @@ def sortLe : List SortKey → Row → Row → Bool
   | [] => fun _ _ => true
   | k :: ks => lexLe k.le (sortLe ks)
 
+/-- One key orders rows as that key does. -/
+theorem sortLe_single (k : SortKey) (x y : Row) : sortLe [k] x y = k.le x y := by
+  simp [sortLe, lexLe]
+
 theorem sortLe_totalPre : ∀ ks, TotalPre (sortLe ks)
   | [] => ⟨fun _ _ _ _ _ => rfl, fun _ _ => rfl⟩
   | k :: ks => k.le_totalPre.lex (sortLe_totalPre ks)

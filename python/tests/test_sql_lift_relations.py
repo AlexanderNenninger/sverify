@@ -9,10 +9,8 @@ from decimal import Decimal
 import ibis
 import pyarrow as pa
 import pytest
-import sqlglot
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from packaging.version import Version
 
 import sverify as sv
 from _pipelines import arrow_table
@@ -678,35 +676,22 @@ _SET_TABLES = {
 
 
 @pytest.mark.parametrize("first", ["UNION ALL", "EXCEPT"])
-def test_intersect_after_union_needs_parentheses(first):
-    """SQLGlot before 30.26 reads `a UNION b INTERSECT c` left to right, where
-    DuckDB binds INTERSECT first (docs/upstream/bugs/SG-11.json): the lift
-    refuses it. From 30.26 SQLGlot binds it as DuckDB does
-    (tobymao/sqlglot#8704), and the lift means what DuckDB computes."""
+def test_intersect_after_union_binds_first(first):
+    """SQLGlot binds `a UNION b INTERSECT c` as DuckDB does, INTERSECT first
+    (SG-11, fixed in 30.26 by tobymao/sqlglot#8704), and the lift means what
+    DuckDB computes."""
     q = f"SELECT x FROM a {first} SELECT x FROM b INTERSECT ALL SELECT x FROM a"
-    if Version(sqlglot.__version__) < Version("30.26"):
-        with pytest.raises(Refused, match="SG-11"):
-            lift(q, _SETS)
-    else:
-        result = check(q, _SET_TABLES)
-        assert result.ok, result.detail
+    result = check(q, _SET_TABLES)
+    assert result.ok, result.detail
 
 
 @pytest.mark.parametrize("kind", ["SEMI", "ANTI"])
-def test_a_semi_join_with_using_is_refused_not_a_crash(kind):
-    """SQLGlot's `qualify` before 30.23 fails on `SEMI JOIN … USING` with the
-    key unqualified (docs/upstream/bugs/SG-13.json): the lift refuses it.
-    From 30.23 `qualify` resolves it (tobymao/sqlglot#8592), and the lift
-    means what DuckDB computes. The forms `qualify` always resolved mean it
-    either way (the DuckDB replay's semijoin.test:82)."""
-    q = f"SELECT x FROM a {kind} JOIN b USING (x)"
-    if Version(sqlglot.__version__) < Version("30.23"):
-        with pytest.raises(Refused, match="USING"):
-            lift(q, _SETS)
-    else:
-        result = check(q, _SET_TABLES)
-        assert result.ok, result.detail
-    for cols in ("*", "a.x"):
+def test_a_semi_join_with_using_lifts(kind):
+    """`qualify` resolves `SEMI JOIN … USING` with the key unqualified (SG-13,
+    fixed in 30.23 by tobymao/sqlglot#8592), and the lift means what DuckDB
+    computes, as for the qualified forms (the DuckDB replay's
+    semijoin.test:82)."""
+    for cols in ("x", "*", "a.x"):
         result = check(f"SELECT {cols} FROM a {kind} JOIN b USING (x)", _SET_TABLES)
         assert result.ok, result.detail
 
@@ -761,7 +746,7 @@ def test_the_star_chain_rule_matches_duckdb():
     import sqlglot as sg
     from sqlglot.optimizer.qualify import qualify
 
-    from sverify.sql_lift._base import _star_chain_kept
+    from sverify.sql_lift.parse import _star_chain_kept
 
     con = _keys_duckdb()
     schema: dict[str, object] = {t: dict.fromkeys(list(s), "int") for t, s in _KEYS.items()}

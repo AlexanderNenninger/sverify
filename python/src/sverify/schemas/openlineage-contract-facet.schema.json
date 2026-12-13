@@ -49,6 +49,11 @@
       "type": "array",
       "items": {"type": "string"}
     },
+    "sql_front_ends": {
+      "description": "The SQL front-ends that read the node's SQL, one per dialect, as in the report JSON's sql_front_ends. Absent where the node holds no SQL.",
+      "type": "array",
+      "items": {"type": "object"}
+    },
     "route": {
       "description": "How the proof reached the engine on this refresh, as in the report JSON's routes.",
       "type": "object",

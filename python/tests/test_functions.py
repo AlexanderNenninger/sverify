@@ -14,7 +14,7 @@ from sverify import _functions as fns
 from sverify import _lean_tables
 from sverify._engines import DIALECTS as SQL_DIALECTS
 from sverify.engine import checker_path
-from sverify.sql_lift import _base as lift_base
+from sverify.sql_lift import surface as lift_surface
 from sverify_duckdb.sql import DUCKDB_SQL
 
 
@@ -77,7 +77,7 @@ def test_checklist_options_are_lean() -> None:
 
 
 @needs_repo
-@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_engine_tables(engine: str) -> None:
     """An engine's table (#444 step 3a) chooses at every option, names the
     version its facts were probed at, cites facts that exist, and its shim
@@ -97,6 +97,26 @@ def test_engine_tables(engine: str) -> None:
     for t in tables["tools"]:
         shims = sum(1 for r in rows if r["option"] == t["option"] and r["row"]["shim"])
         assert t["shims"][engine] == shims, t["option"]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_chosen_behaviours_are_tagged(engine: str) -> None:
+    """Each behaviour a tier-1 table chooses (`oneOf`, `asked`) is the YAML's, an extra
+    tagged with its fact, or one the reference chooses at that option (D3, #3569). The
+    `loose` rows, uncharacterized, choose nothing."""
+    tables = lean_options()
+    tagged = {o["id"]: {*o["yaml"], *(b for b, _ in o["extra"])} for o in tables["options"]}
+    reference: dict[str, set[str]] = {}
+    for r in tables["choices"]["reference"]:
+        reference.setdefault(r["option"], set()).update(r["choice"].get("behaviours", []))
+    untagged = sorted(
+        (r["group"], r["option"], b)
+        for r in tables["choices"][engine]
+        if r["choice"]["kind"] in ("oneOf", "asked")
+        for b in r["choice"]["behaviours"]
+        if b not in tagged[r["option"]] | reference.get(r["option"], set())
+    )
+    assert not untagged
 
 
 @needs_repo
@@ -194,12 +214,12 @@ def test_the_duckdb_lift_is_one_of_duckdbs_choices() -> None:
     """The DuckDB lift's behaviour at each option is one DuckDB's table allows:
     its own where the table leaves several (`log_zero`, `corr_degenerate`, both
     engine extras; `test_duckdbs_log_of_zero_is_its_fact` pins the first). The
-    portable lift is the reference's choices (`sql_lift._base.PORTABLE`). The
+    portable lift is the reference's choices (`sql_lift.surface.PORTABLE`). The
     DuckDB lift is a verification semantics, where D76 asks for a nonzero
     divisor, so Lean's `IEEE` row for `fp.div` is DuckDB's engine fact, not the
     lift's."""
     duckdb = DUCKDB_SQL.profiles["duckdb"]
-    for field, (group, option) in lift_base._OPTIONS.items():
+    for field, (group, option) in lift_surface._OPTIONS.items():
         if field == "float_division_by_zero":
             continue
         c = fns.choice("duckdb", group, option)

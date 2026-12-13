@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: AlexanderNenninger/sverify/distribution/github-action@v0.10.1
+      - uses: AlexanderNenninger/sverify/distribution/github-action@v0.11.0
         with:
           targets: pipelines/orders.py pipelines/revenue.py
           require-proved: "true"

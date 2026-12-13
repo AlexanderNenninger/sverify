@@ -182,7 +182,12 @@ class DuckDBDialect(Dialect):
         eqs: Sequence[tuple[str, str]],
         on: tuple[str, str],
         outer: bool,
+        *,
+        aliases: tuple[str, str],
+        kinds: Sequence[Kind],
     ) -> str:
+        # DuckDB's own join over the two sides, which reads neither their
+        # aliases nor the compared kinds.
         cond = " AND ".join([*(f"{a} = {b}" for a, b in eqs), f"{on[0]} >= {on[1]}"])
         return f"{left} ASOF {'LEFT ' if outer else ''}JOIN {right} ON {cond}"
 
@@ -418,7 +423,7 @@ class DuckDBDialect(Dialect):
         return f"{fn}({v}) {over}" if over else f"{fn}({v})"
 
     def pick(self, fn: str, v: str, order: Sequence[str], keep: str | None = None) -> str:
-        # DuckDB's own `first`/`last`, which keep NULLs (duckdb-list-functions-nulls):
+        # DuckDB's own `first`/`last`, which keep NULLs (duckdb-agg-keeps-nulls):
         # the plan's filter skips them (ruling 347). The group's values are not
         # gathered into a list (4x faster on 5M rows, #810).
         return f"{fn}({v}{_order_by(order)}){self.agg_filter(keep)}"

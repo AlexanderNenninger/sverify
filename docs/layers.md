@@ -62,10 +62,10 @@ some constructs the same way. Each such reading has one home
 | `IN` lists, and an integer range as `BETWEEN` ([#691](https://github.com/AlexanderNenninger/sverify/issues/691)) | `plan_json.in_values`, `plan_json.int_range` | `ibis_substrait/core.py`, `sql_lift/core.py` |
 | `CAST` and `TRY_CAST` | `plan_json.cast_json` | `ibis_substrait/casts.py`, `sql_lift/casts.py` |
 | Literals, types, decimal types of values | `plan_json.literal`, `type_json`, `decimal_dtype`, `decimal_type_of` | both frontends |
-| A correlated scalar subquery as a left join with its aggregates grouped by the keys ([#813](https://github.com/AlexanderNenninger/sverify/issues/813)) | `_decorrelation` | `ibis_substrait/relations.py`, `sql_lift/_base.py` |
+| A correlated scalar subquery as a left join with its aggregates grouped by the keys ([#813](https://github.com/AlexanderNenninger/sverify/issues/813)) | `_decorrelation` | `ibis_substrait/relations.py`, `sql_lift/parse.py` |
 
 The SQL lift's arithmetic on decimals follows DuckDB (`sql_lift/core.py`,
-and `_digits` in `sql_lift/_base.py`): a product of two decimals of at most
+and `_digits` in `sql_lift/toolkit.py`): a product of two decimals of at most
 18 digits has at most 18, and its casts round as the engine profile says
 ([engine profiles](engine-profiles.md)). Those rules are DuckDB's
 semantics, and they stay in the lift. Spark's lift types decimals as Spark

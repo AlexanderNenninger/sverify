@@ -1,6 +1,6 @@
 {
-  "duckdb": "2.0.0",
-  "source": "duckdb/duckdb@v2.0.0 (d54cbbe3df17e8e5ce68312f483b4155836112aa)",
+  "duckdb": "2.0.1",
+  "source": "duckdb/duckdb@v2.0.1 (8d78114e90a53823803660bf821f6073ac87da8c)",
   "license": "test/sql \u00a9 Stichting DuckDB Foundation, MIT (LICENSE-duckdb)",
   "area": "function/uuid",
   "summary": {"agree": 0, "disagree": 0, "refused": 8, "skipped": 0},
@@ -8,13 +8,13 @@
   "disagree_sides": {},
   "skipped_files": {"function/uuid/test_uuid_function.test": "require icu"},
   "results": [
-    {"file": "function/uuid/test_uuid.test", "line": 18, "sql": "SELECT COUNT(*) FROM (SELECT a FROM t1 JOIN t2 ON (a=b) JOIN t3 ON (b=c)) s1", "cls": "refused", "reason": "tables: column a of t1 is UUID, which Arrow exports as text"},
-    {"file": "function/uuid/test_uuid.test", "line": 33, "sql": "SELECT COUNT(DISTINCT u) FROM uuids;", "cls": "refused", "reason": "tables: column u of uuids is UUID, which Arrow exports as text"},
-    {"file": "function/uuid/test_uuid.test", "line": 39, "sql": "SELECT * FROM uuids ORDER BY gen_random_uuid();", "cls": "refused", "reason": "tables: column u of uuids is UUID, which Arrow exports as text"},
-    {"file": "function/uuid/test_uuid.test", "line": 43, "sql": "SELECT gen_random_uuid() FROM uuids; SELECT uuidv4() FROM uuids; SELECT uuidv7() FROM uuids;", "cls": "refused", "reason": "tables: column u of uuids is UUID, which Arrow exports as text"},
-    {"file": "function/uuid/test_uuid.test", "line": 50, "sql": "SELECT DISTINCT substring(uuid()::varchar, 15, 1) FROM range(100);", "cls": "refused", "reason": "lift: Unsupported: UUID() gives another value on every run, so no proof covers its result: pass the value in as a colum…"},
-    {"file": "function/uuid/test_uuid.test", "line": 55, "sql": "SELECT DISTINCT substring(uuidv4()::varchar, 15, 1) FROM range(100);", "cls": "refused", "reason": "lift: Unsupported: unknown function uuidv4(): DuckDB SQL here has no such function"},
-    {"file": "function/uuid/test_uuid.test", "line": 61, "sql": "SELECT DISTINCT substring(uuidv7()::varchar, 15, 1) FROM range(100);", "cls": "refused", "reason": "lift: Unsupported: unknown function uuidv7(): DuckDB SQL here has no such function"},
-    {"file": "function/uuid/test_uuid.test", "line": 68, "sql": "SELECT DISTINCT substring(uuid()::varchar, 20, 1) AS x FROM range(100) ORDER BY x", "cls": "refused", "reason": "lift: Unsupported: UUID() gives another value on every run, so no proof covers its result: pass the value in as a colum…"}
+    {"file": "function/uuid/test_uuid.test", "line": 18, "sql": "SELECT COUNT(*) FROM (SELECT a FROM t1 JOIN t2 ON (a=b) JOIN t3 ON (b=c)) s1", "cls": "refused", "reason": "tables: column a of t1 is UUID; read it as text with CAST(a AS VARCHAR) in the source query, and compare it with the lo…"},
+    {"file": "function/uuid/test_uuid.test", "line": 33, "sql": "SELECT COUNT(DISTINCT u) FROM uuids;", "cls": "refused", "reason": "tables: column u of uuids is UUID; read it as text with CAST(u AS VARCHAR) in the source query, and compare it with the…"},
+    {"file": "function/uuid/test_uuid.test", "line": 39, "sql": "SELECT * FROM uuids ORDER BY gen_random_uuid();", "cls": "refused", "reason": "tables: column u of uuids is UUID; read it as text with CAST(u AS VARCHAR) in the source query, and compare it with the…"},
+    {"file": "function/uuid/test_uuid.test", "line": 43, "sql": "SELECT gen_random_uuid() FROM uuids; SELECT uuidv4() FROM uuids; SELECT uuidv7() FROM uuids;", "cls": "refused", "reason": "tables: column u of uuids is UUID; read it as text with CAST(u AS VARCHAR) in the source query, and compare it with the…"},
+    {"file": "function/uuid/test_uuid.test", "line": 50, "sql": "SELECT DISTINCT substring(uuid()::varchar, 15, 1) FROM range(100);", "cls": "refused", "reason": "lift: SqlUnsupported: UUID() gives another value on every run, so no proof covers its result; pass the value in as a co…"},
+    {"file": "function/uuid/test_uuid.test", "line": 55, "sql": "SELECT DISTINCT substring(uuidv4()::varchar, 15, 1) FROM range(100);", "cls": "refused", "reason": "lift: SqlUnsupported: unknown function uuidv4(): DuckDB SQL here has no such function; check the name against DuckDB's …"},
+    {"file": "function/uuid/test_uuid.test", "line": 61, "sql": "SELECT DISTINCT substring(uuidv7()::varchar, 15, 1) FROM range(100);", "cls": "refused", "reason": "lift: SqlUnsupported: unknown function uuidv7(): DuckDB SQL here has no such function; check the name against DuckDB's …"},
+    {"file": "function/uuid/test_uuid.test", "line": 68, "sql": "SELECT DISTINCT substring(uuid()::varchar, 20, 1) AS x FROM range(100) ORDER BY x", "cls": "refused", "reason": "lift: SqlUnsupported: UUID() gives another value on every run, so no proof covers its result; pass the value in as a co…"}
   ]
 }

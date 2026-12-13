@@ -1592,7 +1592,6 @@
   "group": "win.ntile",
   "name": "ntile",
   "options": [
-   "ntile_spread",
    "tie_order"
   ],
   "reads": "own"

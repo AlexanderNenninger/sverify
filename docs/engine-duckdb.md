@@ -44,7 +44,7 @@ The engine profiles are siblings, and no engine profile refines another or the r
 ## Shims
 
 <!-- shims:start -->
-DuckDB gives the reference's value natively for 34 options. For the rest, the translation applies 12 shims, each proved to give the reference's value:
+DuckDB gives the reference's value natively for 32 options. For the rest, the translation applies 12 shims, each proved to give the reference's value:
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -68,7 +68,7 @@ The counts and each option's class are in the [realizability table](realizabilit
 
 The facts record each difference with its evidence and the engine version. These differences shape a plan:
 
-- Integer `SUM` returns a `HUGEINT` that never overflows at 64 bits, so the written SQL casts the result back and raises past `i64` ([R6](../engines/duckdb/facts/duckdb-R6.json)).
+- Integer `SUM` returns a `HUGEINT` that never overflows at 64 bits, so the written SQL casts the result back and raises past `i64` ([R6](../engines/duckdb/facts/duckdb-R6.json)). An `AVG` of integers lifted under `semantics="duckdb"` checks the same 64-bit sum ([`liftDuckDB.avgBigint`](../engines/duckdb/Sverify/DuckDB/Lift/Duckdb/Aggregates.lean), ruling 455, [#4147](https://github.com/AlexanderNenninger/sverify/issues/4147)).
 - Integer `AVG` is a `DOUBLE` within a bound of the exact mean ([avg-int](../engines/duckdb/facts/duckdb-avg-int.json)).
 - Decimal result types are DuckDB's own, capped at 18 digits while the operands fit 64 bits ([decimal-arith](../engines/duckdb/facts/duckdb-decimal-arith.json)); the writer casts around each operation.
 - `/` on integers divides as doubles and `//` as integers ([F1](../engines/duckdb/facts/duckdb-F1.json)).

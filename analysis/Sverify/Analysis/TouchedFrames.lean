@@ -37,9 +37,6 @@ def spanVal (start stop : Int) (a b : Value) : Bool :=
 def inSpan (k : SortKey) (start stop : Int) (x y : Row) : Bool :=
   spanVal start stop (x.getD k.col .null) (y.getD k.col .null)
 
-theorem sortLe_single (k : SortKey) (x y : Row) : sortLe [k] x y = k.le x y := by
-  simp [sortLe, lexLe]
-
 theorem mem_rows_bounds {fr : Frame} {k : SortKey} {a b : Int} {pb pa : List Row} {x y : Row}
     (hr : fr.range = true) (ha : fr.lo.offset = some a) (hb : fr.hi.offset = some b)
     (h : y ∈ fr.rows [k] pb x pa) :

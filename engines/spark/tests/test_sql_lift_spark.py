@@ -22,8 +22,6 @@ import ibis
 import ibis.expr.datatypes as dt
 import pyarrow as pa
 import pytest
-import sqlglot
-from packaging.version import Version
 
 from _repo import needs_repo
 from sverify._lean_eval import lean_values, with_tables
@@ -521,9 +519,8 @@ def test_the_cast_at_2_63_raises_in_the_model_where_spark_saturates(spark) -> No
         _lean_rows(q, tables)
 
 
-#: SG-14's IS half, each with Spark's reading: SQLGlot before 30.24 binds IS
-#: tighter than a comparison and the lift refuses it; from 30.24 SQLGlot
-#: reads it as Spark does (tobymao/sqlglot#8676).
+#: SG-14's IS half, each with Spark's reading, which SQLGlot gives since 30.24
+#: (tobymao/sqlglot#8676).
 _IS_BESIDE_A_COMPARISON = {
     "SELECT p = p IS NULL AS r FROM t": "SELECT (p = p) IS NULL AS r FROM t",
     "SELECT p <> p IS TRUE AS r FROM t": "SELECT (p <> p) IS TRUE AS r FROM t",
@@ -534,14 +531,10 @@ _IS_BESIDE_A_COMPARISON = {
 
 
 @pytest.mark.parametrize("query", list(_IS_BESIDE_A_COMPARISON))
-def test_is_beside_a_comparison_is_refused_or_read_as_spark_does(query: str) -> None:
-    """SG-14: the lift refuses `p = p IS NULL`, or reads it as Spark's
-    `(p = p) IS NULL`, never as `p = (p IS NULL)`."""
-    if Version(sqlglot.__version__) < Version("30.24"):
-        with pytest.raises(Unsupported, match="SG-14"):
-            lift_spark(query, SCHEMAS)
-    else:
-        assert lift_spark(query, SCHEMAS) == lift_spark(_IS_BESIDE_A_COMPARISON[query], SCHEMAS)
+def test_is_beside_a_comparison_is_read_as_spark_does(query: str) -> None:
+    """SG-14: the lift reads `p = p IS NULL` as Spark's `(p = p) IS NULL`,
+    never as `p = (p IS NULL)`."""
+    assert lift_spark(query, SCHEMAS) == lift_spark(_IS_BESIDE_A_COMPARISON[query], SCHEMAS)
 
 
 def test_a_comparison_chain_is_refused() -> None:
