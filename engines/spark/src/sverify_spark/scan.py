@@ -115,8 +115,9 @@ def positions_off_driver(spark: Any, scan: Scan) -> str | None:
     Fewer go into the plan as literals. None where it reads it."""
     if scan.deleted is None or scan.deleted.num_rows == 0 or shares_filesystem(spark):
         return None
-    counts = pc.value_counts(scan.deleted.column("file")).field("counts")
-    if scan.deleted.num_rows <= POSITIONS_IN_PLANS and pc.max(counts).as_py() <= POSITIONS_IN_PLAN:
+    counts = pc.call_function("value_counts", [scan.deleted.column("file")]).field("counts")
+    most = pc.call_function("max", [counts]).as_py()
+    if scan.deleted.num_rows <= POSITIONS_IN_PLANS and most <= POSITIONS_IN_PLAN:
         return None
     return _POSITIONS_OFF_DRIVER
 
