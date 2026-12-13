@@ -222,8 +222,7 @@ def _div(lf: _Lift, node: sge.Div, sub: Sub, scope: list[Column]) -> E:
             raise SqlUnsupported(
                 f"/ of {a.type} and {b.type} is not supported", construct="DIVISION"
             )
-    # `typed` is another dialect's integer division; `safe` is not checked: up
-    # to SQLGlot 30.8 the DuckDB dialect sets it on every `/`.
+    # `typed` is another dialect's integer division.
     if node.args.get("typed"):
         raise SqlUnsupported("typed division is not DuckDB's /", construct="DIVISION")
     # DuckDB's `/` divides as doubles (F1): integers as BIGINTs, decimals as

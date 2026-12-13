@@ -16,7 +16,7 @@
     626
   ],
   "files": [
-    "python/src/sverify/sql_lift/_base.py",
+    "engines/duckdb/src/sverify_duckdb/sql.py",
     "python/tests/test_sql_lift_temporal.py"
   ],
   "checked": [
