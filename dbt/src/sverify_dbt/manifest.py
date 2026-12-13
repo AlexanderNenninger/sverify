@@ -49,9 +49,6 @@ class Relation:
     unique_key: list[str] | None = None
     """An incremental model's `unique_key`, as a list."""
     incremental_strategy: str | None = None
-    post_hook: list[str] = field(default_factory=list)
-    """The model's post-hooks, as written: SQL dbt runs on the built table
-    before its tests."""
     depends_on: list[str] = field(default_factory=list)
     contract: bool = False
     constraints: list[dict[str, Any]] = field(default_factory=list)
@@ -198,6 +195,19 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", "", s or "").lower()
 
 
+@dataclass(frozen=True)
+class Hook:
+    """A pre-hook or post-hook of a node: SQL dbt runs right before or after
+    the node, which may write to any relation (ruling 437)."""
+
+    node: str
+    """The unique id of the node it is configured on."""
+    when: str
+    """`pre-hook` or `post-hook`."""
+    sql: str
+    """As written, its Jinja unrendered."""
+
+
 @dataclass
 class Project:
     """The parts of a compiled dbt project the check reads."""
@@ -209,6 +219,8 @@ class Project:
     unit_tests: list[str]
     adapter: str
     dbt_version: str
+    hooks: list[Hook] = field(default_factory=list)
+    """The non-empty hooks of every node, whatever its kind or package."""
 
     @property
     def models(self) -> list[Relation]:
@@ -311,11 +323,6 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
                 else None
             ),
             incremental_strategy=config.get("incremental_strategy"),
-            post_hook=[
-                h["sql"] if isinstance(h, dict) else str(h)
-                for h in config.get("post-hook") or []
-                if (h.get("sql") if isinstance(h, dict) else h)
-            ],
             depends_on=list((n.get("depends_on") or {}).get("nodes") or []),
             contract=bool(contract),
             constraints=list(n.get("constraints") or []),
@@ -372,6 +379,13 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         unit_tests=sorted(manifest.get("unit_tests") or {}),
         adapter=adapter,
         dbt_version=meta.get("dbt_version") or "unknown",
+        hooks=[
+            Hook(uid, when, sql)
+            for uid, n in manifest["nodes"].items()
+            for when in ("pre-hook", "post-hook")
+            for h in (n.get("config") or {}).get(when) or []
+            if (sql := (h.get("sql") if isinstance(h, dict) else str(h)) or "").strip()
+        ],
     )
 
 

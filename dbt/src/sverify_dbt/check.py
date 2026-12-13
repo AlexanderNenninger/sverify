@@ -69,6 +69,13 @@ _BLAME_COLUMNS = 12
 _BLAME_CALLS = 24
 
 
+#: Why a project with hooks keeps its proved tests in `dbt build` (ruling 437).
+_HOOKED = (
+    "the project has hooks (listed at the end), and dbt may run one after this model's "
+    "inputs are tested: it may change them, so dbt build keeps running its tests"
+)
+
+
 class _Checker:
     def __init__(self, project: Project, counterexamples: int):
         self.p = project
@@ -84,7 +91,8 @@ class _Checker:
         first: proved, and skippable (`_settle`)."""
         self.select_only: set[str] = set()
         """Unique ids of the tests proved of a model's SELECT only, not of
-        the table dbt builds from it (an incremental run, a post-hook)."""
+        the table dbt builds from it (an incremental run), or proved in a
+        project with hooks."""
         self.created: dict[str, str | None] = {}
         """Per relation, None once it is a table or view of the scratch
         database, else why not."""
@@ -120,6 +128,7 @@ class _Checker:
             selected=bool(select),
             adapter=self.p.adapter,
             dbt_version=self.p.dbt_version,
+            _hooks=self.p.hooks,
         )
 
     def _project_tests(self, shown: set[str]) -> list[TestResult]:
@@ -382,11 +391,12 @@ class _Checker:
         its SELECT, then record the tests proved of the built table: readers
         downstream assume those, and only those, when they do not block
         `dbt build` (#3693)."""
-        why = self._not_the_select(m)
+        why = self._not_the_select(m) or (_HOOKED if self.p.hooks else None)
         if why:
             for t in res.tests:
                 t.skippable = False
-            res.notes.append(why)
+            if any(t.status == "proved" for t in res.tests):
+                res.notes.append(why)
         for t in res.tests:
             if t.status == "proved" and t.test:
                 (self.proved if t.skippable else self.select_only).add(t.test)
@@ -395,7 +405,7 @@ class _Checker:
     def _not_the_select(m: Relation) -> str | None:
         """Why the table dbt builds for `m` may hold rows its SELECT does not
         give, so a test proved of the SELECT stays in `dbt build`; None for a
-        table or view with no post-hook."""
+        table or view."""
         keeps = "so dbt build keeps running them"
         if m.materialized == "incremental":
             key = m.unique_key or []
@@ -406,13 +416,6 @@ class _Checker:
                 + (f" on {', '.join(sorted(key))}" if key else "")
                 + f") can still break them, {keeps} (proving the incremental branch is a "
                 "follow-up)"
-            )
-        if m.post_hook:
-            hook = " ".join(m.post_hook[0].split())
-            hook = hook if len(hook) <= 60 else hook[:57] + "..."
-            return (
-                f"a post-hook (`{hook}`) runs on the built table before its tests and may "
-                f"change it: its tests hold for its SELECT, {keeps}"
             )
         if m.materialized not in ("table", "view", None):  # None: dbt's default, a view
             return (

@@ -572,7 +572,7 @@ def test_a_warn_test_of_an_incremental_model_is_not_assumed_downstream(make_proj
 def test_a_post_hook_keeps_the_models_tests_in_dbt_build(make_project) -> None:
     """A post-hook runs on the built table before dbt tests it, and may
     change it (#3701): the tests stay proved of the SELECT, are not
-    skippable, and a warn test is no precondition downstream."""
+    skippable, and a warn test is no precondition downstream (#3693)."""
     res = sverify_dbt.check(
         make_project(
             {
@@ -603,7 +603,8 @@ def test_a_post_hook_keeps_the_models_tests_in_dbt_build(make_project) -> None:
     )
     assert statuses(res["m"]) == {"not_null(id)": "proved"}
     assert [t.skippable for t in res["m"].tests] == [False]
-    assert any("post-hook (`update" in n for n in res["m"].notes)
+    assert any("the project has hooks" in n for n in res["m"].notes)
+    assert "model.tiny.m: post-hook `update" in str(res)
     assert statuses(res["n"]) == {"not_null(id)": "not_proved"}
     assert not res.skippable
 
@@ -1467,3 +1468,106 @@ def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None
     )
     got = _refusal(e)
     assert ("run_started_at" in got) is clock and ("its own hint" in got) is not clock
+
+
+#: A seed `ids` (typed, its `id` tested not_null) and a model `m` reading it,
+#: its `not_null(id)` proved from the seed's: the project of #3801's tests.
+_HOOKED = {
+    "seeds/ids.csv": "id\n1\n2\n",
+    "seeds/_seeds.yml": """\
+    version: 2
+    seeds:
+      - name: ids
+        config: {column_types: {id: bigint}}
+        columns:
+          - {name: id, data_tests: [not_null]}
+    """,
+    "models/m.sql": "select id from {{ ref('ids') }}\n",
+    "models/other.sql": "select 1 as one\n",
+    "models/_models.yml": """\
+    version: 2
+    models:
+      - name: m
+        columns:
+          - {name: id, data_tests: [not_null]}
+    """,
+}
+
+
+@pytest.mark.parametrize(
+    ("files", "hooked"),
+    [
+        # The model's own pre-hook, which runs after the seed's tests (#3801).
+        (
+            {
+                "models/m.sql": "{{ config(pre_hook=\"update {{ ref('ids') }} set id = null\") }}\n"
+                "select id from {{ ref('ids') }}\n"
+            },
+            "model.tiny.m",
+        ),
+        # A hook on a model m does not read, or on its input: either may run
+        # between the seed's tests and m.
+        (
+            {"models/other.sql": "{{ config(post_hook='select 1') }}\nselect 1 as one\n"},
+            "model.tiny.other",
+        ),
+        ({"dbt_project.yml": "seeds:\n  tiny:\n    +post-hook: select 1\n"}, "seed.tiny.ids"),
+    ],
+)
+def test_a_hook_anywhere_keeps_the_proved_tests_in_dbt_build(
+    make_project, files: dict[str, str], hooked: str
+) -> None:
+    """dbt runs a node's hooks between the tests of its inputs and the next
+    node, so any hook may change a relation after its tests ran (ruling 437):
+    the tests stay proved, none is skippable, and the report names the hook."""
+    if "dbt_project.yml" in files:
+        files = {
+            "dbt_project.yml": "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\n"
+            + files["dbt_project.yml"]
+        }
+    res = sverify_dbt.check(make_project(_HOOKED | files), counterexamples=0)
+    assert statuses(res["m"]) == {"not_null(id)": "proved"}
+    assert not res.skippable
+    assert any("hook" in n for n in res["m"].notes)
+    assert [h["node"] for h in res.to_dict()["hooks"]] == [hooked]
+    assert f"{hooked}: " in str(res)
+
+
+def test_an_empty_hook_or_on_run_start_keeps_skipping(make_project) -> None:
+    """An `on-run-start` hook runs before every node, the input's tests
+    among them, and an empty hook runs nothing: neither counts."""
+    project = (
+        "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\non-run-start: [select 1]\n"
+    )
+    res = sverify_dbt.check(
+        make_project(
+            _HOOKED
+            | {
+                "dbt_project.yml": project,
+                "models/other.sql": "{{ config(post_hook='') }}\nselect 1 as one\n",
+            }
+        ),
+        counterexamples=0,
+    )
+    assert [t.label for t in res.skippable] == ["not_null(id)"]
+    assert res.to_dict()["hooks"] == []
+
+
+def test_a_pre_hook_breaks_a_test_proved_of_the_select(make_project) -> None:
+    """#3801 on dbt-duckdb: the seed's test passes, then m's pre-hook nulls
+    its rows, and m's `not_null(id)`, proved from the seed's, fails in
+    `dbt build`. It must not be skippable."""
+    root = make_project(
+        _HOOKED
+        | {
+            "models/m.sql": "{{ config(pre_hook=\"update {{ ref('ids') }} set id = null\") }}\n"
+            "select id from {{ ref('ids') }}\n"
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert statuses(res["m"]) == {"not_null(id)": "proved"}
+    assert not res.skippable
+    runner = pytest.importorskip("dbt.cli.main").dbtRunner()
+    run = runner.invoke(["build", "--project-dir", str(root), "--profiles-dir", str(root)])
+    status = {r.node.unique_id.split(".")[-2]: str(r.status) for r in run.result.results}
+    assert status["not_null_ids_id"] == "pass" and status["not_null_m_id"] == "fail"
