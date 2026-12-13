@@ -806,7 +806,8 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
         ("then", writeExpr cols ctx t)]]),
       ("else", writeExpr cols ctx (.un .fneg e))])]
   | .ifThen (.bin .lt a (.lit (.float 0))) (.un .fneg t) e =>
-    if Expr.ifThen (.bin .lt a (.lit (.float 0))) (.un .fneg t) e == a.absOf &&
+    -- `Expr.absOf`, and the `|x|` of a bound (`Partition.fabsExpr`), which differs on `-0.0` only.
+    if t == a && (e == a || e == .ifThen (.bin .eq a (.lit (.float 0))) (.lit (.float 0)) a) &&
         wkind cols a == .float then call (fn "abs") [writeExpr cols .float a]
     else obj [("ifThen", obj [
       ("ifs", Json.arr #[obj [("if", writeExpr cols .bool (.bin .lt a (.lit (.float 0)))),

@@ -610,12 +610,13 @@ def test_a_sink_from_the_old_first_build_is_computed_once(tmp_path, engine, monk
 
     with monkeypatch.context() as m:
         # The release before the fix: no #3920, and the plan's own sums.
-        m.setattr(incremental, "MEANING_CHANGES", incremental.MEANING_CHANGES[:-1])
+        before = incremental.MEANING_CHANGES.index("#3920")
+        m.setattr(incremental, "MEANING_CHANGES", incremental.MEANING_CHANGES[:before])
         m.setattr(incremental.IncrementalView, "_exact_first", lambda self: None)
         job().refresh(engine=engine)
     again = job()
     started = again.refresh(engine=engine)["sums"].started
-    assert started is not None and "(#3920)" in started
+    assert started is not None and "(#3920" in started
     assert sorted(r[:2] for r in rows(again)) == [(g, 4.0) for g in range(32)]
     fresh = sums(DeltaSource(path))
     fresh.refresh(engine=engine)

@@ -1053,10 +1053,8 @@ def Expr.floorFmodOf (a b : Expr) : Expr :=
 
 /-- `abs(a)` of a double, IEEE's (D57): it clears the sign, so `-0.0` gives
 `+0.0`. The codes below zero (negatives and `-∞`) are negated, a zero of
-either sign is `0.0`, and a NaN or `NULL` stays as it is. DuckDB, Polars and
-Spark compute this natively (`duckdb-float-signs`, `polars-abs-zero`,
-`spark-zero-sign`), so `Write` recognizes the shape and writes the call
-back. -/
+either sign is `0.0`, and a NaN or `NULL` stays as it is. `Write`
+recognizes the shape and writes the call back. -/
 def Expr.absOf (a : Expr) : Expr :=
   .ifThen (.bin .lt a (.lit (.float 0))) (.un .fneg a)
     (.ifThen (.bin .eq a (.lit (.float 0))) (.lit (.float 0)) a)
