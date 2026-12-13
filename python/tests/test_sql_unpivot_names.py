@@ -32,9 +32,9 @@ def _duckdb(sql: str) -> list[tuple]:
     "sql",
     [
         "SELECT * FROM monthly_sales UNPIVOT(sales FOR month IN (jan, feb))",
-        "SELECT * FROM (SELECT empid, Jan, Feb FROM monthly_sales) "
+        "SELECT * FROM (SELECT empid, Jan AS Jan, Feb AS Feb FROM monthly_sales) "
         "UNPIVOT(sales FOR month IN (jan, feb))",
-        "WITH s AS (SELECT empid, Jan, Feb FROM monthly_sales) "
+        "WITH s AS (SELECT empid, jan AS Jan, feb AS Feb FROM monthly_sales) "
         "SELECT * FROM s UNPIVOT(sales FOR month IN (JAN, feb))",
     ],
 )
@@ -52,7 +52,34 @@ def test_a_label_names_the_row() -> None:
     assert sv.verify(sql, tables=SALES, ensures=[_.month.isin(["j", "f"])]).ensures[0].proved
 
 
-def test_an_input_whose_names_cannot_be_read_is_refused() -> None:
-    sql = "SELECT * FROM (SELECT * FROM monthly_sales) UNPIVOT(sales FOR month IN (jan, feb))"
+def test_an_alias_names_the_column_as_written() -> None:
+    sql = (
+        "SELECT * FROM (SELECT empid, Jan AS jan, Feb AS feb FROM monthly_sales) "
+        "UNPIVOT(sales FOR month IN (JAN, FEB))"
+    )
+    assert {r[-2] for r in _duckdb(sql)} == {"jan", "feb"}
+    assert sv.verify(sql, tables=SALES, ensures=[_.month.isin(["jan", "feb"])]).ensures[0].proved
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # A `*`: the names are not read.
+        "SELECT * FROM (SELECT * FROM monthly_sales) UNPIVOT(sales FOR month IN (jan, feb))",
+        # A select without an alias: DuckDB spells it as declared (`Jan`), not as selected.
+        "SELECT * FROM (SELECT empid, jan, feb FROM monthly_sales) "
+        "UNPIVOT(sales FOR month IN (jan, feb))",
+        "WITH s AS (SELECT jan, feb FROM monthly_sales) "
+        "SELECT * FROM s UNPIVOT(sales FOR month IN (jan, feb))",
+        "SELECT * FROM (SELECT monthly_sales.jan, monthly_sales.feb FROM monthly_sales) "
+        "UNPIVOT(sales FOR month IN (jan, feb))",
+        # Two CTEs named `s`: DuckDB takes the innermost in scope (`jAN`).
+        "WITH s AS (SELECT Jan AS Jan, Feb AS Feb FROM monthly_sales) SELECT * FROM "
+        "(WITH s AS (SELECT Jan AS jAN, Feb AS fEB FROM monthly_sales) "
+        "SELECT * FROM s UNPIVOT(sales FOR month IN (jan, feb)))",
+    ],
+)
+def test_an_input_whose_names_cannot_be_read_is_refused(sql: str) -> None:
+    assert {r[-2] for r in _duckdb(sql)} != {"jan", "feb"}
     with pytest.raises(Refused, match="UNPIVOT of jan"):
         sv.verify(sql, tables=SALES, ensures=[])
