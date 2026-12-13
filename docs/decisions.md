@@ -1693,8 +1693,8 @@ Interim limits, until step D50-d (a gate for 1.0):
   maintainer approved it as a stated limit for `JOIN … ON` conditions and
   lambda bodies (2026-11-19), and for a filter whose condition holds a subquery, a
   projection with a window function, and an aggregate's expressions (2026-12-13). A
-  projection that holds a subquery is capped the same way and awaits the maintainer's
-  word.
+  projection that holds a subquery is capped today, and binding it is 1.0 work (the
+  maintainer, 2026-12-13).
 - The analysis proves zero and null guards (`x <> c`, `0 <= c < x`). A pattern
   guard before a string cast (`s LIKE '1%' AND CAST(s AS BIGINT) > 1`) runs
   correctly on the engines, but stays an inferred precondition.
