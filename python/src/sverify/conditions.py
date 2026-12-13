@@ -1421,9 +1421,8 @@ class Inferred(str):
 
 
 def label(cond: Condition) -> str:
-    """The text a condition is reported under: the key of
-    `ConditionError.errors` and of the report's labels. It reads `cond` and
-    builds no condition; a SQL string is its own label."""
+    """The text `cond` is reported under, also its key in
+    `ConditionError.errors`. A SQL string is its own label."""
     if isinstance(cond, Inferred | PlannedCondition):
         return cond.text
     if isinstance(cond, TableCondition):
