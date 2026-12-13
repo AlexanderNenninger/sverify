@@ -18,7 +18,9 @@ is DuckDB's SQL and goes through the real producer (sverify's lift,
    timestamps exactly, doubles approximately (Lean prints six decimals). An
    engine refusing the plan is skipped (`check(refusals=True)` makes it a
    finding). An `ORDER BY` over every output column also fixes
-   the order.
+   the order. Types: an engine's result has the types `Report.output`
+   declares, the reference's (`types:<engine>`), and DuckDB's SQL has the
+   types the lift declares (`types:lift`).
 2. `runtime`: where DuckDB or Lean raises, `verify` reports a possible
    runtime error of the raise's kind.
 3. `ensures`: a postcondition `verify` proves (from a precondition the
@@ -37,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import functools
 import json
 import math
 import os
@@ -61,11 +64,13 @@ from sverify.engine import (
     ENGINES,
     _run_plan,
     connect,
+    lift_sql_plan,
     plain_schema,
     run_checker,
-    substrait_json,
     written_plan,
 )
+from sverify.profiles import Lifted
+from sverify.report import Report
 from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql
 from sverify_dev.checked import checked
@@ -352,7 +357,7 @@ def postconditions(draw: st.DrawFn, out: Scope) -> str:
 @dataclass
 class Finding:
     oracle: str
-    """`rows`, `rows:<engine>`, `types:<engine>`, `runtime`, `ensures` or `tlp`."""
+    """`rows`, `rows:<engine>`, `types:<engine>`, `types:lift`, `runtime`, `ensures` or `tlp`."""
     sql: str
     tables: dict[str, list[tuple]]
     detail: str
@@ -455,7 +460,7 @@ def lean_plan(plan: str) -> str:
     return out.split("\ntables:")[0].split("\narity:")[0]
 
 
-def _types(table: Any) -> list[str]:
+def _types(schema: pa.Schema) -> list[str]:
     """Column types, with Substrait's one string type and timestamps of any
     unit (an engine may give a timestamp literal nanoseconds, plans have
     microseconds); an all-NULL column of Arrow's `null` type matches any."""
@@ -467,7 +472,12 @@ def _types(table: Any) -> list[str]:
             return f"timestamp[{t.tz}]" if t.tz else "timestamp"
         return str(t)
 
-    return [name(f.type) for f in plain_schema(table.schema)]
+    return [name(f.type) for f in plain_schema(schema)]
+
+
+def _same_types(a: list[str], b: list[str]) -> bool:
+    """`_types` agree, an all-NULL column's `?` matching any type."""
+    return len(a) == len(b) and all(x == y or "?" in (x, y) for x, y in zip(a, b, strict=True))
 
 
 class Session:
@@ -481,7 +491,7 @@ class Session:
 
     def plan(self, sql: str) -> str:
         try:
-            plan = substrait_json(self.con, sql, semantics="duckdb")
+            plan = json.dumps(lifted(sql).plan)
         except Exception as e:  # noqa: BLE001 - the producer refusing is not a finding
             raise Refused(f"producer: {e}") from e
         code, out, err = run_checker((), plan)
@@ -501,9 +511,28 @@ class Session:
         return json.dumps(inline_tables(json.loads(written_plan(plan)), self.tables))
 
 
+#: The tables' schemas as a `Session` stores them: timestamps in microseconds.
+STORED = {name: ibis.Schema.from_pyarrow(schema.to_pyarrow()) for name, schema in SCHEMAS.items()}
+
+
+@functools.lru_cache(maxsize=256)
+def lifted(sql: str) -> Lifted:
+    """The lift of the query under `semantics="duckdb"`, once per query: the
+    plan a `Session` checks and the schema the lift declares for it."""
+    return lift_sql_plan(sql, STORED, "duckdb")
+
+
+@functools.lru_cache(maxsize=256)
+def report_of(sql: str) -> Report:
+    """`verify`'s report on the query, once per query: the oracles below each
+    read it. It states no postcondition, so there is no counterexample to
+    search for."""
+    return verify(sql, tables=SCHEMAS, counterexamples=0)
+
+
 def listed_issues(sql: str) -> list[str]:
     """What the report lists for the query: its errors and its assumptions."""
-    report = verify(sql, tables=SCHEMAS)
+    report = report_of(sql)
     return [str(i) for i in report.issues + report.assumed]
 
 
@@ -544,7 +573,7 @@ def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
     input: it names one, or the input breaks a precondition that rules one
     out (`x IS NULL OR x <> 0`), which the proof rests on (#638, #2101). An
     issue of another kind does not explain the raise."""
-    report = verify(sql, tables=SCHEMAS)
+    report = report_of(sql)
     if any(i.kind in kinds for i in report.errors):
         return True
     return any(
@@ -601,6 +630,11 @@ def check(
         and not breaks_assumption(s, plan, query.sql)
     ):
         found("rows", f"Lean:   {lean!r}\nDuckDB: {df!r}")
+    if "rows" in oracles and df_table is not None:
+        # The lift reads the SQL as DuckDB types it (U-2026-11-02).
+        declared = _types(lifted(query.sql).schema.to_pyarrow())
+        if not _same_types(native := _types(df_table.schema), declared):
+            found("types:lift", f"DuckDB's SQL: {native}\nthe lift: {declared}")
     if "engines" in oracles and df_error is None:
         written = written_plan(plan)
         for engine in engines:
@@ -628,8 +662,14 @@ def check(
             got = _arrow_rows(out)
             if not same_rows(lean, got, query.ordered):
                 found(f"rows:{engine}", f"Lean: {lean!r}\n{engine}: {got!r}")
-            elif (types := _types(out)) != (expected := _types(df_table)):
-                found(f"types:{engine}", f"DuckDB's SQL: {expected}\n{engine}: {types}")
+                continue
+            # The types `Report.output` declares, which `Report.run` returns
+            # on every engine: the reference's, not the dialect's (ruling 452).
+            report = report_of(query.sql)
+            declared = _types(ibis.schema(report.output).to_pyarrow())
+            types = _types(report._declared_widths(out).schema)
+            if not _same_types(types, declared):
+                found(f"types:{engine}", f"Report.output: {declared}\n{engine}: {types}")
     if "tlp" in oracles and query.base and query.tlp_pred:
         p = query.tlp_pred
         parts = [
@@ -712,7 +752,7 @@ def checker_memory(case: tuple, e: CheckerMemoryError) -> Finding:
     its own, with the plan the producer writes for the query."""
     query, tables = case[0], case[1]
     try:
-        plan: str = substrait_json(Session(tables).con, query.sql, semantics="duckdb")
+        plan: str = json.dumps(lifted(query.sql).plan)
     except Exception as err:  # noqa: BLE001 - the plan is extra detail
         plan = f"(not produced: {err!r})"
     return Finding("checker", query.sql, dict(tables), f"memory cap: {e}", {"plan": plan}, case)
