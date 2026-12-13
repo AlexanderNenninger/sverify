@@ -23,7 +23,7 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
 from sverify._lean_eval import EPOCH, LeanRaised, inline_tables, lean_values
-from sverify.contracts import decode_double
+from sverify.contracts import decode_double, verify
 from sverify.engine import connect, put_table
 from sverify.ibis_substrait import Unsupported, to_substrait
 from sverify.testing import canonical, duckdb_ibis
@@ -383,6 +383,80 @@ def test_timestamp_literals_are_not_local_time():
 def test_what_lean_does_not_model_is_refused(build, message):
     with pytest.raises(Unsupported, match=message):
         to_substrait(build())
+
+
+# A correlated scalar subquery of aggregates reads a left join with them
+# grouped by the keys (#813), as the SQL lift's (#3119, ruling 388).
+CORRELATED_T = [
+    (1, "ada", 2.0, 3, EPOCH, None),
+    (2, "ada", 4.0, None, EPOCH, None),
+    (3, "bob", 1.0, 5, EPOCH, None),
+    (4, "cy", 7.0, 1, EPOCH, None),
+    (5, None, 9.0, 2, EPOCH, None),
+]
+CORRELATED_U = [("ada", "north"), ("ada", "south"), ("bob", None), (None, "north")]
+
+
+def correlated_rows(expr: ibis.Table) -> list[tuple]:
+    plan = inline_tables(to_substrait(expr), {"t": CORRELATED_T, "u": CORRELATED_U})
+    return sorted(lean_values(json.dumps(plan)), key=repr)
+
+
+def test_a_correlated_count_of_no_rows_is_zero():
+    # cy and the NULL name match no row of u: COUNT(*) over no rows is 0, not
+    # the NULL the left join gives them.
+    n = U.filter(U.name == t.name).count()
+    got = correlated_rows(t.select("id", n=n, more=n + 1))
+    assert got == [(1, 2, 3), (2, 2, 3), (3, 1, 2), (4, 0, 1), (5, 0, 1)]
+
+
+def test_a_correlated_mean_and_min_read_each_rows_key():
+    p = t.view()
+    above = t.filter(t.amount > p.filter(p.name == t.name).amount.mean().as_scalar())
+    assert correlated_rows(above.select("id")) == [(2,)]
+    # The subquery's own predicate filters before grouping: a key whose rows
+    # it drops reads NULL.
+    least = t.select("id", m=p.filter(p.name == t.name, p.id != 3).qty.min())
+    assert correlated_rows(least) == [(1, 3), (2, 3), (3, None), (4, 1), (5, None)]
+
+
+def test_a_correlated_integer_sum_verifies_with_its_hint():
+    # The hint for an integer SUM verifies its argument alone; over a
+    # correlated subquery's filter that read the outer table, and refused.
+    p = t.view()
+    g = p.filter(p.name == t.name)
+    report = verify(t.filter(t.qty > g.qty.sum().as_scalar()))
+    assert report.verdict == "proved_with_checks"
+    assert "SUM of `qty`" in str(report)
+
+
+@pytest.mark.parametrize(
+    ("build", "message"),
+    [
+        (lambda p: t.filter(t.amount > p.filter(p.qty < t.qty).amount.mean()), "only an equality"),
+        (lambda p: t.filter(t.qty > p.filter(p.amount == t.amount).qty.max()), "key of DOUBLE"),
+        (
+            lambda p: t.filter(t.qty > p.filter(p.name == t.name).name.first().length()),
+            "count, sum, mean, min and max",
+        ),
+        (
+            lambda p: t.select(
+                "id", w=(t.qty + p.filter(p.name == t.name).qty.max().as_scalar()).cumsum()
+            ),
+            "inside an aggregate or a window",
+        ),
+        (
+            lambda p: t.filter(
+                (U.name == t.name).any(), t.qty > p.filter(p.name == t.name).qty.max()
+            ),
+            "beside a correlated EXISTS",
+        ),
+    ],
+)
+def test_a_correlated_scalar_subquery_of_another_shape_is_refused(build, message):
+    with pytest.raises(Unsupported, match=message) as e:
+        to_substrait(build(t.view()))
+    assert "aggregate it per key and join it" in str(e.value)
 
 
 def test_a_plan_that_reads_no_table_runs_on_duckdb_and_polars_refuses_it():

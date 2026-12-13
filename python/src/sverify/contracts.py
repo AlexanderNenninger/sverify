@@ -2688,7 +2688,16 @@ def _sum_hint(op: Node, requires: Mapping[str, Sequence[Condition]]) -> str | No
         return None
     origin = _value_origin(arg)
     what = f"`{origin[1]}`" if origin else f"`{arg.name}`"
-    sub = rels[0].to_expr().select(x=arg.to_expr())
+    rel = rels[0]
+    if isinstance(rel, ops.Filter) and any(
+        f.rel not in (rel, rel.parent)  # pyrefly: ignore[missing-attribute]
+        for p in rel.predicates
+        for f in p.find(ops.Field, filter=ops.Value)
+    ):
+        # A correlated subquery's filter reads the outer query (#813): its
+        # input's rows bound the argument, as loosely as its filter's.
+        arg, rel = arg.replace({rel: rel.parent}), rel.parent
+    sub = rel.to_expr().select(x=arg.to_expr())
     leaves = leaf_tables(sub)
     known = {
         t: [c for c in cs if not isinstance(c, _References)]
