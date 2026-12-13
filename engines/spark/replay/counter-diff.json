@@ -281,7 +281,7 @@
    "line": 625,
    "query": "f778f641175f0c14",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function counter_diff",
    "issue": 3499
   },
   {

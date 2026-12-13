@@ -122,6 +122,7 @@
   "23": "agree",
   "330": "agree",
   "34": "agree",
+  "43": "agree",
   "81": "agree"
  },
  "results/group-by-all-duckdb.sql.out": {
@@ -431,6 +432,10 @@
  },
  "results/string-functions.sql.out": {
   "38": "agree"
+ },
+ "results/table-aliases.sql.out": {
+  "10": "agree",
+  "19": "agree"
  },
  "results/typeCoercion/native/caseWhenCoercion.sql.out": {
   "346": "agree",
