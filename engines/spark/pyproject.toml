@@ -1,6 +1,6 @@
 [project]
 name = "sverify-spark"
-version = "0.11.0.dev0"
+version = "0.11.0"
 description = "Spark as an engine of sverify: proved plans, written as Spark SQL"
 readme = "README.md"
 license = "MPL-2.0"
@@ -22,7 +22,7 @@ classifiers = [
 dependencies = [
     # Released with sverify, at its version (#1189;
     # .claude/skills/release-sverify/SKILL.md bumps both).
-    "sverify==0.11.0.dev0",
+    "sverify==0.11.0",
 ]
 
 [project.optional-dependencies]
@@ -30,7 +30,7 @@ dependencies = [
 # Spark SQL (`sverify_spark.dialect`) needs nothing more.
 # The store takes DuckDB's operations that group or match rows until it has
 # its own (ruling 403, amendment C, C-3).
-run = ["pyspark>=4.3.0,<4.4", "sverify-duckdb[run]==0.11.0.dev0"]
+run = ["pyspark>=4.3.0,<4.4", "sverify-duckdb[run]==0.11.0"]
 
 # sverify finds its engines here and nowhere else (`sverify.profiles`).
 [project.entry-points."sverify.profiles"]
