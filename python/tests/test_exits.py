@@ -65,6 +65,26 @@ def test_every_real_site_of_an_own_exit_class_carries_an_action():
     assert not bad, "\n".join(bad)
 
 
+def test_each_refusal_class_keeps_its_hint_as_a_field() -> None:
+    """#3891: `hint`, which ends the message, is also `UnsupportedError.hint`,
+    for the writer's refusals as for the lift's and the producer's; a real
+    writer site (a date out of range) carries it too."""
+    from sverify.errors import UnsupportedError
+    from sverify.plan_json import ProducerUnsupported, SqlUnsupported
+    from sverify.sql.core import _base
+
+    for cls in (SqlUnsupported, ProducerUnsupported, _base.WriterUnsupported):
+        e = cls("x is not supported", hint="write y")
+        assert isinstance(e, UnsupportedError)
+        assert e.hint == "write y", cls
+        assert str(e).endswith("; write y"), cls
+        assert cls("x is not supported").hint is None, cls
+    with pytest.raises(_base.WriterUnsupported) as e:
+        _base._date_text(10**9)
+    assert e.value.hint == _base.RANGE_HINT
+    assert str(e.value).endswith(_base.RANGE_HINT)
+
+
 def test_the_exits_of_data_and_composition_refusals_are_pinned() -> None:
     """#1056, #1057: the text a user acts on."""
     import inspect

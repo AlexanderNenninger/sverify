@@ -2,8 +2,8 @@
 
 Doubles round. Sverify models them exactly where it can: comparisons, `MIN`
 and `MAX`. It computes `+ − × ÷` as the exact result rounded once
-([double arithmetic](reference-semantics.md#floating-point)). It computes
-`pow`, `log` and the other libm functions with Lean's native `Float`. Proved
+([double arithmetic](reference-semantics.md#floating-point)), and `pow`,
+`log` and the other libm functions with Lean's native `Float`. Proved
 error bounds cover the aggregates that add up doubles: `SUM`, `AVG`,
 `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR`.
 
@@ -139,7 +139,7 @@ for `n ≤ 2³²` pairs, all at most `B` in magnitude, with `2⁻⁵⁰⁰ ≤ B
 |---|---|---|
 | Two-pass: the means, then `Σ (xᵢ − x̄)(yᵢ − ȳ)` added in order | `twoPass_error` ([`TwoPass.lean`](../float-bounds/FloatBounds/TwoPass.lean)) | Lean's reference (`sqDevSum`, `coDevSum`) |
 | Textbook: `Σxy − Σx · Σy / n` | `textbook_error` ([`Textbook.lean`](../float-bounds/FloatBounds/Textbook.lean)) | the weakest, absolute error `O(n · u · Σx²)` |
-| Welford's update and Chan's merge, in any tree | `plan_good` ([`Welford.lean`](../float-bounds/FloatBounds/Welford.lean)) | DuckDB, in its order of operations |
+| Welford's update and Chan's merge, in any tree | `plan_good` ([`Welford.lean`](../float-bounds/FloatBounds/Welford.lean)) | DuckDB and Spark, each in its order of operations |
 
 `64 · n² · u · B²` is of the form `γ_{cn} · Σxᵢ²` with `Σxᵢ² ≤ n · B²`. If an
 engine ever pins its algorithm, a tighter bound for that algorithm can come
@@ -220,8 +220,7 @@ A metrics rollup states its contract this way:
 ### What a postcondition on a double asks of the route
 
 A route to an engine checks each postcondition that reads a double against
-the bound the checker proves on that column (`ε`, below). There are three
-cases.
+the bound the checker proves on that column (`ε`, below).
 
 - The column has a finite bound and the postcondition reads its value
   (`_.avg <= 100`). The claim is proved of the reference's exact value, and
@@ -336,12 +335,10 @@ The reference's `SUM` of doubles is the exact sum of the values rounded once
 exact mean rounded once (`floatSumCR`, `floatAvgCR`,
 [`FloatExact.lean`](../core/Sverify/Core/FloatExact.lean)). The core
 computes them on integers, since every finite double is a multiple of
-`2⁻¹⁰⁷⁴`. It proves without axioms that the result has four properties:
-
-- it is the nearest double (`FloatCode.ofExactDiv_within`);
-- it is within `u` of the exact value relatively (`FloatCode.ofExact_rel`);
-- it is monotone;
-- it is a function of the multiset (`floatSumCR_perm`).
+`2⁻¹⁰⁷⁴`. It proves without axioms that the result is the nearest double
+(`FloatCode.ofExactDiv_within`), within `u` of the exact value relatively
+(`FloatCode.ofExact_rel`), monotone, and a function of the multiset
+(`floatSumCR_perm`).
 
 `floatSumCR_mem`, `floatAvgCR_mem` and `floatSumCR_sign` state the checker's
 bounds as theorems about the correctly rounded sum.
@@ -429,8 +426,8 @@ bound as `"per_group"`, in place of a missing `"abs"`
 
 Each column whose range leaves out zero also has a relative bound: `ε` over
 the least magnitude of the reference's value. A difference of nearly equal
-values has a range that reaches zero, so it gets no relative bound.
-Cancellation loses relative accuracy, and the report does not claim it.
+values has a range that reaches zero and gets no relative bound:
+cancellation loses relative accuracy, and the report does not claim it.
 
 The core's own rounding meets the standard model.
 `float-bounds/FloatBridge/Codes.lean` (#1196) proves that `FloatCode.ofExact`,
@@ -664,8 +661,7 @@ DuckDB's formula. It stays within `1 + 3E/L + 8u` at Chan's `corrErr`
 `[-B, B]` and the row cap `n`. For a pair, each of its two sides has a range
 (`BinFn.pair`). The bounds are proved on the engines `statsProvedOn` names
 for the measure's group, and tested on the others. `"proved_on"` lists
-DuckDB, Polars and Spark for `VAR_*` and `STDDEV_*`, and DuckDB and Spark for
-`COVAR_*`.
+DuckDB, Polars and Spark for `VAR_*`, `STDDEV_*` and `COVAR_*`.
 
 A `STDDEV_*`'s bound is `epsilon_stddev_cr`. The variance's bound passes
 through the square root as `|√a − √b| ≤ √|a − b|`, so it needs no lower
@@ -707,10 +703,10 @@ fetched. Every theorem depends only on Lean's standard axioms.
 
 ## Alternatives considered
 
-- Mathlib in the core package: simplest to wire. Every build would pull
-  Mathlib, though, the toolchain would follow Mathlib's releases, and cold
+- Mathlib in the core package is the simplest to wire. Every build would
+  then pull Mathlib and follow Mathlib's releases for its toolchain, and cold
   CI builds would get much slower.
-- FloatSpec (a Flocq port) or Flean: more faithful (round to nearest even,
-  ulps). They pin other Lean versions, though, and are incomplete. The
-  standard model is all the bounds need. It can later be derived from one
-  of them, or from Lean's own `Float` model.
+- FloatSpec (a Flocq port) and Flean are more faithful (round to nearest
+  even, ulps), but they pin other Lean versions and are incomplete. The
+  bounds need only the standard model, which can later be derived from one
+  of them or from Lean's own `Float` model.
