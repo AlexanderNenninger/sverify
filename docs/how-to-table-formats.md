@@ -120,8 +120,8 @@ Iceberg), sverify diffs the data files that changed, and the report says
 so. `refresh(audit=True)` also compares the batch with the new snapshot and
 every node with a recompute, before committing anything (`AuditError`).
 
-A Delta table, local or on S3, and a local Iceberg table are never loaded
-into Python. The pipeline holds the Parquet files of its version, with the
+A Delta or Iceberg table, local or on S3, is never loaded into Python. The
+pipeline holds the Parquet files of its version, with the
 rows that deletion vectors or position delete files remove. Each engine
 reads the files itself:
 
@@ -134,21 +134,39 @@ name or by id is followed, so a renamed column is found. Iceberg files are
 read by field id, and equality deletes apply to the files written before
 them.
 
+A Delta table on S3 is read with its `Storage`. An Iceberg table on S3 is
+read with the S3 options of the table's FileIO, as the catalog configures
+them, credentials a REST catalog vends included. sverify reads them each
+time it reads the table and writes them nowhere. A FileIO that signs each
+request through the catalog (`s3.signer`), or sets a role, a profile,
+anonymous access or virtual-host addressing, keeps the table on the route
+through Arrow
+([#3760](https://github.com/AlexanderNenninger/sverify/issues/3760)).
+
 DuckDB reads S3 tables through its `httpfs` extension, with a temporary secret made
-from the `Storage`, kept out of SQL text and logs. With no explicit key,
-DuckDB's `aws` extension is needed. Without that extension the table reads
+from those options, kept out of SQL text and logs and dropped with the read.
+With no explicit key, DuckDB's `aws` extension is needed. Without that extension the table reads
 through Arrow (sverify installs nothing). A table the scan cannot describe
 also reads through Arrow:
 
 - a Delta table with other reader features, column mapping over nested
   columns, partition columns whose type the log's values do not give
   exactly, or deletion vectors on S3;
-- a store other than S3;
-- an Iceberg table whose files are not local Parquet or have no field ids.
+- a store other than S3, or an Iceberg file under `s3a://` or `s3n://`;
+- an Iceberg table whose files are not Parquet or have no field ids.
+
+Polars reads S3 files with the same options. It finds an Iceberg file's
+columns by field id from the file's footer, which it reads in its own
+process: one read of the file's tail per file and refresh.
 
 Spark reads S3 files with its own settings and credentials, never the
-`Storage`, and needs Hadoop's S3A for `s3://`
+`Storage` or the FileIO's options, and needs Hadoop's S3A for `s3://`
 ([Reading tables in object stores](engine-spark.md#reading-tables-in-object-stores)).
+A credential an Iceberg catalog vends doesn't reach Spark, so the session
+needs its own access to the bucket. On a Spark cluster or Spark Connect, the
+deleted positions go into the query plan, up to 10,000 in a file and
+100,000 in all. A table with more is refused, since sverify reads the
+positions in the driver. Read it on a local session, or compact the table.
 
 ### Proving preconditions from table metadata
 

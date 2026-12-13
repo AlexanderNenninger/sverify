@@ -96,7 +96,7 @@ from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import SverifyWarning as _SverifyWarning
 from sverify._unsupported import Unsupported as _Unsupported
 from sverify._user_text import did_you_mean
-from sverify._verdict import apply_open_measures, split_assumed, verdict
+from sverify._verdict import apply_open_measures, contract_request, split_assumed, verdict
 from sverify.conditions import (
     ON_DATA,
     Inferred,
@@ -643,7 +643,8 @@ def _refuse_context_named(tables: Mapping[str, Any] | None, *conditions: Any) ->
     if tables is not None and _context.CONTEXT in tables:
         raise ValueError(
             f"tables: {_context.CONTEXT} is the name of the context, the input sverify "
-            "supplies for CURRENT_TIMESTAMP and CURRENT_DATE; give the input another name"
+            "supplies for CURRENT_TIMESTAMP, CURRENT_DATE and the unbound parameters; give the "
+            "input another name"
         )
     for c in _flat_conditions(conditions):
         table = getattr(c, "table", None)  # a `references`' target, else no string
@@ -915,7 +916,10 @@ def verify(
     _distinct(by_input, ensures)
     if context is not None:
         tables = {**(tables or {}), _context.CONTEXT: context}
-        by_input = {**by_input, _context.CONTEXT: [_unique(), *stated]}
+        by_input = {
+            **by_input,
+            _context.CONTEXT: [_unique(), *stated, *_context.clock_ranges(context)],
+        }
     report = infer_bounds(
         transform,
         requires=by_input,
@@ -1767,20 +1771,22 @@ def _prove_once(
     # The context has its one row (D80): verify adds it, and a run binds it
     # (ruling 391, M5). No other input states a lower bound.
     min_rows = {_context.CONTEXT: 1} if _context.CONTEXT in schemas else {}
-    contract = {
-        "requires": req_plans,
-        "ensures": ens_plans,
-        "transform": transform_plan,
-        "keys": keys,
-        "ensures_keys": ensures_keys,
-        "references": foreign_keys,
-        "max_rows": caps,
-        "min_rows": min_rows,
-        "rows_per": per_key,
-        "ranges": ranges,
-        "columns": {t: list(column_names(s)) for t, s in schemas.items()},
-        "text": {t: _declared_text(names(t), cs) for t, cs in requires.items()},
-    }
+    contract = contract_request(
+        req_plans,
+        ens_plans,
+        transform_plan,
+        {
+            "keys": keys,
+            "ensures_keys": ensures_keys,
+            "references": foreign_keys,
+            "max_rows": caps,
+            "min_rows": min_rows,
+            "rows_per": per_key,
+            "ranges": ranges,
+            "columns": {t: list(column_names(s)) for t, s in schemas.items()},
+            "text": {t: _declared_text(names(t), cs) for t, cs in requires.items()},
+        },
+    )
 
     # What the checker needs to report each postcondition's ignored components
     # itself (#1071, `Report.ignores` and `Report.tableIgnores` in

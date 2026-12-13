@@ -11,7 +11,7 @@ no part of `qa` (K4), and it files nothing upstream (K6).
     python -m sverify_dev.canary report --engine E --version V --results FILE [--post]
 
 `poll` (K1) compares each engine's latest PyPI release with the versions its
-profile was probed at (`version` and `alsoProbed` of `engines/<engine>/Sverify/…/Tables.lean`)
+profile was probed at (the checker's `profiles.<engine>.versions`)
 and prints the matrix of engines with a release nobody has probed. It stops in
 seconds when nothing is new, and skips a version that already has its issue. By hand,
 `--engine` and `--version` name the one to run.
@@ -50,8 +50,6 @@ class Spec:
 
     package: str
     """Its PyPI package."""
-    tables: str
-    """The module of its profile table (`Profile.<engine>.table`)."""
     probes: tuple[tuple[str, tuple[str, ...]], ...]
     """Each probe file the heavy job compares with its recording, with the command (module and
     arguments) that regenerates it, in order."""
@@ -61,12 +59,10 @@ class Spec:
 ENGINES: dict[str, Spec] = {
     "duckdb": Spec(
         "duckdb",
-        "engines/duckdb/Sverify/DuckDB/Tables.lean",
         (("engines/duckdb/replay/probes.json", ("sverify_dev.probe", "--write")),),
     ),
     "polars": Spec(
         "polars",
-        "engines/polars/Sverify/Polars/Tables.lean",
         (
             ("engines/polars/probes/probes.json", ("sverify_dev.probe_polars", "--write")),
             # The streaming engine against the in-memory one, without Lean.
@@ -78,7 +74,6 @@ ENGINES: dict[str, Spec] = {
     ),
     "spark": Spec(
         "pyspark",
-        "engines/spark/Sverify/Spark/Tables.lean",
         (("engines/spark/probes/probes.json", ("sverify_dev.probe_spark", "--write")),),
     ),
 }
@@ -89,15 +84,15 @@ Json = dict[str, Any]
 # --- the probed versions (K1) -------------------------------------------------------------
 
 
-def probed(engine: str, root: Path = REPO) -> list[str]:
-    """The versions `engine`'s facts were probed at: the table's `version`, then its
-    `alsoProbed` (the checker's `profiles.<engine>.versions`)."""
-    text = (root / ENGINES[engine].tables).read_text()
-    version = re.search(r'^\s*version := "([^"]+)"', text, re.M)
-    if version is None:
-        raise ValueError(f"no `version :=` in {ENGINES[engine].tables}")
-    also = re.search(r"^\s*alsoProbed := \[([^\]]*)\]", text, re.M)
-    return [version.group(1), *(re.findall(r'"([^"]+)"', also.group(1)) if also else [])]
+#: The snapshot of the checker's `--options` export (`sverify._lean_tables`), read as a
+#: file: the poll job runs without sverify installed.
+OPTIONS = REPO / "python" / "src" / "sverify" / "_lean_tables" / "options.json"
+
+
+def probed(engine: str) -> list[str]:
+    """The versions `engine`'s facts were probed at, the table's `version` first: the
+    checker's `profiles.<engine>.versions`."""
+    return json.loads(OPTIONS.read_text(encoding="utf-8"))["profiles"][engine]["versions"]
 
 
 def _key(version: str) -> tuple[int, ...]:
@@ -118,13 +113,11 @@ def pypi_latest(package: str) -> str:
     return max(releases, key=_key)
 
 
-def new_releases(
-    latest: Callable[[str], str] = pypi_latest, root: Path = REPO
-) -> list[dict[str, str]]:
+def new_releases(latest: Callable[[str], str] = pypi_latest) -> list[dict[str, str]]:
     """The engines whose latest release is newer than every probed version."""
     out = []
     for engine, spec in ENGINES.items():
-        have = probed(engine, root)
+        have = probed(engine)
         version = latest(spec.package)
         if version not in have and _key(version) > max(map(_key, have)):
             out.append({"engine": engine, "version": version})
@@ -331,8 +324,8 @@ def body(engine: str, version: str, results: Json) -> str:
     else:
         lines += [
             f"No value-side drift. Adding {version} to the probed versions is one line: "
-            f'`alsoProbed := [..., "{version}"]` in `{ENGINES[engine].tables}`, with '
-            "`uv.lock` moved when it is the pin."
+            f'`alsoProbed := [..., "{version}"]` in its rows (`SubstraitLean/EngineTables.lean`), '
+            "with `uv.lock` moved when it is the pin."
         ]
     lines += ["", "Raises that appear or disappear are error-side (D70)."]
     return "\n".join(lines) + "\n"
@@ -381,7 +374,7 @@ def collect(  # noqa: PLR0913 - one argument per step of the heavy job
     for f in drifts:
         found += json.loads(f.read_text())
     return {
-        "probed": probed(engine, root),
+        "probed": probed(engine),
         "run_url": run_url,
         "ledger": ledger(engine, version, root),
         "drift": found,

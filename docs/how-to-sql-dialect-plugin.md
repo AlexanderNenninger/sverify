@@ -272,3 +272,5 @@ Write the other tests in the same way:
 ## Next
 
 You have a plugin that reads Toy SQL and a test that compares its plans with the engine. To verify under your engine's own semantics, or to write and run plans on it, add a profile, a writer or a runtime to the same plugin ([Add an engine from outside](how-to-engine-from-outside.md)).
+
+[`docs/templates/engine/toysql/`](templates/engine/toysql/) is this plugin with a profile and a runtime, for an engine that runs on DuckDB ([An engine that runs on another engine](engine-profiles.md#an-engine-that-runs-on-another-engine)).

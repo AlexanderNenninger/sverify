@@ -1,0 +1,41 @@
+{
+  "id": "polars-mean-empty",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "`mean` of no values is NULL, in a group, without rows and over a window",
+  "verdict": "native: NULL for no values or NULLs only, for integer, double and decimal arguments",
+  "area": "aggregates",
+  "options": [
+    "empty_group_aggregates"
+  ],
+  "constructs": [
+    "mean",
+    "mean().over",
+    "rolling_mean"
+  ],
+  "settings": {
+    "engine": [
+      "streaming"
+    ]
+  },
+  "description": [
+    "`mean` of an `Int64`, a `Float64` and a `Decimal(10, 2)` column is NULL for a group whose values are all NULL, for a frame with no rows, for `over` a partition of NULLs, and for a `rolling_mean` frame of NULLs (`min_samples=1`). The result is a `Float64` for each argument type, a decimal's too."
+  ],
+  "reference": "An `AVG` of no values is NULL (`empty_group_aggregates` = `NULL`); the reference's integer `AVG` is an `i64` and its decimal `AVG` a decimal, so the type differs on Polars for those (`avg_int_result`, `decimalAvgs`).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-12",
+      "method": "probe",
+      "checked_by": "session L5 engine tables (#3741, ruling 414 E1)",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/mean_of_no_values_streaming.py",
+          "note": "group [None, 3.0], no rows [None], over [None, None, 3.0], rolling [None, None, 3.0], each a Float64, for int, double and decimal alike."
+        }
+      ],
+      "notes": "polars 2.2.0, engine=\"streaming\", macOS arm64."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "U-2026-12-13-sqlglot-floor",
+  "date": "2026-12-13",
+  "decided_by": "user",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "The declared SQLGlot floor rises to the tested version, 30.35, and sverify no longer promises to install beside SQLMesh, which pins an older SQLGlot.",
+  "issues": [
+    3578,
+    1485,
+    2955
+  ],
+  "source": "The maintainer's answer of 2026-12-13 on #3578, 'Raise it.', given in the coordinator's session and relayed by the coordinator.",
+  "note": "#3578 found that sverify declared `sqlglot>=30.8.0,<30.36` while every CI job and test run used the locked 30.35, so the lift's code and refusals for older versions never ran. Its two ways out were a CI job at the floor, or raising the floor. The floor of 30.8 came from #1485's item 16, co-installation with SQLMesh, and stayed when #2955 set one range for users and CI; this answer replaces that part of item 16. The theory advisor did not see the answer itself. Lane L13 implements it."
+}
