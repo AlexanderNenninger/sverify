@@ -16,7 +16,7 @@ prepared to run on dbt-duckdb, without a fork:
 
 Then `dbt seed` (for a project on its seeds), `dbt build` (failures
 recorded, not fatal), `dbt compile` and
-`dbt docs generate`, and `sverify-dbt check --json --fail-on never`.
+`dbt docs generate`, and `sverify-dbt check --format json --fail-on never`.
 `summary` writes the counts and the refusal reasons grouped by feature as
 markdown. The `dbt-real` workflow runs it on GitHub, started by hand:
 
@@ -698,7 +698,13 @@ def _check_chunk(
     """`sverify-dbt check` of some models under the bounds; its JSON, or None
     and why it has none. Its time is added to `cost["seconds"]`, and
     `cost["peak_bytes"]` rises to its peak memory, sampled every 2 seconds."""
-    cmd = [str(Path(sys.executable).with_name("sverify-dbt")), "check", str(project), "--json"]
+    cmd = [
+        str(Path(sys.executable).with_name("sverify-dbt")),
+        "check",
+        str(project),
+        "--format",
+        "json",
+    ]
     cmd += ["--fail-on", "never", "--counterexamples", "0", "--select", *models]
     with (
         tempfile.TemporaryFile("w+", encoding="utf-8") as stdout,
