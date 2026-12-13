@@ -5067,8 +5067,8 @@ requires-dist = [
     { name = "deltalake", marker = "extra == 'delta'", specifier = ">=1.6.6" },
     { name = "google-cloud-secret-manager", marker = "extra == 'secrets-gcp'", specifier = ">=2.20" },
     { name = "hypothesis", marker = "extra == 'testing'", specifier = ">=6.170.14" },
-    { name = "ibis-framework", specifier = ">=12.0.0" },
-    { name = "ibis-framework", extras = ["duckdb"], marker = "extra == 'duckdb'", specifier = ">=12.0.0" },
+    { name = "ibis-framework", specifier = ">=12.0.0,<13" },
+    { name = "ibis-framework", extras = ["duckdb"], marker = "extra == 'duckdb'", specifier = ">=12.0.0,<13" },
     { name = "keyring", marker = "extra == 'secrets-keychain'", specifier = ">=25" },
     { name = "openlineage-python", marker = "extra == 'openlineage'", specifier = ">=1.55.0,<2" },
     { name = "packaging", specifier = ">=23" },
@@ -5078,7 +5078,7 @@ requires-dist = [
     { name = "pyiceberg", extras = ["pyarrow", "sql-sqlite"], marker = "extra == 'iceberg'", specifier = ">=0.12.0" },
     { name = "pytest", marker = "extra == 'testing'", specifier = ">=9.2.0" },
     { name = "pyyaml", marker = "extra == 'odcs'", specifier = ">=6.0" },
-    { name = "sqlglot", specifier = ">=30.8.0,<30.36" },
+    { name = "sqlglot", specifier = ">=30.35.0,<30.36" },
     { name = "substrait", specifier = ">=0.37.0" },
     { name = "sverify", extras = ["duckdb"], marker = "extra == 'spark'", editable = "python" },
     { name = "sverify", extras = ["duckdb", "polars", "spark", "delta", "iceberg", "flight", "testing", "odcs", "openlineage"], marker = "extra == 'all'", editable = "python" },
@@ -5140,7 +5140,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.0,<2.1" },
-    { name = "ibis-framework", extras = ["duckdb"], specifier = ">=12.0.0" },
+    { name = "ibis-framework", extras = ["duckdb"], specifier = ">=12.0.0,<13" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "sqlglot" },
     { name = "sverify", editable = "python" },

@@ -27,20 +27,23 @@ dependencies = [
     # at its version, without DuckDB itself: it writes DuckDB's SQL, which
     # `verify` needs. Running plans on DuckDB is the `duckdb` extra (#1288).
     "sverify-duckdb==0.11.0.dev0",
-    "ibis-framework>=12.0.0",
+    # The Ibis producer reads Ibis's operations and internals, so the cap is
+    # the next major; the PR that moves the lock past it raises the cap, as
+    # #2955 did for SQLGlot (#3582).
+    "ibis-framework>=12.0.0,<13",
     # Ibis imports both unconditionally (its Arrow formats, its SQL compilers);
     # only its DuckDB extra brought them.
     "pyarrow-hotfix>=0.6",
     "packaging>=23",
     "pyarrow>=26.0.0",
-    # sverify's SQL lift is built on SQLGlot, and this is the one range it
-    # supports, for users and development alike (#2955): from 30.8, the one
-    # SQLMesh pins (#1485), to 30.35, the one fakesnow pins and the tests run.
-    # Before 30.13 the lift refuses a NATURAL JOIN that later versions lift.
+    # sverify's SQL lift is built on SQLGlot, and this is the one version it
+    # supports, for users and development alike (#2955): 30.35, the one
+    # fakesnow pins and the tests run. The floor is the tested version, so the
+    # lift carries no branch for an older SQLGlot (#3578).
     # Ibis 12.0.0 writes a DROP that SQLGlot 30.18 and later leave unnamed, so
     # its DuckDB `create_table` fails there (docs/upstream/bugs/SG-7.json);
     # sverify never calls it.
-    "sqlglot>=30.8.0,<30.36",
+    "sqlglot>=30.35.0,<30.36",
     "substrait>=0.37.0",
 ]
 
@@ -51,7 +54,7 @@ dependencies = [
 # DuckDB is a package of its own (`engines/duckdb/`, #1189), released with
 # sverify at its version; `run` brings `duckdb`. Ibis reads and writes tables
 # through its DuckDB backend.
-duckdb = ["sverify-duckdb[run]==0.11.0.dev0", "ibis-framework[duckdb]>=12.0.0"]
+duckdb = ["sverify-duckdb[run]==0.11.0.dev0", "ibis-framework[duckdb]>=12.0.0,<13"]
 # Polars is a package of its own (`engines/polars/`, #1189), released with
 # sverify at its version; `run` brings `polars` and `numpy`. A connection on
 # Polars holds Arrow tables and needs no DuckDB (#1764).

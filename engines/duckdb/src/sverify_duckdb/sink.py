@@ -11,9 +11,10 @@ Arrow path writes. The rows never pass through Python:
   Iceberg's field ids where asked);
 * `positions` finds where in the table's files the rows a change deletes
   are: one copy per deleted copy, by the model's row equality, skipping rows
-  already deleted;
-* `delta_stats` computes a Delta add action's statistics from a file, as
-  delta-rs writes them.
+  already deleted.
+
+A replace of the sink's rows is `DuckDBStore.write_files`, as on every engine
+(#3746, ruling 449); this writer is the change's path (#4113).
 
 The change is the sum of the view's changes since the state the sink wrote
 (`IncrementalView.changes_since`), which `SinkChange._native` hands to DuckDB.
@@ -21,12 +22,9 @@ The change is the sum of the view's changes since the state the sink wrote
 
 from __future__ import annotations
 
-import json
-import math
 import uuid
 from contextlib import AbstractContextManager
-from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pyarrow as pa
 
@@ -74,11 +72,6 @@ def counts(change: Resident) -> tuple[int, int]:
         ).fetchall()[0]
     assert row is not None
     return int(row[0]), int(row[1])
-
-
-def rows_count(rows: Resident) -> int:
-    with _cursor() as db:
-        return int(db.execute(f"SELECT count(*) FROM {rows.ref}").fetchall()[0][0])
 
 
 def breaking(sql: str, conditions: dict[str, str]) -> dict[str, int] | None:
@@ -200,101 +193,3 @@ def deletes_by_file(scan: Scan | None, change: Resident) -> dict[str, list[int]]
     for f, pos in zip(gone.column("file").to_pylist(), gone.column("pos").to_pylist(), strict=True):
         out.setdefault(f, []).append(pos)
     return out
-
-
-# -- Delta statistics ---------------------------------------------------------
-
-
-def _stat(v: Any, t: pa.DataType) -> Any:
-    """A bound in Delta's JSON statistics as delta-rs writes them, or None
-    for none (NaN and infinities, which JSON cannot hold)."""
-    if v is None:
-        return None
-    if _is_instant(t) and isinstance(v, int):
-        v = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=v)
-    if isinstance(v, float):
-        return v if math.isfinite(v) else None
-    if isinstance(v, datetime):
-        if pa.types.is_timestamp(t) and t.tz is not None:  # type: ignore[attr-defined]
-            utc = v.astimezone(UTC) if v.tzinfo else v.replace(tzinfo=UTC)
-            return utc.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-        return v.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-    if isinstance(v, date):
-        return v.isoformat()
-    return v
-
-
-def _is_instant(t: pa.DataType) -> bool:
-    """A timestamp with a time zone (an instant, D53)."""
-    return pa.types.is_timestamp(t) and t.tz is not None  # type: ignore[attr-defined]
-
-
-def _bounded(t: pa.DataType) -> bool:
-    """Types whose minima and maxima delta-rs records (and sverify reads)."""
-    return (
-        pa.types.is_integer(t)
-        or pa.types.is_boolean(t)
-        or pa.types.is_floating(t)
-        or pa.types.is_string(t)
-        or pa.types.is_large_string(t)
-        or pa.types.is_date(t)
-        or pa.types.is_timestamp(t)
-    )
-
-
-def float_bounds(path: str, schema: pa.Schema) -> dict[str, tuple[float, float]]:
-    """Each double column's smallest and largest value in the Parquet file
-    `path`, without NaN (DuckDB's writer records none when a NaN is there;
-    pyiceberg's leaves NaN out)."""
-    cols = [f.name for f in schema if pa.types.is_floating(f.type)]
-    if not cols:
-        return {}
-    parts = [
-        f"min({_q(c)}) FILTER (WHERE NOT isnan({_q(c)})), "
-        f"max({_q(c)}) FILTER (WHERE NOT isnan({_q(c)}))"
-        for c in cols
-    ]
-    with _cursor() as db:
-        row = db.execute(f"SELECT {', '.join(parts)} FROM read_parquet({lit(path)})").fetchall()[0]
-    out = {}
-    for i, c in enumerate(cols):
-        lo, hi = row[2 * i], row[2 * i + 1]
-        if lo is not None and hi is not None:
-            out[c] = (lo, hi)
-    return out
-
-
-def delta_stats(path: str, schema: pa.Schema) -> str:
-    """A Delta add action's statistics for the Parquet file `path`: the row
-    count, and each top-level column's NULL count and bounds (doubles
-    without NaN, timestamps truncated to milliseconds, as delta-rs writes
-    them; Delta readers allow for the truncation)."""
-    flat = [f for f in schema if not pa.types.is_nested(f.type)]
-    parts = ["count(*)"]
-    for f in flat:
-        c = _q(f.name)
-        parts.append(f"count(*) - count({c})")
-        if _bounded(f.type):
-            keep = f" FILTER (WHERE NOT isnan({c}))" if pa.types.is_floating(f.type) else ""
-            # An instant's bounds as microseconds: fetching a TIMESTAMPTZ as a Python
-            # datetime needs `pytz`, and the epoch reads no time zone (#1725).
-            if _is_instant(f.type):
-                parts += [f"epoch_us(min({c})){keep}", f"epoch_us(max({c})){keep}"]
-            else:
-                parts += [f"min({c}){keep}", f"max({c}){keep}"]
-    with _cursor() as db:
-        row = db.execute(f"SELECT {', '.join(parts)} FROM read_parquet({lit(path)})").fetchall()[0]
-    assert row is not None
-    values = iter(row)
-    stats: dict[str, Any] = {"numRecords": next(values), "minValues": {}, "maxValues": {}}
-    nulls: dict[str, int] = {}
-    for f in flat:
-        nulls[f.name] = next(values)
-        if _bounded(f.type):
-            lo, hi = _stat(next(values), f.type), _stat(next(values), f.type)
-            if lo is not None:
-                stats["minValues"][f.name] = lo
-            if hi is not None:
-                stats["maxValues"][f.name] = hi
-    stats["nullCount"] = nulls
-    return json.dumps(stats)
