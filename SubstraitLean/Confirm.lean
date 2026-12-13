@@ -38,10 +38,12 @@ It refuses:
 
 The answer is JSON: `kind`, `verdict` (`confirmed` or `refused` here; the
 proposal kinds share `confirmed`, `refuted`, `unconfirmed` and `refused`),
-`proved_by` (what confirmed it: `["replay"]`, or empty), `reason` (words, or
-null), `plan` (the plan it accepted or the transformation as written, written
-as `--contract` writes its plan to run), `steps` and `bound` (null here). `proved_by` is `["replay"]`, or
-`["normal-form"]` after an empty script, or both.
+`proved_by` (what confirmed it, or empty), `reason` (words, or null), `plan`
+(the plan it accepted or the transformation as written, written as
+`--contract` writes its plan to run), `steps` and `bound` (null here).
+`proved_by` is `["replay"]` where the answer is the replay's plan, also an
+empty script's (the transformation itself); `["normal-form"]` where the
+normal form matched after an empty script; and both after a script.
 
 `confirmed` is a refinement of the rows only. `Rel.replay_sound` says nothing
 about where the plan raises (#2006), so running the confirmed plan still
