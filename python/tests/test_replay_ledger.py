@@ -36,6 +36,15 @@ def test_the_gate_fails_on_a_new_disagreement_or_a_lost_agreement(
     assert rl.fails(was, now) is fails
 
 
+def test_a_reason_drops_object_addresses() -> None:
+    """A Python object's repr names its address, which differs on every run, so
+    a recorded reason would churn at each re-record (#3974)."""
+    reason = "translator: Aggregate(<ibis.relations.DatabaseTable object at 0x7c2e2836b110>, {})"
+    again = reason.replace("0x7c2e2836b110", "0x7501bc0b63f0")
+    assert rl.normalize(reason) == rl.normalize(again)
+    assert rl.normalize(reason) == "translator: Aggregate(<ibis.relations.DatabaseTable object>, {})"
+
+
 def test_changes_compare_with_the_stored_ledgers(tmp_path: Path) -> None:
     stored = {"results": {"a": {"outcome": "agree"}, "b": {"outcome": "refused"}}}
     (tmp_path / "m.json").write_text(json.dumps(stored))
