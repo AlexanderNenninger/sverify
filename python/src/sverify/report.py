@@ -57,6 +57,7 @@ from sverify.routes import RouteError
 
 if TYPE_CHECKING:
     from sverify._margin_input import Shared
+    from sverify._proposal import Proposal
     from sverify.profiles import Finite
     from sverify.routes import Route, RouteKind
 from sverify.conditions import (
@@ -597,6 +598,12 @@ class Rewrites:
     this report), `"unchecked"` (the run did not check the preconditions on its
     data), `"optimize"` (`run(optimize=False)`) or `"writer"` (the engine's writer
     refused the rewrite). An engine not in `runs` took the rewrite."""
+    proposals: tuple[Proposal, ...] = field(default=(), repr=False)
+    """The rewrites proposed by `sverify.proposers.propose_rewrite`, in call
+    order, each with the checker's `verdict`. A record only: a run's plan does
+    not take a proposal yet (#2245), so `rules` and `runs` don't reflect them.
+    Outside the 1.x promise, as `sverify.proposers` is (`docs/stability.md`),
+    and left out of the printed form."""
 
 
 class Verdict(StrEnum):
@@ -759,6 +766,8 @@ class Report:
     `"optimize"` (`run(optimize=False)`) or `"writer"` (the engine's writer
     refused the rewrite). A run's own gate, apart from
     the checker's (ruling 150, C2)."""
+    _proposals: list[Proposal] = field(default_factory=list, repr=False, compare=False)
+    """`Rewrites.proposals`, appended to by `sverify.proposers.propose_rewrite`."""
     _inferred: dict[str, list[Condition]] = field(default_factory=dict, repr=False)
     """The bounds inferred to rule out overflow (`infer_bounds`), per input
     table: also in `requires`, and assumed like the rest of it."""
@@ -1331,7 +1340,10 @@ class Report:
         plan's rows (`Rel.optimize_sound`). The read is a snapshot: `runs` fills as
         runs happen."""
         return Rewrites(
-            rules=tuple(self._rewrite_rules), gate=self._run_gate, runs=dict(self._run_gates)
+            rules=tuple(self._rewrite_rules),
+            gate=self._run_gate,
+            runs=dict(self._run_gates),
+            proposals=tuple(self._proposals),
         )
 
     @property

@@ -68,6 +68,7 @@ LAYERS: list[tuple[str, list[str]]] = [
         [
             "routes",
             "_margin_input",
+            "_proposal",
             "report",
             "_verdict",
             "report_json",

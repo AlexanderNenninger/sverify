@@ -254,8 +254,9 @@ parts:
 The proposer extension point, `sverify.proposers`, is documented and outside
 the promise as well ([#2245](https://github.com/AlexanderNenninger/sverify/issues/2245),
 ruling 428): the entry-point group `sverify.proposers`, `Proposer`,
-`Obligation`, `Proposal`, `Confirmation`, `Script` and `Step`, and the checker's
-`--confirm`.
+`Obligation`, `Proposal`, `Confirmation`, `Script` and `Step`, the checker's
+`--confirm`, and the record of proposals on a report:
+`Report.rewrites.proposals` and the report JSON's `rewrites.proposals`.
 
 A plugin checks `PLUGIN_API`, and an engine package pins the sverify version
 it was built for. What `PLUGIN_API` versions, `ProfilePlugin`, `Runtime` and
