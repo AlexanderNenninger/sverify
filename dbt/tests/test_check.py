@@ -1571,3 +1571,17 @@ def test_a_pre_hook_breaks_a_test_proved_of_the_select(make_project) -> None:
     run = runner.invoke(["build", "--project-dir", str(root), "--profiles-dir", str(root)])
     status = {r.node.unique_id.split(".")[-2]: str(r.status) for r in run.result.results}
     assert status["not_null_ids_id"] == "pass" and status["not_null_m_id"] == "fail"
+
+
+def test_a_project_wide_hook_is_listed_once_and_no_operation(make_project) -> None:
+    """A `+post-hook` on every model, as grants are often set, is one line of
+    the report; the `on-run-start` operation, which may inherit it, runs no
+    hook of its config and is not listed."""
+    project = (
+        "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\n"
+        "on-run-start: [select 1]\nmodels:\n  +post-hook: select 2\n"
+    )
+    res = sverify_dbt.check(make_project(_HOOKED | {"dbt_project.yml": project}), counterexamples=0)
+    assert not res.skippable
+    assert sorted(h["node"] for h in res.to_dict()["hooks"]) == ["model.tiny.m", "model.tiny.other"]
+    assert "    2 nodes, such as model.tiny." in str(res)

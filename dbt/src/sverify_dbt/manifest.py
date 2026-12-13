@@ -220,7 +220,9 @@ class Project:
     adapter: str
     dbt_version: str
     hooks: list[Hook] = field(default_factory=list)
-    """The non-empty hooks of every node, whatever its kind or package."""
+    """The non-empty hooks of every node, whatever its kind or package, but
+    an `operation`: that is an `on-run-start` or `on-run-end` hook itself,
+    and dbt runs no hook of its config."""
 
     @property
     def models(self) -> list[Relation]:
@@ -382,6 +384,7 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         hooks=[
             Hook(uid, when, sql)
             for uid, n in manifest["nodes"].items()
+            if n["resource_type"] != "operation"
             for when in ("pre-hook", "post-hook")
             for h in (n.get("config") or {}).get(when) or []
             if (sql := (h.get("sql") if isinstance(h, dict) else str(h)) or "").strip()

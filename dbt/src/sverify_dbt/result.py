@@ -267,7 +267,12 @@ class CheckResult:
                 "hooks, which may change a relation after its tests ran, so dbt build keeps "
                 "every proved test:"
             )
-            lines += [f"    {h.node}: {h.when} `{_short(h.sql)}`" for h in self._hooks]
+            nodes: dict[tuple[str, str], list[str]] = {}
+            for h in self._hooks:
+                nodes.setdefault((h.when, _short(h.sql)), []).append(h.node)
+            for (when, sql), on in nodes.items():
+                where = on[0] if len(on) == 1 else f"{len(on)} nodes, such as {on[0]}"
+                lines.append(f"    {where}: {when} `{sql}`")
         lines.append(self.summary())
         return "\n".join(lines)
 
