@@ -376,7 +376,7 @@
       ]
     },
     "checker": {
-      "description": "The checker that proved the plan. generated_proofs: whether its generated lift and lowering proofs were checked (substrait-check --build); false for a plain lake build, an editable install or a borrowed binary, which hold them as sorry. Null where the checker does not say, and in a report written before 1.0.",
+      "description": "The checker that proved the plan. generated_proofs: whether its generated lift and lowering proofs were checked (substrait-check --build); false for a plain lake build, an editable install or a borrowed binary, which hold them as sorry. Null where the checker does not say, and in a report written before 1.0. sha256: the checker binary's SHA-256, null where it can't be read. source: where the checker comes from, in order of precedence: env (SVERIFY_CHECKER), the distribution of the installed engine profile that names it, or bundled (the wheel's). sha256 and source are absent in a report written before 1.0.",
       "type": "object",
       "properties": {
         "generated_proofs": {
@@ -384,6 +384,15 @@
             "boolean",
             "null"
           ]
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string"
         }
       }
     },

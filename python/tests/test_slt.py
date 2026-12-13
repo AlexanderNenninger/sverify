@@ -98,16 +98,53 @@ def _query(types: str, expected: list[str], sort: str = "nosort") -> slt.Record:
 
 def test_matches():
     rec = _query("IR", ["1\t0.5", "NULL\t2"])
-    assert slt.matches(rec, [["1", "0.5"], ["NULL", "2.0"]], ordered=True)
+    d = slt.Double
+    assert slt.matches(rec, [["1", d("0.5")], ["NULL", d("2.0")]], ordered=True)
     # Lean prints six decimals.
-    assert slt.matches(rec, [["1", "0.500000"], ["NULL", "2"]], ordered=True)
-    assert not slt.matches(rec, [["NULL", "2"], ["1", "0.5"]], ordered=True)
+    assert slt.matches(rec, [["1", d("0.500000")], ["NULL", d("2")]], ordered=True)
+    assert not slt.matches(rec, [["NULL", d("2")], ["1", d("0.5")]], ordered=True)
     # Without ORDER BY, rows compare as a bag even under nosort.
-    assert slt.matches(rec, [["NULL", "2"], ["1", "0.5"]], ordered=False)
-    assert not slt.matches(rec, [["1", "0.6"], ["NULL", "2"]], ordered=False)
+    assert slt.matches(rec, [["NULL", d("2")], ["1", d("0.5")]], ordered=False)
+    assert not slt.matches(rec, [["1", d("0.6")], ["NULL", d("2")]], ordered=False)
+    # A column declared `R` compares as a double, as DuckDB's runner does, also
+    # where the result is an integer (`SUM` of integers); one declared `I`
+    # compares by its exact value (#3732).
+    assert slt.matches(_query("IR", ["21\t12.000000"]), [["21", "12"]], ordered=True)
+    assert slt.matches(_query("R", ["1.0", "2.0"]), [["2"], ["1"]], ordered=False)
+    big = _query("II", ["21\t9007199254740993"])
+    assert not slt.matches(big, [["21", "9007199254740992"]], ordered=True)
     # One value per line, and booleans as 1/0 or true/false.
     assert slt.matches(_query("IT", ["1", "a", "2", "b"]), [["1", "a"], ["2", "b"]], True)
     assert slt.matches(_query("T", ["true", "0"]), [["1"], ["false"]], True)
+
+
+def test_only_doubles_compare_approximately():
+    # #3732: integers and decimals that read as one double are distinct; they
+    # compare by their exact value, as DuckDB's runner does in their type.
+    assert not slt._same_value("9007199254740993.01", "9007199254740993.03")
+    assert not slt._same_value(str(2**63 - 1), str(2**63 - 2))
+    assert slt._same_value("0.100", "0.1")
+    assert slt._same_value("-1000.000", "-1000")
+    assert not slt._same_value("a1", "a01")
+    # A column declared `T` compares as text, also where it reads as a number.
+    assert not slt.matches(_query("T", ["1.0"]), [["1"]], ordered=True)
+    assert slt.matches(_query("T", ["1.0"]), [["1.0"]], ordered=True)
+    # A double's result compares as one whatever the column is declared:
+    # Lean prints six decimals, and DuckDB's own result prints NaN as `nan`.
+    d = slt.Double
+    assert slt.matches(_query("I", ["NAN"]), [[d("nan")]], ordered=True)
+    assert slt.matches(_query("T", ["1.6666666666666667"]), [[d("1.666667")]], ordered=True)
+    assert slt.matches(_query("I", ["123e-23"]), [[d("1.23e-21")]], ordered=True)
+    assert slt._same_value(slt.Double("0.1"), "0.100000")
+    assert slt._same_value("nan", slt.Double("NaN"))
+
+
+def test_the_formatter_marks_the_doubles():
+    import pyarrow as pa
+
+    table = pa.table({"i": [1], "d": [0.5], "s": ["a"], "n": pa.array([None], pa.float64())})
+    [row] = slt.Formatter().rows(table)
+    assert [type(v) for v in row] == [str, slt.Double, str, str]
 
 
 def test_matches_hash():

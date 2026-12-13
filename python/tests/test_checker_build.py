@@ -32,7 +32,7 @@ def _verify(monkeypatch: pytest.MonkeyPatch, answer: bool | None) -> Report:
 def test_checked_build(monkeypatch: pytest.MonkeyPatch) -> None:
     report = _verify(monkeypatch, True)
     assert report.verdict == sv.Verdict.PROVED and str(report).splitlines()[0] == "proved"
-    assert json.loads(report.to_json())["checker"] == {"generated_proofs": True}
+    assert json.loads(report.to_json())["checker"]["generated_proofs"] is True
 
 
 def test_unchecked_build_names_itself(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -41,13 +41,14 @@ def test_unchecked_build_names_itself(monkeypatch: pytest.MonkeyPatch) -> None:
     assert str(report).splitlines()[0] == "proved" + UNCHECKED_CHECKER
     back = Report.from_json(report.to_json())
     assert str(back).splitlines()[0] == "proved" + UNCHECKED_CHECKER
-    assert json.loads(back.to_json())["checker"] == {"generated_proofs": False}
+    assert json.loads(back.to_json())["checker"] == json.loads(report.to_json())["checker"]
+    assert json.loads(back.to_json())["checker"]["generated_proofs"] is False
 
 
 def test_unknown_build_is_null(monkeypatch: pytest.MonkeyPatch) -> None:
     report = _verify(monkeypatch, None)
     assert str(report).splitlines()[0] == "proved"
-    assert json.loads(report.to_json())["checker"] == {"generated_proofs": None}
+    assert json.loads(report.to_json())["checker"]["generated_proofs"] is None
 
 
 def test_report_without_the_field_reads() -> None:
@@ -88,3 +89,44 @@ def test_reads_the_build_once_per_binary(tmp_path: Path, text: str, want: bool |
 def test_missing_binary_is_unknown(tmp_path: Path) -> None:
     _checker._generated_proofs.cache_clear()
     assert _checker._generated_proofs(str(tmp_path / "nope"), None) is None
+
+
+def test_the_report_names_its_checker(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """The JSON records the checker's SHA-256 and where it comes from, never
+    its path (#3705)."""
+    from sverify import _proof_cache
+
+    path = _checker.checker_path()
+    monkeypatch.delenv("SVERIFY_CHECKER", raising=False)
+    monkeypatch.setattr(_checker, "_checker_source", lambda: (path, "bundled"))
+    checker = json.loads(_verify(monkeypatch, True).to_json())["checker"]
+    assert checker == {
+        "generated_proofs": True,
+        "sha256": _proof_cache.binary_hash(str(path)),
+        "source": "bundled",
+    }
+    assert str(path) not in json.dumps(checker)
+
+
+def test_the_checkers_source(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """`SVERIFY_CHECKER` wins over a profile's checker, which wins over the
+    bundled one; a profile's checker is named by its distribution."""
+    from sverify import profiles
+
+    monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "mine"))
+    assert _checker._checker_source() == (tmp_path / "mine", "env")
+    monkeypatch.delenv("SVERIFY_CHECKER")
+    monkeypatch.setattr(profiles, "checker", lambda: (tmp_path / "theirs", "dummy"))
+    assert _checker._checker_source() == (tmp_path / "theirs", "dummy")
+    assert _checker.checker_record()["sha256"] is None  # no such file
+
+
+def test_a_report_before_the_checker_keys_reads() -> None:
+    """A report written before #3705 has only `generated_proofs`."""
+    doc = json.loads(
+        sv.verify(orders.select("id"), requires=BOUNDED, ensures=[sv.unique("id")]).to_json()
+    )
+    doc["checker"] = {"generated_proofs": True}
+    back = Report.from_json(doc)
+    assert back._generated_proofs is True
+    assert json.loads(back.to_json())["checker"] == {"generated_proofs": True}

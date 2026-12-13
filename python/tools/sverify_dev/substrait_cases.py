@@ -927,7 +927,7 @@ def _scalar(case: Case, opts: dict[str, str]) -> Outcome:
         # Two scales of one value: compare as rendered by kind.
         code, out, _ = run_checker((), scalar_plan(case, opts))
         if code == 0:
-            from sverify.testing import parse_rows
+            from sverify._lean_eval import parse_rows
 
             ((a, b),) = parse_rows(out)
             if a is not None and b is not None and Decimal(str(a)) == Decimal(str(b)):
@@ -959,7 +959,7 @@ def _rows(case: Case, plan: str, opts: dict[str, str]) -> tuple[Outcome | None, 
     code, out, err = run_checker((), plan)
     if code != 0 or "well-formed: yes" not in out:
         return Outcome("refused", "checker: " + _why(out, err), options=opts), []
-    from sverify.testing import parse_rows
+    from sverify._lean_eval import parse_rows
 
     try:
         return None, parse_rows(out, doubles=True)

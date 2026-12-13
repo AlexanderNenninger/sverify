@@ -11,9 +11,9 @@ from typing import Literal
 import ibis
 import pytest
 
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, run_plan, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import inline_tables, lean_values
 
 How = Literal["inner", "left", "semi", "anti"]
 

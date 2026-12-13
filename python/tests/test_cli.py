@@ -367,6 +367,24 @@ def test_every_code_check_prints_is_explained():
     assert all(_explain.explain(k) for k in kinds)
 
 
+def test_every_error_code_the_cli_prints_is_explained():
+    """The CLI prints a `SverifyError`'s own `code` (#3620), and `sverify
+    explain` explains each one, and every code `_classify` gives otherwise."""
+    import sverify.errors as errors
+    from sverify.cli import _explain
+    from sverify.cli._main import _classify
+
+    exported = (getattr(errors, n) for n in errors.__all__)
+    classes = [c for c in exported if isinstance(c, type) and issubclass(c, errors.SverifyError)]
+    # An instance without its arguments: `_classify` reads only its class.
+    bare = {c: type(c.__name__, (c,), {"__init__": lambda self: None})() for c in classes}
+    printed = {c: _classify(e)[1] for c, e in bare.items()}
+    assert all(code == c.code for c, code in printed.items())
+    codes = {*printed.values(), "usage", "timeout", "error"}
+    assert {"not_proved", "memory_limit", "precondition_failed", "route_refused"} <= codes
+    assert not sorted(c for c in codes if not _explain.explain(c))
+
+
 def test_the_time_budget_reports_what_was_proved(tmp_path, capsys):
     body = (
         PROVED
@@ -458,7 +476,7 @@ def test_a_duckdb_memory_breach_exits_5_and_writes_nothing(tmp_path):
     )
     assert done.returncode == 5, done.stderr
     doc = json.loads(done.stdout)
-    assert doc["error"]["code"] == "memory"
+    assert doc["error"]["code"] == "memory_limit"
     assert doc["error"]["type"] == "MemoryLimitError"
     assert not sink.exists()
     env["SVERIFY_MEMORY_LIMIT"] = "2GB"
@@ -481,7 +499,7 @@ def test_a_duckdb_memory_breach_exits_5_and_writes_nothing(tmp_path):
         [*again, "--memory-limit", "20MB"], capture_output=True, text=True, env=env
     )
     assert done.returncode == 5, done.stdout + done.stderr
-    assert json.loads(done.stdout)["error"]["code"] == "memory"
+    assert json.loads(done.stdout)["error"]["code"] == "memory_limit"
     after = (DeltaTable(str(sink)).version(), DeltaSink(str(sink)).contract())
     assert after == (version, contract)
 
