@@ -93,6 +93,21 @@ def _needs_ids(scan: Scan) -> bool:
     return scan.field_ids is not None or bool(scan.equality)
 
 
+def positions_off_driver(spark: Any, scan: Scan) -> str | None:
+    """Why `spark` doesn't read the scan, if it has positions to drop and the
+    session doesn't share the driver's filesystem: the positions are read in
+    the driver (Iceberg's position deletes, `Scan.deleted`), and a Spark
+    cluster or Spark Connect session reads no table through the driver
+    (ruling 445, P2). None where it reads it."""
+    if scan.deleted is None or scan.deleted.num_rows == 0 or shares_filesystem(spark):
+        return None
+    return (
+        "its deleted positions are read in the driver, and a Spark cluster or Spark Connect "
+        "session reads no table through the driver: read it on a local Spark session, or "
+        "compact the table so it has no position delete files"
+    )
+
+
 def by_id(spark: Any) -> bool:
     """Whether the session's Parquet reader finds columns by field id, and
     raises on a file without field ids: `FIELD_IDS` on and `IGNORE_MISSING_IDS`
@@ -164,6 +179,8 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
 
     if scan.where is not None:
         raise Unsupported(f"{scan.origin}: a `where` is DuckDB SQL, which Spark does not read")
+    if (why := positions_off_driver(spark, scan)) is not None:
+        raise Unsupported(f"{scan.origin}: {why}")
     if _needs_ids(scan) and not by_id(spark):
         raise Unsupported(
             f"{scan.origin}: its files are read by Parquet field id, which Spark does only "
