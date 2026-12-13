@@ -197,6 +197,19 @@ class Backend(ABC):
         """A part's rows and weight range, where the driver cannot read its
         footers."""
 
+    def write_files(self, frame: Any, schema: pa.Schema, directory: str) -> list[str] | None:
+        """`frame` (the columns of `schema`, by position) written as Parquet
+        files in `directory`, which the backend creates, never clearing one
+        that exists: a sink's files (`Runtime.write_files`). Returns the
+        files. Default: None, where the engine writes none."""
+        return None
+
+    def kept_off_driver(self) -> str | None:
+        """Why a whole state must not be read into the driver, where the
+        session keeps it elsewhere (a cluster), else None: the driver may
+        add a state up when no merge plan does (`sverify._state.Merger`)."""
+        return None
+
     def remove(self, path: str) -> None:
         """Deletes a part's directory. The default is a local directory; a
         backend that writes to a URI deletes it there."""
@@ -582,6 +595,18 @@ class PartsStore(Runtime[Any]):
             return PartsState(z.parts, schema, z.backend)  # every row once: the parts' own files
         frame = z.backend.copies(z.raw(), names)
         return PartsState((write_part(z.backend, frame, schema),), schema, z.backend)
+
+    def write_files(
+        self, rows: State | pa.Table, schema: pa.Schema, directory: str
+    ) -> list[str] | None:
+        if not isinstance(rows, PartsState):
+            return None
+        out = self.expanded(rows)
+        assert isinstance(out, PartsState)
+        frame = out.backend.read(out.parts, out.schema) if out.parts else None
+        if frame is None:
+            frame = out.backend.frame(out.schema.empty_table())
+        return out.backend.write_files(frame, schema, directory)
 
     def has_negative(self, z: State) -> bool:
         if not isinstance(z, PartsState):

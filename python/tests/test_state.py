@@ -93,6 +93,42 @@ def test_a_refused_merge_plan_adds_up_in_arrow():
     assert merge.refused is not None
 
 
+def test_a_merge_of_an_opaque_column_names_it_once_in_the_driver():
+    """Ruling 438: D67 refuses an opaque column as a grouping key, so no plan
+    is written (no checker call) and the states are added up in Arrow, said
+    once, naming the column and its type."""
+    z = weighted_table({"b": [b"x", b"x", b"\x00"]}, [1, 1, -1])
+    merge = Merger(sv.connect(), z.schema, DuckDBStore(), "view `v`")
+    with pytest.warns(sv.errors.SverifyWarning, match="driver's memory") as caught:
+        assert same(merge(z), consolidated(z))
+        merge(z)
+    assert len(caught) == 1
+    assert merge.refused is not None and "column `b` (binary)" in merge.refused
+
+
+def test_no_state_a_spark_cluster_keeps_is_added_up_in_the_driver():
+    """Ruling 438, C4: a session whose master is not local (a cluster) keeps
+    the state off the driver, so a view with no merge plan is refused before
+    any row is read, naming the view, the column and the exits."""
+    from types import SimpleNamespace
+
+    from sverify._parts import Lazy
+    from sverify.errors import UnsupportedError
+
+    store = pytest.importorskip("sverify_spark.store")
+
+    class Unread:
+        def __getattr__(self, name):
+            raise AssertionError(f"the state was read ({name})")
+
+    cluster = SimpleNamespace(sparkContext=SimpleNamespace(master="spark://h:7077"))
+    z = weighted_table({"b": [b"x"]}, [1])
+    state = Lazy(Unread(), z.schema, store.SparkBackend(cluster))
+    merge = Merger(sv.connect(), z.schema, DuckDBStore(), "view `v`")
+    with pytest.raises(UnsupportedError, match="view `v`.*column `b` \\(binary\\).*local session"):
+        merge(state)
+
+
 def test_a_refused_merge_adds_up_a_lazy_state_in_arrow():
     """A run's result the engine has not computed (`Lazy`) is computed by its
     own backend before the Arrow fallback adds it up (#3684)."""

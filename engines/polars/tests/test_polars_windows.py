@@ -373,6 +373,28 @@ def test_a_moving_sum_of_doubles_sums_each_frames_own_values():
     ]  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    ("values", "lo", "want"),
+    [
+        # `ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING`: the first row's frame is empty.
+        ([1.0, 2.0, 3.0], ("preceding", 2), [None, 1.0, 1.5]),
+        # `ROWS 1 PRECEDING`: the first two rows' frames hold only NULLs.
+        ([None, None, 4.0], ("preceding", 1), [None, None, 4.0]),
+    ],
+    ids=["empty", "all-NULL"],
+)
+def test_a_windowed_avg_of_no_values_is_null(values, lo, want):
+    """A double `AVG` over a frame without values is NULL from the window
+    translation itself: the plan writes no empty guard around it (ruling 414,
+    part 6, H7), so this case rests on the translation, a trusted reader."""
+    rows = [(None, i, None, v) for i, v in enumerate(values)]
+    hi = ("preceding", 1) if lo == ("preceding", 2) else ("preceding", 0)
+    fn = {"fn": "agg", "name": "avg", "agg": "avg", "col": 3, "frame": (False, lo, hi)}
+    types, sort = ["int", "int", "int", "float"], [(1, False, False)]
+    assert run(types, rows, [], sort, fn) == want
+    check(types, rows, [], sort, fn)
+
+
 @pytest.mark.parametrize("width", [1, 2, 3, 7, 8, 9, 40])
 def test_block_sums_cover_frames_of_every_width(width):
     """A `ROWS` frame of `width` rows over 100 rows, summed by blocks."""

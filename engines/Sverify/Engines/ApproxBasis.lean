@@ -275,7 +275,7 @@ theorem Rel.allowedI_target_of {u vt : ProfileTable} {os : List String} (hos : U
       (fun h => hn (.inr (.inl h))) hy
     have hxa := iha
     have hyb := ihb
-    refine ⟨x, y, iha, ihb, ho.trans (.of_eq (flatMap_congr_mem fun xr hxr => ?_))⟩
+    refine ⟨x, y, iha, ihb, ho.trans (.of_eq (flatMap_congr fun xr hxr => ?_))⟩
     unfold leftJoinRow
     have hf : ((y.map (xr ++ ·)).filter fun row => (on.eval row I).isTrue) =
         (y.map (xr ++ ·)).filter fun row => (on.eval row).isTrue :=

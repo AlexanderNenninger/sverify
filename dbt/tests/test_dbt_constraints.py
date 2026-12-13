@@ -94,7 +94,7 @@ def _holds(
         row = con.execute(f"select count(*) from main.keys where ({cond}) is not true").fetchone()
         return row is not None and row[0] == 0
     # sverify's own count of the rows that break a key or a foreign key.
-    return not cond.violating(rows, lambda v: v, lambda _: parents)  # type: ignore[attr-defined]
+    return not cond._violating(rows, lambda v: v, lambda _: parents)  # type: ignore[attr-defined]
 
 
 def test_each_mapping_agrees_with_the_packages_sql(keys: Path) -> None:

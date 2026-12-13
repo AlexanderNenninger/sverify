@@ -465,8 +465,9 @@ def equivalent(
     the reference allows. Without it, rows and list elements are multisets,
     with one zero and one NaN (`zeros="canon"`), doubles are
     within the plan's bound (`floats="plan"`) and every other value is
-    exact (`PLAN_BOUND`). With it, each component you leave out is exact: `floats="exact"`
-    asks for the same bits, which `verify` says which engines give.
+    exact (`PLAN_BOUND`). With it, each component you leave out is exact,
+    except `rows`, which stays `"multiset"`: `floats="exact"` asks for the
+    same bits, which `verify` says which engines give.
 
     Args:
         rows: `"multiset"` (the default) ignores the order of the rows;

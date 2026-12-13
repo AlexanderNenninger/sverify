@@ -10,10 +10,10 @@ amendment D). This module states that form as a plan of the core, so the
 writers emit it and hold no second definition of it:
 
 * `AsofSite.ranked`: the site ranks each left row's matches by the right `on`
-  column, latest first, and keeps the first: the builder's layers
-  (`asof.py`, a `ROW_NUMBER` partitioned by the left row's number) or the
-  lift's (partitioned by every left column). `AsofLayer.isLatestFirst` alone
-  asks only that the one sort key is descending.
+  column, latest first, and keeps the first, as the builder writes it
+  (`asof.py`, a `ROW_NUMBER` partitioned by the left row's number).
+  `AsofLayer.isLatestFirst` alone asks only that the one sort key is
+  descending.
 * `AsofSite.toleranceKinded`: the right `on` column and the bound have one
   numeric kind (`Kind.numKind?`: integers, doubles, dates, timestamps, times
   of day and decimals of one scale). The order argument (ruling 424 L2) holds
@@ -59,29 +59,29 @@ def Expr.andList : List Expr → Expr
   | [e] => e
   | e :: es => .bin .and e (Expr.andList es)
 
-/-- **How many layers a ranked site has below its ranking** (`AsofSite.ranked`):
-0 for the builder's (`ROW_NUMBER` partitioned by the left row's number `c`,
-sorted by the right `on` column, its number from 0 in an emit over a
-projection, a filter that keeps 0), 1 for the lift's (the right `on` column
-projected, `ROW_NUMBER` partitioned by every left column and sorted by it, a
-filter that keeps 1); none for any other site. -/
-def AsofSite.rankDepth (cat : Catalog) (s : AsofSite) : Option Nat :=
+/-- **The site ranks each left row's matches by the right `on` column,
+latest first, and keeps the first**, as `asof.py` writes it: `ROW_NUMBER`
+partitioned by the left row's number `c` (`Rel.numberedAt`) and sorted by the
+right `on` column descending, its number from 0 in an emit over a projection,
+and a filter that keeps 0. The order argument (`firstsOf_filter`) needs one
+left row per partition. A ranking partitioned by the left columns alone does
+not give that: rows equal up to canonical codes share a partition and their
+bounds can differ. Left rows `-0.0` and `0.0` share one and give the bound
+`1 / x` the values `-inf` and `inf`, so a match can pass one row's bound and
+not the other's. The builder partitions by its own row number, a key of the
+left rows (`Rel.numberedAt_key`). The lift's ranking, partitioned by every
+left column and the lift's number of equal rows, also holds one left row per
+partition, but its key lemma is not proved, so it is not recognised
+(ruling 424 amendment H). -/
+def AsofSite.ranked (cat : Catalog) (s : AsofSite) : Bool :=
   let n := s.numbered.arity cat
   let m := s.right.arity cat
   match s.layers.reverse with
   | .window [c] [k] [.rowNumber] :: .project ps :: .emit em ::
       .filter (.bin .eq (.field j) (.lit (.int 0))) :: _ =>
-    if decide (c < n) && s.numbered.numberedAt cat c && k.col == n + s.ron && k.desc &&
-      emitsRowNum0 (n + m) j em ps then some 0 else none
-  | .project [.field t] :: .window part [k] [.rowNumber] ::
-      .filter (.bin .eq (.field j) (.lit (.int 1))) :: _ =>
-    if t == n + s.ron && part == List.range n && k.col == n + m && k.desc &&
-      j == n + m + 1 then some 1 else none
-  | _ => none
-
-/-- **The site ranks each left row's matches by the right `on` column,
-latest first, and keeps the first** (`AsofSite.rankDepth`). -/
-def AsofSite.ranked (cat : Catalog) (s : AsofSite) : Bool := (s.rankDepth cat).isSome
+    decide (c < n) && s.numbered.numberedAt cat c && k.col == n + s.ron && k.desc &&
+      emitsRowNum0 (n + m) j em ps
+  | _ => false
 
 /-- **The right `on` column and the tolerance's bound have one numeric kind**
 (ruling 424 G7), the tables' kinds being `tk`. -/
@@ -89,38 +89,39 @@ def AsofSite.toleranceKinded (cat : Catalog) (tk : String → List Kind) (s : As
   match s.tolerance cat, s.numbered.inferKinds cat tk, s.right.inferKinds cat tk with
   | some e, some kl, some kr =>
     let k := kr.getD s.ron .other
-    k.numKind?.isSome && (e.kindT (kl ++ kr)).map KT.toKind == some k
+    k.numKind?.isSome && decide ((e.kindT (kl ++ kr)).map KT.toKind = some k)
   | _, _, _ => false
 
 /-- The tolerance's conjunct, `NOT (right.on < e)`, over the join's row. -/
 def AsofSite.boundConj (cat : Catalog) (s : AsofSite) (e : Expr) : Expr :=
   .un .not (.bin .lt (.field (s.numbered.arity cat + s.ron)) e)
 
-/-- The layers that apply the conjunct `b` to a row of `w` columns whose
-first `n + m` are the join's, innermost first: an inner join's filter; a left
-join's right columns set to NULL where the row has a match (`ron` not NULL)
-and `b` is not TRUE, the columns kept in place. -/
-def AsofSite.toleranceLayers (s : AsofSite) (n m w : Nat) (b : Expr) : List AsofLayer :=
+/-- The site's condition without the tolerance: its other conjuncts. -/
+def AsofSite.plainOn (s : AsofSite) : Expr :=
+  Expr.andList (s.on.conjuncts.filter (!s.rest.contains ·))
+
+/-- The layers that apply the conjunct `b` to the ranking's rows, the join's
+`n + m` columns and the number, innermost first: an inner join's filter; a
+left join's right columns set to NULL where the row has a match (`ron` not
+NULL) and `b` is not TRUE, the columns kept in place. -/
+def AsofSite.toleranceLayers (s : AsofSite) (n m : Nat) (b : Expr) : List AsofLayer :=
   match s.type with
   | .inner => [.filter b]
   | .left =>
     let test : Expr := .ifThen (.un .not (.un .isNull (.field (n + s.ron)))) b (.lit (.bool false))
     [.project ((List.range m).map fun j => .ifThen test (.field (n + j)) (.lit .null)),
-      .emit (List.range n ++ (List.range m).map (w + ·) ++ (List.range (w - n - m)).map (n + m + ·))]
+      .emit (List.range n ++ (List.range m).map (n + m + 1 + ·) ++ [n + m])]
 
 /-- **The native form of a tolerance site** (ruling 424 Q1, amendment D): the
-plain site, its condition without the tolerance, and the conjunct directly
-above the ranking. `s` itself where the site is not ranked. -/
+plain site, its condition without the tolerance (`AsofSite.plainOn`), and the
+conjunct directly above the ranking. `s` itself where the site is not ranked. -/
 def AsofSite.tolerated (cat : Catalog) (s : AsofSite) (e : Expr) : Rel :=
-  match s.rankDepth cat with
-  | none => s.toRel
-  | some d =>
-    let n := s.numbered.arity cat
-    let m := s.right.arity cat
+  if s.ranked cat then
     let rev := s.layers.reverse
-    let step := s.toleranceLayers n m (n + m + d + 1) (s.boundConj cat e)
-    AsofLayer.apply (rev.take (d + 1) ++ step ++ rev.drop (d + 1)).reverse
-      (.join s.numbered s.right s.type (Expr.andList (s.on.conjuncts.filter (!s.rest.contains ·))))
+    let step := s.toleranceLayers (s.numbered.arity cat) (s.right.arity cat) (s.boundConj cat e)
+    AsofLayer.apply (rev.take 1 ++ step ++ rev.drop 1).reverse
+      (.join s.numbered s.right s.type s.plainOn)
+  else s.toRel
 
 /-- `r` itself, or its native form where it is a ranked tolerance site whose
 `on` column and bound have one numeric kind. -/

@@ -10,11 +10,15 @@
     3824
   ],
   "prs": [
-    3849
+    3849,
+    3984
   ],
   "amends": [
     "F424"
   ],
+  "amended_by": [
+    "F450"
+  ],
   "source": "fable-ruling-440-3933-spark-asof-union-window.md",
-  "note": "Asked by the session on #3933. Its facts are taken as reported: the per-row rescan in `SortMergeAsOfJoinExec` at v4.3.0, times four per doubling of a group, and 36 comparisons of the form with `ASOF JOIN` that do not differ. F424 declined a window form where the engine has an operator a fact can state; the fact now says the operator is quadratic, and the maintainer's rule of 2026-11-08 excludes a quadratic algorithm where user data runs. Conditions: the tests compare with the reference and not only with `ASOF JOIN`; key and `on` columns are written at the plan's comparison type with typed NULL placeholders; the fact spark-opaque-carry gains the window and the struct or such a site is refused; the zeros' cross cases are in the grid; ties stay open; a site without keys sorts in one task and the fact says so; the tolerance stays the conjunct on the matched pair under F424's amendment G; the PR is queue-alone. The replay's ten golden files check the form against Spark's own results, with the flag set by the replay's control only. A later Spark minor with a one-pass operator is a new decision. Notice to the maintainer: Spark's as-of route is a tested translation, and a user's own `ASOF JOIN` read by the lift would be written back in that form. Not verified: whether Spark's lift reads `ASOF JOIN`. No D-number."
+  "note": "Asked by the session on #3933. Its facts are taken as reported: the per-row rescan in `SortMergeAsOfJoinExec` at v4.3.0, times four per doubling of a group, and 36 comparisons of the form with `ASOF JOIN` that do not differ. F424 declined a window form where the engine has an operator a fact can state; the fact now says the operator is quadratic, and the maintainer's rule of 2026-11-08 excludes a quadratic algorithm where user data runs. Conditions: the tests compare with the reference and not only with `ASOF JOIN`; key and `on` columns are written at the plan's comparison type, and the union coerces no carried column; the fact spark-opaque-carry gains the window and the struct or such a site is refused; the zeros' cross cases are in the grid; ties stay open; a site without keys sorts in one task and the fact says so; the tolerance stays the conjunct on the matched pair under F424's amendment G; the PR is queue-alone. The replay cannot hold the form against Spark's golden results: SQLGlot's Spark dialect does not parse Spark's `ASOF JOIN`, so the replay refuses those files; the tests against the reference and the probe against `ASOF JOIN` stand in, and the replay's control sets the flag on its own session. A later Spark minor with a one-pass operator is a new decision. Notice to the maintainer: Spark's as-of route is a tested translation. Spark's lift does not read Spark's own `ASOF JOIN`, so no SQL a user wrote that way is rewritten. As built in #3984: each side's row travels whole in a struct of its own beside an untyped NULL, and `Dialect.asof_join` takes the two aliases and the compared kinds as required parameters, which bumps the plugin API number. No D-number."
 }

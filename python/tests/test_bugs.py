@@ -70,6 +70,19 @@ def test_validate_finds_problems(tmp_path):
     assert "a bug to report has a title" in problems
 
 
+def test_a_workaround_named_in_handling_is_defined_in_the_records_files(tmp_path):
+    """#3579: a private name in backticks must be defined in one of `files`,
+    so a renamed or moved workaround fails the check."""
+    (tmp_path / "lift.py").write_text("def _check_using(tree):\n    pass\n_KEPT = 1\n")
+    bug = _bug(
+        files=["lift.py"],
+        handling="Refuses it (`_check_using`, `_KEPT`, `_check_using_stars`, `t.*`).",
+    )
+    assert bugs._unlisted_workarounds(bug, tmp_path) == [
+        "`_check_using_stars` in handling is defined in none of its files"
+    ]
+
+
 def test_classify():
     assert bugs.classify(_bug()) == "report"
     assert bugs.classify(_bug(status="fixed upstream")) == "fixed"

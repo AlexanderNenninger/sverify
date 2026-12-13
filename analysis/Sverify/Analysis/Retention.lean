@@ -42,7 +42,7 @@ namespace Retention
 
 /-! ## Fixed-width buckets -/
 
-open Time (floorTo bucket trunc TimeUnit)
+open Time (floorTo bucket trunc)
 
 theorem floorTo_le {W : Int} (hW : 0 < W) (t : Int) : floorTo W t ≤ t := by
   have h1 := Int.emod_def t W
@@ -67,13 +67,13 @@ theorem lt_bucket_add {W : Int} (hW : 0 < W) (o t : Int) : t < bucket W.toNat o 
   simp only [bucket, Int.toNat_of_nonneg (Int.le_of_lt hW)]; omega
 
 /-- The width of the units `date_trunc` truncates to without a calendar. -/
-def width : TimeUnit → Option Nat
+def width : Time.TimeUnit → Option Nat
   | .microsecond => some 1 | .millisecond => some 1000 | .second => some 1_000_000
   | .minute => some 60_000_000 | .hour => some 3_600_000_000 | .day => some 86_400_000_000
   | .week | .month | .quarter | .year => none
 
 /-- `date_trunc` to such a unit is a bucket from 1970-01-01. -/
-theorem trunc_eq_bucket {u : TimeUnit} {w : Nat} (h : width u = some w) (t : Int) :
+theorem trunc_eq_bucket {u : Time.TimeUnit} {w : Nat} (h : width u = some w) (t : Int) :
     trunc u t = bucket w 0 t := by
   cases u <;> simp only [width, Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
     simp [trunc, bucket, floorTo, Time.usPerDay]

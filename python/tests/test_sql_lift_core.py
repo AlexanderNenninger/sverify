@@ -16,8 +16,6 @@ import ibis.expr.datatypes as dt
 import numpy as np
 import pyarrow as pa
 import pytest
-import sqlglot
-from packaging.version import Version
 
 import sverify as sv
 from _pipelines import arrow_table as table
@@ -413,27 +411,20 @@ _INT_BESIDE_A_BOOLEAN = {
         "NOT true <> NULL IS TRUE < false",
     ],
 )
-def test_is_beside_a_comparison_needs_parentheses(condition):
-    """SQLGlot before 30.24 binds IS tighter than a comparison, where DuckDB
-    binds it looser (docs/upstream/bugs/SG-14.json): `c = c IS NULL` is
-    `(c = c) IS NULL` to DuckDB. Each was lifted with SQLGlot's reading, and
-    the eval check disagreed on the first and on `a IS DISTINCT FROM b = false`,
-    so the lift refuses it. From 30.24 SQLGlot reads it as DuckDB does
-    (tobymao/sqlglot#8676), and the lift means what DuckDB computes."""
+def test_is_beside_a_comparison_binds_as_duckdb_does(condition):
+    """SQLGlot binds IS looser than a comparison, as DuckDB does (SG-14's IS
+    half, fixed in 30.24 by tobymao/sqlglot#8676): `c = c IS NULL` is
+    `(c = c) IS NULL`, and the lift means what DuckDB computes."""
     query = f"SELECT {condition} AS r FROM t"
-    if Version(sqlglot.__version__) < Version("30.24"):
-        with pytest.raises(Refused, match="SG-14"):
-            lift(query, {"t": ibis.Schema.from_pyarrow(_FLAGS["t"].schema)})
+    result = check(query, _FLAGS)
+    if condition in _INT_BESIDE_A_BOOLEAN:
+        # DuckDB's reading compares an integer with a boolean, which the lift
+        # refuses however it is written.
+        assert result.stage == "lift", result.detail
+        op = _INT_BESIDE_A_BOOLEAN[condition]
+        assert f"{op} of int64, boolean is not supported" in result.detail
     else:
-        result = check(query, _FLAGS)
-        if condition in _INT_BESIDE_A_BOOLEAN:
-            # DuckDB's reading compares an integer with a boolean, which the
-            # lift refuses however it is written.
-            assert result.stage == "lift", result.detail
-            op = _INT_BESIDE_A_BOOLEAN[condition]
-            assert f"{op} of int64, boolean is not supported" in result.detail
-        else:
-            assert result.ok, result.detail
+        assert result.ok, result.detail
 
 
 @pytest.mark.parametrize(

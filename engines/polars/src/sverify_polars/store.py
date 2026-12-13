@@ -19,7 +19,7 @@ import pyarrow as pa
 
 from sverify.engines import Scan
 from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
-from sverify.profiles import MERGE_A, MERGE_B, WEIGHT
+from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -72,6 +72,27 @@ class PolarsBackend(Backend):
         # weights, one `any()`.
         if merged and pl.scan_parquet(file).select(pl.col(WEIGHT).is_null().any()).collect().item():
             raise engine.SumOverflow(_OVERFLOW)
+
+    def write_files(self, frame: pl.LazyFrame, schema: pa.Schema, directory: str) -> list[str]:
+        import polars as pl
+
+        names = frame.collect_schema().names()
+        frame = frame.select(
+            [pl.col(n).cast(_dtype(f)).alias(f.name) for n, f in zip(names, schema, strict=True)]
+        )
+        # The Arrow schema carries NOT NULL and Iceberg's field ids
+        # (`PARQUET:field_id`) into the file, in Polars's own Arrow types.
+        own = pl.DataFrame(schema=frame.collect_schema()).to_arrow().schema
+        arrow = pa.schema(
+            [
+                pa.field(f.name, t.type, f.nullable, f.metadata)
+                for f, t in zip(schema, own, strict=True)
+            ]
+        )
+        os.makedirs(directory)
+        file = os.path.join(directory, "part-0.parquet")
+        frame.sink_parquet(file, engine="streaming", arrow_schema=arrow)
+        return [file]
 
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> pl.LazyFrame:
         import polars as pl
@@ -192,6 +213,11 @@ def lazy_plan(lf: pl.LazyFrame) -> Lazy:
 
 class PolarsStore(PartsRows, WeightedSQL, PartsStore):
     """A view's state as parts of Parquet files that Polars writes."""
+
+    def footer_bounds(self, t: pa.DataType) -> bool:
+        # `polars-parquet-writer`: every probed type; NaN is left out of a
+        # double's bounds, and -0.0 sits below 0.0 in them.
+        return probed_footer_type(t)
 
     def default_backend(self) -> Backend:
         return BACKEND

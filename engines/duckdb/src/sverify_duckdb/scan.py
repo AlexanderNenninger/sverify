@@ -75,12 +75,13 @@ def attach_scan(
     for n, t in registered:
         db.register(n, t)
     kind = "TABLE" if table else "VIEW"
-    if scan.storage is not None:
-        attach_secret(db, scan)
+    secret = attach_secret(db, scan, f"__sverify_s3_{tag}") if scan.storage is not None else None
 
     def unregister() -> None:
         for n, _ in registered:
             db.unregister(n)
+        if secret is not None:
+            db.execute(f"DROP TEMPORARY SECRET IF EXISTS {secret}")
 
     try:
         sql = scan_sql(scan, db, deleted, parts, positions)
@@ -109,11 +110,13 @@ def readable_here(options: dict[str, str]) -> bool:
 
 
 def reaches(scan: Scan) -> bool:
-    """Whether DuckDB reaches the scan's files: local ones, or files in S3
-    where `readable_here` says so for the scan's storage options."""
+    """Whether DuckDB reaches the scan's files, data and equality-delete files
+    both: local ones, or files in S3 where `readable_here` says so for the
+    scan's storage options."""
     if scan.storage is None:
         return True
-    schemes = {_store_scheme(f) for f in scan.files} - {"", "file"}
+    files = (*scan.files, *(e.file for e in scan.equality))
+    schemes = {_store_scheme(f) for f in files} - {"", "file"}
     return schemes <= {"s3"} and readable_here(scan.storage.options())
 
 
@@ -138,14 +141,16 @@ def _loadable(extension: str) -> bool:
         db.close()
 
 
-def attach_secret(db: duckdb.DuckDBPyConnection, scan: Scan) -> None:
-    """A temporary, in-memory DuckDB secret in `db` for the S3 prefix of the scan's
-    files, from the scan's `storage` as it is now. The values are bound, never
-    written into SQL text, and the secret goes with the connection."""
+def attach_secret(db: duckdb.DuckDBPyConnection, scan: Scan, name: str) -> str | None:
+    """A temporary, in-memory DuckDB secret `name` in `db` for the S3 prefix of
+    the scan's files, from the scan's `storage` as it is now, or None where its
+    files are local. The values are bound, never written into SQL text. The
+    secret lives as long as the view `attach_scan` makes, which drops it."""
     assert scan.storage is not None
-    schemes = {_store_scheme(f) for f in scan.files} - {"", "file"}
+    files = (*scan.files, *(e.file for e in scan.equality))
+    schemes = {_store_scheme(f) for f in files} - {"", "file"}
     if not schemes:
-        return
+        return None
     if schemes != {"s3"}:
         raise ValueError(f"DuckDB reads s3:// files here, not {sorted(schemes)}")
     options = scan.storage.options()
@@ -166,15 +171,15 @@ def attach_secret(db: duckdb.DuckDBPyConnection, scan: Scan) -> None:
         fields["URL_STYLE"] = "path"
     if "KEY_ID" not in fields:
         db.execute(
-            "CREATE OR REPLACE TEMPORARY SECRET sverify_s3 (TYPE s3, PROVIDER credential_chain)"
+            f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, PROVIDER credential_chain)"
         )
-        return
-    prefix = _prefix(scan.files)
+        return name
     columns = ", ".join(f"{n} ?" for n in fields)
     db.execute(
-        f"CREATE OR REPLACE TEMPORARY SECRET sverify_s3 (TYPE s3, SCOPE ?, {columns})",
-        [prefix, *fields.values()],
+        f"CREATE OR REPLACE TEMPORARY SECRET {name} (TYPE s3, SCOPE ?, {columns})",
+        [_prefix(files), *fields.values()],
     )
+    return name
 
 
 def _truthy(options: dict[str, str], key: str) -> bool:

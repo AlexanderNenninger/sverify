@@ -43,7 +43,7 @@ The profile stands beside the others; it refines neither DuckDB's nor the refere
 ## Shims
 
 <!-- shims:start -->
-Polars gives the reference's value natively for 22 options. For the rest, the translation applies 16 shims, each proved to give the reference's value:
+Polars gives the reference's value natively for 21 options. For the rest, the translation applies 16 shims, each proved to give the reference's value:
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
