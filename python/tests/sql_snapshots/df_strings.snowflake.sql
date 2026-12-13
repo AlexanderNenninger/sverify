@@ -1,1 +1,1 @@
--- Unsupported: the snowflake writer does not run UPPER on non-literal text yet: Snowflake's case mapping is recorded privately (D51): run it with engine='duckdb' (Snowflake is out of tree (private profile))
+-- Unsupported: the snowflake writer does not run UPPER on non-literal text yet: Snowflake's case mapping is not stated (D51): run it with engine='duckdb' (see the open coverage issues, https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)

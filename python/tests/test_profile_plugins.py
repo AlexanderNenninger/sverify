@@ -15,14 +15,12 @@ from typing import Any
 import ibis
 import pyarrow as pa
 import pytest
-from ibis import _
 
 import sverify as sv
 from _arrow_store import ArrowStore
 from sverify import _checker, _engine_settings, profiles, routes
 from sverify.cli import _sql
 from sverify.cli._common import UsageError
-from sverify.engines.plan import to_sql, written_plan
 from sverify.profiles import Profile, ProfilePlugin, Setting, SQLFrontEnd
 from sverify.routes import EngineSettingsError, EngineVersionError
 
@@ -184,33 +182,14 @@ def test_the_checker_precedence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
         _checker._checker_file()
 
 
-def test_snowflake_sql_without_a_profile_is_the_reference_translation() -> None:
-    """Without an installed Snowflake profile, a plan verified under the
-    reference exports to Snowflake as before: the reference's translation, no
-    class claimed, nothing refused."""
-    con = sv.connect()
-    con.put("orders", pa.table({"id": [1, 2], "amount": [30, 5]}))
-    report = sv.verify(
-        con.table("orders").filter(_.amount > 10).group_by("id").aggregate(s=_.amount.sum())
-    )
-    assert "snowflake" not in routes.translations()
-    assert report.internal_plan is not None
-    assert report.to_sql("snowflake") == to_sql(
-        written_plan(report.internal_plan),
-        "snowflake",
-        deterministic=report.deterministic,
-        finite=True,
-    )
-
-
 def test_an_installed_record_replaces_the_built_in_one_whole(
     install_plugins: Callable[..., None], tmp_path: Path
 ) -> None:
     """One engine has one record (#3396): a package's record for an engine
-    sverify writes the SQL of (Snowflake) replaces the built-in one whole."""
-    private = ProfilePlugin("snowflake", profile=Profile(checker=tmp_path / "substrait-check-sf"))
-    install_plugins(("snowflake", private), first=True)
-    assert profiles.plugins()["snowflake"] is private
+    sverify has a record of its own for (`substrait`) replaces that one whole."""
+    own = ProfilePlugin("substrait", profile=Profile(checker=tmp_path / "substrait-check-own"))
+    install_plugins(("substrait", own), first=True)
+    assert profiles.plugins()["substrait"] is own
 
 
 @pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
@@ -319,7 +298,7 @@ def test_an_engine_beside_a_sverify_of_another_build_says_which_to_align(engine)
 
 #: PLUGIN_API and ProfilePlugin's fields; change both together.
 PINNED = (
-    14,
+    16,
     (
         "engine",
         "title",

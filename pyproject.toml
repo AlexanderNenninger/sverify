@@ -3,7 +3,7 @@
 # `uv sync` here makes one .venv and keeps one uv.lock for all of them
 # (docs/development.md).
 [tool.uv.workspace]
-members = ["python", "engines/duckdb", "engines/polars", "engines/spark", "engines/fabric", "dbt"]
+members = ["python", "engines/duckdb", "engines/polars", "engines/spark", "engines/fabric", "engines/snowflake", "dbt"]
 
 # The packages of this checkout, for every member. sverify's build hook runs
 # `lake build`; `SVERIFY_PREBUILT_CHECKER` links a built checker instead.
@@ -13,6 +13,7 @@ sverify-duckdb = { workspace = true }
 sverify-polars = { workspace = true }
 sverify-spark = { workspace = true }
 sverify-fabric = { workspace = true }
+sverify-snowflake = { workspace = true }
 
 # The tasks: `poe` lists them, `poe <task>` runs one, from anywhere in the
 # repository. They run in .venv and never through `uv run`: after a pyproject

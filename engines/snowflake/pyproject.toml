@@ -16,8 +16,8 @@ dependencies = [
 # writing its SQL need nothing more.
 run = ["snowflake-connector-python>=4.8,<5"]
 
-# sverify finds its engines here and nowhere else (`sverify.profiles`). This
-# record replaces sverify's writer-only one (`sverify._builtin.snowflake`).
+# sverify finds its engines here and nowhere else (`sverify.profiles`): this
+# record brings Snowflake's profile, its SQL writer and its runtime.
 [project.entry-points."sverify.profiles"]
 snowflake = "sverify_snowflake:PROFILE"
 

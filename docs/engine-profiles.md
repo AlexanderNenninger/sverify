@@ -779,8 +779,7 @@ The dialect says what its SQL writes for the rows (`Dialect.rows`) and the
 engine's own context functions (`Dialect.context_native`).
 
 An installed package's record replaces a built-in record of the same engine
-whole. Snowflake's dialect is sverify's (`sverify._builtin.snowflake`), and
-the private package that brings its profile registers the whole engine. If
+whole. If
 two installed records claim one engine, sverify warns when it reads its
 plugins. Any use of that engine's name (`semantics=`, `dialect=`, a run, a
 lookup) then raises a `ValueError` that names both packages. The same goes
@@ -989,7 +988,8 @@ Sverify has no Snowflake profile or route yet: Snowflake runs the SQL
 sverify writes. The checks in this section run on an emulator,
 [fakesnow](https://github.com/tekumara/fakesnow).
 
-`to_sql(plan, SNOWFLAKE)` (from `sverify.sql.snowflake`) writes checked plans
+`to_sql(plan, SNOWFLAKE)` (from `sverify_snowflake.dialect`, in
+`sverify[snowflake]`) writes checked plans
 and Lean delta plans as Snowflake SQL. The SQL is written to match Lean where
 Snowflake's documented behaviour differs:
 

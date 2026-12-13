@@ -48,6 +48,12 @@ record predates them. A node whose quarantining condition is a callable computes
 every restart; state the condition as an Ibis deferred (`_.amount >= 0`) or SQL to
 resume it.
 
+Snowflake's SQL writer is in the `sverify-snowflake` package
+([#3872](https://github.com/AlexanderNenninger/sverify/issues/3872)): install it with
+`pip install 'sverify[snowflake]'`. Without it, `to_sql(..., dialect="snowflake")`
+raises `EngineMissingError`. `from sverify.sql.snowflake import SNOWFLAKE` becomes
+`from sverify_snowflake.dialect import SNOWFLAKE`.
+
 `report.rewrites.rules` lists only the rules of the rewrite a run is given,
 and is empty where `report.rewrites.gate` is set. Code that read a rule there
 to learn what the analysis found reads the gate as well.
