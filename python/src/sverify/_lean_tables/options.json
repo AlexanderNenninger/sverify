@@ -14752,6 +14752,7 @@
    "engine": "duckdb",
    "executes": "",
    "missing": [],
+   "recheck_route": false,
    "unmodelled": [],
    "versions": [
     "2.0.0",
@@ -14793,6 +14794,7 @@
      "function": "ilike"
     }
    ],
+   "recheck_route": true,
    "unmodelled": [],
    "versions": [
     "2.2.0"
@@ -14805,6 +14807,7 @@
    "engine": "spark",
    "executes": "batch",
    "missing": [],
+   "recheck_route": false,
    "unmodelled": [],
    "versions": [
     "4.3.0"
