@@ -12,7 +12,11 @@
   spread and the written SQL's size. GROUP BY simplification (`Rel.fdAgg`)
   runs a TPC-H Q3-style join grouped by `l_orderkey, o_date, o_prio`, and
   eager aggregation (`Rel.eagerAgg`) line items joined with orders on the
-  order key and grouped by it.
+  order key and grouped by it, with every line item, half or one in ten
+  matched, over 10³ groups or a quarter of the rows (`eager-<matched>-<groups>`;
+  the label `eager` keeps all six). Each line names the rules that fired, and
+  gives the interquartile range and the ratio of the fastest runs beside the
+  spread.
 
 `rules` alone runs the per-rule cases, `--runs N` sets their runs (default 7),
 `--engines a,b` keeps those engines, and further arguments keep the cases of
@@ -96,8 +100,13 @@ ONLY: list[str] = []
 ENGINES: list[str] = []
 
 
-def spread_ms(f: Callable[[], object], runs: int | None = None) -> tuple[float, float]:
-    """The median of `runs` runs in ms, and their spread: (max - min) / median."""
+def spread_ms(
+    f: Callable[[], object], runs: int | None = None
+) -> tuple[float, float, float, float]:
+    """The median of `runs` runs in ms, their spread, (max - min) / median, their
+    interquartile range over the median, and the fastest run in ms. The range
+    and the minimum separate a gain from noise on a shared box, where one slow
+    run widens the spread (ruling 439)."""
     f()  # warm up
     times = []
     for _run in range(runs or RUNS):
@@ -105,7 +114,8 @@ def spread_ms(f: Callable[[], object], runs: int | None = None) -> tuple[float, 
         f()
         times.append((time.perf_counter() - t) * 1000)
     med = statistics.median(times)
-    return med, (max(times) - min(times)) / med
+    q1, _, q3 = statistics.quantiles(times, n=4)
+    return med, (max(times) - min(times)) / med, (q3 - q1) / med, min(times)
 
 
 def spark_runner(data: dict[str, pa.Table]) -> Callable[[dict], object] | None:
@@ -127,7 +137,7 @@ def rule_case(
     """One rule of `Rel.rule`: the plan as written and as rewritten, on Polars,
     DuckDB and Spark, with the run-to-run spread, and the written SQL's
     characters."""
-    if ONLY and label not in ONLY:
+    if ONLY and not any(label == o or label.startswith(o + "-") for o in ONLY):
         return
     report = sv.verify(expr, requires=requires)
     assert _rule_ids([rule])[0] in report._optimized_rules, (label, report._optimized_rules)
@@ -141,15 +151,17 @@ def rule_case(
     ]
     if (not ENGINES or "spark" in ENGINES) and (spark := spark_runner(data)) is not None:
         runs.append(("spark", spark))
+    fired = ",".join(report._optimized_rules)
     for name, run in runs:
         if ENGINES and name not in ENGINES:
             continue
-        as_written, sp_w = spread_ms(lambda run=run: run(p))
-        rewritten, sp_r = spread_ms(lambda run=run: run(q))
+        as_written, sp_w, iqr_w, min_w = spread_ms(lambda run=run: run(p))
+        rewritten, sp_r, iqr_r, min_r = spread_ms(lambda run=run: run(q))
         print(
-            f"rule {label:15} {name:7}: {as_written:8.1f} ms (±{sp_w:.0%}) as written,"
-            f" {rewritten:8.1f} ms (±{sp_r:.0%}) rewritten ({as_written / rewritten:.2f}x);"
-            f" SQL {sql_p} -> {sql_q} chars"
+            f"rule {label:15} {name:7}: {as_written:8.1f} ms (±{sp_w:.0%}, IQR {iqr_w:.0%})"
+            f" as written, {rewritten:8.1f} ms (±{sp_r:.0%}, IQR {iqr_r:.0%}) rewritten"
+            f" ({as_written / rewritten:.2f}x, min {min_w / min_r:.2f}x);"
+            f" SQL {sql_p} -> {sql_q} chars; fired {fired}"
         )
 
 
@@ -249,13 +261,28 @@ def rules(n: int) -> None:
         ldata,
         "GROUP BY columns that others determine",
     )
-    rule_case(
-        "eager",
-        joined.group_by(line.l_orderkey).agg(rev=line.l_price.sum(), n=line.l_price.count()),
-        okey,
-        ldata,
-        "aggregate below a join on a key",
-    )
+    # Eager aggregation where the join may drop line items (ruling 439, O1): no
+    # foreign key, which would remove the join instead. Every line item, half or
+    # one in ten has an order, over few groups (10³ keys) or many (a quarter of
+    # the rows, #3840's shape).
+    eager = joined.group_by(line.l_orderkey).agg(rev=line.l_price.sum(), n=line.l_price.count())
+    for groups, g in (("few", 1000), ("many", m)):
+        keys = rng.integers(0, g, n)
+        for matched, f in (("all", 1), ("half", 2), ("tenth", 10)):
+            have = np.arange(0, g, f)  # every f-th key has an order
+            edata = {
+                "lineitem": pa.table({"l_orderkey": keys, "l_price": rng.integers(0, 1000, n)}),
+                "ord": pa.table(
+                    {
+                        "o_orderkey": have,
+                        "o_date": rng.integers(0, 3000, len(have)),
+                        "o_prio": pa.array([f"{i % 5}-PRIO" for i in range(len(have))]),
+                    }
+                ),
+            }
+            rule_case(
+                f"eager-{matched}-{groups}", eager, okey, edata, "aggregate below a join on a key"
+            )
 
 
 if __name__ == "__main__":
