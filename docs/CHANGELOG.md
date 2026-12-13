@@ -15,6 +15,8 @@ Engines are packages of their own behind one plugin API, Spark SQL and Polars ru
 
 The check action is referenced by this release's tag, `AlexanderNenninger/sverify/distribution/github-action@v0.11.0`.
 
+Known issue: on Spark, a query whose `LEFT JOIN` condition guards an operation in a `WHERE` that reads only the joined table can raise at run time although its report lists no issue. Spark runs the join as an inner join and evaluates the `WHERE` on the joined table's rows before the condition, as in `LEFT JOIN b ON a.k = b.k AND b.d <> 0 WHERE 10 div b.d > 1` ([#3993](https://github.com/AlexanderNenninger/sverify/issues/3993)). 0.10.1 has the same gap.
+
 ### Breaking changes
 
 ### Breaking: `sv.sql` takes its input tables as a mapping
