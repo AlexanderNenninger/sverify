@@ -130,9 +130,12 @@ def _values_names(tree: sge.Expr) -> sge.Expr:
 
 
 def _encloses(node: sge.Expr, cte: sge.CTE) -> bool:
-    """`cte` is in the `WITH` of a select around `node`, so `node` reads it."""
+    """`cte` is in the `WITH` of a select around `node`, so `node` reads it.
+    Not inside `cte`'s own body: there its name is the outer table's."""
     up = node.parent
     while up is not None:
+        if up is cte:
+            return False
         w = up.args.get("with_")
         if isinstance(w, sge.With) and any(c is cte for c in w.expressions):
             return True
@@ -140,20 +143,28 @@ def _encloses(node: sge.Expr, cte: sge.CTE) -> bool:
     return False
 
 
-def _declared_names(tree: sge.Expr, src: sge.Expr) -> list[tuple[str, bool]] | None:
+def _declared_names(
+    tree: sge.Expr, src: sge.Expr, seen: frozenset[int] = frozenset()
+) -> list[tuple[str, bool]] | None:
     """The column names `src` declares, each with whether its spelling is read
     here: an input table's schema, or a CTE's or a subquery's selects
     (`_select_name`). None where the names can't be read at all
-    (a `*`, an unknown table, a CTE name used twice or only out of scope:
-    DuckDB takes the innermost in scope, and the table where none is)."""
+    (a `*`, an unknown table, a `WITH RECURSIVE`, a CTE read again on the way
+    (`seen`), a CTE name in scope twice, or a CTE of the name out of scope
+    that isn't the one being read: DuckDB takes the innermost in scope)."""
     if isinstance(src, sge.Subquery):
         inner = src.this
     elif isinstance(src, sge.Table) and not src.args.get("db"):
-        ctes = [c for c in tree.find_all(sge.CTE) if c.alias.lower() == src.name.lower()]
-        if len(ctes) > 1 or (ctes and not _encloses(src, ctes[0])):
+        if any(w.args.get("recursive") for w in tree.find_all(sge.With)):
             return None
-        if ctes:
-            inner = ctes[0].this
+        ctes = [c for c in tree.find_all(sge.CTE) if c.alias.lower() == src.name.lower()]
+        scope = [c for c in ctes if _encloses(src, c)]
+        if len(scope) > 1 or any(id(c) in seen for c in scope):
+            return None
+        if scope:
+            inner, seen = scope[0].this, seen | {id(scope[0])}
+        elif any(all(n is not src for n in c.this.walk()) for c in ctes):
+            return None  # a CTE of this name elsewhere, out of scope
         else:
             schemas = PARSE_SCHEMAS.get() or {}
             found = [v for k, v in schemas.items() if k.lower() == src.name.lower()]
@@ -167,10 +178,12 @@ def _declared_names(tree: sge.Expr, src: sge.Expr) -> list[tuple[str, bool]] | N
         for e in inner.expressions
     ):
         return None
-    return [_select_name(tree, inner, e) for e in inner.expressions]
+    return [_select_name(tree, inner, e, seen) for e in inner.expressions]
 
 
-def _select_name(tree: sge.Expr, select: sge.Select, e: sge.Expr) -> tuple[str, bool]:
+def _select_name(
+    tree: sge.Expr, select: sge.Select, e: sge.Expr, seen: frozenset[int]
+) -> tuple[str, bool]:
     """A select's output name, and whether its spelling is read: an alias as
     written, or a column of the select's one source (a table or a CTE in
     scope, no join) as that source declares it, as DuckDB spells it."""
@@ -182,7 +195,7 @@ def _select_name(tree: sge.Expr, select: sge.Select, e: sge.Expr) -> tuple[str, 
         return e.alias_or_name, False
     if e.table and e.table.lower() != src.alias_or_name.lower():
         return e.alias_or_name, False
-    names = _declared_names(tree, src)
+    names = _declared_names(tree, src, seen)
     found = [(d, ok) for d, ok in names or [] if d.lower() == e.name.lower()]
     return found[0] if len(found) == 1 else (e.name, False)
 

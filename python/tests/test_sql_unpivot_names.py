@@ -44,6 +44,10 @@ def _duckdb(sql: str) -> list[tuple]:
         "UNPIVOT(sales FOR month IN (jan, feb))",
         "WITH s AS (SELECT jan, feb FROM monthly_sales) "
         "SELECT * FROM (SELECT JAN, FEB FROM s) UNPIVOT(sales FOR month IN (jan, feb))",
+        # A CTE that shadows the table it reads (dbt's staging shape): in its own body the
+        # name is the table's.
+        "WITH monthly_sales AS (SELECT empid, jan, feb FROM monthly_sales) "
+        "SELECT * FROM monthly_sales UNPIVOT(sales FOR month IN (jan, feb))",
         # The coverage target's shape (relations: UNPIVOT).
         "SELECT empid, month, sales FROM (SELECT empid, jan, Feb FROM monthly_sales) "
         "UNPIVOT (sales FOR month IN (jan, feb))",
@@ -88,6 +92,9 @@ def test_an_alias_names_the_column_as_written() -> None:
         "SELECT * FROM monthly_sales UNPIVOT(sales FOR month IN (jan, feb)) UNION ALL "
         "(WITH monthly_sales AS (SELECT empid, dept, Jan AS jan, Feb AS feb FROM monthly_sales) "
         "SELECT empid, dept, 'x', 0 FROM monthly_sales)",
+        # A recursive WITH: not read.
+        "WITH RECURSIVE s AS (SELECT empid, Jan AS jan, Feb AS feb FROM monthly_sales) "
+        "SELECT * FROM s UNPIVOT(sales FOR month IN (jan, feb))",
     ],
 )
 def test_an_input_whose_names_cannot_be_read_is_refused(sql: str) -> None:
