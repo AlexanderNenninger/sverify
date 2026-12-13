@@ -7,4 +7,5 @@ the step is out of the trusted base ([#3833](https://github.com/AlexanderNenning
 The writers take the form where the checker reads the join as
 `sverify.asof_join`'s ranking, with the bound and the `on` column numbers of
 one kind. Polars now refuses a tolerance whose bound is of another kind than
-the `on` column, as Spark did.
+the `on` column, as Spark did, and a NULL tolerance, which matches nothing and
+which the proof doesn't cover. DuckDB runs both as the plan's range join.
