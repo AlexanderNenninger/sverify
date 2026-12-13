@@ -37,6 +37,7 @@ CASES: list[Case] = [
     case("strings", "ilike", V, lambda: t.filter(t.name.ilike("A%"))),
     # A start other than a non-negative integer literal is refused (ruling 425).
     case("strings", "find from", V, lambda: t.select(x=t.name.find("a", 2))),
+    case("strings", "find from a column", R, lambda: t.select(x=t.name.find("a", t.qty))),
     case("strings", "ascii", V, lambda: t.select(x=t.name.ascii_str())),
     case("strings", "join", V, lambda: t.select(x=SEP.join([t.name, "x", t.name]))),
     case("strings", "levenshtein", V, lambda: t.select(x=t.name.levenshtein("bob"))),
