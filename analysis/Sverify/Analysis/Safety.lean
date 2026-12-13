@@ -374,8 +374,7 @@ theorem BinFn.mayNan_sound {f : BinFn} {aa ab : AVal} {a b : Int} (ha : aa.Mem (
   cases f
   case fpow =>
     simp only [nanCase] at h
-    simp only [BinFn.mayNan, isInfCode, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
-      bne_iff_ne, ne_eq] at h ⊢
+    simp only [BinFn.mayNan, Bool.and_eq_true, bne_iff_ne, ne_eq] at h ⊢
     obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
     simp only [decide_eq_true_eq] at h1 h2 h3 h4
     have hp0 : (0 : Int) < FloatCode.posInf := FloatFormat.zero_lt_posInf fp64
