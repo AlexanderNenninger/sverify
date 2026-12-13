@@ -13,6 +13,7 @@ counts NULLs as one key. A proof of `sv.unique(c)` implies dbt's test, so in
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -216,10 +217,19 @@ def test_conditions(
     name, say) has no condition and says why: one test never stops the run
     (#3181).
     """
+    if jinja := _jinja_argument(test):
+        return Mapped(
+            [],
+            f"its argument {jinja} is Jinja, which dbt renders only when it runs the test; "
+            "dbt still runs it",
+        )
+    test, other = _as_run(test)
     try:
         got = _test_conditions(test, side, table_of, not_null, siblings)
     except (ValueError, TypeError) as e:
         return Mapped([], f"sverify cannot read it: {e}; dbt still runs it")
+    if (got.conditions or got.schema) and other:
+        return Mapped([], f"dbt runs {other} for it, not a test sverify-dbt reads; {_RUNS}")
     if side == "ensures" and got.conditions and not test.strict:
         # A test with thresholds holds when no row fails it, so its strict
         # conditions prove it, if dbt passes it then. dbt compares
@@ -245,6 +255,61 @@ def test_conditions(
         except ValueError as e:
             return Mapped([], f"{str(e).removeprefix('threshold: ')}; dbt still runs it")
     return got
+
+
+#: The packages whose generic tests sverify-dbt maps, besides dbt's own.
+_PACKAGES = frozenset({"dbt_utils", "dbt_expectations", "dbt_constraints"})
+
+
+def _as_run(test: Test) -> tuple[Test, str | None]:
+    """`test` with the kind of the macro dbt runs for it, and None; or `test`
+    and that macro, where it is no test of dbt's or of `_PACKAGES`: a
+    package's or project's own `not_null` checks what it likes (#3700). dbt
+    may run another package's test of the same name (dbt_expectations'
+    `expression_is_true` for `dbt_utils.expression_is_true`), which is read
+    as that package's. A test built by hand (`Test.macro` None) runs its
+    kind's."""
+    if test.kind is None:  # a singular test
+        return test, None
+    ns, _, base = test.kind.rpartition(".")
+    if test.macro is None:
+        pkg = ns or "dbt"
+    else:
+        m = re.fullmatch(rf"macro\.(\w+)\.test_{re.escape(base)}", test.macro)
+        pkg = m.group(1) if m else ""
+    if pkg != "dbt" and pkg not in _PACKAGES:
+        return test, test.macro or f"a test macro the manifest does not name ({test.kind})"
+    kind = base if pkg == "dbt" else f"{pkg}.{base}"
+    return (test if kind == test.kind else dataclasses.replace(test, kind=kind)), None
+
+
+def _jinja_argument(test: Test) -> str | None:
+    """The first argument of `test` written as Jinja: dbt keeps it unrendered
+    in the manifest (`values: "{{ var('statuses') }}"`), so its text is not
+    the value the test reads (#3699). `model` is always Jinja, and no
+    mapping reads it."""
+    for name, v in test.kwargs.items():
+        if name != "model" and any(
+            isinstance(x, str) and ("{{" in x or "{%" in x) for x in _as_list(v)
+        ):
+            return f"{name} ({v!r})" if len(repr(v)) <= 40 else name
+    return None
+
+
+def _in_values(col: str, kw: dict[str, Any], negate: bool) -> str | Mapped | None:
+    """`col` is (`negate`: is not) one of the values of an `accepted_values`
+    test (`values`, or dbt-expectations' `value_set`); None with no values.
+    A list that is no list is refused: dbt iterates a string character by
+    character (#3699)."""
+    values = kw.get("values", kw.get("value_set"))
+    if values is None:
+        return None
+    if not isinstance(values, list | tuple):
+        return Mapped([], "its values are no list")
+    quote = kw.get("quote", kw.get("quote_values", True))
+    items = ", ".join(literal(v, quote) for v in values)
+    op = "NOT IN" if negate else "IN"
+    return _null_passes(col, f"{ident(col)} {op} ({items})") if values else None
 
 
 def _test_conditions(
@@ -285,10 +350,10 @@ def _test_conditions(
         nulls_ignored = ns == "dbt_expectations" and ignore != "never"
         return _unique(test, tuple(cols), side, not_null, row_filter, nulls_ignored)
     elif base in ("accepted_values", "expect_column_values_to_be_in_set") and col:
-        values = kw.get("values", kw.get("value_set")) or []
-        quote = kw.get("quote", kw.get("quote_values", True))
-        items = ", ".join(literal(v, quote) for v in values)
-        cond = _null_passes(col, f"{ident(col)} IN ({items})") if values else None
+        made = _in_values(col, kw, negate=False)
+        if isinstance(made, Mapped):
+            return made
+        cond = made
     elif base == "accepted_range" and ns == "dbt_utils" and col:
         strict = not kw.get("inclusive", True)
         cond = _range(col, kw.get("min_value"), kw.get("max_value"), strict, strict)
@@ -296,6 +361,10 @@ def _test_conditions(
         strict = bool(kw.get("strictly", False))
         cond = _range(col, kw.get("min_value"), kw.get("max_value"), strict, strict)
     elif base == "expression_is_true":
+        if ns == "dbt_expectations" and (
+            _norm(str(kw.get("test_condition", "= true"))) != "=true" or kw.get("group_by_columns")
+        ):
+            return Mapped([], "a test_condition or group_by_columns has no sverify condition")
         expr = kw.get("expression")
         if not expr:
             return Mapped([], "the test has no expression")
@@ -410,10 +479,7 @@ def _row_test(base: str, col: str | None, kw: dict[str, Any], dialect: str) -> A
             key = f"{'regex' if kind == 'regex' else 'like_pattern'}{'_list' if many else ''}"
             return _match(col, kind, _as_list(kw.get(key)), flags, match_on, negate, dialect)
         if base in ("not_accepted_values", "expect_column_values_to_not_be_in_set"):
-            values = _as_list(kw.get("values", kw.get("value_set")))
-            quote = kw.get("quote", kw.get("quote_values", True))
-            items = ", ".join(literal(v, quote) for v in values)
-            return _null_passes(col, f"{c} NOT IN ({items})") if values else None
+            return _in_values(col, kw, negate=True)
         if base == "not_empty_string":
             trim = kw.get("trim_whitespace", True)
             return _null_passes(col, f"{'trim(' + c + ')' if trim else c} <> ''")
