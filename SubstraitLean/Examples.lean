@@ -18,6 +18,7 @@ import Sverify.Analysis.IncrementalMinMax
 import Sverify.Analysis.IncrementalSemi
 import Sverify.Analysis.Safety
 import Sverify.Analysis.MarginSound
+import Sverify.Analysis.AsofToleranceSound
 import Sverify.Analysis.Keys
 import Sverify.Analysis.Rows
 import Sverify.Core.Completeness
@@ -544,3 +545,6 @@ elab "#print_axioms_of_module " m:ident : command => do
 -- The correction of Spark's and Polars's continuous quantile (#2824, ruling 319).
 #print axioms Substrait.Shim.quant_diff_guard
 #print axioms Substrait.Rel.AllowedI.arity
+#print axioms Substrait.Rel.tolerateSites_refines
+#print axioms Substrait.asofInner_refines
+#print axioms Substrait.asofLeft_refines
