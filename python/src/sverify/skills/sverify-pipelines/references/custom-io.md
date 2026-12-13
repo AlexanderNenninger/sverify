@@ -216,10 +216,12 @@ errors show names only. Never write a secret's value into a pipeline.
   `~/.pyiceberg.yaml` or `PYICEBERG_*` variables.
 * Files (`from_files`): the filesystem `path`'s URI names, with its
   default chain, or `filesystem=` a `pyarrow.fs.FileSystem`.
-* Your own source or sink: pass `credentials="name"` to `from_query`,
-  `from_frame`, `from_files` or `sink_from`, and read the value inside the
-  function with `Secret("name").value()`. `node.credentials()` lists each
-  table's credential by name, for reading or writing.
+* Your own source or sink: pass `credentials=` to `Source`, `Sink`,
+  `from_query`, `from_frame`, `from_files` or `sink_from`, as secret names
+  or a `Storage` with its `reads=` and `writes=` scope, and read a value
+  inside your code with `Secret("name").value()`. `node.credentials()` lists
+  what each table declares, by name, for reading or writing; sverify can't
+  see what your code opens.
 
 ```python
 from sverify.io import DeltaSink, DeltaSource, Storage

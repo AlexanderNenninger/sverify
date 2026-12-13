@@ -4,12 +4,12 @@
   "license": "MIT",
   "module": "operations__test_window",
   "summary": {
-    "agree": 6,
+    "agree": 7,
     "disagree": 0,
     "unattributed": 1,
     "refused": 5,
     "unproved": 3,
-    "skipped": 116
+    "skipped": 115
   },
   "results": {
     "test_aggregate_gather_over_dtype_24632[query0-explode]": {
@@ -424,8 +424,8 @@
       "collects": 3
     },
     "test_std[Int32]": {
-      "outcome": "skipped",
-      "reason": "lean: the data leaves a choice not listed"
+      "outcome": "agree",
+      "collects": 3
     },
     "test_when_then_over_22478": {
       "outcome": "skipped",

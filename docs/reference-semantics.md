@@ -741,6 +741,13 @@ producer and checks Lean's evaluation against it.
 | `v.round()` | half away from zero: `2.5 → 3` | same | half to even |
 | `v.cast("int64")` (double) | truncates; NaN, ±inf and out-of-range values are an error | rounds half to even | truncates |
 | `ts.cast("timestamp(3)")`, `"timestamp(0)"` | floors to the unit: `00:00:00.0005` is `00:00:00` | rounds a timestamp or a string to the nearest unit, keeps a double's microseconds | floors, except to `timestamp(0)`: keeps a timestamp's microseconds, refuses a string |
+| `ts.time().truncate("h")` | the time truncated to the unit: `13:45:01` is `13:00:00` | error: DuckDB has no `date_trunc` of a `TIME` ([IB-2](upstream/bugs/IB-2.json)) | error: no translation |
+| `ts.date() - d > ibis.interval(days=3)` | compares the interval between the dates | error: compares a day count with an interval ([IB-15](upstream/bugs/IB-15.json)) | same |
+| `x << 1` with `x = -3` | `-6`: the bits shifted out are dropped | error: a left shift of a negative number | same |
+| `v.corr(w)` of one pair, or a side with no spread | NULL | NaN | NaN |
+| `v.sign()` with `v = NaN` | NaN | `0` | NaN |
+| `x.argmin(y)`, `x.argmax(y)` | skips a row with a NULL on either side: `7` from rows `(NULL, 1.0)` and `(7, 2.0)` | keeps the NULL `x`, and gives a value where every `y` is NULL ([IB-3](upstream/bugs/IB-3.json)) | keeps the NULL `x` |
+| `s.find(t, start)` | `start` is a non-negative integer constant; another start is refused, since a negative start has no agreed meaning | same for such a start | same |
 | `v == 0.0` with `v = -0.0` | true: one zero | true | true |
 | `x == ibis.null()` | `x IS NULL` (TRUE for NULL rows) | same | same |
 | `ibis.row_number()` | 0-based | same | same |
@@ -777,14 +784,32 @@ result not `deterministic`. The plan runs on DuckDB only.
 
 ### Parameters
 
-An `ibis.param` has no value until the expression runs, so `verify` takes
-one, as Ibis's `execute(params=...)` does. `sv.verify(expr, params={p: 5})`
-replaces each parameter with a literal of its type before compiling. The
-report is then about the expression with those values, and says so in
-`Report.notes`: a proof for `p = 5` says nothing about `p = 0`. A parameter
-left unbound is refused. Proving a contract for every value of a
-parameter, as an unknown value of its type, is tracked in
-[issue #354](https://github.com/AlexanderNenninger/sverify/issues/354).
+An `ibis.param` has no value until the expression runs. `verify` proves a
+contract for every value of a parameter left unbound, as an unknown of its
+type: NULL among them unless the type is non-null (`ibis.param("!int64")`).
+Each run then binds it, as Ibis's `execute(params=...)` does:
+`report.run(con, params={threshold: 50})`.
+
+`Report.notes` names the parameters and their types, as
+`param1 (int64)`. A run needs a value for each of them, and refuses a
+missing one, a value of the wrong type, or a parameter the plan does not
+read, before anything runs. A counterexample shows the parameter's value
+beside the rows. The parameters are read as columns of
+[the context source](decisions.md#d80-environment-values-are-inputs-the-context-source),
+so they run on every engine.
+
+`sv.verify(expr, params={p: 5})` binds a value at verification instead: it
+replaces the parameter with a literal of its type before compiling. The
+report is then about the expression with that value, and says so in
+`Report.notes`: a proof for `p = 5` says nothing about `p = 0`.
+
+An unbound parameter is refused by `to_sql`, by a transform, a pipeline or
+a sink, and in a type the context cannot hold (`time`, a timestamp with a
+time zone, `binary`, arrays, intervals). A precondition sverify infers on a
+parameter, such as an overflow bound, cannot be stated in `requires` yet:
+bind the parameter at `verify`, or take `on_inferred="warn"` and each run
+checks it on the binding
+([issue #354](https://github.com/AlexanderNenninger/sverify/issues/354)).
 
 ## Options
 

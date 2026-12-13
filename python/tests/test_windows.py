@@ -14,19 +14,12 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from sverify._lean_eval import inline_tables, lean_rows, lean_values
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.errors import NotIncrementalError
 from sverify.ibis_substrait import to_substrait
 from sverify.incremental import IncrementalView
-from sverify.testing import (
-    canonical,
-    duckdb_ibis,
-    duckdb_rows,
-    duckdb_sql,
-    inline_tables,
-    lean_rows,
-    lean_values,
-)
+from sverify.testing import canonical, duckdb_ibis, duckdb_rows, duckdb_sql
 
 SCHEMA = ibis.schema({"s": "int64", "t": "int64", "v": "int64"})
 
@@ -154,7 +147,8 @@ def test_tie_free_windows_need_no_key(window):
     sql = f"SELECT s, t, {window} AS w FROM {UNION}"
     report = sv.verify(sql, tables={"r": r}, on_inferred="off", counterexamples=0)
     assert report.deterministic, str(report)
-    assert report._tie_places == []
+    # A double AVG's zero is open at the exact level only (ruling 411).
+    assert report._tie_free and all(t.kind == "zero" for t in report._tie_places)
 
 
 def test_a_rank_over_a_union_is_at_least_one():

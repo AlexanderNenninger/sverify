@@ -417,8 +417,15 @@ def route_json(r: Route) -> Json:
         "reproducible": None if r.reproducible is None else lenses_json(r.reproducible),
         "rerun_evidence": r.rerun_evidence,
         "fallbacks": list(r.fallbacks),
+        # F53's N11: how the engine read each input table, on a run.
+        **({"read_routes": read_routes_json(r.read_routes)} if r.read_routes else {}),
         "needs": suggested_json(r.suggested),
     }
+
+
+def read_routes_json(reads: Mapping[str, tuple[str, str]]) -> dict[str, dict[str, str]]:
+    """`Route.read_routes` as JSON: each table's `route` and `why`."""
+    return {t: {"route": route, "why": why} for t, (route, why) in reads.items()}
 
 
 #: A route's keys before format 5, which named them as `Route`'s fields did
@@ -491,6 +498,7 @@ def route(d: Mapping[str, Any], fmt: int = FORMAT) -> Route:
         reproducible=eq("reproducible"),
         rerun_evidence=d.get("rerun_evidence"),
         fallbacks=tuple(d.get("fallbacks", ())),
+        read_routes={t: (r["route"], r["why"]) for t, r in (d.get("read_routes") or {}).items()},
         lenses=eq("lenses") if "lenses" in d else eq("equivalence"),
         bound_proved=d.get("bound_proved"),
         suggested=suggested(d.get("needs")),
@@ -554,7 +562,7 @@ def to_json(report: Report) -> Json:
         "engines": report._engines,
         "sorted": report._sorted,
         "sequence_determined": report._sequence_determined,
-        "checker": {"generated_proofs": report._generated_proofs},
+        "checker": {"generated_proofs": None, **report._checker},
         "depends": report._depends,
         # What a run checks on the data (#1863): a report read back prints the
         # same checks and keeps the as-of join's cap.
@@ -638,7 +646,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _engines=d.get("engines"),
         _sorted=d.get("sorted"),
         _sequence_determined=d.get("sequence_determined", False),
-        _generated_proofs=(d.get("checker") or {}).get("generated_proofs"),
+        _checker=dict(d.get("checker") or {}),
         _depends=d.get("depends"),
         _margin_checks=list((d.get("run_checks") or {}).get("margin") or []),
         _asof_checks=list((d.get("run_checks") or {}).get("asof") or []),
@@ -695,7 +703,8 @@ def _context_json(report: Report) -> dict[str, Any] | None:
         return None
     import ibis.expr.datatypes as dt
 
-    columns = {f.name: str(dt.dtype(f.type)) for f in report._context}
+    # A parameter's column keeps its nullability (`!int64`); the clock's are non-null.
+    columns = {f.name: str(dt.dtype(f.type).copy(nullable=f.nullable)) for f in report._context}
     return {"columns": columns, "bound": dict(report._context_bound)}
 
 

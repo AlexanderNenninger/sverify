@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import os
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -36,8 +36,9 @@ from sverify.incremental import (
     snapshot_diff,
 )
 from sverify.io._common import UNRECORDED, cursor_value
-from sverify.io._credentials import declared
+from sverify.io._credentials import Credentials, declared
 from sverify.io._secrets import Secret
+from sverify.io._storage import Storage
 
 Kind = Literal["append", "snapshot", "changes"]
 
@@ -171,10 +172,15 @@ class Source(Pipeable, ABC):
             `on_violation` of their own: `"error"`, `"quarantine"` or
             `"hold"` (see `sverify.transform`). Default: None,
             `"error"`.
+        credentials: The credentials `read` uses, so reports list them:
+            secrets by name or reference (`sverify.io.Secret`), or a
+            `Storage`, whose scope says whether the table is inside.
+            sverify never opens anything with them. Default: none.
 
     Attributes:
         name: The table's name in the plans that read it.
         assumes: What the batches rest on, or None.
+        credentials: The credentials declared, as secrets and `Storage`s.
         on_violation: What a refresh does with a batch that breaks a
             precondition, for transforms that set none: `"error"`,
             `"quarantine"`, `"hold"`, or None (`"error"`).
@@ -217,7 +223,7 @@ class Source(Pipeable, ABC):
 
     name: str = "table"
     assumes: str | None = None
-    credentials: tuple[Secret, ...] = ()
+    credentials: tuple[Secret | Storage, ...] = ()
     """The secrets the source reads with, by name (#778)."""
     _declared: pa.Schema | None = None
     _state: _State | None = None
@@ -234,7 +240,7 @@ class Source(Pipeable, ABC):
         schema: pa.Schema | None = None,
         assumes: str | None = None,
         on_violation: Literal["error", "quarantine", "hold"] | None = None,
-        credentials: str | Secret | Sequence[str | Secret] | None = None,
+        credentials: Credentials = None,
     ):
         from sverify._quarantine import check_policy
 
@@ -641,7 +647,7 @@ def from_query(
     cursor_on: str,
     name: str,
     schema: pa.Schema | None = None,
-    credentials: str | Secret | Sequence[str | Secret] | None = None,
+    credentials: Credentials = None,
 ) -> Source:
     """A source that reads new rows by a high-water mark: `fn(since)`
     returns the rows whose `cursor_on` column is greater than `since` (all
@@ -662,7 +668,7 @@ def from_query(
             Default: that of the first rows.
 
         credentials: The secrets `fn` reads, by name or reference
-            (`sverify.io.Secret`), so reports list them. Read one
+            (`sverify.io.Secret`) or a `Storage`, so reports list them. Read one
             inside `fn` with `Secret(name).value()`. Default: none.
     Returns:
         The source.
@@ -712,7 +718,7 @@ def from_frame(
     *,
     name: str,
     schema: pa.Schema | None = None,
-    credentials: str | Secret | Sequence[str | Secret] | None = None,
+    credentials: Credentials = None,
 ) -> Source:
     """A source that reads the whole table on every refresh: `fn()` returns
     it. Each read is diffed against the last, so the nodes reading it get
@@ -727,7 +733,7 @@ def from_frame(
             that of the first read.
 
         credentials: The secrets `fn` reads, by name or reference
-            (`sverify.io.Secret`), so reports list them. Read one
+            (`sverify.io.Secret`) or a `Storage`, so reports list them. Read one
             inside `fn` with `Secret(name).value()`. Default: none.
     Returns:
         The source.
@@ -810,7 +816,7 @@ def from_files(
     name: str,
     schema: pa.Schema | None = None,
     filesystem: Any = None,
-    credentials: str | Secret | Sequence[str | Secret] | None = None,
+    credentials: Credentials = None,
 ) -> Source:
     """A source that reads the files dropped in a directory: each refresh
     reads the files that are new since the last, and appends their rows.
@@ -832,7 +838,7 @@ def from_files(
             its default credentials (environment, profile, role).
 
         credentials: The secrets `filesystem` was built with, by name or
-            reference (`sverify.io.Secret`), so reports list them.
+            reference (`sverify.io.Secret`) or a `Storage`, so reports list them.
             Default: none.
     Returns:
         The source.

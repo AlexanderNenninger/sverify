@@ -442,8 +442,9 @@ set_rows = st.lists(
 @settings(max_examples=40, deadline=None, suppress_health_check=list(HealthCheck))
 @given(a=set_rows, b=set_rows)
 def test_set_operations_keep_duckdbs_multiplicities(a, b):
+    from sverify._lean_eval import inline_tables, lean_values
     from sverify.engine import connect, run_plan, written_plan
-    from sverify.testing import duckdb_sql, inline_tables, lean_values
+    from sverify.testing import duckdb_sql
 
     con = connect()
     con.create("a", SETS, a)
@@ -828,8 +829,7 @@ def test_a_using_key_held_once_still_lifts(query):
 def test_parenthesised_set_operations_mean_what_duckdb_computes():
     import duckdb
 
-    from sverify._lean_eval import with_tables
-    from sverify.testing import lean_values
+    from sverify._lean_eval import lean_values, with_tables
 
     q = (
         "SELECT x FROM a EXCEPT SELECT x FROM b UNION ALL "

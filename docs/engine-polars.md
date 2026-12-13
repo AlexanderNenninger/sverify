@@ -70,7 +70,7 @@ The counts and each option's class are in the [realizability table](realizabilit
 ## Known engine differences
 
 - A float `SUM` on the streaming engine adds in the order the scheduler delivers, so a grouped result can vary between runs ([sum-float-streaming](../engines/polars/facts/polars-sum-float-streaming.json)). Sums, means and variances of doubles are checked within the plan's float bound ([float bounds](float-bounds.md)).
-- Dividing a double by a literal multiplies by its reciprocal, which rounds differently ([scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json)).
+- Dividing a double column by a one-row divisor multiplies by the divisor's reciprocal, which rounds differently ([scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json)). The plan doesn't show a divisor's length, so every double division on Polars carries the reciprocal's bound, and sverify refuses `%` of doubles there ([float bounds](float-bounds.md)).
 - Streaming `sort` is unstable above the partition threshold without `maintain_order` ([sort-stability-streaming](../engines/polars/facts/polars-sort-stability-streaming.json)); the translation orders ties as the reference allows.
 - Streaming hands some operations to the in-memory engine ([exec-streaming-fallback](../engines/polars/facts/polars-exec-streaming-fallback.json)), and a strict cast raises on the rows left after predicate pushdown ([exec-predicate-pushdown](../engines/polars/facts/polars-exec-predicate-pushdown.json)).
 - A decimal has at most 38 digits, and Polars raises `ComputeError` on overflow, as the reference raises ([exec-size-limits](../engines/polars/facts/polars-exec-size-limits.json)).
