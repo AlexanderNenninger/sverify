@@ -1,4 +1,6 @@
 import Sverify.Analysis.Contracts.JoinCols
+import Sverify.Core.AllowedP
+import Sverify.Core.Ties
 
 /-!
 # Contracts: Plan
@@ -84,36 +86,44 @@ theorem length_crossRows (xs ys : Relation) : (crossRows xs ys).length = xs.leng
     simp only [crossRows, List.flatMap_cons, List.length_append, List.length_map] at ih ⊢
     rw [ih, List.length_cons, Nat.add_mul, Nat.one_mul]; omega
 
+/-- A window's output has a row for each input row. -/
+theorem windowRowsWith_length {A : List Row → Row → List Row → WinFn → Value → Prop}
+    {part : List Nat} {fns : List WinFn} :
+    ∀ {before s : List Row} {o : Relation}, windowRowsWith A part fns before s o → o.length = s.length
+  | _, [], _, h => by simp only [windowRowsWith] at h; subst h; rfl
+  | _, _ :: _, _, ⟨_, _, rfl, _, hr⟩ => by simp [windowRowsWith_length hr]
+
 variable [Boxes.Ambient]
-/-- **Row bounds hold on every order**, `Rel.eval`'s among them. -/
-theorem Rel.maxRows_sound_all {cat : Catalog} :
-    ∀ {r : Rel} {n : Nat}, r.maxRows = some n → ∀ {out : Relation}, r.OrderAllowed cat out →
+
+/-- **Row bounds hold on every result a table allows**, whatever its functions. -/
+theorem Rel.maxRows_sound_allI {t : ProfileTable} {I : Impl} {cat : Catalog} :
+    ∀ {r : Rel} {n : Nat}, r.maxRows = some n → ∀ {out : Relation}, r.AllowedI t I cat out →
       out.length ≤ n
   | .read _, _, h, _, _ => by simp [maxRows] at h
   | .values _ _, _, h, _, ho => by
     simp only [maxRows, Option.some.injEq] at h; rw [ho.length_eq, h]; exact Nat.le_refl _
   | .filter r _, _, h, _, ⟨i, hi, rfl⟩ => by
     simp only [maxRows] at h
-    exact Nat.le_trans (List.length_filter_le _ _) (maxRows_sound_all (r := r) h hi)
+    exact Nat.le_trans (List.length_filter_le _ _) (maxRows_sound_allI (r := r) h hi)
   | .project r _, _, h, _, ⟨i, hi, rfl⟩ | .emit r _, _, h, _, ⟨i, hi, rfl⟩ => by
-    simp only [maxRows] at h; simp only [List.length_map]; exact maxRows_sound_all (r := r) h hi
+    simp only [maxRows] at h; simp only [List.length_map]; exact maxRows_sound_allI (r := r) h hi
   | .orderBy r _, _, h, _, ⟨i, hi, hp, _⟩ => by
-    simp only [maxRows] at h; rw [hp.length_eq]; exact maxRows_sound_all (r := r) h hi
+    simp only [maxRows] at h; rw [hp.length_eq]; exact maxRows_sound_allI (r := r) h hi
   | .distinct r, _, h, _, ⟨i, hi, _, hd, hp⟩ => by
     simp only [maxRows] at h; rw [hp.length_eq]
-    exact Nat.le_trans hd.length_le (maxRows_sound_all (r := r) h hi)
+    exact Nat.le_trans hd.length_le (maxRows_sound_allI (r := r) h hi)
   | .semi r _ _ _, _, h, _, ⟨i, _, hi, _, hp⟩ => by
     simp only [maxRows] at h; rw [hp.length_eq]
-    exact Nat.le_trans (List.length_filter_le _ _) (maxRows_sound_all (r := r) h hi)
+    exact Nat.le_trans (List.length_filter_le _ _) (maxRows_sound_allI (r := r) h hi)
   | .window r _ _ _, _, h, _, ⟨i, hi, s, hs, _, o, hp, ho⟩ => by
     simp only [maxRows] at h
-    rw [hp.length_eq, windowRowsA_length ho, hs.length_eq]
-    exact maxRows_sound_all (r := r) h hi
+    rw [hp.length_eq, windowRowsWith_length ho, hs.length_eq]
+    exact maxRows_sound_allI (r := r) h hi
   | .fetch r _ cnt, n, h, _, ⟨i, hi, rfl⟩ => by
     cases cnt with
     | none =>
       simp only [maxRows] at h
-      have := maxRows_sound_all (cat := cat) h hi
+      have := maxRows_sound_allI (t := t) (I := I) (cat := cat) h hi
       simp only [List.length_drop]; omega
     | some k =>
       cases hr : r.maxRows with
@@ -123,29 +133,29 @@ theorem Rel.maxRows_sound_all {cat : Catalog} :
       | some m =>
         simp only [maxRows, hr, Option.some.injEq] at h
         subst h
-        have := maxRows_sound_all (cat := cat) hr hi
+        have := maxRows_sound_allI (t := t) (I := I) (cat := cat) hr hi
         simp only [List.length_take, List.length_drop]; omega
   | .cross a b, n, h, _, ⟨x, y, hx, hy, hp⟩ => by
     simp only [maxRows, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
     obtain ⟨na, ha, nb, hb, rfl⟩ := h
     rw [hp.length_eq, length_crossRows]
-    exact Nat.mul_le_mul (maxRows_sound_all ha hx) (maxRows_sound_all hb hy)
+    exact Nat.mul_le_mul (maxRows_sound_allI ha hx) (maxRows_sound_allI hb hy)
   | .join a b .inner _, n, h, _, ⟨x, y, hx, hy, hp⟩ => by
     simp only [maxRows, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
     obtain ⟨na, ha, nb, hb, rfl⟩ := h
     rw [hp.length_eq]
     exact Nat.le_trans (List.length_filter_le _ _)
-      (by rw [length_crossRows]; exact Nat.mul_le_mul (maxRows_sound_all ha hx) (maxRows_sound_all hb hy))
+      (by rw [length_crossRows]; exact Nat.mul_le_mul (maxRows_sound_allI ha hx) (maxRows_sound_allI hb hy))
   | .join _ _ .left _, _, h, _, _ => by simp [maxRows] at h
   | .unionAll a b, n, h, _, ⟨x, y, hx, hy, hp⟩ => by
     simp only [maxRows, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
     obtain ⟨na, ha, nb, hb, rfl⟩ := h
     rw [hp.length_eq, List.length_append]
-    exact Nat.add_le_add (maxRows_sound_all ha hx) (maxRows_sound_all hb hy)
+    exact Nat.add_le_add (maxRows_sound_allI ha hx) (maxRows_sound_allI hb hy)
   | .aggregate r gs _, n, h, _, ⟨i, hi, o, hp, ho⟩ => by
     simp only [maxRows] at h
     rw [hp.length_eq]
-    unfold aggOrderAllowed at ho
+    unfold aggAllowedP at ho
     split at h
     · rename_i hg
       simp only [Option.some.injEq] at h; subst h
@@ -155,8 +165,15 @@ theorem Rel.maxRows_sound_all {cat : Catalog} :
       simp only [hg, Bool.false_eq_true, ite_false] at ho
       obtain ⟨ks, hks, ho⟩ := ho
       rw [← ho.length_eq]
-      exact Nat.le_trans hks.length_le (by simpa using maxRows_sound_all (r := r) h hi)
+      exact Nat.le_trans hks.length_le (by simpa using maxRows_sound_allI (r := r) h hi)
   | .unnest _ _, _, h, _, _ => by simp [maxRows] at h
+
+/-- **Row bounds hold on every order**, `Rel.eval`'s among them. -/
+theorem Rel.maxRows_sound_all {cat : Catalog} :
+    ∀ {r : Rel} {n : Nat}, r.maxRows = some n → ∀ {out : Relation}, r.OrderAllowed cat out →
+      out.length ≤ n :=
+  fun {r} {_} h {out} ho =>
+    Rel.maxRows_sound_allI h ((Rel.allowedI_reference cat r out).mpr (Rel.orderAllowed_allowed ho))
 
 theorem Rel.maxRows_sound {cat : Catalog} {r : Rel} {n : Nat} (h : r.maxRows = some n) :
     (r.eval cat).length ≤ n :=
@@ -207,26 +224,27 @@ theorem length_le_length_flatMap {α β : Type} {f : α → List β} (hf : ∀ x
     have := length_le_length_flatMap hf xs
     simp only [List.flatMap_cons, List.length_append, List.length_cons]; omega
 
-/-- **Row lower bounds hold on every order**, given the tables' (ruling 391). -/
-theorem Rel.minRows_sound_all {cat : Catalog} {L : String → Nat}
-    (hL : ∀ t, L t ≤ (cat t).rows.length) :
-    ∀ {r : Rel} {out : Relation}, r.OrderAllowed cat out → r.minRows L ≤ out.length
-  | .read t, _, ho => by simp only [minRows, ho.length_eq]; exact hL t
+/-- **Row lower bounds hold on every result a table allows**, given the tables'
+(ruling 391). -/
+theorem Rel.minRows_sound_allI {t : ProfileTable} {I : Impl} {cat : Catalog} {L : String → Nat}
+    (hL : ∀ tb, L tb ≤ (cat tb).rows.length) :
+    ∀ {r : Rel} {out : Relation}, r.AllowedI t I cat out → r.minRows L ≤ out.length
+  | .read tb, _, ho => by simp only [minRows, ho.length_eq]; exact hL tb
   | .values _ _, _, ho => by simp only [minRows, ho.length_eq, Nat.le_refl]
   | .project r _, _, ⟨i, hi, rfl⟩ | .emit r _, _, ⟨i, hi, rfl⟩ => by
-    simp only [minRows, List.length_map]; exact minRows_sound_all hL (r := r) hi
+    simp only [minRows, List.length_map]; exact minRows_sound_allI hL (r := r) hi
   | .orderBy r _, _, ⟨i, hi, hp, _⟩ => by
-    simp only [minRows, hp.length_eq]; exact minRows_sound_all hL (r := r) hi
+    simp only [minRows, hp.length_eq]; exact minRows_sound_allI hL (r := r) hi
   | .window r _ _ _, _, ⟨i, hi, s, hs, _, o, hp, ho⟩ => by
     simp only [minRows]
-    rw [hp.length_eq, windowRowsA_length ho, hs.length_eq]
-    exact minRows_sound_all hL (r := r) hi
+    rw [hp.length_eq, windowRowsWith_length ho, hs.length_eq]
+    exact minRows_sound_allI hL (r := r) hi
   | .distinct r, _, ⟨i, hi, _, hd, hp⟩ => by
-    simp only [minRows, hp.length_eq]; exact hd.min_one_le (minRows_sound_all hL (r := r) hi)
+    simp only [minRows, hp.length_eq]; exact hd.min_one_le (minRows_sound_allI hL (r := r) hi)
   | .aggregate r gs _, _, ⟨i, hi, o, hp, ho⟩ => by
     simp only [minRows]
     rw [hp.length_eq]
-    unfold aggOrderAllowed at ho
+    unfold aggAllowedP at ho
     split
     · rename_i hg
       simp only [hg, ite_true] at ho
@@ -235,22 +253,29 @@ theorem Rel.minRows_sound_all {cat : Catalog} {L : String → Nat}
       simp only [hg, Bool.false_eq_true, ite_false] at ho
       obtain ⟨ks, hks, ho⟩ := ho
       rw [← ho.length_eq]
-      exact hks.min_one_le (by simpa using minRows_sound_all hL (r := r) hi)
+      exact hks.min_one_le (by simpa using minRows_sound_allI hL (r := r) hi)
   | .cross a b, _, ⟨x, y, hx, hy, hp⟩ => by
     simp only [minRows]
     rw [hp.length_eq, length_crossRows]
-    exact Nat.mul_le_mul (minRows_sound_all hL hx) (minRows_sound_all hL hy)
+    exact Nat.mul_le_mul (minRows_sound_allI hL hx) (minRows_sound_allI hL hy)
   | .join a _ .left _, _, ⟨x, _, hx, _, hp⟩ => by
     simp only [minRows]
     rw [hp.length_eq]
-    exact Nat.le_trans (minRows_sound_all hL hx)
+    exact Nat.le_trans (minRows_sound_allI hL hx)
       (length_le_length_flatMap (fun _ => one_le_length_leftJoinRow _ _ _ _ _) x)
   | .unionAll a b, _, ⟨x, y, hx, hy, hp⟩ => by
     simp only [minRows]
     rw [hp.length_eq, List.length_append]
-    exact Nat.add_le_add (minRows_sound_all hL hx) (minRows_sound_all hL hy)
+    exact Nat.add_le_add (minRows_sound_allI hL hx) (minRows_sound_allI hL hy)
   | .filter _ _, _, _ | .fetch _ _ _, _, _ | .semi _ _ _ _, _, _ | .join _ _ .inner _, _, _
   | .unnest _ _, _, _ => by simp [minRows]
+
+/-- **Row lower bounds hold on every order**, given the tables' (ruling 391). -/
+theorem Rel.minRows_sound_all {cat : Catalog} {L : String → Nat}
+    (hL : ∀ t, L t ≤ (cat t).rows.length) :
+    ∀ {r : Rel} {out : Relation}, r.OrderAllowed cat out → r.minRows L ≤ out.length :=
+  fun {r} {out} ho =>
+    Rel.minRows_sound_allI hL ((Rel.allowedI_reference cat r out).mpr (Rel.orderAllowed_allowed ho))
 
 theorem Rel.minRows_sound {cat : Catalog} {L : String → Nat}
     (hL : ∀ t, L t ≤ (cat t).rows.length) (r : Rel) : r.minRows L ≤ (r.eval cat).length :=
