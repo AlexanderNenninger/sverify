@@ -76,6 +76,7 @@ def test_the_top_level_is_small():
         "equivalent",
         "group",
         "key",
+        "label",  # the text a condition is reported under (#4003)
         "max_rows",
         "non_overlapping",
         "references",
@@ -248,8 +249,7 @@ def _function(member):
 def _reached(obj, unresolved: set):
     """The hints of a public function, or of a class's public fields and of
     its public methods' and properties' parameters and returns, inherited
-    from its sverify bases too. A condition's `MACHINERY` is no user's to
-    call, so what it takes (the pipeline's `Runtime`) is not reached."""
+    from its sverify bases too."""
     if inspect.isfunction(obj):
         yield from (
             h
@@ -266,7 +266,7 @@ def _reached(obj, unresolved: set):
             yield hint
         for name, member in vars(base).items():
             f = _function(member)
-            if name.startswith("_") or name in done or name in MACHINERY or f is None:
+            if name.startswith("_") or name in done or f is None:
                 continue
             done.add(name)
             yield from (
@@ -326,40 +326,11 @@ def test_verdict_has_no_truth_value():
             assert v
 
 
-MACHINERY = {
-    "batched",
-    "capped_by",
-    "check_batch",
-    "count_query",
-    "ensured",
-    "entry",
-    "label",
-    "on_state",
-    "per_key",
-    "plan_entry",
-    "settle",
-    "violating",
-}
-"""`TableCondition`'s machinery, which its five public subclasses inherit
-without an underscore: how a condition is checked and planned, not what a
-user reads. Undocumented on purpose (a page would promise them); the
-underscore pass of #1288 API-5 renames them and deletes this set (ruling
-180)."""
-
 UNPROMISED = {
     # Their members are outside the promise (`docs/stability.md`).
     "sverify.engines.Native",
     "sverify.engines.Dialect",
 }
-
-
-def test_the_machinery_is_still_there():
-    """`MACHINERY` names members `TableCondition` still has without an
-    underscore; the pass that underscores them deletes the set."""
-    from sverify.conditions import TableCondition
-
-    names = set(dir(TableCondition)) | set(TableCondition.__annotations__)
-    assert names >= MACHINERY
 
 
 @functools.cache
@@ -391,12 +362,8 @@ def _documented_here(cls: type) -> frozenset[str]:
 def _undocumented(cls: type) -> list[str]:
     """`cls`'s public members, its sverify bases' included, that have no
     docstring and no line in an `Attributes:` section."""
-    from sverify.conditions import TableCondition
-
     bases = [k for k in cls.__mro__ if _sverify(k)]
     documented = set().union(*map(_documented_here, bases))
-    if issubclass(cls, TableCondition):
-        documented |= MACHINERY
     seen: set[str] = set()
     missing = []
     for k in bases:
