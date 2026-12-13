@@ -110,7 +110,11 @@ pins+=(--with "hypothesis==$(locked hypothesis)")
 
 # The test dependencies the installed package doesn't bring. Add one here
 # when a test needs it, or skip the test with `pytest.importorskip`.
-uv run --isolated --no-project ${python[@]+"${python[@]}"} "${install[@]}" \
+# Snowflake's editable package is a workspace member, so its `sverify`
+# requirement would resolve to the workspace's `python/` (the root
+# `[tool.uv.sources]`) and clash with `--wheel`'s; `install` names sverify
+# in both modes, so it comes from there alone.
+uv run --isolated --no-project --no-sources-package=sverify ${python[@]+"${python[@]}"} "${install[@]}" \
   "${pins[@]}" --with pytest --with pytest-xdist --with pyyaml --with mpmath \
   --with "pyiceberg[sql-sqlite]" \
   pytest -p no:cacheprovider -W "ignore:The 'future.infer_string' option is deprecated" \
