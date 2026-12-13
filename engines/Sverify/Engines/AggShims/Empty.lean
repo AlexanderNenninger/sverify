@@ -68,7 +68,7 @@ theorem CallExtra.refAt {c : Ctor} {args : List Value} (hc : ∀ f, c ≠ .agg f
     subst hm
     cases c with
     | agg f => exact hc f rfl
-    | _ => simp [optionScope_empty] at hs
+    | _ => simp [optionScope_empty, emptyReads] at hs
   exact ⟨r, hr, os, hos, o, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩, hs⟩
 
 theorem Impl.Within.refAt {I : Impl} (h : I.Within t) : I.Within (t.refAt emptyOptions) :=
@@ -202,7 +202,7 @@ omit [Boxes.Ambient] in
 theorem aggOnly_empty : AggOnly "empty_group_aggregates" := fun c ha => by
   cases c with
   | agg f => exact ⟨f, rfl⟩
-  | _ => simp [optionApplies] at ha
+  | _ => simp [optionApplies, emptyReads] at ha
 
 omit [Boxes.Ambient] in
 theorem aggOnly_nulls : AggOnly "agg_nulls" := fun c ha => by
