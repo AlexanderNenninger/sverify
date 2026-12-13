@@ -7,11 +7,16 @@
   "summary": "The analysis gains a row lower bound so the context's columns prove non-null (#3255): `Knowledge.minRows` (default 0) inside `Knowledge.Mem`, so `KnowledgeEnv.Sound` carries it, and `Rel.minRows` beside `Rel.maxRows`; a left join keeps its right side's nullability when its condition is the literal TRUE and the right side has at least one row, and an ungrouped measure over an input with at least one row reads as a non-empty group; verify sets exactly one row for the context only, with no public condition in 1.0; no table with a lower bound is sharded or read as a delta.",
   "issues": [
     3255,
-    3201,
     1098
+  ],
+  "prs": [
+    3201
   ],
   "amends": [
     "F390"
+  ],
+  "amended_by": [
+    "F434"
   ],
   "source": "fable-ruling-391-3255-context-row-lower-bound.md",
   "note": "Asked by the context-source session. No D-number: D80 makes the context a one-row source bound once per run, and F386's K5 binds a literal. It amends F390's answer on SQL written without a run: the engine's own CURRENT_TIMESTAMP or CURRENT_DATE is written only where the engine's fact also says the value is never NULL, and refused otherwise. No change to Rel.eval or Rel.Allowed."

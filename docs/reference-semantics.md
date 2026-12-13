@@ -740,6 +740,14 @@ producer and checks Lean's evaluation against it.
 | `x.nunique()` | NULL is not a value | same | counts NULL |
 | `v.round()` | half away from zero: `2.5 → 3` | same | half to even |
 | `v.cast("int64")` (double) | truncates; NaN, ±inf and out-of-range values are an error | rounds half to even | truncates |
+| `ts.cast("timestamp(3)")`, `"timestamp(0)"` | floors to the unit: `00:00:00.0005` is `00:00:00` | rounds a timestamp or a string to the nearest unit, keeps a double's microseconds | floors, except to `timestamp(0)`: keeps a timestamp's microseconds, refuses a string |
+| `ts.time().truncate("h")` | the time truncated to the unit: `13:45:01` is `13:00:00` | error: DuckDB has no `date_trunc` of a `TIME` ([IB-2](upstream/bugs/IB-2.json)) | error: no translation |
+| `ts.date() - d > ibis.interval(days=3)` | compares the interval between the dates | error: compares a day count with an interval ([IB-15](upstream/bugs/IB-15.json)) | same |
+| `x << 1` with `x = -3` | `-6`: the bits shifted out are dropped | error: a left shift of a negative number | same |
+| `v.corr(w)` of one pair, or a side with no spread | NULL | NaN | NaN |
+| `v.sign()` with `v = NaN` | NaN | `0` | NaN |
+| `x.argmin(y)`, `x.argmax(y)` | skips a row with a NULL on either side: `7` from rows `(NULL, 1.0)` and `(7, 2.0)` | keeps the NULL `x`, and gives a value where every `y` is NULL ([IB-3](upstream/bugs/IB-3.json)) | keeps the NULL `x` |
+| `s.find(t, start)` | `start` is a non-negative integer constant; another start is refused, since a negative start has no agreed meaning | same for such a start | same |
 | `v == 0.0` with `v = -0.0` | true: one zero | true | true |
 | `x == ibis.null()` | `x IS NULL` (TRUE for NULL rows) | same | same |
 | `ibis.row_number()` | 0-based | same | same |
@@ -776,14 +784,42 @@ result not `deterministic`. The plan runs on DuckDB only.
 
 ### Parameters
 
-An `ibis.param` has no value until the expression runs, so `verify` takes
-one, as Ibis's `execute(params=...)` does. `sv.verify(expr, params={p: 5})`
-replaces each parameter with a literal of its type before compiling. The
-report is then about the expression with those values, and says so in
-`Report.notes`: a proof for `p = 5` says nothing about `p = 0`. A parameter
-left unbound is refused. Proving a contract for every value of a
-parameter, as an unknown value of its type, is tracked in
-[issue #354](https://github.com/AlexanderNenninger/sverify/issues/354).
+An `ibis.param` has no value until the expression runs. `verify` proves a
+contract for every value of a parameter left unbound, as an unknown of its
+type: NULL among them unless the type is non-null (`ibis.param("!int64")`).
+Each run then binds it, as Ibis's `execute(params=...)` does:
+`report.run(con, params={threshold: 50})`.
+
+`Report.notes` names the parameters and their types, as
+`param1 (int64)`. A run needs a value for each of them, and refuses a
+missing one, a value of the wrong type, or a parameter the plan does not
+read, before anything runs. A counterexample shows the parameter's value
+beside the rows. The parameters are read as columns of
+[the context source](decisions.md#d80-environment-values-are-inputs-the-context-source),
+so they run on every engine.
+
+`sv.verify(expr, params={p: 5})` binds a value at verification instead: it
+replaces the parameter with a literal of its type before compiling. The
+report is then about the expression with that value, and says so in
+`Report.notes`: a proof for `p = 5` says nothing about `p = 0`.
+
+An unbound parameter is refused by `to_sql`, by a transform, a pipeline or
+a sink, and in a type the context cannot hold (`time`, a timestamp with a
+time zone, `binary`, arrays, intervals).
+
+`requires` keys a parameter's conditions by the parameter, as it keys a
+table's by the table's name: `requires={threshold: [_ > 0]}`, where `_` is
+the parameter. A condition there is an Ibis boolean expression that reads
+parameters only, the key's and others (`lo <= hi`). The report lists it
+under `parameters`, and each run checks it on the binding before anything
+runs. `requires` refuses there a SQL string, `unique`, `references` and
+`max_rows`, and a key that `verify` binds with `params=`. A condition on a
+table, or a postcondition, that reads an unbound parameter relates two
+inputs, and `verify` refuses it
+([issue #354](https://github.com/AlexanderNenninger/sverify/issues/354)).
+A precondition sverify infers on a parameter, such as an overflow bound,
+is stated in that form in `Report.needs`, keyed by the name the report
+shows the parameter by: `requires={param1: [(_ < 9 * 10**18)]}`.
 
 ## Options
 
@@ -856,7 +892,7 @@ tables below use. The other columns are:
 | `agg_nulls` (sverify's: a NULL among the values of `FIRST`, `LAST` or a list aggregate) | `SKIP`, `KEEP` | not specified | `SKIP` | `KEEP`, shimmed to skip ([list-functions-nulls](../engines/duckdb/facts/duckdb-list-functions-nulls.json)) |
 | `stat_degenerate` (sverify's: `CORR` of one pair or a constant side) | `NULL`, `NAN`, raise | not specified | `NULL` for `CORR` (D30); a statistical aggregate of `±∞` is `nan_creation`'s (D37, `AggFn.nanCase`) | `NAN` for a constant side (duckdb-corr) |
 | `avg_int_result` (sverify's: `avg` of integers) | the declared output type: `fp64` or `i64` truncated | `avg` of `i64` returns `i64` | follows the declared type | `DOUBLE` natively, the exact sum divided in `double` or `long double` ([avg-int](../engines/duckdb/facts/duckdb-avg-int.json)); sverify's SQL writes the `HUGEINT` sum `//` the count for `i64` ([avg-int-rendering](../engines/duckdb/facts/duckdb-avg-int-rendering.json)) |
-| `quantile_interp` (sverify's: `QUANTILE_CONT` between neighbours) | any double between them | `quantile` has `rounding` | any double between them (`contAllowed`) | `lo·(1−d) + hi·d` at the neighbours of its double position `(n − 1)·q`, an ulp past them where the lower neighbour is first (`LINEAR`); the written plan takes `quantile_disc` at a whole exact position and bounds a first lower neighbour (`quantile_guard`, #900) ([quantile-cont-interpolation](../engines/duckdb/facts/duckdb-quantile-cont-interpolation.json)) |
+| `quantile_interp` (sverify's: `QUANTILE_CONT` between neighbours) | any double between them | `quantile` has `rounding` | any double between them (`contAllowed`) | `lo·(1−d) + hi·d` at the neighbours of its double position `(n − 1)·q`, an ulp past them where the lower neighbour is first (`LINEAR`); where the double can miss the exact neighbours the written plan takes `quantile_disc` at the nearest whole position, and it bounds a first lower neighbour (`quantile_guard`, #900) ([quantile-cont-interpolation](../engines/duckdb/facts/duckdb-quantile-cont-interpolation.json)) |
 | `tie_pick` (sverify's: `FIRST`, `LAST`, `ARG_MIN`, `ARG_MAX`, `any_value`, `MODE`, ranks over ties) | any row of the tie | `any_value` "selects an arbitrary value" | any row; each measure may take its own | the row it read first, which depends on parallelism ([mode-ties](../engines/duckdb/facts/duckdb-mode-ties.json), arg-min-nulls) |
 | `tie_order` (sverify's: `STRING_AGG`, `collect`, a sort, a window's order) | any order of the ties | not specified | any order | not stable (mode-ties) |
 | `null_order` (a sort key) | `NULLS_FIRST`, `NULLS_LAST` | stated by the key's direction; `UNSPECIFIED` leaves it open | as the key states; `NULLS_LAST` for `UNSPECIFIED` | `NULLS_LAST` by default ([F2](../engines/duckdb/facts/duckdb-F2.json)); either when the SQL states it |

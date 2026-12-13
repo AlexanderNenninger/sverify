@@ -137,15 +137,22 @@ class SQLFrontEnd:
 
     read: str
     """The SQLGlot `read=` name, which is also the dialect's name in
-    `sverify.sql(dialect=)` and `sverify check --dialect`. Table names are read
-    with it before any schema is known."""
+    `sverify.sql(dialect=)` and `sverify check --dialect`. It names a dialect
+    SQLGlot knows: sverify parses the text with it before the lift, to find
+    the tables a query reads before any schema is known and to split a `.sql`
+    file into statements. A dialect SQLGlot lacks subclasses the closest one,
+    which SQLGlot registers under its class name in lower case."""
     lift: Callable[[str, Mapping[str, Any], str], Any]
     """`lift(query, schemas, semantics)`: the plan of `query` over the Ibis
-    schemas `schemas` (by table name), as what `sverify.sql_lift.Lifted` is
-    (`.plan`, `.schema`, `.differences`), under the profile `semantics` names.
-    It reads the semantics its dialect has and refuses any other by name
-    (`Unsupported`, or `ValueError` for a name it does not know), never by
-    reading the query as another dialect."""
+    schemas `schemas` (by table name), under the profile `semantics` names,
+    as what `sverify.sql_lift.Lifted` is. Sverify reads its `.plan` (protobuf
+    JSON), `.schema` (Ibis), `.differences` (where the reading differs from
+    DuckDB's), `.context` (the Ibis types of the context columns the plan
+    reads, None for none) and, where it has one, `.partial_sums` (the partial
+    sums the plan states, which a report names). It reads the semantics
+    its dialect has and refuses any other by name (`Unsupported`, or
+    `ValueError` for a name it does not know), never by reading the query as
+    another dialect."""
     assumes: str = ""
     """The engine version and settings the reading assumes, as a report
     names them after the front-end (`Spark 4.3.0, spark.sql.ansi.enabled=true,
@@ -225,8 +232,16 @@ class Runtime[S](ABC):
       runs.
     - `fallbacks(plan, tables)`: the nodes of a plan (Lean's written form,
       parsed) the engine runs outside its chosen executor over these tables
-      (Polars's in-memory nodes of a streaming plan). A route records them;
+      (Polars's in-memory nodes of a streaming plan). Each table comes as
+      the engine reads it: the connection's `Native` table where
+      `read_route` says `"native"`, else Arrow. A route records them;
       `streaming="require"` refuses a plan with any.
+    - `read_route(con, name, session)`: how `run` reads table `name` of the
+      `Connection` on `session` (None: the engine's own), as a
+      `sverify.routes.ReadRoute` and why: `("native", "Parquet files")`,
+      `("arrow", "a filter the scan doesn't apply")`, `("refused", …)`.
+      `run` reads each table so, and `Report.run` records it
+      (`Route.read_routes`).
     - `session(obj)`: whether `obj` is a session of the engine passed as
       `engine=` in place of its name (a Spark session).
     - `version()`: the engine version this process runs, where it can tell.
@@ -268,6 +283,7 @@ class Runtime[S](ABC):
     fallbacks: ClassVar[Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None] = (
         None
     )
+    read_route: ClassVar[Callable[[Any, str, Any], tuple[str, str]] | None] = None
     session: ClassVar[Callable[[Any], bool] | None] = None
     version: ClassVar[Callable[[], str | None] | None] = None
     read_settings: ClassVar[Callable[[Sequence[str], Any], Mapping[str, Any]] | None] = None
@@ -518,6 +534,15 @@ class ProfilePlugin:
     guards: tuple[str, ...] = ()
     """The guards that raise (`sverify_raise`) it runs or writes, by the start
     of their message, beside the ones it runs as functions."""
+    fired_check: Callable[[BaseException], str | None] | None = None
+    """Whether an error is one of the engine's run-time checks firing (ruling
+    258, `sverify._fired.fired_check`): the guard's message as the guard
+    wrote it, without the value it fired on, or None. It is given one
+    exception; the core follows `__cause__` and skips sverify's own errors. It
+    recognises only its own engine's errors, by their type or by a pattern
+    anchored at the start of their text, never by a search: another error may
+    quote the SQL or the data that holds a guard's literal. None: no run-time
+    check of this engine holds a node (ruling 408)."""
 
 
 class ProfilePluginWarning(SverifyWarning):
@@ -743,8 +768,9 @@ def runtime(engine: Any) -> dict[str, str | None]:
     return out
 
 
-def checker() -> Path | None:
-    """The checker the installed profiles name, None where none names one.
+def checker() -> tuple[Path, str] | None:
+    """The checker the installed profiles name, with the first engine (by
+    name) whose profile names it; None where none names one.
 
     Raises:
         ValueError: Two profiles name different checkers: neither is a
@@ -762,7 +788,10 @@ def checker() -> Path | None:
             + ", ".join(sorted(named))
             + " each name a checker of their own; set SVERIFY_CHECKER to one built over all of them"
         )
-    return next(iter(paths), None)
+    if not named:
+        return None
+    first = min(named)
+    return named[first], first
 
 
 def check_declared_types(expr: Any) -> None:

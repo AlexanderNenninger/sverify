@@ -11,6 +11,9 @@
   "prs": [
     3781
   ],
+  "amended_by": [
+    "F423"
+  ],
   "source": "fable-ruling-416-plugin-api-bump-rule.md",
-  "note": "The rule is the coordinator's, decided for PR #3781; this ruling confirms it and adds the condition on what additive means (P1). What #1585 wanted survives: an incompatible pair of core and engine package is caught by the engine's import check, and an additive member either works with the other side's older build or fails loudly. A plugin that needs a new member states the core it needs in its package requirement. A reading under F403, whose amendment J bumped 9 to 10 for renamed imports. No D-number."
+  "note": "The rule is the coordinator's, decided for PR #3781; this ruling confirms it and adds the condition on what additive means (P1). What #1585 wanted survives: an incompatible pair of core and engine package is caught by the engine's import check, and an additive member either works with the other side's older build or fails loudly. A plugin that needs a new member states the core it needs in its package requirement. A reading under F403, whose amendment J bumped 9 to 10 for renamed imports. No D-number. F423: an incompatible change to the extension point is announced one minor release before the bump."
 }

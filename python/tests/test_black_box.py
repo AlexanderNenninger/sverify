@@ -134,7 +134,8 @@ def test_a_raise_is_not_a_law_break():
     # `varchar_bigint` declares non-NULL and its evaluator gives NULL on 'bad',
     # where the row raises: the checker reports the raise and does not panic
     # (ruling 154; the replay's `transitive_filter_bounds.test:83`).
-    from sverify.testing import LeanRaised, inline_tables, lean_values
+    from sverify._lean_eval import inline_tables, lean_values
+    from sverify.testing import LeanRaised
 
     schemas = {"t": ibis.schema({"s": "string"})}
     plan = lift("SELECT CAST(s AS BIGINT) AS i FROM t", schemas, "duckdb").plan

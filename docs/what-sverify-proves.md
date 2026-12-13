@@ -5,7 +5,7 @@ In sverify you write a data transformation as usual, in
 inputs (`requires`) and what it guarantees about its output (`ensures`). A
 checker written in [Lean](https://lean-lang.org) proves the guarantees for
 every possible input, or says why it can't
-([what is proved](proved-theorems.md)). Then:
+([what is proved](proved-theorems.md)).
 
 - Contracts are proved before the job runs. `not_null`, `unique`, ranges and
   relations between columns hold on every input that meets the
@@ -22,13 +22,14 @@ every possible input, or says why it can't
   - `transfer`: a check that the engine's choices are within the proof's.
   - `recheck`: the checker proves the plan again under the engine's profile.
 
-  The route names the plan's class on that engine. The class is exact, equal under lenses the postcondition states (a
-  float tolerance is one such lens), or exact or observed after a shim.
+  The route names the plan's class on that engine: exact, equal under
+  lenses the postcondition states (a float tolerance is one such lens), or
+  exact or observed after a shim.
   Where no route applies, sverify refuses the plan with the reason
   ([routes and classes](how-to-engines-and-sql.md#routes-classes-and-profiles)).
 
-  The proofs speak of a model of each engine's scalar functions. Each engine's
-  lowering, shims included, is proved against that model. The writers' SQL
+  The proofs are about a model of each engine's scalar functions, and each
+  engine's lowering, shims included, is proved against that model. The writers' SQL
   and the Polars translation are tested against the lowered plan
   ([what is trusted](trusted-base.md)). DuckDB, Polars and Spark are
   characterized fact by fact, with the evidence for each

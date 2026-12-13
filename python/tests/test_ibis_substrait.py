@@ -12,19 +12,21 @@ import datetime as dt
 import decimal
 import json
 import math
+from collections import Counter
 from typing import cast
 
 import ibis
 import ibis.expr.datatypes as idt
+import ibis.expr.operations as ops
 import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from sverify._lean_eval import LeanRaised
-from sverify.contracts import decode_double
+from sverify._lean_eval import EPOCH, LeanRaised, inline_tables, lean_values
+from sverify.contracts import decode_double, verify
 from sverify.engine import connect, put_table
 from sverify.ibis_substrait import Unsupported, to_substrait
-from sverify.testing import EPOCH, canonical, duckdb_ibis, inline_tables, lean_values
+from sverify.testing import canonical, duckdb_ibis
 from sverify_dev.coverage import (
     APPROXIMATE,
     CASES,
@@ -44,10 +46,12 @@ UNORDERED = {"limit", "limit with offset", "order_by + limit"}
 #: Functions that raise outside their domains (`Issue.domain`, Lean: NULL),
 #: where DuckDB returns NaN, ±inf or a wrapped shift instead, which an
 #: error allows: compared row by row, a row where Lean raises is skipped.
-DOMAIN_ERRORS = {"sqrt", "ln", "log10, log2", "log(base)", "trigonometry", "shifts"}
+DOMAIN_ERRORS = {"sqrt", "ln", "log10, log2", "log(base)", "trigonometry", "atan2", "shifts"}
 
 names = st.sampled_from(["ada", "bob", "cy", None])
-amounts = st.one_of(st.none(), st.sampled_from([0.5, -1.5, 2.25, 3.0, 10.0]))
+#: Both zeros, ±∞, NaN and a large value besides ordinary doubles (#3728).
+SPECIAL_DOUBLES = [0.0, -0.0, math.inf, -math.inf, math.nan, 1e300]
+amounts = st.one_of(st.none(), st.sampled_from([0.5, -1.5, 2.25, 3.0, 10.0, *SPECIAL_DOUBLES]))
 small = st.one_of(st.none(), st.integers(-3, 6))
 
 
@@ -125,13 +129,17 @@ def test_plans_mean_what_ibis_means(case, t, u, lr):
     if case.label in DOMAIN_ERRORS:
         for row in t:
             try:
-                got, expected = lean_and_duckdb(case, [row], u, lr)
+                got, expected = lean_and_duckdb(case.build(), [row], u, lr)
             except LeanRaised:
                 continue
             for g, e in zip(got, expected, strict=True):
-                assert all(a is None or a == b for a, b in zip(g, e, strict=True)), (g, e)
+                assert all(map(same_or_domain_null, g, e)), (g, e)
         return
-    got, expected = lean_and_duckdb(case, t, u, lr)
+    if case.label in APPROXIMATE:
+        # DuckDB's statistics of NaN and ±∞ are its own (duckdb-nonfinite-aggregates,
+        # duckdb-var-pop-one-value), which test_engines_agree holds to its facts.
+        t = [(*r[:2], r[2] if r[2] is None or math.isfinite(r[2]) else None, *r[3:]) for r in t]
+    got, expected = lean_and_duckdb(case.build(), t, u, lr)
     if case.label in UNORDERED_LISTS:
         # The order inside each list is the engine's: compare them as bags.
         def bags(rs: list[tuple]) -> list[tuple]:
@@ -143,25 +151,86 @@ def test_plans_mean_what_ibis_means(case, t, u, lr):
         # decimals above: a last-bit difference may round either way, so
         # doubles agree within 1e-4 (rows matched by their other values).
         def key(r: tuple) -> str:
-            return repr(tuple(round(v) if isinstance(v, float) else v for v in r))
+            rounded = (round(v) if isinstance(v, float) and math.isfinite(v) else v for v in r)
+            return repr(tuple(rounded))
 
         assert len(got) == len(expected)
         for g, e in zip(sorted(got, key=key), sorted(expected, key=key), strict=True):
             for a, b in zip(g, e, strict=True):
-                if isinstance(a, float) and isinstance(b, float):
+                if isinstance(a, float) and isinstance(b, float) and math.isinf(b):
+                    # DuckDB's algorithm overflows on a step where the exact
+                    # value is finite: duckdb-double-overflow (agg.stat).
+                    assert a == b or abs(a) > STEP_OVERFLOWS, (g, e)
+                elif isinstance(a, float) and isinstance(b, float):
                     assert math.isclose(a, b, rel_tol=1e-4, abs_tol=1.5e-4), (g, e)
                 else:
                     assert a == b, (g, e)
         return
     if case.label in UNORDERED:
-        assert len(got) == len(expected)
+        some_of_the_rows(case.build(), got, expected, t, u, lr)
     else:
         assert canonical(got) == canonical(expected)
 
 
+def same_or_domain_null(lean: object, duck: object) -> bool:
+    """Lean's value is DuckDB's, or NULL where DuckDB gives NULL, NaN or ±∞
+    outside the function's domain (#3728)."""
+    if lean is None:
+        return duck is None or duck == "nan" or (isinstance(duck, float) and math.isinf(duck))
+    return lean == duck
+
+
+def some_of_the_rows(expr, got, expected, t, u, lr) -> None:
+    """A `LIMIT` without a total order: as many rows on each side, each a row
+    of the whole (Lean's and DuckDB's whole agreeing), and under an `ORDER BY`
+    the same sort keys in the same order, rows that tie on them in any (#3728)."""
+    whole = expr.op().parent.to_expr()
+    whole_got, whole_expected = lean_and_duckdb(whole, t, u, lr)
+    assert canonical(whole_got) == canonical(whole_expected)
+    assert len(got) == len(expected)
+    bag = Counter(canonical(whole_expected))
+    assert Counter(canonical(got)) <= bag and Counter(canonical(expected)) <= bag
+    if isinstance(whole.op(), ops.Sort):
+        at = [whole.columns.index(k.arg.name) for k in whole.op().keys]
+
+        def keys(rows: list[tuple]) -> list[str]:
+            return [repr(tuple(r[i] for i in at)) for r in rows]
+
+        assert keys(got) == keys(expected)
+
+
+def test_isinf_is_true_on_the_infinities_only():
+    # The coverage case `isinf` meets every special double (#3728).
+    rows = [(1, "ada", x, 0, EPOCH, None) for x in [*SPECIAL_DOUBLES, None, 2.5]]
+    got, expected = lean_and_duckdb(T.filter(T.amount.isinf()), rows, [], [])
+    assert canonical(got) == canonical(expected)
+    assert sorted(r[2] for r in got) == [-math.inf, math.inf]
+
+
+def test_a_limit_takes_rows_of_the_whole_in_the_sort_order():
+    # A planted wrong top three (#3728): the right count, the wrong rows.
+    rows = [(1, "ada", None, q, EPOCH + dt.timedelta(microseconds=q), None) for q in range(6)]
+    expr = T.order_by(ibis.desc("qty")).limit(3)
+    got, expected = lean_and_duckdb(expr, rows, [], [])
+    some_of_the_rows(expr, got, expected, rows, [], [])
+    with pytest.raises(AssertionError):
+        some_of_the_rows(expr, list(reversed(got)), expected, rows, [], [])
+    with pytest.raises(AssertionError):
+        some_of_the_rows(expr, [(*r[:3], 9, *r[4:]) for r in got], expected, rows, [], [])
+
+
+#: Past this magnitude a statistical aggregate's exact value may come from a
+#: sum of squares beyond the largest double, which DuckDB's algorithm keeps.
+STEP_OVERFLOWS = 1e150
+
 #: What DuckDB's message says where the reference raises the issue: both
 #: raising it is an agreement.
-RAISES = {"divByZero": "division by zero", "wraps": "overflow", "overflow": "overflow"}
+RAISES = {
+    "divByZero": "division by zero",
+    "wraps": "overflow",
+    "overflow": "overflow",
+    "badCast": "out of range for the destination type",
+}
 RAISED = [("<raised>",)]
 
 
@@ -178,14 +247,13 @@ def test_only_a_listed_issue_matches_duckdbs_error():
     assert not same_raise("nonAscii", ValueError(""))
 
 
-def lean_and_duckdb(case, t, u, lr) -> tuple[list[tuple], list[tuple]]:
-    """Lean's rows of the case's plan, and DuckDB's of Ibis's SQL.
+def lean_and_duckdb(expr, t, u, lr) -> tuple[list[tuple], list[tuple]]:
+    """Lean's rows of the expression's plan, and DuckDB's of Ibis's SQL.
 
     Where the reference raises, the case agrees (each side is `RAISED`) if
     DuckDB raises the same error, or for a zero divisor gives ±inf or NaN, which
     an error allows (`duckdb-R15-math-domain`). Where only one side raises
     otherwise, its error propagates."""
-    expr = case.build()
     con = connect()
     con.create("t", T.schema(), t)
     con.create("u", U.schema(), u)
@@ -317,6 +385,80 @@ def test_what_lean_does_not_model_is_refused(build, message):
         to_substrait(build())
 
 
+# A correlated scalar subquery of aggregates reads a left join with them
+# grouped by the keys (#813), as the SQL lift's (#3119, ruling 388).
+CORRELATED_T = [
+    (1, "ada", 2.0, 3, EPOCH, None),
+    (2, "ada", 4.0, None, EPOCH, None),
+    (3, "bob", 1.0, 5, EPOCH, None),
+    (4, "cy", 7.0, 1, EPOCH, None),
+    (5, None, 9.0, 2, EPOCH, None),
+]
+CORRELATED_U = [("ada", "north"), ("ada", "south"), ("bob", None), (None, "north")]
+
+
+def correlated_rows(expr: ibis.Table) -> list[tuple]:
+    plan = inline_tables(to_substrait(expr), {"t": CORRELATED_T, "u": CORRELATED_U})
+    return sorted(lean_values(json.dumps(plan)), key=repr)
+
+
+def test_a_correlated_count_of_no_rows_is_zero():
+    # cy and the NULL name match no row of u: COUNT(*) over no rows is 0, not
+    # the NULL the left join gives them.
+    n = U.filter(U.name == t.name).count()
+    got = correlated_rows(t.select("id", n=n, more=n + 1))
+    assert got == [(1, 2, 3), (2, 2, 3), (3, 1, 2), (4, 0, 1), (5, 0, 1)]
+
+
+def test_a_correlated_mean_and_min_read_each_rows_key():
+    p = t.view()
+    above = t.filter(t.amount > p.filter(p.name == t.name).amount.mean().as_scalar())
+    assert correlated_rows(above.select("id")) == [(2,)]
+    # The subquery's own predicate filters before grouping: a key whose rows
+    # it drops reads NULL.
+    least = t.select("id", m=p.filter(p.name == t.name, p.id != 3).qty.min())
+    assert correlated_rows(least) == [(1, 3), (2, 3), (3, None), (4, 1), (5, None)]
+
+
+def test_a_correlated_integer_sum_verifies_with_its_hint():
+    # The hint for an integer SUM verifies its argument alone; over a
+    # correlated subquery's filter that read the outer table, and refused.
+    p = t.view()
+    g = p.filter(p.name == t.name)
+    report = verify(t.filter(t.qty > g.qty.sum().as_scalar()))
+    assert report.verdict == "proved_with_checks"
+    assert "SUM of `qty`" in str(report)
+
+
+@pytest.mark.parametrize(
+    ("build", "message"),
+    [
+        (lambda p: t.filter(t.amount > p.filter(p.qty < t.qty).amount.mean()), "only an equality"),
+        (lambda p: t.filter(t.qty > p.filter(p.amount == t.amount).qty.max()), "key of DOUBLE"),
+        (
+            lambda p: t.filter(t.qty > p.filter(p.name == t.name).name.first().length()),
+            "count, sum, mean, min and max",
+        ),
+        (
+            lambda p: t.select(
+                "id", w=(t.qty + p.filter(p.name == t.name).qty.max().as_scalar()).cumsum()
+            ),
+            "inside an aggregate or a window",
+        ),
+        (
+            lambda p: t.filter(
+                (U.name == t.name).any(), t.qty > p.filter(p.name == t.name).qty.max()
+            ),
+            "beside a correlated EXISTS",
+        ),
+    ],
+)
+def test_a_correlated_scalar_subquery_of_another_shape_is_refused(build, message):
+    with pytest.raises(Unsupported, match=message) as e:
+        to_substrait(build(t.view()))
+    assert "aggregate it per key and join it" in str(e.value)
+
+
 def test_a_plan_that_reads_no_table_runs_on_duckdb_and_polars_refuses_it():
     # A relation without columns keeps its row (#1916): DuckDB's SQL writes a
     # column nothing reads; a Polars frame without columns has no rows.
@@ -422,8 +564,8 @@ def test_find_in_set_of_null_is_null_as_on_ibis_duckdb():
     import duckdb
     import pyarrow as pa
 
+    from sverify._lean_eval import inline_tables, lean_values
     from sverify.ibis_substrait import to_substrait_json
-    from sverify.testing import inline_tables, lean_values
 
     t = ibis.table({"s": "string"}, name="t")
     e = t.select(a=t.s.find_in_set(["ABC", None, "hello"]))
