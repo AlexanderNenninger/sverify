@@ -232,9 +232,9 @@ each engine.
 DuckDB and Polars add doubles in different orders, so a mean's last bits may
 differ. The checker proves how far they can differ: a bound on each double
 the plan computes ([float bounds](float-bounds.md)). A lens says what a
-comparison of two results observes ([Lenses](how-to-lenses.md)). With no lenses in `ensures`, a run
-accepts doubles within the plan's bound, as `sv.equivalent(floats="plan")`
-does. The report prints the bound.
+comparison of two results observes ([Lenses](how-to-lenses.md)). With no
+lenses in `ensures`, a run accepts doubles within the plan's bound, as
+`sv.equivalent(floats="plan")` does. The report prints the bound.
 
 ```python
 con.put("readings", pa.table({"k": [1, 2, 2], "x": [0.1, 0.2, 0.3]}))

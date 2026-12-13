@@ -206,7 +206,10 @@ to X is equality up to Y. Python's names map to Lean's in `Seen.ofJson?`
 -->
 
 `Relation.Equiv_mono` proves each edge
-([ObsEquiv.lean](../core/Sverify/Core/ObsEquiv.lean)). The diagram leaves
+([ObsEquiv.lean](../core/Sverify/Core/ObsEquiv.lean)), the strings chain
+under the hypothesis `ObsCtx.WF.str_mono`, which
+[a test](../python/tests/test_observation.py) checks and no lemma proves.
+The diagram leaves
 out a tolerance against a wider one and the levels of `errors`, since no
 lemma proves those. Every column is a chain except floats, where a bound is
 below only itself
