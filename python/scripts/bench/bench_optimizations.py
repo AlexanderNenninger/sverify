@@ -138,7 +138,7 @@ def rule_case(
         ("polars", lambda plan: polars_engine.run(plan, data)),
         ("duckdb", lambda plan: duckdb_engine.run(plan, data)),
     ]
-    if (spark := spark_runner(data)) is not None:
+    if (not ENGINES or "spark" in ENGINES) and (spark := spark_runner(data)) is not None:
         runs.append(("spark", spark))
     for name, run in runs:
         if ENGINES and name not in ENGINES:
@@ -261,10 +261,12 @@ if __name__ == "__main__":
     rows = int(sys.argv[1]) if len(sys.argv) > 1 else 1_000_000
     if sys.argv[2:3] == ["rules"]:
         args = sys.argv[3:]
-        if args[:1] == ["--runs"]:
-            RUNS, args = int(args[1]), args[2:]
-        if args[:1] == ["--engines"]:
-            ENGINES[:], args = args[1].split(","), args[2:]
+        while args[:1] in (["--runs"], ["--engines"]):
+            if args[0] == "--runs":
+                RUNS = int(args[1])
+            else:
+                ENGINES[:] = args[1].split(",")
+            args = args[2:]
         ONLY[:] = args
         rules(rows)
         sys.exit()
