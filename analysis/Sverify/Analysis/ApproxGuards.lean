@@ -26,7 +26,7 @@ variable [Boxes.Ambient]
 theorem Rel.AllowedI.filter_true {t : ProfileTable} {I : Impl} {cat : Catalog} {r : Rel}
     {i : Relation} (h : r.AllowedI t I cat i) :
     (Rel.filter r (.lit (.bool true))).AllowedI t I cat i :=
-  ⟨i, h, by simp [Expr.eval, Value.isTrue]⟩
+  ⟨i, h, (List.filter_eq_self.mpr fun _ _ => by simp [Expr.eval, Value.isTrue]).symm⟩
 
 /-- `loose` of a plan `Rel.looseExact` admits has, for each result `t` allows, one with
 the same rows. -/

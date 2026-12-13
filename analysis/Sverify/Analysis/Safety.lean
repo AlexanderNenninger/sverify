@@ -1920,7 +1920,7 @@ def Rel.loose : Rel → Rel
 
 theorem Rel.OrderAllowed.filter_true {cat : Catalog} {r : Rel} {i : Relation}
     (h : r.OrderAllowed cat i) : (Rel.filter r (.lit (.bool true))).OrderAllowed cat i :=
-  ⟨i, h, by simp [Expr.eval, Value.isTrue]⟩
+  ⟨i, h, (List.filter_eq_self.mpr fun _ _ => by simp [Expr.eval, Value.isTrue]).symm⟩
 
 omit [Boxes.Ambient] in
 @[simp] theorem Rel.arity_filter (cat : Catalog) (r : Rel) (c : Expr) :
