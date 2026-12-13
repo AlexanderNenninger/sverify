@@ -9,7 +9,7 @@ run-name: dbt real (${{ inputs.project }})
 # `dbt/scripts/real_projects.py` fetches each project at its pinned commit,
 # rewrites its SQL to DuckDB's where it is another warehouse's, gives its
 # sources data (its seeds, TPC-H, or synthetic tables), runs `dbt build`, and
-# `sverify-dbt check --json --fail-on never`. The JSON and a markdown summary
+# `sverify-dbt check --format json --fail-on never`. The JSON and a markdown summary
 # (counts, and the refusals grouped by feature) are each project's artifact,
 # and the summary is its job's. The script's PROJECTS is the list: `all`
 # reads it, and the choice below names the same projects.
