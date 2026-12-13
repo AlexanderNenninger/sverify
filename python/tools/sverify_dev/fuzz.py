@@ -44,6 +44,7 @@ import random
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -72,11 +73,21 @@ from sverify_dev.checked import checked
 from sverify_polars import engine as polars_engine
 
 INT, DOUBLE, STRING, BOOL, TS = "int", "double", "string", "bool", "ts"
-IBIS_TYPES = {INT: "int64", DOUBLE: "float64", STRING: "string", BOOL: "boolean", TS: "timestamp"}
+DEC, DATE = "decimal", "date"
+IBIS_TYPES = {
+    INT: "int64",
+    DOUBLE: "float64",
+    STRING: "string",
+    BOOL: "boolean",
+    TS: "timestamp",
+    DEC: "decimal(10, 2)",
+    DATE: "date",
+}
 
 TABLES: dict[str, dict[str, str]] = {
     "t": {"i": INT, "j": INT, "d": DOUBLE, "s": STRING, "b": BOOL, "ts": TS},
     "u": {"k": INT, "v": STRING},
+    "w": {"n": INT, "m": DEC, "dt": DATE},
 }
 SCHEMAS = {
     name: ibis.schema({c: IBIS_TYPES[ty] for c, ty in cols.items()})
@@ -89,30 +100,45 @@ Scope = dict[str, str]
 
 # --- data ------------------------------------------------------------------
 
-# Small integers only: past 64 bits the model's unbounded integers and the
-# engines' wrap-around differ, a known gap (#72, #19).
+#: The 64-bit integer bounds and the 32-bit ones. An operation on them leaves
+#: its type, where the reference raises (`overflow`, `SUM overflow`).
+INT_EDGES = [2**63 - 1, -(2**63), 2**31 - 1, -(2**31)]
+
 POOLS: dict[str, list[Any]] = {
-    INT: list(range(-3, 4)),
-    DOUBLE: [0.0, -0.5, 1.5, 2.0, -3.25, math.inf, -math.inf, math.nan],
+    INT: [*range(-3, 4), *INT_EDGES],
+    # Both zeros, the specials, values near the largest double and a subnormal.
+    DOUBLE: [0.0, -0.0, -0.5, 1.5, 2.0, -3.25, 1.7e308, -1.7e308, 5e-324]
+    + [math.inf, -math.inf, math.nan],
     STRING: ["", "a", "b", "ab", "B", "a b"],
     BOOL: [False, True],
     TS: [dt.datetime(2024, 1, 1), dt.datetime(2024, 1, 1, 12), EPOCH],
+    # The largest and smallest DECIMAL(10, 2).
+    DEC: [Decimal(x) for x in ("0.00", "-0.50", "1.25", "99999999.99", "-99999999.99")],
+    DATE: [dt.date(2024, 1, 1), dt.date(2024, 2, 29), EPOCH.date()],
 }
 """Each type's values, NULL besides."""
 VALUES = {
-    INT: st.one_of(st.none(), st.integers(min(POOLS[INT]), max(POOLS[INT]))),
+    INT: st.one_of(st.none(), st.integers(-3, 3), st.sampled_from(INT_EDGES)),
     BOOL: st.one_of(st.none(), st.booleans()),
-    **{ty: st.one_of(st.none(), st.sampled_from(POOLS[ty])) for ty in (DOUBLE, STRING, TS)},
+    **{
+        ty: st.one_of(st.none(), st.sampled_from(POOLS[ty]))
+        for ty in (DOUBLE, STRING, TS, DEC, DATE)
+    },
 }
 
 
-def rows_of(name: str) -> st.SearchStrategy[list[tuple]]:
-    return st.lists(st.tuples(*(VALUES[ty] for ty in TABLES[name].values())), max_size=6)
+@st.composite
+def rows_of(draw: st.DrawFn, name: str) -> list[tuple]:
+    """Up to six rows of table `name`, empty one time in eight, so most cases
+    read rows. Shrinks to the empty table."""
+    least = 0 if draw(st.integers(0, 7)) == 0 else 1
+    row = st.tuples(*(VALUES[ty] for ty in TABLES[name].values()))
+    return draw(st.lists(row, min_size=least, max_size=6))
 
 
 #: The rows of `t` and `u` in a wide case: many rows over a few keys, so a
 #: join matches each row many times.
-WIDE_ROWS = {"t": (64, 256), "u": (2, 8)}
+WIDE_ROWS = {"t": (64, 256), "u": (2, 8), "w": (2, 8)}
 
 
 @st.composite
@@ -141,14 +167,26 @@ def tables(draw: st.DrawFn) -> dict[str, list[tuple]]:
 # --- expressions -------------------------------------------------------------
 
 LITERALS: dict[str, st.SearchStrategy[str]] = {
-    INT: st.sampled_from(["0", "1", "2", "-1", "3", "CAST(NULL AS BIGINT)"]),
+    INT: st.sampled_from(
+        ["0", "1", "2", "-1", "3", "2147483647", "9223372036854775807", "CAST(NULL AS BIGINT)"]
+    ),
     # DuckDB reads `1.5` as a DECIMAL.
     DOUBLE: st.sampled_from(
-        ["0.0::DOUBLE", "1.5::DOUBLE", "-2.0::DOUBLE", "0.25::DOUBLE", "CAST(NULL AS DOUBLE)"]
+        [
+            "0.0::DOUBLE",
+            "-0.0::DOUBLE",
+            "1.5::DOUBLE",
+            "-2.0::DOUBLE",
+            "0.25::DOUBLE",
+            "1.7e308::DOUBLE",
+            "CAST(NULL AS DOUBLE)",
+        ]
     ),
     STRING: st.sampled_from(["''", "'a'", "'b'", "'ab'", "CAST(NULL AS VARCHAR)"]),
     BOOL: st.sampled_from(["TRUE", "FALSE", "CAST(NULL AS BOOLEAN)"]),
     TS: st.sampled_from(["TIMESTAMP '2024-01-01 00:00:00'", "TIMESTAMP '2024-01-01 06:00:00'"]),
+    DEC: st.sampled_from([f"CAST({x} AS DECIMAL(10, 2))" for x in ("1.25", "0", "NULL")]),
+    DATE: st.sampled_from(["DATE '2024-01-01'", "DATE '1970-01-01'", "CAST(NULL AS DATE)"]),
 }
 
 
@@ -193,7 +231,7 @@ def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
         case "substr":
             return f"substr({sub()}, {draw(st.integers(0, 3))}, {draw(st.integers(0, 3))})"
         case "cmp":
-            t = draw(st.sampled_from([INT, INT, DOUBLE, STRING, BOOL, TS]))
+            t = draw(st.sampled_from([INT, INT, DOUBLE, STRING, BOOL, TS, DEC, DATE]))
             ops = ["=", "<>", "IS DISTINCT FROM"]
             # String ordering is not fuzzed yet.
             ops += [] if t == STRING else ["<", "<=", ">", ">="]
@@ -204,7 +242,7 @@ def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
         case "not":
             return f"(NOT {sub()})"
         case "isnull":
-            t = draw(st.sampled_from([INT, DOUBLE, STRING, BOOL, TS]))
+            t = draw(st.sampled_from([INT, DOUBLE, STRING, BOOL, TS, DEC, DATE]))
             return f"({sub(t)} IS {draw(st.sampled_from(['', 'NOT ']))}NULL)"
         case "in":
             t = draw(st.sampled_from([INT, STRING]))
@@ -225,6 +263,8 @@ _KINDS = {
     STRING: ["unary_str", "concat", "substr", "case", "coalesce"],
     BOOL: ["cmp", "cmp", "logic", "not", "isnull", "in", "between", "like", "case"],
     TS: ["case", "coalesce"],
+    DEC: ["neg", "abs", "case", "coalesce"],
+    DATE: ["case", "coalesce"],
 }
 
 
@@ -247,8 +287,8 @@ class Query:
 @st.composite
 def source(draw: st.DrawFn) -> tuple[str, Scope]:
     """A FROM item, aliased `q`, and its columns."""
-    kind = draw(st.sampled_from(["t", "t", "u", "join", "chain", "setop"]))
-    if kind in ("t", "u"):
+    kind = draw(st.sampled_from(["t", "t", "u", "w", "join", "chain", "setop"]))
+    if kind in ("t", "u", "w"):
         return f"{kind} AS q", dict(TABLES[kind])
     if kind == "join":
         how = draw(st.sampled_from(["JOIN", "LEFT JOIN", "RIGHT JOIN", "FULL JOIN"]))
@@ -311,7 +351,7 @@ def _aggregate(draw: st.DrawFn, src: str, scope: Scope, where_sql: str) -> Query
     for _ in range(draw(st.integers(1, 3))):
         col = draw(st.sampled_from(sorted(scope)))
         ty = scope[col]
-        fns = ["COUNT", "MIN", "MAX"] + (["SUM"] if ty in (INT, DOUBLE) else [])
+        fns = ["COUNT", "MIN", "MAX"] + (["SUM"] if ty in (INT, DOUBLE, DEC) else [])
         fns += ["AVG"] if ty == INT else []
         fn = draw(st.sampled_from(fns + ["COUNT(*)"]))
         if fn == "COUNT(*)":
@@ -780,13 +820,16 @@ def search(
 
 
 def _encode(v: object) -> object:
-    """A table value as JSON: timestamps, dates and non-finite doubles tagged."""
+    """A table value as JSON: timestamps, dates, decimals and non-finite doubles
+    tagged."""
     if isinstance(v, dt.datetime):
         return {"ts": v.isoformat()}
     if isinstance(v, dt.date):
         return {"date": v.isoformat()}
     if isinstance(v, float) and not math.isfinite(v):
         return {"float": repr(v)}
+    if isinstance(v, Decimal):
+        return {"decimal": str(v)}
     return v
 
 
@@ -796,6 +839,8 @@ def _decode(v: object) -> object:
             return dt.datetime.fromisoformat(v["ts"])
         if "date" in v:
             return dt.date.fromisoformat(v["date"])
+        if "decimal" in v:
+            return Decimal(v["decimal"])
         return float(v["float"])
     return v
 

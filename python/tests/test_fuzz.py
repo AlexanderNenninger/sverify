@@ -1,8 +1,7 @@
 """Random queries with Lean as the oracle (`sverify_dev.fuzz`), on a small budget.
 
 Every random query and input either falls outside the model or gives no
-finding that an open issue (`sverify_dev.fuzz.KNOWN`) does not explain. The
-examples are fixed (`derandomize`); `poe fuzz-queries`
+finding. The examples are fixed (`derandomize`); `poe fuzz-queries`
 runs a long, random budget and prints the shrunk findings.
 """
 
