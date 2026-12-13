@@ -20,12 +20,12 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 import sverify as sv
+from _snowflake import snowflake_param
 from _sql_lift import SCHEMAS, TABLES
 from sverify import _lean_tables, black_box
 from sverify.engine import connect, run_checker, run_plan, written_plan
 from sverify.plan_json import Unsupported as Refused
 from sverify.sql import Unsupported, to_sql
-from sverify.sql.snowflake import SNOWFLAKE
 from sverify_dev.lift import check, duckdb_result
 from sverify_duckdb import engine as duckdb_engine
 from sverify_duckdb.sql import lift_duckdb as lift
@@ -194,7 +194,7 @@ def test_refusals_say_what(query, message):
         lift(query, SCHEMAS)
 
 
-@pytest.mark.parametrize("dialect", [SPARK, SNOWFLAKE])
+@pytest.mark.parametrize("dialect", [SPARK, snowflake_param()])
 @pytest.mark.parametrize("query", [SCALAR, AGGREGATES[0]])
 def test_other_dialects_refuse(query, dialect):
     plan = json.loads(written_plan(json.dumps(lift(query, SCHEMAS).plan)))

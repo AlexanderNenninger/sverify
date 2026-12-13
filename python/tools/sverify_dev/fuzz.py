@@ -68,7 +68,7 @@ from sverify.engine import (
 )
 from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql
-from sverify_dev.checked import checked
+from sverify_dev.checked import checked, tag_of
 from sverify_polars import engine as polars_engine
 
 INT, DOUBLE, STRING, BOOL, TS = "int", "double", "string", "bool", "ts"
@@ -82,6 +82,13 @@ SCHEMAS = {
     name: ibis.schema({c: IBIS_TYPES[ty] for c, ty in cols.items()})
     for name, cols in TABLES.items()
 }
+
+#: The semantics each query is lifted, verified and reported under: DuckDB's,
+#: as the queries are DuckDB's SQL and DuckDB is the oracle. The report an
+#: oracle reads must be of the plan it runs: the reference lifts `AVG` of
+#: integers as a mean of doubles, DuckDB's as an exact `SUM` and `COUNT`,
+#: whose written plan checks the `SUM` (#4147).
+SEMANTICS = "duckdb"
 
 Scope = dict[str, str]
 """Column name to type, for the relation an expression is over."""
@@ -481,7 +488,7 @@ class Session:
 
     def plan(self, sql: str) -> str:
         try:
-            plan = substrait_json(self.con, sql, semantics="duckdb")
+            plan = substrait_json(self.con, sql, semantics=SEMANTICS)
         except Exception as e:  # noqa: BLE001 - the producer refusing is not a finding
             raise Refused(f"producer: {e}") from e
         code, out, err = run_checker((), plan)
@@ -503,7 +510,7 @@ class Session:
 
 def listed_issues(sql: str) -> list[str]:
     """What the report lists for the query: its errors and its assumptions."""
-    report = verify(sql, tables=SCHEMAS)
+    report = verify(sql, tables=SCHEMAS, semantics=SEMANTICS)
     return [str(i) for i in report.issues + report.assumed]
 
 
@@ -544,7 +551,7 @@ def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
     input: it names one, or the input breaks a precondition that rules one
     out (`x IS NULL OR x <> 0`), which the proof rests on (#638, #2101). An
     issue of another kind does not explain the raise."""
-    report = verify(sql, tables=SCHEMAS)
+    report = verify(sql, tables=SCHEMAS, semantics=SEMANTICS)
     if any(i.kind in kinds for i in report.errors):
         return True
     return any(
@@ -617,8 +624,10 @@ def check(
             except Exception as e:  # noqa: BLE001 - recorded
                 # The written plan's own check of a reported assumption: the
                 # report lists it and Lean finds it on this data (#2162). An
-                # engine's typed raise names its issue (`RuntimeIssue.issue`).
-                message = f"sverify: {issue}: {e}" if (issue := named_issue(e)) else str(e)
+                # engine's typed raise names its issue (`RuntimeIssue.issue`),
+                # and stands for its tag.
+                issue = named_issue(e)
+                message = f"sverify: {tag_of(issue) or issue}: {e}" if issue else str(e)
                 if "sverify:" in message and checked(
                     message, listed_issues(query.sql), s.written_with_data(plan)
                 ):
@@ -659,7 +668,9 @@ def check_contract(
     s.plan(query.sql)
     requires = {"t": [pre]} if pre else {}
     try:
-        report = verify(query.sql, requires=requires, ensures=[post], tables=SCHEMAS)
+        report = verify(
+            query.sql, requires=requires, ensures=[post], tables=SCHEMAS, semantics=SEMANTICS
+        )
     except Exception as e:  # noqa: BLE001 - e.g. the producer refusing the condition query
         raise Refused(f"verify: {e}") from e
     if not report.ensures[0].proved:
@@ -712,7 +723,7 @@ def checker_memory(case: tuple, e: CheckerMemoryError) -> Finding:
     its own, with the plan the producer writes for the query."""
     query, tables = case[0], case[1]
     try:
-        plan: str = substrait_json(Session(tables).con, query.sql, semantics="duckdb")
+        plan: str = substrait_json(Session(tables).con, query.sql, semantics=SEMANTICS)
     except Exception as err:  # noqa: BLE001 - the plan is extra detail
         plan = f"(not produced: {err!r})"
     return Finding("checker", query.sql, dict(tables), f"memory cap: {e}", {"plan": plan}, case)

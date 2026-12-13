@@ -23,16 +23,16 @@ import sqlglot.expressions as sge
 
 from sverify import black_box
 from sverify.plan_json import SqlUnsupported, Unsupported
-from sverify.sql_lift._base import (
+from sverify.sql_lift._base import _Lift
+from sverify.sql_lift.surface import _KNOWN
+from sverify.sql_lift.toolkit import (
     _AGGREGATES,
-    _KNOWN,
     AGG_RULES,
     ANONYMOUS,
     PARSE_REWRITES,
     Column,
     E,
     Sub,
-    _Lift,
     fn,
 )
 

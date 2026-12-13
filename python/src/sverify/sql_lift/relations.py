@@ -21,23 +21,20 @@ from sverify.plan_json import (
     literal,
     values_rel,
 )
-from sverify.sql_lift._base import (
+from sverify.sql_lift._base import _Lift
+from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
+from sverify.sql_lift.toolkit import (
     JOIN_METHODS,
     PARSE_REWRITES,
-    PARSE_SCHEMAS,
     SOURCES,
     Bound,
     Column,
     E,
     Sub,
-    _Lift,
-    _normalized,
-    _numbered,
-    _shown,
-    _sql,
     fn,
     register,
 )
+from sverify.sql_lift.windows import _numbered
 
 
 def _scalar_subquery(lf: _Lift, node: sge.Subquery, sub: Sub, scope: list[Column]) -> E:

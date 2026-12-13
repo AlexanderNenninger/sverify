@@ -522,8 +522,12 @@ postcondition or key is proved under Substrait, and `"transfer"` names the
 options, `list_null_order` among them for a sort on a list (`listSortOpen`). Under an engine of `es` (DuckDB, Polars, Spark, or one from outside)
 the report keeps the reference's verdict, which the runs rest on until an
 engine runs its own semantics natively (ruling 308, V1), and adds `"meaning"`:
-the verdict under the engine's own profile (`profileMeaning`). A name the
-checker does not know gets the reference's report alone. -/
+the verdict under the engine's own profile (`profileMeaning`). Under a lifted
+semantics (`ContractCheck.liftedSemantics`, DuckDB's) the label stays
+`"reference"` (ruling 375 S4), while the listed issues are the lens's: an overflow to
+`±∞` of a scalar operation is DuckDB's value there and no issue
+(`Request.underReference`, ruling 451). A name the checker does not know gets the
+reference's report alone. -/
 def underProfile (es : List EngineProfile) (j : Json) (report : Json) (proved : Bool)
     (meaning : EngineProfile → Json → Json := fun _ _ => Json.null) :
     Except String (Json × Bool) := do

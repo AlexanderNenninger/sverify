@@ -16,7 +16,7 @@
     2663
   ],
   "files": [
-    "python/src/sverify/sql_lift/_base.py",
+    "python/src/sverify/sql_lift/parse.py",
     "engines/spark/src/sverify_spark/sql.py",
     "python/tests/test_sql_lift_core.py",
     "engines/spark/tests/test_sql_lift_spark.py"

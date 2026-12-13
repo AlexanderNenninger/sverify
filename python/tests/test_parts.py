@@ -262,3 +262,47 @@ def test_a_crashed_process_run_directory_is_swept(monkeypatch, tmp_path):
         assert os.path.dirname(_parts.new_part_path()) == mine
     finally:
         live.communicate("\n")
+
+
+def test_a_delete_finds_its_rows_as_the_merge_plan_does(store):
+    """#4125, ruling 453: a delete from a state of parts filters the state for
+    the deleted rows and their complement, by the engine's own equality. That
+    equality is the merge plan's, the one definition of row equality: a NULL
+    equals a NULL, `-0.0` is `0.0`, NaN is one value, and a row held twice
+    loses one copy. A delete that finds no row is refused."""
+    from sverify.incremental import _delete
+
+    nan = float("nan")
+    arrow = ArrowStore()
+    merge = _merger(store)
+    held = [
+        (1, None, 1.5, 1),
+        (2, "b", -0.0, 1),
+        (3, "c", 0.0, 1),
+        (4, "d", nan, 1),
+        (5, "e", 2.0, 2),
+        (6, "f", None, 1),
+    ]
+    other = [(i, "o", 1.0, 1) for i in range(10, 20)]  # a base larger than the change
+    state = merge(store.kept(weighted(held[:3] + other)), weighted(held[3:]), keep=True)
+    assert len(state.parts) == 2  # the delete reads parts, not one added-up table
+    expected = _merger(arrow)(weighted([]), weighted(held + other))
+    gone = weighted(
+        [
+            (1, None, 1.5, -1),  # NULL equals NULL
+            (2, "b", 0.0, -1),  # held as -0.0
+            (3, "c", -0.0, -1),  # held as 0.0
+            (4, "d", nan, -1),
+            (5, "e", 2.0, -1),  # one of two copies
+            (6, "f", None, -1),
+        ]
+    )
+    new = _delete(store, state, merge, gone, "cannot delete")
+    assert bag(rows_of(store.expanded(new))) == bag(arrow.expanded(_merger(arrow)(expected, gone)))
+    assert bag(rows_of(store.expanded(new))) == bag(
+        arrow.expanded(weighted([(5, "e", 2.0, 1), *other]))
+    )
+    with pytest.raises(ValueError, match="cannot delete: no such row"):
+        _delete(store, state, merge, weighted([(5, "e", 2.0, -3)]), "cannot delete")
+    with pytest.raises(ValueError, match="cannot delete: no such row"):
+        _delete(store, state, merge, weighted([(7, "g", 0.0, -1)]), "cannot delete")

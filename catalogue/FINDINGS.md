@@ -163,7 +163,7 @@ Over the 137 queries that verify (some only as DOUBLE):
 | snowflake: refused: snowflake does not compute decimals as the reference does yet (#27) | 31 |
 | snowflake: refused: first() (SQL first) runs on duckdb, polars and spark only: run it with engine='duckdb' (snowflake doe | 3 |
 | snowflake: refused: std() over a window (SQL stddev_samp, stddev_pop OVER) runs on duckdb, polars and spark only: run it  | 2 |
-| snowflake: refused: MAX of doubles is not yet supported on snowflake: run it with engine='duckdb' (Snowflake is out of tr | 2 |
+| snowflake: refused: MAX of doubles is not yet supported on snowflake: run it with engine='duckdb' (see the open coverage  | 2 |
 | snowflake: refused: Snowflake's LN is not documented to be C's libm, which the Lean model uses; rewrite this step | 2 |
 | snowflake: refused: median() or quantile() (SQL median, quantile_cont) runs on duckdb, polars and spark only: run it with | 2 |
 | snowflake: refused: the snowflake writer does not write an as-of join (`sverify.asof_join`, `ASOF JOIN`) yet: run it with | 2 |
@@ -175,7 +175,7 @@ Over the 137 queries that verify (some only as DOUBLE):
 | snowflake: refused: hexdigest('md5') (SQL md5) runs on duckdb and spark only: run it with engine='duckdb' (snowflake does | 1 |
 | snowflake: refused: group_concat() (SQL string_agg) runs on duckdb, polars and spark only: run it with engine='duckdb' (s | 1 |
 | polars: refused: asof_join with a tolerance runs on Polars only for a plan the checker found free of runtime errors, s | 1 |
-| snowflake: refused: Snowflake window functions need an ORDER BY: run it with engine='duckdb' (Snowflake is out of tree (p | 1 |
+| snowflake: refused: Snowflake window functions need an ORDER BY: run it with engine='duckdb' (see the open coverage issue | 1 |
 | snowflake: refused: Snowflake has no interval type, so an interval result column is refused: run it with engine='duckdb'  | 1 |
 
 ### Pitfall frequency
