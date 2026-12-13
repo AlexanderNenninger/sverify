@@ -490,6 +490,6 @@ A refusal keeps its hint, the rewrite it suggests, as `UnsupportedError.hint`, b
 
 `sv.sql` raises the lift's refusal again as `sverify.sql.Unsupported`, with its `construct`, `sql`, `hint` and `issue` ([substrait-lean#3682](https://github.com/AlexanderNenninger/sverify/issues/3682)), so the adapters that lift through `sv.sql` read the same fields as the DuckDB adapter.
 
-### A condition's label is `sverify.conditions.label` (#4003)
+### A condition's label is `sverify.label` (#4003)
 
-sverify-dbt matches a condition with its key in `ConditionError.errors` by `sverify.conditions.label(cond)`, which takes a SQL string or a condition. sverify made it public for this: a table condition's own `label` became `_label` with the rest of its machinery (ruling 180), and `sverify.conditions` is a public module whose `__all__` is `label` alone.
+sverify-dbt matches a condition with its key in `ConditionError.errors` by `sverify.label(cond)`, which takes a SQL string or a condition. sverify exports it for this: a table condition's own `label` became `_label` with the rest of its machinery (ruling 180), and the text a condition is reported under had no public name.

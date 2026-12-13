@@ -19,7 +19,7 @@ from typing import Any
 
 import sqlglot as sg
 from sqlglot.optimizer.scope import Scope, traverse_scope
-from sverify.conditions import label
+from sverify import label
 from sverify.errors import ConditionError, UnsupportedError
 
 from sverify_dbt import adapters, mapping

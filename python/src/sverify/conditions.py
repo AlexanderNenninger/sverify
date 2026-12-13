@@ -3,8 +3,8 @@
 condition reads (`label`, `resolve`), and what a check established
 (`Postcondition`, `Discharged`, `PreconditionError`).
 
-Its public API (`docs/stability.md`) is `label`, the text a condition is
-reported under. The rest is internal and may change in any release. The
+Internal: not part of sverify's public API (`docs/stability.md`); it may
+change in any release, except `label`, which `sverify` exports. The
 layers are in `docs/layers.md`.
 """
 
@@ -28,8 +28,6 @@ from sverify import observation as _observation
 from sverify._duration import Duration, duration
 from sverify._unsupported import ROWS_ASIDE, ROWS_HELD, SverifyError
 from sverify.counterexample import Counterexample
-
-__all__ = ["label"]
 from sverify.observation import Lenses
 
 if TYPE_CHECKING:
@@ -1423,8 +1421,9 @@ class Inferred(str):
 
 
 def label(cond: Condition) -> str:
-    """The text `cond` is reported under, also its key in
-    `ConditionError.errors`. A SQL string is its own label."""
+    """The text a condition is reported under: the key of
+    `ConditionError.errors` and of the report's labels. It reads `cond` and
+    builds no condition; a SQL string is its own label."""
     if isinstance(cond, Inferred | PlannedCondition):
         return cond.text
     if isinstance(cond, TableCondition):

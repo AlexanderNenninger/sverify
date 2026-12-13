@@ -1,7 +1,7 @@
 """The public API (`docs/stability.md`) is the `__all__` of `sverify`,
 `sverify.io`, `sverify.engines`, `sverify.types`, `sverify.testing`,
-`sverify.errors`, `sverify.cli`, `sverify.odcs`, `sverify.openlineage` and
-`sverify.conditions`, and the members without an underscore of the classes among them. Every name
+`sverify.errors`, `sverify.cli`, `sverify.odcs` and `sverify.openlineage`,
+and the members without an underscore of the classes among them. Every name
 in it is documented (a class or function by its own docstring, any other
 value in its module's docstring), the API reference lists each, and every
 sverify class a public name returns, holds or takes is public too."""
@@ -30,7 +30,6 @@ PUBLIC = [
     "sverify.cli",
     "sverify.odcs",
     "sverify.openlineage",
-    "sverify.conditions",
 ]
 
 #: Documented modules outside the 1.x promise (#881 1.6): their names are in
@@ -77,6 +76,7 @@ def test_the_top_level_is_small():
         "equivalent",
         "group",
         "key",
+        "label",  # the text a condition is reported under (#4003)
         "max_rows",
         "non_overlapping",
         "references",
