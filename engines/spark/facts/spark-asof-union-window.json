@@ -26,6 +26,7 @@
     "Every carried column comes back at its type and value, on the left side and on the right: TINYINT, SMALLINT, INT, BIGINT, FLOAT, DOUBLE, DECIMAL(5,2), DECIMAL(38,10), STRING, DATE, TIMESTAMP, TIMESTAMP_NTZ, ARRAY<INT>, BINARY, MAP<STRING,INT>, BOOLEAN, a struct and a day interval. The union widens nothing: each side's columns are in a struct of their own, and the NULL beside it takes that struct's type.",
     "Spark plans it as `Union`, one `Exchange` by the keys, one `Sort` by keys, `t` and side, one `Window`, a `Filter` and a `Project`: no join. Without keys the window has no partition, and Spark moves every row into one task for the sort.",
     "At 1,000,000 rows a side on a laptop (local[2]) the form took about a second with 100 key groups, with half the rows in one group, and with no key at all.",
+    "Where the union's rows are computed depends on the table. Over a table Spark's tasks read, the form's first projection (the side, the casts, the struct of the row) is an operator of the plan. Over a table the driver holds, as an Arrow table passed to `createDataFrame` is, Spark's optimizer evaluates that projection on the driver (`ConvertToLocalRelation`): the scan below the union already has the form's columns. Sverify hands Spark an Arrow table that way, so through sverify over two Arrow tables of 1,000,000 rows a side, on its session's default 1 GB heap, the run ends in `OutOfMemoryError: Java heap space` (homelab: 100 key groups, half the rows in one group, and no key, each with a tolerance and without), where `ASOF JOIN` finished the first of those in 134 s and none of the others in 300 s. At 200,000 rows a side the form took 9.9 s where `ASOF JOIN` took 14.1 s. `SVERIFY_MEMORY_LIMIT` raises the heap, and #4117 removes the cause at the hand-off (ruling 450).",
     "Not covered: the strict and mirrored comparisons (`>`, `<=`, `<`), which the writer does not emit, and a time-of-day or list `t`, which the writer refuses. The form was not held against Spark's own golden results for `ASOF JOIN`: sverify's Spark lift does not read `ASOF JOIN`, so the replay runs no SQL sverify wrote for the `join-asof-*` files (ruling 440, S3 withdrawn)."
   ],
   "reference": [
@@ -190,9 +191,53 @@
         }
       ],
       "notes": "The times are one laptop run beside other work; #3933 has a quiet machine's."
+    },
+    {
+      "checked_at": "2026-12-13",
+      "method": "probe",
+      "checked_by": "Claude session for #3933 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on), for ruling 450",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/asof_window.py",
+          "note": "the plan below the union over two `range` tables and over two tables made with `createDataFrame` from Arrow tables"
+        },
+        {
+          "sql": "asof_window.py: below the union, tasks' tables",
+          "observed": "['Project [1 AS _side#3106, id#3095L AS _extract_id#3128L, null AS _r#3119, (id#', 'Range (0, 3, step=1, splits=2)', 'Project [0 AS _side#3111, null AS _extract_id#3129L, struct(k, k#3103L, t, t#3', 'Project [(id#3102L % 2) AS k#3103L, id#3102L AS t#3104L, id#3102L AS v#3105L]', 'Filter isnotnull((id#3102L % 2))', 'Range (0, 3, step=1, splits=2)']"
+        },
+        {
+          "sql": "asof_window.py: below the union, driver-held tables",
+          "observed": "['LocalTableScan [_side#3130, _extract_id#3152L, _r#3143, _k0#3131L, _t#3132L]', 'LocalTableScan [_side#3135, _extract_id#3153L, _r#3139, _k0#3136L, _t#3137L]']"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-13",
+      "method": "manual-repro",
+      "checked_by": "Claude session for #3933, on homelab (Spark 4.3.0, Linux x86_64, sverify's session, default heap): runs 1213-064659-01b59d on main at 6f3bc5b80 and 1213-064627-8f28ec on the branch at 168707f07",
+      "evidence": [
+        {
+          "sql": "report.run(con, 'spark') of sv.asof_join over two Arrow tables, 200,000 rows a side in 100 key groups; ASOF JOIN, then the form",
+          "observed": "14.07 s (JVM peak RSS 896 MB), then 9.88 s (918 MB); with a tolerance 13.92 s, then 9.44 s"
+        },
+        {
+          "sql": "the same over 1,000,000 rows a side in 100 key groups; ASOF JOIN, then the form",
+          "observed": "133.51 s (JVM peak RSS 1,508 MB), then java.lang.OutOfMemoryError: Java heap space"
+        },
+        {
+          "sql": "the same with a tolerance, with half the rows in one key group, and with no key; ASOF JOIN, then the form",
+          "observed": "no result in 300 s, then java.lang.OutOfMemoryError: Java heap space"
+        },
+        {
+          "sql": "the form's SQL in pure Spark over two createDataFrame tables of 1,000,000 rows a side, sverify's session settings, with and without spark.sql.optimizer.excludedRules=org.apache.spark.sql.catalyst.optimizer.ConvertToLocalRelation (laptop)",
+          "observed": "without: java.lang.OutOfMemoryError: Java heap space; with: 2.97 s for count(*), count(v), sum(v)"
+        }
+      ],
+      "notes": "The laptop run is the session's own script, not a file of the repository."
     }
   ],
   "issues": [
-    3933
+    3933,
+    4117
   ]
 }

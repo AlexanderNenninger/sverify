@@ -4,7 +4,8 @@ against Spark's own `ASOF JOIN`: the grid of spark-asof-join (ties, NULL keys, N
 `t`, doubles, the column types, two keys, no key), the zeros by themselves, sides of
 two integer or float widths, a matched row of NULLs, a chained join, shuffled sides,
 the type of every carried column (binary and map among them), the operators Spark
-plans, and how the time of each form grows with the rows of a key group."""
+plans, how the time of each form grows with the rows of a key group, and where Spark
+computes the form's rows over a table the driver holds."""
 
 import sys
 import time
@@ -340,6 +341,29 @@ print(
     f"{[r.id for r in carried if r.lb is None and r.rb is None and r.lm is None]}; "
     f"types {sorted({tuple(r)[5:] for r in carried})}"
 )
+
+# Where the union's rows are computed. Over a table Spark's tasks read (`range`) the
+# form's projection is an operator of the plan. Over a table the driver holds, as an
+# Arrow table passed to `createDataFrame` is, the optimizer has evaluated it already:
+# the scan's columns are the form's (`ConvertToLocalRelation`).
+import pyarrow as pa  # noqa: E402
+
+for name, value in (("dl", "id"), ("dr", "v")):
+    held = pa.table({"k": [1, 1, 2], "t": [5, 9, 7], value: [0, 1, 2]})
+    spark.createDataFrame(held).createOrReplaceTempView(name)
+    spark.range(3).selectExpr("id % 2 AS k", "id AS t", f"id AS {value}").createOrReplaceTempView(
+        name.replace("d", "t")
+    )
+for label, lt, rt in (("tasks' tables", "tl", "tr"), ("driver-held tables", "dl", "dr")):
+    frm = window(f"SELECT * FROM {lt}", f"SELECT * FROM {rt}", ["k"])
+    tree = spark.sql(f"SELECT {ITEMS} FROM {frm}")._jdf.queryExecution().executedPlan().toString()
+    below = [
+        ln.strip(" +-:")[:78]
+        for ln in tree.splitlines()[
+            tree.splitlines().index(next(ln for ln in tree.splitlines() if "Union" in ln)) + 1 :
+        ]
+    ]
+    print(f"below the union, {label}: {below}")
 
 plan = spark.sql(f"SELECT {ITEMS} FROM {window(L, R, ['k'], False, BIG)}")
 tree = plan._jdf.queryExecution().executedPlan().toString()
