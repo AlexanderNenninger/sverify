@@ -27,11 +27,10 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from sverify._unsupported import DUCKDB_ONLY
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.profiles import Finite
-from sverify.sql import to_sql
-from sverify_spark.dialect import SPARK, SPARK_CONF
+from sverify.sql.core import to_sql
+from sverify_spark.dialect import DUCKDB_ONLY, SPARK, SPARK_CONF
 
 try:
     import pyspark  # noqa: F401
@@ -134,9 +133,7 @@ def spark_type(t: pa.DataType) -> str:
     if pa.types.is_timestamp(t):
         if t.unit == "ns":
             raise TypeError(f"{t}: {NANOS}")
-        if t.tz is not None:
-            raise TypeError(f"{t}: only timestamps without a time zone (TIMESTAMP_NTZ; #1725)")
-        return SPARK.type_name("time")
+        return SPARK.type_name("time" if t.tz is None else "instant")
     if pa.types.is_date(t):
         return SPARK.type_name("date")
     if pa.types.is_time(t):
@@ -165,7 +162,8 @@ def arrow_type(t: pa.DataType) -> pa.DataType:
     if pa.types.is_timestamp(t):
         if t.unit == "ns":
             raise TypeError(f"{t}: {NANOS}")
-        return pa.timestamp("us")
+        # An instant comes back at UTC, sverify's session's zone.
+        return pa.timestamp("us", None if t.tz is None else "UTC")
     if pa.types.is_time(t):
         return pa.time64("us")
     if pa.types.is_string(t) or pa.types.is_large_string(t):

@@ -17,9 +17,9 @@ import pytest
 
 import sverify as sv
 from _repo import needs_repo
+from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, put_table, run_plan, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.testing import inline_tables, lean_values
 from sverify_polars import engine as polars_engine
 from sverify_polars import shims
 

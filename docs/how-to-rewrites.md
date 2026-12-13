@@ -40,28 +40,24 @@ print(report.rewrites)
 # Rewrites(rules=('distinct_key',), gate=None, runs={})
 ```
 
-`rules` lists every rule the checker applied, by id. `gate` is None where
-the checker gave a rewrite to run. `runs` is empty until a run takes the plan
-as written. The ids and the rule each names:
+`rules` lists the rules of the rewrite a run takes, by id, and is empty
+where `gate` keeps the plan as written. `gate` is None where the checker gave
+a rewrite to run. `runs` is empty until a run takes the plan as written. The
+rules on by default, by id:
 
 | Id | Rule |
 |---|---|
 | `filter_implied` | filter implied by the contract |
 | `filter_ruled_out` | filter the contract rules out |
-| `left_null_rejecting` | left join under a filter rejecting NULLs |
-| `left_foreign_key` | left join on a foreign key |
 | `distinct_key` | DISTINCT on a key |
 | `group_by_key` | GROUP BY a key |
 | `distinct_agg_key` | DISTINCT aggregate of a key |
 | `join_foreign_key_unused` | join on a foreign key, no column used |
 | `left_key_unused` | left join on a key, no column used |
-| `group_by_determined` | GROUP BY columns that others determine |
-| `aggregate_below_join` | aggregate below a join on a key |
 
-A rule may be on or off. A run takes the rewrite only where a rule that is
-on fired, and the [table of measured
-gains](optimizations.md#when-an-engine-runs-a-rewrite) says which rules are on
-and why.
+The [table of measured gains](optimizations.md#when-an-engine-runs-a-rewrite)
+says why each rule is on or off. A run takes the rewrite by default exactly
+where it checks the preconditions on the data.
 
 A plan with nothing to rewrite has no rules, and its gate says so:
 
@@ -149,7 +145,7 @@ native = sv.verify(
 )
 native.run(con, "duckdb")
 print(native.routes["duckdb"].taken, native.rewrites)
-# native Rewrites(rules=('distinct_key',), gate='profile', runs={})
+# native Rewrites(rules=(), gate='profile', runs={})
 ```
 
 ## Reading why a run took the plan as written

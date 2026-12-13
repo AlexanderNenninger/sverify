@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
@@ -34,8 +34,9 @@ from sverify.io._common import (
     sink_schema,
     view_contract_record,
 )
-from sverify.io._credentials import declared
+from sverify.io._credentials import Credentials, declared
 from sverify.io._secrets import Secret
+from sverify.io._storage import Storage
 from sverify.observation import PLAN_BOUND, Lenses
 
 if TYPE_CHECKING:
@@ -216,12 +217,17 @@ class Sink:
             exact (`sverify.observation.PLAN_BOUND`). A sink whose consumers need the same bits
             on a rerun states `sv.equivalent()`; one with a fixed tolerance
             states it, for example `sv.equivalent(floats=sv.within(rel=1e-12))`.
+        credentials: The credentials `write` uses, so reports list them:
+            secrets by name or reference (`sverify.io.Secret`), or a
+            `Storage`, whose scope says whether `location` is inside.
+            sverify never opens anything with them. Default: none.
 
     Attributes:
         name: The stored table's name in the plans that read it.
         app_id: Identifies the writer.
         location: Where the table is.
         reproducible: What a rerun must reproduce.
+        credentials: The credentials declared, as secrets and `Storage`s.
 
     Examples:
         A sink that writes each state as a Parquet file, and keeps the
@@ -272,6 +278,18 @@ class Sink:
     reproducible: Lenses = PLAN_BOUND
     _view: IncrementalView | None = None
     _written: int | None = None
+    credentials: tuple[Secret | Storage, ...] = ()
+    """The credentials the sink writes with, by name (#778)."""
+    writes_atomically: ClassVar[bool] = False
+    """Whether every write commits its rows and its contract together, so
+    the table never holds one state's rows beside another's record. A
+    sink that sets it also promises what every sink is trusted for: nothing
+    else writes its table. Then a restarted job resumes the stored node from
+    the rows `source()` reads, under the record `contract()` reads, instead
+    of computing it again. If either promise is false, the node's state is
+    wrong and no error says so. Default False: a restarted job computes the
+    node again, and the sink's record only decides whether a write is
+    skipped."""
     keeps_retired: ClassVar[bool] = False
     """Whether the sink keeps the rows a view drops from its state
     (`sverify.arrives_within`): it writes each change, and the whole table
@@ -304,8 +322,10 @@ class Sink:
         app_id: str | None = None,
         location: str | None = None,
         reproducible: Lenses | None = None,
+        credentials: Credentials = None,
     ):
         self.name = name
+        self.credentials = declared(credentials)
         self.app_id = app_id or f"sverify:{name}"
         self.location = public_uri(location) if location else name
         if reproducible is not None:
@@ -374,8 +394,24 @@ class Sink:
         return False
 
     def _stored(self) -> Stored | None:
-        """The state a restarted job resumes from: none by default."""
-        return None
+        """The state a restarted job resumes from: for a sink that sets
+        `writes_atomically`, the rows `source()` reads under the record
+        `contract()` reads, if the record is the same before and after the
+        rows are read (and, where the sink keeps a history, at the rows'
+        version); none otherwise."""
+        source = self.source() if self.writes_atomically else None
+        record = None if source is None else self.contract()
+        if source is None or record is None:
+            return None
+        version = source.latest()
+        rows = source.snapshot(version).table
+        try:
+            at = self.contract(version)
+        except ValueError:  # a sink that keeps no history
+            at = record
+        if at != record or self.contract() != record:
+            return None  # written between the reads
+        return Stored.of(f"{self.location}@v{version}", self.location, record, rows)
 
     def _source(self) -> VersionedSource:
         source = self.source()
@@ -429,15 +465,19 @@ class Sink:
         if done is not None and done.plan == contract.plan and not other:
             contract = _align(view, done, contract)
         if done is not None and (
-            done.plan != contract.plan or other or self._foreign() or view.context is not None
+            done.plan != contract.plan
+            or done.conditions != contract.conditions
+            or other
+            or self._foreign()
+            or view.context is not None
         ):
-            # Another plan's rows, rows computed from other tables (a
-            # source dropped and created again, #516, or read with another
-            # `where`, #3752), rows another writer changed since (#966), or
-            # rows of a view that reads the context, which recomputes on
-            # every run (D80, #3752): neither skip this epoch, which says
-            # nothing about these rows, nor write a change on top of them;
-            # replace them.
+            # Another plan's rows, rows kept by other conditions (#3688),
+            # rows computed from other tables (a source dropped and created
+            # again, #516, or read with another `where`, #3752), rows another
+            # writer changed since (#966), or rows of a view that reads the
+            # context, which recomputes on every run (D80, #3752): neither
+            # skip this epoch, which says nothing about these rows, nor write
+            # a change on top of them; replace them.
             self._written = None
         elif done is not None and (
             done.epoch >= contract.epoch or _same_contents(view, done, contract)
@@ -452,9 +492,10 @@ class Sink:
             self._synced = _state_key(done) if self._written is not None else None
             self._keep(view, contract, None)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
-        elif self._written is not None and done is not None and _state_key(done) != self._synced:
+        elif self._written is not None and (done is None or _state_key(done) != self._synced):
             # Another commit than the one this process wrote, skipped to or
-            # resumed from: a change since `_written` would land on a state
+            # resumed from, or none (the table was dropped and created
+            # again, #3751): a change since `_written` would land on a state
             # it was not computed from (a second writer, or the late commit
             # of a crashed one). Replace the rows (#963).
             self._written = None
@@ -636,8 +677,9 @@ class _TableSink[T](Sink, ABC):
         """Create the table, overwrite it, or write the change, in a commit
         that records the contract and the epoch.
 
-        The commit is conditional: it is made only while the epoch of
-        `app_id` in the table is still the one `contract` read. Otherwise
+        The commit is conditional: it is made only on the table version
+        `contract` read, with no commit of any writer since but the write's
+        own, through the format's optimistic concurrency (#3687). Otherwise
         the losing writer raises `ConcurrentWriteError`."""
         try:
             return self._write(change)
@@ -872,10 +914,9 @@ class _Kept:
 
 
 class _FnSink(Sink):
-    def __init__(self, fn: Callable[[pa.Table], Any], name: str):
-        super().__init__(name)
+    def __init__(self, fn: Callable[[pa.Table], Any], name: str, credentials: Credentials):
+        super().__init__(name, credentials=credentials)
         self.fn = fn
-        self.credentials: tuple[Secret, ...] = ()
 
     def write(self, change: SinkChange) -> SinkWrite:
         self.fn(change.table)
@@ -892,7 +933,7 @@ def sink_from(
     fn: Callable[[pa.Table], Any],
     *,
     name: str,
-    credentials: str | Secret | Sequence[str | Secret] | None = None,
+    credentials: Credentials = None,
 ) -> Sink:
     """A sink that hands the node's whole table to `fn` whenever it
     changes: `node.write(sink_from(save, name="paid"))`.
@@ -905,8 +946,8 @@ def sink_from(
         fn: Called with the table (an Arrow table) to store; what it returns
             is ignored.
         name: The stored table's name in the plans that read it.
-        credentials: The secrets `fn` writes with, by name or reference
-            (`sverify.io.Secret`), so reports list them. Read one
+        credentials: The credentials `fn` writes with, as for `Sink`:
+            secrets by name or reference, or a `Storage`. Read a secret
             inside `fn` with `Secret(name).value()`. Default: none.
 
     Returns:
@@ -931,6 +972,4 @@ def sink_from(
         )
         ```
     """
-    out = _FnSink(fn, name)
-    out.credentials = declared(credentials)
-    return out
+    return _FnSink(fn, name, credentials)

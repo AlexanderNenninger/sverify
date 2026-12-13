@@ -1,0 +1,6 @@
+### sverify-dbt: partly typed seeds, model versions, the selector and multi-model tests
+
+- A seed whose `column_types` cover only some of its CSV's columns is refused with what to run (`dbt seed`, then `dbt docs generate`). Before, it was read as a table of the typed columns only, which failed contracts and refused readers with DuckDB's error ([#3720](https://github.com/AlexanderNenninger/sverify/issues/3720)).
+- Each version of a versioned model is an input of its own, and the report names it as `ref('dim', v=2)`. Before, the versions shared one table, so a model reading a second version was refused ([#3721](https://github.com/AlexanderNenninger/sverify/issues/3721)).
+- The `sverify_proved` selector names each proved test by its package and path, among tests only. Before, it named the bare test name, so `dbt build --exclude selector:sverify_proved` also skipped another package's test of that name and models in a directory of that name ([#3722](https://github.com/AlexanderNenninger/sverify/issues/3722)).
+- A singular test that reads several models is listed once, under the project, as not checked, and counts in the summary and under `--fail-on unproved`. Before, it was missing from the result ([#3723](https://github.com/AlexanderNenninger/sverify/issues/3723)).

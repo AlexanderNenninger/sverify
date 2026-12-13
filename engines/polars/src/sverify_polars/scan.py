@@ -16,7 +16,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import polars as pl
-import pyarrow as pa
 import pyarrow.parquet as pq
 
 from sverify.engines import Scan
@@ -100,7 +99,7 @@ def _renaming(file: str, scan: Scan) -> dict[str, str]:
         if logical is None or logical in _constant(scan):
             continue
         want = scan.schema.field(logical).type
-        if not Scan.widens(f.type, want) and not _same_family(f.type, want):
+        if not Scan.widens(f.type, want):
             raise Unsupported(
                 f"{file}: column {logical!r} is {f.type} in the file and {want} in the table; "
                 f"declare the table's column with the file's type ({f.type}), or rewrite the file"
@@ -129,18 +128,6 @@ def _partition_values(scan: Scan) -> dict[str, tuple[Any, ...]]:
     if missing := [f for f in scan.files if f not in out]:
         raise ValueError(f"{scan.origin}: no partition values for {missing[0]}")
     return out
-
-
-def _same_family(have: pa.DataType, want: pa.DataType) -> bool:
-    """The one conversion `Scan.widens` leaves out that Polars reads as the schema's:
-    between the string types (`string`, `large_string`, `string_view`, which
-    delta-rs writes)."""
-    t = pa.types
-
-    def string(x: pa.DataType) -> bool:
-        return t.is_string(x) or t.is_large_string(x) or t.is_string_view(x)
-
-    return string(have) and string(want)
 
 
 def _read(
