@@ -382,9 +382,9 @@ build as the guard. The modules below import it as `Sverify.DuckDB.*`.
 
 | Module | Job |
 |---|---|
-| `DuckDB/Functions.lean` | `Profile.duckdb` under DuckDB's settings and `Profile.duckdbWritten`, as the SQL printer writes it, on the core alone |
+| `DuckDB/Functions.lean` | `Profile.duckdb` under DuckDB's settings, and the functions the SQL printer writes through the lowering (`BinFn.duckdbWritten`, `UnFn.duckdbWritten`), on the core alone |
 | `DuckDB/Tables.lean` | DuckDB's choice table and observation rows, refining the core for every setting |
-| `DuckDB/Profile.lean` | DuckDB as the SQL printer writes it is faithful where the reference does not raise, [`Rel.duckdb_sound`](theorems/duckdb_sound.md), `Rel.duckdb_marks` and `Rel.duckdb_marks_written` |
+| `DuckDB/Profile.lean` | DuckDB as the SQL printer writes it (`Profile.duckdbWritten`, through the lowering's entries) is faithful where the reference does not raise, [`Rel.duckdb_sound`](theorems/duckdb_sound.md), `Rel.duckdb_marks` and `Rel.duckdb_marks_written` |
 | `DuckDB/Boxes.lean` | DuckDB's black-box catalogue `Boxes.duckdb`: its rows, Lean's evaluators, the opaque functions, `Boxes.duckdb_wf`, and the scoped instance `Substrait.DuckDB.boxes` |
 | `DuckDB/VarcharCasts.lean` | Lean's evaluators of the casts from VARCHAR (black boxes, #806): DuckDB's value on a subset, the strings it rejects for sure, a panic elsewhere |
 | `DuckDB/SQL.lean` | What each DuckDB SQL function means under each semantics |
