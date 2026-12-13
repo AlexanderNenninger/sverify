@@ -310,7 +310,9 @@ def test_the_lift_types_oracle_finds_a_lift_off_duckdbs_types(monkeypatch):
     `types:lift` finding."""
     real = fuzz.lifted
     wrong = ibis.schema({"c0": "int64"})
-    monkeypatch.setattr(fuzz, "lifted", lambda sql: dataclasses.replace(real(sql), schema=wrong))
+    monkeypatch.setattr(
+        fuzz, "lifted", lambda sql, schemas: dataclasses.replace(real(sql, schemas), schema=wrong)
+    )
     found = finding("SELECT 0 AS c0 FROM u AS q", "rows", {"u": [(1, "a")]})
     assert [f.oracle for f in found] == ["types:lift"]
 

@@ -498,13 +498,18 @@ class Session:
 
     def plan(self, sql: str) -> str:
         try:
-            plan = json.dumps(lifted(sql).plan)
+            plan = json.dumps(self.lift(sql).plan)
         except Exception as e:  # noqa: BLE001 - the producer refusing is not a finding
             raise Refused(f"producer: {e}") from e
         code, out, err = run_checker((), plan)
         if code != 0 or "well-formed: yes" not in out:
             raise Refused(f"checker: {(err or out).strip()[-200:]}")
         return plan
+
+    def lift(self, sql: str) -> Lifted:
+        """The lift of `sql` over this session's tables as stored (`lifted`)."""
+        schemas = tuple((n, ibis.Schema.from_pyarrow(self.con.schema(n))) for n in self.con._arrow)
+        return lifted(sql, schemas)
 
     def lean(self, plan: str) -> list[tuple]:
         inlined = inline_tables(json.loads(plan), self.tables)
@@ -518,15 +523,12 @@ class Session:
         return json.dumps(inline_tables(json.loads(written_plan(plan)), self.tables))
 
 
-#: The tables' schemas as a `Session` stores them: timestamps in microseconds.
-STORED = {name: ibis.Schema.from_pyarrow(schema.to_pyarrow()) for name, schema in SCHEMAS.items()}
-
-
 @functools.lru_cache(maxsize=256)
-def lifted(sql: str) -> Lifted:
-    """The lift of the query under `SEMANTICS`, once per query: the plan a
-    `Session` checks and the schema the lift declares for it."""
-    return lift_sql_plan(sql, STORED, SEMANTICS)
+def lifted(sql: str, schemas: tuple[tuple[str, ibis.Schema], ...]) -> Lifted:
+    """The lift of the query under `SEMANTICS` over tables of `schemas`, once
+    per query and schemas: the plan a `Session` checks and the schema the lift
+    declares for it."""
+    return lift_sql_plan(sql, dict(schemas), SEMANTICS)
 
 
 @functools.lru_cache(maxsize=256)
@@ -639,7 +641,7 @@ def check(
         found("rows", f"Lean:   {lean!r}\nDuckDB: {df!r}")
     if "rows" in oracles and df_table is not None:
         # The lift reads the SQL as DuckDB types it (U-2026-11-02).
-        declared = _types(lifted(query.sql).schema.to_pyarrow())
+        declared = _types(s.lift(query.sql).schema.to_pyarrow())
         if not _same_types(native := _types(df_table.schema), declared):
             found("types:lift", f"DuckDB's SQL: {native}\nthe lift: {declared}")
     if "engines" in oracles and df_error is None:
@@ -763,7 +765,7 @@ def checker_memory(case: tuple, e: CheckerMemoryError) -> Finding:
     its own, with the plan the producer writes for the query."""
     query, tables = case[0], case[1]
     try:
-        plan: str = json.dumps(lifted(query.sql).plan)
+        plan: str = json.dumps(Session(tables).lift(query.sql).plan)
     except Exception as err:  # noqa: BLE001 - the plan is extra detail
         plan = f"(not produced: {err!r})"
     return Finding("checker", query.sql, dict(tables), f"memory cap: {e}", {"plan": plan}, case)
