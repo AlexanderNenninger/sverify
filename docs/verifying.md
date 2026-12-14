@@ -46,14 +46,12 @@ may move between engines later.
   `_.odd >= 0` holds. The portable semantics does not prove it.
 - Under `semantics="duckdb"`, a run on DuckDB takes the route `native`: the engine runs its own operations, with
   no shim.
-- A run on an engine other than the one the proof is for takes one of two
-  routes:
-  - `transfer`, where the other engine's choices are within this profile's
-    at every option the plan reads. The checker decides this, and a Lean
-    theorem proves it sufficient.
-  - `recheck`, which proves the plan again under the other engine's profile.
-
-  Where neither applies, sverify refuses the run.
+- A run on an engine other than the one the proof is for takes the route
+  `transfer`, where the other engine's choices are within this profile's at
+  every option the plan reads. The checker decides this, and a Lean theorem
+  proves it sufficient. Where it doesn't apply, sverify refuses the run. The
+  route `recheck`, which would prove the plan again under the other engine's
+  profile, is off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py); a native Polars run under `semantics="polars"` is [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
 - `semantics="substrait"` proves a plan under Substrait's extension YAMLs,
   open wherever they say nothing. Sverify proves it under the portable semantics and
   checks that Substrait allows nothing more at the options the plan reads.
@@ -77,7 +75,7 @@ node as DuckDB computes it.
 |---|---|---|
 | One proof for every engine | `"portable"` (the default) | `translated` |
 | What DuckDB computes, on DuckDB | `"duckdb"` | `native` |
-| The same plan on a second engine | either | `transfer` or `recheck`, else refused |
+| The same plan on a second engine | either | `transfer`, else refused |
 | What any Substrait consumer may compute | `"substrait"` | no engine route: the plan is certified against the spec, exported like any plan |
 
 `report.run(con, engine)` and `node.refresh(engine=...)` choose the route

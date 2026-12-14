@@ -36,9 +36,14 @@ option takes.
 ## Inferred preconditions
 
 You can state every precondition in `requires`, but most you don't have
-to. Sverify infers, from the operations the plan runs, the weakest
-preconditions that rule out each overflow and each division by zero it can.
-`on_inferred` says what happens to them:
+to. Sverify infers, from the operations the plan runs, preconditions that
+rule out each overflow and each division by zero it can. It rounds each
+bound inward to a round number, so a bound is a little stronger than the
+weakest one: for `-amount` it proposes `amount >= -9 * 10**18`, which also
+rejects values between that and the smallest BIGINT
+([test_infer_bounds.py](../python/tests/test_infer_bounds.py)). State the
+exact bound in `requires` where those values occur. `on_inferred` says what
+happens to inferred preconditions:
 
 - `on_inferred="error"`, the default: an inferred precondition makes the
   report not proved until you state it. `report.needs` lists each one, with
@@ -53,10 +58,11 @@ A `SUM` that may leave its type, and a double operation that may overflow to
 `±∞`, don't block a proof: the report lists them in `report.assumed`, and
 the run checks them on the data.
 
-A guard counts only where it holds on every engine. `AND` and `OR` evaluate
-both operands, as DuckDB and Polars do, so `(n != 0) & (x // n > 1)` still
-needs `n != 0` as a precondition. A `CASE` branch, `NULLIF` or a filter
-below the division guards it.
+A guard counts only where it holds on every engine: a `CASE` branch,
+`NULLIF`, a filter below the division, or the operand before it in the same
+`AND` or `OR`, so `(n != 0) & (x // n > 1)` needs no precondition
+([errors under `AND` and `OR`](portable-semantics.md#null)). A guard in an
+earlier filter doesn't count, since an optimizer may merge the two filters.
 
 ## Under an engine's profile
 

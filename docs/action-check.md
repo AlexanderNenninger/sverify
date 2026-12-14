@@ -21,7 +21,7 @@ jobs:
           require-proved: "true"
 ```
 
-The action imports each target without running it, as `sverify check` does. A target that imports other packages needs them installed first, in a step before the action ([the pipelines template](templates/pipelines/.github/workflows/check.yml) installs its `requirements.txt` there). The action installs sverify itself.
+The action imports each target, as `sverify check` does, which runs the file's top-level code but no pipeline: `refresh()` raises while a file is checked ([`_discover.py`](../python/src/sverify/cli/_discover.py)). A target that imports other packages needs them installed first, in a step before the action ([the pipelines template](templates/pipelines/.github/workflows/check.yml) installs its `requirements.txt` there). The action installs sverify itself.
 
 ## What it does
 
@@ -37,8 +37,9 @@ The action imports each target without running it, as `sverify check` does. A ta
 `targets` takes one or more of:
 
 - a pipeline file, `pipelines/orders.py`, or one node of it, `pipelines/orders.py:paid`;
-- a `.sql` file, for a query without Python;
 - the directory of a dbt project, the one that holds `dbt_project.yml`.
+
+A `.sql` file is not a target yet: `sverify check` needs `--schema FILE` for one ([`_sql.py`](../python/src/sverify/cli/_sql.py)), and the action has no input to pass it. Run `sverify check query.sql --schema schema.json` in a step of its own.
 
 ## Inputs
 
