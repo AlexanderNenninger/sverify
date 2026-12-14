@@ -189,54 +189,12 @@ theorem raiseIf_ok {k : Option Issue} {v w : Value} (h : raiseIf k v = .ok w) : 
 
 /-! ## `okImpl` computes the engine's run where nothing raises -/
 
-/-- Where `p` does not raise on `e`, `okImplOr` gives its value (as `impl` does,
-`Expr.evalI_of_evalP`), whatever its error side. -/
-theorem Expr.evalOkOr_of_evalP {p : Profile} {I : Impl} :
-    ∀ {e : Expr} {row : Row} {v : Value}, e.evalP p row = .ok v → e.eval row (p.okImplOr I) = v
-  | .lit _, _, _, h | .field _, _, _, h => by
-    simp only [Expr.evalP, Except.ok.injEq] at h; subst h; rfl
-  | .un f a, row, v, h => by
-    cases ha : a.evalP p row with
-    | error k => simp [Expr.evalP, ha, bind, Except.bind] at h
-    | ok x =>
-      simp only [Expr.evalP, ha, bind, Except.bind] at h
-      simp only [Expr.eval]; rw [evalOkOr_of_evalP ha]
-      simp only [Profile.okImplOr, h]
-  | .bin f a b, row, v, h => by
-    cases ha : a.evalP p row with
-    | error k => simp [Expr.evalP, ha, bind, Except.bind] at h
-    | ok x =>
-      cases hb : b.evalP p row with
-      | error k => simp [Expr.evalP, ha, hb, bind, Except.bind] at h
-      | ok y =>
-        simp only [Expr.evalP, ha, hb, bind, Except.bind] at h
-        simp only [Expr.eval]; rw [evalOkOr_of_evalP ha, evalOkOr_of_evalP hb]
-        simp only [Profile.okImplOr, h]
-  | .ifThen c t e, row, v, h => by
-    cases hc : c.evalP p row with
-    | error k => simp [Expr.evalP, hc, bind, Except.bind] at h
-    | ok x =>
-      simp only [Expr.evalP, hc, bind, Except.bind] at h
-      simp only [Expr.eval, evalOkOr_of_evalP hc]
-      split
-      · rename_i hx; simp only [hx, ↓reduceIte] at h; exact evalOkOr_of_evalP h
-      · rename_i hx
-        simp only [hx, Bool.false_eq_true, ↓reduceIte] at h; exact evalOkOr_of_evalP h
-  | .hof f l b, row, v, h => by
-    cases hl : l.evalP p row with
-    | error k => simp [Expr.evalP, hl, bind, Except.bind] at h
-    | ok w =>
-      simp only [Expr.evalP, hl, bind, Except.bind, HoFn.applyP] at h
-      split at h
-      · cases h
-      · rename_i hn
-        simp only [Except.ok.injEq] at h; subst h
-        simp only [Expr.eval, evalOkOr_of_evalP hl]
-        refine HoFn.apply_congr f _ fun x hx => ?_
-        have := (List.findSome?_eq_none_iff.mp hn) x hx
-        cases hb : b.evalP p (x :: row) with
-        | error k => simp [hb, Outcome.err?] at this
-        | ok y => rw [evalOkOr_of_evalP hb]; rfl
+/-- Where `p` does not raise on `e`, `okImplOr` gives its value
+(`Expr.eval_of_evalP`), whatever its error side. -/
+theorem Expr.evalOkOr_of_evalP {p : Profile} {I : Impl} {e : Expr} {row : Row} {v : Value}
+    (h : e.evalP p row = .ok v) : e.eval row (p.okImplOr I) = v :=
+  Expr.eval_of_evalP (fun _ _ _ hu => by simp only [Profile.okImplOr, hu])
+    (fun _ _ _ _ hb => by simp only [Profile.okImplOr, hb]) h
 
 /-- Where `p` does not raise on `e`, `okImpl` gives its value. -/
 theorem Expr.evalOk_of_evalP {p : Profile} {e : Expr} {row : Row} {v : Value}
