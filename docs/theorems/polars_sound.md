@@ -88,7 +88,7 @@ theorem Rel.polars_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AV
   [`engines/polars/facts/`](../../engines/polars/facts/)); that the model
   matches Polars rests on tests ([the trusted base](../trusted-base.md)).
 - Sverify's Polars translation, which turns the lowered plan into Polars
-  calls (`engines/polars/src/sverify_polars/engine.py`). The theorem is about
+  calls (`engines/polars/src/sverify_polars/engine.py` and `expr.py`). The theorem is about
   Lean's evaluator over the lowered plan; the translation's joins, windows,
   row numbering and inputs read more than once are tested
   ([what a proved run covers](../trusted-base.md#what-a-proved-engine-run-covers)).

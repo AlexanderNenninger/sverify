@@ -209,10 +209,10 @@ class PolarsRuntime(PolarsStore):
 
 
 def _fired_check(error: BaseException) -> str | None:
-    # Only `sverify_polars.engine` raises a `RuntimeIssue`: where it is not
-    # loaded, nothing raised one, and Polars is not imported to say so.
-    engine = sys.modules.get("sverify_polars.engine")
-    return None if engine is None else engine.fired_check(error)
+    # `RuntimeIssue` is `sverify_polars.expr`'s: where it is not loaded,
+    # nothing raised one, and Polars is not imported to say so.
+    expr = sys.modules.get("sverify_polars.expr")
+    return None if expr is None else expr.fired_check(error)
 
 
 #: Polars's plugin, registered under the entry-point group `sverify.profiles`.

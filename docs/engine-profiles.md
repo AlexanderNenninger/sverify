@@ -1200,7 +1200,7 @@ Polars computes every `+`, `-`, `×` and `/` of decimals as a
 `Decimal(38, max(s₁, s₂))`, rounds half to even, and averages to a `Float64`
 ([polars-decimal-arith](../engines/polars/facts/polars-decimal-arith.json),
 [polars-decimal-casts](../engines/polars/facts/polars-decimal-casts.json)).
-`sverify_polars.engine` keeps each value in the plan's `Decimal(p, s)` and
+`sverify_polars.expr` keeps each value in the plan's `Decimal(p, s)` and
 computes the rest on the unscaled values (`to_physical`, an `Int128`):
 
 | Reference | Polars by itself | Translation |
