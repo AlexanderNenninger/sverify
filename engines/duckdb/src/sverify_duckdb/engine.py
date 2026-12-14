@@ -214,7 +214,8 @@ def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> N
         if count:
             raise UnsupportedError(
                 f"{column} holds {what} outside 0001–9999 ({count}, e.g. {example}); the "
-                "reference's calendar covers 0001–9999. Filter them, or read the column as text."
+                "portable profile's calendar covers 0001–9999. Filter them, or read the column "
+                "as text."
             )
 
 

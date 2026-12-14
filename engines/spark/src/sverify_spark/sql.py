@@ -701,7 +701,8 @@ def _cast(lf: Any, node: sge.Cast, sub: Any, scope: Any) -> E:
     if not a.constant:
         raise SqlUnsupported(
             f"{shown} parses a string column as Spark does, which differs from the "
-            "reference's parsing ('1e3', '0x10' and '1.5' fail in Spark), and is not read in "
+            "portable profile's parsing ('1e3', '0x10' and '1.5' fail in Spark), and is not "
+            "read in "
             f"Spark SQL yet (#{ISSUE})",
             hint="cast a string constant, or cast the column in Ibis",
             issue=ISSUE,

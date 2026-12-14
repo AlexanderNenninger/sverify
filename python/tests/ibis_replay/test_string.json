@@ -324,7 +324,7 @@
     },
     "test_string[duckdb-translate]": {
       "outcome": "refused",
-      "construct": "Unsupported: translate is not modelled yet (#60): the reference semantics has no character mapping; chain .replace() for each character",
+      "construct": "Unsupported: translate is not modelled yet (#60): the portable semantics has no character mapping; chain .replace() for each character",
       "issue": 60
     },
     "test_string[duckdb-upper]": {

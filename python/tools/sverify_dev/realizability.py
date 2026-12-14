@@ -192,7 +192,7 @@ SHIM_NOTES = {
     "integer power as checked products": "writes integer `POWER` as products that raise on "
     "overflow",
     "MIN % -1 written out": "writes the remainder of the smallest integer by -1 as the "
-    "reference states it",
+    "portable semantics states it",
     "log(b, x) domain guard": "guards a logarithm's domain",
     "shift count range check": (
         "raises on a shift count outside 0 to 63, as the portable semantics does"
@@ -226,7 +226,7 @@ def shims_block(name: str, e: dict[str, Any]) -> str:
     out = [
         f"{title} gives the portable profile's value natively for {native} options. For the rest, "
         f"the translation applies {len(e['shims'])} shims, each proved to give the "
-        "reference's value:",
+        "portable profile's value:",
         "",
         "| Shim | What it does | Cost | Options |",
         "|---|---|---|---|",

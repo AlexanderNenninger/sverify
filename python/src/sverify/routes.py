@@ -684,7 +684,7 @@ def _smallest(bounds: Mapping[str, tuple[float, bool]]) -> str:
 _THRESHOLD = (
     "a filter, grouping key or sort on a double, or a projection that rounds, casts or "
     "compares one, may keep other rows or give other values on {engine} than the "
-    "reference: its threshold lies within the doubles' bound of their range; "
+    "portable semantics: its threshold lies within the doubles' bound of their range; "
     "for a constant threshold, state a precondition that keeps the values away from it; "
     "for a threshold computed from the data (a mean, a sum), compare exact columns: "
     "for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact "
@@ -807,7 +807,7 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
         shown = ", ".join(f"{k}={v:g}" for k, (v, _) in bounds.items())
         text = (
             f"the postcondition {label} reads {col}, which is within {shown} of the "
-            f"reference: write it as sv.approx({label}), or state "
+            f"portable profile's value: write it as sv.approx({label}), or state "
             f"sv.equivalent(floats={_smallest(bounds)}) in ensures"
         )
         return f"{where}: {text}{cited}"
