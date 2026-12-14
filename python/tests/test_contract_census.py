@@ -55,3 +55,58 @@ def test_epsilon_names_every_double_output(case):
     report = cc.report_of(case, cc.cat.load_schemas())
     doubles = {c for c, t in report.output.items() if t.is_floating()}
     assert doubles <= set(report._epsilon or {}), (doubles, report._epsilon)
+
+
+#: A census case per condition under which an engine without a profile is
+#: refused (#4171, ruling 456), and one with no computed double in play.
+NO_PROFILE = {
+    "avg-range": "the postcondition",  # it holds a double the plan computes
+    "having-avg": "the plan's rows depend",  # its rows depend on a computed double
+    "control-int-sum": None,  # no computed double: tested
+}
+
+
+@pytest.mark.parametrize("case", NO_PROFILE, ids=str)
+def test_an_engine_without_a_profile_has_no_bound_on_its_doubles(monkeypatch, case):
+    """An engine with a translation and no profile in the checker has no
+    bound on its doubles and no exactness of its rows (#4171, ruling 456): a
+    postcondition that holds a double the plan computes, or rows that depend
+    on one, refuse it; elsewhere its route stays tested."""
+    from sverify import routes
+
+    found = routes.translations()
+    monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
+    report = cc.report_of(next(c for c in CASES if c.id == case), cc.cat.load_schemas())
+    v = (report._engines or {})["outside"]
+    assert v["profile"] is False
+    route = routes.choose(report, "outside")
+    if (words := NO_PROFILE[case]) is None:
+        assert not route.refused, route.why
+        assert v["problems"] == []
+        assert (route.cls, route.evidence) == ("exact", "tested")
+    else:
+        assert route.refused
+        assert {p["code"] for p in v["problems"]} == {"no_profile_doubles"}
+        assert "sverify has no profile of outside, so nothing bounds its doubles" in route.why
+        assert words in route.why
+
+
+def _writers() -> list[str]:
+    from sverify import profiles
+
+    return [e for e in cc.ENGINES if (p := profiles.find(e)) is not None and p.dialect]
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c.id)
+def test_a_route_that_is_not_refused_is_written(case):
+    """A route that is not refused claims the plan can be written for its
+    engine (ruling 456, W1): on every engine with a writer, a census case
+    whose route is not refused has SQL its writer writes."""
+    from sverify import routes
+
+    report = cc.report_of(case, cc.cat.load_schemas())
+    for e in _writers():
+        prof = routes.profiles().get(e)
+        version = prof.versions[0] if prof is not None and prof.versions else None
+        if not routes.choose(report, e, version=version).refused:
+            assert report.to_sql(e), e

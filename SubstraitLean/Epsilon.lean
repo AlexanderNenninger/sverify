@@ -1056,15 +1056,24 @@ def epsilonByEngine (es : List EngineProfile) (P : Parsed) : Except String Json 
         | none => (name, Json.mkObj [("abs", Json.null),
             ("proved", Json.mkObj [("abs", toJson false)])]))
 
+/-- `rowsExact` and `valuesExact` of the parsed plan on `engine`. An engine
+with no profile in `es` has no bound wherever one rests on its table (ruling
+409), so it keeps the same rows only where no engine's table is needed (#4171).
+True without a plan. -/
+def rowsExactOn (es : List EngineProfile) (P : Parsed) (engine : String) : Bool :=
+  match P.I? with
+  | some ⟨_, plan, cat, A, F, _, root, T⟩ =>
+    rowsExact es engine cat A F T root &&
+      valuesExact es engine (Write.planSchemas plan) cat A F T root
+  | none => true
+
 /-- `"rows_exact"` of a `--contract` request: per engine, whether the plan
 keeps the same rows and groups under each column's `ε` (`rowsExact`), and
 computes the same values where a function jumps (`valuesExact`, ruling 275).
 Where it may not, a route needs a shim or a precondition on the threshold. -/
 def rowsExactByEngine (es : List EngineProfile) (P : Parsed) : Except String Json := do
-  let some ⟨_, plan, cat, A, F, _, root, T⟩ := P.I? | return Json.mkObj []
-  let schemas := Write.planSchemas plan
-  return Json.mkObj <| es.map fun e => (e.name, toJson
-    (rowsExact es e.name cat A F T root && valuesExact es e.name schemas cat A F T root))
+  let some _ := P.I? | return Json.mkObj []
+  return Json.mkObj <| es.map fun e => (e.name, toJson (rowsExactOn es P e.name))
 
 /-- `"margin_checks"` of a `--contract` request (#929): the margin check of
 each threshold filter on a double `SUM` that no static bound decides, as a
