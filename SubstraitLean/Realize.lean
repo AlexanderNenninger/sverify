@@ -912,7 +912,9 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     | none => []
   let others := named.eraseDups.filter (fun n => !es.any (·.name == n)) |>.map fun n =>
     let epsN := epsilonBounds (some n) eps
-    let probs := unprofiledProblems n heldNone (epsCols epsN) (Epsilon.rowsExactOn es P n)
+    -- Its integers are not this rule's (#4171): only rows that depend on a double.
+    let rows := Epsilon.rowsExactOn es P n || !Epsilon.planRowDoubles P
+    let probs := unprofiledProblems n heldNone (epsCols epsN) rows
     (n, unprofiledJson.setObjVal! "epsilon" epsN
       |>.setObjVal! "problems" (Json.arr probs.toArray)
       |>.setObjVal! "rerun" (rerunOf none))

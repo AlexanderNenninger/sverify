@@ -60,9 +60,10 @@ def test_epsilon_names_every_double_output(case):
 #: A census case per condition under which an engine without a profile is
 #: refused (#4171, ruling 456), and one with no computed double in play.
 NO_PROFILE = {
-    "avg-range": "the postcondition",  # it holds a double the plan computes
-    "having-avg": "the plan's rows depend",  # its rows depend on a computed double
-    "control-int-sum": None,  # no computed double: tested
+    "avg-range": "the postcondition",
+    "having-stddev": "the plan's rows depend",
+    "control-int-sum": None,
+    "control-int-having": None,
 }
 
 

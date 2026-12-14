@@ -777,8 +777,8 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
             )
         return (
             f"{lead}: the plan's rows depend on a double it computes (a filter, grouping key "
-            "or sort on it, or a projection that rounds, casts or compares it); run on an "
-            "engine with a profile"
+            "or sort on it, or a projection that rounds, casts or compares it); run it on an "
+            "engine with a profile, such as engine='duckdb'"
         )
     if code == "option_refused":
         where = _where(p.get("group"), p["option"])

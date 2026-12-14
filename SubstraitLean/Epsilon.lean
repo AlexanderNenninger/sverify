@@ -1056,6 +1056,38 @@ def epsilonByEngine (es : List EngineProfile) (P : Parsed) : Except String Json 
         | none => (name, Json.mkObj [("abs", Json.null),
             ("proved", Json.mkObj [("abs", toJson false)])]))
 
+/-- Does a row decision of the plan read a double: a filter, sort key,
+`DISTINCT`, window key, join condition, grouping key or measure filter on a
+double, or a projection that jumps in one (`jumps`)? An engine without a profile
+has no bound on its doubles, so where this holds its rows are not known to be
+the reference's (#4171); its integers are another matter. -/
+def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
+  | .read _ | .values _ _ => false
+  | .filter r c => onDouble r c || rowDoubles schemas cat r
+  | .project r es => es.any (fun e => (subExprs e).any (jumps (kinds r))) ||
+      rowDoubles schemas cat r
+  | .orderBy r keys => keys.any (fun k => (kinds r)[k.col]? == some .float) ||
+      rowDoubles schemas cat r
+  | .distinct r => (kinds r).any (· == .float) || rowDoubles schemas cat r
+  | .window r part sort _ => part.any (fun i => (kinds r)[i]? == some .float) ||
+      sort.any (fun k => (kinds r)[k.col]? == some .float) || rowDoubles schemas cat r
+  | .emit r _ | .fetch r _ _ | .unnest r _ => rowDoubles schemas cat r
+  | .cross a b | .unionAll a b => rowDoubles schemas cat a || rowDoubles schemas cat b
+  | .join a b _ on | .semi a b _ on =>
+    (subExprs on).any (fun e => e.kind (kinds a ++ kinds b) == .float) ||
+      rowDoubles schemas cat a || rowDoubles schemas cat b
+  | .aggregate r gs ms => gs.any (onDouble r) || ms.any (fun m => m.filter.any (onDouble r)) ||
+      rowDoubles schemas cat r
+where
+  kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
+  onDouble (r : Rel) (e : Expr) : Bool := (subExprs e).any fun x => x.kind (kinds r) == .float
+
+/-- `rowDoubles` of a parsed plan; false without one. -/
+def planRowDoubles (P : Parsed) : Bool :=
+  match P.I? with
+  | some ⟨_, plan, cat, _, _, _, root, _⟩ => rowDoubles (Write.planSchemas plan) cat root
+  | none => false
+
 /-- `rowsExact` and `valuesExact` of the parsed plan on `engine`. An engine
 with no profile in `es` has no bound wherever one rests on its table (ruling
 409), so it keeps the same rows only where no engine's table is needed (#4171).
