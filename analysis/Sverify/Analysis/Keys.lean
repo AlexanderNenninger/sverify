@@ -867,52 +867,6 @@ theorem crossRows_key {A B : Relation} {n : Nat} {ka kb : List Nat}
     rw [hA x hx, ← hA x' hx', keyOf_cross (fun c hc => hA x' hx' ▸ hka c hc)] at heq
     exact (List.append_inj heq (by simp [keyOf])).1
 
-/-- If `on` determines a key of the right side, each left row has at most one
-partner, so left keys survive the join. -/
-theorem join_key {A B : Relation} {n : Nat} {on : Expr} {ka kb : List Nat}
-    (hA : ∀ x ∈ A, x.length = n) (hka : ∀ c ∈ ka, c < n) (hkA : KeyOn ka A)
-    (hkB : KeyOn kb B) (hd : determines on n kb = true) :
-    KeyOn ka (A.flatMap fun x => ((B.map (x ++ ·)).filter fun row => (on.eval row).isTrue)) := by
-  unfold KeyOn
-  rw [List.pairwise_flatMap]
-  constructor
-  · intro x hx
-    rw [List.pairwise_filter, List.pairwise_map]
-    exact hkB.imp fun hne ht ht' _ => hne (determines_sound hd (hA x hx) ht ht')
-  · refine List.Pairwise.imp_of_mem (fun {x x'} hx hx' hne r hr s hs heq => hne ?_) hkA
-    simp only [List.mem_filter, List.mem_map] at hr hs
-    obtain ⟨⟨y, _, rfl⟩, _⟩ := hr
-    obtain ⟨⟨y', _, rfl⟩, _⟩ := hs
-    rwa [keyOf_append_left (fun c hc => hA x hx ▸ hka c hc),
-      keyOf_append_left (fun c hc => hA x' hx' ▸ hka c hc)] at heq
-
-theorem left_join_key {A B : Relation} {n m : Nat} {on : Expr} {ka kb : List Nat}
-    (hA : ∀ x ∈ A, x.length = n) (hka : ∀ c ∈ ka, c < n) (hkA : KeyOn ka A)
-    (hkB : KeyOn kb B) (hd : determines on n kb = true) :
-    KeyOn ka (A.flatMap (leftJoinRow on m B)) := by
-  unfold KeyOn
-  rw [List.pairwise_flatMap]
-  have hprefix : ∀ x ∈ A, ∀ r ∈ leftJoinRow on m B x, keyOf ka r = keyOf ka x := by
-    intro x hx r hr
-    unfold leftJoinRow at hr
-    simp only [] at hr
-    split at hr
-    · simp only [List.mem_singleton] at hr; subst hr
-      exact keyOf_append_left fun c hc => hA x hx ▸ hka c hc
-    · simp only [List.mem_filter, List.mem_map] at hr
-      obtain ⟨⟨y, _, rfl⟩, _⟩ := hr
-      exact keyOf_append_left fun c hc => hA x hx ▸ hka c hc
-  constructor
-  · intro x hx
-    unfold leftJoinRow
-    simp only []
-    split
-    · exact List.pairwise_singleton _ _
-    · rw [List.pairwise_filter, List.pairwise_map]
-      exact hkB.imp fun hne ht ht' _ => hne (determines_sound hd (hA x hx) ht ht')
-  · refine List.Pairwise.imp_of_mem (fun {x x'} hx hx' hne r hr s hs heq => hne ?_) hkA
-    rwa [hprefix x hx r hr, hprefix x' hx' s hs] at heq
-
 omit [Boxes.Ambient] in
 /-- Join outputs come in one block per left row `x`, each row extending `x`:
 a left key plus a key within each block is a key. -/
