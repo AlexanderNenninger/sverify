@@ -741,11 +741,10 @@ def _(mo):
     * A filter below a projection guards too, because the projection only
       sees rows that passed. `n != 0` leaves `MIN / -1` open, and `n > 0`
       closes it.
-    * `n != 0` inside the same `AND` is no guard: DuckDB and Polars evaluate both operands,
-      so `qty % n` runs on the `n = 0` row
-      ([eager AND and OR](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-guards.md#guards)). The report flags the error inside the
-      `AND` and suggests guarding the operation itself with the `CASE` above.
-    * An earlier filter is no guard either. An optimizer may merge the two
+    * `n != 0` before `qty % n` in the same `AND` guards it: sverify reads
+      `p AND q` so that `q` runs only where `p` is not FALSE
+      ([guards](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-guards.md#guards)).
+    * An earlier filter is no guard. An optimizer may merge the two
       filters into one `AND`. Lean models that (`Rel.loose`) and reports
       the error.
     * `round(amount)` becomes a cast to `BIGINT`, which fails on `1e30` and

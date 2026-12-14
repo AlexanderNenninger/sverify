@@ -205,8 +205,11 @@ Where several ranges would do, the report shows one of them. For
   says every non-NULL `cust` occurs in `customers.id` (checked on the data,
   like `unique`). `to` also takes a pair of names, `("customers", "id")`.
   Nothing proves a foreign key in `ensures`, so it stays an assumption.
-  With it, a `LEFT JOIN` from `cust` to a per-key aggregate of `customers`
-  gives every left row a match. The aggregate's columns then stay as
+  With it, and with `cust` known to be non-NULL (a non-nullable column, or
+  `'"cust" IS NOT NULL'` in `requires`), a `LEFT JOIN` from `cust` to a
+  per-key aggregate of `customers` gives every left row a match. A row whose
+  `cust` is NULL passes the foreign key and gets NULLs from the join, so
+  without that the step isn't taken. The aggregate's columns then stay as
   non-NULL as they are on their own, as for a `SUM` of a non-NULL column
   over a group. The report says "left join on a foreign key", and the step
   is conditional on the portable semantics. Without the foreign key, the column stays
@@ -223,8 +226,9 @@ Where several ranges would do, the report shows one of them. For
   give the same rows.
 
 * _ASOF joins:_ `sv.asof_join(left, right, on="ts", by="device",
-  tolerance=...)` matches each row with the latest earlier row of the other
-  table. It is built from a range join and `ROW_NUMBER`, and the checker
+  tolerance=...)` matches each row with the latest row of the other table
+  at or before it, so a row at the same time matches
+  ([`asof.py`](../python/src/sverify/asof.py)). It is built from a range join and `ROW_NUMBER`, and the checker
   checks it like any plan. Each engine runs it in one sorted pass: DuckDB as
   its `ASOF JOIN`
   ([duckdb-asof-join](../engines/duckdb/facts/duckdb-asof-join.json)), Polars

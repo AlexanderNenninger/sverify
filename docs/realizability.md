@@ -4,7 +4,7 @@
      `substrait-check --realizability`; tests/test_realizability.py checks it. -->
 
 For each engine and each option of the catalogue, how a plan verified under the
-reference runs there: `obligations reference E` of
+portable semantics runs there: `obligations reference E` of
 [core-semantics.md](core-semantics.md#obligations-option-by-option), computed
 from the portable profile's choices and tools and the engine's choices and observation
 rows (`SubstraitLean/Obligations.lean`). A row is per option, or per function
@@ -17,7 +17,7 @@ group where a profile chooses by group.
   (D18), such as rows as a multiset; a postcondition that observes more needs
   the row's shim, or the plan is refused there.
 - observed (tolerance): within the plan's float bound (#85) of a result the
-  reference allows, a tolerance being an observation of doubles.
+  portable semantics allows, a tolerance being an observation of doubles.
 - precondition: the engine differs only where the portable semantics raises, so a plan
   verified never to raise never reaches the difference; where the precondition
   is checked on the data, its guard stays.
@@ -100,7 +100,7 @@ Rows per evidence level:
 
 12 shims (1 argument, 10 expression, 1 sort). Its run is proved sound by `Engine.duckdb_sound`, under `Engine.NoRaiseSide`.
 
-| Group | Option | Reference's tool | Reference | DuckDB | Case | Level | Evidence |
+| Group | Option | Portable tool | Portable | DuckDB | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
 | every | `overflow` | raise | `ERROR` | `ERROR` | native | proof | proved `Lowering.duckdb_exact`; [duckdb-R1](../engines/duckdb/facts/duckdb-R1.json), [duckdb-R15-int-arith](../engines/duckdb/facts/duckdb-R15-int-arith.json), [duckdb-R1-min](../engines/duckdb/facts/duckdb-R1-min.json), [duckdb-R15-int-modulus](../engines/duckdb/facts/duckdb-R15-int-modulus.json) |
 | int.arith | `overflow` | raise | `ERROR` | `ERROR` | native; stated `SILENT`, `SATURATE`: not native | proof | proved `Lowering.duckdb_exact`; [duckdb-R1](../engines/duckdb/facts/duckdb-R1.json), [duckdb-R15-int-arith](../engines/duckdb/facts/duckdb-R15-int-arith.json), [duckdb-R1-min](../engines/duckdb/facts/duckdb-R1-min.json), [duckdb-R15-int-modulus](../engines/duckdb/facts/duckdb-R15-int-modulus.json) |
@@ -181,7 +181,7 @@ Rows per evidence level:
 
 16 shims (2 argument, 12 expression, 2 sort). Its run is proved sound by `Engine.polars_sound`, under `Engine.PolarsSide`.
 
-| Group | Option | Reference's tool | Reference | Polars | Case | Level | Evidence |
+| Group | Option | Portable tool | Portable | Polars | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
 | every | `overflow` | raise | `ERROR` | `SILENT` | precondition: every result fits its declared width: proved from the inferred bounds (#244), or a SUM's checked on the data (#316) | proof | proved `Rel.polars_sound`; [polars-int-arith](../engines/polars/facts/polars-int-arith.json), [polars-int-divide](../engines/polars/facts/polars-int-divide.json), [polars-int-abs](../engines/polars/facts/polars-int-abs.json), [polars-int-mod-overflow](../engines/polars/facts/polars-int-mod-overflow.json) |
 | int.arith | `overflow` | raise | `ERROR` | `SILENT` | precondition: every result fits its declared width: proved from the inferred bounds (#244), or a SUM's checked on the data (#316); stated `SATURATE`: not native | proof | proved `Rel.polars_sound`; [polars-int-arith](../engines/polars/facts/polars-int-arith.json), [polars-int-divide](../engines/polars/facts/polars-int-divide.json), [polars-int-abs](../engines/polars/facts/polars-int-abs.json), [polars-int-mod-overflow](../engines/polars/facts/polars-int-mod-overflow.json) |
@@ -276,7 +276,7 @@ Refused on Polars, with no expression there:
 
 12 shims (1 argument, 8 expression, 3 sort). Its run is proved sound by `Engine.spark_sound`, under `Engine.SparkSide`.
 
-| Group | Option | Reference's tool | Reference | Spark | Case | Level | Evidence |
+| Group | Option | Portable tool | Portable | Spark | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
 | every | `overflow` | raise | `ERROR` | `ERROR` | native | proof | proved `Rel.spark_sound`; [spark-int-arith](../engines/spark/facts/spark-int-arith.json), [spark-int-abs](../engines/spark/facts/spark-int-abs.json), [spark-int-modulus](../engines/spark/facts/spark-int-modulus.json), [spark-int-pow](../engines/spark/facts/spark-int-pow.json) |
 | int.arith | `overflow` | raise | `ERROR` | `ERROR` | native; stated `SILENT`, `SATURATE`: not native | proof | proved `Rel.spark_sound`; [spark-int-arith](../engines/spark/facts/spark-int-arith.json), [spark-int-abs](../engines/spark/facts/spark-int-abs.json), [spark-int-modulus](../engines/spark/facts/spark-int-modulus.json), [spark-int-pow](../engines/spark/facts/spark-int-pow.json) |
