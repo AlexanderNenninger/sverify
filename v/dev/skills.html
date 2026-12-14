@@ -192,7 +192,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="./semantics/reference-semantics.html">
+    <a class="dropdown-item" href="./semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -517,7 +517,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-205"><a href="#cb1-205" aria-hidden="true" tabindex="-1"></a>  subset so far (SELECT, WHERE, joins, subqueries and CTEs, GROUP BY with</span>
 <span id="cb1-206"><a href="#cb1-206" aria-hidden="true" tabindex="-1"></a>  grouping sets, windows, set operations, ORDER BY, LIMIT, CASE, CAST and</span>
 <span id="cb1-207"><a href="#cb1-207" aria-hidden="true" tabindex="-1"></a>  common functions): write the rest in Ibis. In DuckDB's SQL, <span class="in">`/`</span> divides as</span>
-<span id="cb1-208"><a href="#cb1-208" aria-hidden="true" tabindex="-1"></a>  doubles; integer division is <span class="in">`//`</span>. Checks use sverify's reference semantics</span>
+<span id="cb1-208"><a href="#cb1-208" aria-hidden="true" tabindex="-1"></a>  doubles; integer division is <span class="in">`//`</span>. Checks use sverify's portable semantics</span>
 <span id="cb1-209"><a href="#cb1-209" aria-hidden="true" tabindex="-1"></a>  unless you pass <span class="in">`semantics="duckdb"`</span> (to <span class="in">`sv.sql`</span>, <span class="in">`sv.verify`</span> or</span>
 <span id="cb1-210"><a href="#cb1-210" aria-hidden="true" tabindex="-1"></a>  <span class="in">`@sv.transform`</span>), which models DuckDB's NaN and <span class="in">`±inf`</span>.</span>
 <span id="cb1-211"><a href="#cb1-211" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Counts across rows are not tracked, so <span class="in">`COUNT(*) &gt;= 1`</span> per group and</span>
@@ -1286,11 +1286,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb6-88"><a href="#cb6-88" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-89"><a href="#cb6-89" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Snowflake and Spark tables have no row order. Under the default</span>
 <span id="cb6-90"><a href="#cb6-90" aria-hidden="true" tabindex="-1"></a>  lenses (<span class="in">`rows="multiset"`</span>) the SQL leaves ties and the rows of a</span>
-<span id="cb6-91"><a href="#cb6-91" aria-hidden="true" tabindex="-1"></a>  <span class="in">`LIMIT`</span> open, as the reference does, and writes no ordinal: a plan's last</span>
+<span id="cb6-91"><a href="#cb6-91" aria-hidden="true" tabindex="-1"></a>  <span class="in">`LIMIT`</span> open, as the portable semantics does, and writes no ordinal: a plan's last</span>
 <span id="cb6-92"><a href="#cb6-92" aria-hidden="true" tabindex="-1"></a>  sort orders its result, and the report's <span class="in">`deterministic`</span> says whether a</span>
 <span id="cb6-93"><a href="#cb6-93" aria-hidden="true" tabindex="-1"></a>  rerun can return other rows. Lenses with <span class="in">`rows="sequence"`</span> ask for</span>
 <span id="cb6-94"><a href="#cb6-94" aria-hidden="true" tabindex="-1"></a>  the model's list order, which these engines refuse. <span class="in">`SUM`</span> or <span class="in">`AVG`</span> of</span>
-<span id="cb6-95"><a href="#cb6-95" aria-hidden="true" tabindex="-1"></a>  doubles is Spark's own, within the plan's bound of the reference's sum.</span>
+<span id="cb6-95"><a href="#cb6-95" aria-hidden="true" tabindex="-1"></a>  doubles is Spark's own, within the plan's bound of the portable profile's sum.</span>
 <span id="cb6-96"><a href="#cb6-96" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Snowflake has no interval type: interval-valued expressions are refused.</span>
 <span id="cb6-97"><a href="#cb6-97" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>The warehouse setup the SQL assumes: Snowflake time columns are</span>
 <span id="cb6-98"><a href="#cb6-98" aria-hidden="true" tabindex="-1"></a>  <span class="in">`TIMESTAMP_NTZ`</span>, strings have no collation, names are quoted lower case;</span>
@@ -1356,15 +1356,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Doubles have one zero (−0.0 is 0.0) and one NaN, equal to itself and</span>
 <span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a>  above every number, in comparisons, joins, grouping and sorts. <span class="in">`SUM`</span> and</span>
 <span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a>  <span class="in">`AVG`</span> of doubles run natively on every engine, each within the plan's</span>
-<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>  bound of the reference's correctly rounded sum; the default observation</span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>  bound of the portable profile's correctly rounded sum; the default observation</span>
 <span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a>  compares them within that bound (<span class="in">`floats="plan"`</span>).</span>
-<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Order: ties and the rows of a <span class="in">`LIMIT`</span> are open, as the reference leaves</span>
+<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Order: ties and the rows of a <span class="in">`LIMIT`</span> are open, as the portable semantics leaves</span>
 <span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a>  them (<span class="in">`rows="multiset"`</span>): the sort's keys order the rows, and a plan's last</span>
 <span id="cb7-21"><a href="#cb7-21" aria-hidden="true" tabindex="-1"></a>  sort orders its result. Lenses with <span class="in">`rows="sequence"`</span> carry the</span>
 <span id="cb7-22"><a href="#cb7-22" aria-hidden="true" tabindex="-1"></a>  model's row order in an ordinal column on DuckDB and refuses on Snowflake</span>
 <span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a>  and Spark.</span>
 <span id="cb7-24"><a href="#cb7-24" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Strings count characters, Unicode code points whatever their bytes</span>
-<span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a>  (<span class="co">[</span><span class="ot">reference semantics</span><span class="co">](https://github.com/AlexanderNenninger/sverify/blob/main/docs/reference-semantics.md#strings)</span>),</span>
+<span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a>  (<span class="co">[</span><span class="ot">portable semantics</span><span class="co">](https://github.com/AlexanderNenninger/sverify/blob/main/docs/portable-semantics.md#strings)</span>),</span>
 <span id="cb7-26"><a href="#cb7-26" aria-hidden="true" tabindex="-1"></a>  in lengths, positions and <span class="in">`substring`</span>; <span class="in">`LIKE`</span> names its escape character.</span>
 <span id="cb7-27"><a href="#cb7-27" aria-hidden="true" tabindex="-1"></a><span class="ss">* </span>Time: timestamps are microseconds without a time zone (<span class="in">`TIMESTAMP_NTZ`</span></span>
 <span id="cb7-28"><a href="#cb7-28" aria-hidden="true" tabindex="-1"></a>  on Snowflake and Spark); <span class="in">`date_part`</span> and <span class="in">`date_trunc`</span> follow the model's</span>

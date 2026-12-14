@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="The checker, the reference semantics and the engines, in a page">
+<meta name="description" content="The checker, the portable semantics and the engines, in a page">
 
 <title>What sverify proves – sverify (dev)</title>
 <style>
@@ -95,13 +95,13 @@ ul.task-list li input[type="checkbox"] {
   <link rel="alternate" type="text/markdown" href="what-sverify-proves.md">
   <meta property="og:type" content="website">
   <meta property="og:title" content="What sverify proves – sverify (dev)">
-  <meta property="og:description" content="The checker, the reference semantics and the engines, in a page">
+  <meta property="og:description" content="The checker, the portable semantics and the engines, in a page">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/design/what-sverify-proves.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="What sverify proves – sverify (dev)">
-  <meta name="twitter:description" content="The checker, the reference semantics and the engines, in a page">
+  <meta name="twitter:description" content="The checker, the portable semantics and the engines, in a page">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -158,7 +158,7 @@ ul.task-list li input[type="checkbox"] {
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -339,7 +339,7 @@ ul.task-list li input[type="checkbox"] {
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#reference-semantics-and-engines" id="toc-reference-semantics-and-engines" class="nav-link active" data-scroll-target="#reference-semantics-and-engines">Reference semantics and engines</a></li>
+  <li><a href="#portable-semantics-and-engines" id="toc-portable-semantics-and-engines" class="nav-link active" data-scroll-target="#portable-semantics-and-engines">Portable semantics and engines</a></li>
   </ul>
 </nav>
     </div>
@@ -353,7 +353,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    The checker, the reference semantics and the engines, in a page
+    The checker, the portable semantics and the engines, in a page
   </div>
 </div>
 
@@ -390,7 +390,7 @@ main section.level2 {
 <li><p>A route takes the proof to the engine. With <code>route="auto"</code>, sverify runs the plan on DuckDB, Polars or Spark by one of four routes:</p>
 <ul>
 <li><code>native</code>: the plan was proved under the engine’s own profile.</li>
-<li><code>translated</code>: through the reference’s translation.</li>
+<li><code>translated</code>: through the portable profile’s translation.</li>
 <li><code>transfer</code>: a check that the engine’s choices are within the proof’s.</li>
 <li><code>recheck</code>: the checker proves the plan again under the engine’s profile.</li>
 </ul>
@@ -399,10 +399,10 @@ main section.level2 {
 <li><p>Postconditions say what the result’s consumer observes. By default, that is doubles within the plan’s bound (<code>floats="plan"</code>), which the report prints. <a href="../design/float-bounds.html">Float error bounds</a> proves the bounds over the reals. <a href="../design/trusted-base.html">What is trusted</a> lists the step from them to the report’s bound, and how far the models are tested. <code>sv.equivalent(floats=sv.within(abs=1e-6))</code> states a tolerance, which <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> checks against that bound. <code>sv.equivalent</code> also states rows as a sequence or a multiset, and one zero. A sink states what a rerun must reproduce (<code>reproducible=</code>), and sverify refuses a refresh whose engine can’t promise it.</p></li>
 <li><p>Sverify keeps results up to date from the changes. It reads them from Delta’s Change Data Feed or Iceberg’s appends, through delta plans proved equal to a full recompute (<a href="../design/proved-theorems.html#incremental-view-maintenance">the theorem</a>). It writes the results to sinks exactly once, with the contract attached.</p></li>
 </ul>
-<section id="reference-semantics-and-engines" class="level1">
-<h1>Reference semantics and engines</h1>
-<p>By default sverify checks a plan against the reference semantics, written in Lean. <a href="../semantics/reference-semantics.html#principles">The reference semantics</a> gives its four principles and its choices.</p>
-<p>The reference raises where engines disagree on an answer (<a href="../design/rejections.html">the raise set</a>), so a proved plan runs alike on each engine. Among those cases are an operation on finite doubles that overflows to <code>±∞</code>, <code>power(-inf, 0.5)</code>, a <code>MEDIAN</code> between <code>-inf</code> and <code>+inf</code>, and a constant subexpression that raises. <code>AND</code> and <code>OR</code> evaluate both operands, as DuckDB and Polars do. A plan proved under the reference creates no NaN and no <code>±∞</code> its inputs did not hold.</p>
+<section id="portable-semantics-and-engines" class="level1">
+<h1>Portable semantics and engines</h1>
+<p>By default sverify checks a plan against the portable semantics, written in Lean. <a href="../semantics/portable-semantics.html#principles">The portable semantics</a> gives its four principles and its choices.</p>
+<p>The portable semantics raises where engines disagree on an answer (<a href="../design/rejections.html">the raise set</a>), so a proved plan runs alike on each engine. Among those cases are an operation on finite doubles that overflows to <code>±∞</code>, <code>power(-inf, 0.5)</code>, a <code>MEDIAN</code> between <code>-inf</code> and <code>+inf</code>, and a constant subexpression that raises. <code>AND</code> and <code>OR</code> evaluate both operands, as DuckDB and Polars do. A plan proved under the portable semantics creates no NaN and no <code>±∞</code> its inputs did not hold.</p>
 <p><code>semantics="duckdb"</code>, <code>"polars"</code> and <code>"spark"</code> check a plan under what that engine does. <code>semantics="substrait"</code> checks it under Substrait’s extension YAMLs, open wherever they say nothing (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-substrait-profile">the Substrait profile</a>).</p>
 <p>Sverify runs plans on DuckDB, Polars and Spark, and writes DuckDB, Spark and Snowflake SQL. <a href="../semantics/stability.html#engines">Engines</a> says which are in the 1.x promise, with their profiles and translations.</p>
 <p>Polars refuses a few things DuckDB runs, among them <code>md5</code>, <code>sha256</code> and the black boxes. Its plugin’s <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.refuses" class="gdls-link gdls-code">refuses</a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/__init__.py"><code>sverify_polars</code></a>) gives each refusal’s reason. A function another engine’s plugin lists under <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.functions" class="gdls-link gdls-code">functions</a> runs only on the engines that list it (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_support.py"><code>_support.py</code></a>). Each refusal’s message names its reason or links the <a href="https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage">open coverage issues</a>.</p>

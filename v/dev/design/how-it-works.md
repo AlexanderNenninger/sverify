@@ -133,11 +133,11 @@ An incremental view works in three steps:
 - the engine that plans run on;
 - Ibis tables bound to the Arrow tables (`con.table(name)`).
 
-The Ibis tables go through an in-memory Ibis DuckDB backend that views the Arrow tables. So Ibis's own `.to_pyarrow()` works, and contracts find a table's data. Tables store their doubles as the reference profile reads them ([doubles under the reference profile](#doubles-under-the-reference-profile)).
+The Ibis tables go through an in-memory Ibis DuckDB backend that views the Arrow tables. So Ibis's own `.to_pyarrow()` works, and contracts find a table's data. Tables store their doubles as the portable profile reads them ([doubles under the portable profile](#doubles-under-the-portable-profile)).
 
 On DuckDB, sverify holds a Delta or Iceberg source as a scan ([sverify._scan.Scan](../reference/engines.Scan.md#sverify.engines.Scan)). A scan records the data files sverify keeps after its own pruning and the schema. It also records the source's filter, and the rows that deletion vectors or position delete files remove, by file and row position. DuckDB reads the scan as a view over `read_parquet`. The Ibis backend views the same files, so the table never passes through Python.
 
-DuckDB casts the scan's columns to the types it gives the Arrow schema, and a column that no file has is NULL. Doubles are read as the reference profile has them. That also keeps DuckDB from trusting Parquet's NaN-free statistics ([`upstream/bugs/DD-4.json`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/DD-4.json)). The other engines get the table as Arrow: `con.rows`, or an engine other than DuckDB, reads the scan into Arrow.
+DuckDB casts the scan's columns to the types it gives the Arrow schema, and a column that no file has is NULL. Doubles are read as the portable profile has them. That also keeps DuckDB from trusting Parquet's NaN-free statistics ([`upstream/bugs/DD-4.json`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/DD-4.json)). The other engines get the table as Arrow: `con.rows`, or an engine other than DuckDB, reads the scan into Arrow.
 
 A refresh holds the table as the files of the new version, after DuckDB checks that the batch's deletes are in the old files. If those files were vacuumed, the views reading the table are recomputed on the new snapshot. `python/tests/test_io_native.py` compares both paths at every version and through refreshes.
 
@@ -149,7 +149,7 @@ An incremental view's state is a weighted table: its rows, each once, with their
 - On DuckDB, DuckDB holds the state between refreshes, and the view's rows are a DuckDB view of it. The state is a `Resident` table in DuckDB's table store. That table lives in the process's one DuckDB database, which the engine and every connection's Ibis backend share.
 - On Polars and Spark, the state is a list of Parquet parts that the engine writes and reads (`sverify._parts`).
 
-On every engine, one plan adds up states and changes (`sverify._state.Merger`), and `substrait-check` checks that plan. The plan takes the union of two weighted tables and groups it by every column. It sums the weights and leaves out the groups of weight 0. Each engine's lowering groups rows as the reference compares them, so the merge gives the same state on every engine (`python/tests/test_state.py` runs it on each).
+On every engine, one plan adds up states and changes (`sverify._state.Merger`), and `substrait-check` checks that plan. The plan takes the union of two weighted tables and groups it by every column. It sums the weights and leaves out the groups of weight 0. Each engine's lowering groups rows as the portable semantics compares them, so the merge gives the same state on every engine (`python/tests/test_state.py` runs it on each).
 
 Two kinds of view have no merge plan:
 
@@ -208,13 +208,13 @@ The contract record survives each library's own maintenance. `python/tests/test_
 Spark's own readers are outside these tests. Sverify pins pyspark 4.3. On Maven Central (2026-11-21), the newest delta-spark, 4.4.1, builds against Spark 4.2. The newest iceberg-spark-runtime, 1.12.0, builds against Spark 4.1 ([\#2140](https://github.com/AlexanderNenninger/sverify/issues/2140)).
 
 
-## Doubles under the reference profile
+## Doubles under the portable profile
 
 The core has IEEE's doubles, with both zeros and signed NaNs. Each profile chooses how to read them ([core, profiles and engines](core-and-profiles.md)).
 
-The reference profile compares doubles as users expect from SQL (PostgreSQL, DuckDB, Spark, Snowflake). In it, −0.0 equals 0.0, and every NaN is one NaN, equal to itself and above `inf` (`ONE_ZERO`, `ONE_NAN`, `NAN_IS_NAN`, NaN `GREATEST`). `-0.0 >= 0` is TRUE, and `GROUP BY`, `DISTINCT`, joins, partitions and sorts put the two zeros together, and all NaNs together.
+The portable profile compares doubles as users expect from SQL (PostgreSQL, DuckDB, Spark, Snowflake). In it, −0.0 equals 0.0, and every NaN is one NaN, equal to itself and above `inf` (`ONE_ZERO`, `ONE_NAN`, `NAN_IS_NAN`, NaN `GREATEST`). `-0.0 >= 0` is TRUE, and `GROUP BY`, `DISTINCT`, joins, partitions and sorts put the two zeros together, and all NaNs together.
 
-Elsewhere a zero and a NaN are each one [class](../semantics/reference-semantics.md#equivalence-classes): an engine may return either zero and any NaN, and every proof covers each member. Each engine is made to agree:
+Elsewhere a zero and a NaN are each one [class](../semantics/portable-semantics.md#equivalence-classes): an engine may return either zero and any NaN, and every proof covers each member. Each engine is made to agree:
 
 - DuckDB, Polars, Snowflake and Spark already compare this way. Ibis queries on a connection run on DuckDB, so they agree too.
 - [Report.to_substrait](../reference/Report.to_substrait.md#sverify.Report.to_substrait) writes each double operation `x` for other consumers as `if is_nan(x + 0.0) then NaN else x + 0.0` (ST-4), which gives every NaN the same sign and payload.
@@ -222,7 +222,7 @@ Elsewhere a zero and a NaN are each one [class](../semantics/reference-semantics
 
 ## The Ibis producer
 
-Ibis expressions become Substrait directly, without SQL. `sverify/ibis_substrait` is [ibis-substrait](https://github.com/ibis-project/ibis-substrait), vendored and ported to Ibis 12. Upstream is Apache 2.0 and was last released for Ibis 9. The producer writes the functions and encodings the Lean parser reads. Each operation means what [the Ibis frontend](../semantics/reference-semantics.md#the-ibis-frontend) says, with Ibis's type promotions written as explicit casts. That makes plans typed: `qty > amount` compares as doubles.
+Ibis expressions become Substrait directly, without SQL. `sverify/ibis_substrait` is [ibis-substrait](https://github.com/ibis-project/ibis-substrait), vendored and ported to Ibis 12. Upstream is Apache 2.0 and was last released for Ibis 9. The producer writes the functions and encodings the Lean parser reads. Each operation means what [the Ibis frontend](../semantics/portable-semantics.md#the-ibis-frontend) says, with Ibis's type promotions written as explicit casts. That makes plans typed: `qty > amount` compares as doubles.
 
 The port fixes upstream's mistakes:
 
@@ -309,7 +309,7 @@ The header of [`Safety.lean`](https://github.com/AlexanderNenninger/sverify/blob
 
 # Modelling choices
 
-[How the model holds a plan](../semantics/reference-semantics.md#how-the-model-holds-a-plan) describes how the Lean model represents and evaluates a plan. It covers positional schemas, bags as lists, the parser's rewrites, overflow, strings, elementary functions and time.
+[How the model holds a plan](../semantics/portable-semantics.md#how-the-model-holds-a-plan) describes how the Lean model represents and evaluates a plan. It covers positional schemas, bags as lists, the parser's rewrites, overflow, strings, elementary functions and time.
 
 
 # Prior work to build on

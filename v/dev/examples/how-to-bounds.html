@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -444,7 +444,7 @@ main section.level2 {
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> VerificationError</span></code></pre></div>
 <section id="inferred-bounds" class="level1">
 <h1>Inferred bounds</h1>
-<p>An overflow at the declared width is an error, so <code>amount * 2</code> on a <code>BIGINT</code> needs a bound on <code>amount</code>. Sverify infers that bound. It looks at each operation that may leave its range: <code>+</code>, <code>-</code>, <code>*</code> by a constant, negation, <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> and timestamp truncation. For each, it works out the range each input column must stay in. By default the plan is not proved until you declare the bound. The report says where the bound came from and how to fix the plan (<a href="../semantics/reference-semantics.html#errors">why inferred preconditions are errors</a>):</p>
+<p>An overflow at the declared width is an error, so <code>amount * 2</code> on a <code>BIGINT</code> needs a bound on <code>amount</code>. Sverify infers that bound. It looks at each operation that may leave its range: <code>+</code>, <code>-</code>, <code>*</code> by a constant, negation, <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> and timestamp truncation. For each, it works out the range each input column must stay in. By default the plan is not proved until you declare the bound. The report says where the bound came from and how to fix the plan (<a href="../semantics/portable-semantics.html#errors">why inferred preconditions are errors</a>):</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>]}, ensures<span class="op">=</span>[_.twice <span class="op">&gt;=</span> <span class="dv">0</span>])</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> twice(orders):</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> orders.select(orders.<span class="bu">id</span>, twice<span class="op">=</span>orders.amount <span class="op">*</span> <span class="dv">2</span>)</span>
@@ -481,7 +481,7 @@ main section.level2 {
 <p>An assumed bound is a precondition like the rest. It is checked on the data at call time and on every refresh, or proved from Delta and Iceberg file statistics. Refresh reports list it as <code>orders: (_.amount &lt; 2**62) (inferred, checked on data)</code>. Downstream nodes build on it like on any other precondition of a source.</p>
 <ul>
 <li><p>The inference is untrusted: the checker proves the contract again with the inferred bounds added, so a wrong bound makes the proof fail (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Infer.lean">analysis/Sverify/Analysis/Infer.lean</a>).</p></li>
-<li><p>Bounds are rounded inward to round numbers (<code>3 * 10**18</code>, <code>2**62</code>), and timestamp bounds to whole years. For example, <code>(ts + ibis.interval(days=1)).truncate("M")</code> needs <code>_.ts &lt; datetime(9999, 1, 1)</code>. A DATE or TIMESTAMP column lies in 0001-01-01 to 9999-12-31 by its type, and reading one outside fails (<a href="../semantics/reference-semantics.html#temporal">calendar functions</a>). So a column read needs no bound.</p></li>
+<li><p>Bounds are rounded inward to round numbers (<code>3 * 10**18</code>, <code>2**62</code>), and timestamp bounds to whole years. For example, <code>(ts + ibis.interval(days=1)).truncate("M")</code> needs <code>_.ts &lt; datetime(9999, 1, 1)</code>. A DATE or TIMESTAMP column lies in 0001-01-01 to 9999-12-31 by its type, and reading one outside fails (<a href="../semantics/portable-semantics.html#temporal">calendar functions</a>). So a column read needs no bound.</p></li>
 <li><p>Other runtime errors get preconditions the same way:</p>
 <table class="caption-top table">
 <thead>

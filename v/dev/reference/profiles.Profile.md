@@ -21,7 +21,7 @@ profiles.Profile(
 ```
 
 
-`Profile.duckdb`, `Profile.polars`, …): one concept with Lean's [Profile](profiles.Profile.md#sverify.profiles.Profile), here with the versions and settings it assumes, its translation from the reference and the facts the Python side reads. The reference is no plugin's.
+`Profile.duckdb`, `Profile.polars`, …): one concept with Lean's [Profile](profiles.Profile.md#sverify.profiles.Profile), here with the versions and settings it assumes, its translation from the portable semantics and the facts the Python side reads. The portable semantics is no plugin's.
 
 
 ## Parameter Attributes
@@ -37,7 +37,7 @@ The engine versions its facts were probed at. Empty for a profile the checker ca
 The engine settings the profile assumes, checked before a routed run.
 
 `translation: str = ``""`  
-The translation from the reference to the engine, with what makes it sound, as a route line names it. Empty: no translation of its own, so a route takes the reference's.
+The translation from the portable profile to the engine, with what makes it sound, as a route line names it. Empty: no translation of its own, so a route takes the portable profile's.
 
 `guard_free_theorem: str = ``""`  
 The theorem that covers `Runtime.run_tables(..., guard_free=True)`, as the checker names it (`"guard_free_theorem"`); empty: no guard-free run.

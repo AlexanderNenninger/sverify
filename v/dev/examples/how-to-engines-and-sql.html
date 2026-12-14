@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -474,14 +474,14 @@ main section.level2 {
 <ul>
 <li>Snowflake: time columns are <code>TIMESTAMP_NTZ</code>, strings have no collation, and tables and columns have quoted lower-case names. Snowflake has no interval type, so interval-valued expressions are refused there.</li>
 <li>Spark and Databricks: the session uses the settings of <code>sverify_spark.dialect.SPARK_CONF</code> (ANSI mode, a pinned time zone, NTZ timestamps, case-sensitive names), and strings use the default <code>UTF8_BINARY</code> collation.</li>
-<li>Both have no row order. <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> writes sorts, <code>LIMIT</code> and windows with ties and a <code>LIMIT</code>’s rows open, as the reference allows (<code>rows="multiset"</code>, the default for these engines). It refuses <code>rows="sequence"</code>, the reference’s list order, unless the report is <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a>: the contract has a key on the order columns, which <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> reads from the report.</li>
-<li>On both, a <code>SUM</code> or <code>AVG</code> of doubles runs natively, within the plan’s bound of the reference’s correctly rounded sum.</li>
+<li>Both have no row order. <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> writes sorts, <code>LIMIT</code> and windows with ties and a <code>LIMIT</code>’s rows open, as the portable semantics allows (<code>rows="multiset"</code>, the default for these engines). It refuses <code>rows="sequence"</code>, the portable profile’s list order, unless the report is <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a>: the contract has a key on the order columns, which <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> reads from the report.</li>
+<li>On both, a <code>SUM</code> or <code>AVG</code> of doubles runs natively, within the plan’s bound of the portable profile’s correctly rounded sum.</li>
 </ul>
-<p><a href="../design/engine-profiles.html">Engine profiles</a> says how the engine translations relate to the reference semantics.</p>
+<p><a href="../design/engine-profiles.html">Engine profiles</a> says how the engine translations relate to the portable semantics.</p>
 </section>
 <section id="integer-division-in-ibis-and-sql" class="level1">
 <h1>Integer division in Ibis and SQL</h1>
-<p>Ibis’s <code>//</code> is <code>FloorDivide</code> and rounds toward minus infinity. Ibis’s <code>%</code> and SQL’s <code>//</code> and <code>%</code> truncate toward zero. So the pair <code>x // d</code> and <code>x % d</code> splits a negative <code>x</code> into a quotient and remainder that do not add back up under the reference. Sverify follows each operator as its front end defines it. On <code>x = -7</code>, with <code>d = 2</code>:</p>
+<p>Ibis’s <code>//</code> is <code>FloorDivide</code> and rounds toward minus infinity. Ibis’s <code>%</code> and SQL’s <code>//</code> and <code>%</code> truncate toward zero. So the pair <code>x // d</code> and <code>x % d</code> splits a negative <code>x</code> into a quotient and remainder that do not add back up under the portable semantics. Sverify follows each operator as its front end defines it. On <code>x = -7</code>, with <code>d = 2</code>:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -499,18 +499,18 @@ main section.level2 {
 <td>no</td>
 </tr>
 <tr class="even">
-<td>SQL through <code>sv.sql</code> or <code>sv.verify</code>, reference</td>
+<td>SQL through <code>sv.sql</code> or <code>sv.verify</code>, portable</td>
 <td>-3 (truncated)</td>
 <td>-1</td>
 <td>yes</td>
 </tr>
 </tbody>
 </table>
-<p>A plan that splits milliseconds into seconds and a remainder with <code>t.ms // 1000</code> and <code>t.ms % 1000</code> gets the identity only for non-negative <code>ms</code>. State <code>_.ms &gt;= 0</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, or write the plan in SQL, where both operators truncate. When one plan uses Ibis <code>//</code> and <code>%</code> on the same operands under the reference or DuckDB’s semantics, its report carries a hint that names the pair. <a href="https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/tasks/t7b_div_mod.py"><code>t7b_div_mod.py</code></a> reproduces the table.</p>
+<p>A plan that splits milliseconds into seconds and a remainder with <code>t.ms // 1000</code> and <code>t.ms % 1000</code> gets the identity only for non-negative <code>ms</code>. State <code>_.ms &gt;= 0</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, or write the plan in SQL, where both operators truncate. When one plan uses Ibis <code>//</code> and <code>%</code> on the same operands under the portable semantics or DuckDB’s semantics, its report carries a hint that names the pair. <a href="https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/tasks/t7b_div_mod.py"><code>t7b_div_mod.py</code></a> reproduces the table.</p>
 </section>
 <section id="routes-classes-and-profiles" class="level1">
 <h1>Routes, classes and profiles</h1>
-<p>A proof is about the plan under one semantics, called a profile. The profile is sverify’s reference by default. <code>semantics="duckdb"</code> is what DuckDB does, and <code>semantics="substrait"</code> is Substrait’s extension YAMLs, open wherever they say nothing. Each profile narrows one core, which leaves open every point where engines or Substrait differ (<a href="../design/core-and-profiles.html">core, profiles and engines</a>).</p>
+<p>A proof is about the plan under one semantics, called a profile. The profile is the portable profile by default. <code>semantics="duckdb"</code> is what DuckDB does, and <code>semantics="substrait"</code> is Substrait’s extension YAMLs, open wherever they say nothing. Each profile narrows one core, which leaves open every point where engines or Substrait differ (<a href="../design/core-and-profiles.html">core, profiles and engines</a>).</p>
 <p>An engine computes its own semantics, so running a proved plan raises a question: does the proof hold for what the engine computes? A route answers it. <code>report.run(con, engine, route="auto")</code> and <code>node.refresh(engine=..., route="auto")</code> pick one of four routes, and run the plan only if one applies:</p>
 <table class="caption-top table">
 <thead>
@@ -526,7 +526,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>translated</code></td>
-<td>the plan was proved under the reference, and sverify’s translation to the engine writes the reference’s choices (the expression lowering and its shims proved against each engine’s model, the writer tested: <a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>). Before 0.6 this route was <a href="../reference/io.Resolver.html#sverify.io.Resolver.reference" class="gdls-link gdls-code">reference</a>; that spelling raises <code>ValueError</code></td>
+<td>the plan was proved under the portable semantics, and sverify’s translation to the engine writes the portable profile’s choices (the expression lowering and its shims proved against each engine’s model, the writer tested: <a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>). Before 0.6 this route was <a href="../reference/io.Resolver.html#sverify.io.Resolver.reference" class="gdls-link gdls-code">reference</a>; that spelling raises <code>ValueError</code></td>
 </tr>
 <tr class="odd">
 <td><code>transfer</code></td>
@@ -570,13 +570,13 @@ main section.level2 {
 <p>A proof “on the engine’s model” proves the model the engine’s facts describe, and those facts say the engine is that model. Before the plan runs, its preconditions, the inferred bounds and the assumed <code>SUM</code>s are checked on the data. A batch that breaks one raises <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>.</p>
 <p>A refusal names its reason: the options where the engine’s choices differ, with the facts that record them (the <a href="../ledgers/">ledgers</a> list every fact). To get past a refusal, do one of these:</p>
 <ul>
-<li>Verify under the reference (the default, <code>semantics="portable"</code>) in place of an engine’s profile. Its translation shims most differences.</li>
+<li>Verify under the portable semantics (the default, <code>semantics="portable"</code>) in place of an engine’s profile. Its translation shims most differences.</li>
 <li>State the lenses that hide the difference: <code>rows="multiset"</code> for row order, <code>zeros="canon"</code> for the sign of a zero.</li>
 <li><a href="#fixing-a-zeros-or-a-nans-member">Fix the member</a> of a zero or a NaN in the plan. A sum in another order is within the plan’s bound, which a run accepts by default.</li>
-<li>Add the precondition the reference raises on, such as a bound on a column, so the plan never meets the difference.</li>
+<li>Add the precondition the portable semantics raises on, such as a bound on a column, so the plan never meets the difference.</li>
 <li>Run on the other engine, or pass <code>route="translated"</code> (or another) to see why that one fails.</li>
 </ul>
-<p><code>report.run(..., reproducible=sv.equivalent())</code>, like a sink’s <code>reproducible=</code>, asks for a determined result, which fixes the order of ties (<a href="../semantics/reference-semantics.html#tie-order-and-determinism">tie order</a>). It refuses a plan whose result is not determined up to row order. The reason names each window, ordered aggregate or <code>LIMIT</code> where ties stay open (<code>str(report)</code>), with the <code>sv.unique(...)</code> that would close them (<code>report.ties</code>). Without <code>reproducible=</code>, the plan runs with the engine’s own order of the ties, which every proof covers.</p>
+<p><code>report.run(..., reproducible=sv.equivalent())</code>, like a sink’s <code>reproducible=</code>, asks for a determined result, which fixes the order of ties (<a href="../semantics/portable-semantics.html#tie-order-and-determinism">tie order</a>). It refuses a plan whose result is not determined up to row order. The reason names each window, ordered aggregate or <code>LIMIT</code> where ties stay open (<code>str(report)</code>), with the <code>sv.unique(...)</code> that would close them (<code>report.ties</code>). Without <code>reproducible=</code>, the plan runs with the engine’s own order of the ties, which every proof covers.</p>
 <p><a href="../examples/examples.html#7-a-plan-checked-under-duckdbs-profile">Step 7 of Getting started</a> shows a transfer and a refusal, and <a href="../design/verifying.html">how a route is chosen</a> gives the rules behind them.</p>
 <p>A postcondition can name what the result’s consumer observes:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>readings <span class="op">=</span> sv.<span class="ex">connect</span>()</span>
@@ -590,7 +590,7 @@ main section.level2 {
 <span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>duckdb_result <span class="op">=</span> means.run(readings, <span class="st">"duckdb"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
 <span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>polars_result <span class="op">=</span> means.run(readings, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
 <span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>means.lenses.equal(duckdb_result, polars_result)  <span class="co"># True</span></span></code></pre></div>
-<p>Polars sums doubles in its own order, so its mean is within the plan’s bound of the reference’s. Here the bound is about <code>2.2e-4</code>, from the bounds on <code>x</code> and the row cap (<code>--contract</code>’s <code>epsilon</code>, <code>SubstraitLean/Epsilon.lean</code>). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.</p>
+<p>Polars sums doubles in its own order, so its mean is within the plan’s bound of the portable profile’s. Here the bound is about <code>2.2e-4</code>, from the bounds on <code>x</code> and the row cap (<code>--contract</code>’s <code>epsilon</code>, <code>SubstraitLean/Epsilon.lean</code>). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.</p>
 <p>Doubles follow one model. Without <code>sv.equivalent</code> in <code>ensures</code>, the default lenses apply (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation">the table</a>):</p>
 <ul>
 <li>rows and list elements are multisets;</li>
@@ -610,12 +610,12 @@ main section.level2 {
 </ul>
 <p><a href="../reference/types.Lenses.html#sverify.types.Lenses.refines" class="gdls-link gdls-code">Lenses.refines</a> orders lenses component by component.</p>
 <p>A postcondition that reads what the lenses ignore, such as <code>_.mean_x &lt;= 100</code> under a float tolerance, is reported with <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.ignores" class="gdls-link gdls-code">Postcondition.ignores</a>. <code>sv.approx(_.mean_x &lt;= 100)</code> allows for the tolerance. The checker names the components each condition’s value depends on, from the columns it reads. A condition that depends on none the lenses ignore holds on every result equal to a proved one up to the lenses. A comparison with a constant narrowed by the tolerance, <code>x ≤ c - ε</code> for <code>x ≤ c</code>, keeps the original on every such result.</p>
-<p>A postcondition is proved on every result the reference allows, and <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.allowed" class="gdls-link gdls-code">Postcondition.allowed</a> says so. A double <code>SUM</code> or <code>AVG</code> is one value, the exact sum rounded once, so this covers postconditions that read it. A postcondition that reads a statistical aggregate, whose value is still a choice of the reference, is proved of the plan’s own value, and <code>sv.approx</code> allows for the bound.</p>
+<p>A postcondition is proved on every result the portable semantics allows, and <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.allowed" class="gdls-link gdls-code">Postcondition.allowed</a> says so. A double <code>SUM</code> or <code>AVG</code> is one value, the exact sum rounded once, so this covers postconditions that read it. A postcondition that reads a statistical aggregate, whose value is still a choice of the portable semantics, is proved of the plan’s own value, and <code>sv.approx</code> allows for the bound.</p>
 <p>The bound grows with the row cap and the values. For a <code>SUM</code> of <code>n</code> values of at most <code>M</code> in absolute value it is about <code>2.2e-16 · n² · M</code>, and for an <code>AVG</code> that divided by <code>n</code> (<code>2.2e-4</code> above, with <code>n = M = 10⁶</code>). Tighter <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> give a tighter bound (<a href="../design/float-bounds.html">float bounds</a>).</p>
 </section>
 <section id="fixing-a-zeros-or-a-nans-member" class="level1">
 <h1>Fixing a zero’s or a NaN’s member</h1>
-<p>An engine may return <code>-0.0</code> or <code>0.0</code> for a zero, and any NaN for a NaN (<a href="../semantics/reference-semantics.html#equivalence-classes">equivalence classes</a>). The default lenses read one zero and one NaN, so the member matters only where a consumer asks for the bits: <code>zeros="exact"</code> in <code>sv.equivalent</code>, as <code>reproducible=</code> of <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> or of a sink. There a plan whose result is one of its input doubles is refused. Such a result comes from <code>MIN</code>, <code>MAX</code>, <code>QUANTILE_DISC</code>, or a <code>GROUP BY</code> or <code>DISTINCT</code> key of doubles. So is a double <code>SUM</code>, <code>AVG</code> or <code>QUANTILE_CONT</code>, whose zero comes from the engine’s order of additions (<a href="https://github.com/AlexanderNenninger/sverify/issues/3683">#3683</a>). The reason gives the projection that fixes the member:</p>
+<p>An engine may return <code>-0.0</code> or <code>0.0</code> for a zero, and any NaN for a NaN (<a href="../semantics/portable-semantics.html#equivalence-classes">equivalence classes</a>). The default lenses read one zero and one NaN, so the member matters only where a consumer asks for the bits: <code>zeros="exact"</code> in <code>sv.equivalent</code>, as <code>reproducible=</code> of <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> or of a sink. There a plan whose result is one of its input doubles is refused. Such a result comes from <code>MIN</code>, <code>MAX</code>, <code>QUANTILE_DISC</code>, or a <code>GROUP BY</code> or <code>DISTINCT</code> key of doubles. So is a double <code>SUM</code>, <code>AVG</code> or <code>QUANTILE_CONT</code>, whose zero comes from the engine’s order of additions (<a href="https://github.com/AlexanderNenninger/sverify/issues/3683">#3683</a>). The reason gives the projection that fixes the member:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> RouteError</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>picked <span class="op">=</span> <span class="st">"(SELECT k, MIN(x) AS m FROM t GROUP BY k) AS s"</span></span>
@@ -628,7 +628,7 @@ main section.level2 {
 <span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> RouteError <span class="im">as</span> err:</span>
 <span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(err)</span>
 <span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="co"># refused on duckdb: a rerun must give the same result: equivalent() reads the members of a class of doubles, and the plan picks one at the aggregate at relation 0: MIN($1) keeps any member of a class of doubles (0.0 and -0.0, the NaNs); a projection above it fixes the member: CASE WHEN c = 0.0 THEN 0.0 WHEN isnan(c) THEN CAST('NaN' AS DOUBLE) ELSE c </span><span class="re">END</span><span class="co">, with c the column of MIN($1)</span></span></code></pre></div>
-<p>Write that projection over the picked column, and the plan gives one value for each class. Every zero becomes <code>0.0</code> and every NaN the one NaN literal, which keeps its bits on each engine (<a href="../semantics/reference-semantics.html#equivalence-classes">equivalence classes</a>).</p>
+<p>Write that projection over the picked column, and the plan gives one value for each class. Every zero becomes <code>0.0</code> and every NaN the one NaN literal, which keeps its bits on each engine (<a href="../semantics/portable-semantics.html#equivalence-classes">equivalence classes</a>).</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>tie <span class="op">=</span> <span class="st">"CASE WHEN m = 0.0 THEN 0.0 WHEN isnan(m) THEN CAST('NaN' AS DOUBLE) ELSE m END"</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>tied <span class="op">=</span> sv.verify(<span class="ss">f"SELECT k, </span><span class="sc">{</span>tie<span class="sc">}</span><span class="ss"> AS m FROM </span><span class="sc">{</span>picked<span class="sc">}</span><span class="ss">"</span>, tables<span class="op">=</span>schema)</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(tied.deterministic)  <span class="co"># True</span></span>
@@ -656,7 +656,7 @@ main section.level2 {
 <span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"customer"</span>: <span class="st">"bob"</span>, <span class="st">"total"</span>: <span class="dv">5</span>},</span>
 <span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"customer"</span>: <span class="st">"cy"</span>, <span class="st">"total"</span>: <span class="dv">50</span>},</span>
 <span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>]</span></code></pre></div>
-<p>Pass inputs by their SQL names in one mapping, for example <code>sv.sql(query, tables={"orders": orders, "customers": customers})</code>. The SQL is DuckDB’s. Sverify plans it itself, through SQLGlot, with sverify’s reference semantics (<code>semantics="portable"</code>, the default) or DuckDB’s (<code>semantics="duckdb"</code>). It reads a subset of SQL so far (<a href="../semantics/reference-semantics.html#what-the-sql-lift-reads">what the SQL lift reads</a>).</p>
+<p>Pass inputs by their SQL names in one mapping, for example <code>sv.sql(query, tables={"orders": orders, "customers": customers})</code>. The SQL is DuckDB’s. Sverify plans it itself, through SQLGlot, with sverify’s portable semantics (<code>semantics="portable"</code>, the default) or DuckDB’s (<code>semantics="duckdb"</code>). It reads a subset of SQL so far (<a href="../semantics/portable-semantics.html#what-the-sql-lift-reads">what the SQL lift reads</a>).</p>
 <p><code>sverify check</code> reads a Python file, or a <code>.sql</code> file of one query with <code>--schema</code> for its tables (<a href="../examples/how-to-command-line.html#the-command-line">The command line</a>). A directory with a <code>dbt_project.yml</code> goes to <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md">sverify-dbt</a>.</p>
 
 

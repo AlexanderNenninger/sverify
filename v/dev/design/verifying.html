@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Under the reference or under an engine’s profile">
+<meta name="description" content="Under the portable semantics or under an engine’s profile">
 
 <title>Verifying: the two paths – sverify (dev)</title>
 <style>
@@ -96,13 +96,13 @@ ul.task-list li input[type="checkbox"] {
   <link rel="alternate" type="text/markdown" href="verifying.md">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Verifying: the two paths – sverify (dev)">
-  <meta property="og:description" content="Under the reference or under an engine’s profile">
+  <meta property="og:description" content="Under the portable semantics or under an engine’s profile">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/design/verifying.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Verifying: the two paths – sverify (dev)">
-  <meta name="twitter:description" content="Under the reference or under an engine’s profile">
+  <meta name="twitter:description" content="Under the portable semantics or under an engine’s profile">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -159,7 +159,7 @@ ul.task-list li input[type="checkbox"] {
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -340,7 +340,7 @@ ul.task-list li input[type="checkbox"] {
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#under-the-reference" id="toc-under-the-reference" class="nav-link active" data-scroll-target="#under-the-reference">Under the reference</a></li>
+  <li><a href="#under-the-portable-semantics" id="toc-under-the-portable-semantics" class="nav-link active" data-scroll-target="#under-the-portable-semantics">Under the portable semantics</a></li>
   <li><a href="#under-an-engine" id="toc-under-an-engine" class="nav-link" data-scroll-target="#under-an-engine">Under an engine</a></li>
   <li><a href="#choosing-a-path" id="toc-choosing-a-path" class="nav-link" data-scroll-target="#choosing-a-path">Choosing a path</a></li>
   <li><a href="#what-the-report-says" id="toc-what-the-report-says" class="nav-link" data-scroll-target="#what-the-report-says">What the report says</a></li>
@@ -357,7 +357,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    Under the reference or under an engine’s profile
+    Under the portable semantics or under an engine’s profile
   </div>
 </div>
 
@@ -388,14 +388,14 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>Sverify proves a plan in one of two ways. Under the reference, the default, it proves the plan once and carries the proof to each engine through a translation (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>). Under an engine’s own profile, it proves what that one engine computes. The <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> argument of <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> picks the path, and the report says which one a run took.</p>
-<section id="under-the-reference" class="level1">
-<h1>Under the reference</h1>
-<p>By default, sverify proves the plan under the reference profile (<a href="../design/core-and-profiles.html">The core and the profiles</a>). That is what <code>sv.verify(plan)</code> and <code>@sv.transform(...)</code> do, and what <code>semantics="portable"</code> asks for:</p>
+<p>Sverify proves a plan in one of two ways. Under the portable semantics, the default, it proves the plan once and carries the proof to each engine through a translation (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>). Under an engine’s own profile, it proves what that one engine computes. The <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> argument of <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> picks the path, and the report says which one a run took.</p>
+<section id="under-the-portable-semantics" class="level1">
+<h1>Under the portable semantics</h1>
+<p>By default, sverify proves the plan under the portable profile (<a href="../design/core-and-profiles.html">The core and the profiles</a>). That is what <code>sv.verify(plan)</code> and <code>@sv.transform(...)</code> do, and what <code>semantics="portable"</code> asks for:</p>
 <ul>
-<li>The proof is strict. Where engines disagree on an edge case (overflow, division by zero, a NaN or <code>±∞</code> an operation creates), the reference raises, and the plan is proved only where its preconditions rule that case out (<a href="../design/rejections.html">the raise set</a>).</li>
-<li>One proof carries to every engine. A run on DuckDB, Polars or Spark takes the route <code>translated</code>. Sverify writes the plan for the engine with every choice spelled out. It adds a shim wherever the engine’s value differs from the reference’s (a truncating division, a NULL placement). Lean theorems prove each engine’s expression lowering, shims included, against a model of the engine’s functions. The writer that prints the lowered plan, with its joins, windows and row numbering, is tested (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md">the proofs</a>; <a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>).</li>
-<li>The reference leaves some choices open, such as the order of tied rows or the order of a sum of doubles. Each engine’s pick is one the proof covers, or within the plan’s bound on doubles.</li>
+<li>The proof is strict. Where engines disagree on an edge case (overflow, division by zero, a NaN or <code>±∞</code> an operation creates), the portable semantics raises, and the plan is proved only where its preconditions rule that case out (<a href="../design/rejections.html">the raise set</a>).</li>
+<li>One proof carries to every engine. A run on DuckDB, Polars or Spark takes the route <code>translated</code>. Sverify writes the plan for the engine with every choice spelled out. It adds a shim wherever the engine’s value differs from the portable profile’s (a truncating division, a NULL placement). Lean theorems prove each engine’s expression lowering, shims included, against a model of the engine’s functions. The writer that prints the lowered plan, with its joins, windows and row numbering, is tested (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md">the proofs</a>; <a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>).</li>
+<li>The portable semantics leaves some choices open, such as the order of tied rows or the order of a sum of doubles. Each engine’s pick is one the proof covers, or within the plan’s bound on doubles.</li>
 </ul>
 <p>Use this path for a plan that must run on more than one engine, or that may move between engines later.</p>
 </section>
@@ -403,7 +403,7 @@ main section.level2 {
 <h1>Under an engine</h1>
 <p><code>semantics="duckdb"</code> proves the plan under that engine’s profile, and <code>semantics="substrait"</code> under Substrait’s:</p>
 <ul>
-<li>The proof is about what that engine computes. A plan whose meaning depends on the engine can be proved here and not under the reference. Under <code>semantics="polars"</code>, integer <code>%</code> floors, so <code>-7 % 2</code> is <code>1</code> and <code>_.odd &gt;= 0</code> holds. The reference does not prove it.</li>
+<li>The proof is about what that engine computes. A plan whose meaning depends on the engine can be proved here and not under the portable semantics. Under <code>semantics="polars"</code>, integer <code>%</code> floors, so <code>-7 % 2</code> is <code>1</code> and <code>_.odd &gt;= 0</code> holds. The portable semantics does not prove it.</li>
 <li>Under <code>semantics="duckdb"</code>, a run on DuckDB takes the route <code>native</code>: the engine runs its own operations, with no shim.</li>
 <li>A run on an engine other than the one the proof is for takes one of two routes:
 <ul>
@@ -411,10 +411,10 @@ main section.level2 {
 <li><code>recheck</code>, which proves the plan again under the other engine’s profile.</li>
 </ul>
 Where neither applies, sverify refuses the run.</li>
-<li><code>semantics="substrait"</code> proves a plan under Substrait’s extension YAMLs, open wherever they say nothing. Sverify proves it under the reference and checks that Substrait allows nothing more at the options the plan reads. Where Substrait allows more, the report names those options and the plan is unproved.</li>
+<li><code>semantics="substrait"</code> proves a plan under Substrait’s extension YAMLs, open wherever they say nothing. Sverify proves it under the portable semantics and checks that Substrait allows nothing more at the options the plan reads. Where Substrait allows more, the report names those options and the plan is unproved.</li>
 </ul>
 <p>Under <code>semantics="spark"</code> or <code>semantics="polars"</code>, the report gives the verdict under the engine’s own profile as <code>Report.meaning</code>. The rest of the report is the portable route’s, and the route to those engines is <code>translated</code> (<a href="../design/engine-profiles.html#the-engines-own-report">the engine’s own report</a>).</p>
-<p><code>sv.sql</code> reads SQL in the dialect its <code>dialect=</code> argument names, DuckDB’s by default; sverify-spark adds Spark SQL. Sverify verifies it under the reference like everything else. With <code>semantics="duckdb"</code>, sverify reads a <code>sv.sql</code> node as DuckDB computes it.</p>
+<p><code>sv.sql</code> reads SQL in the dialect its <code>dialect=</code> argument names, DuckDB’s by default; sverify-spark adds Spark SQL. Sverify verifies it under the portable semantics like everything else. With <code>semantics="duckdb"</code>, sverify reads a <code>sv.sql</code> node as DuckDB computes it.</p>
 </section>
 <section id="choosing-a-path" class="level1">
 <h1>Choosing a path</h1>
@@ -465,7 +465,7 @@ Where neither applies, sverify refuses the run.</li>
 <li><code>route.evidence</code> says what the options the plan reads on that engine rest on: a Lean proof about the engine’s model (<a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>), or tests and probes (<code>tested</code>). <code>route.theorems</code> names the proofs, and <code>route.engine_facts</code> the engine facts behind them. The writer is tested on every route.</li>
 <li>A refusal raises <a href="../reference/errors.RouteError.html#sverify.errors.RouteError" class="gdls-link gdls-code">sverify.errors.RouteError</a> and names its reason: the options where the engine’s choices differ, with the facts that record them. A plan verified under one engine and run on another says which <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> would carry over: <code>verify with semantics='portable' to run on duckdb</code>.</li>
 </ul>
-<p><a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a> has the details and what to do about a refusal. <a href="../semantics/reference-semantics.html">The reference semantics</a> states what each option does under the reference.</p>
+<p><a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a> has the details and what to do about a refusal. <a href="../semantics/portable-semantics.html">The portable semantics</a> states what each option does under the portable semantics.</p>
 
 
 </section>

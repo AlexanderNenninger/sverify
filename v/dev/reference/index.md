@@ -546,7 +546,7 @@ The engines of `sverify.engines.ENGINES` that can run here: the
 A Flight server that keeps tables as numbered batch logs in memory,
 
 [testing.LeanRaised](testing.LeanRaised.md#sverify.testing.LeanRaised)  
-The reference raises on a row of the plan (`Expr.evalP`), where `Rel.eval`
+The portable semantics raises on a row of the plan (`Expr.evalP`), where `Rel.eval`
 
 
 ## Command line

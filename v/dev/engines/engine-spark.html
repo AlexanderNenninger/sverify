@@ -193,7 +193,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -357,25 +357,25 @@ main section.level2 {
 </section>
 <section id="what-sverify-proves-on-spark" class="level1">
 <h1>What sverify proves on Spark</h1>
-<p>Sverify verifies a plan under the reference profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the reference computes. For any plan with its guards kept, Spark returns those rows or raises where the reference may raise. The SQL writer is tested against the reference and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
+<p>Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For any plan with its guards kept, Spark returns those rows or raises where the portable semantics may raise. The SQL writer is tested against the portable semantics and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
 </section>
 <section id="the-profile-in-plain-words" class="level1">
 <h1>The profile in plain words</h1>
 <p>Spark’s profile states what Spark 4.3 computes under <code>SPARK_CONF</code>, from its <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines/spark/facts">facts</a>:</p>
 <ul>
-<li>Under ANSI mode, integer overflow and a zero divisor raise, as the reference does (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-arith.json">int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-divide.json">int-divide</a>). Integer <code>div</code> and <code>%</code> truncate (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">int-modulus</a>); <code>/</code> divides as doubles.</li>
+<li>Under ANSI mode, integer overflow and a zero divisor raise, as the portable semantics does (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-arith.json">int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-divide.json">int-divide</a>). Integer <code>div</code> and <code>%</code> truncate (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-int-modulus.json">int-modulus</a>); <code>/</code> divides as doubles.</li>
 <li>A double divided by zero raises (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-divide.json">double-divide</a>).</li>
 <li>NULLs sort first ascending and last descending (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-null-order.json">null-order</a>).</li>
 <li>Integer <code>AVG</code> is a <code>DOUBLE</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-avg-int.json">avg-int</a>).</li>
 <li>Decimals follow Hive’s result types and round half up (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-arith.json">decimal-arith</a>).</li>
 <li>Regular expressions are <code>java.util.regex</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-regex.json">regex</a>).</li>
 </ul>
-<p>The profile stands beside the others; it refines neither DuckDB’s nor Polars’s nor the reference (<a href="../design/engine-profiles.html#spark-as-a-profile">Engine profiles</a>).</p>
+<p>The profile stands beside the others; it refines neither DuckDB’s nor Polars’s nor the portable semantics (<a href="../design/engine-profiles.html#spark-as-a-profile">Engine profiles</a>).</p>
 </section>
 <section id="shims" class="level1">
 <h1>Shims</h1>
 <!-- shims:start -->
-<p>Spark gives the reference’s value natively for 31 options. For the rest, the translation applies 12 shims, each proved to give the reference’s value:</p>
+<p>Spark gives the portable profile’s value natively for 31 options. For the rest, the translation applies 12 shims, each proved to give the portable profile’s value:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -406,7 +406,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.decimal_cast" class="gdls-link gdls-code">decimal_cast</a></td>
-<td>writes a double-to-decimal cast as the reference rounds it</td>
+<td>writes a double-to-decimal cast as the portable semantics rounds it</td>
 <td>expression</td>
 <td>cast.dec: <code>decimal_rescale</code></td>
 </tr>
@@ -430,7 +430,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>writer_sort</code></td>
-<td>sorts on the keys, so that ties are picked by the reference’s order</td>
+<td>sorts on the keys, so that ties are picked by the portable profile’s order</td>
 <td>sort</td>
 <td>agg.first: <code>tie_pick</code>, agg.list: <code>tie_order</code></td>
 </tr>
@@ -448,13 +448,13 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td><code>collect_nulls_empty</code></td>
-<td>writes list aggregates over NULLs and empty groups as the reference states them</td>
+<td>writes list aggregates over NULLs and empty groups as the portable semantics states them</td>
 <td>expression</td>
 <td>agg.list: <code>empty_group_aggregates</code></td>
 </tr>
 <tr class="even">
 <td><code>agg_nulls</code></td>
-<td>writes <code>FIRST</code> over NULLs as the reference states it</td>
+<td>writes <code>FIRST</code> over NULLs as the portable semantics states it</td>
 <td>expression</td>
 <td>agg.first: <code>agg_nulls</code></td>
 </tr>
@@ -467,7 +467,7 @@ main section.level2 {
 <h1>Known engine differences</h1>
 <ul>
 <li>A <code>BIGINT</code> <code>SUM</code> raises as soon as a partial sum leaves 64 bits, which depends on row order (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-sum-int.json">sum-int</a>).</li>
-<li>Spark’s cast of a double to a decimal rounds the double’s shortest text, so <code>CAST(0.145 AS DECIMAL(10,2))</code> is 0.15 where the reference gives 0.14 (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-to-decimal.json">double-to-decimal</a>, <a href="../design/engine-profiles.html#spark-as-a-profile">Engine profiles</a>).</li>
+<li>Spark’s cast of a double to a decimal rounds the double’s shortest text, so <code>CAST(0.145 AS DECIMAL(10,2))</code> is 0.15 where the portable semantics gives 0.14 (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-to-decimal.json">double-to-decimal</a>, <a href="../design/engine-profiles.html#spark-as-a-profile">Engine profiles</a>).</li>
 <li>Past 38 digits Spark cuts a decimal’s scale to no less than 6 (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-arith.json">decimal-arith</a>).</li>
 <li><code>TIME</code> casts and arithmetic need <code>spark.sql.timeType.enabled</code>, which <code>SPARK_CONF</code> sets and Spark 4.3 leaves off (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-time-type.json">time-type</a>).</li>
 <li>The parser refuses a statement nested about 80 levels deep (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-exec-parser-depth.json">exec-parser-depth</a>); sverify then raises <a href="../reference/sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a> naming the fact.</li>

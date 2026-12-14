@@ -40,7 +40,7 @@ Sverify refuses a transform whose contract is not proved when the transform is a
   - no runtime error is possible;
   - no needed precondition is missing;
   - the chosen tolerance is one some engine's doubles meet;
-  - under `semantics="substrait"`, Substrait allows nothing more than the reference at any option the plan reads, so the proof holds under Substrait's profile;
+  - under `semantics="substrait"`, Substrait allows nothing more than the portable semantics at any option the plan reads, so the proof holds under Substrait's profile;
   - the report assumes nothing that a run checks on the data.
 
   `proved_with_checks` is the same with `report.assumed` non-empty. Every run that finishes satisfies the postconditions, and a run stops where a check fails on the data. Anything else is [unproved](../reference/Report.unproved.md#sverify.Report.unproved). `bool(report.verdict)` raises `TypeError`, so compare the value you expect. `str(report)` starts with the verdict in words: [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), `proved with checks:` and the number of assumptions a run checks, or `NOT proved:` and what is missing, counted.
@@ -50,7 +50,7 @@ Sverify refuses a transform whose contract is not proved when the transform is a
 - What is known about the output. `report.facts` holds facts per column. `report.output` holds the types, not nullable where a column is never NULL. `report.rows` is a bound on the output's rows from the inputs' row caps.
 - The semantics. `report.semantics` is the profile the proof is under ([Verifying: the two paths](verifying.md)).
 - The lenses. `report.lenses` is what the result's consumer observes. By default that is rows as a multiset and doubles within the plan's bound; `ensures` can state otherwise with `sv.equivalent(...)`. The lenses print with the bound (`equivalent(elements='multiset', floats=plan, ≤ 1.1e-10, zeros='canon')`). Every component's default is in [the default observation](https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation).
-- Determinism. `report.deterministic` is false in two cases. Rows may tie in the order of a window, an ordered aggregate or a `LIMIT`. Or the reference leaves a value open: the median of doubles, or which member of a class of doubles a `DISTINCT`, a group key, `MIN`, `MAX` or `QUANTILE_DISC` keeps. The proof then holds for every choice. `report.notes` names where the choices stay open and the key that would close the ties.
+- Determinism. `report.deterministic` is false in two cases. Rows may tie in the order of a window, an ordered aggregate or a `LIMIT`. Or the portable semantics leaves a value open: the median of doubles, or which member of a class of doubles a `DISTINCT`, a group key, `MIN`, `MAX` or `QUANTILE_DISC` keeps. The proof then holds for every choice. `report.notes` names where the choices stay open and the key that would close the ties.
 
 
 # What each claim rests on

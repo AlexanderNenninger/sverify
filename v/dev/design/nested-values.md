@@ -34,7 +34,7 @@ inductive Value where
 
   Only nested NULLs see that position. Sort keys place top-level NULLs by `NULLS FIRST/LAST` before comparing values, and `MIN`/`MAX` skip them. `Value.le` stays a total order, proved by mutual recursion over values and lists (`Value.le_trans`, `Value.le_total`, `Value.le_antisymm`).
 
-- The comparison operators `<` and `<=` on lists are three-valued. `MIN` and `MAX` of lists order them as `ORDER BY` does ([Nested lists and structs](../semantics/reference-semantics.md#nested-lists-and-structs)). DuckDB says `[1, NULL] < [1, 2]` and `[NULL] < [1]` are FALSE.
+- The comparison operators `<` and `<=` on lists are three-valued. `MIN` and `MAX` of lists order them as `ORDER BY` does ([Nested lists and structs](../semantics/portable-semantics.md#nested-lists-and-structs)). DuckDB says `[1, NULL] < [1, 2]` and `[NULL] < [1]` are FALSE.
 
 
 # Abstract values
@@ -65,11 +65,11 @@ The abstraction does not describe relations between the elements of one list (so
 
 A list built from rows is determined only when the aggregate orders the rows. Substrait orders them with `AggregateFunction.sorts`, and Ibis with `collect(order_by=…)`. In the model, `Measure` gains `sort : List SortKey` (columns of the input). The group's rows are sorted stably before they are collected.
 
-Without a sort, `Rel.eval` collects in list order, which is the deterministic profile's order. The reference allows every order ([tie order](../semantics/reference-semantics.md#tie-order-and-determinism)). Such a plan still checks, and its postconditions are proved for every order. The abstract value of the result says nothing about its elements, so no fact about element order is proved.
+Without a sort, `Rel.eval` collects in list order, which is the deterministic profile's order. The portable semantics allows every order ([tie order](../semantics/portable-semantics.md#tie-order-and-determinism)). Such a plan still checks, and its postconditions are proved for every order. The abstract value of the result says nothing about its elements, so no fact about element order is proved.
 
 The differential tests compare unordered collects as multisets. The report marks the result as not [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic) and names the aggregate in `tie_places`.
 
-Ibis writes `array_agg` with the filter `x IS NOT NULL`. The model's measure skips NULLs, as every other measure does. DuckDB's `list(x)` keeps NULLs, and the SQL lift reads it as `flatten(array_agg([x]))` ([NULLs and order](../semantics/reference-semantics.md#nulls-and-order)). [collect](../reference/sql.Dialect.md#sverify.sql.Dialect.collect) is not decomposable, so it is neither sharded nor maintained incrementally.
+Ibis writes `array_agg` with the filter `x IS NOT NULL`. The model's measure skips NULLs, as every other measure does. DuckDB's `list(x)` keeps NULLs, and the SQL lift reads it as `flatten(array_agg([x]))` ([NULLs and order](../semantics/portable-semantics.md#nulls-and-order)). [collect](../reference/sql.Dialect.md#sverify.sql.Dialect.collect) is not decomposable, so it is neither sharded nor maintained incrementally.
 
 
 # Unnest
@@ -123,7 +123,7 @@ To change a struct's field types, cast its fields and read them with `s.a`. Or b
 
 `Expr.hof f l body` is a higher-order function of the list `l` (`functions_list.yaml`). The functions are `any_match`, `all_match`, [transform](../reference/transform.md#sverify.transform) and `filter`. `any_match` and `all_match` OR and AND the predicate's results in Kleene logic, and give `FALSE` and `TRUE` for `[]`. `filter` keeps the elements the predicate is `TRUE` for. Each function is `NULL` for a NULL list (`HoFn.apply`).
 
-Lambdas have lexical scope ([lexical scope](../semantics/reference-semantics.md#nested-lists-and-structs)). The body is evaluated on `x :: row`. It reads its parameter as field 0 and the row's column `i` as field `i + 1`. A nested lambda reads its own parameter as 0 and the outer one as 1.
+Lambdas have lexical scope ([lexical scope](../semantics/portable-semantics.md#nested-lists-and-structs)). The body is evaluated on `x :: row`. It reads its parameter as field 0 and the row's column `i` as field `i + 1`. A nested lambda reads its own parameter as 0 and the outer one as 1.
 
 The functions that renumber a row's columns also renumber a body under one binder (`mapFields`, `shift`, `subst`, `dropCols`). The analyses read a body over the element in front of the row, that is, over the list's elements, without facts. Ibis's `contains(v)` still takes a constant `v`. Polars runs lambdas that read only their parameter, since `pl.element()` sees nothing else, and refuses the others.
 

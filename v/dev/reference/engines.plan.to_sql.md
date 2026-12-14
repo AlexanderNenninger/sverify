@@ -31,10 +31,10 @@ The engine to write SQL for, by name (`"duckdb"`, `"snowflake"`, `"spark"`), or 
 Promise that windows have no ties on their PARTITION BY and ORDER BY columns (`Report.deterministic`). Default: False.
 
 `finite: bool = ``True`  
-Write the check that finite doubles do not overflow to `±∞`, the reference's precondition (#575). Default: True; False for a plan verified with `semantics="duckdb"`.
+Write the check that finite doubles do not overflow to `±∞`, the portable profile's precondition (#575). Default: True; False for a plan verified with `semantics="duckdb"`.
 
 `rows: Literal[``"sequence", `<span class="st">`"multiset"``] | None`</span>` = None`  
-`"multiset"` leaves the order of rows open where the reference does; `"sequence"` writes the reference's order. Default: what the engine's runner writes.
+`"multiset"` leaves the order of rows open where the portable semantics does; `"sequence"` writes the portable profile's order. Default: what the engine's runner writes.
 
 
 ## Returns

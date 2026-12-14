@@ -56,7 +56,7 @@ For an unproved condition with `on_unproved="check"`: it is checked on the outpu
 For an unproved condition, the preconditions on the inputs that [requires](ContractedTransform.md#sverify.ContractedTransform.requires) does not state and under which the checker proves it, one [Needed](types.Needed.md#sverify.types.Needed) each: those its proof used where sverify inferred them ([reason](types.Postcondition.md#sverify.types.Postcondition.reason) is `"needs"`, under `verify(on_inferred="error")`), or those the checker suggests (`_.x * 2 <= 100` holds with `_.x <= 50`). The set is sufficient, not claimed minimal: where the proof used inferred preconditions it lists every inferred bound of the report, not only those this condition's proof used. Never assumed: adding them is the author's choice ([Report.suggested_requires](Report.suggested_requires.md#sverify.Report.suggested_requires) adds the inferred ones).
 
 `ignores: tuple[str, …] = ()`  
-The components of the observation (`sv.equivalent`) the condition depends on but the observation ignores (D12, \#444): the proof under the reference does not carry to an engine whose result is only equal up to the observation. Empty for a condition the observation keeps.
+The components of the observation (`sv.equivalent`) the condition depends on but the observation ignores (D12, \#444): the proof under the portable semantics does not carry to an engine whose result is only equal up to the observation. Empty for a condition the observation keeps.
 
 `reads: tuple[str, …] | None = None`  
 The output columns the condition reads; None where that is not known (every column).
@@ -71,7 +71,7 @@ What the checker reports the condition ignores (#1071), the same components as [
 The engines where [robust](types.Postcondition.md#sverify.types.Postcondition.robust) is a theorem: their sums keep the sign (`FloatBounds.StdModel.TreeSum.sign`). On the others it rests on the engine's facts, and a route there is tested.
 
 `allowed: bool = ``False`  
-Proved on every result the reference allows, whichever values the plan's open measures take (`QUANTILE_CONT`, a black box). The checker's proofs cover them all (`check_proved_allowed`, `check_keys_sound_allowed`), so it equals [proved](types.Meaning.md#sverify.types.Meaning.proved); an answer that does not say so leaves it false, and the condition then fails closed (`open_measure`).
+Proved on every result the portable semantics allows, whichever values the plan's open measures take (`QUANTILE_CONT`, a black box). The checker's proofs cover them all (`check_proved_allowed`, `check_keys_sound_allowed`), so it equals [proved](types.Meaning.md#sverify.types.Meaning.proved); an answer that does not say so leaves it false, and the condition then fails closed (`open_measure`).
 
 `depends: tuple[str, …] | None = None`  
 The components of an observation the condition's value depends on, as the checker computes them from the columns it reads (`Expr.depends`, `core/Sverify/Core/Robust.lean`): an observation that coarsens none of them keeps the condition TRUE (`Expr.robust_of_depends`). None where the checker does not know them.
@@ -89,16 +89,16 @@ The condition as it was given in `ensures` (a SQL string, an Ibis expression, `u
 Proved only with the preconditions sverify inferred: the stated ones alone do not prove it ([verify](verify.md#sverify.verify) sets [needs](Report.needs.md#sverify.Report.needs) from it, \#701).
 
 `_open_measure: str | None = None`  
-Proved on the orders of the rows, where the plan has an open measure and the condition is not [allowed](types.Postcondition.md#sverify.types.Postcondition.allowed) (ruling 377): why, one clause per measure, as "`quantile_cont(x)` may give another double between the two neighbours, and the proof covers one". The verdict covers every result the reference allows (`verdict_proved_sound` needs `closed`), so it is not proved.
+Proved on the orders of the rows, where the plan has an open measure and the condition is not [allowed](types.Postcondition.md#sverify.types.Postcondition.allowed) (ruling 377): why, one clause per measure, as "`quantile_cont(x)` may give another double between the two neighbours, and the proof covers one". The verdict covers every result the portable semantics allows (`verdict_proved_sound` needs `closed`), so it is not proved.
 
 `detail: str | None = None`  
 Why it is not proved, in the user's terms, where the report found more than the checker's value says (`_key_reasons`, `_null_reasons`, \#688): [why](types.Route.md#sverify.types.Route.why) reads it first.
 
 `_profile_open: tuple[str, …] = ()`  
-Proved under the reference, and not under the engine's own profile the report's verdict is under (`semantics="duckdb"`, ruling 375): the options that profile leaves open with no basis.
+Proved under the portable semantics, and not under the engine's own profile the report's verdict is under (`semantics="duckdb"`, ruling 375): the options that profile leaves open with no basis.
 
 `_profile_why: str | None = None`  
-With `_profile_open`, why in words: the options the profile pins to a value other than the reference's, which the proof does not cover yet, and those it leaves open (#3175).
+With `_profile_open`, why in words: the options the profile pins to a value other than the portable profile's, which the proof does not cover yet, and those it leaves open (#3175).
 
 `ties: bool = ``False`  
 Unproved only because rows may tie: the checker proves it where every window orders its rows totally (`Report.ties` names where they may not). The counterexample search is skipped for it (#691).
@@ -163,7 +163,7 @@ is proved and independent of the observation ([portable](types.Postcondition.md#
 - `"may_be_false"`: it may be FALSE on some rows (and maybe NULL).
 - `"may_be_null"`: it may be NULL on some rows, and is never FALSE.
 - `"not_proved_kind"`: a condition sverify checks on data only ([references](references.md#sverify.references), [rows_per](rows_per.md#sverify.rows_per), [arrives_within](arrives_within.md#sverify.arrives_within)).
-- `"profile_open"`: it holds under the portable semantics, and the engine's own profile the verdict is under (`semantics="duckdb"`) sets an option the plan reads to another value than the reference's, or allows other values there, and the proof does not cover that yet.
+- `"profile_open"`: it holds under the portable semantics, and the engine's own profile the verdict is under (`semantics="duckdb"`) sets an option the plan reads to another value than the portable profile's, or allows other values there, and the proof does not cover that yet.
 - `"unknown"`: Lean knows nothing that decides it.
 
 

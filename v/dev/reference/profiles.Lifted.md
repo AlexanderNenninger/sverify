@@ -26,7 +26,7 @@ The Substrait plan, as protobuf JSON.
 The query's output schema.
 
 `differences: tuple[DialectDifference, …] = ()`  
-Where the reference reads the text differently from DuckDB (`sverify._dialect`).
+Where the portable semantics reads the text differently from DuckDB (`sverify._dialect`).
 
 `context: Mapping[str, Any] | None = None`  
 The Ibis types of `sverify_context`'s columns where the plan reads it (D80): the caller supplies that input, one row, bound once per run.

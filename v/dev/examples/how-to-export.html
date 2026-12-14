@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -436,7 +436,7 @@ main section.level2 {
 <p><code>report.to_substrait(format="json" | "binary")</code> returns a proved plan for any conforming Substrait consumer, with the conditions under which its proof holds. The plan is the one the checker proved, written for Substrait 0.106:</p>
 <ul>
 <li>Each call declares its YAML’s URN and its compound name (<code>add:i64_i64</code>), and states its output type. The types come from <code>_substrait_extensions.json</code>, which <code>python -m sverify_dev.substrait_extensions --write</code> generates from the YAMLs.</li>
-<li>Each option the proof depends on is pinned in the call’s options at the reference’s behaviour. These are <code>overflow</code>, <code>rounding</code>, <code>division_type</code>, <code>on_division_by_zero</code> and the rest the YAMLs list.</li>
+<li>Each option the proof depends on is pinned in the call’s options at the portable profile’s behaviour. These are <code>overflow</code>, <code>rounding</code>, <code>division_type</code>, <code>on_division_by_zero</code> and the rest the YAMLs list.</li>
 <li>A plan proved with <code>semantics="substrait"</code> goes out as it is. Its proof holds for every choice Substrait allows.</li>
 </ul>
 <p>A spec gap is a choice the proof uses that Substrait cannot state (<a href="../ledgers/spec-gaps.html">upstream ledger</a>). The export handles each gap in one of these ways:</p>
@@ -450,7 +450,7 @@ main section.level2 {
 <tbody>
 <tr class="odd">
 <td>ST-1, ST-2, ST-5, ST-9 (overflow), ST-11, ST-12</td>
-<td>none needed: the reference raises there, and the preconditions, which travel with the plan, rule those inputs out (<code>unexercised</code> in the manifest)</td>
+<td>none needed: the portable semantics raises there, and the preconditions, which travel with the plan, rule those inputs out (<code>unexercised</code> in the manifest)</td>
 </tr>
 <tr class="even">
 <td>ST-9 (rounding of doubles)</td>
@@ -476,7 +476,7 @@ main section.level2 {
 </table>
 <p><a href="../reference/types.Route.html#sverify.types.Route.shims" class="gdls-link gdls-code">shims</a> takes three values, applied to every gap alike:</p>
 <ul>
-<li><p><code>"apply"</code> (the default) rewrites the plan into well-specified Substrait, so that every conforming consumer gives the reference’s result. Its rewrites:</p>
+<li><p><code>"apply"</code> (the default) rewrites the plan into well-specified Substrait, so that every conforming consumer gives the portable profile’s result. Its rewrites:</p>
 <ul>
 <li>A <code>variance</code> or <code>std_dev</code> of too few values is NULL (ST-3).</li>
 <li>An equality of doubles is <code>x + 0.0 = y + 0.0 OR (is_nan(x) AND is_nan(y))</code> (ST-4).</li>

@@ -29,7 +29,7 @@ The construct as written.
 `"the query"`, or the SQL condition the construct is in.
 
 `here: str`  
-What the reference does.
+What the portable semantics does.
 
 `dialect: str`  
 What DuckDB does.

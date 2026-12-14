@@ -193,7 +193,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -453,9 +453,9 @@ main section.level2 {
 <li>the transform’s <code>ensures=[sv.equivalent(floats=sv.within(abs=...))]</code>, for the route;</li>
 <li>the sink’s <code>reproducible=sv.equivalent(floats=sv.within(abs=...))</code>, for the rerun.</li>
 </ul>
-<p>The transform’s tolerance must be at least the plan’s bound, each run’s distance to the reference. Two runs may differ by twice that bound. So the sink’s absolute tolerance must be at least twice the plan’s absolute bound, or its relative tolerance at least the plan’s relative bound. With <code>x</code> within ±1000 and <code>max_rows(1000)</code> that bound is about <code>2.2e-7</code>, so <code>abs=1e-6</code> passes both.</p>
+<p>The transform’s tolerance must be at least the plan’s bound, each run’s distance to the portable profile’s value. Two runs may differ by twice that bound. So the sink’s absolute tolerance must be at least twice the plan’s absolute bound, or its relative tolerance at least the plan’s relative bound. With <code>x</code> within ±1000 and <code>max_rows(1000)</code> that bound is about <code>2.2e-7</code>, so <code>abs=1e-6</code> passes both.</p>
 <p>Exact doubles on a rerun need doubles that are exact on the engine, so sverify refuses <code>sv.equivalent()</code> over a double <code>SUM</code> or <code>AVG</code>. The default (<code>floats="plan"</code>) or a tolerance with a row cap is met.</p>
-<p><code>sv.equivalent()</code> also reads the sign of each zero (<code>zeros="exact"</code>). Where the reference leaves the class open (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d47-raise-value-or-open-where-engines-differ">D47</a>), an engine may give either zero. Where the engine’s zero can change from run to run, sverify refuses a rerun under <code>zeros="exact"</code>. That covers <code>MIN</code>, <code>MAX</code>, keys of doubles, and a double <code>SUM</code>, <code>AVG</code> or <code>QUANTILE_CONT</code>, on every engine. On Polars it also covers <code>+</code> and <code>-</code> of doubles, whose literal kernels pick the zero by morsel.</p>
+<p><code>sv.equivalent()</code> also reads the sign of each zero (<code>zeros="exact"</code>). Where the portable semantics leaves the class open (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d47-raise-value-or-open-where-engines-differ">D47</a>), an engine may give either zero. Where the engine’s zero can change from run to run, sverify refuses a rerun under <code>zeros="exact"</code>. That covers <code>MIN</code>, <code>MAX</code>, keys of doubles, and a double <code>SUM</code>, <code>AVG</code> or <code>QUANTILE_CONT</code>, on every engine. On Polars it also covers <code>+</code> and <code>-</code> of doubles, whose literal kernels pick the zero by morsel.</p>
 <p><code>zeros="canon"</code> meets these cases. <code>zeros="exact"</code> meets them once a tie-down above the pick fixes its member on the engine (<a href="../examples/how-to-engines-and-sql.html#fixing-a-zeros-or-a-nans-member">fixing a zero’s or a NaN’s member</a>).</p>
 <p>The double sum above, on Polars:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> DeltaSink</span>

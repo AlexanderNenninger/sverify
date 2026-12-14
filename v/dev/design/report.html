@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -443,7 +443,7 @@ main section.level2 {
 <li>no runtime error is possible;</li>
 <li>no needed precondition is missing;</li>
 <li>the chosen tolerance is one some engine’s doubles meet;</li>
-<li>under <code>semantics="substrait"</code>, Substrait allows nothing more than the reference at any option the plan reads, so the proof holds under Substrait’s profile;</li>
+<li>under <code>semantics="substrait"</code>, Substrait allows nothing more than the portable semantics at any option the plan reads, so the proof holds under Substrait’s profile;</li>
 <li>the report assumes nothing that a run checks on the data.</li>
 </ul>
 <code>proved_with_checks</code> is the same with <code>report.assumed</code> non-empty. Every run that finishes satisfies the postconditions, and a run stops where a check fails on the data. Anything else is <a href="../reference/Report.unproved.html#sverify.Report.unproved" class="gdls-link gdls-code">unproved</a>. <code>bool(report.verdict)</code> raises <code>TypeError</code>, so compare the value you expect. <code>str(report)</code> starts with the verdict in words: <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, <code>proved with checks:</code> and the number of assumptions a run checks, or <code>NOT proved:</code> and what is missing, counted.</li>
@@ -453,7 +453,7 @@ main section.level2 {
 <li>What is known about the output. <code>report.facts</code> holds facts per column. <code>report.output</code> holds the types, not nullable where a column is never NULL. <code>report.rows</code> is a bound on the output’s rows from the inputs’ row caps.</li>
 <li>The semantics. <code>report.semantics</code> is the profile the proof is under (<a href="../design/verifying.html">Verifying: the two paths</a>).</li>
 <li>The lenses. <code>report.lenses</code> is what the result’s consumer observes. By default that is rows as a multiset and doubles within the plan’s bound; <code>ensures</code> can state otherwise with <code>sv.equivalent(...)</code>. The lenses print with the bound (<code>equivalent(elements='multiset', floats=plan, ≤ 1.1e-10, zeros='canon')</code>). Every component’s default is in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation">the default observation</a>.</li>
-<li>Determinism. <code>report.deterministic</code> is false in two cases. Rows may tie in the order of a window, an ordered aggregate or a <code>LIMIT</code>. Or the reference leaves a value open: the median of doubles, or which member of a class of doubles a <code>DISTINCT</code>, a group key, <code>MIN</code>, <code>MAX</code> or <code>QUANTILE_DISC</code> keeps. The proof then holds for every choice. <code>report.notes</code> names where the choices stay open and the key that would close the ties.</li>
+<li>Determinism. <code>report.deterministic</code> is false in two cases. Rows may tie in the order of a window, an ordered aggregate or a <code>LIMIT</code>. Or the portable semantics leaves a value open: the median of doubles, or which member of a class of doubles a <code>DISTINCT</code>, a group key, <code>MIN</code>, <code>MAX</code> or <code>QUANTILE_DISC</code> keeps. The proof then holds for every choice. <code>report.notes</code> names where the choices stay open and the key that would close the ties.</li>
 </ul>
 </section>
 <section id="what-each-claim-rests-on" class="level1">

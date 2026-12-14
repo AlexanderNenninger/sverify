@@ -38,7 +38,7 @@ ul.task-list li input[type="checkbox"] {
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
 <link href="../semantics/upgrading.html" rel="next">
-<link href="../semantics/reference-semantics.html" rel="prev">
+<link href="../semantics/portable-semantics.html" rel="prev">
 <link href="../favicon.svg" rel="icon" type="image/svg+xml">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -159,7 +159,7 @@ ul.task-list li input[type="checkbox"] {
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -224,8 +224,8 @@ ul.task-list li input[type="checkbox"] {
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../semantics/reference-semantics.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reference semantics</span></a>
+  <a href="../semantics/portable-semantics.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Portable semantics</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -439,11 +439,11 @@ main section.level2 {
 <li>a changelog entry that names what is refused, why, and what to write instead;</li>
 <li>an engine fact under <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> or an upstream record under <a href="https://github.com/AlexanderNenninger/sverify/tree/main/docs/upstream"><code>docs/upstream/bugs/</code></a>, with the evidence.</li>
 </ul>
-<p>Tightening the reference semantics waits for 2.0. A tightening is a change to <a href="../semantics/reference-semantics.html">the reference</a> that refuses a proof the current reference allows, such as making it raise where it returns a value. Engine profiles follow their engine’s facts, and a fact that changes a profile is a soundness fix.</p>
+<p>Tightening the portable semantics waits for 2.0. A tightening is a change to <a href="../semantics/portable-semantics.html">the portable semantics</a> that refuses a proof the current portable semantics allows, such as making it raise where it returns a value. Engine profiles follow their engine’s facts, and a fact that changes a profile is a soundness fix.</p>
 <p>The golden tests and the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/catalogue/INDEX.md">catalogue</a>’s expected results pin what is proved, so a change to a proof shows in a pull request’s diff. The expected results are in <code>catalogue/status.json</code>, which <code>tests/test_catalogue.py</code> checks.</p>
-<p>Sverify made these reference changes before 1.0, so that 1.0 starts from the tighter reference:</p>
+<p>Sverify made these changes to the portable semantics before 1.0, so that 1.0 starts from the tighter semantics:</p>
 <ul>
-<li><a href="../semantics/reference-semantics.html#aggregates-of-doubles">Correctly rounded float aggregates</a>: a <code>SUM</code>, <code>AVG</code> or statistical aggregate of doubles is the correctly rounded value of the exact sum or moments. A postcondition at a rounding boundary can move by one ulp, which <code>sv.approx</code> absorbs.</li>
+<li><a href="../semantics/portable-semantics.html#aggregates-of-doubles">Correctly rounded float aggregates</a>: a <code>SUM</code>, <code>AVG</code> or statistical aggregate of doubles is the correctly rounded value of the exact sum or moments. A postcondition at a rounding boundary can move by one ulp, which <code>sv.approx</code> absorbs.</li>
 </ul>
 </section>
 <section id="the-python-api" class="level1">
@@ -460,7 +460,7 @@ main section.level2 {
 <li><code>sverify.odcs</code></li>
 <li><code>sverify.openlineage</code></li>
 </ul>
-<p>It also holds the members without a leading underscore of the classes among them. Every type a public name returns, holds or takes is public too, so <code>sverify.types</code> names the types a report and a refresh hold. The <a href="../index.md">API reference</a> documents each public name. <code>tests/test_public_api.py</code> holds the reference, the <code>__all__</code>s and that closure equal. <code>sv.connect()</code> returns a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">sverify.engines.Connection</a>, public there.</p>
+<p>It also holds the members without a leading underscore of the classes among them. Every type a public name returns, holds or takes is public too, so <code>sverify.types</code> names the types a report and a refresh hold. The <a href="../index.md">API reference</a> documents each public name. <code>tests/test_public_api.py</code> holds the portable semantics, the <code>__all__</code>s and that closure equal. <code>sv.connect()</code> returns a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">sverify.engines.Connection</a>, public there.</p>
 <p>Two words have one meaning each in the Python API. “Verify” proves (<code>sv.verify</code>, <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.verify" class="gdls-link gdls-code">ContractedTransform.verify</a>), and “check” reads data (<code>check_requires</code>, <a href="../reference/Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">Report.check_inputs</a>, <code>proved_with_checks</code>). The commands named <code>check</code> (<code>sverify check</code>, <code>sverify-dbt check</code>) verify a project. A <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a> is a code and <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">why</a> is words, in the Python API and in the JSON sverify writes per run (<a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">Postcondition.reason</a> and <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.why" class="gdls-link gdls-code">Postcondition.why</a>, <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">Route.why</a>). A stored table’s columns and record keys keep their names (the quarantine table’s <code>_reason</code>).</p>
 <p>A check on data of a table of <code>sv.connect()</code> runs the plan the checker wrote for the condition. A check through Ibis, on a table of the caller’s own Ibis backend, reads the condition as that backend does. Which rows it flags where backends differ is outside the 1.x promise (F219).</p>
 <p>Every other module is internal, whether or not its name starts with an underscore. So are the maintainer tooling <code>sverify_dev</code> and the printed text of a report (<code>str(report)</code>). Tools read the report through its attributes or its JSON.</p>
@@ -518,7 +518,7 @@ main section.level2 {
 </section>
 <section id="engines" class="level1">
 <h1>Engines</h1>
-<p>Sverify states here, and only here, which engines it supports. The reference is the reference profile, written in Lean (<a href="../semantics/reference-semantics.html">reference semantics</a>). It is one of the profiles that narrow the core (<a href="../design/core-and-profiles.html">core, profiles and engines</a>). An engine runs a plan by a route that the checker justifies against that engine (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">routes, classes and profiles</a>).</p>
+<p>Sverify states here, and only here, which engines it supports. The portable semantics is the portable profile, written in Lean (<a href="../semantics/portable-semantics.html">portable semantics</a>). It is one of the profiles that narrow the core (<a href="../design/core-and-profiles.html">core, profiles and engines</a>). An engine runs a plan by a route that the checker justifies against that engine (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">routes, classes and profiles</a>).</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -570,11 +570,11 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p><code>semantics="portable"</code>, the default, verifies under the reference profile. Each engine is fixed to the one minor version its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>), and the <a href="../ledgers/realizability.html">realizability table</a> names the patch release.</p>
+<p><code>semantics="portable"</code>, the default, verifies under the portable profile. Each engine is fixed to the one minor version its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>), and the <a href="../ledgers/realizability.html">realizability table</a> names the patch release.</p>
 <p><a href="../design/engine-profiles.html#engines">Engine profiles</a> names the theorems behind the “Run proved sound” column. Its two conditions come from the same check: a plan with no guards meets both. The theorems cover the lowered expressions. The writer that turns them into SQL or Polars calls is tested (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
 <p><a href="../reference/engines.ENGINES.html#sverify.engines.ENGINES" class="gdls-link gdls-code">sverify.engines.ENGINES</a> names the engines in the promise that run plans on a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a>’s tables. The <a href="../ledgers/realizability.html">realizability table</a> gives, for each engine, the versions its profile describes, the class of every option and its shims.</p>
 <p>Some functions only DuckDB runs so far. The other engines refuse them, as each engine’s plugin lists them (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.functions" class="gdls-link gdls-code">ProfilePlugin.functions</a> and <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.window_functions" class="gdls-link gdls-code">window_functions</a>, read by <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_support.py"><code>_support.py</code></a>). The refusal names the reason or points to <a href="https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage">the open coverage issues</a>.</p>
-<p>DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify writes; its package (<code>engines/snowflake/</code>) brings the writer, the profile and the runner. Its SQL as input comes after 1.0 (<a href="https://github.com/AlexanderNenninger/sverify/issues/3262">#3262</a>). The Fabric Warehouse (<code>engines/fabric/</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>) is outside the 1.x promise: its T-SQL input is unreleased and it has no profile. The <code>all</code> extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle, and Lean’s model stays the reference.</p>
+<p>DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify writes; its package (<code>engines/snowflake/</code>) brings the writer, the profile and the runner. Its SQL as input comes after 1.0 (<a href="https://github.com/AlexanderNenninger/sverify/issues/3262">#3262</a>). The Fabric Warehouse (<code>engines/fabric/</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>) is outside the 1.x promise: its T-SQL input is unreleased and it has no profile. The <code>all</code> extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle, and Lean’s model stays the portable semantics.</p>
 <section id="what-inputs-and-runs-rest-on" class="level2">
 <h2 class="anchored" data-anchor-id="what-inputs-and-runs-rest-on">What inputs and runs rest on</h2>
 <p>Sverify’s inputs rest on the same evidence whichever engine runs the plan:</p>
@@ -1157,8 +1157,8 @@ main section.level2 {
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../semantics/reference-semantics.html" class="pagination-link" aria-label="Reference semantics">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Reference semantics</span>
+      <a href="../semantics/portable-semantics.html" class="pagination-link" aria-label="Portable semantics">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Portable semantics</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">

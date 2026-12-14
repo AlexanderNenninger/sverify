@@ -158,7 +158,7 @@ ul.task-list li input[type="checkbox"] {
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -888,7 +888,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 })();
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html" aria-current="page">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
-<p>Each fact records what the engine does at a pinned version, what the reference semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
+<p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
 <div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="166 facts: 104 settled, 24 handled by sverify, 38 open"><span class="lg-g-settled" style="width: 62.65%"></span><span class="lg-g-handled" style="width: 14.46%"></span><span class="lg-g-open" style="width: 22.89%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>104</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>24</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>38</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
 <nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">33</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">15</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">4</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">28</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
@@ -1849,7 +1849,7 @@ Provenance
 <dl>
 <dt>Reference</dt>
 <dd>
-Comparisons at the larger scale, exactly (<code>docs/reference-semantics.md</code>, Decimals); <code>SUM</code> of no values is NULL (<code>empty_group_aggregates</code>), which <code>sum_empty_null</code> gives.
+Comparisons at the larger scale, exactly (<code>docs/portable-semantics.md</code>, Decimals); <code>SUM</code> of no values is NULL (<code>empty_group_aggregates</code>), which <code>sum_empty_null</code> gives.
 </dd>
 <dt>Constructs</dt>
 <dd>
@@ -6150,7 +6150,7 @@ Provenance
 <dl>
 <dt>Reference</dt>
 <dd>
-<code>list_extract(l, i)</code> (reference-semantics.md, Nested) counts from 1, as DuckDB’s does.
+<code>list_extract(l, i)</code> (portable-semantics.md, Nested) counts from 1, as DuckDB’s does.
 </dd>
 <dt>Options</dt>
 <dd>
@@ -6354,7 +6354,7 @@ Provenance
 <dl>
 <dt>Reference</dt>
 <dd>
-Equality is structural, and list equality treats NULLs as equal, as grouping does (reference-semantics.md, “Equality for grouping” and Nested).
+Equality is structural, and list equality treats NULLs as equal, as grouping does (portable-semantics.md, “Equality for grouping” and Nested).
 </dd>
 <dt>Options</dt>
 <dd>
@@ -9225,7 +9225,7 @@ Provenance
 </ul></li>
 <li>2026-11-04, probe, by characterization pipeline round 4 (streaming probes): Confirms the shortcut on both engines: <code>(-inf) ** 0.5</code> is NaN when 0.5 is a literal and +inf, IEEE <code>pow</code>’s result, when it is a column. It is the probe’s only differing row of 144.</li>
 </ul>
-<p>The reference gives IEEE +inf with no domain error: <code>nanCase</code> for <code>fpow</code> (analysis/Sverify/Analysis/Safety.lean) raises only for a finite negative base to a finite non-integer exponent, and the <code>-inf</code> base is excluded; an infinity from the data passes through (docs/reference-semantics.md, the rows on creating NaN and <code>±∞</code>). So a literal 0.5 exponent on Polars gives NaN where the reference gives +inf: the writer should not emit <code>** 0.5</code> for a base that may be <code>-inf</code>, or should guard it.</p>
+<p>The reference gives IEEE +inf with no domain error: <code>nanCase</code> for <code>fpow</code> (analysis/Sverify/Analysis/Safety.lean) raises only for a finite negative base to a finite non-integer exponent, and the <code>-inf</code> base is excluded; an infinity from the data passes through (docs/portable-semantics.md, the rows on creating NaN and <code>±∞</code>). So a literal 0.5 exponent on Polars gives NaN where the reference gives +inf: the writer should not emit <code>** 0.5</code> for a base that may be <code>-inf</code>, or should guard it.</p>
 <p><code>python -m sverify_dev.probe_polars --diff --write</code> runs each observation (<code>STREAMING_OBSERVATIONS</code>, python/tools/sverify_dev/probe_polars.py) with <code>collect(engine='in-memory')</code> and <code>collect(engine='streaming')</code> and records both results. Polars 2.1.0 (Python), macOS arm64. - probe <code>Float64 ** Float64</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/probes-streaming.json"><code>engines/polars/probes/probes-streaming.json</code></a> row [-inf, 0.5]: NaN with a literal exponent (the 0.5 → sqrt shortcut), inf with a column exponent (<code>pow</code>), on the in-memory and the streaming engine alike - 2026-11-04, probe, by characterization pipeline platform run (homelab, Linux x86_64, glibc 2.39-0ubuntu8.9; scratchpad ulp_probe.py –n 3000 –seed 1, the same inputs as the macOS run): scratchpad platform_repros.py, run on both machines. Also: integer AVG of (2^53+1, 0, 0) is 3002399751580330.5 and BIGINT var_samp/var_pop of 2^53+1..3 are 6.0/4.0 on both platforms (no long double difference seen); tan(1.0391439199447632) is 1.7002787929535204 on macOS and the correctly rounded 1.7002787929535208 on Linux. - <code>SELECT signbit(sin('inf'::DOUBLE)), sin('inf'::DOUBLE)::VARCHAR, signbit(('inf'::DOUBLE) - ('inf'::DOUBLE))</code> gives <code>Linux x86_64: true, -nan, true; macOS arm64: false, nan, false</code> - Polars: pl.DataFrame({‘x’: [inf, -inf, 1.039…] * 2000}).lazy().select(pl.col(‘x’).sin()).collect(engine=e) for in-memory and streaming: bits fff8000000000000 on Linux, 7ff8000000000000 on macOS - 2026-11-04, docs, by characterization pipeline reverse pass - <a href="https://doc.rust-lang.org/nightly/std/primitive.f64.html#method.sin" class="uri">https://doc.rust-lang.org/nightly/std/primitive.f64.html#method.sin</a> Rust std: the precision of sin (and the other libm-backed methods) ‘varies by platform, Rust version’ and between invocations; it corresponds to the libc function. - <a href="https://github.com/pola-rs/polars/blob/py-2.1.0/rust-toolchain.toml#L1-L2" class="uri">https://github.com/pola-rs/polars/blob/py-2.1.0/rust-toolchain.toml#L1-L2</a> Polars py-2.1.0 builds with nightly-2026-09-01. - 2026-11-04, engine-test, by characterization pipeline reverse pass - <a href="https://github.com/pola-rs/polars/blob/py-2.1.0/.github/workflows/test-python.yml#L168-L179" class="uri">https://github.com/pola-rs/polars/blob/py-2.1.0/.github/workflows/test-python.yml#L168-L179</a> The suite runs per OS with float comparisons at rel_tol 1e-5; no upstream test pins platform-specific bits of sin, exp, log or pow. - 2026-11-30, probe, by Claude session for #2900 (Polars 2.2.0 facts): polars 2.2.0 from PyPI beside 2.1.0, one script for both, macOS arm64: Each probe and observation the fact cites gives on 2.2.0 what it gives on 2.1.0 (<code>engines/polars/probes/py-2.2.0/</code>, against Lean’s outcomes; streaming against in-memory), but for the runs that vary from run to run on both versions. - probe <code>Float64 ** Float64</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes-streaming.json"><code>engines/polars/probes/py-2.2.0/probes-streaming.json</code></a> - probe <code>Float64 ** Float64</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes.json"><code>engines/polars/probes/py-2.2.0/probes.json</code></a></p>
 </details>
 </section>
@@ -9658,7 +9658,7 @@ Provenance
 <dl>
 <dt>Reference</dt>
 <dd>
-Substrait’s cast has <code>failure_behavior: RETURN_NULL</code>; the reference honours it on DuckDB only, and other engines refuse it until #271 (<code>docs/reference-semantics.md</code>).
+Substrait’s cast has <code>failure_behavior: RETURN_NULL</code>; the reference honours it on DuckDB only, and other engines refuse it until #271 (<code>docs/portable-semantics.md</code>).
 </dd>
 <dt>Options</dt>
 <dd>

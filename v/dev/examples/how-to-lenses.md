@@ -19,7 +19,7 @@ A lens names the differences between two results that don't matter, so sverify s
 
 Two receipts for the same purchase can list the items in another order, or show a total a cent apart after rounding, and you may still count them as the same purchase. A different item never is. A lens makes that choice for one component of a result: [rows](../reference/io.Fact.md#sverify.io.Fact.rows) decides whether the order of the rows counts, and [floats](../reference/types.Lenses.md#sverify.types.Lenses.floats) how much rounding passes.
 
-An engine's result is correct when it equals, up to the lenses, a result the reference allows ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)), so the lenses decide which engine results sverify accepts.
+An engine's result is correct when it equals, up to the lenses, a result the portable semantics allows ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)), so the lenses decide which engine results sverify accepts.
 
 The examples run in order from this setup, and `python/tests/test_readme.py` checks their output:
 
@@ -138,7 +138,7 @@ print(in_order.lenses.equal(a, b))
 
 # Choosing a lens
 
-Pick the coarsest lens the result's consumer allows. Where an engine differs from the reference only in what the lens ignores, the engine runs the plan. Under a finer lens the same engine needs a shim or is refused ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)).
+Pick the coarsest lens the result's consumer allows. Where an engine differs from the portable semantics only in what the lens ignores, the engine runs the plan. Under a finer lens the same engine needs a shim or is refused ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)).
 
 Two results equal under a lens are equal under every coarser lens. In the diagram each column orders one component, finest at the bottom, and a lens is finer than another when it sits at or below it in every column:
 

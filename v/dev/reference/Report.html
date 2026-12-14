@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -1871,7 +1871,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L635-L2952" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L636-L2953" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-name">Report</span>(</span>
@@ -1972,11 +1972,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">deterministic</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>True when every result the reference allows is one up to row order and up to the member of each class of doubles (<code>-0.0</code> and <code>0.0</code>; every NaN; D31, D48): <code>check_class_determined_sound</code>. A <code>DISTINCT</code> or a group key over doubles, <code>MIN</code>, <code>MAX</code> and <code>QUANTILE_DISC</code> only pick a member of a class, which leaves the result determined. False when rows may tie in the ORDER BY of a window or of an ordered aggregate (<code>first</code>, <code>last</code>, <code>group_concat</code>; without an <code>order_by</code> every row ties), when a <code>LIMIT</code> takes rows that tie in its <code>ORDER BY</code> or has none, when an expression reads a picked double and can tell the members apart (<code>atan2</code>), when the reference leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (<code>run(reproducible=sv.equivalent())</code>, a refresh, a sink’s <code>reproducible=</code>) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).</p>
+<p>True when every result the portable semantics allows is one up to row order and up to the member of each class of doubles (<code>-0.0</code> and <code>0.0</code>; every NaN; D31, D48): <code>check_class_determined_sound</code>. A <code>DISTINCT</code> or a group key over doubles, <code>MIN</code>, <code>MAX</code> and <code>QUANTILE_DISC</code> only pick a member of a class, which leaves the result determined. False when rows may tie in the ORDER BY of a window or of an ordered aggregate (<code>first</code>, <code>last</code>, <code>group_concat</code>; without an <code>order_by</code> every row ties), when a <code>LIMIT</code> takes rows that tie in its <code>ORDER BY</code> or has none, when an expression reads a picked double and can tell the members apart (<code>atan2</code>), when the portable semantics leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (<code>run(reproducible=sv.equivalent())</code>, a refresh, a sink’s <code>reproducible=</code>) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_exact</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>Every result the reference allows is one up to row order, members of a class included (<code>check_deterministic_sound</code>): <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> with no class pick and no open zero (ruling 411). The rerun and the lenses that read members (<code>zeros="exact"</code>) read this level; the SQL writers’ tie-free windows read <code>_tie_free</code>.</p>
+<p>Every result the portable semantics allows is one up to row order, members of a class included (<code>check_deterministic_sound</code>): <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> with no class pick and no open zero (ruling 411). The rerun and the lenses that read members (<code>zeros="exact"</code>) read this level; the SQL writers’ tie-free windows read <code>_tie_free</code>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_class_places</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[TiePlace]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -1992,7 +1992,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_tie_places</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[TiePlace]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
-<p>Where the plan leaves its result open, one entry per window, ordered aggregate, <code>LIMIT</code> or value the reference leaves open, class picks (kind <code>"class"</code>) and open zeros (kind <code>"zero"</code>) included; empty exactly when <code>_exact</code> (<code>Request.deterministicIn_eq</code>).</p>
+<p>Where the plan leaves its result open, one entry per window, ordered aggregate, <code>LIMIT</code> or value the portable semantics leaves open, class picks (kind <code>"class"</code>) and open zeros (kind <code>"zero"</code>) included; empty exactly when <code>_exact</code> (<code>Request.deterministicIn_eq</code>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">issues</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[Issue]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -2112,11 +2112,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">semantics</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Semantics</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"portable"</span></span></code></dt>
 <dd>
-<p>The profile the report is under (<code>verify(semantics=...)</code>): <code>"portable"</code>, sverify’s portable semantics (the reference profile); <code>"duckdb"</code>, what DuckDB computes; or <code>"substrait"</code>, Substrait’s own. <code>verify(semantics="polars")</code> and <code>semantics="spark"</code> give a <code>"portable"</code> report, with the verdict under the engine’s own profile in <a href="cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>.</p>
+<p>The profile the report is under (<code>verify(semantics=...)</code>): <code>"portable"</code>, sverify’s portable semantics (the portable profile); <code>"duckdb"</code>, what DuckDB computes; or <code>"substrait"</code>, Substrait’s own. <code>verify(semantics="polars")</code> and <code>semantics="spark"</code> give a <code>"portable"</code> report, with the verdict under the engine’s own profile in <a href="cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">engine_version</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>The engine version the profile of <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> describes: the version its facts were probed at (the first, where they were probed at several). None under the reference and <code>"substrait"</code>, which describe no engine. A tool that runs the plan’s SQL on its own engine (dbt) compares it with the installed version; <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> checks it itself (<a href="errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>).</p>
+<p>The engine version the profile of <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> describes: the version its facts were probed at (the first, where they were probed at several). None under the portable semantics and <code>"substrait"</code>, which describe no engine. A tool that runs the plan’s SQL on its own engine (dbt) compares it with the installed version; <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> checks it itself (<a href="errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">internal_plan</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -2132,7 +2132,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_floats_on</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, list[str]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>Where the observation asks for exact doubles or a tolerance: per engine the reference translates to, why that engine’s doubles may not meet it (empty where they do), checked against the plan’s bound (<code>epsilon</code>) at <a href="verify.html#sverify.verify" class="gdls-link gdls-code">verify</a>. Empty under <code>floats="plan"</code>, which every engine meets. Where no engine meets it, the plan is not proved (<a href="Report.floats_unmet.html#sverify.Report.floats_unmet" class="gdls-link gdls-code">floats_unmet</a>).</p>
+<p>Where the observation asks for exact doubles or a tolerance: per engine the portable semantics translates to, why that engine’s doubles may not meet it (empty where they do), checked against the plan’s bound (<code>epsilon</code>) at <a href="verify.html#sverify.verify" class="gdls-link gdls-code">verify</a>. Empty under <code>floats="plan"</code>, which every engine meets. Where no engine meets it, the plan is not proved (<a href="Report.floats_unmet.html#sverify.Report.floats_unmet" class="gdls-link gdls-code">floats_unmet</a>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_depends</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[dict] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -2148,15 +2148,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_transfer</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[dict] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Under <code>semantics="substrait"</code>, the options where Substrait allows more than the reference, so that the reference’s proof does not carry over: <code>{"group", "option", "preferences", "substrait", "reference"}</code> rows, each with the behaviours the profile allows. Empty when it carries over; None under every other profile.</p>
+<p>Under <code>semantics="substrait"</code>, the options where Substrait allows more than the portable semantics, so that the portable profile’s proof does not carry over: <code>{"group", "option", "preferences", "substrait", "reference"}</code> rows, each with the behaviours the profile allows. Empty when it carries over; None under every other profile.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">output</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, Any]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>The output’s columns with their Ibis types, a decimal’s precision and scale as the reference types them (<code>docs/reference-semantics.md</code>, Decimals): the checker’s, which a run returns, not Ibis’s. A column is not nullable where the checker proves it never NULL (<code>count(*)</code>, a key, a column of a NOT NULL input), from what it established about it (<a href="io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a>); a stored node of a proved report writes those as NOT NULL columns. These are the plan’s types, which <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> and <a href="sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> give. Under <code>semantics="duckdb"</code>, DuckDB running the SQL as written may type a column wider: a <code>SUM</code> of integers is a <code>HUGEINT</code> there, and <code>BIGINT</code> here (#703).</p>
+<p>The output’s columns with their Ibis types, a decimal’s precision and scale as the portable semantics types them (<code>docs/portable-semantics.md</code>, Decimals): the checker’s, which a run returns, not Ibis’s. A column is not nullable where the checker proves it never NULL (<code>count(*)</code>, a key, a column of a NOT NULL input), from what it established about it (<a href="io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a>); a stored node of a proved report writes those as NOT NULL columns. These are the plan’s types, which <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> and <a href="sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> give. Under <code>semantics="duckdb"</code>, DuckDB running the SQL as written may type a column wider: a <code>SUM</code> of integers is a <code>HUGEINT</code> there, and <code>BIGINT</code> here (#703).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_epsilon</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, dict[str, Any]] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>How far each double output column may be from a result the reference allows on an engine whose summation order differs (<code>{"abs", "rel"}</code> per column, #568), as the checker computes it for this plan; None where it does not.</p>
+<p>How far each double output column may be from a result the portable semantics allows on an engine whose summation order differs (<code>{"abs", "rel"}</code> per column, #568), as the checker computes it for this plan; None where it does not.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_asof_checks</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[dict[str, Any]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -2180,7 +2180,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_engines</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, dict[str, Any]] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Per engine, the checker’s verdict on the plan’s translation from the reference (<code>SubstraitLean/Realize.lean</code>, #1166): its class and evidence over the options the proof depends on, the theorems and facts, the shims, the options realized only up to an observation, what refuses it, and the transfer check from each other profile. None from a checker without it.</p>
+<p>Per engine, the checker’s verdict on the plan’s translation from the portable semantics (<code>SubstraitLean/Realize.lean</code>, #1166): its class and evidence over the options the proof depends on, the theorems and facts, the shims, the options realized only up to an observation, what refuses it, and the transfer check from each other profile. None from a checker without it.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_checker</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, Any]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
@@ -2192,7 +2192,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_sequence_determined</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>
-<p>Every result the reference allows is its result row by row (<code>check_sequence_determined_sound</code>): <code>_exact</code>, and the result comes out of a sort whose columns contain a key of its input, so no rows tie. What a <code>rows="sequence"</code> observation needs.</p>
+<p>Every result the portable semantics allows is its result row by row (<code>check_sequence_determined_sound</code>): <code>_exact</code>, and the result comes out of a sort whose columns contain a key of its input, so no rows tie. What a <code>rows="sequence"</code> observation needs.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_conditions</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, list[Condition]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
@@ -2212,7 +2212,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">dialect_differences</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[DialectDifference, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>
-<p>For SQL, where the reference reads the text differently from DuckDB, as a value it gives and DuckDB does not: a double or decimal cast to an integer (the reference truncates, DuckDB rounds) and <code>corr</code> of one pair or a constant side (NULL, NaN). Each entry has the construct, where it is, both readings, an example, and the spellings that mean the same under both semantics. Empty under <code>semantics="duckdb"</code> and for an Ibis transformation (<code>docs/reference-semantics.md</code>, “DuckDB SQL under the reference”). The verdict is unchanged: the list says what the proof covers.</p>
+<p>For SQL, where the portable semantics reads the text differently from DuckDB, as a value it gives and DuckDB does not: a double or decimal cast to an integer (the portable semantics truncates, DuckDB rounds) and <code>corr</code> of one pair or a constant side (NULL, NaN). Each entry has the construct, where it is, both readings, an example, and the spellings that mean the same under both semantics. Empty under <code>semantics="duckdb"</code> and for an Ibis transformation (<code>docs/portable-semantics.md</code>, “DuckDB SQL under the portable semantics”). The verdict is unchanged: the list says what the proof covers.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_no_facts</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

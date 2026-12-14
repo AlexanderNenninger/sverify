@@ -106,13 +106,13 @@ The exception is a soundness fix. A proof may turn out to rest on a mistake, suc
 - a changelog entry that names what is refused, why, and what to write instead;
 - an engine fact under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/main/engines) or an upstream record under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/main/docs/upstream), with the evidence.
 
-Tightening the reference semantics waits for 2.0. A tightening is a change to [the reference](reference-semantics.md) that refuses a proof the current reference allows, such as making it raise where it returns a value. Engine profiles follow their engine's facts, and a fact that changes a profile is a soundness fix.
+Tightening the portable semantics waits for 2.0. A tightening is a change to [the portable semantics](portable-semantics.md) that refuses a proof the current portable semantics allows, such as making it raise where it returns a value. Engine profiles follow their engine's facts, and a fact that changes a profile is a soundness fix.
 
 The golden tests and the [catalogue](https://github.com/AlexanderNenninger/sverify/blob/main/catalogue/INDEX.md)'s expected results pin what is proved, so a change to a proof shows in a pull request's diff. The expected results are in `catalogue/status.json`, which `tests/test_catalogue.py` checks.
 
-Sverify made these reference changes before 1.0, so that 1.0 starts from the tighter reference:
+Sverify made these changes to the portable semantics before 1.0, so that 1.0 starts from the tighter semantics:
 
-- [Correctly rounded float aggregates](reference-semantics.md#aggregates-of-doubles): a `SUM`, `AVG` or statistical aggregate of doubles is the correctly rounded value of the exact sum or moments. A postcondition at a rounding boundary can move by one ulp, which `sv.approx` absorbs.
+- [Correctly rounded float aggregates](portable-semantics.md#aggregates-of-doubles): a `SUM`, `AVG` or statistical aggregate of doubles is the correctly rounded value of the exact sum or moments. A postcondition at a rounding boundary can move by one ulp, which `sv.approx` absorbs.
 
 
 # The Python API
@@ -129,7 +129,7 @@ The public API is the names in the `__all__` of nine modules:
 - `sverify.odcs`
 - `sverify.openlineage`
 
-It also holds the members without a leading underscore of the classes among them. Every type a public name returns, holds or takes is public too, so `sverify.types` names the types a report and a refresh hold. The [API reference](../index.md) documents each public name. `tests/test_public_api.py` holds the reference, the `__all__`s and that closure equal. `sv.connect()` returns a [sverify.engines.Connection](../reference/engines.Connection.md#sverify.engines.Connection), public there.
+It also holds the members without a leading underscore of the classes among them. Every type a public name returns, holds or takes is public too, so `sverify.types` names the types a report and a refresh hold. The [API reference](../index.md) documents each public name. `tests/test_public_api.py` holds the portable semantics, the `__all__`s and that closure equal. `sv.connect()` returns a [sverify.engines.Connection](../reference/engines.Connection.md#sverify.engines.Connection), public there.
 
 Two words have one meaning each in the Python API. "Verify" proves (`sv.verify`, [ContractedTransform.verify](../reference/ContractedTransform.md#sverify.ContractedTransform.verify)), and "check" reads data (`check_requires`, [Report.check_inputs](../reference/Report.check_inputs.md#sverify.Report.check_inputs), `proved_with_checks`). The commands named `check` (`sverify check`, `sverify-dbt check`) verify a project. A [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) is a code and [why](../reference/types.Route.md#sverify.types.Route.why) is words, in the Python API and in the JSON sverify writes per run ([Postcondition.reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) and [Postcondition.why](../reference/types.Postcondition.md#sverify.types.Postcondition.why), [Route.why](../reference/types.Route.md#sverify.types.Route.why)). A stored table's columns and record keys keep their names (the quarantine table's `_reason`).
 
@@ -202,7 +202,7 @@ A 1.x release changes behaviour without a deprecation in two cases, each listed 
 
 # Engines
 
-Sverify states here, and only here, which engines it supports. The reference is the reference profile, written in Lean ([reference semantics](reference-semantics.md)). It is one of the profiles that narrow the core ([core, profiles and engines](../design/core-and-profiles.md)). An engine runs a plan by a route that the checker justifies against that engine ([routes, classes and profiles](../examples/how-to-engines-and-sql.md#routes-classes-and-profiles)).
+Sverify states here, and only here, which engines it supports. The portable semantics is the portable profile, written in Lean ([portable semantics](portable-semantics.md)). It is one of the profiles that narrow the core ([core, profiles and engines](../design/core-and-profiles.md)). An engine runs a plan by a route that the checker justifies against that engine ([routes, classes and profiles](../examples/how-to-engines-and-sql.md#routes-classes-and-profiles)).
 
 | Engine | Runs plans | Writes its SQL | Profile (`semantics=`) | Run proved sound | In the 1.x promise | Installed by |
 |----|----|----|----|----|----|----|
@@ -211,7 +211,7 @@ Sverify states here, and only here, which engines it supports. The reference is 
 | Spark 4.3 | `engine="spark"`, or a Spark session | `dialect="spark"` | `"spark"` | for plans without guards | yes | `sverify[spark]` |
 | Snowflake | in your account, from the written SQL | `dialect="snowflake"` | `"snowflake"`, with the package's checker |  | the written SQL | `sverify[snowflake]` |
 
-`semantics="portable"`, the default, verifies under the reference profile. Each engine is fixed to the one minor version its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)), and the [realizability table](../ledgers/realizability.md) names the patch release.
+`semantics="portable"`, the default, verifies under the portable profile. Each engine is fixed to the one minor version its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)), and the [realizability table](../ledgers/realizability.md) names the patch release.
 
 [Engine profiles](../design/engine-profiles.md#engines) names the theorems behind the "Run proved sound" column. Its two conditions come from the same check: a plan with no guards meets both. The theorems cover the lowered expressions. The writer that turns them into SQL or Polars calls is tested ([what a proved engine run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)).
 
@@ -219,7 +219,7 @@ Sverify states here, and only here, which engines it supports. The reference is 
 
 Some functions only DuckDB runs so far. The other engines refuse them, as each engine's plugin lists them ([ProfilePlugin.functions](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.functions) and [window_functions](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.window_functions), read by [`_support.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_support.py)). The refusal names the reason or points to [the open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
 
-DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify writes; its package (`engines/snowflake/`) brings the writer, the profile and the runner. Its SQL as input comes after 1.0 ([\#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). The Fabric Warehouse (`engines/fabric/`, [\#3016](https://github.com/AlexanderNenninger/sverify/issues/3016)) is outside the 1.x promise: its T-SQL input is unreleased and it has no profile. The `all` extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle, and Lean's model stays the reference.
+DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify writes; its package (`engines/snowflake/`) brings the writer, the profile and the runner. Its SQL as input comes after 1.0 ([\#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). The Fabric Warehouse (`engines/fabric/`, [\#3016](https://github.com/AlexanderNenninger/sverify/issues/3016)) is outside the 1.x promise: its T-SQL input is unreleased and it has no profile. The `all` extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle, and Lean's model stays the portable semantics.
 
 
 ## What inputs and runs rest on

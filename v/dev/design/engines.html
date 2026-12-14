@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -429,7 +429,7 @@ main section.level2 {
 <ul>
 <li><code>node.refresh(engine=...)</code>, <code>report.run(con, engine)</code> and <code>sv.connect(engine=...)</code> pick the engine that runs a plan. A route says how the proof reaches that engine (<a href="../design/verifying.html">Verifying: the two paths</a>).</li>
 <li><code>node.to_sql(dialect)</code>, <code>report.to_sql(dialect)</code> and <code>sverify.engines.plan.to_sql(plan, dialect)</code> write the checked plan as SQL in the dialect you name. The dialect comes from an installed engine. Sverify refuses what a dialect cannot write (<a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>).</li>
-<li><code>semantics=</code> on <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> picks the profile the proof is under. That is the reference by default, or an engine’s own (<a href="../design/core-and-profiles.html">The core and the profiles</a>).</li>
+<li><code>semantics=</code> on <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> picks the profile the proof is under. That is the portable semantics by default, or an engine’s own (<a href="../design/core-and-profiles.html">The core and the profiles</a>).</li>
 </ul>
 <p>DuckDB, Polars and Spark are in the 1.x promise, and so is the SQL sverify writes for Snowflake. The <code>all</code> extra installs every engine in the promise (<a href="../semantics/stability.html#engines">Stability in 1.x</a>).</p>
 </section>

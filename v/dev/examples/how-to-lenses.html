@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -439,7 +439,7 @@ main section.level2 {
 </style>
 <p>A lens names the differences between two results that don’t matter, so sverify still counts the results as equal. Sverify compares results up to the lenses you name.</p>
 <p>Two receipts for the same purchase can list the items in another order, or show a total a cent apart after rounding, and you may still count them as the same purchase. A different item never is. A lens makes that choice for one component of a result: <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> decides whether the order of the rows counts, and <a href="../reference/types.Lenses.html#sverify.types.Lenses.floats" class="gdls-link gdls-code">floats</a> how much rounding passes.</p>
-<p>An engine’s result is correct when it equals, up to the lenses, a result the reference allows (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a>), so the lenses decide which engine results sverify accepts.</p>
+<p>An engine’s result is correct when it equals, up to the lenses, a result the portable semantics allows (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a>), so the lenses decide which engine results sverify accepts.</p>
 <p>The examples run in order from this setup, and <code>python/tests/test_readme.py</code> checks their output:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> datetime</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -525,7 +525,7 @@ main section.level2 {
 </section>
 <section id="choosing-a-lens" class="level1">
 <h1>Choosing a lens</h1>
-<p>Pick the coarsest lens the result’s consumer allows. Where an engine differs from the reference only in what the lens ignores, the engine runs the plan. Under a finer lens the same engine needs a shim or is refused (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a>).</p>
+<p>Pick the coarsest lens the result’s consumer allows. Where an engine differs from the portable semantics only in what the lens ignores, the engine runs the plan. Under a finer lens the same engine needs a shim or is refused (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">Routes, classes and profiles</a>).</p>
 <p>Two results equal under a lens are equal under every coarser lens. In the diagram each column orders one component, finest at the bottom, and a lens is finer than another when it sits at or below it in every column:</p>
 <p><img src="https://raw.githubusercontent.com/AlexanderNenninger/sverify/main/python/assets/lens-order.svg" alt="The lenses ordered by refinement, one column per component, finest at the bottom" width="640"></p>
 <!--

@@ -24,7 +24,7 @@ Sverify runs a proved plan on DuckDB, Polars and Spark, and writes it as DuckDB,
 
 - `node.refresh(engine=...)`, `report.run(con, engine)` and `sv.connect(engine=...)` pick the engine that runs a plan. A route says how the proof reaches that engine ([Verifying: the two paths](verifying.md)).
 - `node.to_sql(dialect)`, `report.to_sql(dialect)` and `sverify.engines.plan.to_sql(plan, dialect)` write the checked plan as SQL in the dialect you name. The dialect comes from an installed engine. Sverify refuses what a dialect cannot write ([UnsupportedError](../reference/errors.UnsupportedError.md#sverify.errors.UnsupportedError)).
-- `semantics=` on [verify](../reference/verify.md#sverify.verify) picks the profile the proof is under. That is the reference by default, or an engine's own ([The core and the profiles](core-and-profiles.md)).
+- `semantics=` on [verify](../reference/verify.md#sverify.verify) picks the profile the proof is under. That is the portable semantics by default, or an engine's own ([The core and the profiles](core-and-profiles.md)).
 
 DuckDB, Polars and Spark are in the 1.x promise, and so is the SQL sverify writes for Snowflake. The `all` extra installs every engine in the promise ([Stability in 1.x](../semantics/stability.md#engines)).
 

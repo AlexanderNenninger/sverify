@@ -79,7 +79,7 @@ first.to_sql("snowflake")
 - `sv.equivalent(...)` in `ensures` names the lenses (what a comparison of results observes). `reproducible=` on a sink says what a rerun must reproduce.
 - `sverify.engines` has the engines, SQL dialects and plans. [run_sharded](../reference/engines.run_sharded.md#sverify.engines.run_sharded) runs a plan per shard and combines the results, with a proof that the result is the same. `sverify.errors` has the exceptions.
 
-Sverify refuses some operations for now, among those [the Ibis coverage table](https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage.md) marks ✗. They include correlated scalar subqueries in Ibis, `sample` and `random()`. An `ibis.param` is proved for every value and bound at each run, `report.run(con, params={p: 10})` ([parameters](../semantics/reference-semantics.md#parameters)).
+Sverify refuses some operations for now, among those [the Ibis coverage table](https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage.md) marks ✗. They include correlated scalar subqueries in Ibis, `sample` and `random()`. An `ibis.param` is proved for every value and bound at each run, `report.run(con, params={p: 10})` ([parameters](../semantics/portable-semantics.md#parameters)).
 
 [How it works](../design/how-it-works.md) says what is proved and what is trusted.
 

@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -2026,7 +2026,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L146-L1327" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L146-L1328" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">sql</span><span class="op">.</span><span class="sig-name">Dialect</span>(</span>
@@ -2493,7 +2493,7 @@ A DATE as days since 1970-01-01 (a BIGINT).
 <a href="#date_to_time" class="doc-function doc-label doc-label-method">date_to_time()</a>
 </td>
 <td>
-The midnight of a DATE, for one in the reference’s dates.
+The midnight of a DATE, for one in the portable profile’s dates.
 </td>
 </tr>
 <tr>
@@ -2717,7 +2717,7 @@ A double: NaN, ±inf, or a number; <code>-0.0</code> keeps its sign (D31).
 <a href="#float_neg" class="doc-function doc-label doc-label-method">float_neg()</a>
 </td>
 <td>
-IEEE negation; NaN stays NaN, and <code>-0.0</code> is the reference’s too (D31).
+IEEE negation; NaN stays NaN, and <code>-0.0</code> is the portable profile’s too (D31).
 </td>
 </tr>
 <tr>
@@ -3487,7 +3487,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1300-L1322" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1301-L1323" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>asof_join(left, right, eqs, on, outer, <span class="op">*</span>, aliases, kinds)</span></code></pre></div>
@@ -3714,7 +3714,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 <div class="sourceCode" id="cb19"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>date_part(part, ts)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p><code>week</code> the ISO week, <code>dow</code> from Sunday = 0, <code>millisecond</code> and <code>microsecond</code> within the minute. Outside the reference’s timestamps the writer raises first (D32), so any value does there.</p>
+<p><code>week</code> the ISO week, <code>dow</code> from Sunday = 0, <code>millisecond</code> and <code>microsecond</code> within the minute. Outside the portable profile’s timestamps the writer raises first (D32), so any value does there.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -3735,7 +3735,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 <section id="date_to_time" class="level3">
 <h4 class="anchored" data-anchor-id="date_to_time"><span class="doc-object-name doc-function doc-label doc-label-method">date_to_time()</span></h4>
 <div class="doc-subject">
-<p>The midnight of a DATE, for one in the reference’s dates.</p>
+<p>The midnight of a DATE, for one in the portable profile’s dates.</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
@@ -3787,7 +3787,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 <div class="sourceCode" id="cb24"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>day_part(part, d)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>reference’s dates (the caller checks).</p>
+<p>portable profile’s dates (the caller checks).</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -3818,7 +3818,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 <div class="sourceCode" id="cb26"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>decimal_arith(op, a, b, sa, k, kinds<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p><code>DECIMAL(p, s)</code>. A product widens <code>a</code> (of scale <code>sa</code>) to 38 digits first, so that the engine’s own result type cannot overflow before the reference’s.</p>
+<p><code>DECIMAL(p, s)</code>. A product widens <code>a</code> (of scale <code>sa</code>) to 38 digits first, so that the engine’s own result type cannot overflow before the portable profile’s.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -3917,7 +3917,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 <div class="sourceCode" id="cb32"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>decimal_mod(a, b, k)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>(D62), as a <code>DECIMAL(p, s)</code>. The engine’s own result type may be wider: the cast never raises, as the remainder fits the reference’s type.</p>
+<p>(D62), as a <code>DECIMAL(p, s)</code>. The engine’s own result type may be wider: the cast never raises, as the remainder fits the portable profile’s type.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -4166,7 +4166,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 <section id="float_neg" class="level3">
 <h4 class="anchored" data-anchor-id="float_neg"><span class="doc-object-name doc-function doc-label doc-label-method">float_neg()</span></h4>
 <div class="doc-subject">
-<p>IEEE negation; NaN stays NaN, and <code>-0.0</code> is the reference’s too (D31).</p>
+<p>IEEE negation; NaN stays NaN, and <code>-0.0</code> is the portable profile’s too (D31).</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
@@ -4785,7 +4785,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1260-L1269" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1260-L1270" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb88"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb88-1"><a href="#cb88-1" aria-hidden="true" tabindex="-1"></a>no_row_order(engine)</span></code></pre></div>
@@ -5178,7 +5178,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 <div class="sourceCode" id="cb112"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb112-1"><a href="#cb112-1" aria-hidden="true" tabindex="-1"></a>stat_input(x, partition)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>measure’s argument over the group <code>partition</code>, or None for <code>x</code> itself. A shift by a constant per group keeps the reference’s value (<code>momentNum_shift</code>).</p>
+<p>measure’s argument over the group <code>partition</code>, or None for <code>x</code> itself. A shift by a constant per group keeps the portable profile’s value (<code>momentNum_shift</code>).</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -5431,7 +5431,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1324-L1327" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1325-L1328" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb129"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb129-1"><a href="#cb129-1" aria-hidden="true" tabindex="-1"></a>union_all(<span class="op">*</span>branches)</span></code></pre></div>
@@ -5465,7 +5465,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1274-L1277" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/sql/core/_base.py#L1275-L1278" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb131"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb131-1"><a href="#cb131-1" aria-hidden="true" tabindex="-1"></a>values(rows, columns)</span></code></pre></div>

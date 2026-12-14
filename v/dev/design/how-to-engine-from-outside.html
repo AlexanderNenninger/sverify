@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -437,7 +437,7 @@ main section.level2 {
 <li><a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a>: the SQL that <a href="../reference/Node.to_sql.html#sverify.Node.to_sql" class="gdls-link gdls-code">Node.to_sql</a> and <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> write;</li>
 <li><a href="../reference/types.Needed.html#sverify.types.Needed.sql" class="gdls-link gdls-code">sql</a>, a <a href="../reference/profiles.SQLFrontEnd.html#sverify.profiles.SQLFrontEnd" class="gdls-link gdls-code">SQLFrontEnd</a>: the SQL that <code>sverify.sql(dialect=...)</code> and <code>sverify check --dialect</code> read.</li>
 </ul>
-<p>An engine with a dialect and no profile gets the reference’s translation, with no class claimed. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/README.md"><code>sverify-fabric</code></a> is that case: a T-SQL front-end, with no profile and no runtime.</p>
+<p>An engine with a dialect and no profile gets the portable profile’s translation, with no class claimed. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/README.md"><code>sverify-fabric</code></a> is that case: a T-SQL front-end, with no profile and no runtime.</p>
 </section>
 <section id="register-the-plugin" class="level1">
 <h1>Register the plugin</h1>

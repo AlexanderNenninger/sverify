@@ -15,12 +15,12 @@ main section.level2 {
 }
 </style>
 
-Almost all of the code, the proofs and the text in this repository were written by Claude Code, Anthropic's coding agent. One maintainer sets the direction, decides what the reference semantics does and reports bugs upstream.
+Almost all of the code, the proofs and the text in this repository were written by Claude Code, Anthropic's coding agent. One maintainer sets the direction, decides what the portable semantics does and reports bugs upstream.
 
 
 # Who does what
 
-The maintainer decides what sverify is for and signs every decision that changes the reference semantics. Each is an entry of the [decision log](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), with its date and its reasoning. The maintainer also files each [upstream report](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/README.md).
+The maintainer decides what sverify is for and signs every decision that changes the portable semantics. Each is an entry of the [decision log](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), with its date and its reasoning. The maintainer also files each [upstream report](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/README.md).
 
 Claude Code sessions write the Lean definitions and proofs, the Python, the engine facts and the docs. A coordinator session assigns work to the others. The mergeq service merges reviewed pull requests through batches. A theory advisor session answers design questions about the semantics, and reviewer sessions read each pull request before it merges. A session starts from an issue with an acceptance, and its pull request says what it measured before and after. [CLAUDE.md](https://github.com/AlexanderNenninger/sverify/blob/main/CLAUDE.md) holds the rules every session follows.
 
@@ -37,7 +37,7 @@ Most of the text here was written by agents. Read it as you would read a colleag
 
 # Where a person's judgement enters
 
-- The decisions. Where the reference could take two values, a person chooses and the log says why ([the decision log](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md)).
+- The decisions. Where the portable semantics could take two values, a person chooses and the log says why ([the decision log](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md)).
 - The engine facts' provenance. A fact says whether it was probed, read from documentation or inferred. When two pieces of evidence disagree, a person decides which wins.
 - What sverify refuses. Sverify refuses a construct the proof can't cover, and names its exit. A person decides which refusals stay short and enumerable ([the raise set](rejections.md)).
 

@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -503,9 +503,9 @@ main section.level2 {
 </section>
 <section id="choosing-the-semantics" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-the-semantics">Choosing the semantics</h2>
-<p>Every check uses sverify’s reference semantics unless you opt into an engine’s:</p>
+<p>Every check uses sverify’s portable semantics unless you opt into an engine’s:</p>
 <ul>
-<li><code>semantics="portable"</code>, the default, means what sverify’s reference computes, so a double divided by zero raises.</li>
+<li><code>semantics="portable"</code>, the default, means what sverify’s portable semantics computes, so a double divided by zero raises.</li>
 <li><code>semantics="duckdb"</code> means what DuckDB computes, which gives <code>inf</code>, and models NaN and ±inf as DuckDB has them (<a href="../design/engine-profiles.html#profiles-and-shims-in-lean">DuckDB’s profile</a>).</li>
 <li><code>semantics="polars"</code> reads a plan under Polars’s own profile. Polars floors integer <code>//</code> and <code>%</code>, so <code>-7 % 2</code> is <code>1</code> there. The verdict under the profile is <code>Report.meaning</code>. The rest of the report is the portable route’s, with the stated <code>FLOOR</code> read by the core (<a href="../design/engine-profiles.html#polars-as-a-profile">Polars as a profile</a>).</li>
 <li><code>semantics="spark"</code> reads an Ibis transformation as Spark 4.3.0 computes it under ANSI mode, and doubles that overflow are ±inf with no precondition. The verdict under Spark’s own profile is <code>Report.meaning</code>. The rest of the report is the portable route’s, <code>report.semantics</code> says <code>"portable"</code>, and the plan reaches Spark through its translation (<a href="../design/engine-profiles.html#spark-as-a-profile">Spark as a profile</a>).</li>

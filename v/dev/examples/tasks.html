@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -479,7 +479,7 @@ main section.level2 {
 <li><code>sv.equivalent(...)</code> in <code>ensures</code> names the lenses (what a comparison of results observes). <code>reproducible=</code> on a sink says what a rerun must reproduce.</li>
 <li><code>sverify.engines</code> has the engines, SQL dialects and plans. <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">run_sharded</a> runs a plan per shard and combines the results, with a proof that the result is the same. <code>sverify.errors</code> has the exceptions.</li>
 </ul>
-<p>Sverify refuses some operations for now, among those <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage.md">the Ibis coverage table</a> marks ✗. They include correlated scalar subqueries in Ibis, <code>sample</code> and <code>random()</code>. An <code>ibis.param</code> is proved for every value and bound at each run, <code>report.run(con, params={p: 10})</code> (<a href="../semantics/reference-semantics.html#parameters">parameters</a>).</p>
+<p>Sverify refuses some operations for now, among those <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage.md">the Ibis coverage table</a> marks ✗. They include correlated scalar subqueries in Ibis, <code>sample</code> and <code>random()</code>. An <code>ibis.param</code> is proved for every value and bound at each run, <code>report.run(con, params={p: 10})</code> (<a href="../semantics/portable-semantics.html#parameters">parameters</a>).</p>
 <p><a href="../design/how-it-works.html">How it works</a> says what is proved and what is trusted.</p>
 </section>
 <section id="finding-a-page" class="level1">

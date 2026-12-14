@@ -29,7 +29,7 @@ A [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.Profil
 - [dialect](../reference/types.Reading.md#sverify.types.Reading.dialect): the SQL that [Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write;
 - [sql](../reference/types.Needed.md#sverify.types.Needed.sql), a [SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd): the SQL that `sverify.sql(dialect=...)` and `sverify check --dialect` read.
 
-An engine with a dialect and no profile gets the reference's translation, with no class claimed. [`sverify-fabric`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/README.md) is that case: a T-SQL front-end, with no profile and no runtime.
+An engine with a dialect and no profile gets the portable profile's translation, with no class claimed. [`sverify-fabric`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/README.md) is that case: a T-SQL front-end, with no profile and no runtime.
 
 
 # Register the plugin

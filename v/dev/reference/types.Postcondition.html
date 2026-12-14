@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -1936,7 +1936,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">ignores</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>
-<p>The components of the observation (<code>sv.equivalent</code>) the condition depends on but the observation ignores (D12, #444): the proof under the reference does not carry to an engine whose result is only equal up to the observation. Empty for a condition the observation keeps.</p>
+<p>The components of the observation (<code>sv.equivalent</code>) the condition depends on but the observation ignores (D12, #444): the proof under the portable semantics does not carry to an engine whose result is only equal up to the observation. Empty for a condition the observation keeps.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">reads</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -1956,7 +1956,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">allowed</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>
-<p>Proved on every result the reference allows, whichever values the plan’s open measures take (<code>QUANTILE_CONT</code>, a black box). The checker’s proofs cover them all (<code>check_proved_allowed</code>, <code>check_keys_sound_allowed</code>), so it equals <a href="types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>; an answer that does not say so leaves it false, and the condition then fails closed (<code>open_measure</code>).</p>
+<p>Proved on every result the portable semantics allows, whichever values the plan’s open measures take (<code>QUANTILE_CONT</code>, a black box). The checker’s proofs cover them all (<code>check_proved_allowed</code>, <code>check_keys_sound_allowed</code>), so it equals <a href="types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>; an answer that does not say so leaves it false, and the condition then fails closed (<code>open_measure</code>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">depends</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -1980,7 +1980,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_open_measure</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Proved on the orders of the rows, where the plan has an open measure and the condition is not <a href="types.Postcondition.html#sverify.types.Postcondition.allowed" class="gdls-link gdls-code">allowed</a> (ruling 377): why, one clause per measure, as “<code>quantile_cont(x)</code> may give another double between the two neighbours, and the proof covers one”. The verdict covers every result the reference allows (<code>verdict_proved_sound</code> needs <code>closed</code>), so it is not proved.</p>
+<p>Proved on the orders of the rows, where the plan has an open measure and the condition is not <a href="types.Postcondition.html#sverify.types.Postcondition.allowed" class="gdls-link gdls-code">allowed</a> (ruling 377): why, one clause per measure, as “<code>quantile_cont(x)</code> may give another double between the two neighbours, and the proof covers one”. The verdict covers every result the portable semantics allows (<code>verdict_proved_sound</code> needs <code>closed</code>), so it is not proved.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">detail</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -1988,11 +1988,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_profile_open</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>
-<p>Proved under the reference, and not under the engine’s own profile the report’s verdict is under (<code>semantics="duckdb"</code>, ruling 375): the options that profile leaves open with no basis.</p>
+<p>Proved under the portable semantics, and not under the engine’s own profile the report’s verdict is under (<code>semantics="duckdb"</code>, ruling 375): the options that profile leaves open with no basis.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_profile_why</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>With <code>_profile_open</code>, why in words: the options the profile pins to a value other than the reference’s, which the proof does not cover yet, and those it leaves open (#3175).</p>
+<p>With <code>_profile_open</code>, why in words: the options the profile pins to a value other than the portable profile’s, which the proof does not cover yet, and those it leaves open (#3175).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">ties</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>
@@ -2093,7 +2093,7 @@ Why it is not proved, in words: what the checker found the condition may
 <li><code>"may_be_false"</code>: it may be FALSE on some rows (and maybe NULL).</li>
 <li><code>"may_be_null"</code>: it may be NULL on some rows, and is never FALSE.</li>
 <li><code>"not_proved_kind"</code>: a condition sverify checks on data only (<a href="references.html#sverify.references" class="gdls-link gdls-code">references</a>, <a href="rows_per.html#sverify.rows_per" class="gdls-link gdls-code">rows_per</a>, <a href="arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>).</li>
-<li><code>"profile_open"</code>: it holds under the portable semantics, and the engine’s own profile the verdict is under (<code>semantics="duckdb"</code>) sets an option the plan reads to another value than the reference’s, or allows other values there, and the proof does not cover that yet.</li>
+<li><code>"profile_open"</code>: it holds under the portable semantics, and the engine’s own profile the verdict is under (<code>semantics="duckdb"</code>) sets an option the plan reads to another value than the portable profile’s, or allows other values there, and the proof does not cover that yet.</li>
 <li><code>"unknown"</code>: Lean knows nothing that decides it.</li>
 </ul>
 </div>

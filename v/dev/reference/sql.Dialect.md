@@ -250,7 +250,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [date_diff_days()](#date_diff_days) | `BinFn.dateDiff`: the days from `b` to `a`. |
 | [date_part()](#date_part) | `Time.datePart` of a timestamp: the proleptic Gregorian calendar, |
 | [date_time()](#date_time) | `UnFn.dateTime`: a DATE as the TIMESTAMP of its midnight (#807). |
-| [date_to_time()](#date_to_time) | The midnight of a DATE, for one in the reference's dates. |
+| [date_to_time()](#date_to_time) | The midnight of a DATE, for one in the portable profile's dates. |
 | [date_trunc()](#date_trunc) | `Time.trunc`: rounded down to the unit, weeks from Monday. |
 | [day_interval()](#day_interval) | `days` days, as a RANGE offset over a DATE. |
 | [day_part()](#day_part) | `UnFn.dayPart`: the part of a DATE's midnight, for a date in the |
@@ -278,7 +278,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [float_logb()](#float_logb) | `ln x / ln b`, for positive `x` and `b`, `b` not 1. |
 | [float_lt()](#float_lt) | `<` of doubles: NaN is above everything else. |
 | [float_mod()](#float_mod) | `BinFn.fmod`, C's `fmod`: the sign of `a`; NaN for a NaN or an |
-| [float_neg()](#float_neg) | IEEE negation; NaN stays NaN, and `-0.0` is the reference's too (D31). |
+| [float_neg()](#float_neg) | IEEE negation; NaN stays NaN, and `-0.0` is the portable profile's too (D31). |
 | [float_pow()](#float_pow) | C's `pow`: IEEE results, no errors. |
 | [float_rank()](#float_rank) | 1 for NaN, 0 for other doubles, NULL for NULL: NaN is above `inf`. |
 | [float_round()](#float_round) | To an integer, halves away from zero; NaN/±inf stay. |
@@ -686,7 +686,7 @@ date_part(part, ts)
 ```
 
 
-`week` the ISO week, `dow` from Sunday = 0, `millisecond` and `microsecond` within the minute. Outside the reference's timestamps the writer raises first (D32), so any value does there.
+`week` the ISO week, `dow` from Sunday = 0, `millisecond` and `microsecond` within the minute. Outside the portable profile's timestamps the writer raises first (D32), so any value does there.
 
 
 ------------------------------------------------------------------------
@@ -711,7 +711,7 @@ date_time(d)
 #### date_to_time()
 
 
-The midnight of a DATE, for one in the reference's dates.
+The midnight of a DATE, for one in the portable profile's dates.
 
 
 Usage
@@ -769,7 +769,7 @@ day_part(part, d)
 ```
 
 
-reference's dates (the caller checks).
+portable profile's dates (the caller checks).
 
 
 ------------------------------------------------------------------------
@@ -804,7 +804,7 @@ decimal_arith(op, a, b, sa, k, kinds=None)
 ```
 
 
-`DECIMAL(p, s)`. A product widens `a` (of scale `sa`) to 38 digits first, so that the engine's own result type cannot overflow before the reference's.
+`DECIMAL(p, s)`. A product widens `a` (of scale `sa`) to 38 digits first, so that the engine's own result type cannot overflow before the portable profile's.
 
 
 ------------------------------------------------------------------------
@@ -915,7 +915,7 @@ decimal_mod(a, b, k)
 ```
 
 
-(D62), as a `DECIMAL(p, s)`. The engine's own result type may be wider: the cast never raises, as the remainder fits the reference's type.
+(D62), as a `DECIMAL(p, s)`. The engine's own result type may be wider: the cast never raises, as the remainder fits the portable profile's type.
 
 
 ------------------------------------------------------------------------
@@ -1198,7 +1198,7 @@ infinite `a`, and `a` for an infinite `b`. By zero it raises, as [int_mod](sql.D
 #### float_neg()
 
 
-IEEE negation; NaN stays NaN, and `-0.0` is the reference's too (D31).
+IEEE negation; NaN stays NaN, and `-0.0` is the portable profile's too (D31).
 
 
 Usage
@@ -2336,7 +2336,7 @@ stat_input(x, partition)
 ```
 
 
-measure's argument over the group `partition`, or None for `x` itself. A shift by a constant per group keeps the reference's value (`momentNum_shift`).
+measure's argument over the group `partition`, or None for `x` itself. A shift by a constant per group keeps the portable profile's value (`momentNum_shift`).
 
 
 ------------------------------------------------------------------------

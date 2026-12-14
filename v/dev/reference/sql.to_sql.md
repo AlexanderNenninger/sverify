@@ -50,7 +50,7 @@ Write the run-time checks. Default: True.
 The expressions to write without checks, as a contract report's `unchecked` (`sverify.Report._unchecked`) for this plan. Default: None (all of them keep their checks).
 
 `finite: Finite = ``True`  
-Write the check that finite doubles do not overflow to `±∞` ([Dialect.finite](sql.Dialect.md#sverify.sql.Dialect.finite)), the reference's precondition (#575). Default: True; False for a plan verified with `semantics="duckdb"`.
+Write the check that finite doubles do not overflow to `±∞` ([Dialect.finite](sql.Dialect.md#sverify.sql.Dialect.finite)), the portable profile's precondition (#575). Default: True; False for a plan verified with `semantics="duckdb"`.
 
 
 ## Returns

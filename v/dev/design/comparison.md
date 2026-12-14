@@ -39,7 +39,7 @@ Pandera states a dataframe's schema in Python: column types, nullability and che
 | Ties and NaN in windows and sorts | The result depends on the engine's tie order, which sample data rarely shows | The contract is proved [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic) or the plan is refused on engines that need it ([window theorems](proved-theorems.md#contracts); [test](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ties.py); [the tour's second notebook](https://github.com/AlexanderNenninger/sverify/blob/main/docs/notebooks/02_sensor_alerts.py)) |
 | Left join NULL padding | A `not_null` or range test on the right side's columns breaks on unmatched rows | The facts a left join keeps and drops are proved ([proved facts](proved-theorems.md#contracts)) |
 | Keys that fail after a join or a union | [unique](../reference/unique.md#sverify.unique) is sampled | Keys are derived through joins, unions and windows ([key rules](proved-theorems.md#contracts)) |
-| One query, different answers on different engines | Each engine's test suite passes on that engine | A plan proved under the reference semantics reaches an engine by a route that names what carries over ([engines and routes](../semantics/stability.md#engines)) |
+| One query, different answers on different engines | Each engine's test suite passes on that engine | A plan proved under the portable semantics reaches an engine by a route that names what carries over ([engines and routes](../semantics/stability.md#engines)) |
 
 
 # What sverify does not do
@@ -48,7 +48,7 @@ Pandera states a dataframe's schema in Python: column types, nullability and che
 - Its preconditions are not proved. They are checked on each batch before the run, as dbt's source tests are ([Tasks](../examples/tasks.md)).
 - It proves what the model states. Tests that hold by construction gain little from a proof ([review finding 6](https://github.com/AlexanderNenninger/sverify/issues/1485)).
 - Its proofs and code need a human audit before anyone relies on them ([README](https://github.com/AlexanderNenninger/sverify/blob/main/python/README.md)).
-- It reads a subset of SQL and a subset of Ibis. It refuses the rest and names the construct ([what the SQL lift reads](../semantics/reference-semantics.md#what-the-sql-lift-reads)).
+- It reads a subset of SQL and a subset of Ibis. It refuses the rest and names the construct ([what the SQL lift reads](../semantics/portable-semantics.md#what-the-sql-lift-reads)).
 - In dbt, it reads DuckDB and Spark projects and lists singular and unit tests as not checked ([sverify-dbt's limits](../dbt/dbt-reference.md#limits)).
 
 

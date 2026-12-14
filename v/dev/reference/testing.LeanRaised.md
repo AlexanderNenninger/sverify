@@ -1,7 +1,7 @@
 ## testing.LeanRaised
 
 
-The reference raises on a row of the plan (`Expr.evalP`), where `Rel.eval`
+The portable semantics raises on a row of the plan (`Expr.evalP`), where `Rel.eval`
 
 
 Usage

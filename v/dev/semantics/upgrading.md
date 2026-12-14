@@ -146,11 +146,11 @@ Each soundness fix of 0.10.0 that refuses or changes a proof, with the engine fa
 
 | Changelog entry (0.10.0) | Evidence |
 |----|----|
-| `round(x, d)` on DuckDB 2.0.1 gives the reference's value at a midpoint (#2825) | [`duckdb-round-digits-3`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-digits-3.json) |
+| `round(x, d)` on DuckDB 2.0.1 gives the portable profile's value at a midpoint (#2825) | [`duckdb-round-digits-3`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-digits-3.json) |
 | `atan2` of a zero and a non-positive `x` raises (#2787) | [`polars-atan2`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-atan2.json), [D76](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result) |
 | Each engine states what a rerun gives (#2628) | each statement's facts, for example `duckdb-window-sum-order`, `polars-corr-degenerate-ungrouped`, `spark-zero-sign` |
 | A zero result is the engine's own member of the class (#2510) | `polars-zero-add`, `polars-min-max-zero`, `polars-zero-order`, `polars-zero-sign-streaming` |
-| A double `SUM` or `AVG` of zeros on Polars is the reference's `+0.0` (#3029) | [`polars-sum-negative-zero`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-literal-sign.json), ruling 367 |
+| A double `SUM` or `AVG` of zeros on Polars is the portable profile's `+0.0` (#3029) | [`polars-sum-negative-zero`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-literal-sign.json), ruling 367 |
 | Polars raises on non-ASCII text where engines differ (#2857) | the R3 probes in \#2857 |
 
 These rest on sverify's own reading of a plan, so no engine fact applies:

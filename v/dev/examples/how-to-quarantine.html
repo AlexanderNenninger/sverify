@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -483,7 +483,7 @@ main section.level2 {
 <p>The rows set aside depend on the source’s rows alone, so a refresh batch by batch and a recompute agree:</p>
 <ul>
 <li>A row on which a row condition is FALSE or NULL (ranges, NOT NULL, value sets, inferred bounds).</li>
-<li>Among the other rows, every row of a key that occurs on more than one distinct row (<code>sv.unique</code>, <code>sv.key</code>). Both rows of a repeated <code>id</code> with different values go, the one the node held before included. Rows identical in every column count once: a redelivered duplicate of a kept row is set aside beside it, and the kept row stays. The rule needs no order between rows, so it gives the same answer under every profile (<a href="../semantics/reference-semantics.html#tie-order-and-determinism">tie order</a>).</li>
+<li>Among the other rows, every row of a key that occurs on more than one distinct row (<code>sv.unique</code>, <code>sv.key</code>). Both rows of a repeated <code>id</code> with different values go, the one the node held before included. Rows identical in every column count once: a redelivered duplicate of a kept row is set aside beside it, and the kept row stays. The rule needs no order between rows, so it gives the same answer under every profile (<a href="../semantics/portable-semantics.html#tie-order-and-determinism">tie order</a>).</li>
 <li><a href="../reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a>, <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a> and the other conditions on a table as a whole have no rule for which rows break them. A batch that breaks one holds the node, as <code>"hold"</code> does, and the report says why.</li>
 </ul>
 <p>Every precondition holds on the rows kept, so the node’s contract holds on what it reads. A Lean theorem proves this for the rule, on the snapshot with identical rows collapsed (see <a href="../design/proved-theorems.html">the proved theorems</a>). The batch checks then run on the kept rows as on any batch, and a row the rule let through by mistake would raise. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_quarantine.py"><code>tests/test_quarantine.py</code></a> compares every refresh of random batches with the rule.</p>

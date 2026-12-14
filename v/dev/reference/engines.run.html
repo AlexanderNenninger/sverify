@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -1907,7 +1907,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">finite</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Finite</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>On DuckDB, Polars and Spark, check that no operation on finite doubles gives <code>±∞</code> (<code>Issue.infinite</code>), the reference’s precondition. Default: True; <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> passes <code>"aggregates"</code> for a plan verified with <code>semantics="duckdb"</code>, which allows an operation’s <code>±∞</code> but not an aggregate’s (ruling 200 A4(2)); False writes no check.</p>
+<p>On DuckDB, Polars and Spark, check that no operation on finite doubles gives <code>±∞</code> (<code>Issue.infinite</code>), the portable profile’s precondition. Default: True; <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> passes <code>"aggregates"</code> for a plan verified with <code>semantics="duckdb"</code>, which allows an operation’s <code>±∞</code> but not an aggregate’s (ruling 200 A4(2)); False writes no check.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">tie_free</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>

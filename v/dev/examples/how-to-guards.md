@@ -59,9 +59,9 @@ Runtime errors are what an engine fails on:
 - bad `POWER`s
 - out-of-range casts
 - regular expressions that may not compile
-- `+`, `-`, `*` leaving their declared width, where the reference raises and Polars's own arithmetic wraps around ([Polars's integer-arithmetic fact](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json))
+- `+`, `-`, `*` leaving their declared width, where the portable semantics raises and Polars's own arithmetic wraps around ([Polars's integer-arithmetic fact](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json))
 
-An integer `SUM` leaving 64 bits, or a decimal `SUM` leaving its precision, is ruled out under two conditions. The plan bounds a group's rows, and [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) bounds the column. A `VALUES` list, a `FETCH` count, or a row cap `sv.max_rows(n)` on an input bounds the rows ([Row caps](how-to-bounds.md#row-caps)). Elsewhere sverify assumes the sum fits, and the job checks it at run time, on the data before the run (`Report.assumed`). With `on_inferred="off"`, such a sum is an error. The same holds for an operation on finite doubles that may overflow to `±∞`, which the reference raises on.
+An integer `SUM` leaving 64 bits, or a decimal `SUM` leaving its precision, is ruled out under two conditions. The plan bounds a group's rows, and [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) bounds the column. A `VALUES` list, a `FETCH` count, or a row cap `sv.max_rows(n)` on an input bounds the rows ([Row caps](how-to-bounds.md#row-caps)). Elsewhere sverify assumes the sum fits, and the job checks it at run time, on the data before the run (`Report.assumed`). With `on_inferred="off"`, such a sum is an error. The same holds for an operation on finite doubles that may overflow to `±∞`, which the portable semantics raises on.
 
 
 # Guards
@@ -78,7 +78,7 @@ print(per_line.run(gcon).to_pylist())
 # [{'id': 1, 'per': 25}, {'id': 3, 'per': 15}]
 ```
 
-A guard inside an `AND` or `OR` protects nothing, since DuckDB and Polars evaluate both operands ([`AND` and `OR` raise eagerly](../semantics/reference-semantics.md#null)). Nor does a guard in one column of a `SELECT` protect a division in another. The report then needs the precondition `n != 0`, and says where the error sits:
+A guard inside an `AND` or `OR` protects nothing, since DuckDB and Polars evaluate both operands ([`AND` and `OR` raise eagerly](../semantics/portable-semantics.md#null)). Nor does a guard in one column of a `SELECT` protect a division in another. The report then needs the precondition `n != 0`, and says where the error sits:
 
 ``` python
 mixed = sv.verify(

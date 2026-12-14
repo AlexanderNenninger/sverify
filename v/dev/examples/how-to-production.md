@@ -47,11 +47,11 @@ Polars's streaming `SUM` of doubles may add in another order each run, so a doub
 - the transform's `ensures=[sv.equivalent(floats=sv.within(abs=...))]`, for the route;
 - the sink's `reproducible=sv.equivalent(floats=sv.within(abs=...))`, for the rerun.
 
-The transform's tolerance must be at least the plan's bound, each run's distance to the reference. Two runs may differ by twice that bound. So the sink's absolute tolerance must be at least twice the plan's absolute bound, or its relative tolerance at least the plan's relative bound. With `x` within ±1000 and `max_rows(1000)` that bound is about `2.2e-7`, so `abs=1e-6` passes both.
+The transform's tolerance must be at least the plan's bound, each run's distance to the portable profile's value. Two runs may differ by twice that bound. So the sink's absolute tolerance must be at least twice the plan's absolute bound, or its relative tolerance at least the plan's relative bound. With `x` within ±1000 and `max_rows(1000)` that bound is about `2.2e-7`, so `abs=1e-6` passes both.
 
 Exact doubles on a rerun need doubles that are exact on the engine, so sverify refuses `sv.equivalent()` over a double `SUM` or `AVG`. The default (`floats="plan"`) or a tolerance with a row cap is met.
 
-`sv.equivalent()` also reads the sign of each zero (`zeros="exact"`). Where the reference leaves the class open ([D47](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine may give either zero. Where the engine's zero can change from run to run, sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`, keys of doubles, and a double `SUM`, `AVG` or `QUANTILE_CONT`, on every engine. On Polars it also covers `+` and `-` of doubles, whose literal kernels pick the zero by morsel.
+`sv.equivalent()` also reads the sign of each zero (`zeros="exact"`). Where the portable semantics leaves the class open ([D47](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine may give either zero. Where the engine's zero can change from run to run, sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`, keys of doubles, and a double `SUM`, `AVG` or `QUANTILE_CONT`, on every engine. On Polars it also covers `+` and `-` of doubles, whose literal kernels pick the zero by morsel.
 
 `zeros="canon"` meets these cases. `zeros="exact"` meets them once a tie-down above the pick fixes its member on the engine ([fixing a zero's or a NaN's member](how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member)).
 

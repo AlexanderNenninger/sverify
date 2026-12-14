@@ -14,4 +14,4 @@ engines.plan.mod_digits(
 ```
 
 
-remainder is smaller than either operand. None where an operand at the larger scale needs more than 38 digits, which the reference refuses.
+remainder is smaller than either operand. None where an operand at the larger scale needs more than 38 digits, which the portable semantics refuses.

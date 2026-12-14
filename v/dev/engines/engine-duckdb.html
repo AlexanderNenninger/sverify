@@ -193,7 +193,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -357,7 +357,7 @@ main section.level2 {
 </section>
 <section id="what-sverify-proves-on-duckdb" class="level1">
 <h1>What sverify proves on DuckDB</h1>
-<p>Sverify verifies a plan under the reference profile and runs it on DuckDB as SQL that a generated lowering writes. The lowering’s entries are proved against a model of DuckDB’s functions: for a plan proved never to raise, DuckDB returns what the reference computes. The code that writes the SQL is tested against the reference and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
+<p>Sverify verifies a plan under the portable profile and runs it on DuckDB as SQL that a generated lowering writes. The lowering’s entries are proved against a model of DuckDB’s functions: for a plan proved never to raise, DuckDB returns what the portable semantics computes. The code that writes the SQL is tested against the portable semantics and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
 <p>With <code>semantics="duckdb"</code>, <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves the plan’s meaning under DuckDB’s profile. The route then says how the proof reaches DuckDB (<a href="../design/verifying.html">Verifying: the two paths</a>).</p>
 </section>
 <section id="duckdbs-profile" class="level1">
@@ -370,12 +370,12 @@ main section.level2 {
 <li>Casts of doubles to integers round half to even, and casts of decimals round half away from zero (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R9.json">R9</a>).</li>
 <li>A sum of doubles adds in the order the parallel plan delivers (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-sum-double.json">sum-double</a>), so the proof allows it within the plan’s float bound.</li>
 </ul>
-<p>The engine profiles are siblings, and no engine profile refines another or the reference (<a href="../design/engine-profiles.html">Engine profiles</a>).</p>
+<p>The engine profiles are siblings, and no engine profile refines another or the portable semantics (<a href="../design/engine-profiles.html">Engine profiles</a>).</p>
 </section>
 <section id="shims" class="level1">
 <h1>Shims</h1>
 <!-- shims:start -->
-<p>DuckDB gives the reference’s value natively for 32 options. For the rest, the translation applies 12 shims, each proved to give the reference’s value:</p>
+<p>DuckDB gives the portable profile’s value natively for 32 options. For the rest, the translation applies 12 shims, each proved to give the portable profile’s value:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -394,7 +394,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>MIN % -1 written out</code></td>
-<td>writes the remainder of the smallest integer by -1 as the reference states it</td>
+<td>writes the remainder of the smallest integer by -1 as the portable semantics states it</td>
 <td>expression</td>
 <td><code>min_mod_neg_one</code></td>
 </tr>
@@ -406,13 +406,13 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.list_lt" class="gdls-link gdls-code">list_lt</a></td>
-<td>writes list comparison as the reference states it</td>
+<td>writes list comparison as the portable semantics states it</td>
 <td>expression</td>
 <td><code>list_null_order</code></td>
 </tr>
 <tr class="odd">
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.nan_through" class="gdls-link gdls-code">nan_through</a></td>
-<td>writes variances of doubles with NaN as the reference states them</td>
+<td>writes variances of doubles with NaN as the portable semantics states them</td>
 <td>expression</td>
 <td>agg.var: <code>stat_algo</code></td>
 </tr>
@@ -448,13 +448,13 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td><code>agg_nulls</code></td>
-<td>writes <code>FIRST</code> over NULLs as the reference states it</td>
+<td>writes <code>FIRST</code> over NULLs as the portable semantics states it</td>
 <td>expression</td>
 <td>agg.first: <code>agg_nulls</code></td>
 </tr>
 <tr class="even">
 <td><code>collect_nulls_empty</code></td>
-<td>writes list aggregates over NULLs and empty groups as the reference states them</td>
+<td>writes list aggregates over NULLs and empty groups as the portable semantics states them</td>
 <td>expression</td>
 <td>agg.list: <code>agg_nulls</code></td>
 </tr>
@@ -482,9 +482,9 @@ main section.level2 {
 <section id="limits" class="level1">
 <h1>Limits</h1>
 <ul>
-<li>The soundness theorem covers plans proved never to raise. Where a plan keeps a guard, the run raises where the reference does, and the guard is checked on the data.</li>
+<li>The soundness theorem covers plans proved never to raise. Where a plan keeps a guard, the run raises where the portable semantics does, and the guard is checked on the data.</li>
 <li>A plan’s timestamp conversions and calendar functions on UTC-zoned instants are refused, since the written SQL never reads <code>TimeZone</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-time-zones.json">time-zones</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/__init__.py">the plugin’s settings note</a>).</li>
-<li>Sums of doubles are within the plan’s float bound of the reference’s correctly rounded sum and can differ from it in the last bits (<a href="../design/float-bounds.html">float bounds</a>).</li>
+<li>Sums of doubles are within the plan’s float bound of the portable profile’s correctly rounded sum and can differ from it in the last bits (<a href="../design/float-bounds.html">float bounds</a>).</li>
 <li>The writer and the code that runs it are tested and trusted.</li>
 </ul>
 <p>DuckDB 2.0 is in the 1.x promise (<a href="../semantics/stability.html#engines">Stability in 1.x</a>). The other engines are <a href="../engines/engine-polars.html">Polars</a> and <a href="../engines/engine-spark.html">Spark</a>; <a href="../design/engines.html">Engines and installs</a> compares all of them, and names what exists outside the tree.</p>

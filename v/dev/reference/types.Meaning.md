@@ -36,7 +36,7 @@ Every postcondition holds on every result that profile allows.
 The proof rests on the issues the report assumes (`Report.assumed`), which the job checks on the data before it uses the result: the verdict is PROVED_WITH_CHECKS, as the portable route's.
 
 `bases: dict[str, str]`  
-Each option where the profile allows more than the reference, and why it does not change the verdict: `"unreached: issue"` (the plan raises nowhere there), `"no double"` (only doubles read the option), `"non-empty"` (no group of the aggregate is empty), `"no list"` (only lists and structs read the option) or `"unreached: issue (assumed, checked on the data)"` (the plan raises nowhere there on data that passes the assumed checks, [with_checks](types.Meaning.md#sverify.types.Meaning.with_checks)).
+Each option where the profile allows more than the portable semantics, and why it does not change the verdict: `"unreached: issue"` (the plan raises nowhere there), `"no double"` (only doubles read the option), `"non-empty"` (no group of the aggregate is empty), `"no list"` (only lists and structs read the option) or `"unreached: issue (assumed, checked on the data)"` (the plan raises nowhere there on data that passes the assumed checks, [with_checks](types.Meaning.md#sverify.types.Meaning.with_checks)).
 
 `open: tuple[str, …]`  
 The options where the profile allows more and no reason applies: each leaves the postconditions unproved under the profile.
@@ -47,7 +47,7 @@ The open options whose every call is any value under the profile (ruling 295 W).
 `_any_value_label: str = ``""`  
 
 `_portable: bool | None = None`  
-The reference's verdict, where the report's verdict is this one (`semantics="duckdb"`, ruling 375 S1): shown beside it, read by nothing that runs. None where the report's verdict is the reference's.
+The portable profile's verdict, where the report's verdict is this one (`semantics="duckdb"`, ruling 375 S1): shown beside it, read by nothing that runs. None where the report's verdict is the portable profile's.
 
 
 ## Methods

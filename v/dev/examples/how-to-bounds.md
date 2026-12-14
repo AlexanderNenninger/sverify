@@ -34,7 +34,7 @@ from sverify.errors import VerificationError
 
 # Inferred bounds
 
-An overflow at the declared width is an error, so `amount * 2` on a `BIGINT` needs a bound on `amount`. Sverify infers that bound. It looks at each operation that may leave its range: `+`, `-`, `*` by a constant, negation, [abs](../reference/types.Within.md#sverify.types.Within.abs) and timestamp truncation. For each, it works out the range each input column must stay in. By default the plan is not proved until you declare the bound. The report says where the bound came from and how to fix the plan ([why inferred preconditions are errors](../semantics/reference-semantics.md#errors)):
+An overflow at the declared width is an error, so `amount * 2` on a `BIGINT` needs a bound on `amount`. Sverify infers that bound. It looks at each operation that may leave its range: `+`, `-`, `*` by a constant, negation, [abs](../reference/types.Within.md#sverify.types.Within.abs) and timestamp truncation. For each, it works out the range each input column must stay in. By default the plan is not proved until you declare the bound. The report says where the bound came from and how to fix the plan ([why inferred preconditions are errors](../semantics/portable-semantics.md#errors)):
 
 ``` python
 @sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.twice >= 0])
@@ -82,7 +82,7 @@ An assumed bound is a precondition like the rest. It is checked on the data at c
 
 - The inference is untrusted: the checker proves the contract again with the inferred bounds added, so a wrong bound makes the proof fail ([analysis/Sverify/Analysis/Infer.lean](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Infer.lean)).
 
-- Bounds are rounded inward to round numbers (`3 * 10**18`, `2**62`), and timestamp bounds to whole years. For example, `(ts + ibis.interval(days=1)).truncate("M")` needs `_.ts < datetime(9999, 1, 1)`. A DATE or TIMESTAMP column lies in 0001-01-01 to 9999-12-31 by its type, and reading one outside fails ([calendar functions](../semantics/reference-semantics.md#temporal)). So a column read needs no bound.
+- Bounds are rounded inward to round numbers (`3 * 10**18`, `2**62`), and timestamp bounds to whole years. For example, `(ts + ibis.interval(days=1)).truncate("M")` needs `_.ts < datetime(9999, 1, 1)`. A DATE or TIMESTAMP column lies in 0001-01-01 to 9999-12-31 by its type, and reading one outside fails ([calendar functions](../semantics/portable-semantics.md#temporal)). So a column read needs no bound.
 
 - Other runtime errors get preconditions the same way:
 

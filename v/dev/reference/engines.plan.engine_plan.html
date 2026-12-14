@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -1880,7 +1880,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 )</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>of <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a>’s profile written into it and every sort key’s NULL placement stated (<code>substrait-check --write-engine</code>: <code>Rel.aggShims</code>, proved by <code>Rel.AllowedI.aggShims</code>, then <code>Rel.writeSorts</code>). Where the engine’s table allows an aggregate a behaviour the reference does not, at an option the shims decide (<code>aggShimOptions</code>: a <code>SUM</code> or <code>AVG</code> of no values), the plan computes the reference’s value itself, so the writer renders the native aggregate. A plan without an aggregate or a window function, or on an engine whose table opens none of those options (<code>_shims_open</code>), takes no checker call (<code>stated_plan</code>). Polars’s translation reads every plan through here, and so does every SQL writer whose dialect sets <a href="sql.Dialect.html#sverify.sql.Dialect.engine_plan" class="gdls-link gdls-code">Dialect.engine_plan</a> (DuckDB’s, Spark’s; <code>writer_plan</code>, #2902).</p>
+<p>of <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a>’s profile written into it and every sort key’s NULL placement stated (<code>substrait-check --write-engine</code>: <code>Rel.aggShims</code>, proved by <code>Rel.AllowedI.aggShims</code>, then <code>Rel.writeSorts</code>). Where the engine’s table allows an aggregate a behaviour the portable semantics does not, at an option the shims decide (<code>aggShimOptions</code>: a <code>SUM</code> or <code>AVG</code> of no values), the plan computes the portable profile’s value itself, so the writer renders the native aggregate. A plan without an aggregate or a window function, or on an engine whose table opens none of those options (<code>_shims_open</code>), takes no checker call (<code>stated_plan</code>). Polars’s translation reads every plan through here, and so does every SQL writer whose dialect sets <a href="sql.Dialect.html#sverify.sql.Dialect.engine_plan" class="gdls-link gdls-code">Dialect.engine_plan</a> (DuckDB’s, Spark’s; <code>writer_plan</code>, #2902).</p>
 </div>
 <section id="raises" class="level2 doc-raises">
 <h2 class="doc-raises">Raises</h2>

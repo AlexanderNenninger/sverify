@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -1875,7 +1875,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L158-L243" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L159-L244" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">types</span><span class="op">.</span><span class="sig-name">Meaning</span>(</span>
@@ -1910,7 +1910,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">bases</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, str]</span></code></dt>
 <dd>
-<p>Each option where the profile allows more than the reference, and why it does not change the verdict: <code>"unreached: issue"</code> (the plan raises nowhere there), <code>"no double"</code> (only doubles read the option), <code>"non-empty"</code> (no group of the aggregate is empty), <code>"no list"</code> (only lists and structs read the option) or <code>"unreached: issue (assumed, checked on the data)"</code> (the plan raises nowhere there on data that passes the assumed checks, <a href="types.Meaning.html#sverify.types.Meaning.with_checks" class="gdls-link gdls-code">with_checks</a>).</p>
+<p>Each option where the profile allows more than the portable semantics, and why it does not change the verdict: <code>"unreached: issue"</code> (the plan raises nowhere there), <code>"no double"</code> (only doubles read the option), <code>"non-empty"</code> (no group of the aggregate is empty), <code>"no list"</code> (only lists and structs read the option) or <code>"unreached: issue (assumed, checked on the data)"</code> (the plan raises nowhere there on data that passes the assumed checks, <a href="types.Meaning.html#sverify.types.Meaning.with_checks" class="gdls-link gdls-code">with_checks</a>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">open</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …]</span></code></dt>
 <dd>
@@ -1926,7 +1926,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_portable</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-The reference’s verdict, where the report’s verdict is this one (<code>semantics="duckdb"</code>, ruling 375 S1): shown beside it, read by nothing that runs. None where the report’s verdict is the reference’s.
+The portable profile’s verdict, where the report’s verdict is this one (<code>semantics="duckdb"</code>, ruling 375 S1): shown beside it, read by nothing that runs. None where the report’s verdict is the portable profile’s.
 </dd>
 </dl>
 </div>
@@ -1963,7 +1963,7 @@ The verdict in one line, beside the portable route’s (<a href="types.Postcondi
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L214-L229" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L215-L230" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>line(portable)</span></code></pre></div>

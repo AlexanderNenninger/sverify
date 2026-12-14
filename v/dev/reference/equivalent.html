@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -1890,7 +1890,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>Put it in a transformation’s <code>ensures</code> (or <code>sv.verify</code>’s). An engine’s result is then correct when it equals, up to this observation, a result the reference allows. Without it, rows and list elements are multisets, with one zero and one NaN (<code>zeros="canon"</code>), doubles are within the plan’s bound (<code>floats="plan"</code>) and every other value is exact (<code>PLAN_BOUND</code>). With it, each component you leave out is exact, except <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a>, which stays <code>"multiset"</code>: <code>floats="exact"</code> asks for the same bits, which <a href="verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> says which engines give.</p>
+<p>Put it in a transformation’s <code>ensures</code> (or <code>sv.verify</code>’s). An engine’s result is then correct when it equals, up to this observation, a result the portable semantics allows. Without it, rows and list elements are multisets, with one zero and one NaN (<code>zeros="canon"</code>), doubles are within the plan’s bound (<code>floats="plan"</code>) and every other value is exact (<code>PLAN_BOUND</code>). With it, each component you leave out is exact, except <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a>, which stays <code>"multiset"</code>: <code>floats="exact"</code> asks for the same bits, which <a href="verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> says which engines give.</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
 <h2 class="doc-parameters">Parameters</h2>

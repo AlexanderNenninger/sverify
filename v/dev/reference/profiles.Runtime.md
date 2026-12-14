@@ -437,7 +437,7 @@ read(scan)
 ```
 
 
-as its files) as an Arrow table in its schema: the reference reader, which an engine's own scan of the files must equal (`Scan.to_arrow`). Default: none.
+as its files) as an Arrow table in its schema: the reader of the portable semantics, which an engine's own scan of the files must equal (`Scan.to_arrow`). Default: none.
 
 
 ------------------------------------------------------------------------

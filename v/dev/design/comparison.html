@@ -159,7 +159,7 @@ ul.task-list li input[type="checkbox"] {
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -460,7 +460,7 @@ main section.level2 {
 <tr class="even">
 <td>One query, different answers on different engines</td>
 <td>Each engine’s test suite passes on that engine</td>
-<td>A plan proved under the reference semantics reaches an engine by a route that names what carries over (<a href="../semantics/stability.html#engines">engines and routes</a>)</td>
+<td>A plan proved under the portable semantics reaches an engine by a route that names what carries over (<a href="../semantics/stability.html#engines">engines and routes</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -472,7 +472,7 @@ main section.level2 {
 <li>Its preconditions are not proved. They are checked on each batch before the run, as dbt’s source tests are (<a href="../examples/tasks.html">Tasks</a>).</li>
 <li>It proves what the model states. Tests that hold by construction gain little from a proof (<a href="https://github.com/AlexanderNenninger/sverify/issues/1485">review finding 6</a>).</li>
 <li>Its proofs and code need a human audit before anyone relies on them (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/README.md">README</a>).</li>
-<li>It reads a subset of SQL and a subset of Ibis. It refuses the rest and names the construct (<a href="../semantics/reference-semantics.html#what-the-sql-lift-reads">what the SQL lift reads</a>).</li>
+<li>It reads a subset of SQL and a subset of Ibis. It refuses the rest and names the construct (<a href="../semantics/portable-semantics.html#what-the-sql-lift-reads">what the SQL lift reads</a>).</li>
 <li>In dbt, it reads DuckDB and Spark projects and lists singular and unit tests as not checked (<a href="../dbt/dbt-reference.html#limits">sverify-dbt’s limits</a>).</li>
 </ul>
 </section>

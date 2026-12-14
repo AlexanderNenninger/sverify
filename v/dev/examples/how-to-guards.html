@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -461,9 +461,9 @@ main section.level2 {
 <li>bad <code>POWER</code>s</li>
 <li>out-of-range casts</li>
 <li>regular expressions that may not compile</li>
-<li><code>+</code>, <code>-</code>, <code>*</code> leaving their declared width, where the reference raises and Polars’s own arithmetic wraps around (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json">Polars’s integer-arithmetic fact</a>)</li>
+<li><code>+</code>, <code>-</code>, <code>*</code> leaving their declared width, where the portable semantics raises and Polars’s own arithmetic wraps around (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json">Polars’s integer-arithmetic fact</a>)</li>
 </ul>
-<p>An integer <code>SUM</code> leaving 64 bits, or a decimal <code>SUM</code> leaving its precision, is ruled out under two conditions. The plan bounds a group’s rows, and <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> bounds the column. A <code>VALUES</code> list, a <code>FETCH</code> count, or a row cap <code>sv.max_rows(n)</code> on an input bounds the rows (<a href="../examples/how-to-bounds.html#row-caps">Row caps</a>). Elsewhere sverify assumes the sum fits, and the job checks it at run time, on the data before the run (<code>Report.assumed</code>). With <code>on_inferred="off"</code>, such a sum is an error. The same holds for an operation on finite doubles that may overflow to <code>±∞</code>, which the reference raises on.</p>
+<p>An integer <code>SUM</code> leaving 64 bits, or a decimal <code>SUM</code> leaving its precision, is ruled out under two conditions. The plan bounds a group’s rows, and <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> bounds the column. A <code>VALUES</code> list, a <code>FETCH</code> count, or a row cap <code>sv.max_rows(n)</code> on an input bounds the rows (<a href="../examples/how-to-bounds.html#row-caps">Row caps</a>). Elsewhere sverify assumes the sum fits, and the job checks it at run time, on the data before the run (<code>Report.assumed</code>). With <code>on_inferred="off"</code>, such a sum is an error. The same holds for an operation on finite doubles that may overflow to <code>±∞</code>, which the portable semantics raises on.</p>
 </section>
 <section id="guards" class="level1">
 <h1>Guards</h1>
@@ -475,7 +475,7 @@ main section.level2 {
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>per_line <span class="op">=</span> sv.verify(kept.select(kept.<span class="bu">id</span>, per<span class="op">=</span>kept.total <span class="op">//</span> kept.n), requires<span class="op">=</span>{<span class="st">"lines"</span>: [_.total <span class="op">&gt;=</span> <span class="dv">0</span>]})</span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(per_line.run(gcon).to_pylist())</span>
 <span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'per': 25}, {'id': 3, 'per': 15}]</span></span></code></pre></div>
-<p>A guard inside an <code>AND</code> or <code>OR</code> protects nothing, since DuckDB and Polars evaluate both operands (<a href="../semantics/reference-semantics.html#null"><code>AND</code> and <code>OR</code> raise eagerly</a>). Nor does a guard in one column of a <code>SELECT</code> protect a division in another. The report then needs the precondition <code>n != 0</code>, and says where the error sits:</p>
+<p>A guard inside an <code>AND</code> or <code>OR</code> protects nothing, since DuckDB and Polars evaluate both operands (<a href="../semantics/portable-semantics.html#null"><code>AND</code> and <code>OR</code> raise eagerly</a>). Nor does a guard in one column of a <code>SELECT</code> protect a division in another. The report then needs the precondition <code>n != 0</code>, and says where the error sits:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>mixed <span class="op">=</span> sv.verify(</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    lines.select(lines.<span class="bu">id</span>, ok<span class="op">=</span>(lines.n <span class="op">!=</span> <span class="dv">0</span>) <span class="op">&amp;</span> (lines.total <span class="op">//</span> lines.n <span class="op">&gt;</span> <span class="dv">1</span>), per<span class="op">=</span>lines.total <span class="op">//</span> lines.n)</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>)</span>

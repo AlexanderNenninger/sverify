@@ -43,7 +43,7 @@ The engine is fixed to one minor version, DuckDB 2.0, the one its facts probe ([
 
 # What sverify proves on DuckDB
 
-Sverify verifies a plan under the reference profile and runs it on DuckDB as SQL that a generated lowering writes. The lowering's entries are proved against a model of DuckDB's functions: for a plan proved never to raise, DuckDB returns what the reference computes. The code that writes the SQL is tested against the reference and trusted ([what a proved engine run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)).
+Sverify verifies a plan under the portable profile and runs it on DuckDB as SQL that a generated lowering writes. The lowering's entries are proved against a model of DuckDB's functions: for a plan proved never to raise, DuckDB returns what the portable semantics computes. The code that writes the SQL is tested against the portable semantics and trusted ([what a proved engine run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)).
 
 With `semantics="duckdb"`, [verify](../reference/verify.md#sverify.verify) proves the plan's meaning under DuckDB's profile. The route then says how the proof reaches DuckDB ([Verifying: the two paths](../design/verifying.md)).
 
@@ -58,27 +58,27 @@ DuckDB's profile states what DuckDB 2.0 computes under its default settings, fro
 - Casts of doubles to integers round half to even, and casts of decimals round half away from zero ([R9](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R9.json)).
 - A sum of doubles adds in the order the parallel plan delivers ([sum-double](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-sum-double.json)), so the proof allows it within the plan's float bound.
 
-The engine profiles are siblings, and no engine profile refines another or the reference ([Engine profiles](../design/engine-profiles.md)).
+The engine profiles are siblings, and no engine profile refines another or the portable semantics ([Engine profiles](../design/engine-profiles.md)).
 
 
 # Shims
 
-DuckDB gives the reference's value natively for 32 options. For the rest, the translation applies 12 shims, each proved to give the reference's value:
+DuckDB gives the portable profile's value natively for 32 options. For the rest, the translation applies 12 shims, each proved to give the portable profile's value:
 
 | Shim | What it does | Cost | Options |
 |----|----|----|----|
 | `integer power as checked products` | writes integer `POWER` as products that raise on overflow | expression | int.pow: `on_domain_error`, int.pow: `overflow` |
-| `MIN % -1 written out` | writes the remainder of the smallest integer by -1 as the reference states it | expression | `min_mod_neg_one` |
+| `MIN % -1 written out` | writes the remainder of the smallest integer by -1 as the portable semantics states it | expression | `min_mod_neg_one` |
 | `log(b, x) domain guard` | guards a logarithm's domain | expression | fp.log: `on_domain_error` |
-| [list_lt](../reference/sql.Dialect.md#sverify.sql.Dialect.list_lt) | writes list comparison as the reference states it | expression | `list_null_order` |
-| [nan_through](../reference/sql.Dialect.md#sverify.sql.Dialect.nan_through) | writes variances of doubles with NaN as the reference states them | expression | agg.var: `stat_algo` |
+| [list_lt](../reference/sql.Dialect.md#sverify.sql.Dialect.list_lt) | writes list comparison as the portable semantics states it | expression | `list_null_order` |
+| [nan_through](../reference/sql.Dialect.md#sverify.sql.Dialect.nan_through) | writes variances of doubles with NaN as the portable semantics states them | expression | agg.var: `stat_algo` |
 | [int_avg](../reference/sql.Dialect.md#sverify.sql.Dialect.int_avg) | computes an integer `AVG` as the exact `HUGEINT` sum divided by the count, truncated toward zero | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | expression | `quantile_interp` |
 | `null_order` | writes the NULL placement of every sort key | argument | `null_order` |
 | `ORDER BY the keys` | sorts on the keys where the plan needs rows clustered | sort | `clustered` |
 | `trunc before the cast` | truncates a double before a cast to an integer | expression | cast.num: [float_to_int](../reference/sql.Dialect.md#sverify.sql.Dialect.float_to_int) |
-| `agg_nulls` | writes `FIRST` over NULLs as the reference states it | expression | agg.first: `agg_nulls` |
-| `collect_nulls_empty` | writes list aggregates over NULLs and empty groups as the reference states them | expression | agg.list: `agg_nulls` |
+| `agg_nulls` | writes `FIRST` over NULLs as the portable semantics states it | expression | agg.first: `agg_nulls` |
+| `collect_nulls_empty` | writes list aggregates over NULLs and empty groups as the portable semantics states them | expression | agg.list: `agg_nulls` |
 
 The counts and each option's class are in the [realizability table](../ledgers/realizability.md#duckdb-200).
 
@@ -103,9 +103,9 @@ A run reads DuckDB's settings and refuses when one differs from what the facts a
 
 # Limits
 
-- The soundness theorem covers plans proved never to raise. Where a plan keeps a guard, the run raises where the reference does, and the guard is checked on the data.
+- The soundness theorem covers plans proved never to raise. Where a plan keeps a guard, the run raises where the portable semantics does, and the guard is checked on the data.
 - A plan's timestamp conversions and calendar functions on UTC-zoned instants are refused, since the written SQL never reads `TimeZone` ([time-zones](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-time-zones.json), [the plugin's settings note](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/__init__.py)).
-- Sums of doubles are within the plan's float bound of the reference's correctly rounded sum and can differ from it in the last bits ([float bounds](../design/float-bounds.md)).
+- Sums of doubles are within the plan's float bound of the portable profile's correctly rounded sum and can differ from it in the last bits ([float bounds](../design/float-bounds.md)).
 - The writer and the code that runs it are tested and trusted.
 
 DuckDB 2.0 is in the 1.x promise ([Stability in 1.x](../semantics/stability.md#engines)). The other engines are [Polars](engine-polars.md) and [Spark](engine-spark.md); [Engines and installs](../design/engines.md) compares all of them, and names what exists outside the tree.

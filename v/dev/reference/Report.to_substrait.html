@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -1873,7 +1873,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L1088-L1129" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L1089-L1130" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">Report</span><span class="op">.</span><span class="sig-name">to_substrait</span>(<span class="bu">self</span>, <span class="bu">format</span>: <span class="va">Literal</span>[<span class="st">'json'</span>] <span class="op">=</span> <span class="st">'json'</span>, <span class="va">shims</span>: <span class="va">Literal</span>[<span class="st">'apply'</span>, <span class="st">'annotate'</span>, <span class="st">'refuse'</span>] <span class="op">=</span> <span class="st">'apply'</span>) <span class="op">-&gt;</span> <span class="bu">str</span></span>
@@ -1882,7 +1882,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-text">
 <p>contract as metadata.</p>
-<p>Every function call names its YAML’s URN, its compound name and its output type (Substrait 0.106). Every option the proof depends on (<a href="types.Postcondition.html#sverify.types.Postcondition.depends" class="gdls-link gdls-code">depends</a>) is pinned in the call’s options at the reference’s behaviour. Where Substrait has no option for a choice the proof uses (a spec gap, <code>docs/upstream/bugs/ST-*.json</code>), <a href="types.Route.html#sverify.types.Route.shims" class="gdls-link gdls-code">shims</a> decides: <code>"apply"</code> rewrites the plan into well-specified Substrait, <code>"annotate"</code> keeps it and records the choice in the metadata as an assumption the consumer must honour, and <code>"refuse"</code> refuses the export. A gap where the reference raises needs no shim in any mode: the preconditions, which travel with the plan, rule those inputs out.</p>
+<p>Every function call names its YAML’s URN, its compound name and its output type (Substrait 0.106). Every option the proof depends on (<a href="types.Postcondition.html#sverify.types.Postcondition.depends" class="gdls-link gdls-code">depends</a>) is pinned in the call’s options at the portable profile’s behaviour. Where Substrait has no option for a choice the proof uses (a spec gap, <code>docs/upstream/bugs/ST-*.json</code>), <a href="types.Route.html#sverify.types.Route.shims" class="gdls-link gdls-code">shims</a> decides: <code>"apply"</code> rewrites the plan into well-specified Substrait, <code>"annotate"</code> keeps it and records the choice in the metadata as an assumption the consumer must honour, and <code>"refuse"</code> refuses the export. A gap where the portable semantics raises needs no shim in any mode: the preconditions, which travel with the plan, rule those inputs out.</p>
 <p>The contract travels in the plan’s <code>advanced_extensions</code> as an <code>io.sverify.substrait.v1.Contract</code>: <a href="ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> (declared, inferred and assumed) and <code>ensures</code>, each in your terms and as a Substrait plan, and a manifest (the profile, the pinned options, the shims and assumptions, the observation the result holds up to, the Substrait version and extension URNs, sverify’s version). <code>sv.Report.from_substrait</code> reads it back and proves the contract again.</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">

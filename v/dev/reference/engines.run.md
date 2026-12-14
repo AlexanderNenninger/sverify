@@ -34,7 +34,7 @@ A plan in Lean's written form (a node's [plan](io.Stored.md#sverify.io.Stored.pl
 On DuckDB, leave the result in DuckDB, as a `Resident` table. Other engines ignore it. Default: False.
 
 `finite: Finite = ``True`  
-On DuckDB, Polars and Spark, check that no operation on finite doubles gives `±∞` (`Issue.infinite`), the reference's precondition. Default: True; [Report.run](Report.run.md#sverify.Report.run) passes `"aggregates"` for a plan verified with `semantics="duckdb"`, which allows an operation's `±∞` but not an aggregate's (ruling 200 A4(2)); False writes no check.
+On DuckDB, Polars and Spark, check that no operation on finite doubles gives `±∞` (`Issue.infinite`), the portable profile's precondition. Default: True; [Report.run](Report.run.md#sverify.Report.run) passes `"aggregates"` for a plan verified with `semantics="duckdb"`, which allows an operation's `±∞` but not an aggregate's (ruling 200 A4(2)); False writes no check.
 
 `tie_free: bool = ``False`  
 On Spark, the plan's windows have no ties on data that meets its preconditions (a proved report's [deterministic](types.Route.md#sverify.types.Route.deterministic)), so they run with the sort keys alone ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s [deterministic](types.Route.md#sverify.types.Route.deterministic)). Default: False; [Report.run](Report.run.md#sverify.Report.run) and a stored node's refresh pass the report's fact.

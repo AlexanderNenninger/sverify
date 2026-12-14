@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -1902,11 +1902,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">finite</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>Write the check that finite doubles do not overflow to <code>±∞</code>, the reference’s precondition (#575). Default: True; False for a plan verified with <code>semantics="duckdb"</code>.</p>
+<p>Write the check that finite doubles do not overflow to <code>±∞</code>, the portable profile’s precondition (#575). Default: True; False for a plan verified with <code>semantics="duckdb"</code>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">rows</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Literal[<span class="st">"sequence"</span>, <span class="st">"multiset"</span>] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<code>"multiset"</code> leaves the order of rows open where the reference does; <code>"sequence"</code> writes the reference’s order. Default: what the engine’s runner writes.
+<code>"multiset"</code> leaves the order of rows open where the portable semantics does; <code>"sequence"</code> writes the portable profile’s order. Default: what the engine’s runner writes.
 </dd>
 </dl>
 </div>

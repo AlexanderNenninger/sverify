@@ -193,7 +193,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -258,8 +258,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../semantics/reference-semantics.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reference semantics</span></a>
+  <a href="../semantics/portable-semantics.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Portable semantics</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -442,7 +442,7 @@ main section.level2 {
 </thead>
 <tbody>
 <tr class="odd">
-<td><code>round(x, d)</code> on DuckDB 2.0.1 gives the reference’s value at a midpoint (#2825)</td>
+<td><code>round(x, d)</code> on DuckDB 2.0.1 gives the portable profile’s value at a midpoint (#2825)</td>
 <td><a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-digits-3.json"><code>duckdb-round-digits-3</code></a></td>
 </tr>
 <tr class="even">
@@ -458,7 +458,7 @@ main section.level2 {
 <td><code>polars-zero-add</code>, <code>polars-min-max-zero</code>, <code>polars-zero-order</code>, <code>polars-zero-sign-streaming</code></td>
 </tr>
 <tr class="odd">
-<td>A double <code>SUM</code> or <code>AVG</code> of zeros on Polars is the reference’s <code>+0.0</code> (#3029)</td>
+<td>A double <code>SUM</code> or <code>AVG</code> of zeros on Polars is the portable profile’s <code>+0.0</code> (#3029)</td>
 <td><a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-negative-zero.json"><code>polars-sum-negative-zero</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-literal-sign.json"><code>polars-literal-sign</code></a>, ruling 367</td>
 </tr>
 <tr class="even">

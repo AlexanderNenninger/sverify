@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -381,7 +381,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#connections-and-scans" id="toc-connections-and-scans" class="nav-link" data-scroll-target="#connections-and-scans">Connections and scans</a></li>
   <li><a href="#view-state" id="toc-view-state" class="nav-link" data-scroll-target="#view-state">View state</a></li>
   <li><a href="#sinks" id="toc-sinks" class="nav-link" data-scroll-target="#sinks">Sinks</a></li>
-  <li><a href="#doubles-under-the-reference-profile" id="toc-doubles-under-the-reference-profile" class="nav-link" data-scroll-target="#doubles-under-the-reference-profile">Doubles under the reference profile</a></li>
+  <li><a href="#doubles-under-the-portable-profile" id="toc-doubles-under-the-portable-profile" class="nav-link" data-scroll-target="#doubles-under-the-portable-profile">Doubles under the portable profile</a></li>
   <li><a href="#the-ibis-producer" id="toc-the-ibis-producer" class="nav-link" data-scroll-target="#the-ibis-producer">The Ibis producer</a></li>
   <li><a href="#the-sql-lift" id="toc-the-sql-lift" class="nav-link" data-scroll-target="#the-sql-lift">The SQL lift</a></li>
   <li><a href="#engines" id="toc-engines" class="nav-link" data-scroll-target="#engines">Engines</a></li>
@@ -523,9 +523,9 @@ rows (3):
 <li>the engine that plans run on;</li>
 <li>Ibis tables bound to the Arrow tables (<code>con.table(name)</code>).</li>
 </ul>
-<p>The Ibis tables go through an in-memory Ibis DuckDB backend that views the Arrow tables. So Ibis’s own <code>.to_pyarrow()</code> works, and contracts find a table’s data. Tables store their doubles as the reference profile reads them (<a href="#doubles-under-the-reference-profile">doubles under the reference profile</a>).</p>
+<p>The Ibis tables go through an in-memory Ibis DuckDB backend that views the Arrow tables. So Ibis’s own <code>.to_pyarrow()</code> works, and contracts find a table’s data. Tables store their doubles as the portable profile reads them (<a href="#doubles-under-the-portable-profile">doubles under the portable profile</a>).</p>
 <p>On DuckDB, sverify holds a Delta or Iceberg source as a scan (<a href="../reference/engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">sverify._scan.Scan</a>). A scan records the data files sverify keeps after its own pruning and the schema. It also records the source’s filter, and the rows that deletion vectors or position delete files remove, by file and row position. DuckDB reads the scan as a view over <code>read_parquet</code>. The Ibis backend views the same files, so the table never passes through Python.</p>
-<p>DuckDB casts the scan’s columns to the types it gives the Arrow schema, and a column that no file has is NULL. Doubles are read as the reference profile has them. That also keeps DuckDB from trusting Parquet’s NaN-free statistics (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/DD-4.json"><code>upstream/bugs/DD-4.json</code></a>). The other engines get the table as Arrow: <code>con.rows</code>, or an engine other than DuckDB, reads the scan into Arrow.</p>
+<p>DuckDB casts the scan’s columns to the types it gives the Arrow schema, and a column that no file has is NULL. Doubles are read as the portable profile has them. That also keeps DuckDB from trusting Parquet’s NaN-free statistics (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/DD-4.json"><code>upstream/bugs/DD-4.json</code></a>). The other engines get the table as Arrow: <code>con.rows</code>, or an engine other than DuckDB, reads the scan into Arrow.</p>
 <p>A refresh holds the table as the files of the new version, after DuckDB checks that the batch’s deletes are in the old files. If those files were vacuumed, the views reading the table are recomputed on the new snapshot. <code>python/tests/test_io_native.py</code> compares both paths at every version and through refreshes.</p>
 </section>
 <section id="view-state" class="level2">
@@ -535,7 +535,7 @@ rows (3):
 <li>On DuckDB, DuckDB holds the state between refreshes, and the view’s rows are a DuckDB view of it. The state is a <code>Resident</code> table in DuckDB’s table store. That table lives in the process’s one DuckDB database, which the engine and every connection’s Ibis backend share.</li>
 <li>On Polars and Spark, the state is a list of Parquet parts that the engine writes and reads (<code>sverify._parts</code>).</li>
 </ul>
-<p>On every engine, one plan adds up states and changes (<code>sverify._state.Merger</code>), and <code>substrait-check</code> checks that plan. The plan takes the union of two weighted tables and groups it by every column. It sums the weights and leaves out the groups of weight 0. Each engine’s lowering groups rows as the reference compares them, so the merge gives the same state on every engine (<code>python/tests/test_state.py</code> runs it on each).</p>
+<p>On every engine, one plan adds up states and changes (<code>sverify._state.Merger</code>), and <code>substrait-check</code> checks that plan. The plan takes the union of two weighted tables and groups it by every column. It sums the weights and leaves out the groups of weight 0. Each engine’s lowering groups rows as the portable semantics compares them, so the merge gives the same state on every engine (<code>python/tests/test_state.py</code> runs it on each).</p>
 <p>Two kinds of view have no merge plan:</p>
 <ul>
 <li>a view with an opaque column (binary or map), which no plan groups by (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d67-opaque-columns-a-kind-with-no-operations">D67</a>);</li>
@@ -580,11 +580,11 @@ rows (3):
 <p>The contract record survives each library’s own maintenance. <code>python/tests/test_delta_dat.py</code> reads the Delta Acceptance Testing suite through <a href="../reference/io.DeltaSource.html#sverify.io.DeltaSource" class="gdls-link gdls-code">DeltaSource</a>.</p>
 <p>Spark’s own readers are outside these tests. Sverify pins pyspark 4.3. On Maven Central (2026-11-21), the newest delta-spark, 4.4.1, builds against Spark 4.2. The newest iceberg-spark-runtime, 1.12.0, builds against Spark 4.1 (<a href="https://github.com/AlexanderNenninger/sverify/issues/2140">#2140</a>).</p>
 </section>
-<section id="doubles-under-the-reference-profile" class="level2">
-<h2 class="anchored" data-anchor-id="doubles-under-the-reference-profile">Doubles under the reference profile</h2>
+<section id="doubles-under-the-portable-profile" class="level2">
+<h2 class="anchored" data-anchor-id="doubles-under-the-portable-profile">Doubles under the portable profile</h2>
 <p>The core has IEEE’s doubles, with both zeros and signed NaNs. Each profile chooses how to read them (<a href="../design/core-and-profiles.html">core, profiles and engines</a>).</p>
-<p>The reference profile compares doubles as users expect from SQL (PostgreSQL, DuckDB, Spark, Snowflake). In it, −0.0 equals 0.0, and every NaN is one NaN, equal to itself and above <code>inf</code> (<code>ONE_ZERO</code>, <code>ONE_NAN</code>, <code>NAN_IS_NAN</code>, NaN <code>GREATEST</code>). <code>-0.0 &gt;= 0</code> is TRUE, and <code>GROUP BY</code>, <code>DISTINCT</code>, joins, partitions and sorts put the two zeros together, and all NaNs together.</p>
-<p>Elsewhere a zero and a NaN are each one <a href="../semantics/reference-semantics.html#equivalence-classes">class</a>: an engine may return either zero and any NaN, and every proof covers each member. Each engine is made to agree:</p>
+<p>The portable profile compares doubles as users expect from SQL (PostgreSQL, DuckDB, Spark, Snowflake). In it, −0.0 equals 0.0, and every NaN is one NaN, equal to itself and above <code>inf</code> (<code>ONE_ZERO</code>, <code>ONE_NAN</code>, <code>NAN_IS_NAN</code>, NaN <code>GREATEST</code>). <code>-0.0 &gt;= 0</code> is TRUE, and <code>GROUP BY</code>, <code>DISTINCT</code>, joins, partitions and sorts put the two zeros together, and all NaNs together.</p>
+<p>Elsewhere a zero and a NaN are each one <a href="../semantics/portable-semantics.html#equivalence-classes">class</a>: an engine may return either zero and any NaN, and every proof covers each member. Each engine is made to agree:</p>
 <ul>
 <li>DuckDB, Polars, Snowflake and Spark already compare this way. Ibis queries on a connection run on DuckDB, so they agree too.</li>
 <li><a href="../reference/Report.to_substrait.html#sverify.Report.to_substrait" class="gdls-link gdls-code">Report.to_substrait</a> writes each double operation <code>x</code> for other consumers as <code>if is_nan(x + 0.0) then NaN else x + 0.0</code> (ST-4), which gives every NaN the same sign and payload.</li>
@@ -592,7 +592,7 @@ rows (3):
 </section>
 <section id="the-ibis-producer" class="level2">
 <h2 class="anchored" data-anchor-id="the-ibis-producer">The Ibis producer</h2>
-<p>Ibis expressions become Substrait directly, without SQL. <code>sverify/ibis_substrait</code> is <a href="https://github.com/ibis-project/ibis-substrait">ibis-substrait</a>, vendored and ported to Ibis 12. Upstream is Apache 2.0 and was last released for Ibis 9. The producer writes the functions and encodings the Lean parser reads. Each operation means what <a href="../semantics/reference-semantics.html#the-ibis-frontend">the Ibis frontend</a> says, with Ibis’s type promotions written as explicit casts. That makes plans typed: <code>qty &gt; amount</code> compares as doubles.</p>
+<p>Ibis expressions become Substrait directly, without SQL. <code>sverify/ibis_substrait</code> is <a href="https://github.com/ibis-project/ibis-substrait">ibis-substrait</a>, vendored and ported to Ibis 12. Upstream is Apache 2.0 and was last released for Ibis 9. The producer writes the functions and encodings the Lean parser reads. Each operation means what <a href="../semantics/portable-semantics.html#the-ibis-frontend">the Ibis frontend</a> says, with Ibis’s type promotions written as explicit casts. That makes plans typed: <code>qty &gt; amount</code> compares as doubles.</p>
 <p>The port fixes upstream’s mistakes:</p>
 <ul>
 <li>integer <code>/</code> divided integers;</li>
@@ -667,7 +667,7 @@ rows (3):
 </section>
 <section id="modelling-choices" class="level1">
 <h1>Modelling choices</h1>
-<p><a href="../semantics/reference-semantics.html#how-the-model-holds-a-plan">How the model holds a plan</a> describes how the Lean model represents and evaluates a plan. It covers positional schemas, bags as lists, the parser’s rewrites, overflow, strings, elementary functions and time.</p>
+<p><a href="../semantics/portable-semantics.html#how-the-model-holds-a-plan">How the model holds a plan</a> describes how the Lean model represents and evaluates a plan. It covers positional schemas, bags as lists, the parser’s rewrites, overflow, strings, elementary functions and time.</p>
 </section>
 <section id="prior-work-to-build-on" class="level1">
 <h1>Prior work to build on</h1>

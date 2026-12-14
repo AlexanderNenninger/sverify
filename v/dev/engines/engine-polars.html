@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -357,25 +357,25 @@ main section.level2 {
 </section>
 <section id="what-sverify-proves-on-polars" class="level1">
 <h1>What sverify proves on Polars</h1>
-<p>Sverify verifies a plan under the reference profile, writes it back from the checker as a small canonical form and translates that form to a <code>LazyFrame</code> (<code>sverify_polars.engine</code>). A form the translator does not know raises <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>. The proof states the result: for a plan without guards, Polars returns the rows the reference computes. Where a plan keeps guards, each runs as a per-row flag that raises the reference’s error. The translator is tested against the reference, row for row, and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
+<p>Sverify verifies a plan under the portable profile, writes it back from the checker as a small canonical form and translates that form to a <code>LazyFrame</code> (<code>sverify_polars.engine</code>). A form the translator does not know raises <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>. The proof states the result: for a plan without guards, Polars returns the rows the portable semantics computes. Where a plan keeps guards, each runs as a per-row flag that raises the portable profile’s error. The translator is tested against the portable semantics, row for row, and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
 </section>
 <section id="the-profile-in-plain-words" class="level1">
 <h1>The profile in plain words</h1>
 <p>Polars’s profile states what Polars 2.2 computes, from its <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines/polars/facts">facts</a>:</p>
 <ul>
 <li>Integer <code>//</code> and <code>%</code> floor, and a zero divisor gives NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-divide.json">int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-modulus.json">int-modulus</a>). An integer plan that states <code>FLOOR</code> runs on Polars without a shim.</li>
-<li>Integer arithmetic wraps at the column’s width (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json">int-arith</a>). The profile states this wrap (<code>SILENT</code>), and the reference’s error is met by a precondition that every result fits its width.</li>
+<li>Integer arithmetic wraps at the column’s width (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-arith.json">int-arith</a>). The profile states this wrap (<code>SILENT</code>), and the portable profile’s error is met by a precondition that every result fits its width.</li>
 <li>Doubles follow IEEE 754. NaN sorts above +inf and equals NaN in comparisons, grouping and joins (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nan-order.json">nan-order</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-nan-equality.json">nan-equality</a>).</li>
 <li>NULLs sort first in both directions (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-null-order.json">null-order</a>).</li>
 <li>Decimals have 38 digits and round half to even (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-arith.json">decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-casts.json">decimal-casts</a>).</li>
 <li>Regular expressions are Rust’s <code>regex</code> crate, without backreferences or lookaround (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-regex.json">regex</a>).</li>
 </ul>
-<p>The profile stands beside the others; it refines neither DuckDB’s nor the reference (<a href="../design/engine-profiles.html#polars-as-a-profile">Engine profiles</a>).</p>
+<p>The profile stands beside the others; it refines neither DuckDB’s nor the portable semantics (<a href="../design/engine-profiles.html#polars-as-a-profile">Engine profiles</a>).</p>
 </section>
 <section id="shims" class="level1">
 <h1>Shims</h1>
 <!-- shims:start -->
-<p>Polars gives the reference’s value natively for 21 options. For the rest, the translation applies 16 shims, each proved to give the reference’s value:</p>
+<p>Polars gives the portable profile’s value natively for 21 options. For the rest, the translation applies 16 shims, each proved to give the portable profile’s value:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -424,13 +424,13 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td><code>corr_degenerate_null</code></td>
-<td>writes degenerate correlations as the reference states them</td>
+<td>writes degenerate correlations as the portable semantics states them</td>
 <td>expression</td>
 <td><code>stat_algo</code></td>
 </tr>
 <tr class="even">
 <td><code>avg_int_declared</code></td>
-<td>writes an integer mean as the reference states it</td>
+<td>writes an integer mean as the portable semantics states it</td>
 <td>expression</td>
 <td><code>avg_int_result</code></td>
 </tr>
@@ -454,31 +454,31 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>sum_empty_null</code></td>
-<td>writes a sum of no values as the reference states it</td>
+<td>writes a sum of no values as the portable semantics states it</td>
 <td>expression</td>
 <td><code>empty_group_aggregates</code></td>
 </tr>
 <tr class="odd">
 <td><code>collect_nulls_empty</code></td>
-<td>writes list aggregates over NULLs and empty groups as the reference states them</td>
+<td>writes list aggregates over NULLs and empty groups as the portable semantics states them</td>
 <td>expression</td>
 <td>agg.list: <code>agg_nulls</code>, agg.list: <code>empty_group_aggregates</code></td>
 </tr>
 <tr class="even">
 <td><code>agg_nulls</code></td>
-<td>writes <code>FIRST</code> over NULLs as the reference states it</td>
+<td>writes <code>FIRST</code> over NULLs as the portable semantics states it</td>
 <td>expression</td>
 <td>agg.first: <code>agg_nulls</code></td>
 </tr>
 <tr class="odd">
 <td><code>substring from the slice</code></td>
-<td>turns Polars’s 0-based string positions into the reference’s 1-based ones</td>
+<td>turns Polars’s 0-based string positions into the portable profile’s 1-based ones</td>
 <td>expression</td>
 <td>str.sub: <code>string_positions</code></td>
 </tr>
 <tr class="even">
 <td><code>strpos from the split</code></td>
-<td>turns Polars’s 0-based string positions into the reference’s 1-based ones</td>
+<td>turns Polars’s 0-based string positions into the portable profile’s 1-based ones</td>
 <td>expression</td>
 <td>str.match: <code>string_positions</code></td>
 </tr>
@@ -492,10 +492,10 @@ main section.level2 {
 <ul>
 <li>A float <code>SUM</code> on the streaming engine adds in the order the scheduler delivers, so a grouped result can vary between runs (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-float-streaming.json">sum-float-streaming</a>). Sums, means and variances of doubles are checked within the plan’s float bound (<a href="../design/float-bounds.html">float bounds</a>).</li>
 <li>Dividing a double column by a one-row divisor multiplies by the divisor’s reciprocal, which rounds differently (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-scalar-divisor.json">scalar-divisor</a>). The plan doesn’t show a divisor’s length, so every double division on Polars carries the reciprocal’s bound, and sverify refuses <code>%</code> of doubles there (<a href="../design/float-bounds.html">float bounds</a>).</li>
-<li><code>x ** n</code> with a literal integer <code>n</code> from 2 to 9 multiplies <code>x</code> by itself <code>n − 1</code> times, up to <code>n − 1</code> ulp from the reference’s <code>pow</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ulp-arith.json">ulp-arith</a>). Every <code>pow</code> on Polars carries that bound, and sverify refuses a filter, key or comparison on a power that lies within it of its threshold.</li>
-<li>Streaming <code>sort</code> is unstable above the partition threshold without <code>maintain_order</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sort-stability-streaming.json">sort-stability-streaming</a>); the translation orders ties as the reference allows.</li>
+<li><code>x ** n</code> with a literal integer <code>n</code> from 2 to 9 multiplies <code>x</code> by itself <code>n − 1</code> times, up to <code>n − 1</code> ulp from the portable profile’s <code>pow</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ulp-arith.json">ulp-arith</a>). Every <code>pow</code> on Polars carries that bound, and sverify refuses a filter, key or comparison on a power that lies within it of its threshold.</li>
+<li>Streaming <code>sort</code> is unstable above the partition threshold without <code>maintain_order</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sort-stability-streaming.json">sort-stability-streaming</a>); the translation orders ties as the portable semantics allows.</li>
 <li>Streaming hands some operations to the in-memory engine (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-exec-streaming-fallback.json">exec-streaming-fallback</a>), and a strict cast raises on the rows left after predicate pushdown (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-exec-predicate-pushdown.json">exec-predicate-pushdown</a>).</li>
-<li>A decimal has at most 38 digits, and Polars raises <code>ComputeError</code> on overflow, as the reference raises (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-exec-size-limits.json">exec-size-limits</a>).</li>
+<li>A decimal has at most 38 digits, and Polars raises <code>ComputeError</code> on overflow, as the portable semantics raises (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-exec-size-limits.json">exec-size-limits</a>).</li>
 <li>A string longer than <code>u32::MAX</code> bytes panics (<code>PanicException</code>) where other engines raise an error (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-exec-size-limits.json">exec-size-limits</a>).</li>
 <li>Past 2^32 - 1 rows the default runtime reports its maximum length, as an error at most sites and a panic at some; <code>polars[rt64]</code> lifts the limit (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-exec-size-limits.json">exec-size-limits</a>).</li>
 </ul>

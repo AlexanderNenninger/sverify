@@ -175,16 +175,16 @@ tried for one that breaks it (`sverify.counterexample`); 0 skips that.
 
 A proof is about the plan `transform` compiles to, under `Rel.eval`. An
 Ibis expression compiles with sverify's own producer, so it means what
-`docs/reference-semantics.md` ("The Ibis frontend") says, whichever Ibis
+`docs/portable-semantics.md` ("The Ibis frontend") says, whichever Ibis
 backend it came from; where
 Ibis backends disagree (`%` on Polars, `-0.0 == 0.0` on some backends, …),
 no backend's `execute` is guaranteed to match. `sverify.engines.run`
 runs the verified plan with that meaning (or fails) on DuckDB and
 Polars. A SQL string, and a SQL condition, is DuckDB's SQL, lifted by
-`sverify.sql_lift` with `semantics`: the reference semantics by default,
+`sverify.sql_lift` with `semantics`: the portable semantics by default,
 or what DuckDB computes with `semantics="duckdb"`. The report says
 which (`Report.semantics`).
-Where the reference reads the SQL differently from DuckDB on a value, the
+Where the portable semantics reads the SQL differently from DuckDB on a value, the
 lift refuses it with a hint (`CAST(x AS BIGINT)` of a double: write
 `CAST(round(x) AS BIGINT)`) or the report lists it
 (`Report.dialect_differences`).
@@ -225,7 +225,7 @@ Args:
         (`Report.run(params=...)`).
     semantics: What the SQL `verify` lifts means, the transformation
         if it is a SQL string and every SQL condition: `"portable"`
-        (the default), sverify's portable semantics (the reference profile), where an
+        (the default), sverify's portable semantics (the portable profile), where an
         operation that would create a NaN raises; or `"duckdb"`, what
         DuckDB computes, NaN and ±inf included. An `sv.sql` expression
         inside an Ibis transformation keeps its own `semantics`. Unstated
@@ -238,7 +238,7 @@ Args:
         (`Report.semantics` is `"portable"`).
         `"substrait"` checks an Ibis transformation under Substrait's
         own semantics (`Profile.substrait`): the proof under the
-        reference holds there where Substrait allows nothing more at
+        portable semantics holds there where Substrait allows nothing more at
         the options the plan meets, and the report lists the options
         where it allows more.
     on_inferred: What a precondition sverify infers does. sverify
@@ -611,7 +611,7 @@ A postcondition naming what the result's consumer observes.
 
 Put it in a transformation's `ensures` (or `sv.verify`'s). An engine's
 result is then correct when it equals, up to this observation, a result
-the reference allows. Without it, rows and list elements are multisets,
+the portable semantics allows. Without it, rows and list elements are multisets,
 with one zero and one NaN (`zeros="canon"`), doubles are
 within the plan's bound (`floats="plan"`) and every other value is
 exact (`PLAN_BOUND`). With it, each component you leave out is exact,
@@ -824,13 +824,13 @@ contract as metadata.
 
 Every function call names its YAML's URN, its compound name and its
 output type (Substrait 0.106). Every option the proof depends on
-(`depends`) is pinned in the call's options at the reference's
+(`depends`) is pinned in the call's options at the portable profile's
 behaviour. Where Substrait has no option for a choice the proof uses
 (a spec gap, `docs/upstream/bugs/ST-*.json`), `shims` decides: `"apply"`
 rewrites the plan into well-specified Substrait, `"annotate"` keeps
 it and records the choice in the metadata as an assumption the
 consumer must honour, and `"refuse"` refuses the export. A gap where
-the reference raises needs no shim in any mode: the preconditions,
+the portable semantics raises needs no shim in any mode: the preconditions,
 which travel with the plan, rule those inputs out.
 
 The contract travels in the plan's `advanced_extensions` as an
@@ -866,7 +866,7 @@ The verified plan as SQL whose meaning is the proof's, in
 The SQL keeps every run-time check, as `run` does. Under the default
 observation (`rows="multiset"`) a window over ties is written with its
 own sort keys alone for every dialect: which tied row gets which number
-is open in the reference, so any engine's choice is allowed, and
+is open in the portable semantics, so any engine's choice is allowed, and
 `deterministic` is False. Under `rows="sequence"` the numbering must
 follow the input's order, which no dialect can write for ties: the
 window is refused (`RouteError` on DuckDB and Spark, `UnsupportedError`
@@ -875,7 +875,7 @@ on Snowflake, whose tables have no row order). On Snowflake a
 A plan verified under an engine's semantics
 (`semantics="duckdb"`) is written only for an engine its route
 reaches (`sverify.routes.choose`). Snowflake takes plans verified
-under the reference. Run the SQL on data that meets the
+under the portable semantics. Run the SQL on data that meets the
 preconditions (`requires`); `run` checks them first
 (`check_inputs`).
 
@@ -972,11 +972,11 @@ metadata.
 The run first chooses how the proof reaches the engine
 (`sverify.routes.choose`): `"auto"` takes the plan natively
 where it was verified under the engine's profile, through the
-reference's translation where it was verified under the reference,
+portable profile's translation where it was verified under the portable semantics,
 by the option-wise transfer check, or by a re-check under the
 engine's profile, and refuses it otherwise. The route goes into
 `routes`. Where `ensures` names no observation (`sv.equivalent`),
-the engine's doubles may differ from the reference's within the
+the engine's doubles may differ from the portable profile's within the
 plan's bound (`epsilon`), except in the columns a postcondition
 reads.
 
@@ -1005,7 +1005,7 @@ Args:
         plan was verified for: types, NULLs, integer widths). The
         report's guarantee then holds only on data that meets the
         preconditions, and a batch that does not may raise on the
-        engine. With the check, a guard-free plan on the reference's
+        engine. With the check, a guard-free plan on the portable profile's
         route runs without the per-row checks the checker discharged
         on data that meets them, on an engine where a theorem covers
         the lowering without them (`guard_free`; Polars, `Rel.polars_sound_divided`;
@@ -1070,7 +1070,7 @@ run raises), `PROVED_WITH_CHECKS` (the same, but a run stops where a
 check of `assumed` fails on the data) or `UNPROVED`. With an
 observation (`sv.equivalent`), proved also means that no postcondition
 depends on what it ignores and that some engine's doubles meet it
-(`floats_unmet`). Under `semantics="substrait"`, the reference's proof
+(`floats_unmet`). Under `semantics="substrait"`, the portable profile's proof
 also carries over (`transfer` is empty).
 
 Report.floats_unmet
@@ -1113,7 +1113,7 @@ Report.notes
 What the report notes about the result as a whole, as `str(report)`
 prints them after "note: ": that rows may tie in an `ORDER BY`
 (`deterministic` is False, `ties` says which keys would help), that
-the proof holds for the `params` given only, and where the reference
+the proof holds for the `params` given only, and where the portable semantics
 reads the SQL differently from DuckDB (`dialect_differences`).
 
 route(self, engine: 'Any' = None, route: "RouteKind | Literal['auto']" = 'auto', *, reproducible: 'Lenses | None' = None) -> 'Route'
@@ -3036,7 +3036,7 @@ Args:
     keep: On DuckDB, leave the result in DuckDB, as a `Resident` table.
         Other engines ignore it. Default: False.
     finite: On DuckDB, Polars and Spark, check that no operation on finite
-        doubles gives `±∞` (`Issue.infinite`), the reference's
+        doubles gives `±∞` (`Issue.infinite`), the portable profile's
         precondition. Default: True; `Report.run` passes `"aggregates"` for
         a plan verified with `semantics="duckdb"`, which allows an
         operation's `±∞` but not an aggregate's (ruling 200 A4(2)); False
@@ -3338,10 +3338,10 @@ Args:
     deterministic: Promise that windows have no ties on their PARTITION
         BY and ORDER BY columns (`Report.deterministic`). Default: False.
     finite: Write the check that finite doubles do not overflow to
-        `±∞`, the reference's precondition (#575). Default: True; False
+        `±∞`, the portable profile's precondition (#575). Default: True; False
         for a plan verified with `semantics="duckdb"`.
-    rows: `"multiset"` leaves the order of rows open where the reference
-        does; `"sequence"` writes the reference's order. Default: what the
+    rows: `"multiset"` leaves the order of rows open where the portable semantics
+        does; `"sequence"` writes the portable profile's order. Default: what the
         engine's runner writes.
 
 Returns:
@@ -3458,9 +3458,9 @@ The plan `engine`'s runner runs: `plan_json` with the aggregate shims
 of `engine`'s profile written into it and every sort key's NULL placement
 stated (`substrait-check --write-engine`: `Rel.aggShims`, proved by
 `Rel.AllowedI.aggShims`, then `Rel.writeSorts`). Where the engine's table
-allows an aggregate a behaviour the reference does not, at an option the
+allows an aggregate a behaviour the portable semantics does not, at an option the
 shims decide (`aggShimOptions`: a `SUM` or `AVG` of no values), the plan
-computes the reference's value itself, so the writer renders the native
+computes the portable profile's value itself, so the writer renders the native
 aggregate. A plan without an aggregate or a window function, or on an
 engine whose table opens none of those options (`_shims_open`), takes no
 checker call (`stated_plan`). Polars's translation reads every plan through
@@ -3497,7 +3497,7 @@ mod_digits(a: 'Digits', b: 'Digits') -> 'Digits | None'
 
 The type of `a % b` (D62): the larger scale and the fewer integer digits, as the
 remainder is smaller than either operand. None where an operand at the larger scale
-needs more than 38 digits, which the reference refuses.
+needs more than 38 digits, which the portable semantics refuses.
 
 
 ## Testing
@@ -3712,7 +3712,7 @@ Attributes:
 
 LeanRaised
 
-The reference raises on a row of the plan (`Expr.evalP`), where `Rel.eval`
+The portable semantics raises on a row of the plan (`Expr.evalP`), where `Rel.eval`
 goes on with a value (`NULL`, or an integer outside the type).
 
 
@@ -4147,7 +4147,7 @@ Profile(checker: 'str | Path | None' = None, versions: 'tuple[str, ...]' = (), s
 How the checker's profile of an engine is reached (Lean's
 `Profile.duckdb`, `Profile.polars`, …): one concept with Lean's `Profile`,
 here with the versions and settings it assumes, its translation from the
-reference and the facts the Python side reads. The reference is no
+portable semantics and the facts the Python side reads. The portable semantics is no
 plugin's.
 
 Runtime()

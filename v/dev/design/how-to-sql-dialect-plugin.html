@@ -193,7 +193,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -441,7 +441,7 @@ main section.level2 {
 <li><a href="../reference/types.Reading.html#sverify.types.Reading.assumes" class="gdls-link gdls-code">assumes</a>: the engine version and settings the reading assumes, which every report names after the front-end;</li>
 <li><a href="../reference/types.Counterexample.html#sverify.types.Counterexample.types" class="gdls-link gdls-code">types</a>: Ibis’s type mapper of the dialect, which reads the type names of a schema file (<code>sverify check FILE.sql --schema</code>). <code>None</code> reads them as <code>sverify.verify(tables=)</code> does.</li>
 </ul>
-<p>A front-end alone verifies under the reference profile, <code>semantics="portable"</code>. Verifying under the engine’s own semantics also needs a <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.profile" class="gdls-link gdls-code">profile</a>, with a Lean package behind it (<a href="../design/how-to-engine-from-outside.html#add-a-profile">Add a profile</a>). Writing a verified plan back as the dialect’s SQL needs a <a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a> (<a href="#writing-plans-back-as-sql">Writing plans back as SQL</a>).</p>
+<p>A front-end alone verifies under the portable profile, <code>semantics="portable"</code>. Verifying under the engine’s own semantics also needs a <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.profile" class="gdls-link gdls-code">profile</a>, with a Lean package behind it (<a href="../design/how-to-engine-from-outside.html#add-a-profile">Add a profile</a>). Writing a verified plan back as the dialect’s SQL needs a <a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a> (<a href="#writing-plans-back-as-sql">Writing plans back as SQL</a>).</p>
 <p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/README.md"><code>sverify-fabric</code></a> is a front-end with no profile, writer or runtime. Its plugin is three lines of <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/__init__.py"><code>sverify_fabric/__init__.py</code></a>.</p>
 </section>
 <section id="naming-the-dialect-in-sqlglot" class="level1">
@@ -470,7 +470,7 @@ main section.level2 {
 <li><a href="../reference/profiles.Lifted.html#sverify.profiles.Lifted.partial_sums" class="gdls-link gdls-code">partial_sums</a>: the partial sums the plan states, which a report names, empty for none.</li>
 </ul>
 <p>The in-tree front-ends build their lift on sverify’s shared lift, <code>sverify.sql_lift.lift</code>, with a <code>Surface</code> that describes the dialect: <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/sql.py"><code>sverify_duckdb.sql</code></a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/sql.py"><code>sverify_fabric.sql</code></a> do. The shared lift is a toolkit outside the 1.x promise and can change in any minor release, so a package that uses it pins the minor release.</p>
-<p>Toy SQL keeps to public names. It reads a short list of constructs, which mean in Toy SQL what they mean in DuckDB’s SQL, and hands the text to DuckDB’s front-end under the reference. Every construct off the list is refused. <code>/</code> is one of them, since its meaning in Toy SQL differs from DuckDB’s:</p>
+<p>Toy SQL keeps to public names. It reads a short list of constructs, which mean in Toy SQL what they mean in DuckDB’s SQL, and hands the text to DuckDB’s front-end under the portable semantics. Every construct off the list is refused. <code>/</code> is one of them, since its meaning in Toy SQL differs from DuckDB’s:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> collections.abc <span class="im">import</span> Mapping</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> typing <span class="im">import</span> Any</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -593,7 +593,7 @@ main section.level2 {
 </ul>
 <p>Your lift keeps the rest:</p>
 <ul>
-<li>for every query it lifts, the plan’s value under the reference is what your engine computes for the text. Where the two differ, the lift translates the construct into one whose reference value is the engine’s, or refuses it. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/sql.py"><code>sverify_fabric.sql</code></a> lists each construct it reads with the engine fact behind it;</li>
+<li>for every query it lifts, the plan’s value under the portable semantics is what your engine computes for the text. Where the two differ, the lift translates the construct into one whose reference value is the engine’s, or refuses it. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/sql.py"><code>sverify_fabric.sql</code></a> lists each construct it reads with the engine fact behind it;</li>
 <li>it refuses with <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>, naming the construct and what to write instead;</li>
 <li>it reads the semantics sverify passes or refuses it with <code>ValueError</code>: a lift may refuse <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a>, or its own engine’s. Toy SQL brings no profile, so it reads <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a> only;</li>
 <li><a href="../reference/types.Reading.html#sverify.types.Reading.assumes" class="gdls-link gdls-code">assumes</a> names every engine version and setting the reading depends on;</li>

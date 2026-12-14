@@ -21,14 +21,14 @@ main section.level2 {
 `report.to_substrait(format="json" | "binary")` returns a proved plan for any conforming Substrait consumer, with the conditions under which its proof holds. The plan is the one the checker proved, written for Substrait 0.106:
 
 - Each call declares its YAML's URN and its compound name (`add:i64_i64`), and states its output type. The types come from `_substrait_extensions.json`, which `python -m sverify_dev.substrait_extensions --write` generates from the YAMLs.
-- Each option the proof depends on is pinned in the call's options at the reference's behaviour. These are `overflow`, `rounding`, `division_type`, `on_division_by_zero` and the rest the YAMLs list.
+- Each option the proof depends on is pinned in the call's options at the portable profile's behaviour. These are `overflow`, `rounding`, `division_type`, `on_division_by_zero` and the rest the YAMLs list.
 - A plan proved with `semantics="substrait"` goes out as it is. Its proof holds for every choice Substrait allows.
 
 A spec gap is a choice the proof uses that Substrait cannot state ([upstream ledger](../ledgers/spec-gaps.md)). The export handles each gap in one of these ways:
 
 | Gap | Handling |
 |----|----|
-| ST-1, ST-2, ST-5, ST-9 (overflow), ST-11, ST-12 | none needed: the reference raises there, and the preconditions, which travel with the plan, rule those inputs out (`unexercised` in the manifest) |
+| ST-1, ST-2, ST-5, ST-9 (overflow), ST-11, ST-12 | none needed: the portable semantics raises there, and the preconditions, which travel with the plan, rule those inputs out (`unexercised` in the manifest) |
 | ST-9 (rounding of doubles) | IEEE 754's default rounding, which `fp64` follows; recorded with evidence `tested` |
 | ST-3, ST-4, ST-6 | a shim, by [shims](../reference/types.Route.md#sverify.types.Route.shims) |
 | ST-7 | none needed: the writer states every sort key's direction |
@@ -37,7 +37,7 @@ A spec gap is a choice the proof uses that Substrait cannot state ([upstream led
 
 [shims](../reference/types.Route.md#sverify.types.Route.shims) takes three values, applied to every gap alike:
 
-- `"apply"` (the default) rewrites the plan into well-specified Substrait, so that every conforming consumer gives the reference's result. Its rewrites:
+- `"apply"` (the default) rewrites the plan into well-specified Substrait, so that every conforming consumer gives the portable profile's result. Its rewrites:
 
   - A `variance` or `std_dev` of too few values is NULL (ST-3).
   - An equality of doubles is `x + 0.0 = y + 0.0 OR (is_nan(x) AND is_nan(y))` (ST-4).
