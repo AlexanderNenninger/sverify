@@ -134,9 +134,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <meta property="og:description" content="Each engine’s profile, shims and translation">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/design/engine-profiles.html">
   <meta property="og:site_name" content="sverify">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Engine profiles – sverify (dev)">
   <meta name="twitter:description" content="Each engine’s profile, shims and translation">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
 <body class="nav-sidebar floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
@@ -1041,7 +1043,7 @@ Integers divided by zero follow <code>error_on_division_by_zero</code> (on by de
 <p>On decimals <code>Profile.duckdb</code> states the values of the SQL these compensations write (ruling 185, <a href="https://github.com/AlexanderNenninger/sverify/issues/1985">#1985</a>). The compensations are tested against <code>Rel.eval</code> (<code>tests/test_ibis_decimal.py</code>), and no theorem covers them.</p>
 <section id="decimals-on-polars" class="level3">
 <h3 class="anchored" data-anchor-id="decimals-on-polars">Decimals on Polars</h3>
-<p>Polars computes every <code>+</code>, <code>-</code>, <code>×</code> and <code>/</code> of decimals as a <code>Decimal(38, max(s₁, s₂))</code>, rounds half to even, and averages to a <code>Float64</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-arith.json">polars-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-casts.json">polars-decimal-casts</a>). <code>sverify_polars.engine</code> keeps each value in the plan’s <code>Decimal(p, s)</code> and computes the rest on the unscaled values (<code>to_physical</code>, an <code>Int128</code>):</p>
+<p>Polars computes every <code>+</code>, <code>-</code>, <code>×</code> and <code>/</code> of decimals as a <code>Decimal(38, max(s₁, s₂))</code>, rounds half to even, and averages to a <code>Float64</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-arith.json">polars-decimal-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-decimal-casts.json">polars-decimal-casts</a>). <code>sverify_polars.expr</code> keeps each value in the plan’s <code>Decimal(p, s)</code> and computes the rest on the unscaled values (<code>to_physical</code>, an <code>Int128</code>):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">

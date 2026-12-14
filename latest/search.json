@@ -6198,7 +6198,7 @@
     "href": "package-info.html#polars",
     "title": "Package Info",
     "section": "polars",
-    "text": "polars\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify-polars\n==0.11.0\n2026-12-10"
+    "text": "polars\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify-polars\n==0.11.0\n2026-12-13"
   },
   {
     "objectID": "package-info.html#secrets-aws",
@@ -6240,7 +6240,7 @@
     "href": "package-info.html#testing",
     "title": "Package Info",
     "section": "testing",
-    "text": "testing\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nhypothesis\n&gt;=6.170.14\n2026-12-11\n\n\n\npytest\n&gt;=9.2.0\n2026-10-27"
+    "text": "testing\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nhypothesis\n&gt;=6.170.14\n2026-12-14\n\n\n\npytest\n&gt;=9.2.0\n2026-10-27"
   },
   {
     "objectID": "reference/DATASET_KINDS.html",

@@ -133,9 +133,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <meta property="og:description" content="sverify-duckdb: the default engine and table store">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/engines/engine-duckdb.html">
   <meta property="og:site_name" content="sverify">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="DuckDB – sverify (dev)">
   <meta name="twitter:description" content="sverify-duckdb: the default engine and table store">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
 <body class="nav-sidebar floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
@@ -465,7 +467,7 @@ main section.level2 {
 <h1>Known engine differences</h1>
 <p>The facts record each difference with its evidence and the engine version. These differences shape a plan:</p>
 <ul>
-<li>Integer <code>SUM</code> returns a <code>HUGEINT</code> that never overflows at 64 bits, so the written SQL casts the result back and raises past <code>i64</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R6.json">R6</a>).</li>
+<li>Integer <code>SUM</code> returns a <code>HUGEINT</code> that never overflows at 64 bits, so the written SQL casts the result back and raises past <code>i64</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R6.json">R6</a>). An <code>AVG</code> of integers lifted under <code>semantics="duckdb"</code> checks the same 64-bit sum (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/Sverify/DuckDB/Lift/Duckdb/Aggregates.lean"><code>liftDuckDB.avgBigint</code></a>, ruling 455, <a href="https://github.com/AlexanderNenninger/sverify/issues/4147">#4147</a>).</li>
 <li>Integer <code>AVG</code> is a <code>DOUBLE</code> within a bound of the exact mean (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-int.json">avg-int</a>).</li>
 <li>Decimal result types are DuckDB’s own, capped at 18 digits while the operands fit 64 bits (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-decimal-arith.json">decimal-arith</a>); the writer casts around each operation.</li>
 <li><code>/</code> on integers divides as doubles and <code>//</code> as integers (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-F1.json">F1</a>).</li>

@@ -2,854 +2,854 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/semantics/stability.html</loc>
-    <lastmod>2026-12-12T05:23:08.306Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.456Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/ledgers/upstream-bugs.html</loc>
-    <lastmod>2026-12-12T05:23:08.329Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.475Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/ledgers/realizability.html</loc>
-    <lastmod>2026-12-12T05:23:08.367Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.510Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/ledgers/other-facts.html</loc>
-    <lastmod>2026-12-12T05:23:08.365Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.508Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/ledgers/coverage.html</loc>
-    <lastmod>2026-12-12T05:23:08.365Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.509Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/verifying.html</loc>
-    <lastmod>2026-12-12T05:23:08.311Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.461Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/report.html</loc>
-    <lastmod>2026-12-12T05:23:08.311Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.461Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/prior-work.html</loc>
-    <lastmod>2026-12-12T05:23:08.317Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.467Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/nested-values.html</loc>
-    <lastmod>2026-12-12T05:23:08.316Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.466Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/float-bounds.html</loc>
-    <lastmod>2026-12-12T05:23:08.314Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.464Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/engine-profiles.html</loc>
-    <lastmod>2026-12-12T05:23:08.313Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.463Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/comparison.html</loc>
-    <lastmod>2026-12-12T05:23:08.317Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.467Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/within.html</loc>
-    <lastmod>2026-12-12T05:23:10.718Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.499Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/unique.html</loc>
-    <lastmod>2026-12-12T05:23:10.713Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.494Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Unique.html</loc>
-    <lastmod>2026-12-12T05:23:10.719Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.500Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.StageRefresh.html</loc>
-    <lastmod>2026-12-12T05:23:10.818Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.599Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.SQLStep.html</loc>
-    <lastmod>2026-12-12T05:23:10.809Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.589Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Route.html</loc>
-    <lastmod>2026-12-12T05:23:10.758Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.539Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Refresh.html</loc>
-    <lastmod>2026-12-12T05:23:10.813Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.594Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.QuarantineReport.html</loc>
-    <lastmod>2026-12-12T05:23:10.824Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.604Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.PlannedCondition.html</loc>
-    <lastmod>2026-12-12T05:23:10.725Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.506Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.NodeStatus.html</loc>
-    <lastmod>2026-12-12T05:23:10.827Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.608Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.MaxRows.html</loc>
-    <lastmod>2026-12-12T05:23:10.721Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.502Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Key.html</loc>
-    <lastmod>2026-12-12T05:23:10.720Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.501Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Group.html</loc>
-    <lastmod>2026-12-12T05:23:10.811Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.592Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.DialectDifference.html</loc>
-    <lastmod>2026-12-12T05:23:10.759Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.540Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.ColumnFacts.html</loc>
-    <lastmod>2026-12-12T05:23:10.746Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.527Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.ArrivesWithin.html</loc>
-    <lastmod>2026-12-12T05:23:10.723Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.505Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/transform.html</loc>
-    <lastmod>2026-12-12T05:23:10.619Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.401Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/testing.installed_engines.html</loc>
-    <lastmod>2026-12-12T05:23:10.921Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.700Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/testing.assert_engines_agree.html</loc>
-    <lastmod>2026-12-12T05:23:10.919Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.699Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/testing.LeanRaised.html</loc>
-    <lastmod>2026-12-12T05:23:10.923Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.702Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/sql.to_sql.html</loc>
-    <lastmod>2026-12-12T05:23:10.799Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.581Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/sql.dialect_of.html</loc>
-    <lastmod>2026-12-12T05:23:10.800Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.581Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/sql.Kind.html</loc>
-    <lastmod>2026-12-12T05:23:10.808Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.588Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/sql.DIALECTS.html</loc>
-    <lastmod>2026-12-12T05:23:10.804Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.585Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/references.html</loc>
-    <lastmod>2026-12-12T05:23:10.715Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.496Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/openlineage.marquez.html</loc>
-    <lastmod>2026-12-12T05:23:10.934Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.713Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/openlineage.LineageWarning.html</loc>
-    <lastmod>2026-12-12T05:23:10.937Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.716Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/openlineage.Events.html</loc>
-    <lastmod>2026-12-12T05:23:10.935Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.714Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/odcs.write.html</loc>
-    <lastmod>2026-12-12T05:23:10.929Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.708Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/odcs.export.html</loc>
-    <lastmod>2026-12-12T05:23:10.928Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.708Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/odcs.Unread.html</loc>
-    <lastmod>2026-12-12T05:23:10.932Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.711Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/non_overlapping.html</loc>
-    <lastmod>2026-12-12T05:23:10.716Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.497Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/key.html</loc>
-    <lastmod>2026-12-12T05:23:10.714Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.495Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.set_resolver.html</loc>
-    <lastmod>2026-12-12T05:23:10.870Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.649Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.from_frame.html</loc>
-    <lastmod>2026-12-12T05:23:10.880Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.659Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.VersionedSource.html</loc>
-    <lastmod>2026-12-12T05:23:10.886Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.665Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Storage.html</loc>
-    <lastmod>2026-12-12T05:23:10.858Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.638Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.SourceBatch.html</loc>
-    <lastmod>2026-12-12T05:23:10.889Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.668Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Snapshot.html</loc>
-    <lastmod>2026-12-12T05:23:10.886Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.666Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.SinkChange.html</loc>
-    <lastmod>2026-12-12T05:23:10.884Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.663Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Secret.html</loc>
-    <lastmod>2026-12-12T05:23:10.860Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.639Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.IcebergSource.html</loc>
-    <lastmod>2026-12-12T05:23:10.844Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.624Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.FlightSource.html</loc>
-    <lastmod>2026-12-12T05:23:10.850Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.630Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.DeltaSource.html</loc>
-    <lastmod>2026-12-12T05:23:10.839Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.619Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.CredentialUse.html</loc>
-    <lastmod>2026-12-12T05:23:10.871Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.650Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Changes.html</loc>
-    <lastmod>2026-12-12T05:23:10.810Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.590Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/index.html</loc>
-    <lastmod>2026-12-12T05:23:10.613Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.395Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.VerificationError.html</loc>
-    <lastmod>2026-12-12T05:23:10.938Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.717Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.UnverifiedRunError.html</loc>
-    <lastmod>2026-12-12T05:23:10.939Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.718Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.UnprovedWarning.html</loc>
-    <lastmod>2026-12-12T05:23:10.959Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.738Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.SverifyError.html</loc>
-    <lastmod>2026-12-12T05:23:10.937Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.716Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.SchemaError.html</loc>
-    <lastmod>2026-12-12T05:23:10.941Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.720Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.RouteError.html</loc>
-    <lastmod>2026-12-12T05:23:10.942Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.721Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.ProfilePendingWarning.html</loc>
-    <lastmod>2026-12-12T05:23:10.960Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.740Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.PostconditionError.html</loc>
-    <lastmod>2026-12-12T05:23:10.940Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.719Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.MemoryLimitError.html</loc>
-    <lastmod>2026-12-12T05:23:10.955Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.735Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.ExportError.html</loc>
-    <lastmod>2026-12-12T05:23:10.944Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.723Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.EngineVersionError.html</loc>
-    <lastmod>2026-12-12T05:23:10.956Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.736Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.EngineSettingsError.html</loc>
-    <lastmod>2026-12-12T05:23:10.957Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.736Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.ConcurrentWriteError.html</loc>
-    <lastmod>2026-12-12T05:23:10.943Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.722Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.CheckerVersionError.html</loc>
-    <lastmod>2026-12-12T05:23:10.956Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.735Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/equivalent.html</loc>
-    <lastmod>2026-12-12T05:23:10.719Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.500Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.run.html</loc>
-    <lastmod>2026-12-12T05:23:10.893Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.673Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.plan.to_sql.html</loc>
-    <lastmod>2026-12-12T05:23:10.916Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.695Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.plan.delta_plans.html</loc>
-    <lastmod>2026-12-12T05:23:10.918Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.697Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.Sharded.html</loc>
-    <lastmod>2026-12-12T05:23:10.911Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.690Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.ENGINES.html</loc>
-    <lastmod>2026-12-12T05:23:10.897Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.677Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.Connection.html</loc>
-    <lastmod>2026-12-12T05:23:10.900Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.680Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/cli.summary.html</loc>
-    <lastmod>2026-12-12T05:23:10.924Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.704Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/cli.discover.html</loc>
-    <lastmod>2026-12-12T05:23:10.924Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.703Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/cli.Discovery.html</loc>
-    <lastmod>2026-12-12T05:23:10.925Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.705Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/asof_join.html</loc>
-    <lastmod>2026-12-12T05:23:10.915Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.695Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/approx.html</loc>
-    <lastmod>2026-12-12T05:23:10.717Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.499Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.verdict.html</loc>
-    <lastmod>2026-12-12T05:23:10.730Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.511Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.to_substrait.html</loc>
-    <lastmod>2026-12-12T05:23:10.727Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.509Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.to_json.html</loc>
-    <lastmod>2026-12-12T05:23:10.725Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.507Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.substrait_contract.html</loc>
-    <lastmod>2026-12-12T05:23:10.727Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.509Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.route.html</loc>
-    <lastmod>2026-12-12T05:23:10.732Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.514Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.notes.html</loc>
-    <lastmod>2026-12-12T05:23:10.731Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.513Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.from_substrait.html</loc>
-    <lastmod>2026-12-12T05:23:10.726Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.508Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.floats_unmet.html</loc>
-    <lastmod>2026-12-12T05:23:10.730Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.512Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.details.html</loc>
-    <lastmod>2026-12-12T05:23:10.733Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.514Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.__str__.html</loc>
-    <lastmod>2026-12-12T05:23:10.732Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.514Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.versions.html</loc>
-    <lastmod>2026-12-12T05:23:10.833Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.613Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.to_sql.html</loc>
-    <lastmod>2026-12-12T05:23:10.830Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.610Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.to_pandas.html</loc>
-    <lastmod>2026-12-12T05:23:10.835Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.615Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.table.html</loc>
-    <lastmod>2026-12-12T05:23:10.833Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.613Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.schema.html</loc>
-    <lastmod>2026-12-12T05:23:10.828Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.608Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.refresh.html</loc>
-    <lastmod>2026-12-12T05:23:10.832Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.612Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.html</loc>
-    <lastmod>2026-12-12T05:23:10.760Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.541Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.internal_plan.html</loc>
-    <lastmod>2026-12-12T05:23:10.828Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.609Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.__repr__.html</loc>
-    <lastmod>2026-12-12T05:23:10.828Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.608Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/package-info.html</loc>
-    <lastmod>2026-12-12T05:23:02.586Z</lastmod>
+    <lastmod>2026-12-14T06:44:50.945Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/ledgers/index.html</loc>
-    <lastmod>2026-12-12T05:23:08.370Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.513Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/changelog.html</loc>
-    <lastmod>2026-12-12T05:23:08.294Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.443Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/index.html</loc>
-    <lastmod>2026-12-12T05:23:02.590Z</lastmod>
+    <lastmod>2026-12-14T06:44:50.949Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/license.html</loc>
-    <lastmod>2026-12-12T05:23:02.140Z</lastmod>
+    <lastmod>2026-12-14T06:44:50.387Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/ContractedTransform.html</loc>
-    <lastmod>2026-12-12T05:23:10.649Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.431Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.credentials.html</loc>
-    <lastmod>2026-12-12T05:23:10.835Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.616Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.pipe.html</loc>
-    <lastmod>2026-12-12T05:23:10.831Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.611Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.quarantined.html</loc>
-    <lastmod>2026-12-12T05:23:10.834Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.614Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.report.html</loc>
-    <lastmod>2026-12-12T05:23:10.829Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.609Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.status.html</loc>
-    <lastmod>2026-12-12T05:23:10.832Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.613Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.to_arrow.html</loc>
-    <lastmod>2026-12-12T05:23:10.833Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.614Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.to_polars.html</loc>
-    <lastmod>2026-12-12T05:23:10.834Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.615Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.to_substrait.html</loc>
-    <lastmod>2026-12-12T05:23:10.829Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.610Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Node.write.html</loc>
-    <lastmod>2026-12-12T05:23:10.831Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.611Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.check_inputs.html</loc>
-    <lastmod>2026-12-12T05:23:10.729Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.510Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.errors.html</loc>
-    <lastmod>2026-12-12T05:23:10.731Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.513Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.from_json.html</loc>
-    <lastmod>2026-12-12T05:23:10.726Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.507Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.needs.html</loc>
-    <lastmod>2026-12-12T05:23:10.730Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.512Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.html</loc>
-    <lastmod>2026-12-12T05:23:10.712Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.493Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.run.html</loc>
-    <lastmod>2026-12-12T05:23:10.729Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.511Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.suggested_requires.html</loc>
-    <lastmod>2026-12-12T05:23:10.731Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.512Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.to_sql.html</loc>
-    <lastmod>2026-12-12T05:23:10.728Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.510Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Report.unproved.html</loc>
-    <lastmod>2026-12-12T05:23:10.731Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.513Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/Verdict.html</loc>
-    <lastmod>2026-12-12T05:23:10.713Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.494Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/arrives_within.html</loc>
-    <lastmod>2026-12-12T05:23:10.717Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.498Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/cli.Checked.html</loc>
-    <lastmod>2026-12-12T05:23:10.926Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.706Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/cli.ExitCode.html</loc>
-    <lastmod>2026-12-12T05:23:10.928Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.707Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/cli.main.html</loc>
-    <lastmod>2026-12-12T05:23:10.923Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.703Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/connect.html</loc>
-    <lastmod>2026-12-12T05:23:10.892Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.672Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.Dialect.html</loc>
-    <lastmod>2026-12-12T05:23:10.901Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.681Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.Native.html</loc>
-    <lastmod>2026-12-12T05:23:10.901Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.680Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.UnsupportedError.html</loc>
-    <lastmod>2026-12-12T05:23:10.909Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.688Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.plan.substrait_json.html</loc>
-    <lastmod>2026-12-12T05:23:10.917Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.696Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.plan.written_plan.html</loc>
-    <lastmod>2026-12-12T05:23:10.917Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.696Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/engines.run_sharded.html</loc>
-    <lastmod>2026-12-12T05:23:10.910Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.689Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.AuditError.html</loc>
-    <lastmod>2026-12-12T05:23:10.941Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.720Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.CompositionError.html</loc>
-    <lastmod>2026-12-12T05:23:10.938Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.717Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.ConditionError.html</loc>
-    <lastmod>2026-12-12T05:23:10.940Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.720Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.EngineSettingsWarning.html</loc>
-    <lastmod>2026-12-12T05:23:10.960Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.739Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.EngineVersionWarning.html</loc>
-    <lastmod>2026-12-12T05:23:10.959Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.739Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.InferredWarning.html</loc>
-    <lastmod>2026-12-12T05:23:10.959Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.738Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.NotIncrementalError.html</loc>
-    <lastmod>2026-12-12T05:23:10.942Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.721Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.PreconditionError.html</loc>
-    <lastmod>2026-12-12T05:23:10.940Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.719Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.ProfilePluginWarning.html</loc>
-    <lastmod>2026-12-12T05:23:10.961Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.740Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.SQLError.html</loc>
-    <lastmod>2026-12-12T05:23:10.944Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.723Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.SecretError.html</loc>
-    <lastmod>2026-12-12T05:23:10.957Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.736Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.SverifyWarning.html</loc>
-    <lastmod>2026-12-12T05:23:10.958Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.737Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.UnsupportedError.html</loc>
-    <lastmod>2026-12-12T05:23:10.943Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.722Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/errors.UnverifiedRunWarning.html</loc>
-    <lastmod>2026-12-12T05:23:10.958Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.737Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/group.html</loc>
-    <lastmod>2026-12-12T05:23:10.809Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.590Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Batch.html</loc>
-    <lastmod>2026-12-12T05:23:10.879Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.658Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Contract.html</loc>
-    <lastmod>2026-12-12T05:23:10.856Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.636Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.DeltaSink.html</loc>
-    <lastmod>2026-12-12T05:23:10.840Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.621Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Fact.html</loc>
-    <lastmod>2026-12-12T05:23:10.890Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.669Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.IcebergSink.html</loc>
-    <lastmod>2026-12-12T05:23:10.846Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.626Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Resolver.html</loc>
-    <lastmod>2026-12-12T05:23:10.870Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.649Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Sink.html</loc>
-    <lastmod>2026-12-12T05:23:10.883Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.662Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.SinkWrite.html</loc>
-    <lastmod>2026-12-12T05:23:10.855Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.634Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Source.html</loc>
-    <lastmod>2026-12-12T05:23:10.878Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.658Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.StaticSource.html</loc>
-    <lastmod>2026-12-12T05:23:10.848Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.629Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.Stored.html</loc>
-    <lastmod>2026-12-12T05:23:10.892Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.671Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.from_files.html</loc>
-    <lastmod>2026-12-12T05:23:10.881Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.660Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.from_query.html</loc>
-    <lastmod>2026-12-12T05:23:10.879Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.659Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/io.sink_from.html</loc>
-    <lastmod>2026-12-12T05:23:10.884Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.664Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/max_rows.html</loc>
-    <lastmod>2026-12-12T05:23:10.715Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.496Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/odcs.ODCSContract.html</loc>
-    <lastmod>2026-12-12T05:23:10.931Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.710Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/odcs.UnreadRuleWarning.html</loc>
-    <lastmod>2026-12-12T05:23:10.932Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.711Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/odcs.read.html</loc>
-    <lastmod>2026-12-12T05:23:10.930Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.709Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/openlineage.Assertion.html</loc>
-    <lastmod>2026-12-12T05:23:10.936Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.716Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/openlineage.Lineage.html</loc>
-    <lastmod>2026-12-12T05:23:10.933Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.712Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/openlineage.Upstream.html</loc>
-    <lastmod>2026-12-12T05:23:10.936Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.715Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/openlineage.read.html</loc>
-    <lastmod>2026-12-12T05:23:10.933Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.713Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/rows_per.html</loc>
-    <lastmod>2026-12-12T05:23:10.716Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.497Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/sql.Dialect.html</loc>
-    <lastmod>2026-12-12T05:23:10.798Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.579Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/sql.Unsupported.html</loc>
-    <lastmod>2026-12-12T05:23:10.760Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.541Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/sql.parse_plan.html</loc>
-    <lastmod>2026-12-12T05:23:10.799Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.580Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/testing.FlightLog.html</loc>
-    <lastmod>2026-12-12T05:23:10.923Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.702Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/testing.assert_contract.html</loc>
-    <lastmod>2026-12-12T05:23:10.919Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.698Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/testing.cases.html</loc>
-    <lastmod>2026-12-12T05:23:10.920Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.699Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/testing.source.html</loc>
-    <lastmod>2026-12-12T05:23:10.920Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.700Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Approx.html</loc>
-    <lastmod>2026-12-12T05:23:10.724Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.506Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.BatchRefresh.html</loc>
-    <lastmod>2026-12-12T05:23:10.821Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.601Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Counterexample.html</loc>
-    <lastmod>2026-12-12T05:23:10.745Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.526Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Discharged.html</loc>
-    <lastmod>2026-12-12T05:23:10.744Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.526Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Issue.html</loc>
-    <lastmod>2026-12-12T05:23:10.736Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.518Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Lenses.html</loc>
-    <lastmod>2026-12-12T05:23:10.750Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.531Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Needed.html</loc>
-    <lastmod>2026-12-12T05:23:10.738Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.519Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.NonOverlapping.html</loc>
-    <lastmod>2026-12-12T05:23:10.723Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.504Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Postcondition.html</loc>
-    <lastmod>2026-12-12T05:23:10.743Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.525Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.References.html</loc>
-    <lastmod>2026-12-12T05:23:10.721Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.502Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.RetentionReport.html</loc>
-    <lastmod>2026-12-12T05:23:10.825Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.606Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.RowsPer.html</loc>
-    <lastmod>2026-12-12T05:23:10.722Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.503Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.SourceRefresh.html</loc>
-    <lastmod>2026-12-12T05:23:10.823Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.603Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Status.html</loc>
-    <lastmod>2026-12-12T05:23:10.826Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.606Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/types.Within.html</loc>
-    <lastmod>2026-12-12T05:23:10.751Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.533Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/reference/verify.html</loc>
-    <lastmod>2026-12-12T05:23:10.620Z</lastmod>
+    <lastmod>2026-12-14T06:44:58.402Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/skills.html</loc>
-    <lastmod>2026-12-12T05:23:07.752Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.069Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/core-and-profiles.html</loc>
-    <lastmod>2026-12-12T05:23:08.311Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.461Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/engines.html</loc>
-    <lastmod>2026-12-12T05:23:08.312Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.462Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/how-it-works.html</loc>
-    <lastmod>2026-12-12T05:23:08.312Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.462Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/optimizations.html</loc>
-    <lastmod>2026-12-12T05:23:08.315Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.465Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/rejections.html</loc>
-    <lastmod>2026-12-12T05:23:08.312Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.461Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/design/trusted-base.html</loc>
-    <lastmod>2026-12-12T05:23:08.317Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.467Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/examples/examples.html</loc>
-    <lastmod>2026-12-12T05:23:08.301Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.451Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/ledgers/duckdb-facts.html</loc>
-    <lastmod>2026-12-12T05:23:08.345Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.489Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/ledgers/polars-facts.html</loc>
-    <lastmod>2026-12-12T05:23:08.356Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.501Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/ledgers/spec-gaps.html</loc>
-    <lastmod>2026-12-12T05:23:08.331Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.476Z</lastmod>
   </url>
   <url>
     <loc>https://alexandernenninger.github.io/sverify/v/0.9/semantics/reference-semantics.html</loc>
-    <lastmod>2026-12-12T05:23:08.305Z</lastmod>
+    <lastmod>2026-12-14T06:44:56.455Z</lastmod>
   </url>
 </urlset>

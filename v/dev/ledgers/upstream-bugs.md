@@ -3028,11 +3028,11 @@ Reproduction:
 
 How sverify handles it:
 
-- The Polars writer writes a comparison with an operand that is NULL on every row (an untyped NULL or a NULL literal) as a NULL Boolean literal, the reference's value, keeping both operands' issues, so Polars never sees `x == NULL` (`null_comparison`, `engines/polars/src/sverify_polars/engine.py`).
+- The Polars writer writes a comparison with an operand that is NULL on every row (an untyped NULL or a NULL literal) as a NULL Boolean literal, the reference's value, keeping both operands' issues, so Polars never sees `x == NULL` (`compare`, `engines/polars/src/sverify_polars/expr.py`).
 
 Status: Reproduces on Polars 2.1.0, the release uv.lock pins, with 2 or 4 threads (POLARS_MAX_THREADS) on macOS arm64 and Linux x86_64; 1 and 12 threads give the right result. Not run on 2.2.0, the latest release, whose `repeat_opt_bool_ae` (type_coercion/binary.rs) is the same code as main's. No upstream issue found.
 
-See: issues [\#2761](https://github.com/AlexanderNenninger/sverify/issues/2761); files [`engines/polars/src/sverify_polars/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/engine.py), [`engines/polars/tests/test_polars_null_compare.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/tests/test_polars_null_compare.py).
+See: issues [\#2761](https://github.com/AlexanderNenninger/sverify/issues/2761); files [`engines/polars/src/sverify_polars/expr.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/expr.py), [`engines/polars/tests/test_polars_null_compare.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/tests/test_polars_null_compare.py).
 
 Found by the nightly fuzz (run 46210789830, signature bacf36e5c265, seed 4802; \#2761).
 

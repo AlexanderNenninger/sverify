@@ -98,9 +98,11 @@ ul.task-list li input[type="checkbox"] {
   <meta property="og:description" content="129 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/spark-facts.html">
   <meta property="og:site_name" content="sverify">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Spark facts – sverify (dev)">
   <meta name="twitter:description" content="129 facts: what the engine does, with provenance">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
 <body class="nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
@@ -6860,7 +6862,7 @@ Provenance
 <p>Spark plans it as <code>Union</code>, one <code>Exchange</code> by the keys, one <code>Sort</code> by keys, <code>t</code> and side, one <code>Window</code>, a <code>Filter</code> and a <code>Project</code>: no join. Without keys the window has no partition, and Spark moves every row into one task for the sort.</p>
 <p>At 1,000,000 rows a side on a laptop (local[2]) the form took about a second with 100 key groups, with half the rows in one group, and with no key at all.</p>
 <p>Through sverify over two Parquet files of 1,000,000 rows a side, which Spark’s tasks read, on its session’s default 1 GB heap (homelab), the form took 9.6 s to 10.4 s with 100 key groups, with half the rows in one group and with no key, each with a tolerance and without. <code>ASOF JOIN</code> took 117 s with 100 key groups (115 s with a tolerance) and gave no result in 300 s for the other two without a tolerance.</p>
-<p>Where the union’s rows are computed depends on the table. Over a table Spark’s tasks read, the form’s first projection (the side, the casts, the struct of the row) is an operator of the plan. Over a table the driver holds, as an Arrow table passed to <code>createDataFrame</code> is, Spark’s optimizer evaluates that projection on the driver (<code>ConvertToLocalRelation</code>): the scan below the union already has the form’s columns. Sverify hands Spark an Arrow table that way, so through sverify over two Arrow tables of 1,000,000 rows a side, on its session’s default 1 GB heap, the run ends in <code>OutOfMemoryError: Java heap space</code> (homelab: 100 key groups, half the rows in one group, and no key, each with a tolerance and without), where <code>ASOF JOIN</code> finished the first of those in 134 s and none of the others in 300 s. At 200,000 rows a side the form took 9.9 s where <code>ASOF JOIN</code> took 14.1 s. <code>SVERIFY_MEMORY_LIMIT</code> raises the heap, and #4117 removes the cause at the hand-off (ruling 450).</p>
+<p>Where the union’s rows are computed depends on the table. Over a table Spark’s tasks read, the form’s first projection (the side, the casts, the struct of the row) is an operator of the plan. Over a table the driver holds, as an Arrow table passed to <code>createDataFrame</code> is, Spark’s optimizer evaluates that projection on the driver (<code>ConvertToLocalRelation</code>): the scan below the union already has the form’s columns. Sverify hands Spark an Arrow table of more than 1 MiB as rows Spark’s tasks build (<code>arrow_frame</code>, #4117, ruling 450), so the projection is an operator of the plan: through sverify over two Arrow tables of 1,000,000 rows a side, on its session’s default 1 GB heap, the form takes 9.5 to 10.2 s (homelab: 100 key groups, with a tolerance and without, half the rows in one group, and no key). Before #4117 sverify handed every Arrow table to the driver, and each of those runs ended in <code>OutOfMemoryError: Java heap space</code>, where <code>ASOF JOIN</code> finished the first in 134 s and none of the others in 300 s.</p>
 <p>Not covered: the strict and mirrored comparisons (<code>&gt;</code>, <code>&lt;=</code>, <code>&lt;</code>), which the writer does not emit, and a time-of-day or list <code>t</code>, which the writer refuses. The form was not held against Spark’s own golden results for <code>ASOF JOIN</code>: sverify’s Spark lift does not read <code>ASOF JOIN</code>, so the replay runs no SQL sverify wrote for the <code>join-asof-*</code> files (ruling 440, S3 withdrawn).</p>
 <div class="lg-fields">
 <dl>
@@ -6947,6 +6949,11 @@ Provenance
 <li><code>the same over 1,000,000 rows a side in 100 key groups; ASOF JOIN, then the form</code> gives <code>117.11 s (JVM peak RSS 1,156 MB), then 9.57 s (1,245 MB); with a tolerance 114.66 s (1,189 MB), then 10.02 s (1,246 MB); the same matched rows, 998,867 and 592,991</code></li>
 <li><code>the same with half the rows in one key group, and with no key; ASOF JOIN without a tolerance, then the form without and with one</code> gives <code>no result in 300 s, then 10.09 s (1,302 MB) and 10.35 s (1,228 MB); no result in 300 s, then 10.09 s (1,464 MB) and 10.32 s (1,465 MB)</code></li>
 <li><code>ASOF JOIN over 200,000 rows a side with half the rows in one key group, and with no key</code> gives <code>196.24 s (JVM peak RSS 842 MB); no result in 300 s</code></li>
+</ul></li>
+<li>2026-12-14, manual-repro, by Claude session for #4117, on homelab (Spark 4.3.0, Linux x86_64, sverify’s session, default heap): runs 1213-215231-bb5894 on main at 94716d445 and 1213-215302-c797cf on the branch at 52468adad (limit 300 s a case): The benchmark is the session’s own script, not a file of the repository.
+<ul>
+<li><code>report.run(con, 'spark') of sv.asof_join over two Arrow tables, 1,000,000 rows a side: 100 key groups without and with a tolerance, half the rows in one key group, no key; main, then the branch</code> gives <code>main: java.lang.OutOfMemoryError: Java heap space in each; branch: 9.54 s (JVM peak RSS 1,332 MB), 10.17 s (1,259 MB), 9.99 s (1,288 MB), 9.72 s (1,432 MB), the same matched rows as over files (998,867; 592,991)</code></li>
+<li><code>the same over 200,000 rows a side in 100 key groups; main, then the branch</code> gives <code>8.45 s (JVM peak RSS 976 MB), then 7.27 s (651 MB)</code></li>
 </ul></li>
 </ul>
 </details>

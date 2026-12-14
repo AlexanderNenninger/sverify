@@ -4107,14 +4107,14 @@
     "href": "package-info.html",
     "title": "Package Info",
     "section": "",
-    "text": "Package\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify-duckdb\n==0.9.0\n2026-12-10\n\n\n\nibis-framework\n&gt;=12.0.0\n2026-02-07\n\n\n\npyarrow-hotfix\n&gt;=0.6\n2025-04-25\n\n\n\npackaging\n&gt;=23\n2026-11-23\n\n\n\npyarrow\n&gt;=26.0.0\n2026-11-03\n\n\n\nsqlglot\n&lt;30.18,&gt;=30.8.0\n2026-12-10\n\n\n\nsubstrait\n&gt;=0.37.0\n2026-11-03"
+    "text": "Package\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify-duckdb\n==0.9.0\n2026-12-13\n\n\n\nibis-framework\n&gt;=12.0.0\n2026-02-07\n\n\n\npyarrow-hotfix\n&gt;=0.6\n2025-04-25\n\n\n\npackaging\n&gt;=23\n2026-11-23\n\n\n\npyarrow\n&gt;=26.0.0\n2026-11-03\n\n\n\nsqlglot\n&lt;30.18,&gt;=30.8.0\n2026-12-10\n\n\n\nsubstrait\n&gt;=0.37.0\n2026-11-03"
   },
   {
     "objectID": "package-info.html#all",
     "href": "package-info.html#all",
     "title": "Package Info",
     "section": "all",
-    "text": "all\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify\n—\n2026-12-10"
+    "text": "all\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify\n—\n2026-12-13"
   },
   {
     "objectID": "package-info.html#delta",
@@ -4128,7 +4128,7 @@
     "href": "package-info.html#duckdb",
     "title": "Package Info",
     "section": "duckdb",
-    "text": "duckdb\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify-duckdb\n==0.9.0\n2026-12-10\n\n\n\nibis-framework\n&gt;=12.0.0\n2026-02-07"
+    "text": "duckdb\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify-duckdb\n==0.9.0\n2026-12-13\n\n\n\nibis-framework\n&gt;=12.0.0\n2026-02-07"
   },
   {
     "objectID": "package-info.html#flight",
@@ -4163,7 +4163,7 @@
     "href": "package-info.html#polars",
     "title": "Package Info",
     "section": "polars",
-    "text": "polars\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify-polars\n==0.9.0\n2026-12-10"
+    "text": "polars\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify-polars\n==0.9.0\n2026-12-13"
   },
   {
     "objectID": "package-info.html#secrets-aws",
@@ -4198,14 +4198,14 @@
     "href": "package-info.html#spark",
     "title": "Package Info",
     "section": "spark",
-    "text": "spark\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify-spark\n==0.9.0\n2026-12-10\n\n\n\nsverify\n—\n2026-12-10"
+    "text": "spark\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nsverify-spark\n==0.9.0\n2026-12-13\n\n\n\nsverify\n—\n2026-12-13"
   },
   {
     "objectID": "package-info.html#testing",
     "href": "package-info.html#testing",
     "title": "Package Info",
     "section": "testing",
-    "text": "testing\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nhypothesis\n&gt;=6.170.14\n2026-12-11\n\n\n\npytest\n&gt;=9.2.0\n2026-10-27"
+    "text": "testing\n\n\n\nPackage\nVersion Constraint\nLast Published\nPyPI\n\n\n\n\nhypothesis\n&gt;=6.170.14\n2026-12-14\n\n\n\npytest\n&gt;=9.2.0\n2026-10-27"
   },
   {
     "objectID": "ledgers/index.html",
