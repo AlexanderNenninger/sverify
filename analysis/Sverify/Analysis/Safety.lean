@@ -1545,9 +1545,7 @@ theorem AVal.between_of_wrapsFit {ar : AVal} {k : NumKind} {i : Int} (hf : ar.wr
   split at hf
   · have h := AVal.within_memNum hf hm
     rw [hn] at h
-    simp only [between, tsCountMin, tsCountMax, minI64, maxI64, Bool.and_eq_true,
-      decide_eq_true_eq] at h ⊢
-    omega
+    simp [between, tsCountMin, tsCountMax, minI64, maxI64] at h ⊢ <;> omega
   · simpa [hn] using AVal.within_memNum hf hm
 
 omit [Boxes.Ambient] in
@@ -1598,6 +1596,20 @@ theorem AVal.wrapNum_eq_none_of_within {ar : AVal} {u : Value} (hr : ar.Mem u)
       (by simpa [NumKind.norm] using AVal.within_memNum hf (hr : ar.MemNum (.dec s) i))
   all_goals simp [wrapNum, Value.numOf?]
 
+/-- `BinFn.issue` of `sub`: the subtrahend −2⁶³ of a timestamp (D82), or `wrapNum` of the
+difference. -/
+theorem BinFn.sub_issue_cases {v w : Value} {k : Issue} (hk : BinFn.sub.issue v w = some k) :
+    (k = .wraps ∧ ∃ a b, v = .ts a ∧ w = .int b ∧ b = minI64) ∨
+      wrapNum (BinFn.sub.apply v w) = some k := by
+  simp only [BinFn.issue] at hk
+  split at hk
+  · rename_i a b
+    split at hk
+    · rename_i h
+      exact .inl ⟨(Option.some.inj hk).symm, a, b, rfl, rfl, by simpa using h⟩
+    · exact .inr hk
+  · exact .inr (by first | exact hk | (simp only [Bool.false_eq_true, ↓reduceIte] at hk; exact hk))
+
 /-- A sum, difference or product of the core is no double, and a product no timestamp. -/
 theorem BinFn.addSubMul_kinds (v w : Value) (i : Int) :
     BinFn.add.apply v w ≠ .float i ∧ BinFn.sub.apply v w ≠ .float i ∧
@@ -1626,30 +1638,26 @@ theorem BinFn.mayIssue_sound (f : BinFn) {aa ab ar : AVal} {v w : Value} {nz : B
       simp at hk
     · simp
   case sub =>
-    simp only [BinFn.issue] at hk
     simp only [BinFn.mayIssue]
-    split
-    · rename_i hfit
-      simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hfit
-      obtain ⟨hf, hsub⟩ := hfit
-      split at hk
-      · rename_i hs
+    rcases BinFn.sub_issue_cases hk with ⟨rfl, a, b, rfl, rfl, rfl⟩ | hw
+    · split
+      · rename_i hfit
+        simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hfit
         exfalso
-        cases v <;> cases w <;> simp at hs
-        subst hs
-        rcases hsub with hn | hw
-        · have := AVal.mayTs_of_memTs (ha : aa.MemNum .ts _)
+        rcases hfit.2 with hn | hw
+        · have := AVal.mayTs_of_memTs (ha : aa.MemNum .ts a)
           simp [this] at hn
-        · have h := AVal.within_memNum hw (hb : ab.MemNum .int _)
+        · have h := AVal.within_memNum hw (hb : ab.MemNum .int minI64)
           revert h
           simp [NumKind.norm, between, minI64, maxI64]
-      · rw [AVal.wrapNum_eq_none hr hf fun i => (BinFn.addSubMul_kinds v w i).2.1] at hk
-        simp at hk
-    · have hw : k = .wraps := by
-        split at hk
-        · exact (Option.some.inj hk).symm
-        · exact wrapNum_eq_some hk
-      simp [hw]
+      · simp
+    · obtain rfl := wrapNum_eq_some hw
+      split
+      · rename_i hfit
+        simp only [Bool.and_eq_true] at hfit
+        rw [AVal.wrapNum_eq_none hr hfit.1 fun i => (BinFn.addSubMul_kinds v w i).2.1] at hw
+        simp at hw
+      · simp
   case mul =>
     simp only [BinFn.issue] at hk
     obtain rfl := wrapNum_eq_some hk

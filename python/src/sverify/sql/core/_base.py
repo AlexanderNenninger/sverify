@@ -6637,6 +6637,9 @@ class _Writer:
         if not d.guards:
             return r
         # In 20 digits, so that the sum itself never overflows before the check.
+        # A dialect without decimals keeps the BIGINT sum, which its engine may
+        # overflow before the check: DuckDB and Spark have decimals, and a new
+        # dialect without them needs a wide sum of its own here.
         wide = (lambda x: d.cast(x, Dec(20, 0))) if d.decimals else (lambda x: x)
         total = f"({wide(d.time_micros(ts))} {'-' if sub else '+'} {wide(us)})"
         lo, hi = d.int_lit(TS_COUNT_MIN), d.int_lit(TS_COUNT_MAX)
