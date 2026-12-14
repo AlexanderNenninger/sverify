@@ -3,11 +3,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.value > _.m) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.value > _.m)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.value > _.m) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.value > _.m)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.value > _.m) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.value > _.m)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.value > _.m) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.value > _.m)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
         "causes": [
@@ -18,7 +18,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.value > _.m) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.value > _.m)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.value > _.m) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.value > _.m)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       }
     },
     "pattern": "window",
@@ -28,19 +28,19 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: m has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: m has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: m has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: m has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: m has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: m has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "spark": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: m has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: m has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       }
     },
     "pattern": "observation",
@@ -75,11 +75,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.m.isnull() | _.m.between(0, 500)) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.m.isnull() | _.m.between(0, 500))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.m.isnull() | _.m.between(0, 500)) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.m.isnull() | _.m.between(0, 500))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.m.isnull() | _.m.between(0, 500)) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.m.isnull() | _.m.between(0, 500))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.m.isnull() | _.m.between(0, 500)) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.m.isnull() | _.m.between(0, 500))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
         "causes": [
@@ -90,7 +90,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.m.isnull() | _.m.between(0, 500)) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.m.isnull() | _.m.between(0, 500))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.m.isnull() | _.m.between(0, 500)) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.m.isnull() | _.m.between(0, 500))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       }
     },
     "pattern": "bound",
@@ -100,11 +100,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the reference: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the reference: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
         "causes": [
@@ -115,7 +115,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the reference: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       }
     },
     "pattern": "bound",
@@ -461,11 +461,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "snowflake": {
         "causes": [
@@ -476,7 +476,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       }
     },
     "pattern": "expression",
@@ -486,11 +486,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.m >= 50) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.m >= 50)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.m >= 50) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.m >= 50)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.m >= 50) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.m >= 50)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.m >= 50) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.m >= 50)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
         "causes": [
@@ -501,7 +501,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.m >= 50) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.m >= 50)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.m >= 50) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.m >= 50)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       }
     },
     "pattern": "having",
@@ -545,11 +545,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "snowflake": {
         "causes": [
@@ -560,7 +560,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       }
     },
     "pattern": "having",
@@ -651,11 +651,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.total > 1000) reads total, which has no bound on its distance to the reference: write it as sv.approx((_.total > 1000)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.total > 1000) reads total, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.total > 1000)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.total > 1000) reads total, which has no bound on its distance to the reference: write it as sv.approx((_.total > 1000)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.total > 1000) reads total, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.total > 1000)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
         "causes": [
@@ -666,7 +666,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.total > 1000) reads total, which has no bound on its distance to the reference: write it as sv.approx((_.total > 1000)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.total > 1000) reads total, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.total > 1000)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       }
     },
     "pattern": "having",
@@ -735,11 +735,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.ma.isnull() | _.ma.between(0, 100)) reads ma, which has no bound on its distance to the reference: write it as sv.approx((_.ma.isnull() | _.ma.between(0, 100))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.ma.isnull() | _.ma.between(0, 100)) reads ma, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.ma.isnull() | _.ma.between(0, 100))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.ma.isnull() | _.ma.between(0, 100)) reads ma, which has no bound on its distance to the reference: write it as sv.approx((_.ma.isnull() | _.ma.between(0, 100))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.ma.isnull() | _.ma.between(0, 100)) reads ma, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.ma.isnull() | _.ma.between(0, 100))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
         "causes": [
@@ -750,7 +750,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.ma.isnull() | _.ma.between(0, 100)) reads ma, which has no bound on its distance to the reference: write it as sv.approx((_.ma.isnull() | _.ma.between(0, 100))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.ma.isnull() | _.ma.between(0, 100)) reads ma, which has no bound on its distance to the portable profile's value: write it as sv.approx((_.ma.isnull() | _.ma.between(0, 100))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       }
     },
     "pattern": "window",
@@ -760,19 +760,19 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "spark": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       }
     },
     "pattern": "top_n",
@@ -782,11 +782,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "snowflake": {
         "causes": [
@@ -797,7 +797,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       }
     },
     "pattern": "top_n",
@@ -984,11 +984,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11355e-07, rel=2.22045e-13 of the reference: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11355e-07, rel=2.22045e-13 of the portable profile's value: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11355e-07, rel=2.22045e-13 of the reference: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11355e-07, rel=2.22045e-13 of the portable profile's value: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
       },
       "snowflake": {
         "causes": [
@@ -999,7 +999,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11355e-07, rel=2.22045e-13 of the reference: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
+        "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11355e-07, rel=2.22045e-13 of the portable profile's value: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
       }
     },
     "pattern": "bound",
@@ -1034,19 +1034,19 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "spark": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' exact doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks exact doubles: state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       }
     },
     "pattern": "observation",
@@ -1205,19 +1205,19 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       },
       "spark": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.fsum's sum_order: total has no bound on its distance to the reference, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.fsum's sum_order: total has no bound on its distance to the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=\"plan\"), bound the column with sv.max_rows(n) in requires, or run with unverified=True (see report.details()); run(..., unverified=True) runs it anyway"
       }
     },
     "pattern": "observation",
@@ -1252,11 +1252,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "snowflake": {
         "causes": [
@@ -1267,7 +1267,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       }
     },
     "pattern": "expression",
@@ -1277,11 +1277,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it; agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the reference: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it; agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it; agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the reference: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it; agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
         "causes": [
@@ -1292,7 +1292,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it; agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the reference: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it; agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the portable profile's value: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       }
     },
     "pattern": "top_n",
@@ -1302,11 +1302,11 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on duckdb than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "snowflake": {
         "causes": [
@@ -1317,7 +1317,7 @@
       },
       "spark": {
         "outcome": "refused",
-        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
+        "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on spark than the portable semantics: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       }
     },
     "pattern": "top_n",
@@ -1364,19 +1364,19 @@
     "engines": {
       "duckdb": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the reference, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
       },
       "polars": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the reference, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the reference, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
       },
       "spark": {
         "outcome": "refused",
-        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the reference, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
+        "reason": "not verified: no engine meets the lenses' tolerance on doubles: agg.var's stat_algo: v is within abs=1.77815e-07 of the portable profile's value, and the postcondition asks within(rel=1e-09): state sv.equivalent(floats=sv.within(abs=2e-07)) or looser in ensures, or sv.equivalent(floats=\"plan\") for the plan's own bound (see report.details()); run(..., unverified=True) runs it anyway; no row cap on x makes the plan's bound meet the tolerance"
       }
     },
     "pattern": "observation",

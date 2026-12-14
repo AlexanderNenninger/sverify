@@ -1,6 +1,6 @@
 """sverify's Spark engine (#1189): the Spark SQL dialect
 (`sverify_spark.dialect`: `SPARK`, `SPARK_CONF`), with shims where Spark
-differs from the reference, proved against Spark's facts (`Rel.spark_sound`),
+differs from the portable semantics, proved against Spark's facts (`Rel.spark_sound`),
 and the runner on a Spark session (`sverify_spark.engine`), registered as the
 `ProfilePlugin` `PLUGIN` under the entry-point group `sverify.profiles`.
 
@@ -309,8 +309,8 @@ PLUGIN = ProfilePlugin(
     profile=Profile(
         context_fact="spark-current-timestamp-per-query",
         translation="sverify's Spark SQL writer, with shims where Spark differs from the "
-        "reference, proved against Spark's facts (Rel.spark_sound) and tested against "
-        "the reference",
+        "portable semantics, proved against Spark's facts (Rel.spark_sound) and tested against "
+        "it",
         settings=SETTINGS,
     ),
     dialect=_dialect,

@@ -72,7 +72,7 @@ class TableCondition:
         """A relation of one row and one column, `v`, that counts how many rows
         of the bound `table` break it, before `_settle`; `tables` gives the other
         tables of the connection by name. It is an ordinary Ibis relation: the
-        engine that runs the plan counts it, with the reference's meaning
+        engine that runs the plan counts it, with the portable profile's meaning
         (`sverify.report.violations`)."""
         raise NotImplementedError
 
@@ -1126,7 +1126,7 @@ class Postcondition:
     ignores: tuple[str, ...] = ()
     """The components of the observation (`sv.equivalent`) the condition
     depends on but the observation ignores (D12, #444): the proof under the
-    reference does not carry to an engine whose result is only equal up to
+    portable semantics does not carry to an engine whose result is only equal up to
     the observation. Empty for a condition the observation keeps."""
 
     reads: tuple[str, ...] | None = None
@@ -1148,7 +1148,7 @@ class Postcondition:
     (`FloatBounds.StdModel.TreeSum.sign`). On the others it rests on the
     engine's facts, and a route there is tested."""
     allowed: bool = field(default=False, repr=False, compare=False)
-    """Proved on every result the reference allows, whichever values the
+    """Proved on every result the portable semantics allows, whichever values the
     plan's open measures take (`QUANTILE_CONT`, a black box). The checker's
     proofs cover them all (`check_proved_allowed`, `check_keys_sound_allowed`),
     so it equals `proved`; an answer that does not say so leaves it false, and
@@ -1175,19 +1175,19 @@ class Postcondition:
     """Proved on the orders of the rows, where the plan has an open measure
     and the condition is not `allowed` (ruling 377): why, one clause per
     measure, as "`quantile_cont(x)` may give another double between the two
-    neighbours, and the proof covers one". The verdict covers every result the reference allows
-    (`verdict_proved_sound` needs `closed`), so it is not proved."""
+    neighbours, and the proof covers one". The verdict covers every result the
+    portable semantics allows (`verdict_proved_sound` needs `closed`), so it is not proved."""
     detail: str | None = None
     """Why it is not proved, in the user's terms, where the report found
     more than the checker's value says (`_key_reasons`, `_null_reasons`,
     #688): `why` reads it first."""
     _profile_open: tuple[str, ...] = field(default=(), repr=False, compare=False)
-    """Proved under the reference, and not under the engine's own profile the
+    """Proved under the portable semantics, and not under the engine's own profile the
     report's verdict is under (`semantics="duckdb"`, ruling 375): the
     options that profile leaves open with no basis."""
     _profile_why: str | None = field(default=None, repr=False, compare=False)
     """With `_profile_open`, why in words: the options the profile pins to a
-    value other than the reference's, which the proof does not cover yet, and
+    value other than the portable profile's, which the proof does not cover yet, and
     those it leaves open (#3175)."""
     ties: bool = False
     """Unproved only because rows may tie: the checker proves it where every
@@ -1218,7 +1218,7 @@ class Postcondition:
         * `"profile_open"`: it holds under the portable semantics, and the
           engine's own profile the verdict is under (`semantics="duckdb"`)
           sets an option the plan reads to another value than the
-          reference's, or allows other values there, and the proof does
+          portable profile's, or allows other values there, and the proof does
           not cover that yet.
         * `"unknown"`: Lean knows nothing that decides it.
         """

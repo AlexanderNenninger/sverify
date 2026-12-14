@@ -12,12 +12,12 @@ holds when:
 
 * the plan has no open measures (`closed`);
 * its inputs meet
-  [the size hypothesis](docs/reference-semantics.md#overrides) (`Rel.Small`);
+  [the size hypothesis](docs/portable-semantics.md#overrides) (`Rel.Small`);
 * on Polars and Spark, the report is guard-free and the engine's lowering
   table is exact for the plan, and Spark's also asks for double constants
   and input data of doubles
   ([`check_proved_on_spark`](SubstraitLean/ProvedOn.lean));
-* on DuckDB, the report is guard-free with no issues under the reference.
+* on DuckDB, the report is guard-free with no issues under the portable semantics.
 
 Three parts rest on tests: the models' match to the engines, the writers, and
 the tolerance the checker computes for doubles
@@ -39,20 +39,20 @@ Sverify is a working prototype of a pipeline tool: it proves contracts and runs 
 ## Principles
 
 Sverify's Lean core leaves open every point where engines or Substrait
-differ. Profiles narrow the core: the reference, Substrait's and one per
+differ. Profiles narrow the core: the portable semantics, Substrait's and one per
 engine ([terminology](docs/core-semantics.md#terminology)).
-Sverify checks a plan under the reference profile unless it is asked for
+Sverify checks a plan under the portable profile unless it is asked for
 another. It describes each engine by how the engine differs from that
-reference.
+profile.
 
-Four principles decide what the reference does. It follows Substrait, takes
+Four principles decide what the portable semantics does. It follows Substrait, takes
 the least surprising choice where Substrait is silent, can be followed by
 every engine with reasonable effort, and keeps optimizations provable.
-[reference-semantics.md](docs/reference-semantics.md#principles) states them,
+[portable-semantics.md](docs/portable-semantics.md#principles) states them,
 with what each means in practice.
 
 Engine quirks belong in the engine profiles ([engine-profiles.md](docs/engine-profiles.md)).
-Changing the reference is a breaking change.
+Changing the portable semantics is a breaking change.
 
 Sverify builds on prior work, from Substrait, Lean and DuckDB to research on SQL semantics, incremental views and floating point. [prior-work.md](docs/prior-work.md) credits it and places sverify next to related tools.
 
@@ -82,7 +82,7 @@ SQL string ─► SQLGlot lift ────────────────�
   Each engine's generated lowering table computes the model's value wherever
   the lowered expression doesn't raise (`Lowering.duckdb_exact`, and
   `Lowering.polars_exact` where Polars's table lowers it). Only two kinds of
-  entry have a guard that can raise where the reference has a value:
+  entry have a guard that can raise where the portable semantics has a value:
   Polars's decimal product (`Lowering.polars_exact_except`) and Spark's IEEE
   division (`Lowering.spark_exact_except`). The model's match to the real
   engine rests on tests ([trusted base](docs/trusted-base.md)).
@@ -114,7 +114,7 @@ SQL string ─► SQLGlot lift ────────────────�
 * the tutorial, [docs/getting-started.md](docs/getting-started.md): ten steps
   from a first contract to a proved plan for any Substrait consumer;
 * the how-to pages, [docs/tasks.md](docs/tasks.md): one page per task;
-* the reference: [docs/reference-semantics.md](docs/reference-semantics.md)
+* the portable semantics: [docs/portable-semantics.md](docs/portable-semantics.md)
   and [docs/stability.md](docs/stability.md), which says what stays stable in
   1.x and [which engines](docs/stability.md#engines) sverify supports;
 * the explanations: [docs/how-it-works.md](docs/how-it-works.md),

@@ -249,8 +249,8 @@ def _own_raises(
     out: Mapping[str, Any], semantics: str, lifted: bool, plan: Mapping[str, Any]
 ) -> list[Issue]:
     """Under `semantics`'s own verdict, an error per option the plan reads
-    where that profile allows a raise the reference's does not, with no basis
-    (ruling 378 R1): the reference's errors do not list it. Fails closed:
+    where that profile allows a raise the portable profile's does not, with no basis
+    (ruling 378 R1): the portable profile's errors do not list it. Fails closed:
     no theorem says the plan never reaches it. A `lifted` plan (from the
     engine's SQL) has none at an option of `_LIFT_GUARDED`, and a plan whose
     divisors are literals other than -1 none at `min_mod_neg_one`."""
@@ -270,7 +270,7 @@ def _own_raises(
                 OWN_RAISE,
                 f"{o} ({g})",
                 True,
-                shown=f"{semantics} may raise at {o} ({g}), which the reference does not",
+                shown=f"{semantics} may raise at {o} ({g}), which the portable semantics does not",
             ),
         )
     return list(seen.values())
@@ -278,15 +278,15 @@ def _own_raises(
 
 def _own_verdict(out: dict, semantics: str) -> dict:
     """The checker's answer `out` with the verdict under `semantics`'s own
-    profile in place of the reference's (ruling 375 S1, S4): each
+    profile in place of the portable profile's (ruling 375 S1, S4): each
     postcondition and key as `meaning` gives it, and `"profile"` its label.
-    The reference's verdict stays beside it (`meaning`'s `"portable"`), for
-    display only. A postcondition proved under the reference and not under
+    The portable profile's verdict stays beside it (`meaning`'s `"portable"`), for
+    display only. A postcondition proved under the portable semantics and not under
     the profile names the options without a basis that reach it
     (`"profile_open"`), the checker's `"tainted_by"` where it gives one (ruling
     384) and else every such option of the plan, and says why in words
     (`"profile_why"`): an option the profile pins to a value other than the
-    reference's, or one it leaves open.
+    portable profile's, or one it leaves open.
 
     Raises:
         ValueError: The answer has no verdict labelled `semantics`."""
@@ -753,16 +753,16 @@ def verify(
 
     A proof is about the plan `transform` compiles to, under `Rel.eval`. An
     Ibis expression compiles with sverify's own producer, so it means what
-    `docs/reference-semantics.md` ("The Ibis frontend") says, whichever Ibis
+    `docs/portable-semantics.md` ("The Ibis frontend") says, whichever Ibis
     backend it came from; where
     Ibis backends disagree (`%` on Polars, `-0.0 == 0.0` on some backends, …),
     no backend's `execute` is guaranteed to match. `sverify.engines.run`
     runs the verified plan with that meaning (or fails) on DuckDB and
     Polars. A SQL string, and a SQL condition, is DuckDB's SQL, lifted by
-    `sverify.sql_lift` with `semantics`: the reference semantics by default,
+    `sverify.sql_lift` with `semantics`: the portable semantics by default,
     or what DuckDB computes with `semantics="duckdb"`. The report says
     which (`Report.semantics`).
-    Where the reference reads the SQL differently from DuckDB on a value, the
+    Where the portable semantics reads the SQL differently from DuckDB on a value, the
     lift refuses it with a hint (`CAST(x AS BIGINT)` of a double: write
     `CAST(round(x) AS BIGINT)`) or the report lists it
     (`Report.dialect_differences`).
@@ -803,7 +803,7 @@ def verify(
             (`Report.run(params=...)`).
         semantics: What the SQL `verify` lifts means, the transformation
             if it is a SQL string and every SQL condition: `"portable"`
-            (the default), sverify's portable semantics (the reference profile), where an
+            (the default), sverify's portable semantics (the portable profile), where an
             operation that would create a NaN raises; or `"duckdb"`, what
             DuckDB computes, NaN and ±inf included. An `sv.sql` expression
             inside an Ibis transformation keeps its own `semantics`. Unstated
@@ -816,7 +816,7 @@ def verify(
             (`Report.semantics` is `"portable"`).
             `"substrait"` checks an Ibis transformation under Substrait's
             own semantics (`Profile.substrait`): the proof under the
-            reference holds there where Substrait allows nothing more at
+            portable semantics holds there where Substrait allows nothing more at
             the options the plan meets, and the report lists the options
             where it allows more.
         on_inferred: What a precondition sverify infers does. sverify
@@ -2273,7 +2273,7 @@ def _issues(
 ) -> list[Issue]:
     """The checker's issues, one per expression the user wrote and kind
     (#687): the sub-expressions of an expression that may overflow, and the
-    branches of the reference's form of a floor division (`_user_text.fold`),
+    branches of the portable profile's form of a floor division (`_user_text.fold`),
     are reported as the expression, with the bounds that rule out all of
     them. A partial sum the lift added for `partial`'s engine is named by
     its cause (`_partial_sum`)."""

@@ -28,7 +28,7 @@ Installing sverify registers a pytest plugin (`sverify.pytest_plugin`) with
 the fixtures `sv_engine`, which runs a test once per installed engine, and
 `sv_source`, which is `source`.
 
-`LeanRaised` is what sverify's own Lean oracle raises where the reference
+`LeanRaised` is what sverify's own Lean oracle raises where the portable semantics
 raises. The other functions here (`duckdb_rows`, `duckdb_sql`, `canonical`,
 …) are internal, for sverify's own differential tests against DuckDB, and may
 change in any release: `duckdb_rows` runs a plan as SQL on DuckDB. The Lean

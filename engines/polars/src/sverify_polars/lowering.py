@@ -1,7 +1,7 @@
 """The generated lowering to Polars, as `pl.Expr` (#271).
 
-For each function Polars does not compute as the reference does, the Lean
-build generates a template and proves it gives the reference's outcome under
+For each function Polars does not compute as the portable semantics does, the Lean
+build generates a template and proves it gives the portable profile's outcome under
 Polars's profile (`engines/polars/Sverify/Polars/Lowering.lean`,
 `Lowering.polars_exact`): the truncating `//` and `%` from Polars's floored
 ones, among others. `substrait-check --lowering-table` exports them under
@@ -10,14 +10,15 @@ fields are the arguments' expressions, its calls Polars's own operators, its
 conditions `pl.when`, as `sverify.sql.lowering` writes DuckDB's as SQL. The
 translation (`sverify_polars.engine`) asks it for those functions, and
 `engines/polars/tests/test_lowering_agrees.py` checks its values against the
-reference's.
+portable profile's.
 
 Each call is written as `Profile.polars` states Polars computes it: `//` and
 `%` floor, `round` rounds halves away from zero (the `rounding` shim's
 argument, as `shims.round_half_away` writes it), the 128-bit `dadd` and
 `dsub` are exact on 64-bit operands and the 128-bit `dmul` below `2¹²⁷`
 (ruling 282), and `&`, `+`, `-`, `*` and `**` of
-integers are Int64's, exact where the reference's do not raise. Native expressions only, no Python
+integers are Int64's, exact where the portable profile's do not raise. Native
+expressions only, no Python
 per row.
 
 A template's `raise` is no Polars expression: `render` gives the rows that
@@ -111,7 +112,7 @@ def _asked_mode(fn: str) -> RoundMode:
 def round_to(a: pl.Expr, d: int) -> pl.Expr | None:
     """`round(x, d)` as `Polars.froundToEntry` writes it (ruling 282, #2586), through
     `--entry`: Polars's own `round(d, mode=…)` with the mode `Polars.asks` states, IEEE's
-    zero the reference's (D75); None where the entry refuses (`d` outside
+    zero the portable profile's (D75); None where the entry refuses (`d` outside
     `0 ≤ d ≤ Polars.roundDigitsMax`)."""
     from sverify.sql import lowering as table_export
 
@@ -145,7 +146,7 @@ def render(
     fn: str, args: Sequence[pl.Expr], raise_: Callable[[str, pl.Expr], None] | None = None
 ) -> pl.Expr | None:
     """`fn` of the arguments' expressions as its template writes it, or None
-    where Polars's own function is the reference's (no template). `raise_`
+    where Polars's own function is the portable profile's (no template). `raise_`
     takes each `raise` of the template, its message and the rows that reach
     it."""
     # Imported here: `sverify.sql` loads the engines, this one among them.

@@ -156,7 +156,7 @@ engine. It names the first check that failed
 
 | `gate` | The checker kept the plan as written because |
 |---|---|
-| `"profile"` | the report is verified under an engine's semantics; rewrites run only under the reference |
+| `"profile"` | the report is verified under an engine's semantics; rewrites run only under the portable semantics |
 | `"no_rewrite"` | no rule that is on fired |
 | `"rows"` | the rewrite does not give the rows the observation reads, in their order where it reads one |
 | `"issues"` | the plan or the rewrite has a possible runtime error |

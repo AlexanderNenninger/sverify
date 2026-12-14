@@ -24,40 +24,40 @@ The engine is fixed to Spark 4.3, the minor its facts probe ([D70](decisions.md#
 
 ## What sverify proves on Spark
 
-Sverify verifies a plan under the reference profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the reference computes. For any plan with its guards kept, Spark returns those rows or raises where the reference may raise. The SQL writer is tested against the reference and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
+Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For any plan with its guards kept, Spark returns those rows or raises where the portable semantics may raise. The SQL writer is tested against the portable semantics and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
 ## The profile in plain words
 
 Spark's profile states what Spark 4.3 computes under `SPARK_CONF`, from its [facts](../engines/spark/facts):
 
-- Under ANSI mode, integer overflow and a zero divisor raise, as the reference does ([int-arith](../engines/spark/facts/spark-int-arith.json), [int-divide](../engines/spark/facts/spark-int-divide.json)). Integer `div` and `%` truncate ([int-modulus](../engines/spark/facts/spark-int-modulus.json)); `/` divides as doubles.
+- Under ANSI mode, integer overflow and a zero divisor raise, as the portable semantics does ([int-arith](../engines/spark/facts/spark-int-arith.json), [int-divide](../engines/spark/facts/spark-int-divide.json)). Integer `div` and `%` truncate ([int-modulus](../engines/spark/facts/spark-int-modulus.json)); `/` divides as doubles.
 - A double divided by zero raises ([double-divide](../engines/spark/facts/spark-double-divide.json)).
 - NULLs sort first ascending and last descending ([null-order](../engines/spark/facts/spark-null-order.json)).
 - Integer `AVG` is a `DOUBLE` ([avg-int](../engines/spark/facts/spark-avg-int.json)).
 - Decimals follow Hive's result types and round half up ([decimal-arith](../engines/spark/facts/spark-decimal-arith.json)).
 - Regular expressions are `java.util.regex` ([regex](../engines/spark/facts/spark-regex.json)).
 
-The profile stands beside the others; it refines neither DuckDB's nor Polars's nor the reference ([Engine profiles](engine-profiles.md#spark-as-a-profile)).
+The profile stands beside the others; it refines neither DuckDB's nor Polars's nor the portable semantics ([Engine profiles](engine-profiles.md#spark-as-a-profile)).
 
 ## Shims
 
 <!-- shims:start -->
-Spark gives the reference's value natively for 31 options. For the rest, the translation applies 12 shims, each proved to give the reference's value:
+Spark gives the portable profile's value natively for 31 options. For the rest, the translation applies 12 shims, each proved to give the portable profile's value:
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
 | `decimal_negate_sub` | negates a decimal as `0 - x`, since Spark's `-x` rounds past 34 digits ([SP-1](upstream/bugs/SP-1.json)) | expression | dec.arith: `overflow` |
 | `int_sum_decimal` | sums an integer column as exact `DECIMAL(38,0)` values, since Spark raises as soon as a partial sum leaves 64 bits | expression | agg.isum: `overflow` |
 | `integer power as checked products` | writes integer `POWER` as products that raise on overflow | expression | int.pow: `on_domain_error`, int.pow: `overflow` |
-| `decimal_cast` | writes a double-to-decimal cast as the reference rounds it | expression | cast.dec: `decimal_rescale` |
+| `decimal_cast` | writes a double-to-decimal cast as the portable semantics rounds it | expression | cast.dec: `decimal_rescale` |
 | `log(b, x) domain guard` | guards a logarithm's domain | expression | fp.log: `on_domain_error` |
 | `int_avg_decimal` | computes an integer `AVG` as the exact sum divided by the count | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | sort | `quantile_interp` |
-| `writer_sort` | sorts on the keys, so that ties are picked by the reference's order | sort | agg.first: `tie_pick`, agg.list: `tie_order` |
+| `writer_sort` | sorts on the keys, so that ties are picked by the portable profile's order | sort | agg.first: `tie_pick`, agg.list: `tie_order` |
 | `null_order` | writes the NULL placement of every sort key | argument | `null_order` |
 | `sort on the keys` | sorts on the keys where the plan needs rows clustered | sort | `clustered` |
-| `collect_nulls_empty` | writes list aggregates over NULLs and empty groups as the reference states them | expression | agg.list: `empty_group_aggregates` |
-| `agg_nulls` | writes `FIRST` over NULLs as the reference states it | expression | agg.first: `agg_nulls` |
+| `collect_nulls_empty` | writes list aggregates over NULLs and empty groups as the portable semantics states them | expression | agg.list: `empty_group_aggregates` |
+| `agg_nulls` | writes `FIRST` over NULLs as the portable semantics states it | expression | agg.first: `agg_nulls` |
 <!-- shims:end -->
 
 The counts and each option's class are in the [realizability table](realizability.md#spark-430).
@@ -65,7 +65,7 @@ The counts and each option's class are in the [realizability table](realizabilit
 ## Known engine differences
 
 - A `BIGINT` `SUM` raises as soon as a partial sum leaves 64 bits, which depends on row order ([sum-int](../engines/spark/facts/spark-sum-int.json)).
-- Spark's cast of a double to a decimal rounds the double's shortest text, so `CAST(0.145 AS DECIMAL(10,2))` is 0.15 where the reference gives 0.14 ([double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json), [Engine profiles](engine-profiles.md#spark-as-a-profile)).
+- Spark's cast of a double to a decimal rounds the double's shortest text, so `CAST(0.145 AS DECIMAL(10,2))` is 0.15 where the portable semantics gives 0.14 ([double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json), [Engine profiles](engine-profiles.md#spark-as-a-profile)).
 - Past 38 digits Spark cuts a decimal's scale to no less than 6 ([decimal-arith](../engines/spark/facts/spark-decimal-arith.json)).
 - `TIME` casts and arithmetic need `spark.sql.timeType.enabled`, which `SPARK_CONF` sets and Spark 4.3 leaves off ([time-type](../engines/spark/facts/spark-time-type.json)).
 - The parser refuses a statement nested about 80 levels deep ([exec-parser-depth](../engines/spark/facts/spark-exec-parser-depth.json)); sverify then raises `Unsupported` naming the fact.

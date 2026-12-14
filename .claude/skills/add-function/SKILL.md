@@ -93,4 +93,4 @@ file; touch the shared `_base.py` only for what the area files say lives there.
   `SUPPORT` with the engines that run it. `to_sql` and `run_plan` refuse it
   on the others before they dispatch, with "see #271". Refusals that depend
   on types or arguments stay in the engine.
-- **Reference semantics** (`docs/reference-semantics.md`): the area's section.
+- **Reference semantics** (`docs/portable-semantics.md`): the area's section.

@@ -112,7 +112,7 @@ def _(mo):
     * The first table of the report holds the verdicts. The second holds
       everything Lean established about each output column, asked for or not.
     * `amount < 1_000_000_000` is there for `amount * 2`. Doubling the
-      largest 64-bit integer overflows, and the reference raises, so the
+      largest 64-bit integer overflows, and the portable semantics raises, so the
       plan needs an upper bound on `amount`. Without one, Sverify works out
       the weakest bound, `amount < 2**62`. It reports the plan as not proved
       until you declare a bound. Like every precondition, the bound is
@@ -647,7 +647,7 @@ def _(mo):
     crashes on a row nobody expected, and it pages you. A pipeline that
     quietly writes a wrong number is worse, because nobody gets paged.
 
-    Some operations can fail. The reference raises on each of these, and
+    Some operations can fail. The portable semantics raises on each of these, and
     the report lists every one a plan may hit
     ([Runtime errors](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-guards.md#runtime-errors)).
 
@@ -658,7 +658,7 @@ def _(mo):
     * A regular expression that does not compile.
     * Truncating a timestamp near the ends of its range to a month or year.
     * `+`, `-`, `*` leaving the declared width (64 bits for `BIGINT`). The
-      reference raises, and so do the DuckDB and Polars translations.
+      portable semantics raises, and so do the DuckDB and Polars translations.
     * An integer `SUM` leaving 64 bits. Sverify rules it out where the plan
       bounds a group's rows (a `FETCH` count) and `requires` bounds the
       column. Elsewhere it assumes each sum fits, and the job checks it on
@@ -752,7 +752,7 @@ def _(mo):
       NaN. Bounding `amount` first makes it safe, because `ROUND` is exact
       and monotone in the model (`FloatCode.round_mono`).
     * `qty + 1` may fail on `MAX`, where the result does not fit in 64 bits
-      and the reference raises. A precondition such as `qty < 1000` rules it
+      and the portable semantics raises. A precondition such as `qty < 1000` rules it
       out.
 
     A contracted transformation has to be proved free of runtime errors.
@@ -1220,7 +1220,7 @@ def _(paid, sv):
 def _(mo):
     mo.md(r"""
     The class `exact` says a consumer that follows Substrait's spec gives
-    the reference's rows. Where the spec leaves open a choice that the proof
+    the portable profile's rows. Where the spec leaves open a choice that the proof
     needs, the export says so and refuses. Substrait doesn't say how
     `upper` treats non-ASCII text (ST-10 on the
     [upstream ledger](https://alexandernenninger.github.io/sverify/ledgers/spec-gaps.html)).

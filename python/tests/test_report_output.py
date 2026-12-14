@@ -1,6 +1,6 @@
 """`Report.output` types a decimal column as the checker does, which is the type
 a run returns (#1484): Ibis's `AVG` and `SUM` of a decimal differ from the
-reference's (`docs/reference-semantics.md`, Decimals)."""
+reference's (`docs/portable-semantics.md`, Decimals)."""
 
 import decimal
 

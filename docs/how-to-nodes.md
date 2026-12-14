@@ -108,11 +108,11 @@ what it refused.
 
 ### Choosing the semantics
 
-Every check uses sverify's reference semantics unless you opt into an
+Every check uses sverify's portable semantics unless you opt into an
 engine's:
 
-- `semantics="portable"`, the default, means what sverify's reference
-  computes, so a double divided by zero raises.
+- `semantics="portable"`, the default, means what sverify's portable
+  semantics computes, so a double divided by zero raises.
 - `semantics="duckdb"` means what DuckDB computes, which gives `inf`, and
   models NaN and ±inf as DuckDB has them
   ([DuckDB's profile](engine-profiles.md#profiles-and-shims-in-lean)).

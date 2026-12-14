@@ -23,7 +23,7 @@
     "Strings: the text page says a declared length `VARCHAR(n)` has no effect, and names no maximum. Lists, arrays, structs and maps: the list page names no maximum length or depth. The parser's `max_expression_depth` (default 1000) limits nesting of expressions; raising it risks a stack overflow (configuration page).",
     "Source at v2.0.0: a string or blob (`string_t`) has a 32-bit length, `MAX_STRING_SIZE` = 2^32 - 1 bytes. Every string built in a vector's heap (`StringVector::EmptyString`, `AddBlob`) goes through `StringHeap::CreateEmptyStringInHeap`, which raises an `OutOfRangeException` past it (\"Cannot create a string of size …\"), so `repeat`, `concat` and the like raise rather than wrap. Lists and maps (`list_entry_t`) have 64-bit offsets and lengths; their child vector grows through the standard vector buffer, which raises an `OutOfRangeException` past 128 GB (`MAX_VECTOR_SIZE` = 2^37 bytes) for one vector. An out-of-range error is an execution error, so `TRY` turns it into NULL (duckdb-exec-try)."
   ],
-  "reference": "The reference caps decimals at 38 digits and raises past them (`docs/reference-semantics.md`, decimal arithmetic). It has no limit on string, blob or list lengths.",
+  "reference": "The reference caps decimals at 38 digits and raises past them (`docs/portable-semantics.md`, decimal arithmetic). It has no limit on string, blob or list lengths.",
   "status": "open",
   "evidence": "probe",
   "provenance": [
