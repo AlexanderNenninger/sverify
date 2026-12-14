@@ -42,7 +42,7 @@ A constant that raises, such as `1 // 0` in a later `WHEN`, makes the whole plan
 
 # Inferred preconditions
 
-You can state every precondition in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires), but most you don't have to. Sverify infers, from the operations the plan runs, the weakest preconditions that rule out each overflow and each division by zero it can. [on_inferred](../reference/ContractedTransform.md#sverify.ContractedTransform.on_inferred) says what happens to them:
+You can state every precondition in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires), but most you don't have to. Sverify infers, from the operations the plan runs, preconditions that rule out each overflow and each division by zero it can. It rounds each bound inward to a round number, so a bound is a little stronger than the weakest one: for `-amount` it proposes `amount >= -9 * 10**18`, which also rejects values between that and the smallest BIGINT ([test_infer_bounds.py](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_infer_bounds.py)). State the exact bound in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) where those values occur. [on_inferred](../reference/ContractedTransform.md#sverify.ContractedTransform.on_inferred) says what happens to inferred preconditions:
 
 - `on_inferred="error"`, the default: an inferred precondition makes the report not proved until you state it. `report.needs` lists each one, with the condition ready for `requires=`. A precondition you state is checked on each batch before the run, or proved from Delta and Iceberg metadata.
 - `"warn"` or `"ignore"`: sverify assumes them, checks them on the data before each run, and warns (or doesn't).
@@ -50,7 +50,7 @@ You can state every precondition in [requires](../reference/ContractedTransform.
 
 A `SUM` that may leave its type, and a double operation that may overflow to `±∞`, don't block a proof: the report lists them in `report.assumed`, and the run checks them on the data.
 
-A guard counts only where it holds on every engine. `AND` and `OR` evaluate both operands, as DuckDB and Polars do, so `(n != 0) & (x // n > 1)` still needs `n != 0` as a precondition. A `CASE` branch, `NULLIF` or a filter below the division guards it.
+A guard counts only where it holds on every engine: a `CASE` branch, `NULLIF`, a filter below the division, or the operand before it in the same `AND` or `OR`, so `(n != 0) & (x // n > 1)` needs no precondition ([errors under `AND` and `OR`](../semantics/portable-semantics.md#null)). A guard in an earlier filter doesn't count, since an optimizer may merge the two filters.
 
 
 # Under an engine's profile

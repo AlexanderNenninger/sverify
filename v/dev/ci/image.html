@@ -343,7 +343,7 @@ main section.level2 {
 <li>A user <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> (uid 1000), the working directory <code>/work</code> and <code>PYTHONUNBUFFERED=1</code>.</li>
 <li>The default command <code>sverify --help</code>.</li>
 </ul>
-<p>Polars, Spark and dbt are not in it. Add them in your own image on top, with <code>pip install sverify-polars</code> and the like (<a href="../design/engines.html">the engines</a>).</p>
+<p>Polars, Spark and dbt are not in it. Add them in your own image on top, with <code>pip install 'sverify[polars]'</code> and the like, which installs each engine package with its runtime (<a href="../design/engines.html">the engines</a>).</p>
 </section>
 <section id="tags" class="level1">
 <h1>Tags</h1>

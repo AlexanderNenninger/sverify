@@ -462,7 +462,7 @@ main section.level2 {
 <ul>
 <li>A proved postcondition, or a runtime error ruled out, rests on the checker’s run on this plan. The checker’s soundness rests on theorems Lean’s kernel checks (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md">the proofs</a>). <a href="../design/trusted-base.html">The trusted base</a> lists everything a result rests on: those theorems, and beyond them the parser and writer, the engines’ execution and the facts.</li>
 <li>An assumption is named in the report, and checked on the data before each run.</li>
-<li>For each engine, <code>str(report)</code> prints one <code>evidence:</code> line. The line gives the plan’s class on that engine and what it rests on: a proof (<code>proved by …</code>) or tests at a pinned engine version (<code>tested at 2.0.0</code>). It ends with the engine facts behind it, which the <a href="../ledgers/">ledgers</a> list with their evidence.</li>
+<li>For each engine, <code>report.details()</code> prints one <code>evidence:</code> line, after the <code>semantics:</code> line. <code>str(report)</code> is the contract in plain words, and leaves both out, so log <a href="../reference/Report.details.html#sverify.Report.details" class="gdls-link gdls-code">details()</a> where an audit needs them. The line gives the plan’s class on that engine and what it rests on: a proof (<code>proved by …</code>) or tests at a pinned engine version (<code>tested at 2.0.0</code>). It ends with the engine facts behind it, which the <a href="../ledgers/">ledgers</a> list with their evidence.</li>
 </ul>
 <pre class="text"><code>semantics: portable
 evidence: duckdb exact, tested at 2.0.0 (facts duckdb-R6; ...)
@@ -474,11 +474,12 @@ evidence: spark shim, proved by ... on spark's model (facts spark-sum-int, spark
 <h1>Running a proved plan</h1>
 <p>A report runs nothing. <code>report.run(con, engine)</code> runs the plan it checked, in four steps:</p>
 <ol type="1">
+<li>It chooses a route to the engine and records it in <code>report.routes</code>.</li>
 <li>It checks the tables against the schema the plan was proved for: a missing column, a changed type, a NULL in a non-null column, an integer outside its declared width.</li>
 <li>It checks the preconditions on the data, and refuses a batch that breaks one (<a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>).</li>
-<li>It chooses a route to the engine and records it in <code>report.routes</code>.</li>
 <li>It runs the plan on that route.</li>
 </ol>
+<p>An entry in <code>report.routes</code> says which route a run took, not that its input passed: a batch refused in step 2 or 3 leaves its route recorded.</p>
 <p><code>report.run</code> refuses a report that is not proved (<a href="../reference/errors.UnverifiedRunError.html#sverify.errors.UnverifiedRunError" class="gdls-link gdls-code">UnverifiedRunError</a>), unless <code>unverified=True</code> says otherwise. <code>report.to_json()</code> writes the report for another tool, and <code>report.to_substrait()</code> exports the proved plan with its contract.</p>
 <p><a href="../examples/how-to-contracts.html#contracts">Contracts</a> shows reports in full. <a href="../design/rejections.html">The raise set</a> lists where a plan may raise and how a report names what it needs.</p>
 

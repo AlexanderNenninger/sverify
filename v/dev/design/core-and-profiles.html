@@ -439,7 +439,7 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p>Snowflake has no profile in sverify: it runs the SQL sverify writes (<a href="../semantics/stability.html#engines">the engines</a>).</p>
+<p>Snowflake’s profile comes with the <code>sverify-snowflake</code> package (the <code>snowflake</code> extra), which registers it with its settings, translation, dialect and runtime (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/snowflake/src/sverify_snowflake/__init__.py"><code>sverify_snowflake</code></a>). With the package installed, <code>semantics="snowflake"</code> verifies under it.</p>
 <p><code>semantics="duckdb"</code>, <code>"polars"</code> or <code>"spark"</code> verifies a plan under that engine’s profile. Under <code>"polars"</code> and <code>"spark"</code>, the report gives the verdict on that profile as <code>Report.meaning</code>, and runs take the portable route, <code>translated</code> (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">routes</a>).</p>
 <p>Under DuckDB’s profile, sverify checks that an integer <code>SUM</code> fits 64 bits, where DuckDB sums to a HUGEINT (<a href="https://github.com/AlexanderNenninger/sverify/issues/350">#350</a>). The report lists “SUM overflow” among its assumptions, and a run whose sum leaves 64 bits raises.</p>
 </section>

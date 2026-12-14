@@ -121,13 +121,13 @@ Each row is one option. The ids in the first column are the names the tables bel
 
 - Core: the set of behaviours the core allows.
 - Substrait: what the extension YAMLs at `v0.106.0` list, none with a default. That version is the `substrait-extensions` package `uv.lock` pins.
-- Reference: the portable profile's choice.
+- Portable: the portable profile's choice.
 - DuckDB: DuckDB 2.0 under its default settings, with the fact that records it.
 
 
 ## Integers and decimals
 
-| Option | Core | Substrait | Reference | DuckDB |
+| Option | Core | Substrait | Portable | DuckDB |
 |----|----|----|----|----|
 | `overflow` (`+ - ×`, negate) | [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR), `SILENT`, `SATURATE` | the three | [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR) at the declared width; `SILENT`/`SATURATE` when the plan asks | [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR) native; `SILENT`/`SATURATE` shimmed in `HUGEINT` ([R1](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R1.json), [R15-int-arith](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-int-arith.json)) |
 | `overflow` ([abs](../reference/types.Within.md#sverify.types.Within.abs), `divide` at `MIN / -1`) | [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR), `SILENT`, `SATURATE` | the three | [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR) | [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR) native ([R1-min](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R1-min.json)) |
@@ -141,7 +141,7 @@ Each row is one option. The ids in the first column are the names the tables bel
 
 ## Doubles
 
-| Option | Core | Substrait | Reference | DuckDB |
+| Option | Core | Substrait | Portable | DuckDB |
 |----|----|----|----|----|
 | `rounding` (`+ - × /`, the elementary functions, `sum`, `avg`, `variance`, `std_dev`) | the five of the YAML | `TIE_TO_EVEN`, `TIE_AWAY_FROM_ZERO`, `TRUNCATE`, `CEILING`, `FLOOR` | `TIE_TO_EVEN`: the exact result rounded once for `+ - × /` and the aggregates, native `Float` for the elementary functions | `TIE_TO_EVEN` (native IEEE; no fact records it) |
 | `rounding` (`round`) | the ten of the YAML | ten modes | `TIE_AWAY_FROM_ZERO` | `TIE_AWAY_FROM_ZERO` ([R15-round](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json), [round-digits-2](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-round-digits-2.json)) |
@@ -160,7 +160,7 @@ Each row is one option. The ids in the first column are the names the tables bel
 
 ## Strings, dates and lists
 
-| Option | Core | Substrait | Reference | DuckDB |
+| Option | Core | Substrait | Portable | DuckDB |
 |----|----|----|----|----|
 | `negative_start` ([substring](../reference/sql.Dialect.md#sverify.sql.Dialect.substring)) | `WRAP_FROM_END`, `LEFT_OF_BEGINNING`, [ERROR](../reference/cli.ExitCode.md#sverify.cli.ExitCode.ERROR) | the three | `WRAP_FROM_END` | `WRAP_FROM_END` native ([R13](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R13.json)) |
 | `substring_range` (sverify's: an offset outside `[-2³², 2³²)`) | raise, compute | no limit | raise | raises ([substring-range](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-substring-range.json)) |
@@ -177,7 +177,7 @@ Each row is one option. The ids in the first column are the names the tables bel
 
 ## Aggregates, windows and relations
 
-| Option | Core | Substrait | Reference | DuckDB |
+| Option | Core | Substrait | Portable | DuckDB |
 |----|----|----|----|----|
 | `sum_order` (sverify's: `SUM`, `AVG` of doubles) | any order and grouping (`FloatSums`) | not specified | `EXACT`: the correctly rounded exact sum, rounded once ([D25](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d25-float-aggregates-are-correctly-rounded-exact-sums)); an engine's order is bounded as [D35](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d35-engine-summation-orders-are-bounded-sets) states | sequential, partial states merged by addition ([sum-double](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-sum-double.json), [avg-double](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-avg-double.json)) |
 | `stat_algo` (sverify's: `VAR_*`, `STDDEV_*`, `COVAR_*`, `CORR`) | `EXACT`: the exact moments rounded once | not specified | `EXACT`: the exact moments rounded once; an engine's value has the generic properties | Welford with Chan's merge ([var-stddev](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-stddev.json), [covar](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-covar.json), [corr](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-corr.json)); `VAR_POP` of one NaN is `0` ([one-value](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-var-pop-one-value.json), [DD-3](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/DD-3.json)), shimmed by the writer's NaN guard (`Stat.nanGuard_varStat`) |
@@ -224,7 +224,7 @@ A row cap on the inputs (`sv.max_rows(n)`) or a bound on the rows per grouping k
 
 ## Integers
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | Widths | `i8`, `i16`, `i32` and `i64` have their declared widths. A column's values lie in its width by its type, and the run refuses a source value outside it ([D46](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d46-an-integer-columns-values-lie-in-its-declared-width)). `Rel.eval`'s integers are mathematical; a result outside the declared width is an overflow error. | ✓ An overflow at the declared width is an error; a call's declared output type gives its width. |
 | Result types | A result column has the type `Report.output` declares, and [Report.run](../reference/Report.run.md#sverify.Report.run) returns it on every engine, so one plan has one schema whichever dialect its SQL came from. A computed integer is a `BIGINT`. A column passed through, or a literal, keeps its declared width, and a cast has the width it names. A decimal `SUM` is `DECIMAL(min(38, p + 10), s)` ([SUM overflow](#sum-overflow)). | ✓ |
@@ -237,7 +237,7 @@ A row cap on the inputs (`sv.max_rows(n)`) or a bound on the rows per grouping k
 
 ## Floating point
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | `fp64` | IEEE 754 binary64. `+ − × ÷` are the exact result rounded once, to nearest, ties to even (`FloatArith.lean`), with IEEE 754's rules for infinities, NaN and the sign of zero; `pow`, `log` and the other libm functions use Lean's native `Float`. | ✓ |
 | `fp32` | IEEE binary32. | Not yet. `fp32` arithmetic is refused (fact [duckdb-R12](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R12.json)); modelling it is tracked in [issue \#417](https://github.com/AlexanderNenninger/sverify/issues/417). |
@@ -291,7 +291,7 @@ DuckDB computes some of these differently: result types, `×` past 18 digits and
 
 ## NULL
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | Logic | Three-valued (Kleene): `AND`, `OR`, `NOT`, comparisons. | ✓ |
 | Constants that raise | A constant subexpression that raises (`1 // 0 = 1`, in any branch of a `CASE`, in a `WHERE`) raises for the whole plan, on any data, an empty table included. Polars evaluates such a constant once for the query, so it raises in any `when` branch and on an empty frame ([polars-raising-constant](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-raising-constant.json)), and a raise that depends on no data needs no precondition ([D21](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d21-tighten-the-reference-where-it-stays-practical)). DuckDB 2.0.0 raised too, folding a `CASE`'s constant conditions when it planned the query ([DD-7](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/DD-7.json), fixed in 2.0.1). No precondition rules one out; the report names the constant ([Issue.constant](../reference/types.Issue.md#sverify.types.Issue.constant)). | ✓ (`Rel.constIssues`) |
@@ -303,7 +303,7 @@ DuckDB computes some of these differently: result types, `×` past 18 digits and
 
 # Strings
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | Characters | Unicode code points (Lean `Char`); `length`, [substring](../reference/sql.Dialect.md#sverify.sql.Dialect.substring), `strpos` count them. Strings compare by code point, which is UTF-8 byte order. | ✓ |
 | [substring](../reference/sql.Dialect.md#sverify.sql.Dialect.substring) with a negative start | `negative_start` omitted means `WRAP_FROM_END`: `substring('hello', -2, 2) = 'lo'`. A plan that sets `LEFT_OF_BEGINNING` gets that. | ✓ (R13) |
@@ -321,7 +321,7 @@ DuckDB computes some of these differently: result types, `×` past 18 digits and
 
 # Temporal
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | `date` | Days since 1970-01-01, proleptic Gregorian. | ✓ |
 | `timestamp` | Microseconds since 1970-01-01 00:00, no time zone. | ✓ |
@@ -343,7 +343,7 @@ DuckDB computes some of these differently: result types, `×` past 18 digits and
 
 # Nested: lists and structs
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | Representation | A struct is the list of its fields, in order. Equality is structural. | ✓ |
 | Order of lists | Lexicographic, element by element; a proper prefix sorts first. `lt`, `gt`, `lte` and `gte` are three-valued: a NULL element that decides the result makes it NULL (`[1, NULL] < [2]` is TRUE, `[1, NULL] < [1, 3]` is NULL). In `ORDER BY` and `MIN`/`MAX`, NULL elements sort after every other value. | ✓ |
@@ -359,7 +359,7 @@ DuckDB computes some of these differently: result types, `×` past 18 digits and
 
 # Casts
 
-| Cast | Reference | Status |
+| Cast | Portable | Status |
 |----|----|----|
 | Out of range (`BIGINT` from a wider value, `i8`…`i32` from a larger integer, a double that is NaN, infinite or out of range) | An error: `FAILURE_BEHAVIOR_THROW_EXCEPTION`. | ✓ (`badCast`) |
 | Double or decimal to integer | Truncates toward zero. Monotone, so a double's bounds bound the integer: a computed double within its error bound `[x − ε, x + ε]` ([float bounds in contracts](../design/float-bounds.md#in-contracts)) casts to `[trunc(x − ε), trunc(x + ε)]`. DuckDB's own cast rounds a double half to even and a decimal half away from zero (`CAST(2.5::DOUBLE AS INTEGER)` is 2, `CAST(2.5 AS INTEGER)` is 3, [duckdb-R9](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R9.json)), so the SQL lift refuses `CAST(x AS BIGINT)` of a double or decimal under the portable semantics and names `CAST(round(x) AS BIGINT)`, `floor` and `ceil` ([D54](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d54-the-lift-refines-the-dialect)); the SQL writers truncate a double first, `CAST(trunc(x) AS BIGINT)`. | ✓ |
@@ -381,7 +381,7 @@ DuckDB computes some of these differently: result types, `×` past 18 digits and
 
 ## Aggregates of integers
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | `avg` of integers | Follows the plan's declared output type: `fp64` is the mean as a double, `i64` is Substrait's integer `avg`, truncated toward zero (`AggFn.iavg`). The integer one lies between the smallest and largest value. Any other output type is refused. | ✓ |
 | `sum` of integers | Returns `i64`; exact, checked at the end ([Errors](#errors)). | ✓ unbounded in `Rel.eval`, checked at `i64` |
@@ -389,7 +389,7 @@ DuckDB computes some of these differently: result types, `×` past 18 digits and
 
 ## Aggregates of doubles
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | `SUM` / `AVG` | The exact sum of the values as dyadic rationals, rounded once to the nearest double, ties to even; `AVG` the exact sum divided by the count, rounded once (`floatSumCR`, `floatAvgCR`). A NaN, or `+∞` with `-∞`, gives NaN; one kind of infinity gives it; a sum past the largest double is `±∞`. The value does not depend on the order of the rows (`floatSumCR_perm`), and the mean of three `0.1` is `0.1`. Contracts and sharded sums follow the table. | ✓ order; error bounds tracked in [issue \#85](https://github.com/AlexanderNenninger/sverify/issues/85) |
 | `VARIANCE` / `STDDEV` | Of a sample (`n - 1`, the default) or a population (`n`, `distribution: POPULATION`), of doubles; integers are converted first. The exact moments rounded once; each engine's own algorithm is within the plan's bound of it ([Statistical aggregates](#statistical-aggregates)): the model claims a double ≥ 0 or NULL, exactly NULL for no values and for a sample of one value. A NaN passes through; an infinite value raises, as a deviation from the mean would be NaN. | ✓ grouped, approximate; over a window on DuckDB, tested ([Windows](#windows)); the bound `report.lenses` prints bounds a `VAR_*` column, proved on DuckDB and Spark (`epsilon_var_cr`) and tested on Polars ([float bounds](../design/float-bounds.md)); Snowflake runs it on values shifted by their group's mean, a `DISTINCT` one refused; the checker keeps "a double ≥ 0 or NULL" |
@@ -425,7 +425,7 @@ An engine profile may name a stricter algorithm (`Profile.statAlgo`, `Profile.su
 
 Quantiles, `MODE`, `ARG_MIN` and `ARG_MAX` need every value of a group. NULLs are skipped, no values give NULL, and `DISTINCT` and `FILTER` apply as for the other aggregates. A quantile's fraction `q` is an exact constant decimal in `[0, 1]` (`0.1` is one tenth). The frontends write it as a DECIMAL literal, which DuckDB reads exactly. Approximate quantiles are refused, tracked in [issue \#469](https://github.com/AlexanderNenninger/sverify/issues/469).
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | `QUANTILE_DISC(x, q)` | Of the `n` values in `ORDER BY` order (doubles: `-∞ < … < +∞ < NaN`), the one at position `⌈n·q⌉`, counting from 1, and the first where `n·q ≤ 1` (`discIndex`). Any type `MIN` takes; the result has the argument's type and is one of its values, so contracts keep the argument's range. DuckDB's `QUANTILE` and the `MEDIAN` of a value that is not a number are `QUANTILE_DISC(x, 0.5)`. | ✓ on DuckDB (`duckdb-quantile-disc`); other engines refuse it; refused over windows |
 | `QUANTILE_CONT(x, q)`, `MEDIAN(x)` | Of doubles, integers converted first; the result is a double. With `lo` and `hi` the values at 0-based positions `⌊(n−1)·q⌋` and `⌈(n−1)·q⌉`: `lo` where they coincide, else a double between `lo` and `hi` (`contAllowed`). Engines round the interpolation their own way; the model computes DuckDB's `lo·(1−d) + hi·d`, `d = frac((n−1)·q)`, kept between the two. Contracts know the result lies within the argument's range. `MEDIAN` is `QUANTILE_CONT(x, 0.5)`. Between `lo = -∞` and `hi = +∞` the interpolation is NaN (IEEE, DuckDB), a NaN created from numbers: the portable semantics raises there, a domain error ruled out by a precondition ([the portable semantics tightens where it stays practical](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d21-tighten-the-reference-where-it-stays-practical)). DECIMAL, DATE and TIMESTAMP arguments are refused (DuckDB interpolates them in their own types). | ✓ on DuckDB, which may round past the neighbours: the written SQL clamps, and raises where the interpolation is NaN and no value is (`duckdb-quantile-cont-interpolation`); other engines refuse it |
@@ -447,7 +447,7 @@ The rules for decimals are in [Decimals](#decimals).
 
 ## NULLs and order
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | Aggregates | NULLs are skipped. `COUNT` of no rows is 0, and a [black box](#black-boxes) aggregate gives its row's `empty`; every other aggregate of no rows is NULL. Without grouping keys, an empty input still gives one row; with keys, none. | ✓ |
 | `FIRST` / `LAST` | The first or last non-NULL value in the aggregate's own `ORDER BY`, NULL without one. Rows tied in the order go in list order, so a report is [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic) only when the group's and the order's columns contain a key. Without an `ORDER BY` every row ties (any row's value, as in Ibis's `distinct(on=)`), and an engine may take each measure's value from a different row. | ✓ on DuckDB; other engines refuse it |
@@ -457,7 +457,7 @@ The rules for decimals are in [Decimals](#decimals).
 
 # Windows
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | `NTILE(k)` | The SQL standard's buckets: of `n` rows, the first `n % k` buckets hold `⌊n / k⌋ + 1` rows and the rest `⌊n / k⌋`; with fewer rows than buckets, a bucket for each row (`ntileOf`). Between 1 and the row's number, proved. | ✓ on DuckDB, Spark, Snowflake and Polars |
 | `FIRST_VALUE(x IGNORE NULLS)`, `LAST_VALUE(…)` | The frame's first (last) non-NULL `x` in the window's order, NULL without one: the measure `FIRST` (`LAST`) over the frame, whose rows come in that order (`Parse.parseWindow`). Last observation carried forward is `LAST_VALUE(x IGNORE NULLS)` over `ROWS UNBOUNDED PRECEDING`. | ✓ on DuckDB; other engines refuse it |
@@ -468,7 +468,7 @@ The rules for decimals are in [Decimals](#decimals).
 
 # Relations
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | Bags | A relation is a list of rows read as a bag: two relations are equal when they are permutations of each other (`Rel.Equiv`). | ✓ |
 | Operators | [read](../reference/odcs.read.md#sverify.odcs.read), [values](../reference/sql.Dialect.md#sverify.sql.Dialect.values), `filter`, `project`, [emit](../reference/openlineage.Lineage.md#sverify.openlineage.Lineage.emit), `cross`, inner and left `join`, `semi` and `anti`, `fetch`, `orderBy`, `distinct`, `aggregate` (one grouping set), `window`, `unnest`, `UNION ALL`. | ✓ |
@@ -481,7 +481,7 @@ The rules for decimals are in [Decimals](#decimals).
 
 DuckDB functions that are hard or pointless to model exactly are black boxes: one row each in a table, `core/Sverify/Core/BlackBox.lean`, which the lift and the writers read through `python/src/sverify/black_box.py`.
 
-| Topic | Reference | Status |
+| Topic | Portable | Status |
 |----|----|----|
 | The table | A row gives the function's name, its argument and result types (an integer, a double, a string, a boolean, a date, an `atom`, which is an integer, string or boolean, a timestamp, a list of doubles, of integers or of strings, or any value), how it treats NULL (a scalar is strict or not; an aggregate skips NULLs and gives `empty` without values), whether it may raise, and its laws: `nonNull`, `atLeast k`, `atMost k`. A double's bounds are on its code (`atLeast 0` is `≥ +0.0`). | ✓ |
 | Meaning | A black box is a row of the black-box catalogue an engine package supplies (`Boxes`; DuckDB's, `Boxes.duckdb`, has its functions as `opaque` constants, `rawScalar` and `rawAgg`). The model's value is the row's function where it keeps the row's laws, and the row's `sample` elsewhere, so each law is a theorem (`BlackBox.Scalar.call_ok`, `Aggregate.call_ok`), from the catalogue's well-formedness (`Boxes.WF`, proved for DuckDB's by `decide`), with no axiom. That DuckDB computes the model's function, and so keeps the laws, is the trusted part, in `Impl.Faithful` and the profile's agreement with the engine ([Trusted assumptions](#trusted-assumptions)). | ✓ |

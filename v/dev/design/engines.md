@@ -34,9 +34,10 @@ DuckDB, Polars and Spark are in the 1.x promise, and so is the SQL sverify write
 ``` bash
 # skip: installs software on the reader's machine
 pip install 'sverify[duckdb]'          # DuckDB: runs plans, holds tables, incremental maintenance
-pip install sverify                    # verify, contracts, DuckDB and Snowflake SQL (no engine runs plans)
+pip install sverify                    # verify, contracts, DuckDB SQL (no engine runs plans)
 pip install 'sverify[polars]'          # and Polars
 pip install 'sverify[spark]'           # and Spark (needs Java 17 or 21)
+pip install 'sverify[snowflake]'       # and Snowflake SQL and its profile
 pip install 'sverify[all]'             # every engine in the promise, Delta, Iceberg and the rest
 ```
 

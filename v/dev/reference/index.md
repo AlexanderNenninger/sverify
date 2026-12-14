@@ -468,7 +468,7 @@ The plan's result on all the data, computed shard by shard on Polars.
 ## ASOF joins
 
 
-Align two time series, each row with the latest earlier row of the other.
+Align two time series, each left row with the latest right row at or before it.
 
 
 [asof_join()](asof_join.md#sverify.asof_join)  

@@ -185,7 +185,7 @@
 - [engines.Sharded](https://alexandernenninger.github.io/sverify/reference/engines.Sharded.html)
 
 #### ASOF joins
-> Align two time series, each row with the latest earlier row of the other.
+> Align two time series, each left row with the latest right row at or before it.
 
 - [asof_join](https://alexandernenninger.github.io/sverify/reference/asof_join.html): Match each left row with the latest right row at or before it
 

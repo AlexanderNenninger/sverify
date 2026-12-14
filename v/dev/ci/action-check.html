@@ -354,7 +354,7 @@ main section.level2 {
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">with</span><span class="kw">:</span></span>
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">targets</span><span class="kw">:</span><span class="at"> pipelines/orders.py pipelines/revenue.py</span></span>
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">require-proved</span><span class="kw">:</span><span class="at"> </span><span class="st">"true"</span></span></code></pre></div>
-<p>The action imports each target without running it, as <code>sverify check</code> does. A target that imports other packages needs them installed first, in a step before the action (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/.github/workflows/check.yml">the pipelines template</a> installs its <code>requirements.txt</code> there). The action installs sverify itself.</p>
+<p>The action imports each target, as <code>sverify check</code> does, which runs the file’s top-level code but no pipeline: <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> raises while a file is checked (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/cli/_discover.py"><code>_discover.py</code></a>). A target that imports other packages needs them installed first, in a step before the action (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/.github/workflows/check.yml">the pipelines template</a> installs its <code>requirements.txt</code> there). The action installs sverify itself.</p>
 </section>
 <section id="what-it-does" class="level1">
 <h1>What it does</h1>
@@ -372,9 +372,9 @@ main section.level2 {
 <p><code>targets</code> takes one or more of:</p>
 <ul>
 <li>a pipeline file, <code>pipelines/orders.py</code>, or one node of it, <code>pipelines/orders.py:paid</code>;</li>
-<li>a <code>.sql</code> file, for a query without Python;</li>
 <li>the directory of a dbt project, the one that holds <code>dbt_project.yml</code>.</li>
 </ul>
+<p>A <code>.sql</code> file is not a target yet: <code>sverify check</code> needs <code>--schema FILE</code> for one (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/cli/_sql.py"><code>_sql.py</code></a>), and the action has no input to pass it. Run <code>sverify check query.sql --schema schema.json</code> in a step of its own.</p>
 </section>
 <section id="inputs" class="level1">
 <h1>Inputs</h1>

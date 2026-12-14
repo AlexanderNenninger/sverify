@@ -35,11 +35,7 @@ Use this path for a plan that must run on more than one engine, or that may move
 
 - The proof is about what that engine computes. A plan whose meaning depends on the engine can be proved here and not under the portable semantics. Under `semantics="polars"`, integer `%` floors, so `-7 % 2` is `1` and `_.odd >= 0` holds. The portable semantics does not prove it.
 - Under `semantics="duckdb"`, a run on DuckDB takes the route `native`: the engine runs its own operations, with no shim.
-- A run on an engine other than the one the proof is for takes one of two routes:
-  - `transfer`, where the other engine's choices are within this profile's at every option the plan reads. The checker decides this, and a Lean theorem proves it sufficient.
-  - `recheck`, which proves the plan again under the other engine's profile.
-
-  Where neither applies, sverify refuses the run.
+- A run on an engine other than the one the proof is for takes the route `transfer`, where the other engine's choices are within this profile's at every option the plan reads. The checker decides this, and a Lean theorem proves it sufficient. Where it doesn't apply, sverify refuses the run. The route `recheck`, which would prove the plan again under the other engine's profile, is off for every engine for now, so it never applies ([`routes.recheck`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/routes.py); a native Polars run under `semantics="polars"` is [\#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
 - `semantics="substrait"` proves a plan under Substrait's extension YAMLs, open wherever they say nothing. Sverify proves it under the portable semantics and checks that Substrait allows nothing more at the options the plan reads. Where Substrait allows more, the report names those options and the plan is unproved.
 
 Under `semantics="spark"` or `semantics="polars"`, the report gives the verdict under the engine's own profile as `Report.meaning`. The rest of the report is the portable route's, and the route to those engines is `translated` ([the engine's own report](engine-profiles.md#the-engines-own-report)).
@@ -53,7 +49,7 @@ Under `semantics="spark"` or `semantics="polars"`, the report gives the verdict 
 |----|----|----|
 | One proof for every engine | `"portable"` (the default) | `translated` |
 | What DuckDB computes, on DuckDB | `"duckdb"` | `native` |
-| The same plan on a second engine | either | `transfer` or `recheck`, else refused |
+| The same plan on a second engine | either | `transfer`, else refused |
 | What any Substrait consumer may compute | `"substrait"` | no engine route: the plan is certified against the spec, exported like any plan |
 
 `report.run(con, engine)` and `node.refresh(engine=...)` choose the route themselves (`route="auto"`, the default). They run the plan only if a route applies. To ask for one route, pass `route="translated"`, `"native"`, `"transfer"` or `"recheck"`; sverify then says why that route fails, if it does.

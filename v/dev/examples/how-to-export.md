@@ -140,7 +140,7 @@ The export is one schema object named after the node, with a property per column
 | `sv.unique(a, b)` | a `duplicateValues` rule on the object, `arguments.properties`, `mustBe: 0` |
 | `_.col.isin([...])` | an `invalidValues` rule, `arguments.validValues`, `mustBe: 0` |
 | `sv.max_rows(n)` | a `rowCount` rule, `mustBeLessOrEqualTo: n` |
-| `sv.rows_per(cols, n)` | a [sql](../reference/types.Needed.md#sverify.types.Needed.sql) rule counting the keys with more than `n` rows |
+| `sv.rows_per(*cols, at_most=n)` | a [sql](../reference/types.Needed.md#sverify.types.Needed.sql) rule counting the keys with more than `n` rows |
 | `sv.references(col, to=...)` | a `foreignKey` relationship on the property; for several columns, on the object with `from` and `to` lists |
 | any other row condition, such as a range | a [sql](../reference/types.Needed.md#sverify.types.Needed.sql) rule, `SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(<condition>, FALSE)`, `mustBe: 0` |
 | the transform's docstring, `descriptions=` | `description` |

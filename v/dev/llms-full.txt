@@ -2055,7 +2055,7 @@ A refresh reads the files that appends added since the version a node's
 state was computed from; after row-level deletes or overwrites it diffs
 the data files that changed. A table dropped and created again under
 `identifier` (a new table UUID) is read in full. Equality deletes are read
-on local Parquet files of tables without partition fields.
+on local or S3 Parquet files of tables without partition fields.
 
 With `where` (a SQL condition on the columns), the source is the rows on
 which it is TRUE: snapshots read only the data files whose statistics do
@@ -3277,7 +3277,7 @@ doubles may be from Lean's values.
 
 ## ASOF joins
 
-Align two time series, each row with the latest earlier row of the other.
+Align two time series, each left row with the latest right row at or before it.
 
 
 asof_join(left: ibis.expr.types.relations.Table, right: ibis.expr.types.relations.Table, on: str, by: str | collections.abc.Sequence[str] = (), tolerance: Any = None, *, how: Literal['left', 'inner'] = 'left') -> ibis.expr.types.relations.Table

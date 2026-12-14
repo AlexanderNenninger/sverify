@@ -66,7 +66,7 @@ An integer `SUM` leaving 64 bits, or a decimal `SUM` leaving its precision, is r
 
 # Guards
 
-Sverify counts a guard where the engine respects it: in a `CASE` branch or `NULLIF(n, 0)`, and in a filter below a projection. Filter first, then compute, and the division is proved safe with no precondition:
+Sverify counts a guard where the engine respects it: in a `CASE` branch or `NULLIF(n, 0)`, in a filter below a projection, and before the operation in the same `AND` or `OR`. Filter first, then compute, and the division is proved safe with no precondition:
 
 ``` python
 gcon = sv.connect()
@@ -78,19 +78,15 @@ print(per_line.run(gcon).to_pylist())
 # [{'id': 1, 'per': 25}, {'id': 3, 'per': 15}]
 ```
 
-A guard inside an `AND` or `OR` protects nothing, since DuckDB and Polars evaluate both operands ([`AND` and `OR` raise eagerly](../semantics/portable-semantics.md#null)). Nor does a guard in one column of a `SELECT` protect a division in another. The report then needs the precondition `n != 0`, and says where the error sits:
+In `(n != 0) & (total // n > 1)`, the guard protects the division after it: sverify's SQL and Ibis frontends read `p AND q` so that `q` runs only where `p` is not FALSE, and `p OR q` so that `q` runs only where `p` is not TRUE, for the top three levels of a nest ([errors under `AND` and `OR`](../semantics/portable-semantics.md#null)). `semantics="duckdb"` keeps DuckDB's reading, which evaluates both operands. A guard in one column of a `SELECT` doesn't protect a division in another. The report then needs the precondition `n != 0`, and says where the error sits:
 
 ``` python
-mixed = sv.verify(
-    lines.select(lines.id, ok=(lines.n != 0) & (lines.total // lines.n > 1), per=lines.total // lines.n)
-)
+mixed = sv.verify(lines.select(lines.id, ok=lines.n != 0, per=lines.total // lines.n))
 print(mixed)
 # Not proved:
 #   (_.total >= -9 * 10**18) and (_.n != 0) on lines, inferred from `total // n` ...
-# Notes:
-#   `total // n` is inside an AND or OR you wrote (`&` or `|`), and DuckDB and Polars evaluate both operands ...
 ```
 
-If you declare `n != 0` in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires), sverify checks it on each batch before the run. [run](../reference/Report.run.md#sverify.Report.run) then refuses this batch, whose second row has `n = 0`, with a [PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError). If you guard the operation itself, `ibis.cases((_.n != 0, _.total // _.n))`, no precondition is needed.
+If you declare `n != 0` in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires), sverify checks it on each batch before the run. [run](../reference/Report.run.md#sverify.Report.run) then refuses this batch, whose second row has `n = 0`, with a [PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError). If you guard the operation itself, `ibis.cases((_.n > 0, _.total // _.n))`, no precondition is needed. The guard `n != 0` alone leaves one overflow open, the smallest integer divided by −1, so it still needs a bound on `total` ([test_numeric.py](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_numeric.py)).
 
 A constant subexpression that raises, such as `1 // 0 = 1` in a later `WHEN`, makes the whole plan raise on any data. Polars behaves the same way. It evaluates a constant `when` branch once for the query, so it raises even where no row takes the branch ([polars-raising-constant](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-raising-constant.json)). DuckDB 2.0.0 raised too ([DD-7](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/DD-7.json), fixed in 2.0.1).

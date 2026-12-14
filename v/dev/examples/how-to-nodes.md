@@ -108,7 +108,7 @@ SQL is DuckDB's dialect. Sverify reads it with its own lift (SQLGlot) and writes
 Every check uses sverify's portable semantics unless you opt into an engine's:
 
 - `semantics="portable"`, the default, means what sverify's portable semantics computes, so a double divided by zero raises.
-- `semantics="duckdb"` means what DuckDB computes, which gives `inf`, and models NaN and ±inf as DuckDB has them ([DuckDB's profile](../design/engine-profiles.md#profiles-and-shims-in-lean)).
+- `semantics="duckdb"` means what DuckDB computes, and models NaN and ±inf as DuckDB has them ([DuckDB's profile](../design/engine-profiles.md#profiles-and-shims-in-lean)). A double divided by zero raises here too, since its `±∞` would tell the two zeros apart, so either semantics needs a nonzero divisor ([test_ieee_division_zero.py](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ieee_division_zero.py)).
 - `semantics="polars"` reads a plan under Polars's own profile. Polars floors integer `//` and `%`, so `-7 % 2` is `1` there. The verdict under the profile is `Report.meaning`. The rest of the report is the portable route's, with the stated `FLOOR` read by the core ([Polars as a profile](../design/engine-profiles.md#polars-as-a-profile)).
 - `semantics="spark"` reads an Ibis transformation as Spark 4.3.0 computes it under ANSI mode, and doubles that overflow are ±inf with no precondition. The verdict under Spark's own profile is `Report.meaning`. The rest of the report is the portable route's, `report.semantics` says `"portable"`, and the plan reaches Spark through its translation ([Spark as a profile](../design/engine-profiles.md#spark-as-a-profile)).
 

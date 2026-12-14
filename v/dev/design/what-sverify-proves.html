@@ -392,7 +392,7 @@ main section.level2 {
 <li><code>native</code>: the plan was proved under the engine’s own profile.</li>
 <li><code>translated</code>: through the portable profile’s translation.</li>
 <li><code>transfer</code>: a check that the engine’s choices are within the proof’s.</li>
-<li><code>recheck</code>: the checker proves the plan again under the engine’s profile.</li>
+<li><code>recheck</code>: the checker would prove the plan again under the engine’s profile; off for every engine for now, so it never applies (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/routes.py"><code>routes.recheck</code></a>; a native Polars run under <code>semantics="polars"</code> is <a href="https://github.com/AlexanderNenninger/sverify/issues/3811">#3811</a>).</li>
 </ul>
 <p>The route names the plan’s class on that engine: exact, equal under lenses the postcondition states (a float tolerance is one such lens), or exact or observed after a shim. Where no route applies, sverify refuses the plan with the reason (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">routes and classes</a>).</p>
 <p>The proofs are about a model of each engine’s scalar functions, and each engine’s lowering, shims included, is proved against that model. The writers’ SQL and the Polars translation are tested against the lowered plan (<a href="../design/trusted-base.html">what is trusted</a>). DuckDB, Polars and Spark are characterized fact by fact, with the evidence for each (<a href="../ledgers/">the ledgers</a>).</p></li>

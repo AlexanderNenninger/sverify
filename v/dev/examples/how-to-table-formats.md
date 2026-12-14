@@ -120,15 +120,17 @@ for engine in ENGINES:  # the same rows on DuckDB and Polars
 
 ## Reading a table as a change source
 
-A transform reads `DeltaSource(uri)` or `IcebergSource(catalog, identifier)` directly. The first [refresh()](../reference/Node.refresh.md#sverify.Node.refresh) loads a snapshot and records its version. Each later refresh reads the changes from that version to the latest, applies them, and records the new version. For Delta the changes come from the Change Data Feed, and for Iceberg from the files that appends added. A failed refresh changes nothing, so a retry never applies a batch twice.
+A transform reads `DeltaSource(uri)` or `IcebergSource(catalog, identifier)` directly. The first [refresh()](../reference/Node.refresh.md#sverify.Node.refresh) loads a snapshot and records its version. Each later refresh reads the changes from that version to the latest, applies them, and records the new version. For Delta the changes come from the Change Data Feed, and for Iceberg from the files that appends added. A refresh brings each node up to date upstream first, and each stored node commits its sink before the next node runs. A node whose refresh fails commits nothing, so a retry never applies a batch twice, and a failure in a later node leaves the earlier nodes' commits in place ([`Node.refresh`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/nodes.py)).
 
-Where the history is gone (CDF off, files vacuumed, row-level deletes in Iceberg), sverify diffs the data files that changed, and the report says so. `refresh(audit=True)` also compares the batch with the new snapshot and every node with a recompute, before committing anything ([AuditError](../reference/errors.AuditError.md#sverify.errors.AuditError)).
+Where the history is gone (CDF off, files vacuumed, row-level deletes in Iceberg), sverify diffs the data files that changed, and the report says so. `refresh(audit=True)` also compares the batch with the new snapshot and each node with a recompute, each before its own commit ([AuditError](../reference/errors.AuditError.md#sverify.errors.AuditError)).
 
-A Delta or Iceberg table, local or on S3, is never loaded into Python. The pipeline holds the Parquet files of its version, with the rows that deletion vectors or position delete files remove. Each engine reads the files itself:
+Where it can, the pipeline holds a Delta or Iceberg table, local or on S3, as the Parquet files of its version, with the rows that deletion vectors or position delete files remove, and each engine reads the files itself:
 
 - DuckDB with `read_parquet`;
 - Polars with `scan_parquet` on the streaming engine;
 - Spark with its Parquet reader.
+
+Otherwise sverify reads the snapshot into Arrow in the Python process, so size that process for the table. That happens for a Delta table with a reader feature the engines don't read, deletion vectors on S3, or column mapping over nested columns; for an Iceberg table with partition fields, a name mapping or a non-Parquet file; and for an engine that doesn't reach the files' store, such as a Spark session that doesn't share the driver's filesystem ([incremental.py, `_native`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/incremental.py)).
 
 A Delta table's partition values come from its log. Its column mapping by name or by id is followed, so a renamed column is found. Iceberg files are read by field id, and equality deletes apply to the files written before them.
 
@@ -267,4 +269,4 @@ Each refresh report names what it trusted: that the change feed turns the old sn
 
 Where the metadata contradicts itself, such as a NOT NULL column whose files count a NULL, it proves nothing, and every precondition is checked on the data. With `refresh(audit=True)`, the preconditions the metadata proved are checked on the data too, and a violation fails the audit ([the trusted base](../design/trusted-base.md#the-trusted-parts-in-detail)).
 
-Iceberg tables with equality deletes are read on DuckDB from local Parquet files without partition fields, and otherwise can't be read. What is proved is listed under [Table formats](../design/proved-theorems.md#table-formats).
+Iceberg tables with equality deletes are read by DuckDB, Polars and Spark, from local or S3 Parquet files, when the table has no partition fields, and otherwise can't be read ([test_io_iceberg_s3.py](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_iceberg_s3.py)). What is proved is listed under [Table formats](../design/proved-theorems.md#table-formats).

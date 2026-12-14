@@ -405,12 +405,7 @@ main section.level2 {
 <ul>
 <li>The proof is about what that engine computes. A plan whose meaning depends on the engine can be proved here and not under the portable semantics. Under <code>semantics="polars"</code>, integer <code>%</code> floors, so <code>-7 % 2</code> is <code>1</code> and <code>_.odd &gt;= 0</code> holds. The portable semantics does not prove it.</li>
 <li>Under <code>semantics="duckdb"</code>, a run on DuckDB takes the route <code>native</code>: the engine runs its own operations, with no shim.</li>
-<li>A run on an engine other than the one the proof is for takes one of two routes:
-<ul>
-<li><code>transfer</code>, where the other engine’s choices are within this profile’s at every option the plan reads. The checker decides this, and a Lean theorem proves it sufficient.</li>
-<li><code>recheck</code>, which proves the plan again under the other engine’s profile.</li>
-</ul>
-Where neither applies, sverify refuses the run.</li>
+<li>A run on an engine other than the one the proof is for takes the route <code>transfer</code>, where the other engine’s choices are within this profile’s at every option the plan reads. The checker decides this, and a Lean theorem proves it sufficient. Where it doesn’t apply, sverify refuses the run. The route <code>recheck</code>, which would prove the plan again under the other engine’s profile, is off for every engine for now, so it never applies (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/routes.py"><code>routes.recheck</code></a>; a native Polars run under <code>semantics="polars"</code> is <a href="https://github.com/AlexanderNenninger/sverify/issues/3811">#3811</a>).</li>
 <li><code>semantics="substrait"</code> proves a plan under Substrait’s extension YAMLs, open wherever they say nothing. Sverify proves it under the portable semantics and checks that Substrait allows nothing more at the options the plan reads. Where Substrait allows more, the report names those options and the plan is unproved.</li>
 </ul>
 <p>Under <code>semantics="spark"</code> or <code>semantics="polars"</code>, the report gives the verdict under the engine’s own profile as <code>Report.meaning</code>. The rest of the report is the portable route’s, and the route to those engines is <code>translated</code> (<a href="../design/engine-profiles.html#the-engines-own-report">the engine’s own report</a>).</p>
@@ -440,7 +435,7 @@ Where neither applies, sverify refuses the run.</li>
 <tr class="odd">
 <td>The same plan on a second engine</td>
 <td>either</td>
-<td><code>transfer</code> or <code>recheck</code>, else refused</td>
+<td><code>transfer</code>, else refused</td>
 </tr>
 <tr class="even">
 <td>What any Substrait consumer may compute</td>

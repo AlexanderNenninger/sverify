@@ -468,7 +468,7 @@ main section.level2 {
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>           [(<span class="st">"ada"</span>, <span class="st">"Paris"</span>), (<span class="st">"cy"</span>, <span class="st">"Rome"</span>)])</span>
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>run(con, c.internal_plan, <span class="st">"polars"</span>)</span></code></pre></div>
 <p><a href="../reference/Node.to_sql.html#sverify.Node.to_sql" class="gdls-link gdls-code">Node.to_sql</a> and <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> write the plan a proof checked as DuckDB, Snowflake or Spark SQL, with its run-time checks. They refuse a plan that is not proved, as <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> and <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> refuse it.</p>
-<p><code>refresh(engine=...)</code> picks where a node’s plans run. <code>sv.connect(engine=...)</code> and <code>engine=</code> on a transform pick where checks on data run.</p>
+<p><code>refresh(engine=...)</code> picks where a node’s plans run. <code>sv.connect(engine=...)</code> and <code>check_engine=</code> on a transform pick where checks on data run.</p>
 <p><code>semantics=</code> and <code>engine=</code> pair up. <code>semantics=</code> names the profile a plan is proved under, and <code>engine=</code> names the engine that runs it. A <a href="#routes-classes-and-profiles">route</a> carries the proof from the one to the other. The route is <code>native</code> for <code>semantics="duckdb"</code> on <code>engine="duckdb"</code>, and <code>translated</code> from the default <code>semantics="portable"</code>.</p>
 <p><code>run(con, plan, "spark")</code> runs the Spark SQL on a local session, and <code>run(con, plan, session)</code> runs it on one you pass (the <code>spark</code> extra). The generated SQL assumes the following about the warehouse:</p>
 <ul>
@@ -534,7 +534,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>recheck</code></td>
-<td>the checker proves the plan again under the engine’s profile</td>
+<td>the checker would prove the plan again under the engine’s profile; off for every engine for now, so it never applies (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/routes.py"><code>routes.recheck</code></a>; a native Polars run under <code>semantics="polars"</code> is <a href="https://github.com/AlexanderNenninger/sverify/issues/3811">#3811</a>)</td>
 </tr>
 </tbody>
 </table>

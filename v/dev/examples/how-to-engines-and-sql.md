@@ -62,7 +62,7 @@ run(con, c.internal_plan, "polars")
 
 [Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write the plan a proof checked as DuckDB, Snowflake or Spark SQL, with its run-time checks. They refuse a plan that is not proved, as [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [run](../reference/Report.run.md#sverify.Report.run) refuse it.
 
-`refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)` and `engine=` on a transform pick where checks on data run.
+`refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)` and `check_engine=` on a transform pick where checks on data run.
 
 `semantics=` and `engine=` pair up. `semantics=` names the profile a plan is proved under, and `engine=` names the engine that runs it. A [route](#routes-classes-and-profiles) carries the proof from the one to the other. The route is `native` for `semantics="duckdb"` on `engine="duckdb"`, and `translated` from the default `semantics="portable"`.
 
@@ -99,7 +99,7 @@ An engine computes its own semantics, so running a proved plan raises a question
 | `native` | the plan was proved under the engine's own profile (`semantics="duckdb"` on DuckDB; under `"polars"` and `"spark"` the verdict on the profile is `Report.meaning`, and runs take the portable route) |
 | `translated` | the plan was proved under the portable semantics, and sverify's translation to the engine writes the portable profile's choices (the expression lowering and its shims proved against each engine's model, the writer tested: [what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)). Before 0.6 this route was [reference](../reference/io.Resolver.md#sverify.io.Resolver.reference); that spelling raises `ValueError` |
 | `transfer` | the plan was proved under another profile, and at every option the plan reads, the engine's choices are within that profile's (the checker's transfer check) |
-| `recheck` | the checker proves the plan again under the engine's profile |
+| `recheck` | the checker would prove the plan again under the engine's profile; off for every engine for now, so it never applies ([`routes.recheck`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/routes.py); a native Polars run under `semantics="polars"` is [\#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)) |
 
 `report.routes[engine]` records the route with its class. The class says what you can rely on. A route prints its class first, then the evidence, and the route where it is not `translated`: `shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact`, or `exact; transfer: verified under semantics="duckdb"; …`.
 

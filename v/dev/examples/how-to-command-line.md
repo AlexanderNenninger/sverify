@@ -92,7 +92,7 @@ sverify refresh pipelines/orders.py:paid     # run a node and report what change
 sverify explain may_be_false                 # what a [code] of check's output means
 ```
 
-`check` imports the file without running it, so a pull request from a fork is untrusted code under `pull_request_target`. For a fork, use `pull_request`, or check out only the base branch.
+`check` imports the file, which runs its top-level code with the job's permissions; only [refresh()](../reference/Node.refresh.md#sverify.Node.refresh) refuses to run while a file is checked ([`_discover.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/cli/_discover.py)). Put anything that writes files or calls the network under `if __name__ == "__main__":`. A pull request from a fork is untrusted code under `pull_request_target`: for a fork, use `pull_request`, or check out only the base branch.
 
 `check` proves every contracted transform the file applies, and a node's transform on the schemas of the node's sources. A proof that fails is reported where a call would raise, so one unproved node does not hide the next. A [refresh()](../reference/Node.refresh.md#sverify.Node.refresh) in the file belongs under `if __name__ == "__main__":`, since the refresh raises while sverify checks the file. A directory with a `dbt_project.yml` goes to `sverify-dbt check`.
 
@@ -161,7 +161,7 @@ steps:
       dbt-adapter: dbt-duckdb
 ```
 
-If the pull request comes from a fork, set `upload: "false"`: a fork's pull request has no token to upload with. The action imports the targets without running them, as `check` does ([The command line](#the-command-line)). For a fork, run it under `pull_request` and never under `pull_request_target`.
+If the pull request comes from a fork, set `upload: "false"`: a fork's pull request has no token to upload with. The action imports the targets, which runs their top-level code, as `check` does ([The command line](#the-command-line)). For a fork, run it under `pull_request` and never under `pull_request_target`.
 
 The codes are snake case (`may_be_false`), as the report's [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) and issue [kind](../reference/types.Issue.md#sverify.types.Issue.kind) write them; `explain` reads kebab case too. The exit codes ([sverify.cli.ExitCode](../reference/cli.ExitCode.md#sverify.cli.ExitCode)) run from the best to the worst, so the worst of several runs is their maximum:
 
@@ -185,7 +185,7 @@ A refresh moving data has no time limit. `--memory-limit` (or `SVERIFY_MEMORY_LI
 
 The limit does not reach Polars, which has no memory cap to set ([issue \#783](https://github.com/AlexanderNenninger/sverify/issues/783)). With `--engine polars` the command says so. A proof has its own cap, `SVERIFY_CHECKER_MEMORY_MB` ([Environment variables](#environment-variables)), since its memory does not grow with the data.
 
-Past any of these budgets the call raises [sverify.errors.MemoryLimitError](../reference/errors.MemoryLimitError.md#sverify.errors.MemoryLimitError), whose `.stage`, `.limit` and `.setting` say which budget. A refresh then commits nothing. The command stops with the budget's exit code (5) and reports what was proved before it ([test_memory_limits.py](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_memory_limits.py)).
+Past any of these budgets the call raises [sverify.errors.MemoryLimitError](../reference/errors.MemoryLimitError.md#sverify.errors.MemoryLimitError), whose `.stage`, `.limit` and `.setting` say which budget. The node that ran out commits nothing, and the nodes refreshed before it keep their commits. The command stops with the budget's exit code (5) and reports what was proved before it ([test_memory_limits.py](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_memory_limits.py)).
 
 `sverify.cli.discover(path)` does what `check` does from Python.
 

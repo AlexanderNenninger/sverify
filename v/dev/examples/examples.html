@@ -448,7 +448,7 @@ main section.level2 {
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs software on the reader's machine</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[duckdb,polars,delta]'</span> <span class="co"># the steps below use DuckDB, Polars and Delta Lake</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install sverify                 <span class="co"># verifies only, runs no engine</span></span></code></pre></div>
-<p>The <code>duckdb</code> extra runs plans on DuckDB and maintains views incrementally. The plain install verifies contracts and writes SQL for DuckDB and Snowflake. The wheels bundle the Lean checker as a small native binary, so you need no Lean toolchain. Wheels exist for Linux (x86_64, aarch64) and macOS (arm64), for Python 3.12 and later. <a href="../examples/how-to-install.html">Install</a> lists the other extras and the nightly builds.</p>
+<p>The <code>duckdb</code> extra runs plans on DuckDB and maintains views incrementally. The plain install verifies contracts and writes DuckDB SQL. Snowflake SQL needs the <code>snowflake</code> extra (<a href="../examples/how-to-install.html">Install</a>). The wheels bundle the Lean checker as a small native binary, so you need no Lean toolchain. Wheels exist for Linux (x86_64, aarch64) and macOS (arm64), for Python 3.12 and later. <a href="../examples/how-to-install.html">Install</a> lists the other extras and the nightly builds.</p>
 </section>
 <section id="what-sverify-does-for-you" class="level1">
 <h1>What sverify does for you</h1>
@@ -783,7 +783,7 @@ main section.level2 {
 <tr class="odd">
 <td>Integer division</td>
 <td>PostgreSQL truncates; DuckDB and Spark give a double; Snowflake a NUMBER with extra scale</td>
-<td>truncates on every engine</td>
+<td>each front end’s operator keeps its meaning on every engine: DuckDB SQL’s <code>/</code> divides as doubles (<code>4699 / 2</code> is <code>2349.5</code>), and Ibis’s integer <code>//</code> floors (<code>-7 // 2</code> is <code>-4</code>)</td>
 </tr>
 <tr class="even">
 <td>Division by zero (14 queries)</td>
@@ -803,12 +803,12 @@ main section.level2 {
 <tr class="odd">
 <td><code>NOT IN</code> with a NULL</td>
 <td>standard SQL returns no rows</td>
-<td>refused; write an anti join</td>
+<td>read as SQL reads it: <code>2 NOT IN (1, NULL)</code> is NULL, so the row is dropped. An equality anti join keeps that row, so it is no drop-in replacement</td>
 </tr>
 <tr class="even">
 <td>Guards that don’t guard</td>
 <td>DuckDB and Polars evaluate both operands of <code>AND</code> and <code>OR</code>, so <code>WHERE n &lt;&gt; 0 AND x / n &gt; 1</code> can still fail; Polars evaluates a constant <code>when</code> branch once for the whole query, so it raises even where no row takes it</td>
-<td>the runtime-error analysis only counts guards that hold: a <code>CASE</code> branch, <code>NULLIF</code>, a filter below a projection (<a href="../examples/how-to-guards.html#guards">Guards</a>); a constant that raises makes the whole plan raise</td>
+<td>the runtime-error analysis only counts guards that hold: a <code>CASE</code> branch, <code>NULLIF</code>, a filter below a projection, and the operand before it in the same <code>AND</code> or <code>OR</code>, which the written plan keeps guarded (<a href="../examples/how-to-guards.html#guards">Guards</a>); a constant that raises makes the whole plan raise</td>
 </tr>
 <tr class="odd">
 <td>NULL ordering</td>
