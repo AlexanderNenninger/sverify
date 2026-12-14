@@ -1,0 +1,16 @@
+{
+  "id": "F457",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4077: a timestamp value has no unit, and every timestamp literal has the kind of microseconds, so a literal read as nanoseconds would compare with microsecond columns. Nanosecond literals are accepted only as the cells of a virtual table, where the cell's precision must be its column's; in an expression they stay refused.",
+  "issues": [
+    4077
+  ],
+  "prs": [
+    4182
+  ],
+  "source": "fable-ruling-457-4077-nanosecond-literals.md",
+  "note": "Asked for lane L13. A microsecond column keeps today's scaling of coarser literals, and a nanosecond column takes precision 9 only. `Write.lean` writes a nanosecond column's cell at precision 9, where it wrote every cell at 6, and Python writes the column's precision. By L13's account no public frontend reached the mislabelled cells: the counterexample search wrote and read them in one unit, and no frontend builds a virtual table with a nanosecond column. A plan from another producer whose cell is labelled microseconds in a nanosecond column is malformed and is refused now. The older `timestamp` literal there cannot be written in Substrait's protobuf and is refused from JSON. No change to `Rel.eval`, a kind or a theorem."
+}

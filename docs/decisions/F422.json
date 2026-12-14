@@ -13,7 +13,9 @@
     "F215"
   ],
   "amended_by": [
-    "F435"
+    "F435",
+    "F461",
+    "U-2026-12-14-store-gate-row-d"
   ],
   "source": "fable-ruling-422-3821-one-store-gate.md",
   "note": "The statement U-2026-12-12-store-gate-remeasured asks for. Why the earlier gates did not meet: the acceptance of 2026-12-06 measured `bench_store_bar.py`, whose every change is a quarter of the input, so it shows the size bar and nothing about ruling 215's small change; it ran Spark at one size; and its driver peak included the sources' own tables. Two protocols: A, that bench at 1M and 4M with an in-memory and a Delta source, a `DeltaSink` and a growing distinct cardinality (F415's B1); B, a load of N rows and then one change of 1,000 rows, at 4M and 8M on DuckDB and Polars and at 1M and 4M on Spark. Spark gets a bar on C, which ruling 215's P5 withheld: the maintainer's ruling of 2026-11-23 came later and names Spark. The three limits accepted on 2026-12-06 stay outside the gate; #3746's two driver-side paths are measured by D. A row that fails becomes a 1.0 issue. The run waits for the open store fixes. No D-number."

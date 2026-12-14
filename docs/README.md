@@ -79,7 +79,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | Page | Job | Site |
 |---|---|---|
 | [The API reference](https://alexandernenninger.github.io/sverify/reference/) | Every public function and class, from the docstrings | Reference |
-| [reference-semantics.md](reference-semantics.md) | What a plan means under the reference, construct by construct: allowed results, open choices and ties, errors, each type's rules, aggregates and relations, the SQL and Ibis frontends, every option's value and how the model holds a plan | Semantics |
+| [portable-semantics.md](portable-semantics.md) | What a plan means under the portable semantics, construct by construct: allowed results, open choices and ties, errors, each type's rules, aggregates and relations, the SQL and Ibis frontends, every option's value and how the model holds a plan | Semantics |
 | [stability.md](stability.md) | What 1.x keeps: the formats, the proofs, the API, the engines | Semantics |
 | [upgrading.md](upgrading.md) | Upgrading from 0.9 to 0.10 and from 0.8 to 0.9: a migration note with an example for each breaking change, and the evidence of each soundness fix | Semantics |
 | [engine-duckdb.md](engine-duckdb.md) | DuckDB: when you need it, install and version, what is proved, shims, known differences, settings, limits | Engines |
@@ -97,11 +97,11 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 
 | Page | Job | Site |
 |---|---|---|
-| [core-and-profiles.md](core-and-profiles.md) | The core, an abstract machine, and the profiles that narrow it: the reference, each engine's, Substrait's | Design |
-| [what-sverify-proves.md](what-sverify-proves.md) | What the checker proves, the reference semantics and the engines, in a page | Design |
-| [verifying.md](verifying.md) | Verifying under the reference or under an engine's profile, the routes each takes, and what the report says | Design |
+| [core-and-profiles.md](core-and-profiles.md) | The core, an abstract machine, and the profiles that narrow it: the portable semantics, each engine's, Substrait's | Design |
+| [what-sverify-proves.md](what-sverify-proves.md) | What the checker proves, the portable semantics and the engines, in a page | Design |
+| [verifying.md](verifying.md) | Verifying under the portable semantics or under an engine's profile, the routes each takes, and what the report says | Design |
 | [report.md](report.md) | What a report holds, and how a verdict traces to what supports it | Design |
-| [rejections.md](rejections.md) | Where the reference raises, the precondition that rules each case out, and how to read a refusal | Design |
+| [rejections.md](rejections.md) | Where the portable semantics raises, the precondition that rules each case out, and how to read a refusal | Design |
 | [engines.md](engines.md) | The engines, how to choose one, and what to install | Design |
 | [how-it-works.md](how-it-works.md) | The checker, incremental views, the producers | Design |
 | [proved-theorems.md](proved-theorems.md) | The theorems behind each guarantee, by their Lean names: contracts, composition, runtime errors, incremental views, table formats | Design |
@@ -122,7 +122,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 |---|---|
 | [development.md](development.md) | The developer tasks, where each runs, how CI picks its jobs, the generated files and the Lean rules |
 | [core-semantics.md](core-semantics.md) | The design of the loose core: how profiles state their constraints, the value domain, translations and their soundness |
-| [decisions.md](decisions.md) | The decision log: each choice of the reference, the core and the profiles, with when and why |
+| [decisions.md](decisions.md) | The decision log: each choice of the portable semantics, the core and the profiles, with when and why |
 | [ledger.md](ledger.md) | Every project decision in one list, by scope, with who decided and what is in force, generated from [`decisions/`](decisions/) |
 | [proofs.md](proofs.md) | Each guarantee with its theorem, what is trusted, one line per Lean module |
 | [review-guide.md](review-guide.md) | The outside review of the statements (#1090): what to read, each statement's hypotheses and axioms, the trusted base, where to look first |
@@ -140,11 +140,11 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | Which engines sverify supports | [stability.md, Engines](stability.md#engines) |
 | What refresh maintains incrementally | [how-to-nodes.md, Nodes](how-to-nodes.md#nodes-composing-storing-refreshing) |
 | Routes and classes, for users | [how-to-engines-and-sql.md, Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles) |
-| What a plan means | [reference-semantics.md](reference-semantics.md) |
-| What an Ibis expression means | [reference-semantics.md, The Ibis frontend](reference-semantics.md#the-ibis-frontend) |
+| What a plan means | [portable-semantics.md](portable-semantics.md) |
+| What an Ibis expression means | [portable-semantics.md, The Ibis frontend](portable-semantics.md#the-ibis-frontend) |
 | How engine facts are judged | [engines/README.md](../engines/README.md) |
 | Each engine's translation and shims | [engine-profiles.md](engine-profiles.md) |
-| Each option's value | [reference-semantics.md, Options](reference-semantics.md#options) |
+| Each option's value | [portable-semantics.md, Options](portable-semantics.md#options) |
 | Profiles, for users | [core-and-profiles.md](core-and-profiles.md) |
 | Profile tables, translations, soundness | [core-semantics.md](core-semantics.md) |
 | Why each choice was made | [decisions.md](decisions.md) |

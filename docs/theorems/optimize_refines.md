@@ -62,7 +62,7 @@ theorem Rel.optimize_refines {cat : Catalog} (hcat : cat.WF) {A : String → Lis
   written.
 - The order of rows, as in [`Rel.refines_of_perm`](refines_of_perm.md): under
   an `ORDER BY` the run's gate asks for the exact refinement.
-- That an engine computes the optimized plan the way the reference does. That
+- That an engine computes the optimized plan the way the portable semantics does. That
   is [`Rel.polars_sound`](polars_sound.md) and its siblings, for the plan the
   engine gets.
 

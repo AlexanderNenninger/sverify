@@ -2,7 +2,7 @@
 columns `now` and `today` of a one-row input, `sverify_context`, and each
 `ibis.param` that `verify` leaves unbound as a column of its own (ruling 434).
 
-The reference has no clock. A query that reads one of these functions reads
+The portable semantics has no clock. A query that reads one of these functions reads
 the context instead, an input like any other, so every theorem holds for
 every binding. `verify` supplies the input with the empty key `unique()`, at
 most one row, and with at least one row (`min_rows`, ruling 391), so exactly

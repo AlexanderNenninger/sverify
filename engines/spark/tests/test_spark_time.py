@@ -89,3 +89,20 @@ def test_a_format_without_a_field_is_null_for_a_null_timestamp(spark, fmt):
     con, plan = plan_of(T.select("i", s=T.ts.strftime(fmt)))
     want = [(i, None if TS[i] is None else fmt.replace("%%", "%")) for i in range(len(TS))]
     assert rows(con, plan, spark) == rows(con, plan, "duckdb") == want
+
+
+@pytest.mark.parametrize(("ts", "x"), [(775806, 2**63 - 2), (775807, None)])
+def test_a_timestamp_moved_past_its_last_count_raises(spark, ts, x):
+    """D82: Spark holds a timestamp at 2⁶³ − 1 µs as a value, where the reference
+    raises, so the written plan checks the sum: 2⁶³ − 2 runs, 2⁶³ − 1 raises."""
+    n = (2**63 - 2) // 1_000_000
+    con = connect()
+    put_table(con, "t", pa.table({"ts": pa.array([ts], pa.timestamp("us")), "n": [n]}))
+    expr = ibis.table({"ts": "timestamp", "n": "int64"}, name="t")
+    plan = written_plan(plan_json(con, expr.select(x=expr.ts + expr.n.as_interval("s"))))
+    if x is None:
+        with pytest.raises(Exception, match="sverify"):
+            run_plan(con, plan, spark)
+        return
+    out = run_plan(con, plan, spark)
+    assert out.column("x").cast(pa.int64()).to_pylist() == [x]

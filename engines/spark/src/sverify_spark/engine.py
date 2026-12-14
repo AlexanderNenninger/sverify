@@ -48,7 +48,8 @@ if TYPE_CHECKING:
 #: `to_sql` writes for date arithmetic (one 51 kB query of
 #: `tests/test_backends.py`) left about 740 MB of a 1 GB driver heap in it,
 #: and later queries failed with `AGGREGATE_OUT_OF_MEMORY` or could not
-#: broadcast. Flushing it at 10 % of the heap keeps it near 100 MB.
+#: broadcast. Flushing it at 10 % of the heap keeps it near 100 MB
+#: (spark-exec-parser-cache).
 LOCAL_CONF: dict[str, str] = {
     "spark.ui.enabled": "false",
     "spark.sql.shuffle.partitions": "2",
@@ -281,7 +282,7 @@ def run(
             `deterministic` says), so windows run without a row-order
             tiebreak (see `sverify.engines.plan.to_sql`). Default False.
         finite: Check that no operation on finite doubles gives `±∞`, the
-            reference's precondition (#575); False for a plan verified
+            portable profile's precondition (#575); False for a plan verified
             under a profile that allows `±∞`, as Spark's does. Default True.
         issue_free: The plan's report found no runtime error in it, and
             its preconditions were checked on these tables: an as-of

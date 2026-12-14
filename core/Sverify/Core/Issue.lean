@@ -138,9 +138,18 @@ def inI64 : Int → Bool := between minI64 maxI64
 
 def wrapIf (i : Int) : Option Issue := if inI64 i then none else some .wraps
 
-/-- `wraps` for a number outside 64 bits. -/
+/-- The counts a computed timestamp may take, ±(2⁶³ − 2) (D82): at 2⁶³ − 1, −(2⁶³ − 1)
+and −2⁶³ the engines disagree, two of them being one engine's infinities. A count has
+no unit, so a timestamp in nanoseconds would take the same bound; the parser refuses
+arithmetic on those (`nanosRefusal`). -/
+def tsCountMin : Int := minI64 + 2
+def tsCountMax : Int := maxI64 - 1
+
+/-- `wraps` for a number outside 64 bits, or a timestamp outside
+`tsCountMin … tsCountMax` (D82). -/
 def wrapNum (v : Value) : Option Issue :=
   match v.numOf? with
+  | some (.ts, i) => if between tsCountMin tsCountMax i then none else some .wraps
   | some (_, i) => wrapIf i
   | none => none
 
@@ -339,7 +348,12 @@ def BinFn.issue : BinFn → Value → Value → Option Issue
   | .bbox2 n, v, w => if BlackBox.raisesOn Boxes.Ambient.boxes n [v, w] then some .domain else none
   -- Integers, and timestamps, times of day and dates moved by an interval.
   | .add, v, w => wrapNum (BinFn.add.apply v w)
-  | .sub, v, w => wrapNum (BinFn.sub.apply v w)
+  -- Subtracting −2⁶³ from a timestamp raises, as negating that count does (D82).
+  -- A `match`, which `simp` reduces on constructors, so that proofs unfolding
+  -- `BinFn.issue` on other operands need nothing new.
+  | .sub, v, w =>
+    if (match v, w with | .ts _, .int b => b == minI64 | _, _ => false) then some .wraps
+    else wrapNum (BinFn.sub.apply v w)
   | .mul, v, w => wrapNum (BinFn.mul.apply v w)
   | .dateAdd, .date a, .int b => rangeIssue Time.dayMin Time.dayMax a (a + b)
   | .idiv, .int a, .int b =>
@@ -486,6 +500,30 @@ theorem Expr.issues_eager {row : Row} {p : Issue × Expr} :
 (`infIssue`): no call's own issue is either, so neither is an expression's on
 a row. Guard elimination and the correctness of a lowered expression read
 this. -/
+
+-- D82's edges: a timestamp moved to ±(2⁶³ − 2) is a value; one count further, and at the
+-- other two counts past it, the reference raises, as it does on subtracting −2⁶³. An
+-- integer keeps 64 bits, and so does a difference of timestamps.
+#guard letI := Boxes.Ambient.none; BinFn.add.issue (.ts (2 ^ 63 - 3)) (.int 1) == none
+#guard letI := Boxes.Ambient.none; BinFn.add.issue (.ts (2 ^ 63 - 2)) (.int 1) == some .wraps
+#guard letI := Boxes.Ambient.none; BinFn.sub.issue (.ts (-(2 ^ 63) + 3)) (.int 1) == none
+#guard letI := Boxes.Ambient.none; BinFn.sub.issue (.ts (-(2 ^ 63) + 2)) (.int 1) == some .wraps
+#guard letI := Boxes.Ambient.none; BinFn.add.issue (.int (-(2 ^ 63))) (.ts 0) == some .wraps
+#guard letI := Boxes.Ambient.none; BinFn.sub.issue (.ts (-5)) (.int (-(2 ^ 63))) == some .wraps
+#guard letI := Boxes.Ambient.none; BinFn.sub.issue (.ts 5) (.int 3) == none
+#guard letI := Boxes.Ambient.none; BinFn.add.issue (.int (2 ^ 63 - 2)) (.int 1) == none
+#guard letI := Boxes.Ambient.none; BinFn.sub.issue (.int 0) (.int (-(2 ^ 63) + 1)) == none
+#guard letI := Boxes.Ambient.none; BinFn.sub.issue (.ts 0) (.ts (-(2 ^ 63) + 1)) == none
+
+-- The other functions that give a timestamp keep it inside ±(2⁶³ − 2) or raise (D82):
+-- `addMonths`, `asTime`, `dateTime`, `bucket` and a truncation to a week or longer raise
+-- outside 0001 to 9999 (D32), and a cast to a timestamp reads 0001 to 9999. A truncation
+-- to a millisecond or longer gives a multiple of 1,000 µs, and the multiples next to
+-- −2⁶³ are −2⁶³ − 192, past 64 bits, and −2⁶³ + 808, inside; at the top, 2⁶³ − 808. To a
+-- microsecond it is its operand.
+#guard letI := Boxes.Ambient.none; (UnFn.dateTrunc .millisecond).issue (.ts (-(2 ^ 63) + 2)) == some .wraps
+#guard letI := Boxes.Ambient.none; (UnFn.dateTrunc .millisecond).issue (.ts (-(2 ^ 63) + 808)) == none
+#guard Time.trunc .millisecond (2 ^ 63 - 2) == 2 ^ 63 - 808
 
 theorem UnFn.issue_ne_sumWraps (f : UnFn) (v : Value) : f.issue v ≠ some .sumWraps := by
   unfold UnFn.issue wrapIf rangeIssue domainIssue

@@ -35,14 +35,14 @@ Semantics are pinned to `Rel.eval` rather than left to Polars:
   `+`, `-` and `*` of `Int64` run natively, and a guard on 128 bits raises
   `IntegerOverflow` where Polars would wrap. Division and remainder truncate
   toward zero (`Int.tdiv`, `Int.tmod`; Polars floors).
-* Where Polars's native value differs from the reference's on inputs the
-  reference does not raise on, a shim of `sverify_polars.shims` gives the
-  reference's (#444): truncating division, `ROUND`'s halves, an empty `SUM`,
+* Where Polars's native value differs from the portable profile's on inputs the
+  portable semantics does not raise on, a shim of `sverify_polars.shims` gives the
+  portable profile's (#444): truncating division, `ROUND`'s halves, an empty `SUM`,
   the integer `AVG`, one zero, each sort key's NULL placement and stable
   ties. `SUM` and `AVG` of a group run as Polars's own aggregations, with
   those shims; Polars adds doubles in its own order (`sum_order`:
   `SEQUENTIAL` or `ANY`, polars-sum-float-streaming), within the plan's bound
-  of the reference's correctly rounded sum (D25).
+  of the portable profile's correctly rounded sum (D25).
 * Runtime errors are the `Issue`s of `analysis/Sverify/Analysis/Safety.lean`, which a
   checked plan is proved free of. Each expression carries a per-row flag for
   each issue, masked by `CASE` as `Expr.issues` masks it (both sides of
@@ -59,7 +59,7 @@ Semantics are pinned to `Rel.eval` rather than left to Polars:
 * `date_part` and `date_trunc` follow `core/Sverify/Core/Time.lean`: sub-day
   parts and truncations are integer arithmetic on the microseconds, calendar
   ones go through Polars' calendar, and the calendar functions raise outside
-  the reference's timestamps, 0001-01-01 to 9999-12-31 (D32).
+  the portable profile's timestamps, 0001-01-01 to 9999-12-31 (D32).
 """
 
 from __future__ import annotations
@@ -467,7 +467,7 @@ class Measure:
 
     def flags(self, values: pl.Expr) -> tuple[tuple[pl.Expr, type[RuntimeIssue], str], ...]:
         """The issues of a measure read from its group's list: `qcont` between
-        `-∞` and `+∞`, whose NaN the reference raises (#561)."""
+        `-∞` and `+∞`, whose NaN the portable semantics raises (#561)."""
         if self.fn != "qcont":
             return ()
         lo, hi, rest = self.neighbours(values)
@@ -476,7 +476,7 @@ class Measure:
 
     def native(self, name: str) -> NativeAgg | None:
         """The measure as Polars's own aggregation of the column `name` (the
-        argument on the kept rows), with the reference's shims: the
+        argument on the kept rows), with the portable profile's shims: the
         aggregations of the input `v`, and the result read from the
         aggregated column `r` of the same name. None for `ARRAY_AGG`, whose
         list `result` reads."""
@@ -602,7 +602,7 @@ class Measure:
         """`AggFn.cov` and `AggFn.corr` of the pairs (#54, #2540): Polars's own
         `pl.cov` and `pl.corr` (`stat_algo = SCHUBERT_GERTZ`, polars-cov,
         polars-corr-2) over the pairs with no NULL side, within the plan's bound
-        of the exact moments (D30). The reference's NULL and NaN cases are decided
+        of the exact moments (D30). The portable profile's NULL and NaN cases are decided
         from counts, `min`, `max` and the NaNs, which Polars computes exactly in
         any thread count, so ungrouped and grouped agree where Polars's own value
         does not (polars-corr-degenerate-ungrouped, ruling 374): `shims.cov_guard`
@@ -752,7 +752,7 @@ class Windows:
     - double sums and `MIN`/`MAX`: a running fold over the partition, read
       at `hi`, when the frame starts at the partition's first row; otherwise
       the frame's blocks of 2ᵏ rows, each folded as a balanced tree, folded
-      in order. Both add the frame's own values, in an order the reference
+      in order. Both add the frame's own values, in an order the portable semantics
       allows (`window_sum_algo` `RUNNING_ADD` and `TREE`, polars-window-agg);
     - `FIRST_VALUE`, `LAST_VALUE`, `NTH_VALUE`: the value at a position;
     - variances and `STRING_AGG`: each distinct frame's own values, grouped
@@ -1727,7 +1727,7 @@ class Translator:
     def sort_column(self, ex: Exprs, s: dict) -> Val:
         """The key column of a sort field. A list or struct key is refused, as
         the checker's `Epsilon.mayListKind` refuses it: Polars orders a NULL
-        element or field lowest (polars-list-order-2), the reference greatest
+        element or field lowest (polars-list-order-2), the portable semantics greatest
         (#209, #3004, #3098)."""
         key = self.column(ex, s["expr"])
         if nested(key.dtype):
@@ -2128,7 +2128,7 @@ def to_lazy(
     only for a plan whose contract report is `guard_free`, on data that meets
     its preconditions (`Rel.guardFree_sound`). Integer `SUM` keeps its check.
     A collection of `Issue.name`s checks exactly those: for a plan verified
-    under the reference, the issues its report assumes (`Report.assumed`:
+    under the portable semantics, the issues its report assumes (`Report.assumed`:
     "SUM overflow", "overflow to infinity", #575).
 
     `rows` is `to_sql`'s: `"sequence"` (default) gives the rows in the order

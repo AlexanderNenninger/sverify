@@ -1,5 +1,5 @@
 """sverify's Polars engine (#1189): plans translated to lazy frames
-(`sverify_polars.engine`), with shims where Polars differs from the reference
+(`sverify_polars.engine`), with shims where Polars differs from the portable semantics
 (`sverify_polars.shims`), registered as the `ProfilePlugin` `PLUGIN` under the
 entry-point group `sverify.profiles`.
 
@@ -223,7 +223,7 @@ PLUGIN = ProfilePlugin(
         context_refused="polars-current-timestamp-per-query",
         floor_division=True,
         translation="sverify's Polars translation, with shims where Polars differs from the "
-        "reference, tested against the reference",
+        "portable semantics, tested against it",
         settings=SETTINGS,
         guard_free_theorem="Rel.polars_sound_divided",
     ),

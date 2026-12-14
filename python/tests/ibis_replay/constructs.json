@@ -75,7 +75,7 @@
     },
     {
       "match": "outside the supported subset",
-      "design": "the regular expressions all engines agree on are a documented subset (docs/reference-semantics.md)"
+      "design": "the regular expressions all engines agree on are a documented subset (docs/portable-semantics.md)"
     },
     {
       "match": "LIMIT and OFFSET must be integers",

@@ -383,45 +383,45 @@ def ZCatalog.HasArity (sc : Catalog) (cat : ZCatalog) : Prop :=
 
 /-! ### Arities -/
 
-theorem Rel.zeval_length {sc : Catalog} {cat : ZCatalog} (hc : cat.HasArity sc) :
-    ∀ {r : Rel}, r.Incremental → r.WF sc → ∀ x ∈ r.zeval cat, x.1.length = r.arity sc
+theorem Rel.zeval_arity {sc : Catalog} {cat : ZCatalog} (hc : cat.HasArity sc) :
+    ∀ {r : Rel}, r.WF sc → r.Incremental → ∀ x ∈ r.zeval cat, x.1.length = r.arity sc
   | .read u, _, _, x, hx => hc u x hx
-  | .values _ _, _, hwf, x, hx => by
+  | .values _ _, hwf, _, x, hx => by
       simp only [zeval, evalK, WSet.lift, List.mem_map] at hx
       obtain ⟨row, hrow, rfl⟩ := hx
       exact hwf row hrow
-  | .filter r _, h, hwf, x, hx => by
+  | .filter r _, hwf, h, x, hx => by
       simp only [zeval, evalK, WSet.filter, List.mem_filter] at hx
-      exact zeval_length hc (r := r) h hwf.1 x hx.1
-  | .project r es, h, hwf, x, hx => by
+      exact zeval_arity hc (r := r) hwf.1 h x hx.1
+  | .project r es, hwf, h, x, hx => by
       simp only [zeval, evalK, WSet.map, List.mem_map] at hx
       obtain ⟨y, hy, rfl⟩ := hx
-      simp [arity, zeval_length hc (r := r) h hwf.1 y hy]
+      simp [arity, zeval_arity hc (r := r) hwf.1 h y hy]
   | .emit r m, _, _, x, hx => by
       simp only [zeval, evalK, WSet.map, List.mem_map] at hx
       obtain ⟨y, _, rfl⟩ := hx
       simp [arity]
-  | .orderBy r _, h, hwf, x, hx => by
+  | .orderBy r _, hwf, h, x, hx => by
       simp only [zeval, evalK, List.mem_mergeSort] at hx
-      exact zeval_length hc (r := r) h hwf.1 x hx
-  | .cross a b, h, hwf, x, hx => by
+      exact zeval_arity hc (r := r) hwf.1 h x hx
+  | .cross a b, hwf, h, x, hx => by
       simp only [zeval, evalK, WSet.cross, List.mem_flatMap, List.mem_map] at hx
       obtain ⟨y, hy, z, hz, rfl⟩ := hx
-      simp [arity, zeval_length hc (r := a) h.1 hwf.1 y hy, zeval_length hc (r := b) h.2 hwf.2 z hz]
-  | .join a b .inner _, h, hwf, x, hx => by
+      simp [arity, zeval_arity hc (r := a) hwf.1 h.1 y hy, zeval_arity hc (r := b) hwf.2 h.2 z hz]
+  | .join a b .inner _, hwf, h, x, hx => by
       simp only [zeval, evalK, WSet.filter, WSet.cross, List.mem_filter, List.mem_flatMap,
         List.mem_map] at hx
       obtain ⟨⟨y, hy, z, hz, rfl⟩, _⟩ := hx
-      simp [arity, zeval_length hc (r := a) h.1 hwf.1 y hy,
-        zeval_length hc (r := b) h.2 hwf.2.1 z hz]
-  | .unionAll a b, h, hwf, x, hx => by
+      simp [arity, zeval_arity hc (r := a) hwf.1 h.1 y hy,
+        zeval_arity hc (r := b) hwf.2.1 h.2 z hz]
+  | .unionAll a b, hwf, h, x, hx => by
       simp only [zeval, evalK, List.mem_append] at hx
       rcases hx with hx | hx
-      · exact zeval_length hc (r := a) h.1 hwf.1 x hx
-      · rw [arity, hwf.2.2]; exact zeval_length hc (r := b) h.2 hwf.2.1 x hx
-  | .join _ _ .left _, h, _, _, _ | .fetch _ _ _, h, _, _, _ | .window _ _ _ _, h, _, _, _
-  | .semi _ _ _ _, h, _, _, _ | .distinct _, h, _, _, _ | .aggregate _ _ _, h, _, _, _
-  | .unnest _ _, h, _, _, _ => h.elim
+      · exact zeval_arity hc (r := a) hwf.1 h.1 x hx
+      · rw [arity, hwf.2.2]; exact zeval_arity hc (r := b) hwf.2.1 h.2 x hx
+  | .join _ _ .left _, _, h, _, _ | .fetch _ _ _, _, h, _, _ | .window _ _ _ _, _, h, _, _
+  | .semi _ _ _ _, _, h, _, _ | .distinct _, _, h, _, _ | .aggregate _ _ _, _, h, _, _
+  | .unnest _ _, _, h, _, _ => h.elim
 
 /-! ### Rows that agree on the columns read -/
 
@@ -575,7 +575,7 @@ theorem Rel.zeval_agreeOn {sc : Catalog} {t : String} {S : List Nat} {C C' : ZCa
   | .project r es, N, h, hwf, hS => by
       have ih := zeval_agreeOn hc hu ht (r := r) (N := N ++ colsAt N (r.arity sc) es) h hwf.1 hS
       refine Forall2.map_mem ih fun a ha b hab => ⟨?_, hab.2⟩
-      refine Row.AgreeOn.append (zeval_length hc (r := r) h hwf.1 a ha)
+      refine Row.AgreeOn.append (zeval_arity hc (r := r) hwf.1 h a ha)
         (hab.1.mono fun i hi => List.mem_append_left _ (List.mem_filter.mp hi).1)
         (Row.agreeOn_shift_eval fun i hi => hab.1.2 i (List.mem_append_right _ hi))
   | .emit r m, N, h, hwf, hS => by
@@ -598,7 +598,7 @@ theorem Rel.zeval_agreeOn {sc : Catalog} {t : String} {S : List Nat} {C C' : ZCa
       have iha := zeval_agreeOn hc hu ht (r := a) h.1 hwf.1 fun i hi => hS i (.inl hi)
       have ihb := zeval_agreeOn hc hu ht (r := b) h.2 hwf.2 fun i hi => hS i (.inr hi)
       refine Forall2.flatMap_mem iha fun x hx x' hxx => Forall2.map_mem ihb fun y _ y' hyy => ?_
-      exact ⟨Row.AgreeOn.append (zeval_length hc h.1 hwf.1 x hx) hxx.1 hyy.1, by rw [hxx.2, hyy.2]⟩
+      exact ⟨Row.AgreeOn.append (zeval_arity hc hwf.1 h.1 x hx) hxx.1 hyy.1, by rw [hxx.2, hyy.2]⟩
   | .join a b .inner on, N, h, hwf, hS => by
       simp only [colsOf, List.mem_append] at hS
       have iha := zeval_agreeOn hc hu ht (r := a) h.1 hwf.1 fun i hi => hS i (.inl hi)
@@ -606,7 +606,7 @@ theorem Rel.zeval_agreeOn {sc : Catalog} {t : String} {S : List Nat} {C C' : ZCa
       have hx : ZSet.AgreeOn (N ++ on.cols) (WSet.cross (a.zeval C) (b.zeval C))
           (WSet.cross (a.zeval C') (b.zeval C')) :=
         Forall2.flatMap_mem iha fun x hx x' hxx => Forall2.map_mem ihb fun y _ y' hyy =>
-          ⟨Row.AgreeOn.append (zeval_length hc h.1 hwf.1 x hx) hxx.1 hyy.1, by rw [hxx.2, hyy.2]⟩
+          ⟨Row.AgreeOn.append (zeval_arity hc hwf.1 h.1 x hx) hxx.1 hyy.1, by rw [hxx.2, hyy.2]⟩
       refine (Forall2.filter (fun p q hpq => ?_) hx).weaken fun _ _ h => ⟨h.1.mono
         fun i hi => List.mem_append_left _ hi, h.2⟩
       exact congrArg Value.isTrue (Expr.eval_congr_cols on fun i hi =>
@@ -797,7 +797,7 @@ theorem Rel.zeval_prune {sc : Catalog} {cat : ZCatalog} {t : String} {S : List N
       (fun u hu => by simp [C₂, hu])
       (by simp only [C₂, ↓reduceIte]
           exact forall₂_map_self _ fun x hx => ⟨Row.agreeOn_mask (hc t x hx), rfl⟩) hr hwf hS'
-    exact (ZSet.AgreeOn.eq hag (zeval_length hc hr hwf)).symm
+    exact (ZSet.AgreeOn.eq hag (zeval_arity hc hwf hr)).symm
   -- The widened reads of the pruned store are the masked table, up to weights.
   rw [← h₂, Rel.pruneRead, zeval_substRead hr]
   refine zeval_weight_congr hr (fun u _ row => ?_) row

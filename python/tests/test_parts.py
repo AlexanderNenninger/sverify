@@ -6,12 +6,13 @@ import gc
 import os
 import sys
 
+import duckdb
 import pyarrow as pa
 import pytest
 
 import sverify as sv
 from _arrow_store import ArrowStore
-from sverify._parts import MAX_PARTS, PartsState
+from sverify._parts import MAX_PARTS, Expanded, PartsState
 from sverify._state import Merger
 from sverify._weighted import WEIGHT
 
@@ -84,11 +85,12 @@ def test_merges_add_parts_and_every_answer_is_the_added_up_table(store):
         state = merge(state, weighted(change), keep=True)
         expected = _merger(arrow)(expected, weighted(change))
     assert len(state.parts) == 3 and not state.consolidated
+    expanded = store.expanded(state)  # the parts' weights are mixed: computed when read
+    assert isinstance(expanded, Expanded)
+    assert bag(rows_of(expanded)) == bag(arrow.expanded(expected))
+    assert not state.consolidated and len(state.parts) == 3
     assert store.has_negative(state) == arrow.has_negative(expected)
     assert bag(rows_of(store.negated(state))) == bag(arrow.negated(expected))
-    expanded = store.expanded(state)  # the parts' weights are mixed: added up first
-    assert state.consolidated and len(state.parts) == 1
-    assert bag(rows_of(expanded)) == bag(arrow.expanded(expected))
     assert bag(state.to_arrow()) == bag(expected)
 
 
@@ -306,3 +308,124 @@ def test_a_delete_finds_its_rows_as_the_merge_plan_does(store):
         _delete(store, state, merge, weighted([(5, "e", 2.0, -3)]), "cannot delete")
     with pytest.raises(ValueError, match="cannot delete: no such row"):
         _delete(store, state, merge, weighted([(7, "g", 0.0, -1)]), "cannot delete")
+
+
+NAN = float("nan")
+#: Rows whose equality is the merge plan's: a NULL, both zeros, NaN. Each is
+#: deleted in the other representation (-0.0 for 0.0), as a change may hold it.
+AWKWARD = [
+    ((1, None, 1.5), (1, None, 1.5)),
+    ((2, "b", -0.0), (2, "b", 0.0)),
+    ((3, "c", 0.0), (3, "c", -0.0)),
+    ((4, "d", NAN), (4, "d", NAN)),
+    ((6, "f", None), (6, "f", None)),
+]
+
+#: Sequences of changes to a row held three times, as weights of the row
+#: (ruling 459, T1): a delete then an insert of an equal row, two deletes of
+#: one row, an insert then a delete, a delete of every copy.
+SEQUENCES = {
+    "delete then insert": [-1, 1],
+    "two deletes": [-1, -1],
+    "insert then delete": [1, -1],
+    "every copy": [-3],
+    "every copy, then back": [-1, -2, 2, -1],
+}
+
+
+def _change(store, merge, state, change):
+    """`change` added to a source's state as a refresh adds it
+    (`Pipeline._prepare`): a delete by `_delete`, else a merge."""
+    from sverify.incremental import _delete, _deletes, _refuse_missing
+
+    if _deletes(change):
+        return _delete(store, state, merge, change, "cannot delete")
+    new = merge(state, store.kept(change), keep=True)
+    _refuse_missing(store, new, "cannot delete")
+    return new
+
+
+@pytest.mark.parametrize("sequence", SEQUENCES.values(), ids=SEQUENCES.keys())
+def test_a_delete_stays_a_part_and_the_table_is_the_sum(store, sequence):
+    """Ruling 459: a delete is a part of its own, checked against the parts
+    before it, and nothing is added up. The table read from the parts is the
+    sum's: the rows equal to a deleted one added up by the merge plan, the
+    rest copied as they lie, by the plan's equality."""
+    arrow = ArrowStore()
+    merge, merge_arrow = _merger(store), _merger(arrow)
+    other = [(i, "o", 1.0, 1) for i in range(10, 60)]  # a base larger than the changes
+    base = [(*held, 3) for held, _ in AWKWARD]
+    state = store.kept(weighted(base + other))
+    expected = merge_arrow(weighted([]), weighted(base + other))
+    for w in sequence:
+        change = weighted([(*as_deleted, w) for _, as_deleted in AWKWARD])
+        state = _change(store, merge, state, change)
+        expected = merge_arrow(expected, change)
+        assert not state.consolidated  # nothing added up
+        assert not store.has_negative(state)
+        assert not state.consolidated  # the marks answered
+        assert bag(rows_of(store.expanded(state))) == bag(arrow.expanded(expected))
+    assert len(state.parts) == 1 + len(sequence)
+    db = duckdb.connect()  # DuckDB reads the table where it is written once
+    drop = store.expanded(state).attach(db, "t")
+    assert bag(db.sql("SELECT * FROM t").to_arrow_table()) == bag(arrow.expanded(expected))
+    drop()
+    with pytest.raises(ValueError, match="cannot delete: no such row"):
+        _change(store, merge, state, weighted([(*AWKWARD[1][1], -4)]))
+
+
+def test_a_negative_part_without_its_mark_is_added_up(store):
+    """Ruling 459, T3: the mark answers `has_negative` only. A negative part
+    the store did not check is added up to answer, and the table read from
+    a part wrongly marked raises, as one added up does."""
+    merge = _merger(store)
+    other = [(i, "o", 1.0, 1) for i in range(10, 20)]
+    state = merge(store.kept(weighted(other)), weighted([(10, "o", 1.0, -1)]), keep=True)
+    assert len(state.parts) == 2 and not state.parts[1].checked
+    assert not store.has_negative(state)
+    assert state.consolidated  # added up to answer
+    wrong = merge(store.kept(weighted(other)), store.kept(weighted([(7, "g", 0.0, -1)])), keep=True)
+    wrong.parts[1].checked = True
+    assert not store.has_negative(wrong) and not wrong.consolidated
+    with pytest.raises(ValueError, match="negative number of copies"):
+        rows_of(store.expanded(wrong))
+    db = duckdb.connect()  # DuckDB's view of the table raises when read, not when made
+    store.expanded(wrong).attach(db, "t")
+    with pytest.raises(duckdb.Error, match="negative number of copies"):
+        db.sql("SELECT * FROM t").fetchall()
+
+
+def test_a_delete_finds_nested_doubles_as_the_merge_plan_does(store):
+    """Ruling 459, T2: a row holding doubles inside a list and a struct is
+    deleted in the other sign of zero and of NaN, and the table, read from the
+    parts and in DuckDB's view of them, is the sum's (fact
+    `duckdb-nan-equality`)."""
+    nan = float("nan")
+    # Spark's store holds no struct column: there, the list alone.
+    structs = type(store).__name__ != "SparkStore"
+    fields = [("k", pa.int64()), ("l", pa.list_(pa.float64()))]
+    fields += [("s", pa.struct([("f", pa.float64())]))] if structs else []
+    schema = pa.schema([*fields, (WEIGHT, pa.int64())])
+
+    def table(rows):
+        columns = {"k": [r[0] for r in rows], "l": [r[1] for r in rows]}
+        if structs:
+            columns["s"] = [{"f": r[2]} for r in rows]
+        return pa.table({**columns, WEIGHT: [r[3] for r in rows]}, schema=schema)
+
+    arrow = ArrowStore()
+    merge = Merger(sv.connect(None), schema, store)
+    merge_arrow = Merger(sv.connect(None), schema, arrow)
+    held = [(1, [1.0, -0.0], 0.0, 2), (2, [nan], -0.0, 1), (3, [0.0], nan, 1)]
+    other = [(i, [float(i)], 1.0, 1) for i in range(10, 30)]
+    state = store.kept(table(held + other))
+    expected = merge_arrow(table([]), table(held + other))
+    change = table([(1, [1.0, 0.0], -0.0, -1), (2, [-nan], 0.0, -1), (3, [-0.0], -nan, -1)])
+    state = _change(store, merge, state, change)
+    expected = merge_arrow(expected, change)
+    assert len(state.parts) == 2 and not store.has_negative(state)
+    out = store.expanded(state)
+    assert bag(rows_of(out)) == bag(arrow.expanded(expected))
+    db = duckdb.connect()
+    out.attach(db, "t")
+    assert bag(db.sql("SELECT * FROM t").to_arrow_table()) == bag(arrow.expanded(expected))

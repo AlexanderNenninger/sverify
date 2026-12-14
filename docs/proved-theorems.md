@@ -102,7 +102,7 @@ Sverify models doubles as exact integer codes, each double a multiple of
 [`Float.lean`](../core/Sverify/Core/Float.lean) and
 [`FloatFormat.lean`](../core/Sverify/Core/FloatFormat.lean) hold the model.
 `+ − × ÷` compute on the codes: the exact result, rounded once
-([exact, rounded once](reference-semantics.md#floating-point),
+([exact, rounded once](portable-semantics.md#floating-point),
 [`FloatArith.lean`](../core/Sverify/Core/FloatArith.lean)). The conversions
 between codes and native floats are trusted code. `pow`, `log` and the other
 libm functions use them.
@@ -152,12 +152,12 @@ an error.
   - integer `POWER` with a negative exponent or a result outside 64 bits;
   - `CAST(double AS BIGINT)` of NaN, ±∞ or an out-of-range value;
   - a regular expression that may not compile;
-  - calendar functions outside the reference's timestamps, 0001-01-01 to
+  - calendar functions outside the portable profile's timestamps, 0001-01-01 to
     9999-12-31: `date_part`, `date_trunc` to a week or longer, `date_bin`,
     `strftime` and adding months.
 - `+`, `-`, `*` and negation leaving their declared width (64 bits, or narrower
   integers) are errors too, and so is `date_trunc` to a day or less below
-  `-2⁶³` µs. The reference raises there.
+  `-2⁶³` µs. The portable semantics raises there.
 - An integer `SUM` leaving 64 bits, or a decimal `SUM` leaving its precision
   (`Measure.sumOk`), is ruled out under two conditions. The plan bounds a
   group's rows (`Rel.maxRows`: a `VALUES` list, a `FETCH` count), and the

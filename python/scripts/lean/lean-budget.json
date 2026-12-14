@@ -761,10 +761,6 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
-  "Sverify.Engines.ApproxBasis": {
-   "cpu_s": 30,
-   "rss_mb": 1536
-  },
   "Sverify.Engines.ApproxTable": {
    "cpu_s": 30,
    "rss_mb": 1536

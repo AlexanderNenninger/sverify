@@ -144,7 +144,7 @@ def _restore(setting: Setting) -> str:
 #: What a route through this profile rests on, as its line names it.
 TRANSLATION = (
     "sverify's Snowflake SQL writer, with shims where Snowflake differs from the "
-    "reference; Engine.snowflake_sound proves the generated lowering, and until the "
+    "portable semantics; Engine.snowflake_sound proves the generated lowering, and until the "
     "writer reads it (#2979) the written SQL is not proved"
 )
 

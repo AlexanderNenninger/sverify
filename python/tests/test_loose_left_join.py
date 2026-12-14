@@ -1,6 +1,7 @@
-"""Where a filter may run (D50's loose plan), a left join's right side may lose
-the filter that empties it, so the issue analysis reads its columns as
-nullable whatever the join's condition (ruling 442)."""
+"""Where a filter may run (D50's loose plan): a left join's loose form is every
+pair of its sides' loose rows and every left row padded with NULLs (D81), so the
+issue analysis reads the right columns as nullable whatever the join's condition
+(ruling 442), and keeps no fact of the condition (#3993)."""
 
 import duckdb
 import ibis
@@ -86,3 +87,47 @@ def test_a_null_test_on_an_emptied_right_side_keeps_its_branch(right: str) -> No
     assert any("division by zero" in str(i) for i in report.issues) or any(
         "v" in n.code for n in report.needs
     )
+
+
+# D81 (#3993, #4019): the loose reading keeps no fact of a left join's condition.
+# Spark runs a left join under a NULL-rejecting filter as an inner join and may
+# evaluate the filter on pairs the condition rejects, so the condition guards
+# nothing above the join.
+D81_TABLES = {
+    "a": ibis.schema({"k": "!int64"}),
+    "b": ibis.schema({"k": "!int64", "d": "!int64", "s": "!string"}),
+}
+
+
+def _d81_issues(sql: str) -> list[str]:
+    report = sv.verify(sql, tables=D81_TABLES, ensures=[], on_inferred="off")
+    return [str(i) for i in report.issues]
+
+
+def test_a_guard_in_a_left_joins_condition_does_not_guard_the_filter_above() -> None:
+    """The probe's plan: before D81 the condition's `b.d <> 0` ruled the
+    division out, and the report proved it."""
+    sql = "SELECT a.k FROM a LEFT JOIN b ON a.k = b.k AND b.d <> 0 WHERE 10 // b.d > 1"
+    assert any("division by zero" in i for i in _d81_issues(sql))
+
+
+def test_a_guard_in_a_left_joins_condition_does_not_guard_a_cast_above() -> None:
+    """The probe's cast form: the condition's guard does not reach the cast."""
+    sql = "SELECT a.k FROM a LEFT JOIN b ON a.k = b.k AND b.s = '7' WHERE CAST(b.s AS BIGINT) > 1"
+    assert any("cast" in i or "domain error" in i for i in _d81_issues(sql))
+
+
+def test_an_inner_joins_condition_guards_nothing_as_before() -> None:
+    """An inner join's loose form was already every pair."""
+    sql = "SELECT a.k FROM a JOIN b ON a.k = b.k AND b.d <> 0 WHERE 10 // b.d > 1"
+    assert any("division by zero" in i for i in _d81_issues(sql))
+
+
+def test_ruling_442s_emptied_right_side_lists_the_division() -> None:
+    """Ruling 442's plan, by construction now: the padded branch reads `r.y`
+    as NULL and the cross branch as a value, so the `CASE` has both branches."""
+    sql = (
+        "SELECT b.k FROM b LEFT JOIN (SELECT 1 AS y WHERE FALSE) r ON TRUE "
+        "WHERE CASE WHEN r.y IS NULL THEN 1 // b.d ELSE 1 END > 0"
+    )
+    assert any("division by zero" in i for i in _d81_issues(sql))
