@@ -714,7 +714,9 @@ def verdict(report: Report, engine: str) -> Mapping[str, Any] | None:
     """The checker's verdict on the report's plan on `engine` (`"engines"`,
     `SubstraitLean/Realize.lean`); None where it gives none. An engine
     without a profile in the checker has one too (`"profile": false`): the
-    translation's tests stand for the plan."""
+    translation's tests stand for the plan, where its doubles are not in
+    play; a held double the plan computes, or rows that depend on one, are
+    its problems (`no_profile_doubles`, #4171)."""
     return (report._engines or {}).get(engine)
 
 
@@ -778,6 +780,19 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     from sverify.observation import Within, from_json
 
     code = p.get("code")
+    if code == "no_profile_doubles":
+        lead = f"sverify has no profile of {engine}, so nothing bounds its doubles"
+        if p.get("reason") == "held":
+            label = report.ensures[p["condition"]].label
+            return (
+                f"{lead}: the postcondition {label} reads {p['column']}, which the plan "
+                f"computes; write it as sv.approx({label}), or run on an engine with a profile"
+            )
+        return (
+            f"{lead}: the plan's rows depend on a double it computes (a filter, grouping key "
+            "or sort on it, or a projection that rounds, casts or compares it); run it on an "
+            "engine with a profile, such as engine='duckdb'"
+        )
     if code == "option_refused":
         where = _where(p.get("group"), p["option"])
         return f"{where} is refused on {engine}{_cited(p.get('facts'))}"
