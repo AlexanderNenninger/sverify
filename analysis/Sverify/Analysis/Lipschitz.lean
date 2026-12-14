@@ -340,9 +340,6 @@ theorem Rel.pipeline_near {cat cat' : Catalog} (hcat : cat.WF)
 
 /-! ## `M₁`: a budget summed over the matching -/
 
-/-- `t` at least as tight as `t'` in every column. -/
-def Tol.Le (t t' : Tol) : Prop := ∀ c, OLe (t c) (t' c)
-
 /-- Matched rows whose distances sum, per column, within the budget `t`:
 the first pair is within `tr`, the others within `rest`, and `tr + rest`
 within `t`. A column `t` leaves exact is exact in every pair. -/
@@ -359,14 +356,6 @@ def Relation.NearL1 (t : Tol) (a b : Relation) : Prop :=
 
 section
 variable {t t' t₁ t₂ : Tol}
-
-omit [Boxes.Ambient] in
-theorem Tol.Le.refl (t : Tol) : t.Le t := fun _ => OLe.refl _
-
-omit [Boxes.Ambient] in
-theorem Tol.Le.trans {t₃ : Tol} (h₁ : t₁.Le t₂) (h₂ : t₂.Le t₃) : t₁.Le t₃ := fun c => by
-  have a := h₁ c; have b := h₂ c
-  revert a b; cases t₁ c <;> cases t₂ c <;> cases t₃ c <;> simp [OLe] <;> omega
 
 omit [Boxes.Ambient] in
 theorem Tol.exact_add (t : Tol) : (Tol.exact.add t).Le t := fun c => by

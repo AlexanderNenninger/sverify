@@ -1,1 +1,0 @@
-- Spark SQL reads doubles in comparisons (`=`, `<>`, `<=>`, `<`, `<=`, `>`, `>=`), `min`, `max`, `count(DISTINCT)`, `ORDER BY` and as keys of `GROUP BY`, `DISTINCT`, `UNION`, `INTERSECT`, `EXCEPT` and joins, under `semantics="spark"` and `"portable"`. NaN equals NaN and sorts above every other double, and `-0.0` equals `0.0`, as in Spark (#3257).
