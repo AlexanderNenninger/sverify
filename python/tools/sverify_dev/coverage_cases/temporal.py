@@ -179,10 +179,10 @@ CASES: list[Case] = [
 #: big for Snowflake, Spark and Polars (#2849).
 DATE_GUARDS = {"polars": "outgrows memory", "snowflake": "208 MB", "spark": "heap"}
 REFUSED: dict[str, dict[str, str]] = {
-    "timestamp delta": {"snowflake": "Snowflake is out of tree"},
-    "timestamp + column interval": {"snowflake": "Snowflake is out of tree"},
-    "time + interval": {"snowflake": "Snowflake is out of tree"},
-    "time truncate": {"snowflake": "Snowflake is out of tree"},
+    "timestamp delta": {"snowflake": "see the open coverage issues"},
+    "timestamp + column interval": {"snowflake": "see the open coverage issues"},
+    "time + interval": {"snowflake": "see the open coverage issues"},
+    "time truncate": {"snowflake": "see the open coverage issues"},
     "date + column months": DATE_GUARDS,
     "date from columns": DATE_GUARDS,
 }

@@ -573,10 +573,10 @@ def _(mo):
     production. The node's plan is the one Lean checked. Sverify runs that
     plan on each engine through the engine's own translation. The
     translation keeps Lean's semantics or refuses the plan: NULL keys never
-    match, integers don't wrap around, and ties stay open as the reference
+    match, integers don't wrap around, and ties stay open as the portable semantics
     leaves them.
 
-    Lean's reference profile is the reference, one of the
+    Lean's portable profile is the portable semantics, one of the
     [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#terminology).
     [The engines](https://github.com/AlexanderNenninger/sverify/blob/main/docs/stability.md#engines) lists which engines run plans, each with a profile
     of its own. With `route="auto"`, `refresh` also says how the proof reaches
@@ -603,8 +603,8 @@ def _(mo):
     mo.md(r"""
     For a warehouse, sverify writes the plan as SQL. The SQL is long because
     it spells out every choice an engine would otherwise make. The Spark
-    SQL is what `engine="spark"` runs. The Snowflake SQL runs in your
-    account, from the written SQL
+    SQL is what `engine="spark"` runs. The Snowflake SQL, with
+    `sverify[snowflake]` installed, runs in your account, from the written SQL
     ([the engines](https://github.com/AlexanderNenninger/sverify/blob/main/docs/stability.md#engines)):
     """)
     return
@@ -612,7 +612,13 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(mo):
-    dialect = mo.ui.radio(["snowflake", "spark", "duckdb"], value="snowflake", inline=True)
+    import importlib.util
+
+    # Snowflake's writer comes with `sverify[snowflake]`.
+    _dialects = ["spark", "duckdb"]
+    if importlib.util.find_spec("sverify_snowflake"):
+        _dialects.insert(0, "snowflake")
+    dialect = mo.ui.radio(_dialects, value=_dialects[0], inline=True)
     dialect
     return (dialect,)
 

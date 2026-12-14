@@ -110,7 +110,7 @@ cd python && uv run python -m sverify_dev.slt --jobs 2
 ```
 
 <!-- slt:start -->
-Totals over 49219 queries of DuckDB's tests: 15036 agree, 41 disagree, 21080 refused, 13062 skipped (1237 files skipped whole). The fuzzer's ledgers (`fuzz/*`) hold 75299 generated queries: 75299 agree, 0 disagree.
+Totals over 49219 queries of DuckDB's tests: 15044 agree, 33 disagree, 21080 refused, 13062 skipped (1237 files skipped whole). The fuzzer's ledgers (`fuzz/*`) hold 75299 generated queries: 75299 agree, 0 disagree.
 
 | Area | Agree | Eval only | Disagree | Disagree side | Refused | Skipped | Files skipped | Refused by |
 |---|---:|---:|---:|---|---:|---:|---:|---|
@@ -197,7 +197,7 @@ Totals over 49219 queries of DuckDB's tests: 15036 agree, 41 disagree, 21080 ref
 | [settings](../replay/settings.json) | 611 | 0 | 0 |  | 167 | 91 | 8 | lift 167 |
 | [show_select](../replay/show_select.json) | 1 | 0 | 0 |  | 30 | 0 | 1 | lift 27, tables 2 |
 | [sql_export](../replay/sql_export.json) | 211 | 1 | 0 |  | 543 | 1322 | 9 | lift 533, tables 8 |
-| [storage](../replay/storage.json) | 3071 | 43 | 4 | lean 4 | 1128 | 518 | 216 | tables 589, lift 438 |
+| [storage](../replay/storage.json) | 3075 | 43 | 0 |  | 1128 | 518 | 216 | tables 589, lift 438 |
 | [storage_version](../replay/storage_version.json) | 0 | 0 | 0 |  | 5 | 0 | 0 | tables 5 |
 | [subquery](../replay/subquery.json) | 137 | 0 | 0 |  | 628 | 462 | 3 | lift 610, checker 9 |
 | [table_function](../replay/table_function.json) | 33 | 0 | 0 |  | 201 | 162 | 11 | lift 201 |
@@ -227,7 +227,7 @@ Totals over 49219 queries of DuckDB's tests: 15036 agree, 41 disagree, 21080 ref
 | [types/string](../replay/types__string.json) | 7 | 0 | 0 |  | 1 | 0 | 0 | lift 1 |
 | [types/struct](../replay/types__struct.json) | 53 | 46 | 0 |  | 611 | 98 | 7 | lift 596, tables 12 |
 | [types/time](../replay/types__time.json) | 11 | 0 | 0 |  | 98 | 42 | 3 | lift 81, tables 11 |
-| [types/timestamp](../replay/types__timestamp.json) | 33 | 0 | 4 | lean 4 | 275 | 35 | 6 | lift 215, tables 34 |
+| [types/timestamp](../replay/types__timestamp.json) | 37 | 0 | 0 |  | 275 | 35 | 6 | lift 215, tables 34 |
 | [types/type](../replay/types__type.json) | 0 | 0 | 0 |  | 0 | 6 | 0 |  |
 | [types/uhugeint](../replay/types__uhugeint.json) | 2 | 0 | 0 |  | 138 | 22 | 0 | lift 132, tables 6 |
 | [types/union](../replay/types__union.json) | 0 | 0 | 0 |  | 99 | 44 | 1 | tables 68, lift 31 |

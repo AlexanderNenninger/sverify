@@ -40,7 +40,7 @@ preconditions ([contracts theorems](proved-theorems.md#contracts)).
 | Ties and NaN in windows and sorts | The result depends on the engine's tie order, which sample data rarely shows | The contract is proved `deterministic` or the plan is refused on engines that need it ([window theorems](proved-theorems.md#contracts); [test](../python/tests/test_ties.py); [the tour's second notebook](notebooks/02_sensor_alerts.py)) |
 | Left join NULL padding | A `not_null` or range test on the right side's columns breaks on unmatched rows | The facts a left join keeps and drops are proved ([proved facts](proved-theorems.md#contracts)) |
 | Keys that fail after a join or a union | `unique` is sampled | Keys are derived through joins, unions and windows ([key rules](proved-theorems.md#contracts)) |
-| One query, different answers on different engines | Each engine's test suite passes on that engine | A plan proved under the reference semantics reaches an engine by a route that names what carries over ([engines and routes](stability.md#engines)) |
+| One query, different answers on different engines | Each engine's test suite passes on that engine | A plan proved under the portable semantics reaches an engine by a route that names what carries over ([engines and routes](stability.md#engines)) |
 
 ## What sverify does not do
 
@@ -57,7 +57,7 @@ preconditions ([contracts theorems](proved-theorems.md#contracts)).
 - Its proofs and code need a human audit before anyone relies on them
   ([README](../python/README.md)).
 - It reads a subset of SQL and a subset of Ibis. It refuses the rest and
-  names the construct ([what the SQL lift reads](reference-semantics.md#what-the-sql-lift-reads)).
+  names the construct ([what the SQL lift reads](portable-semantics.md#what-the-sql-lift-reads)).
 - In dbt, it reads DuckDB and Spark projects and lists singular and unit
   tests as not checked ([sverify-dbt's limits](dbt-reference.md#limits)).
 

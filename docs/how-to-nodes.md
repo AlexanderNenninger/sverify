@@ -108,14 +108,17 @@ what it refused.
 
 ### Choosing the semantics
 
-Every check uses sverify's reference semantics unless you opt into an
+Every check uses sverify's portable semantics unless you opt into an
 engine's:
 
-- `semantics="portable"`, the default, means what sverify's reference
-  computes, so a double divided by zero raises.
-- `semantics="duckdb"` means what DuckDB computes, which gives `inf`, and
-  models NaN and ±inf as DuckDB has them
-  ([DuckDB's profile](engine-profiles.md#profiles-and-shims-in-lean)).
+- `semantics="portable"`, the default, means what sverify's portable
+  semantics computes, so a double divided by zero raises.
+- `semantics="duckdb"` means what DuckDB computes, and models NaN and ±inf
+  as DuckDB has them
+  ([DuckDB's profile](engine-profiles.md#profiles-and-shims-in-lean)). A
+  double divided by zero raises here too, since its `±∞` would tell the two
+  zeros apart, so either semantics needs a nonzero divisor
+  ([test_ieee_division_zero.py](../python/tests/test_ieee_division_zero.py)).
 - `semantics="polars"` reads a plan under Polars's own profile. Polars floors
   integer `//` and `%`, so `-7 % 2` is `1` there. The verdict under the
   profile is `Report.meaning`. The rest of the report is the portable

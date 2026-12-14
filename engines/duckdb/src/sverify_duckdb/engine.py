@@ -196,8 +196,9 @@ def _drop(db: duckdb.DuckDBPyConnection, name: str) -> None:
 
 def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> None:
     """Refuse a view whose `columns` hold a date or timestamp outside the
-    reference's calendar, 0001-01-01 to 9999-12-31 (D32): one range predicate
-    per column."""
+    portable profile's calendar, 0001-01-01 to 9999-12-31 (D32), where DuckDB
+    computes and the portable profile raises (duckdb-calendar-range): one range
+    predicate per column."""
     from sverify.errors import UnsupportedError
 
     for column, what in columns:
@@ -214,7 +215,8 @@ def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> N
         if count:
             raise UnsupportedError(
                 f"{column} holds {what} outside 0001–9999 ({count}, e.g. {example}); the "
-                "reference's calendar covers 0001–9999. Filter them, or read the column as text."
+                "portable profile's calendar covers 0001–9999. Filter them, or read the column "
+                "as text."
             )
 
 
@@ -252,7 +254,7 @@ class IbisTables:
         is Arrow, viewed where it is if it is a `Native`. The `calendar`
         columns' rows (`"dates"` or `"timestamps"`, which the files'
         statistics leave open) are checked over the view for values outside
-        the reference's calendar (D32)."""
+        the portable profile's calendar (D32)."""
         self._tables[name] = table
         self._calendar[name] = calendar
         if self._backend is not None:

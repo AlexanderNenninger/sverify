@@ -375,7 +375,8 @@ def test_the_observation_problems_are_worded(con) -> None:
     assert "reads total" in text and "sv.approx" in text
     unbounded = {"code": "unbounded", "column": "total", "why": "a SUM", **where}
     r = _on_polars(tol, cls="observed", problems=[unbounded])
-    assert r.refused and "total has no bound on its distance to the reference (a SUM)" in r.why
+    why = "total has no bound on its distance to the portable profile's value (a SUM)"
+    assert r.refused and why in r.why
 
 
 def test_the_route_takes_the_realization_the_checker_gives(con) -> None:

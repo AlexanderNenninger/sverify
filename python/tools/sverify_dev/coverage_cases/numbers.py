@@ -42,9 +42,9 @@ CASES: list[Case] = [
 
 REFUSED: dict[str, dict[str, str]] = {
     # The date's text goes through a Date to timestamp cast the engines lack (#271).
-    "cast date → string": {"snowflake": "Snowflake is out of tree"},
+    "cast date → string": {"snowflake": "see the open coverage issues"},
     # Snowflake's decimals are not the reference's yet (#27).
-    "decimal mod": {"snowflake": "does not compute decimals as the reference does"},
+    "decimal mod": {"snowflake": "does not compute decimals as the portable semantics does"},
 }
 
 NO_DUCKDB_SQL = {

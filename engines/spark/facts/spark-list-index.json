@@ -31,7 +31,7 @@
     "`size(NULL)` and `cardinality(NULL)` are NULL under ANSI and -1 without it (`spark.sql.legacy.sizeOfNull` follows ANSI); `array_size(NULL)` is NULL in both.",
     "The writer's rendering of the reference's list element (`SparkDialect.list_element`) is `try_element_at` at the 1-based offset, or the negative one from the end."
   ],
-  "reference": "`list_extract(l, i)` (reference-semantics.md, Nested) counts from 1, as DuckDB's does. `element_at` matches it for positive indexes; a writer guards 0 and out-of-range indexes.",
+  "reference": "`list_extract(l, i)` (portable-semantics.md, Nested) counts from 1, as DuckDB's does. `element_at` matches it for positive indexes; a writer guards 0 and out-of-range indexes.",
   "status": "open",
   "evidence": "fuzz",
   "provenance": [

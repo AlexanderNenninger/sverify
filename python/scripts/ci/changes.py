@@ -77,7 +77,9 @@ AREAS: dict[str, str] = {
     "bench": r"^python/tools/sverify_dev/bench\.py$",
     # The areas only one job, or no job but `test (core)` and `test (duckdb)`,
     # can read.
-    "snowflake": rf"^({_SRC}/sql/snowflake\.py$|{_TESTS}/test_sql_snowflake\.py$)",
+    "snowflake": (
+        rf"^(engines/snowflake/src/sverify_snowflake/dialect\.py$|{_TESTS}/test_sql_snowflake\.py$)"
+    ),
     # The engine packages (#1189): their Python, tests, facts and probes.
     "spark": rf"^(engines/spark/|{_TESTS}/spark_session\.py$)",
     # What the Spark shard skips of Polars: not what Polars runs from, its

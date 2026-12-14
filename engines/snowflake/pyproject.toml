@@ -1,6 +1,6 @@
 [project]
 name = "sverify-snowflake"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 description = "Snowflake as an engine of sverify: proved plans, written as Snowflake SQL"
 readme = "README.md"
 license = "MPL-2.0"
@@ -8,7 +8,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     # Released with sverify, at its version, as sverify-spark is.
-    "sverify==0.11.0.dev0",
+    "sverify==0.12.0.dev0",
 ]
 
 [project.optional-dependencies]
@@ -16,8 +16,8 @@ dependencies = [
 # writing its SQL need nothing more.
 run = ["snowflake-connector-python>=4.8,<5"]
 
-# sverify finds its engines here and nowhere else (`sverify.profiles`). This
-# record replaces sverify's writer-only one (`sverify._builtin.snowflake`).
+# sverify finds its engines here and nowhere else (`sverify.profiles`): this
+# record brings Snowflake's profile, its SQL writer and its runtime.
 [project.entry-points."sverify.profiles"]
 snowflake = "sverify_snowflake:PROFILE"
 

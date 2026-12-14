@@ -6,7 +6,7 @@ results.
 
 Spark is an engine of [sverify](https://alexandernenninger.github.io/sverify/).
 Sverify writes a proved plan as Spark SQL, with a shim where Spark differs
-from the reference, and runs it on a Spark session under ANSI mode. Tests
+from the portable semantics, and runs it on a Spark session under ANSI mode. Tests
 cover the shims ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/main/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
 `pip install sverify[spark]` installs the package with PySpark.

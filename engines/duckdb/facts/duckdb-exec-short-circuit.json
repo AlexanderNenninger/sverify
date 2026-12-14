@@ -263,7 +263,7 @@
       "checked_by": "characterization pipeline reverse pass (after #609)",
       "evidence": [
         {
-          "file": "docs/reference-semantics.md",
+          "file": "docs/portable-semantics.md",
           "note": "Constants that raise (D21)"
         }
       ],

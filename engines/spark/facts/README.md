@@ -203,7 +203,7 @@ groups with `spark.sql.leafNodeDefaultParallelism` at 1, 2 and 3: Spark scans
 a local table in slices of consecutive rows, and the models of the sums,
 `avg`, the variances and the covariances follow the fact's algorithm slice by
 slice, then merge the partial results in any order. Where the construct has
-a DuckDB form, `Rel.eval` (the reference profile of sverify's lift) runs on
+a DuckDB form, `Rel.eval` (the portable profile of sverify's lift) runs on
 the same rows, and the run counts the rows where Spark's value differs from
 it. The run writes [fuzz.json](../probes/fuzz.json): per target, the seed, the rows,
 the settings, the counts and any findings. It ran on homelab:

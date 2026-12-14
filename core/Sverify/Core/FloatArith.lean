@@ -910,10 +910,10 @@ theorem fdiv_ofInt_fin {a k : Int} (ha : IsFin a) (hk : k ≠ 0) : IsFin (canon 
 
 /-! ### `ROUND(x, d)` (#335, ruling 292) -/
 
-/-- `ROUND(x, d)`, (#335, `duckdb-round-digits-2`), halves
-away from zero: with `m = 10^|d|` (C's `pow`), `round(x · m) / m` for
-`d ≥ 0` and `round(x / m) · m` for `d < 0`, or `x` itself where that is not
-finite (`round(1.5e308, -308)` is `1.5e308`, not `2e308`). `±∞` and NaN stay.
+/-- `ROUND(x, d)` (#335) halves away from zero: with `m = 10^|d|` (C's `pow`),
+`round(x · m) / m` for `d ≥ 0` and `round(x / m) · m` for `d < 0`, or `x` itself
+where that is not finite (`round(1.5e308, -308)` is `1.5e308`, not `2e308`).
+`±∞` and NaN stay.
 
 Below `d = -308`, where `10^|d|` is infinite, every finite input gives `+0.0`
 (`round(42, -1000)` is 0), `-0.0` included. Elsewhere the zero is

@@ -18,7 +18,9 @@ is DuckDB's SQL and goes through the real producer (sverify's lift,
    timestamps exactly, doubles approximately (Lean prints six decimals). An
    engine refusing the plan is skipped (`check(refusals=True)` makes it a
    finding). An `ORDER BY` over every output column also fixes
-   the order.
+   the order. Types: an engine's result has the types `Report.output`
+   declares, the reference's (`types:<engine>`), and DuckDB's SQL has the
+   types the lift declares (`types:lift`).
 2. `runtime`: where DuckDB or Lean raises, `verify` reports a possible
    runtime error of the raise's kind.
 3. `ensures`: a postcondition `verify` proves (from a precondition the
@@ -36,7 +38,9 @@ This module needs Hypothesis, which only the `dev` group installs.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
+import functools
 import json
 import math
 import os
@@ -44,6 +48,7 @@ import random
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -61,22 +66,35 @@ from sverify.engine import (
     ENGINES,
     _run_plan,
     connect,
+    lift_sql_plan,
     plain_schema,
     run_checker,
-    substrait_json,
     written_plan,
 )
+from sverify.errors import UnsupportedError
+from sverify.profiles import Lifted
+from sverify.report import Report
 from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql
 from sverify_dev.checked import checked, tag_of
 from sverify_polars import engine as polars_engine
 
 INT, DOUBLE, STRING, BOOL, TS = "int", "double", "string", "bool", "ts"
-IBIS_TYPES = {INT: "int64", DOUBLE: "float64", STRING: "string", BOOL: "boolean", TS: "timestamp"}
+DEC, DATE = "decimal", "date"
+IBIS_TYPES = {
+    INT: "int64",
+    DOUBLE: "float64",
+    STRING: "string",
+    BOOL: "boolean",
+    TS: "timestamp",
+    DEC: "decimal(10, 2)",
+    DATE: "date",
+}
 
 TABLES: dict[str, dict[str, str]] = {
     "t": {"i": INT, "j": INT, "d": DOUBLE, "s": STRING, "b": BOOL, "ts": TS},
     "u": {"k": INT, "v": STRING},
+    "w": {"n": INT, "m": DEC, "dt": DATE},
 }
 SCHEMAS = {
     name: ibis.schema({c: IBIS_TYPES[ty] for c, ty in cols.items()})
@@ -96,30 +114,45 @@ Scope = dict[str, str]
 
 # --- data ------------------------------------------------------------------
 
-# Small integers only: past 64 bits the model's unbounded integers and the
-# engines' wrap-around differ, a known gap (#72, #19).
+#: The 64-bit integer bounds and the 32-bit ones. An operation on them leaves
+#: its type, where the reference raises (`overflow`, `SUM overflow`).
+INT_EDGES = [2**63 - 1, -(2**63), 2**31 - 1, -(2**31)]
+
 POOLS: dict[str, list[Any]] = {
-    INT: list(range(-3, 4)),
-    DOUBLE: [0.0, -0.5, 1.5, 2.0, -3.25, math.inf, -math.inf, math.nan],
+    INT: [*range(-3, 4), *INT_EDGES],
+    # Both zeros, the specials, values near the largest double and a subnormal.
+    DOUBLE: [0.0, -0.0, -0.5, 1.5, 2.0, -3.25, 1.7e308, -1.7e308, 5e-324]
+    + [math.inf, -math.inf, math.nan],
     STRING: ["", "a", "b", "ab", "B", "a b"],
     BOOL: [False, True],
     TS: [dt.datetime(2024, 1, 1), dt.datetime(2024, 1, 1, 12), EPOCH],
+    # The largest and smallest DECIMAL(10, 2).
+    DEC: [Decimal(x) for x in ("0.00", "-0.50", "1.25", "99999999.99", "-99999999.99")],
+    DATE: [dt.date(2024, 1, 1), dt.date(2024, 2, 29), EPOCH.date()],
 }
 """Each type's values, NULL besides."""
 VALUES = {
-    INT: st.one_of(st.none(), st.integers(min(POOLS[INT]), max(POOLS[INT]))),
+    INT: st.one_of(st.none(), st.integers(-3, 3), st.sampled_from(INT_EDGES)),
     BOOL: st.one_of(st.none(), st.booleans()),
-    **{ty: st.one_of(st.none(), st.sampled_from(POOLS[ty])) for ty in (DOUBLE, STRING, TS)},
+    **{
+        ty: st.one_of(st.none(), st.sampled_from(POOLS[ty]))
+        for ty in (DOUBLE, STRING, TS, DEC, DATE)
+    },
 }
 
 
-def rows_of(name: str) -> st.SearchStrategy[list[tuple]]:
-    return st.lists(st.tuples(*(VALUES[ty] for ty in TABLES[name].values())), max_size=6)
+@st.composite
+def rows_of(draw: st.DrawFn, name: str) -> list[tuple]:
+    """Up to six rows of table `name`, empty one time in eight, so most cases
+    read rows. Shrinks to the empty table."""
+    least = 0 if draw(st.integers(0, 7)) == 0 else 1
+    row = st.tuples(*(VALUES[ty] for ty in TABLES[name].values()))
+    return draw(st.lists(row, min_size=least, max_size=6))
 
 
 #: The rows of `t` and `u` in a wide case: many rows over a few keys, so a
 #: join matches each row many times.
-WIDE_ROWS = {"t": (64, 256), "u": (2, 8)}
+WIDE_ROWS = {"t": (64, 256), "u": (2, 8), "w": (2, 8)}
 
 
 @st.composite
@@ -148,14 +181,26 @@ def tables(draw: st.DrawFn) -> dict[str, list[tuple]]:
 # --- expressions -------------------------------------------------------------
 
 LITERALS: dict[str, st.SearchStrategy[str]] = {
-    INT: st.sampled_from(["0", "1", "2", "-1", "3", "CAST(NULL AS BIGINT)"]),
+    INT: st.sampled_from(
+        ["0", "1", "2", "-1", "3", "2147483647", "9223372036854775807", "CAST(NULL AS BIGINT)"]
+    ),
     # DuckDB reads `1.5` as a DECIMAL.
     DOUBLE: st.sampled_from(
-        ["0.0::DOUBLE", "1.5::DOUBLE", "-2.0::DOUBLE", "0.25::DOUBLE", "CAST(NULL AS DOUBLE)"]
+        [
+            "0.0::DOUBLE",
+            "-0.0::DOUBLE",
+            "1.5::DOUBLE",
+            "-2.0::DOUBLE",
+            "0.25::DOUBLE",
+            "1.7e308::DOUBLE",
+            "CAST(NULL AS DOUBLE)",
+        ]
     ),
     STRING: st.sampled_from(["''", "'a'", "'b'", "'ab'", "CAST(NULL AS VARCHAR)"]),
     BOOL: st.sampled_from(["TRUE", "FALSE", "CAST(NULL AS BOOLEAN)"]),
     TS: st.sampled_from(["TIMESTAMP '2024-01-01 00:00:00'", "TIMESTAMP '2024-01-01 06:00:00'"]),
+    DEC: st.sampled_from([f"CAST({x} AS DECIMAL(10, 2))" for x in ("1.25", "0", "NULL")]),
+    DATE: st.sampled_from(["DATE '2024-01-01'", "DATE '1970-01-01'", "CAST(NULL AS DATE)"]),
 }
 
 
@@ -200,7 +245,7 @@ def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
         case "substr":
             return f"substr({sub()}, {draw(st.integers(0, 3))}, {draw(st.integers(0, 3))})"
         case "cmp":
-            t = draw(st.sampled_from([INT, INT, DOUBLE, STRING, BOOL, TS]))
+            t = draw(st.sampled_from([INT, INT, DOUBLE, STRING, BOOL, TS, DEC, DATE]))
             ops = ["=", "<>", "IS DISTINCT FROM"]
             # String ordering is not fuzzed yet.
             ops += [] if t == STRING else ["<", "<=", ">", ">="]
@@ -211,7 +256,7 @@ def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
         case "not":
             return f"(NOT {sub()})"
         case "isnull":
-            t = draw(st.sampled_from([INT, DOUBLE, STRING, BOOL, TS]))
+            t = draw(st.sampled_from([INT, DOUBLE, STRING, BOOL, TS, DEC, DATE]))
             return f"({sub(t)} IS {draw(st.sampled_from(['', 'NOT ']))}NULL)"
         case "in":
             t = draw(st.sampled_from([INT, STRING]))
@@ -232,6 +277,8 @@ _KINDS = {
     STRING: ["unary_str", "concat", "substr", "case", "coalesce"],
     BOOL: ["cmp", "cmp", "logic", "not", "isnull", "in", "between", "like", "case"],
     TS: ["case", "coalesce"],
+    DEC: ["neg", "abs", "case", "coalesce"],
+    DATE: ["case", "coalesce"],
 }
 
 
@@ -254,8 +301,8 @@ class Query:
 @st.composite
 def source(draw: st.DrawFn) -> tuple[str, Scope]:
     """A FROM item, aliased `q`, and its columns."""
-    kind = draw(st.sampled_from(["t", "t", "u", "join", "chain", "setop"]))
-    if kind in ("t", "u"):
+    kind = draw(st.sampled_from(["t", "t", "u", "w", "join", "chain", "setop"]))
+    if kind in ("t", "u", "w"):
         return f"{kind} AS q", dict(TABLES[kind])
     if kind == "join":
         how = draw(st.sampled_from(["JOIN", "LEFT JOIN", "RIGHT JOIN", "FULL JOIN"]))
@@ -318,7 +365,7 @@ def _aggregate(draw: st.DrawFn, src: str, scope: Scope, where_sql: str) -> Query
     for _ in range(draw(st.integers(1, 3))):
         col = draw(st.sampled_from(sorted(scope)))
         ty = scope[col]
-        fns = ["COUNT", "MIN", "MAX"] + (["SUM"] if ty in (INT, DOUBLE) else [])
+        fns = ["COUNT", "MIN", "MAX"] + (["SUM"] if ty in (INT, DOUBLE, DEC) else [])
         fns += ["AVG"] if ty == INT else []
         fn = draw(st.sampled_from(fns + ["COUNT(*)"]))
         if fn == "COUNT(*)":
@@ -359,7 +406,7 @@ def postconditions(draw: st.DrawFn, out: Scope) -> str:
 @dataclass
 class Finding:
     oracle: str
-    """`rows`, `rows:<engine>`, `types:<engine>`, `runtime`, `ensures` or `tlp`."""
+    """`rows`, `rows:<engine>`, `types:<engine>`, `types:lift`, `runtime`, `ensures` or `tlp`."""
     sql: str
     tables: dict[str, list[tuple]]
     detail: str
@@ -462,7 +509,7 @@ def lean_plan(plan: str) -> str:
     return out.split("\ntables:")[0].split("\narity:")[0]
 
 
-def _types(table: Any) -> list[str]:
+def _types(schema: pa.Schema) -> list[str]:
     """Column types, with Substrait's one string type and timestamps of any
     unit (an engine may give a timestamp literal nanoseconds, plans have
     microseconds); an all-NULL column of Arrow's `null` type matches any."""
@@ -474,7 +521,12 @@ def _types(table: Any) -> list[str]:
             return f"timestamp[{t.tz}]" if t.tz else "timestamp"
         return str(t)
 
-    return [name(f.type) for f in plain_schema(table.schema)]
+    return [name(f.type) for f in plain_schema(schema)]
+
+
+def _same_types(a: list[str], b: list[str]) -> bool:
+    """`_types` agree, an all-NULL column's `?` matching any type."""
+    return len(a) == len(b) and all(x == y or "?" in (x, y) for x, y in zip(a, b, strict=True))
 
 
 class Session:
@@ -488,13 +540,18 @@ class Session:
 
     def plan(self, sql: str) -> str:
         try:
-            plan = substrait_json(self.con, sql, semantics=SEMANTICS)
+            plan = json.dumps(self.lift(sql).plan)
         except Exception as e:  # noqa: BLE001 - the producer refusing is not a finding
             raise Refused(f"producer: {e}") from e
         code, out, err = run_checker((), plan)
         if code != 0 or "well-formed: yes" not in out:
             raise Refused(f"checker: {(err or out).strip()[-200:]}")
         return plan
+
+    def lift(self, sql: str) -> Lifted:
+        """The lift of `sql` over this session's tables as stored (`lifted`)."""
+        schemas = tuple((n, ibis.Schema.from_pyarrow(self.con.schema(n))) for n in self.con._arrow)
+        return lifted(sql, schemas)
 
     def lean(self, plan: str) -> list[tuple]:
         inlined = inline_tables(json.loads(plan), self.tables)
@@ -508,9 +565,25 @@ class Session:
         return json.dumps(inline_tables(json.loads(written_plan(plan)), self.tables))
 
 
+@functools.lru_cache(maxsize=256)
+def lifted(sql: str, schemas: tuple[tuple[str, ibis.Schema], ...]) -> Lifted:
+    """The lift of the query under `SEMANTICS` over tables of `schemas`, once
+    per query and schemas: the plan a `Session` checks and the schema the lift
+    declares for it."""
+    return lift_sql_plan(sql, dict(schemas), SEMANTICS)
+
+
+@functools.lru_cache(maxsize=256)
+def report_of(sql: str) -> Report:
+    """`verify`'s report on the query, once per query: the oracles below each
+    read it. It states no postcondition, so there is no counterexample to
+    search for."""
+    return verify(sql, tables=SCHEMAS, semantics=SEMANTICS, counterexamples=0)
+
+
 def listed_issues(sql: str) -> list[str]:
     """What the report lists for the query: its errors and its assumptions."""
-    report = verify(sql, tables=SCHEMAS, semantics=SEMANTICS)
+    report = report_of(sql)
     return [str(i) for i in report.issues + report.assumed]
 
 
@@ -541,8 +614,12 @@ def lean_kind(error: LeanRaised) -> frozenset[str]:
 def breaks_assumption(s: Session, plan: str, sql: str) -> bool:
     """Whether the data breaks an assumption the report lists, as Lean finds
     it (`lean_assumed`): DuckDB's SQL runs without the written plan's check
-    of it, so its value there is its own (#2162)."""
-    kind = lean_assumed(s.written_with_data(plan))
+    of it, so its value or its raise there is its own (#2162). False where the
+    writer refuses the plan."""
+    try:
+        kind = lean_assumed(s.written_with_data(plan))
+    except UnsupportedError:
+        return False
     return kind is not None and any(i.split(":", 1)[0] == kind for i in listed_issues(sql))
 
 
@@ -551,7 +628,7 @@ def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
     input: it names one, or the input breaks a precondition that rules one
     out (`x IS NULL OR x <> 0`), which the proof rests on (#638, #2101). An
     issue of another kind does not explain the raise."""
-    report = verify(sql, tables=SCHEMAS, semantics=SEMANTICS)
+    report = report_of(sql)
     if any(i.kind in kinds for i in report.errors):
         return True
     return any(
@@ -599,6 +676,7 @@ def check(
         "runtime" in oracles
         and df_error is not None
         and not reports_runtime_error(s, query.sql, duckdb_kinds(df_error))
+        and not breaks_assumption(s, plan, query.sql)
     ):
         found("runtime", f"DuckDB raises {df_error!r}; verify reports no runtime error of its kind")
     if (
@@ -608,8 +686,18 @@ def check(
         and not breaks_assumption(s, plan, query.sql)
     ):
         found("rows", f"Lean:   {lean!r}\nDuckDB: {df!r}")
+    if "rows" in oracles and df_table is not None:
+        # The lift reads the SQL as DuckDB types it (U-2026-11-02).
+        declared = _types(s.lift(query.sql).schema.to_pyarrow())
+        if not _same_types(native := _types(df_table.schema), declared):
+            found("types:lift", f"DuckDB's SQL: {native}\nthe lift: {declared}")
+    written = None
     if "engines" in oracles and df_error is None:
-        written = written_plan(plan)
+        # The writer may refuse a step the model does not cover yet, naming
+        # its issue: outside the model, as for the producer.
+        with contextlib.suppress(UnsupportedError):
+            written = written_plan(plan)
+    if written is not None:
         for engine in engines:
             try:
                 # As `Report.run` runs it: a result whose order no ORDER BY
@@ -637,8 +725,14 @@ def check(
             got = _arrow_rows(out)
             if not same_rows(lean, got, query.ordered):
                 found(f"rows:{engine}", f"Lean: {lean!r}\n{engine}: {got!r}")
-            elif (types := _types(out)) != (expected := _types(df_table)):
-                found(f"types:{engine}", f"DuckDB's SQL: {expected}\n{engine}: {types}")
+                continue
+            # The types `Report.output` declares, which `Report.run` returns
+            # on every engine: the reference's, not the dialect's (ruling 452).
+            report = report_of(query.sql)
+            declared = _types(ibis.schema(report.output).to_pyarrow())
+            types = _types(report._declared_widths(out).schema)
+            if not _same_types(types, declared):
+                found(f"types:{engine}", f"Report.output: {declared}\n{engine}: {types}")
     if "tlp" in oracles and query.base and query.tlp_pred:
         p = query.tlp_pred
         parts = [
@@ -723,7 +817,7 @@ def checker_memory(case: tuple, e: CheckerMemoryError) -> Finding:
     its own, with the plan the producer writes for the query."""
     query, tables = case[0], case[1]
     try:
-        plan: str = substrait_json(Session(tables).con, query.sql, semantics=SEMANTICS)
+        plan: str = json.dumps(Session(tables).lift(query.sql).plan)
     except Exception as err:  # noqa: BLE001 - the plan is extra detail
         plan = f"(not produced: {err!r})"
     return Finding("checker", query.sql, dict(tables), f"memory cap: {e}", {"plan": plan}, case)
@@ -791,13 +885,16 @@ def search(
 
 
 def _encode(v: object) -> object:
-    """A table value as JSON: timestamps, dates and non-finite doubles tagged."""
+    """A table value as JSON: timestamps, dates, decimals and non-finite doubles
+    tagged."""
     if isinstance(v, dt.datetime):
         return {"ts": v.isoformat()}
     if isinstance(v, dt.date):
         return {"date": v.isoformat()}
     if isinstance(v, float) and not math.isfinite(v):
         return {"float": repr(v)}
+    if isinstance(v, Decimal):
+        return {"decimal": str(v)}
     return v
 
 
@@ -807,6 +904,8 @@ def _decode(v: object) -> object:
             return dt.datetime.fromisoformat(v["ts"])
         if "date" in v:
             return dt.date.fromisoformat(v["date"])
+        if "decimal" in v:
+            return Decimal(v["decimal"])
         return float(v["float"])
     return v
 

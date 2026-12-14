@@ -1,0 +1,17 @@
+{
+  "id": "U-2026-12-14-store-gate-row-d",
+  "date": "2026-12-14",
+  "decided_by": "user",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "Row D of the incremental store's gate counts what sverify's own code holds in the driver's process. The engine uses memory for its query within the limit the user sets, and the bar stays at 1.25 times.",
+  "issues": [
+    3821,
+    4124
+  ],
+  "amends": [
+    "F422"
+  ],
+  "source": "The maintainer's pick of 2026-12-14, \"sverify's own memory (Recommended)\", on ruling 461's question, given in the coordinator's session and relayed by the coordinator.",
+  "note": "The theory advisor did not see the answer itself. The other choice was the whole process, the engine included, as F422 wrote the row. The row as restated in ruling 461's note: the figure is the Python heap's peak and the Arrow pool's peak over the refreshes and any buffer a reader holds on sverify's behalf, less the sources' own tables (#1945); under protocol A it is at most 1.25 times at 4M rows what it is at 1M; at a fixed change of 1,000 rows, what a refresh adds after a load of 4M is at most 1.25 times what it adds after 1M; the engine's side is reported with no bar, and a refresh that does not finish within the limit the bench sets fails the row. A figure under 32 MB at both sizes passes as flat; that floor is the theory advisor's, and the posted table shows the raw figures."
+}

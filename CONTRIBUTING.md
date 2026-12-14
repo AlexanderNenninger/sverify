@@ -63,7 +63,7 @@ Read a claim and check it. The places to start:
 - the Lean theorems and what they assume ([what is proved](docs/proved-theorems.md),
   [the trusted base](docs/trusted-base.md), [the module map](docs/proofs.md));
 - the reference semantics and the decisions behind it
-  ([the reference semantics](docs/reference-semantics.md),
+  ([the reference semantics](docs/portable-semantics.md),
   [the decision log](docs/decisions.md));
 - the engine facts and their evidence
   ([how engine facts are judged](engines/README.md), `engines/<engine>/facts/`).
@@ -116,7 +116,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.10.1
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.11.0
     with:
       targets: pipelines/orders.py
 ```

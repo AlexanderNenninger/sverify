@@ -14,7 +14,7 @@ Layer: `Allowed`. Axioms: `propext`, `Classical.choice`, `Quot.sound`
 that is a statement about every allowed result. This theorem swaps it for
 `Rel.closedB`, a Boolean the checker computes on the plan's syntax: a plan
 is closed when each of its measures is order-free (`AggFn.orderFree`: the
-reference's value does not depend on the order of the rows, as for `SUM`,
+portable profile's value does not depend on the order of the rows, as for `SUM`,
 `AVG`, `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR`, which are rounded once from
 exact values) or sorts its rows. The open ones are `BIT_AND`, `BIT_OR`,
 `BIT_XOR`, `QUANTILE_CONT` and the black-box aggregates.

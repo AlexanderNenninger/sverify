@@ -49,6 +49,12 @@ record predates them. A node whose quarantining condition is a callable computes
 every restart; state the condition as an Ibis deferred (`_.amount >= 0`) or SQL to
 resume it.
 
+Snowflake's SQL writer is in the `sverify-snowflake` package
+([#3872](https://github.com/AlexanderNenninger/sverify/issues/3872)): install it with
+`pip install 'sverify[snowflake]'`. Without it, `to_sql(..., dialect="snowflake")`
+raises `EngineMissingError`. `from sverify.sql.snowflake import SNOWFLAKE` becomes
+`from sverify_snowflake.dialect import SNOWFLAKE`.
+
 `report.rewrites.rules` lists only the rules of the rewrite a run is given,
 and is empty where `report.rewrites.gate` is set. Code that read a rule there
 to learn what the analysis found reads the gate as well.
@@ -179,11 +185,11 @@ fact, upstream record or decision behind it.
 
 | Changelog entry (0.10.0) | Evidence |
 |---|---|
-| `round(x, d)` on DuckDB 2.0.1 gives the reference's value at a midpoint (#2825) | [`duckdb-round-digits-3`](../engines/duckdb/facts/duckdb-round-digits-3.json) |
+| `round(x, d)` on DuckDB 2.0.1 gives the portable profile's value at a midpoint (#2825) | [`duckdb-round-digits-3`](../engines/duckdb/facts/duckdb-round-digits-3.json) |
 | `atan2` of a zero and a non-positive `x` raises (#2787) | [`polars-atan2`](../engines/polars/facts/polars-atan2.json), [D76](decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result) |
 | Each engine states what a rerun gives (#2628) | each statement's facts, for example `duckdb-window-sum-order`, `polars-corr-degenerate-ungrouped`, `spark-zero-sign` |
 | A zero result is the engine's own member of the class (#2510) | `polars-zero-add`, `polars-min-max-zero`, `polars-zero-order`, `polars-zero-sign-streaming` |
-| A double `SUM` or `AVG` of zeros on Polars is the reference's `+0.0` (#3029) | [`polars-sum-negative-zero`](../engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](../engines/polars/facts/polars-literal-sign.json), ruling 367 |
+| A double `SUM` or `AVG` of zeros on Polars is the portable profile's `+0.0` (#3029) | [`polars-sum-negative-zero`](../engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](../engines/polars/facts/polars-literal-sign.json), ruling 367 |
 | Polars raises on non-ASCII text where engines differ (#2857) | the R3 probes in #2857 |
 
 These rest on sverify's own reading of a plan, so no engine fact applies:

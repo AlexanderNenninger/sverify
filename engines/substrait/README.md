@@ -1,7 +1,7 @@
 # Substrait's profile
 
 `Profile.substrait` states what Substrait's function YAMLs allow, their own
-looseness, as a profile beside the reference and the engines' profiles
+looseness, as a profile beside the portable semantics and the engines' profiles
 ([engine profiles](../../docs/engine-profiles.md)). Plans verify under
 it with `verify(semantics="substrait")`. There is no engine to run, so the
 plugin is sverify's own (`python/src/sverify/_builtin/substrait.py`).

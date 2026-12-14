@@ -52,7 +52,7 @@ def _in_dates(*days: int) -> bool:
 
 def _add_months(m: int, days: int) -> int:
     """`Time.addMonths`: the same day `m` months later, or that month's last
-    day; for dates within the reference's (`_in_dates`)."""
+    day; for dates within the portable profile's (`_in_dates`)."""
     if not _in_dates(days):
         return DAY_MAX + 1
     start = date(1970, 1, 1)

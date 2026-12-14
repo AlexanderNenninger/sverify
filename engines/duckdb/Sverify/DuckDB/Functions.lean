@@ -3,8 +3,10 @@ import Sverify.Core.Profile
 /-!
 # DuckDB's functions as a profile (#185)
 
-What DuckDB's scalar functions give, under its settings, as a diff against
-the reference (`Profile.duckdb`, from `engines/duckdb/facts/`), and the
+What DuckDB's scalar functions give, under its settings (`Profile.duckdb`,
+from `engines/duckdb/facts/`): DuckDB's own function where a fact records a
+difference from the reference, and elsewhere the reference's function,
+which is trusted and tested. The module also holds the
 functions the SQL printer writes through the lowering's entry
 (`BinFn.duckdbWritten`, `UnFn.duckdbWritten`). Definitions over the core alone,
 so the lowering's lemmas and the engine tables need not wait for the analysis;
@@ -142,9 +144,9 @@ logarithm of zero (R15). -/
 def duckUn (s : DuckDBSettings) : UnFn → Int → Option Outcome
   | .fmath f, x =>
     if s.ieeeOps ∧ f.apply x = none then some (.ok (.float (duckElementary f x))) else none
-  -- `round`, `round_even`, `ceil` and `round(x, d)` are the reference's: a negative
-  -- value that rounds to zero is IEEE's `-0.0` on both (duckdb-R15-round,
-  -- duckdb-round-digits-2, D75).
+  -- `round`, `round_even`, `ceil` and `round(x, d)` are the reference's, `round(x, d)`
+  -- as the SQL printer writes it (the formula at 1 to 22 digits, duckdb-round-digits-3):
+  -- a negative value that rounds to zero is IEEE's `-0.0` on both (duckdb-R15-round, D75).
   -- `CAST` of a double to an integer rounds half to even (duckdb-R9, ruling 284
   -- D2), where the reference truncates: the lowering truncates first.
   | .ftoi, x => some (DuckDBSQL.castOut (FloatCode.roundEven x))
@@ -163,9 +165,10 @@ def DuckDB.dtruncExcepted (k : Nat) (v : Value) : Bool :=
   | none => false
 
 variable [Boxes.Ambient]
-/-- **DuckDB's profile**, as a diff against the reference (`duckBin`,
-`duckUn`): what DuckDB 2.0 computes under the settings `s`, as probed
-(`sverify_dev.probe`). Functions not probed are taken to be the reference's.
+/-- **DuckDB's profile**: what DuckDB 2.0 computes under the settings `s`.
+Where a fact records a difference from the reference (`duckBin`, `duckUn`,
+probed by `sverify_dev.probe`), the profile states DuckDB's own function;
+elsewhere it takes the reference's function, which is trusted and tested.
 On decimals it states the SQL the printer writes (a cast to the plan's type
 around each operation, `TRUNC` before a cast to an integer, the exact cast to a
 double), not DuckDB's own decimal functions: those compensations are tested,

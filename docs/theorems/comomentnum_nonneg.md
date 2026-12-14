@@ -4,12 +4,12 @@ A variance's numerator is never negative.
 
 Lean: `Substrait.comomentNum_nonneg`, in
 [`core/Sverify/Core/FloatMoments.lean`](../../core/Sverify/Core/FloatMoments.lean).
-Layer: `eval`, the reference's value of the aggregate. Axioms: `propext`,
+Layer: `eval`, the portable profile's value of the aggregate. Axioms: `propext`,
 `Classical.choice`, `Quot.sound` ([the trusted base](../trusted-base.md)).
 
 ## What it says
 
-The reference computes `VAR_POP`, `STDDEV_POP` and the other moments of
+The portable semantics computes `VAR_POP`, `STDDEV_POP` and the other moments of
 doubles exactly (D30), as integers: `n · Σx² − (Σx)²` is `n²` times the
 population variance, which is `n` times the numerator `Σ(x − x̄)²`, with no
 rounding. This theorem says that number is not negative, by Lagrange's
@@ -31,7 +31,7 @@ theorem comomentNum_nonneg : ∀ cs : List Int, 0 ≤ comomentNum cs
 
 ## What it rules out
 
-- A negative variance or standard deviation in the reference, from
+- A negative variance or standard deviation in the portable semantics, from
   cancellation: the numerator is an exact integer, so there is none.
 
 ## What it does not cover
