@@ -15,8 +15,8 @@ below says so (polars-materialized-divisor):
   column can each reach the plan as one value, and the context source's columns are
   literals (D80).
 - M2: an expression that reads a held column through a field, `+`, `-`, `*`, `/`, a
-  negation or a cast of an integer to a double. Nothing else: Polars's simplifier drops
-  the column from `CASE`, `coalesce` and `fill_null` of literals.
+  negation, `abs` or a cast of an integer to a double. Nothing else: Polars's simplifier
+  drops the column from `CASE`, `coalesce` and `fill_null` of literals.
 - M3: a grouped aggregate's keys, which it writes one per group whatever its input
   holds, and the measures of a held argument. `min`, `max`, `first` and `mean` of a
   column held as one value stay one value.
@@ -38,6 +38,10 @@ namespace Polars
 def Expr.held (held : List Bool) : Expr → Bool
   | .field i => held.getD i false
   | .un .fneg a | .un .itof a => Expr.held held a
+  -- `abs` as the parser writes it (`Expr.absOf`): Polars's `abs` of a held column.
+  | .ifThen (.bin .lt a (.lit (.float 0))) (.un .fneg a₁) f =>
+    a₁ == a && (f == a || f == .ifThen (.bin .eq a (.lit (.float 0))) (.lit (.float 0)) a) &&
+      Expr.held held a
   | .bin .fadd a b | .bin .fsub a b | .bin .fmul a b | .bin .fdiv a b | .bin .fdivIeee a b =>
     Expr.held held a || Expr.held held b
   | _ => false

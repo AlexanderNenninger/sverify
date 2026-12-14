@@ -435,7 +435,8 @@ def thenEnv (env : List AVal) (ec : Option (Rat × Bool)) (c : Expr) : List AVal
 /-- Does `engine` divide by `b` through its reciprocal, `fl(x · fl(1/b))`? An engine whose
 table allows `RECIPROCAL` at `fp.div` `rounding` (Polars, for a length-1 divisor against a
 longer dividend, polars-scalar-divisor) may, and the plan shows which divisors it holds at
-the frame's height only through the flags `held` (`Rel.polarsHeld`, ruling 441). Every
+the frame's height only through the flags `held`, which are Polars's: its pass
+`Rel.polarsHeld` (ruling 441) computes them. Every
 other such division, IEEE division included (#3691), takes the reciprocal's bound, which
 `rule_div_le_recip` says also covers the exact kernel. The table decides, not the engine's
 name (#3572). -/
