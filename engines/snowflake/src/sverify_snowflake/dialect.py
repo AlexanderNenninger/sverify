@@ -84,6 +84,8 @@ from sverify.sql.core import (
     Lst,
     Unsupported,
     _timestamp_text,
+    parse_plan,
+    to_sql,
 )
 
 #: Where #1725 is: a UTC-zoned timestamp (an instant), which the writer has no map for yet.
@@ -141,8 +143,6 @@ class SnowflakeDialect(Dialect):
         the plan can be written. Written as the most permissive report would
         (no ties on a window's keys); what depends on the report is
         `to_sql`'s. A plan the writer cannot read is not refused here."""
-        from sverify.sql import parse_plan, to_sql
-
         try:
             parse_plan(plan)
         except Unsupported:
