@@ -32,7 +32,8 @@ writer reads its templates (`--lowering-table`, `SparkDialect.lowered`).
 `ftod`, a double to a decimal, is refused here (`refusing`, ruling 278): Spark's
 own cast rounds the double's shortest text (`1.005` to `1.01`), the reference the
 product `x · 10ˢ`, and `Profile.spark` states nothing of it (ruling 414). The writer
-keeps the dialect's `decimal_cast`, which rounds the product.
+keeps the dialect's `decimal_cast`, which rounds the product: a named rendering
+(`Lowering.sparkRenderings`, ruling 454).
 -/
 
 namespace Substrait
@@ -160,13 +161,24 @@ def Lowering.sparkRenderings : List Rendering :=
     { construct := "BinFn.substr", hook := "substring", facts := ["spark-substring"], test },
     { construct := "UnFn.bucket", hook := "date_bin", facts := ["spark-temporal-renderings"], test },
     { construct := "UnFn.strftime", hook := "strftime", facts := ["spark-temporal-renderings"], test },
+    -- A double cast to a decimal: the lowering refuses it (Spark's own cast rounds the
+    -- double's shortest text, ruling 278), and the writer rounds the double product half away
+    -- from zero, the reference's value, at 18 digits or fewer (ruling 454, H4).
+    { construct := "UnFn.ftod", hook := "decimal_cast", facts := ["spark-double-to-decimal"],
+      test := "engines/spark/tests/test_spark_decimal.py" },
     -- A named exception (ruling 369, R2): an aggregate the writer composes from a sort and a
     -- rank, which a plan's reads cannot label without demoting the group's `MIN` and `MAX`.
     { construct := "quantile_disc", hook := "quantile", exception := true,
       facts := ["spark-quantile", "spark-nan-order"],
       test := "python/tests/test_quantile_mode.py" } ]
 
-#guard Rendering.onNative Lowering.sparkRenderings sparkOn.coverage
+/-- The refused constructs a rendering stands for: those where Spark's profile states its
+own function (`sparkUn`'s `ftod`, `Spark.doubleToDecimal`, ruling 414), which the run path
+does not call. -/
+def Lowering.sparkStated (c : String) : Bool :=
+  c == "UnFn.ftod" && (sparkUn (.ftod 0) (.float 0)).isSome
+
+#guard Rendering.onNative Lowering.sparkRenderings sparkOn.coverage Lowering.sparkStated
 
 /-- The Spark table, exported: its entries that are not the native call. -/
 def Lowering.sparkTableJson : Lean.Json := LoweringExport.tableJson sparkOn

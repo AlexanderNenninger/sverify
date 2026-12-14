@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import ibis
@@ -22,6 +23,7 @@ from sverify.plan_json import Unsupported
 from sverify.profiles import sql_front_end
 from sverify.testing import LeanRaised
 from sverify_fabric import PLUGIN
+from sverify_fabric.preamble import script
 from sverify_fabric.sql import ASSUMES, RULES, lift_tsql, tsql
 
 MIN = -(2**31)
@@ -448,6 +450,39 @@ def test_a_preamble_target_missing_from_the_catalog_is_refused() -> None:
     schemas = {"CurProduct.Shipment0019": STRESS_PREAMBLE_SCHEMA["CurProduct.Shipment0019"]}
     with pytest.raises(Unsupported, match="CoreProduct.Payment0100, which the IF guards"):
         lift_tsql(STRESS_PREAMBLE, schemas)
+
+
+@pytest.mark.parametrize(
+    ("query", "opens"),
+    [
+        ("declare @held int = -1;", True),
+        ("  IF object_id(N'[S].[T]') is not null select 1;", True),
+        ("-- a note\n/* and a block */\n\tdeclare @held int = -1;", True),
+        ("/*x*/--y\n/**/declare @held int = -1;", True),
+        ("select 1", False),
+        ("-- declare", False),
+        ("/* declare", False),
+        ("/* a */ ; /* b */ if 1 = 1 select 1;", False),
+        ("", False),
+    ],
+)
+def test_a_preamble_opens_with_declare_or_if(query: str, opens: bool) -> None:
+    """The opening word is read past whitespace and comments, never from inside
+    a comment."""
+    assert (script(query) is not None) is opens
+
+
+@pytest.mark.parametrize(
+    "query",
+    [" " * 50_000 + ";", "/*" + "*//*" * 10_000, "--" * 50_000 + ";"],
+    ids=["spaces", "comments", "dashes"],
+)
+def test_a_long_opening_is_read_in_linear_time(query: str) -> None:
+    """Code-scanning alerts #2 and #3: these shapes backtracked exponentially
+    in the opening's old pattern."""
+    start = time.perf_counter()
+    assert script(query) is None
+    assert time.perf_counter() - start < 1
 
 
 @pytest.mark.parametrize(
