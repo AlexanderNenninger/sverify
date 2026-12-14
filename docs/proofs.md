@@ -19,7 +19,7 @@ the checker's internals, are in one file:
 
 Each theorem below is stated over one layer of the semantics, named in the
 Layer column: `eval`, `Rel.eval`'s result
-([the reference semantics](reference-semantics.md)); `OrderAllowed`, every
+([the reference semantics](portable-semantics.md)); `OrderAllowed`, every
 row order the reference allows; `Allowed`, every result `Rel.Allowed`
 allows; `AllowedP`, a profile's allowed results; `Bags`, results as
 multisets; `Equiv` and `Near`, results equal up to an observation or within a

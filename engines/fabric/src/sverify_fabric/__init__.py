@@ -4,7 +4,7 @@ computes it (`sverify_fabric.sql`), registered as the `ProfilePlugin`
 `tsql`.
 
 The Warehouse has no Lean profile, runner or writer: sverify reads its SQL
-and verifies the plan under the reference (ruling F370, C4).
+and verifies the plan under the portable semantics (ruling F370, C4).
 """
 
 from __future__ import annotations

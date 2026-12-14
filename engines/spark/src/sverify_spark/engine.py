@@ -281,7 +281,7 @@ def run(
             `deterministic` says), so windows run without a row-order
             tiebreak (see `sverify.engines.plan.to_sql`). Default False.
         finite: Check that no operation on finite doubles gives `±∞`, the
-            reference's precondition (#575); False for a plan verified
+            portable profile's precondition (#575); False for a plan verified
             under a profile that allows `±∞`, as Spark's does. Default True.
         issue_free: The plan's report found no runtime error in it, and
             its preconditions were checked on these tables: an as-of

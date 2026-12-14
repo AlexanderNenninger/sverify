@@ -1,28 +1,28 @@
 # `Rel.spark_sound`
 
 A plan Sverify has proved, lowered by Spark's generated table, returns the
-reference's rows on the model of Spark's functions under ANSI.
+portable profile's rows on the model of Spark's functions under ANSI.
 
 Lean: `Substrait.Rel.spark_sound`, in
 [`engines/spark/Sverify/Spark/Engine.lean`](../../engines/spark/Sverify/Spark/Engine.lean).
-Layer: `eval`, the reference's result for the plan. Axioms: `propext`,
+Layer: `eval`, the portable profile's result for the plan. Axioms: `propext`,
 `Classical.choice`, `Quot.sound` and `Substrait.FloatCode.exp_fin`, a float
 fact that [the trusted base](../trusted-base.md) lists as trusted.
 
 ## What it says
 
-Spark under ANSI raises where the reference raises. Sverify lowers the plan
+Spark under ANSI raises where the portable semantics raises. Sverify lowers the plan
 for Spark with a generated table (`Lowering.spark`): each function Spark
-computes its own way gets a template proved to give the reference's value
+computes its own way gets a template proved to give the portable profile's value
 under Spark's profile, on doubles (`floor` and `ceil`, which return a
 `BIGINT` on Spark). This theorem says that the lowered plan, run with Spark's
-functions where they do not raise (`Spark.impl`), gives the reference's rows.
+functions where they do not raise (`Spark.impl`), gives the portable profile's rows.
 The plan in the example needs no shim, and its route class is `exact`.
 
 It covers a plan whose every function the table lowers exactly, which is every
 plan but one with IEEE division. That one's entry raises at a zero divisor,
 where IEEE gives `±∞`, as Spark does under ANSI. Such a plan keeps every guard,
-and its theorem is `Rel.spark_sound_or_raises`: the reference's rows wherever
+and its theorem is `Rel.spark_sound_or_raises`: the portable profile's rows wherever
 Spark does not raise. `Engine.spark_sound` joins the two (`Engine.SparkSide`,
 ruling 277).
 
@@ -63,12 +63,12 @@ theorem Rel.spark_sound {cat : Catalog} (hcat : cat.WF) (hdbl : cat.Dbl) {A : St
   (`Rel.ExactOnB`): the plan calls no IEEE division.
 - `r'`, `hr`: the plan Spark's table lowers it to.
 - The conclusion: evaluating the lowered plan with Spark's functions where
-  they do not raise (`Spark.impl`) gives the same rows as the reference's
+  they do not raise (`Spark.impl`) gives the same rows as the portable profile's
   `Rel.eval`.
 
 ## What it rules out
 
-- A Spark result that differs from the reference's on data that meets the
+- A Spark result that differs from the portable profile's on data that meets the
   preconditions, for a plan Sverify proved.
 - A plan that may raise unchecked: `hm` allows only the issues the run
   checks first.
@@ -82,7 +82,7 @@ theorem Rel.spark_sound {cat : Catalog} (hcat : cat.WF) (hdbl : cat.Dbl) {A : St
 - Sverify's Spark SQL writer, which prints the lowered plan. The theorem is
   about Lean's evaluator over the lowered plan; the SQL's joins, windows,
   row numbering and CTEs are tested ([what a proved run covers](../trusted-base.md#what-a-proved-engine-run-covers)).
-- A plan with IEEE division: `Rel.spark_sound_or_raises`, the reference's
+- A plan with IEEE division: `Rel.spark_sound_or_raises`, the portable profile's
   rows where Spark does not raise.
 - A plan whose ties stay open or whose doubles Spark adds in another order:
   [`contract_sound_all`](contract_sound_all.md) and
@@ -121,7 +121,7 @@ print(report.verdict)
 
 The route to Spark is exact, and names the theorems: this one, and
 `Rel.spark_sound_or_raises` for the division's zero divisor
-(`on_division_by_zero`), where Spark raises as the reference does:
+(`on_division_by_zero`), where Spark raises as the portable semantics does:
 
 ```python
 route = routes.choose(report, "spark")

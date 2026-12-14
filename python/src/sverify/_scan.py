@@ -319,7 +319,7 @@ class Scan(Native):
         return out
 
     def to_arrow(self) -> pa.Table:
-        """The rows as an Arrow table in the scan's schema: the reference reader,
+        """The rows as an Arrow table in the scan's schema: the reader of the portable semantics,
         what an engine's scan of this descriptor must equal, as the default
         engine's runtime reads it (`Runtime.read`)."""
         from sverify._store import default_runtime

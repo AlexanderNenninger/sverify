@@ -164,8 +164,8 @@ things:
 
 The Ibis tables go through an in-memory Ibis DuckDB backend that views the
 Arrow tables. So Ibis's own `.to_pyarrow()` works, and contracts find a
-table's data. Tables store their doubles as the reference profile reads them
-([doubles under the reference profile](#doubles-under-the-reference-profile)).
+table's data. Tables store their doubles as the portable profile reads them
+([doubles under the portable profile](#doubles-under-the-portable-profile)).
 
 On DuckDB, sverify holds a Delta or Iceberg source as a scan
 (`sverify._scan.Scan`). A scan records the data files sverify keeps after
@@ -175,7 +175,7 @@ row position. DuckDB reads the scan as a view over `read_parquet`. The Ibis
 backend views the same files, so the table never passes through Python.
 
 DuckDB casts the scan's columns to the types it gives the Arrow schema, and
-a column that no file has is NULL. Doubles are read as the reference profile
+a column that no file has is NULL. Doubles are read as the portable profile
 has them. That also keeps DuckDB from trusting Parquet's NaN-free statistics
 ([`upstream/bugs/DD-4.json`](upstream/bugs/DD-4.json)). The other engines
 get the table as Arrow: `con.rows`, or an engine other than DuckDB, reads
@@ -204,7 +204,7 @@ On every engine, one plan adds up states and changes
 (`sverify._state.Merger`), and `substrait-check` checks that plan. The plan
 takes the union of two weighted tables and groups it by every column. It
 sums the weights and leaves out the groups of weight 0. Each engine's
-lowering groups rows as the reference compares them, so the merge gives the
+lowering groups rows as the portable semantics compares them, so the merge gives the
 same state on every engine (`python/tests/test_state.py` runs it on each).
 
 Two kinds of view have no merge plan:
@@ -344,13 +344,13 @@ Maven Central (2026-11-21), the newest delta-spark, 4.4.1, builds against
 Spark 4.2. The newest iceberg-spark-runtime, 1.12.0, builds against Spark
 4.1 ([#2140](https://github.com/AlexanderNenninger/sverify/issues/2140)).
 
-### Doubles under the reference profile
+### Doubles under the portable profile
 
 The core has IEEE's doubles, with both zeros and signed NaNs. Each profile
 chooses how to read them
 ([core, profiles and engines](core-and-profiles.md)).
 
-The reference profile compares doubles as users expect from SQL
+The portable profile compares doubles as users expect from SQL
 (PostgreSQL, DuckDB, Spark, Snowflake). In it, −0.0 equals 0.0, and every
 NaN is one NaN, equal to itself and above `inf` (`ONE_ZERO`, `ONE_NAN`,
 `NAN_IS_NAN`, NaN `GREATEST`). `-0.0 >= 0` is
@@ -358,7 +358,7 @@ TRUE, and `GROUP BY`, `DISTINCT`, joins, partitions and sorts put the two
 zeros together, and all NaNs together.
 
 Elsewhere a zero and a NaN are each one
-[class](reference-semantics.md#equivalence-classes): an engine may return
+[class](portable-semantics.md#equivalence-classes): an engine may return
 either zero and any NaN, and every proof covers each member. Each engine is
 made to agree:
 
@@ -376,7 +376,7 @@ Ibis expressions become Substrait directly, without SQL.
 and ported to Ibis 12. Upstream is Apache 2.0 and was last released for Ibis
 9. The producer writes the functions and encodings the Lean parser reads.
 Each operation means what
-[the Ibis frontend](reference-semantics.md#the-ibis-frontend) says, with
+[the Ibis frontend](portable-semantics.md#the-ibis-frontend) says, with
 Ibis's type promotions written as explicit casts. That makes plans typed:
 `qty > amount` compares as doubles.
 
@@ -517,7 +517,7 @@ they allow, on every order of the ties
 
 ## Modelling choices
 
-[How the model holds a plan](reference-semantics.md#how-the-model-holds-a-plan)
+[How the model holds a plan](portable-semantics.md#how-the-model-holds-a-plan)
 describes how the Lean model represents and evaluates a plan. It covers
 positional schemas, bags as lists, the parser's rewrites, overflow, strings,
 elementary functions and time.

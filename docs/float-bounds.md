@@ -2,7 +2,7 @@
 
 Doubles round. Sverify models them exactly where it can: comparisons, `MIN`
 and `MAX`. It computes `+ − × ÷` as the exact result rounded once
-([double arithmetic](reference-semantics.md#floating-point)), and `pow`,
+([double arithmetic](portable-semantics.md#floating-point)), and `pow`,
 `log` and the other libm functions with Lean's native `Float`. Proved
 error bounds cover the aggregates that add up doubles: `SUM`, `AVG`,
 `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR`.
@@ -87,7 +87,7 @@ The tolerances `τ` and `τ'` allow for the decoding of codes with more than
 partial sums (`floatPartial`, `floatCombine` in
 `analysis/Sverify/Analysis/Partition.lean`). So does
 `sverify.engines.run_sharded` with a `reproducible=` that accepts a
-tolerance on doubles. The reference adds all the doubles in one pass.
+tolerance on doubles. The portable semantics adds all the doubles in one pass.
 [`Shard.lean`](../float-bounds/FloatBounds/Shard.lean) bounds the difference
 from what the partial rows report:
 
@@ -119,7 +119,7 @@ partial rows, with exact rationals. `sverify.partition.apriori_tolerance`
 gives the bound before running, from a row cap and a bound on `|x|`. A
 bounded column is a plain copy of a split `SUM` or `AVG`, and an expression
 of one gets no bound. A `HAVING` that reads one may keep a group near its
-threshold that the reference drops (`Sharded.rows_exact`). The bound is
+threshold that the portable semantics drops (`Sharded.rows_exact`). The bound is
 about the two-phase plan as Lean evaluates it, with each shard adding its
 values in one pass.
 
@@ -160,7 +160,7 @@ results from any co-moment within `E` of `C`:
 
 ## In contracts
 
-The contract checker uses theorems about the reference's correctly rounded
+The contract checker uses theorems about the portable profile's correctly rounded
 sum (`floatSumCR_mem`, `floatAvgCR_mem` and `floatSumCR_sign` in
 `core/Sverify/Core/FloatExact.lean`). Their tolerances,
 `FloatCode.sumTolScaled` and `avgTolScaled`, are defined there as here.
@@ -169,7 +169,7 @@ sequential sum. The bounds cost a few integer operations per measure.
 
 - Signs are exact: a `SUM` or `AVG` of doubles `≥ 0` is `≥ 0`, and of
   doubles `≤ 0` is `≤ 0`.
-- The reference rounds the exact sum or mean once, and rounding is
+- The portable semantics rounds the exact sum or mean once, and rounding is
   monotone. So an `AVG` of finite doubles in `[lo, hi]` lies in `[lo, hi]`
   rounded, which is `[lo, hi]` itself where `lo` and `hi` are doubles. The
   mean of `cpu` in `[0, 100]` is in `[0, 100]` (`crBound`, `crBound_sound`,
@@ -206,7 +206,7 @@ sequential sum. The bounds cost a few integer operations per measure.
 - `sv.approx(cond, rel=1e-6)` relaxes each comparison of a column with a
   number `k` in `cond` by `rel · max(1, |k|)`. It is for a bound that is not
   a double, or for an engine whose order of additions differs from the
-  reference ([The engines' orders](#the-engines-orders-and-epsilon)). A
+  portable semantics ([The engines' orders](#the-engines-orders-and-epsilon)). A
   report hints at `sv.approx` when an exact claim fails only by rounding.
 
 A metrics rollup states its contract this way:
@@ -225,7 +225,7 @@ A route to an engine checks each postcondition that reads a double against
 the bound the checker proves on that column (`ε`, below).
 
 - The column has a finite bound and the postcondition reads its value
-  (`_.avg <= 100`). The claim is proved of the reference's exact value, and
+  (`_.avg <= 100`). The claim is proved of the portable profile's exact value, and
   the engine's value is only near it. The route refuses and names the
   exits: `sv.approx(...)` for the claim, or
   `sv.equivalent(floats=sv.within(...))` for the engines' tolerance.
@@ -244,7 +244,7 @@ the bound the checker proves on that column (`ε`, below).
   `sv.max_rows(n)` in `requires`, `sv.equivalent(floats="plan")`, or no
   tolerance.
 - A filter, grouping key or sort on a double may keep other rows on an
-  engine than on the reference. That happens where its threshold lies
+  engine than on the portable semantics. That happens where its threshold lies
   within the bound of the doubles' range (#568's threshold rule). The route
   refuses the whole plan, whether or not a postcondition reads the double.
   For a constant threshold, state a precondition that keeps the values away
@@ -266,9 +266,9 @@ runs both.
 
 ## The engines' orders and `epsilon`
 
-An engine may add a double `SUM` in another order than the reference. So a
+An engine may add a double `SUM` in another order than the portable semantics. So a
 contract's double `SUM` or `AVG` is `observed`: within a per-plan `ε` of a
-result the reference allows. `substrait-check --contract` reports `ε` per
+result the portable semantics allows. `substrait-check --contract` reports `ε` per
 output column (`"epsilon"`, `SubstraitLean/Epsilon.lean`).
 [`Epsilon.lean`](../float-bounds/FloatBounds/Epsilon.lean) proves the bound
 for every order the engine profiles allow (`sum_order`):
@@ -289,7 +289,7 @@ error of `s − c`. The first two steps are exact or nearly so, which keeps
 
 So two results of any of these orders are within twice the core's tolerance
 of each other. One of them is within the tolerance plus `u` of the
-reference's correctly rounded sum, which `"epsilon"` reports.
+portable profile's correctly rounded sum, which `"epsilon"` reports.
 
 Integers add exactly. Where every value is an integer and
 `Σ |xᵢ| ≤ 2⁵³`, every partial sum is an integer binary64 holds. So every
@@ -306,7 +306,7 @@ These theorems give the values of `"epsilon"`:
 | Theorem | `"epsilon"` |
 |---|---|
 | `epsilon_sum`, `epsilon_avg` | two engine orders: `2 · sumTolScaled N Bs`, `2 · avgTolScaled N Bs`, scaled by `2¹⁰⁷⁴` |
-| `epsilon_sum_cr`, `epsilon_avg_cr` | `"abs"`, an engine order against the reference: `sumTolScaled N Bs + u · N · Bs`, `avgTolScaled N Bs + u · Bs` |
+| `epsilon_sum_cr`, `epsilon_avg_cr` | `"abs"`, an engine order against the portable semantics: `sumTolScaled N Bs + u · N · Bs`, `avgTolScaled N Bs + u · Bs` |
 | `epsilon_sum_rel` | `"rel"` of a `SUM` of values of one sign: `2γ/(1 − γ)`, `γ = γ n` |
 | `epsilon_avg_rel` | `"rel"` of an `AVG` of values of one sign whose mean is at least `2⁻¹⁰²²` in magnitude: `γ = γ (n + 2)` |
 
@@ -332,8 +332,8 @@ rows of DuckDB and Polars cite `StdModel.epsilon_sum`
 
 ### Against the correctly rounded sum
 
-The reference's `SUM` of doubles is the exact sum of the values rounded once
-([float aggregates](reference-semantics.md#aggregates-of-doubles)). Its `AVG` is the
+The portable profile's `SUM` of doubles is the exact sum of the values rounded once
+([float aggregates](portable-semantics.md#aggregates-of-doubles)). Its `AVG` is the
 exact mean rounded once (`floatSumCR`, `floatAvgCR`,
 [`FloatExact.lean`](../core/Sverify/Core/FloatExact.lean)). The core
 computes them on integers, since every finite double is a multiple of
@@ -348,12 +348,12 @@ bounds as theorems about the correctly rounded sum.
 An engine's result is then within its order's bound of the exact sum, plus
 `u` of it:
 
-| Theorem | Distance to the reference |
+| Theorem | Distance to the portable semantics |
 |---|---|
 | `epsilon_sum_cr` | `sumTolScaled N Bs + u · N · Bs`, scaled by `2¹⁰⁷⁴` |
 | `epsilon_avg_cr` | `avgTolScaled N Bs + u · Bs`, scaled by `2¹⁰⁷⁴` |
 
-`float-bounds` cannot see the core's definitions. So the reference's value
+`float-bounds` cannot see the core's definitions. So the portable profile's value
 enters these theorems as a hypothesis, `|r − Σ| ≤ u · |Σ|`, which
 `ofExact_rel` proves of it.
 `test_duckdb_is_within_the_bound_of_the_correctly_rounded_sum`
@@ -365,7 +365,7 @@ Python's `math.fsum`.
 `"epsilon_by_engine"` carries each column's `ε` through the double
 arithmetic between the aggregates and the output (forward mode).
 [`Propagate.lean`](../float-bounds/FloatBounds/Propagate.lean) proves the
-rules. The reference rounds the exact result `z` of its inputs once, and the
+rules. The portable semantics rounds the exact result `z` of its inputs once, and the
 engine rounds `z'` of its own. `StdModel.transfer` adds the two roundings to
 the difference `Δ` of the exact results. With `|a| ≤ ma`, `|b| ≤ mb`:
 
@@ -388,7 +388,7 @@ the comparison is marked proved.
 
 A comparison whose ranges meet can still be decided on the data.
 [`Margin.lean`](../float-bounds/FloatBounds/Margin.lean) bounds a group's
-sum against the reference's from its own row count `n` and `Σ |xᵢ|`, in any
+sum against the portable profile's from its own row count `n` and `Σ |xᵢ|`, in any
 order an engine adds. The bound is `(γₙ + u) · Σ(|xᵢ| + tiny)`
 (`StdModel.epsilon_group`).
 
@@ -397,11 +397,11 @@ The engine computes a check per group from its `SUM(ABS(x))` `A`:
 check is exact in doubles but for its two roundings. A group that passes is
 farther than twice the bound from `t` (`StdModel.check_sound`). So every
 evaluation of its sum, the check's and the filter's, lies on the
-reference's side of `t` (`margin_sound`, `StdModel.margin_check`). The
+portable profile's side of `t` (`margin_sound`, `StdModel.margin_check`). The
 factor 2 covers an engine that computes the sum twice, in two orders.
 
 An `AVG`'s threshold has the same check over `n`. The engine's mean is
-within `(γₙ + 4u) · Σ(|xᵢ| + tiny) / n` of the reference's
+within `(γₙ + 4u) · Σ(|xᵢ| + tiny) / n` of the portable profile's
 (`StdModel.epsilon_group_avg`). The check is
 `|fl(v − t)| > fl(cₙ · fl(fl(A + n · tiny) / n))`, `cₙ = (8n + 32) · 2⁻⁵³`
 (`StdModel.check_sound_avg`, `StdModel.margin_check_avg`).
@@ -415,7 +415,7 @@ aggregate.
 
 The checker writes the check as a plan of its own (`Rel.marginCheck`,
 `"margin_checks"` of `--contract`). Given the check, the threshold filter it
-covers keeps the reference's rows. `Report.run` runs the check on the
+covers keeps the portable profile's rows. `Report.run` runs the check on the
 engine before the plan. A flagged group refuses the run with a
 `PreconditionError` that counts the flagged groups. Verified with
 `on_inferred="warn"`, the run gives a warning that counts them, and the
@@ -427,7 +427,7 @@ bound as `"per_group"`, in place of a missing `"abs"`
 (`StdModel.epsilon_group`).
 
 Each column whose range leaves out zero also has a relative bound: `ε` over
-the least magnitude of the reference's value. A difference of nearly equal
+the least magnitude of the portable profile's value. A difference of nearly equal
 values has a range that reaches zero and gets no relative bound:
 cancellation loses relative accuracy, and the report does not claim it.
 
@@ -455,7 +455,7 @@ without a shape in `SumOrder`:
   `SCALED_CONSTANT` (`FloatSumsK.sumOrder`).
 
 Both take the values to be doubles' codes (`FloatCode.Dbl`, ruling 268),
-which the reference keeps (`Rel.eval_dbl`, `Expr.eval_dbl`).
+which the portable semantics keeps (`Rel.eval_dbl`, `Expr.eval_dbl`).
 
 `exp` is the platform's `libm` on both sides, and IEEE 754 does not require
 `libm` to round correctly. `NativeLink.exp` trusts it to one ulp. That is
@@ -526,12 +526,12 @@ difference has no lower end from them.
 ## Generic properties of statistical aggregates
 
 An engine's `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR` have the generic
-properties (`StatProps`, [reference
-semantics](reference-semantics.md#statistical-aggregates)). The reference's
+properties (`StatProps`, [portable
+semantics](portable-semantics.md#statistical-aggregates)). The portable profile's
 own value is the exact moments rounded once
-([statistical aggregates](reference-semantics.md#statistical-aggregates)),
+([statistical aggregates](portable-semantics.md#statistical-aggregates)),
 within half an ulp of the exact value. So an engine is within these bounds
-plus that half ulp of the reference (`Epsilon.statEps`).
+plus that half ulp of the portable profile's value (`Epsilon.statEps`).
 
 [`CoreKappa.lean`](../float-bounds/FloatBounds/CoreKappa.lean) proves the
 properties of Lean's native two-pass results. `core_var_k`, `core_cov_k` and
@@ -593,7 +593,7 @@ variance is `1`. Welford's bound on the variance is about
 `32 · 10⁶ · 1.1 · 10⁻¹⁶ · 10⁶ ≈ 3.6 · 10⁻³`. The parallel bound is about
 `1.6 · 10⁻²`, and two-pass's about `10⁻⁶`.
 
-DuckDB's own results have the properties the reference allows.
+DuckDB's own results have the properties the portable semantics allows.
 [`Chan.lean`](../float-bounds/FloatBounds/Chan.lean) and
 [`ChanCorr.lean`](../float-bounds/FloatBounds/ChanCorr.lean) prove them for
 Welford's update with Chan's merge in any tree, as DuckDB computes them:
@@ -604,9 +604,9 @@ Welford's update with Chan's merge in any tree, as DuckDB computes them:
 | `core_var_chan` | `VAR_*` is `≥ 0` and within `varTol` (`STDDEV_*` follows by `core_stddev`) |
 | `core_cov_chan` | `COVAR_*` is within `covTol` |
 | `corr_duck_le`, `core_corr_chan` | DuckDB's `CORR`, `COVAR_POP / (STDDEV_POP_x · STDDEV_POP_y)` from three states, is at most `1 + 3E/L + 8u` |
-| `epsilon_var_cr` | `"abs"` of a `VAR_*` against the reference: `varTol + u · abs(S / d)` |
-| `epsilon_stddev_cr` | `"abs"` of a `STDDEV_*` against the reference: `√τ + u (√V + √τ) + 2u · tiny + u √V`, `τ = varTol`, `V = S / d` |
-| `epsilon_cov_cr` | `"abs"` of a `COVAR_*` against the reference: `covTol + u · abs(C / d)` |
+| `epsilon_var_cr` | `"abs"` of a `VAR_*` against the portable semantics: `varTol + u · abs(S / d)` |
+| `epsilon_stddev_cr` | `"abs"` of a `STDDEV_*` against the portable semantics: `√τ + u (√V + √τ) + 2u · tiny + u √V`, `τ = varTol`, `V = S / d` |
+| `epsilon_cov_cr` | `"abs"` of a `COVAR_*` against the portable semantics: `covTol + u · abs(C / d)` |
 
 `vEval_nonneg` needs two facts of IEEE rounding beyond the standard model.
 Rounding is monotone (`StdModel.Mono`), and doubles are multiples of
@@ -671,7 +671,7 @@ bound on the variance. `CORR` has no bound: its error grows as a side's
 variance shrinks, and ranges give no lower bound on a variance.
 
 Snowflake's textbook formula on values shifted by their group's mean is the
-corrected two-pass algorithm. The shift keeps the reference's value
+corrected two-pass algorithm. The shift keeps the portable profile's value
 (`momentNum_shift`).
 [`CorrTwoPass.lean`](../float-bounds/FloatBounds/CorrTwoPass.lean) bounds
 the algorithm for any shift `c` and any summation order (`StdModel.Summed`).

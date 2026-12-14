@@ -26,7 +26,7 @@
   "description": [
     "`named_struct('x', 1, 'y', NULL) = named_struct('x', 1, 'y', NULL)` is true, not NULL: struct and array equality treat NULL fields and elements as equal (the ordering's comparison). Structs order field by field with a NULL field lowest; grouping puts equal structs, NULL fields included, in one group. NaN fields and elements are equal to NaN."
   ],
-  "reference": "Equality is structural, and list equality treats NULLs as equal, as grouping does (reference-semantics.md, \"Equality for grouping\" and Nested). Spark is native.",
+  "reference": "Equality is structural, and list equality treats NULLs as equal, as grouping does (portable-semantics.md, \"Equality for grouping\" and Nested). Spark is native.",
   "status": "no-finding",
   "evidence": "probe",
   "provenance": [

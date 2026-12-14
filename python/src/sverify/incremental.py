@@ -580,7 +580,7 @@ def _refuse_schema(plan: str, tables: Mapping[str, pa.Table], source: str | None
 MEANING_CHANGES: tuple[str, ...] = ("D71", "D74", "#3072", "#3920", "D57")
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
-changes a value of the reference or narrows what it allows (its section in
+changes a value of the portable semantics or narrows what it allows (its section in
 `docs/decisions.md` says `Recomputes sinks: yes`), `"#1702"` for the fix of a
 wrong result of a lowering or a shim. A decision that only opens a choice
 leaves the stored rows among the allowed results and is not recorded. The

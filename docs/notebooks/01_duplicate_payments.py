@@ -573,10 +573,10 @@ def _(mo):
     production. The node's plan is the one Lean checked. Sverify runs that
     plan on each engine through the engine's own translation. The
     translation keeps Lean's semantics or refuses the plan: NULL keys never
-    match, integers don't wrap around, and ties stay open as the reference
+    match, integers don't wrap around, and ties stay open as the portable semantics
     leaves them.
 
-    Lean's reference profile is the reference, one of the
+    Lean's portable profile is the portable semantics, one of the
     [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#terminology).
     [The engines](https://github.com/AlexanderNenninger/sverify/blob/main/docs/stability.md#engines) lists which engines run plans, each with a profile
     of its own. With `route="auto"`, `refresh` also says how the proof reaches

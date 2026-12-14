@@ -13,7 +13,7 @@ The tables below are generated from the TOML and `status.json` by
 merge; [INDEX.md](INDEX.md) lists every query with its status. As of
 2026-11-07 the earlier prose of this file, written when DataFusion was the
 reference, is retired: what the reference computes is in
-[docs/reference-semantics.md](../docs/reference-semantics.md) and
+[docs/portable-semantics.md](../docs/portable-semantics.md) and
 [docs/core-semantics.md](../docs/core-semantics.md), what each engine does
 is in its facts under `engines/<engine>/facts/`
 ([how facts are judged](../engines/README.md)), and the cross-engine pitfalls are in [pitfalls.toml](pitfalls.toml) and

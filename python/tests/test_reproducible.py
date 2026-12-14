@@ -200,7 +200,9 @@ def test_a_sink_states_what_a_rerun_must_reproduce(tmp_path) -> None:
     uncapped = mean_amount(orders).write(
         DeltaSink(str(tmp_path / "uncapped"), reproducible=tolerance)
     )
-    with pytest.raises(RouteError, match="mean has no bound on its distance to the reference"):
+    with pytest.raises(
+        RouteError, match="mean has no bound on its distance to the portable profile's value"
+    ):
         uncapped.refresh(engine="polars")
     loose = capped_mean(orders).write(DeltaSink(str(tmp_path / "loose"), reproducible=tolerance))
     out = loose.refresh(engine="polars", route="auto")
