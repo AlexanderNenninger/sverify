@@ -473,16 +473,54 @@ def superseded_citations(docs: dict[Path, Fact], root: Path = ROOT) -> list[str]
     }
     if not stale:
         return []
-    cited = re.compile(r'"(' + "|".join(map(re.escape, sorted(stale))) + r')"')
-    sources = subprocess.run(
-        ["git", "ls-files", "*.lean"], cwd=repo, capture_output=True, text=True, check=True
-    ).stdout.split()
-    problems = []
-    for name in sources:
-        for n, line in enumerate((repo / name).read_text(encoding="utf-8").splitlines(), 1):
-            for m in cited.finditer(line):
-                problems.append(f"{name}:{n}: cites {m[1]}, superseded by {stale[m[1]]}")
-    return problems
+    quoted = [a for i in sorted(stale) for a in ("-e", f'"{i}"')]
+    found = subprocess.run(
+        ["git", "grep", "-n", "-o", "-F", *quoted, "--", "*.lean"],
+        cwd=repo, capture_output=True, text=True, check=False,
+    ).stdout.splitlines()  # fmt: skip
+    return [
+        f"{name}:{n}: cites {i}, superseded by {stale[i]}"
+        for name, n, i in (hit.replace('"', "").split(":", 2) for hit in found)
+    ]
+
+
+#: The statuses that claim the profile, a writer or a setting acts on the fact.
+DECISIONS = ("decided", "shimmed", "workaround", "deviation")
+
+#: Where a fact counts as acted on: a Lean or Python source, the snapshot of Lean's
+#: tables (which carries the rows' citations), or an upstream bug that reports it. Not
+#: the facts, their replays or the docs.
+USES = ("*.lean", "*.py", "python/src/sverify/_lean_tables/*.json", "docs/upstream/bugs/*.json")
+#: A fact's id as it appears in a source (POSIX ERE, for `git grep`).
+_ID = "[a-z]+-[A-Za-z0-9_.-]*[A-Za-z0-9]"
+
+
+def uncited_decisions(docs: dict[Path, Fact], root: Path = ROOT) -> list[str]:
+    """The facts whose status claims a decision but that nothing acts on (#3610): no
+    row, writer, setting, test or upstream report names them, only the facts and the
+    docs. Such a fact is either stale, or the code that acts on it doesn't say so."""
+    repo = root.parent
+    claims = {
+        f["id"]: path
+        for path, f in docs.items()
+        if f["status"] in DECISIONS and "superseded_by" not in f
+    }
+    if not claims:
+        return []
+    # Every id-shaped word of the sources, in one `git grep`: a quarter of the time
+    # reading them in Python takes.
+    cited = set(
+        subprocess.run(
+            ["git", "grep", "-h", "-o", "-I", "-E", _ID, "--", *USES, ":!*/replay/*"],
+            cwd=repo, capture_output=True, text=True, check=False,
+        ).stdout.split()
+    )  # fmt: skip
+    return [
+        f"{path.relative_to(repo).as_posix()}: {i} is {docs[path]['status']}, "
+        "but no row or source cites it"
+        for i, path in sorted(claims.items())
+        if i not in cited
+    ]
 
 
 Coverage = dict[str, dict[str, list[str]]]
@@ -605,7 +643,12 @@ def main(argv: list[str] | None = None) -> None:
         print(f"wrote {TRACKING}")
         return
     docs = load()
-    problems = validate(docs) + profile_problems(docs) + superseded_citations(docs)
+    problems = (
+        validate(docs)
+        + profile_problems(docs)
+        + superseded_citations(docs)
+        + uncited_decisions(docs)
+    )
     if problems:
         sys.exit("\n".join(problems))
     if args.strict:
