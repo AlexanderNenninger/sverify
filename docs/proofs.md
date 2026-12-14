@@ -426,6 +426,7 @@ and CI runs that build as the guard. The modules below import it as
 | Module | Job |
 |---|---|
 | `Polars/Tables.lean` | Polars's choice table and observation rows, refining the core |
+| `Polars/Held.lean` | Which columns Polars holds at the frame's height (`Rel.polarsHeld`, ruling 441): a division by one is exact, and `Epsilon.exprEps` reads them. No theorems: the rules are polars-materialized-divisor's |
 | `Polars/Shims.lean` | The Polars shims, proved against a model of Polars's functions. It imports the profile, never the reverse |
 | `Polars/Profile.lean` | `Profile.polars`, the semantics `semantics="polars"` will check under (pending, #2545): its floored `//` and `%` (`Polars.floorDiv`, `Polars.floorMod`), its rescale (`Polars.rescaleEven`), and `round` and `ceil` with IEEE's `-0.0` |
 | `Polars/LoweringLemmas.lean` | The truncating `//` and `%` from Polars's floored ones, and `>>` and `<<` in Polars's 64-bit functions, on every value (`Polars.idiv_agree`, `Polars.imod_agree`, `Polars.bit_shr_agree`, `Polars.bit_shl_agree`) |

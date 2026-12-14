@@ -1,5 +1,6 @@
 import SubstraitLean.ShardCheck
 import SubstraitLean.EngineTables
+import Sverify.Polars.Held
 import Sverify.Core.MarginCheck
 import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
@@ -220,8 +221,9 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
   reciprocal (`fl(x · fl(1/y))`, polars-scalar-divisor): `(εa / lb)(1 + u)² +
   (3u + u²)(ma / lb) + (u (1 + u)(ma + εa) + 2u) t` (`rule_div_recip`), stated only where
   `lb ≥ t`, so `1 / y` is finite. It is at least `rule_div`'s term by term
-  (`rule_div_le_recip`). The plan does not show a divisor's length (#3690), so every
-  Polars division takes it, IEEE division too (#3691), and the exact kernel is covered;
+  (`rule_div_le_recip`). A divisor Polars holds at the frame's height divides exactly
+  (`Rel.polarsHeld`, ruling 441); every other Polars division takes it, IEEE division
+  too (#3691);
 * `abs`, negation: `εa` (`rule_abs`); `FLOOR`, `CEIL`, `ROUND`: `εa + 1`
   (`rule_floor`, `rule_ceil`, `rule_round`); a cast to an integer: `εa + 2`
   (`rule_trunc`); `sqrt` of `a ≥ εa`: `Δ (1 + u) + 2u (√ha + t)`,
@@ -430,15 +432,27 @@ that, say, a mean guarded by `0 < count` reads a count of at least one. -/
 def thenEnv (env : List AVal) (ec : Option (Rat × Bool)) (c : Expr) : List AVal :=
   if exactP ec then c.refine env else env
 
+/-- Does `engine` divide by `b` through its reciprocal, `fl(x · fl(1/b))`? An engine whose
+table allows `RECIPROCAL` at `fp.div` `rounding` (Polars, for a length-1 divisor against a
+longer dividend, polars-scalar-divisor) may, and the plan shows which divisors it holds at
+the frame's height only through the flags `held`, which are Polars's: its pass
+`Rel.polarsHeld` (ruling 441) computes them. Every
+other such division, IEEE division included (#3691), takes the reciprocal's bound, which
+`rule_div_le_recip` says also covers the exact kernel. The table decides, not the engine's
+name (#3572). -/
+def reciprocal (es : List EngineProfile) (engine : String) (held : List Bool) (b : Expr) : Bool :=
+  divRecip es engine && !Polars.Expr.held held b
+
 /-- How far an engine's value of `e` may be from the reference's, from the
 columns' errors `cols` (`none`: not bounded), and whether a rule of
-`Propagate.lean` proves it. -/
+`Propagate.lean` proves it. `held` flags the columns an engine holds at the frame's
+height (`reciprocal`); without it no column is, which errs to the reciprocal's bound. -/
 def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols : List (Option (Rat × Bool))) :
-    Expr → Option (Rat × Bool)
-  | .lit _ => some (0, true)
-  | .field i => cols.getD i none
-  | .un .fneg a => exprEps es engine env cols a
-  | .un .itof a => (exprEps es engine env cols a).bind fun (x, p) =>
+    Expr → (held : List Bool := []) → Option (Rat × Bool)
+  | .lit _, _ => some (0, true)
+  | .field i, _ => cols.getD i none
+  | .un .fneg a, held => exprEps es engine env cols a held
+  | .un .itof a, held => (exprEps es engine env cols a held).bind fun (x, p) =>
     if x == 0 then some (0, p) else none
   -- D52: a source mark. The source's construct is within `k · 2⁻⁵³` of the
   -- plan's value, relatively (`DuckAgg.avgBigint_nearRel` for `avg(BIGINT)`):
@@ -448,30 +462,24 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
   -- band widens to the range plus `x` (`rule_mark`, ruling 432); with `x = 0` it is the
   -- band alone. Proved by the theorem that states the band (ruling 85) and `rule_mark`,
   -- where the argument's bound is proved.
-  | .un (.approx k) a => (exprEps es engine env cols a).bind fun (x, p) => do
+  | .un (.approx k) a, held => (exprEps es engine env cols a held).bind fun (x, p) => do
     let m ← doubleMag env a
     return (x + (k : Rat) * unitRound * (m + x) + pow2 (-1074), p)
-  | .bin .lt a b | .bin .eq a b => do
+  | .bin .lt a b, held | .bin .eq a b, held => do
     -- `rule_threshold`: where the ranges, widened by `ε`, do not straddle, the
     -- comparison has one outcome on both sides.
-    let (ea, pa) ← exprEps es engine env cols a
-    let (eb, pb) ← exprEps es engine env cols b
+    let (ea, pa) ← exprEps es engine env cols a held
+    let (eb, pb) ← exprEps es engine env cols b held
     if ea == 0 && eb == 0 then return (0, pa && pb)
     let (la, ha) ← rangeOf env a
     let (lb, hb) ← rangeOf env b
     guard (ha + ea < lb - eb || hb + eb < la - ea)
     return (0, pa && pb)
-  | e@(.bin f a b) => do
-    let (ea, pa) ← exprEps es engine env cols a
-    let (eb, pb) ← exprEps es engine env cols b
+  | e@(.bin f a b), held => do
+    let (ea, pa) ← exprEps es engine env cols a held
+    let (eb, pb) ← exprEps es engine env cols b held
     let u := unitRound
-    -- An engine whose table allows `RECIPROCAL` at `fp.div` `rounding` (Polars, for a
-    -- length-1 divisor against a longer dividend, polars-scalar-divisor) may multiply by the
-    -- reciprocal, and the plan does not show the divisor's length: a projected constant
-    -- reaches the division as a column (#3690). So every such division, IEEE division
-    -- included (#3691), takes the reciprocal's bound, which `rule_div_le_recip` says also
-    -- covers the exact kernel. The table decides, not the engine's name (#3572).
-    let recip := (f == .fdiv || f == .fdivIeee) && divRecip es engine
+    let recip := (f == .fdiv || f == .fdivIeee) && reciprocal es engine held b
     match f with
     | .fadd | .fsub =>
       if ea == 0 && eb == 0 then return (0, pa && pb)
@@ -512,9 +520,9 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
       if ea == 0 && eb == 0 && extra == 0 then return (0, pa && pb && !inexact e)
       guard (ea == 0 && eb == 0)
       return (elemErr extra (← resultMag env e), false)
-  | .un (.fmath .sqrt) a => do
+  | .un (.fmath .sqrt) a, held => do
     -- `rule_sqrt`: correctly rounded on both sides.
-    let (ea, pa) ← exprEps es engine env cols a
+    let (ea, pa) ← exprEps es engine env cols a held
     if ea == 0 then return (0, pa)
     let (la, ha) ← rangeOf env a
     guard (la - ea ≥ 0)
@@ -524,25 +532,25 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let d := if s > 0 then min d1 (ea / s) else d1
     let u := unitRound
     return (d * (1 + u) + 2 * u * (sqrtUp ha + tiny), pa)
-  | .un .ffloor a | .un .fceil a | .un .fround a | .un .froundEven a => do
+  | .un .ffloor a, held | .un .fceil a, held | .un .fround a, held | .un .froundEven a, held => do
     -- `rule_floor`, `rule_ceil`, `rule_round`: a step of one.
-    let (ea, pa) ← exprEps es engine env cols a
+    let (ea, pa) ← exprEps es engine env cols a held
     if ea == 0 then return (0, pa)
     return (ea + 1, pa)
-  | .un .ftoi a => do
+  | .un .ftoi a, held => do
     -- `rule_trunc`: each side within one of its input.
-    let (ea, pa) ← exprEps es engine env cols a
+    let (ea, pa) ← exprEps es engine env cols a held
     if ea == 0 then return (0, pa)
     return (ea + 2, pa)
-  | .un (.fmath .exp) a => do
+  | .un (.fmath .exp) a, held => do
     -- `rule_exp`: the platform's `libm` on both sides, one ulp each.
-    let (ea, pa) ← exprEps es engine env cols a
+    let (ea, pa) ← exprEps es engine env cols a held
     let ha ← hiOf env a
     let u := unitRound
     guard (ha + ea ≤ 709)
     return (ea * expUp (ha + ea) * (1 + 2 * u) + 4 * u * (expUp ha + tiny), pa)
-  | e@(.un _ a) => do
-    let (ea, pa) ← exprEps es engine env cols a
+  | e@(.un _ a), held => do
+    let (ea, pa) ← exprEps es engine env cols a held
     let extra ← opExtra es engine e
     -- Spark's `sin`, `cos` and `tan` are bounded for arguments up to `trigArgMax`.
     if extra != 0 then
@@ -552,23 +560,23 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     if ea == 0 && extra == 0 then return (0, pa && !inexact e)
     if ea == 0 then return (elemErr extra (← resultMag env e), false)
     none
-  | .ifThen c@(.bin .lt a (.lit (.float 0))) t@(.un .fneg a₁) f => do
+  | .ifThen c@(.bin .lt a (.lit (.float 0))) t@(.un .fneg a₁) f, held => do
     -- `abs` as the parser writes it (`Expr.absOf`), or a bound's `|x|`:
     -- `rule_abs`, whatever the sign of `a`.
     if a₁ == a && (f == a || f == .ifThen (.bin .eq a (.lit (.float 0))) (.lit (.float 0)) a) then
-      let (ea, pa) ← exprEps es engine env cols a
+      let (ea, pa) ← exprEps es engine env cols a held
       return (ea, pa)
-    let ec := exprEps es engine env cols c
-    let et ← exprEps es engine (thenEnv env ec c) cols t
-    let ef ← exprEps es engine env cols f
+    let ec := exprEps es engine env cols c held
+    let et ← exprEps es engine (thenEnv env ec c) cols t held
+    let ef ← exprEps es engine env cols f held
     return (max et.1 ef.1, et.2 && ef.2 && exactP ec)
-  | .ifThen c t f => do
-    let ec := exprEps es engine env cols c
-    let et ← exprEps es engine (thenEnv env ec c) cols t
-    let ef ← exprEps es engine env cols f
+  | .ifThen c t f, held => do
+    let ec := exprEps es engine env cols c held
+    let et ← exprEps es engine (thenEnv env ec c) cols t held
+    let ef ← exprEps es engine env cols f held
     -- A condition that may differ between engines may pick the other branch.
     return (max et.1 ef.1, et.2 && ef.2 && exactP ec)
-  | .hof _ _ _ => none
+  | .hof _ _ _, _ => none
 
 /-- `x / 49` and `x` IEEE-divided by `49`, for `x = 98`, as Polars and DuckDB divide them. -/
 private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : Expr) : Option Rat :=
@@ -668,7 +676,7 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
   | .read t => some ((List.range (cat t).arity).map fun _ => some (0, true))
   | .values n _ => some ((List.range n).map fun _ => some (0, true))
   | .filter r c => (colEps es engine cat A F T r).map fun cs =>
-      keepIf (exactP (exprEps es engine (r.aeval cat A F T) cs c) ||
+      keepIf (exactP (exprEps es engine (r.aeval cat A F T) cs c (r.polarsHeldOver cat)) ||
         marginCovered es engine cat (r.aeval cat A F T) cs r c) cs
   | .orderBy r keys => (colEps es engine cat A F T r).map fun cs =>
       keepIf (keys.all fun k => exactP (cs.getD k.col none)) cs
@@ -698,13 +706,15 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
           sort.all fun k => exactP (cs.getD k.col none)) cs ++
         fns.map fun _ => none
   | .project r xs => (colEps es engine cat A F T r).map fun cs =>
-      cs ++ xs.map (exprEps es engine (r.aeval cat A F T) cs)
+      let held := r.polarsHeldOver cat
+      cs ++ xs.map fun x => exprEps es engine (r.aeval cat A F T) cs x held
   | .aggregate r gs ms => (colEps es engine cat A F T r).map fun cs =>
       let env := r.aeval cat A F T
-      let keys := gs.all fun g => exactP (exprEps es engine env cs g)
+      let held := r.polarsHeldOver cat
+      let keys := gs.all fun g => exactP (exprEps es engine env cs g held)
       keepIf keys <| gs.map (fun _ => some (0, true)) ++ ms.map fun m => do
-        let (ea, pa) ← exprEps es engine env cs m.arg
-        let pf := m.filter.all fun c => exactP (exprEps es engine env cs c)
+        let (ea, pa) ← exprEps es engine env cs m.arg held
+        let pf := m.filter.all fun c => exactP (exprEps es engine env cs c held)
         match m.fn with
         | .fsum | .avg =>
           -- Outside `intMeanExact`'s case, no bound over more than `2³²` rows
@@ -802,7 +812,7 @@ def rowSites (es : List EngineProfile) (engine : String) (cat : Catalog) (A : St
   | .read _ | .values _ _ => []
   | .filter r c => rowSites es engine cat A F T r ++
       [((colEps es engine cat A F T r).any fun cs =>
-        exactP (exprEps es engine (r.aeval cat A F T) cs c) ||
+        exactP (exprEps es engine (r.aeval cat A F T) cs c (r.polarsHeldOver cat)) ||
           marginCovered es engine cat (r.aeval cat A F T) cs r c,
         Expr.markDep (Rel.markDeps cat r) c, s!"the filter {c.render}")]
   | .orderBy r keys => rowSites es engine cat A F T r ++
@@ -833,8 +843,9 @@ def rowSites (es : List EngineProfile) (engine : String) (cat : Catalog) (A : St
   | .aggregate r gs ms => rowSites es engine cat A F T r ++
       [((colEps es engine cat A F T r).any fun cs =>
         let env := r.aeval cat A F T
-        gs.all (fun g => exactP (exprEps es engine env cs g)) &&
-          ms.all fun m => m.filter.all fun c => exactP (exprEps es engine env cs c),
+        let held := r.polarsHeldOver cat
+        gs.all (fun g => exactP (exprEps es engine env cs g held)) &&
+          ms.all fun m => m.filter.all fun c => exactP (exprEps es engine env cs c held),
         gs.any (Expr.markDep (Rel.markDeps cat r)) ||
           ms.any (fun m => m.filter.any (Expr.markDep (Rel.markDeps cat r))),
         "a grouping key or measure filter")]
@@ -909,9 +920,9 @@ def jumps (cols : List Kind) : Expr → Bool
 `exprEps` gives it no error)? A lambda's body reads its list's elements: one that
 holds a function that jumps needs an exact list. -/
 def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (env : List AVal)
-    (cs : List (Option (Rat × Bool))) (e : Expr) : Bool :=
+    (cs : List (Option (Rat × Bool))) (e : Expr) (held : List Bool := []) : Bool :=
   (subExprs e).all fun x =>
-    let exact (y : Expr) := (exprEps es engine env cs y).any (·.1 == 0)
+    let exact (y : Expr) := (exprEps es engine env cs y held).any (·.1 == 0)
     match x with
     | .hof _ l body => exact l || !(subExprs body).any fun
         | .un _ _ | .bin .lt _ _ | .bin .eq _ _ => true
@@ -919,35 +930,52 @@ def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (e
     | _ => !jumps cols x || exact x
 
 /-- Every expression that computes a value of the plan, with its input columns'
-kinds, description and errors on `engine`: projections, measures' arguments and
-window functions' aggregates. `none` for the errors where `colEps` gives none. -/
+kinds, description, errors on `engine` and the flags of the columns Polars holds at the
+frame's height (`Rel.polarsHeldOver`; none for a window's functions): projections,
+measures' arguments and window functions' aggregates. `none` for the errors where
+`colEps` gives none. -/
 def valueSites (es : List EngineProfile) (engine : String) (schemas : Write.Schemas) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) :
-    Rel → List (List Expr × List Kind × List AVal × Option (List (Option (Rat × Bool))))
+    Rel → List (List Expr × List Kind × List AVal × Option (List (Option (Rat × Bool))) × List Bool)
   | .read _ | .values _ _ => []
   | .filter r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ =>
     valueSites es engine schemas cat A F T r
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ =>
     valueSites es engine schemas cat A F T a ++ valueSites es engine schemas cat A F T b
-  | .project r xs => site r xs :: valueSites es engine schemas cat A F T r
-  | .aggregate r _ ms => site r (ms.map (·.arg)) :: valueSites es engine schemas cat A F T r
+  | .project r xs => site r xs (r.polarsHeldOver cat) :: valueSites es engine schemas cat A F T r
+  | .aggregate r _ ms =>
+    site r (ms.map (·.arg)) (r.polarsHeldOver cat) :: valueSites es engine schemas cat A F T r
   | .window r _ _ fns =>
-    site r (fns.filterMap fun | .agg m _ _ => some m.arg | _ => none) ::
+    site r (fns.filterMap fun | .agg m _ _ => some m.arg | _ => none) [] ::
       valueSites es engine schemas cat A F T r
 where
-  site (r : Rel) (xs : List Expr) :=
+  site (r : Rel) (xs : List Expr) (held : List Bool) :=
     (xs, (Write.relKinds schemas cat r).map Write.WKind.toKind, r.aeval cat A F T,
-      colEps es engine cat A F T r)
+      colEps es engine cat A F T r, held)
 
 /-- Does every value of the plan that a function that jumps computes come out the
 same on `engine` as on the reference (`jumpsExact`)? A site whose columns have no
 errors here (`colEps` gives none) passes only without such a function. -/
 def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Schemas) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (r : Rel) : Bool :=
-  (valueSites es engine schemas cat A F T r).all fun (xs, kinds, env, cs) =>
+  (valueSites es engine schemas cat A F T r).all fun (xs, kinds, env, cs, held) =>
     xs.all fun x => match cs with
-      | some cs => jumpsExact es engine kinds env cs x
+      | some cs => jumpsExact es engine kinds env cs x held
       | none => !(subExprs x).any (jumps kinds)
+
+/-- Does a value of the plan floor a quotient that `engine` divides through the divisor's
+reciprocal (`reciprocal`), where `jumpsExact` fails? Polars's `%` and `//` of doubles floor
+`x / y` (polars-double-modulus), and the floor jumps by one between the kernels: the
+cause the refusal names (ruling 441). -/
+def floorsReciprocal (es : List EngineProfile) (engine : String) (schemas : Write.Schemas)
+    (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (r : Rel) :
+    Bool :=
+  (valueSites es engine schemas cat A F T r).any fun (xs, kinds, env, cs, held) =>
+    xs.any fun x => !(cs.any fun cs => jumpsExact es engine kinds env cs x held) &&
+      (subExprs x).any fun
+        | .un .ffloor (.bin .fdiv _ b) | .un .ffloor (.bin .fdivIeee _ b) =>
+          reciprocal es engine held b
+        | _ => false
 
 /-- Does the plan read or write a single-precision column? Polars sums
 `Float32` in single precision (polars-sum-float-streaming), which no bound here covers. -/
@@ -1067,6 +1095,13 @@ def rowsExactByEngine (es : List EngineProfile) (P : Parsed) : Except String Jso
   return Json.mkObj <| es.map fun e => (e.name, toJson
     (rowsExact es e.name cat A F T root && valuesExact es e.name schemas cat A F T root))
 
+/-- Whether a value of the plan floors a quotient `engine` divides through the reciprocal
+(`floorsReciprocal`): the cause `Realize` names where `rowsExactByEngine` fails (ruling
+441). -/
+def floorsReciprocalOn (es : List EngineProfile) (P : Parsed) (engine : String) : Option Bool := do
+  let ⟨_, plan, cat, A, F, _, root, T⟩ ← P.I?
+  return floorsReciprocal es engine (Write.planSchemas plan) cat A F T root
+
 /-- `"margin_checks"` of a `--contract` request (#929): the margin check of
 each threshold filter on a double `SUM` that no static bound decides, as a
 plan of its own (`Rel.marginCheck`), with the column it reads. `Report.run`
@@ -1079,7 +1114,7 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
     | r@(.filter i c) =>
       let ic := i.capReads caps
       let static := es.all fun e => (colEps es e.name cat A F T ic).any fun cs =>
-        exactP (exprEps es e.name (ic.aeval cat A F T) cs c)
+        exactP (exprEps es e.name (ic.aeval cat A F T) cs c (ic.polarsHeldOver cat))
       (if static then [] else (r.marginSite cat).toList.map (r, ·)) ++ sites i
     | .project i _ | .emit i _ | .fetch i _ _ | .window i .. | .orderBy i _ | .distinct i
     | .aggregate i _ _ | .unnest i _ => sites i
