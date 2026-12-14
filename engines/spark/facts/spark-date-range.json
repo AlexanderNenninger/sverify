@@ -33,7 +33,8 @@
     "+ INTERVAL",
     "add_months",
     "timestampadd",
-    "make_date"
+    "make_date",
+    "CAST(TIMESTAMP_NTZ AS DATE)"
   ],
   "settings": {
     "spark.sql.ansi.enabled": [
@@ -44,7 +45,8 @@
   "description": [
     "`DATE` is a 32-bit day count and `TIMESTAMP`/`TIMESTAMP_NTZ` a 64-bit microsecond count, so arithmetic goes past 9999-12-31 without a raise in either mode: `DATE'9999-12-31' + 1` is `+10000-01-01`, `TIMESTAMP'9999-12-31 23:59:59' + INTERVAL 1 DAY` `+10000-01-01 23:59:59`, and before year 1 the proleptic Gregorian calendar goes on (`DATE'0001-01-01' - 1` is `0000-12-31`; `make_date(0, 1, 1)` is year 0).",
     "`date_add(d, n)` adds the days as `int`s without a check, so a sum past 2³¹ - 1 days wraps: `date_add(DATE'2024-01-01', 2147483647)` is `-5877587-06-21`, in both modes (SP-2). Timestamps check: `timestampadd(YEAR, 300000, …)` raises `DATETIME_OVERFLOW`, but `TIMESTAMP_NTZ'+294247-01-10 04:00:54.775807' + INTERVAL 1 DAY` raises a bare `java.lang.ArithmeticException: long overflow` with no error class (SP-3).",
-    "Adding months clamps to the month's last day (`DATE'2024-01-31' + INTERVAL 1 MONTH` is 2024-02-29). `make_date(2024, 2, 30)` raises under ANSI and is NULL without it."
+    "Adding months clamps to the month's last day (`DATE'2024-01-31' + INTERVAL 1 MONTH` is 2024-02-29). `make_date(2024, 2, 30)` raises under ANSI and is NULL without it.",
+    "A `TIMESTAMP_NTZ` inside 0001-01-01 … 9999-12-31 moved by `+ INTERVAL '…' DAY TO SECOND`, `- INTERVAL …` or `timestampadd(MICROSECOND, n, ts)` is the sum of the microseconds, and `CAST(… AS DATE)` of it is that count divided by 86,400,000,000, rounding down, before 1970 with a time of day too. Probed with ANSI on, on the folded and the codegen path, on 94 sums that 64 bits hold, 93 as stated on each path: one microsecond and one day past either end, the years 12736, -0044 and ±262,142 to ±262,145, and the counts -2⁶³, -2⁶³ + 1, -2⁶³ + 2, 2⁶³ - 2 and 2⁶³ - 1 (days -106,751,992 and 106,751,991). The one that raises where the sum fits: `timestampadd(MICROSECOND, -(n), ts)` with `n` = -2⁶³ raises `ARITHMETIC_OVERFLOW` on the negation (from 1969-12-31 23:59:59.999999, where the difference is 2⁶³ - 1). A sum past 64 bits raises on both paths (21 of 21): `DATETIME_OVERFLOW` from `timestampadd`, `ARITHMETIC_OVERFLOW` for a subtracted -2⁶³, and with an interval `java.lang.ArithmeticException: long overflow` on the folded path (SP-3) and an error of the job in codegen. Sverify's written SQL has no guard for a subtracted -2⁶³ (`SparkDialect.time_add_micros`): the reference reports no issue there, and the writer guards what the reference reports."
   ],
   "reference": "`date_range`: date arithmetic raises outside 0001-01-01 … 9999-12-31 (#251); adding months keeps the day or takes the month's last day (`Time.addMonths`). Spark needs a range guard on every result, and its wrap at 2³¹ days returns a wrong date where the reference raises.",
   "status": "decided",
@@ -165,6 +167,190 @@
         "date_range[0]: 300 rows, `unix_date(date_add(date_from_unix_date(k), n))`, `unix_date(date_from_unix_date(k) + 1)`, 2400 of 2400 results as the fact says; date_range[1]: 300 rows, `unix_micros(CAST(timestamp_micros(us) AS TIMESTAMP_NTZ) + make_dt_interval(n, 0, 0, 0))`, 960 of 960 results as the fact says (raised: java.lang.ArithmeticException 60).",
         "Spark 4.3.0, Java 21.0.12.1, Linux amd64, local[2], session time zone UTC."
       ]
+    },
+    {
+      "checked_at": "2026-12-13",
+      "method": "probe",
+      "checked_by": "Claude session for the D32 engine check (ruling 448), on homelab: spark 4.3.0 (pyspark 4.3.0), Linux x86_64, run 1213-194330-32a198 at commit 3a50e6fbd",
+      "evidence": [
+        {
+          "file": "python/scripts/probes/timestamp_past_range.py",
+          "note": "each of 115 cases: a timestamp inside 0001 … 9999 plus or minus an interval literal or a count column, in the SQL or the expression sverify writes, and the date of the result; both read back through Arrow as counts and compared with the sum of the microseconds and its floor division by 86,400,000,000"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the interval literal 1 (model: sum 253402300800000000, day 2932897)",
+          "observed": "sum 253402300800000000; day 2932897"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the count column 86400000000 (model: sum 253402387199999999, day 2932897)",
+          "observed": "sum 253402387199999999; day 2932897"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp -62135596800000000 minus the interval literal 1 (model: sum -62135596800000001, day -719163)",
+          "observed": "sum -62135596800000001; day -719163"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp -62135596800000000 minus the count column 86400000000 (model: sum -62135683200000000, day -719163)",
+          "observed": "sum -62135683200000000; day -719163"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the interval literal 86354166896789013 (model: sum 339756467696789012, day 3932366)",
+          "observed": "sum 339756467696789012; day 3932366"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the count column 7956896112000000001 (model: sum 8210298412800000000, day 95026602)",
+          "observed": "sum 8210298412800000000; day 95026602"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp -62135596800000000 plus the interval literal -8272497254400000001 (model: sum -8334632851200000001, day -96465659)",
+          "observed": "sum -8334632851200000001; day -96465659"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp -62135596800000000 plus the count column -9161236425600000001 (model: sum -9223372022400000001, day -106751992)",
+          "observed": "sum -9223372022400000001; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the interval literal 8969969736054775807 (model: sum 9223372036854775806, day 106751991)",
+          "observed": "sum 9223372036854775806; day 106751991"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the count column 8969969736054775808 (model: sum 9223372036854775807, day 106751991)",
+          "observed": "sum 9223372036854775807; day 106751991"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp -62135596800000000 plus the interval literal -9161236440054775806 (model: sum -9223372036854775806, day -106751992)",
+          "observed": "sum -9223372036854775806; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp -62135596800000000 plus the count column -9161236440054775807 (model: sum -9223372036854775807, day -106751992)",
+          "observed": "sum -9223372036854775807; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp -62135596800000000 plus the interval literal -9161236440054775808 (model: sum -9223372036854775808, day -106751992)",
+          "observed": "sum -9223372036854775808; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the interval literal 8969969736054775809 (model: sum raise, day raise)",
+          "observed": "sum raise: ArithmeticException: long overflow; day raise: ArithmeticException: long overflow"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the count column 8969969736054775809 (model: sum raise, day raise)",
+          "observed": "sum raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add 8969969736054775809L MICROSECOND to TIMESTAMP '9999-12-31; day raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add 8969969736054775809L MICROSECOND to TIMESTAMP '9999-12-31"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp -62135596800000000 minus the count column 9161236440054775809 (model: sum raise, day raise)",
+          "observed": "sum raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add -9161236440054775809L MICROSECOND to TIMESTAMP '0001-01-0; day raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add -9161236440054775809L MICROSECOND to TIMESTAMP '0001-01-0"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the count column -9223372036854775808 (model: sum -8969969736054775809, day -103819095)",
+          "observed": "sum -8969969736054775809; day -103819095"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp -1 minus the count column -9223372036854775808 (model: sum 9223372036854775807, day 106751991)",
+          "observed": "sum raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set \"spark.sql.ansi.enabled\" to \"false\" to bypass this error. SQL; day raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set \"spark.sql.ansi.enabled\" to \"false\" to bypass this error. SQL"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: timestamp 0 minus the count column -9223372036854775808 (model: sum raise, day raise)",
+          "observed": "sum raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set \"spark.sql.ansi.enabled\" to \"false\" to bypass this error. SQL; day raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set \"spark.sql.ansi.enabled\" to \"false\" to bypass this error. SQL"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: cases that differ from the model",
+          "observed": "1969-12-31 23:59:59.999999 minus the count -2^63 (2^63 - 1) (col-)"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark folded: summary",
+          "observed": "115 cases; the sum as the model's on 114, the day as the model's on 114"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the interval literal 1 (model: sum 253402300800000000, day 2932897)",
+          "observed": "sum 253402300800000000; day 2932897"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the count column 86400000000 (model: sum 253402387199999999, day 2932897)",
+          "observed": "sum 253402387199999999; day 2932897"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp -62135596800000000 minus the interval literal 1 (model: sum -62135596800000001, day -719163)",
+          "observed": "sum -62135596800000001; day -719163"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp -62135596800000000 minus the count column 86400000000 (model: sum -62135683200000000, day -719163)",
+          "observed": "sum -62135683200000000; day -719163"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the interval literal 86354166896789013 (model: sum 339756467696789012, day 3932366)",
+          "observed": "sum 339756467696789012; day 3932366"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the count column 7956896112000000001 (model: sum 8210298412800000000, day 95026602)",
+          "observed": "sum 8210298412800000000; day 95026602"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp -62135596800000000 plus the interval literal -8272497254400000001 (model: sum -8334632851200000001, day -96465659)",
+          "observed": "sum -8334632851200000001; day -96465659"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp -62135596800000000 plus the count column -9161236425600000001 (model: sum -9223372022400000001, day -106751992)",
+          "observed": "sum -9223372022400000001; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the interval literal 8969969736054775807 (model: sum 9223372036854775806, day 106751991)",
+          "observed": "sum 9223372036854775806; day 106751991"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the count column 8969969736054775808 (model: sum 9223372036854775807, day 106751991)",
+          "observed": "sum 9223372036854775807; day 106751991"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp -62135596800000000 plus the interval literal -9161236440054775806 (model: sum -9223372036854775806, day -106751992)",
+          "observed": "sum -9223372036854775806; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp -62135596800000000 plus the count column -9161236440054775807 (model: sum -9223372036854775807, day -106751992)",
+          "observed": "sum -9223372036854775807; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp -62135596800000000 plus the interval literal -9161236440054775808 (model: sum -9223372036854775808, day -106751992)",
+          "observed": "sum -9223372036854775808; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the interval literal 8969969736054775809 (model: sum raise, day raise)",
+          "observed": "sum raise: Py4JJavaError: An error occurred while calling o6355.getResult. : org.apache.spark.SparkException: Exception thrown in awaitR; day raise: Py4JJavaError: An error occurred while calling o6375.getResult. : org.apache.spark.SparkException: Exception thrown in awaitR"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the count column 8969969736054775809 (model: sum raise, day raise)",
+          "observed": "sum raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add 8969969736054775809L MICROSECOND to TIMESTAMP '9999-12-31; day raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add 8969969736054775809L MICROSECOND to TIMESTAMP '9999-12-31"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp -62135596800000000 minus the count column 9161236440054775809 (model: sum raise, day raise)",
+          "observed": "sum raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add -9161236440054775809L MICROSECOND to TIMESTAMP '0001-01-0; day raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add -9161236440054775809L MICROSECOND to TIMESTAMP '0001-01-0"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the count column -9223372036854775808 (model: sum -8969969736054775809, day -103819095)",
+          "observed": "sum -8969969736054775809; day -103819095"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp -1 minus the count column -9223372036854775808 (model: sum 9223372036854775807, day 106751991)",
+          "observed": "sum raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set \"spark.sql.ansi.enabled\" to \"false\" to bypass this error. SQL; day raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set \"spark.sql.ansi.enabled\" to \"false\" to bypass this error. SQL"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: timestamp 0 minus the count column -9223372036854775808 (model: sum raise, day raise)",
+          "observed": "sum raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set \"spark.sql.ansi.enabled\" to \"false\" to bypass this error. SQL; day raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set \"spark.sql.ansi.enabled\" to \"false\" to bypass this error. SQL"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: cases that differ from the model",
+          "observed": "1969-12-31 23:59:59.999999 minus the count -2^63 (2^63 - 1) (col-)"
+        },
+        {
+          "sql": "timestamp_past_range.py, spark codegen: summary",
+          "observed": "115 cases; the sum as the model's on 114, the day as the model's on 114"
+        },
+        {
+          "sql": "timestamp_past_range.py plan: one verified plan (ts ± 1 microsecond, 1 day and 1,000,000 days, and the date of each, over 8 rows with both ends of the range and a NULL), run through sverify",
+          "observed": "verified: 0 errors, 0 other issues; reference evaluator: 8 rows; as the model's: True; duckdb: rows as the reference's and the model's: True; polars: rows as the reference's and the model's: True; spark: rows as the reference's and the model's: True"
+        }
+      ],
+      "notes": "Not covered: a timestamp with a time zone, an interval from a column, Spark with ANSI off, and a timestamp that is itself outside 0001 … 9999 before it is moved. The run is of the probe at 3a50e6fbd, before one raise case was relabelled and the summary split into value and raise cases (bf3ee0cc4): of the 115 cases the model has a value on 94 and raises on 21."
     }
   ],
   "issues": [
