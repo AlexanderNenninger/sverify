@@ -306,7 +306,9 @@ def test_double_modulus_by_a_context_value_is_refused() -> None:
     t = con.table("t")
     p = ibis.param(ibis.dtype("float64"))
     report = sv.verify(
-        t.select(m=t.x % p), requires={"t": [_.x > -1e300, _.x < 1e300]}, semantics="polars"
+        t.select(m=t.x % p),
+        requires={"t": [_.x > -1e300, _.x < 1e300], p: [_ > 1.0, _ < 1e6]},
+        semantics="polars",
     )
     with pytest.raises(sv.errors.RouteError, match="may hold as one value"):
         report.run(con, "polars", params={p: 49.0})
