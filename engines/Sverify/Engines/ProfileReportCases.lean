@@ -4,6 +4,7 @@ import Sverify.Analysis.Safety
 import Sverify.Engines.NoDouble
 import Sverify.Core.NoList
 import Sverify.Analysis.TaintReset
+import Sverify.Engines.NonzeroDivisor
 
 /-!
 # Which options a plan leaves unreached (#2545, rulings 309 and 310)
@@ -892,13 +893,14 @@ def Rel.untransferred (u : ProfileTable) (r : Rel) : List String :=
 
 /-- What `r`'s analyses give the absorbers: whether the issue analysis reports
 none (A1), whether no double occurs (A2), whether no aggregate group of an
-empty-group option is empty ((c)), and whether no list or struct occurs
-(ruling 310 (1)). -/
+empty-group option is empty ((c)), whether no list or struct occurs
+(ruling 310 (1)), and whether every divisor is a nonzero constant (ruling 458). -/
 structure Absorbers where
   issues : Bool
   noDouble : Bool
   nonEmpty : Bool
   noList : Bool
+  nonzeroDiv : Bool
 
 /-- Each absorber's analysis runs only where `os` holds an option it absorbs:
 `&&` stops at the first `false`. -/
@@ -909,6 +911,7 @@ def Rel.absorbers (r : Rel) (cat : Catalog) (A : String → List AVal) (F : Stri
   noDouble := os.any (· ∈ doubleOptions) && !r.mayDouble cat tk
   nonEmpty := os.contains "empty_group_aggregates" && r.closedB && r.nonEmptyAbsorbs cat A F T
   noList := os.any (· ∈ listOptions) && !r.mayList cat tk
+  nonzeroDiv := os.contains "on_division_by_zero" && r.divisorsNonzero
 
 /-- **Each option's basis** (ruling 309, S5): the absorber that leaves it
 unreached, or `none` where none does. -/
@@ -917,6 +920,7 @@ def Absorbers.basis (a : Absorbers) (o : String) : Option String :=
   else if a.noDouble && o ∈ doubleOptions then some "no double"
   else if a.nonEmpty && o == "empty_group_aggregates" then some "non-empty"
   else if a.noList && o ∈ listOptions then some "no list"
+  else if a.nonzeroDiv && o == "on_division_by_zero" then some "nonzero divisor"
   else none
 
 /-- The options of `os` each absorber leaves unreached. -/
@@ -931,6 +935,9 @@ def Absorbers.byNonEmpty (a : Absorbers) (os : List String) : List String :=
 
 def Absorbers.byNoList (a : Absorbers) (os : List String) : List String :=
   if a.noList then os.filter (· ∈ listOptions) else []
+
+def Absorbers.byNonzeroDiv (a : Absorbers) (os : List String) : List String :=
+  if a.nonzeroDiv then os.filter (· == "on_division_by_zero") else []
 
 /-- **The decision is sound, for the absorbers of any options `os`**: where
 every option `r` reads that `u` moves off the reference is one of `os` with a
@@ -954,30 +961,32 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
   let osD := a.byNoDouble os
   let osE := a.byNonEmpty os
   let osL := a.byNoList os
-  have hsub : ∀ o ∈ r.untransferred u, o ∈ osI ++ (osD ++ (osE ++ (osL ++ extra))) := fun o ho => by
-    simp only [osI, osD, osE, osL, Absorbers.byIssues, Absorbers.byNoDouble, Absorbers.byNonEmpty,
-      Absorbers.byNoList, List.mem_append]
+  let osZ := a.byNonzeroDiv os
+  have hsub : ∀ o ∈ r.untransferred u, o ∈ osI ++ (osD ++ (osE ++ (osL ++ (osZ ++ extra)))) := fun o ho => by
+    simp only [osI, osD, osE, osL, osZ, Absorbers.byIssues, Absorbers.byNoDouble,
+      Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzeroDiv, List.mem_append]
     rcases hb o ho with ⟨hos, hs⟩ | hs
     · simp only [Absorbers.basis] at hs
       repeat' split at hs
       all_goals simp_all [a]
     · simp [hs]
-  have hos : ScopedOnly (osI ++ (osD ++ (osE ++ (osL ++ extra)))) := fun o ho => by
-    simp only [osI, osD, osE, osL, Absorbers.byIssues, Absorbers.byNoDouble, Absorbers.byNonEmpty,
-      Absorbers.byNoList, List.mem_append] at ho
+  have hos : ScopedOnly (osI ++ (osD ++ (osE ++ (osL ++ (osZ ++ extra))))) := fun o ho => by
+    simp only [osI, osD, osE, osL, osZ, Absorbers.byIssues, Absorbers.byNoDouble,
+      Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzeroDiv, List.mem_append] at ho
     have key : o ∈ issueOptions ∨ o ∈ doubleOptions ∨ o = "empty_group_aggregates" ∨
-        o ∈ listOptions := by
-      rcases ho with ho | ho | ho | ho | ho
+        o ∈ listOptions ∨ o = "on_division_by_zero" := by
+      rcases ho with ho | ho | ho | ho | ho | ho
+      · split at ho <;> simp_all
       · split at ho <;> simp_all
       · split at ho <;> simp_all
       · split at ho <;> simp_all
       · split at ho <;> simp_all
       · exact .inl (hext o ho)
-    rcases key with h | h | rfl | h <;>
+    rcases key with h | h | rfl | h | rfl <;>
       (try simp only [issueOptions, doubleOptions, listOptions, List.mem_cons, List.not_mem_nil,
         or_false] at h) <;>
       (try rcases h with rfl | rfl | rfl | rfl | rfl | rfl) <;> decide
-  have hl : ∀ p ∈ r.reads, p.2.1 ∉ osI ++ (osD ++ (osE ++ (osL ++ extra))) →
+  have hl : ∀ p ∈ r.reads, p.2.1 ∉ osI ++ (osD ++ (osE ++ (osL ++ (osZ ++ extra)))) →
       u.LeAt Profile.reference.table p :=
     fun p hp hn => by
       by_cases hle : u.leAtB Profile.reference.table p = true
@@ -1021,8 +1030,15 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
         (by simp only [a, Rel.absorbers, Bool.and_eq_true, Bool.not_eq_true'] at hd; exact hd.2)
     · have : osL = [] := by simp [osL, Absorbers.byNoList, hd]
       rw [this]; exact Rel.not_hitsAll_nil
+  have hnZ : ¬r.HitsAll cat osZ := by
+    by_cases hz : a.nonzeroDiv = true
+    · simp only [a, Rel.absorbers, Bool.and_eq_true] at hz
+      exact Rel.not_hitsAll_of_divisorsNonzero
+        (fun o ho => by simp [osZ, Absorbers.byNonzeroDiv, a, Rel.absorbers, hz] at ho; exact ho.2.2) hz.2
+    · have : osZ = [] := by simp [osZ, Absorbers.byNonzeroDiv, hz]
+      rw [this]; exact Rel.not_hitsAll_nil
   exact Rel.allowed_of_unreached hos hl (Rel.not_hitsAll_append hnI (Rel.not_hitsAll_append hnD
-    (Rel.not_hitsAll_append hnE (Rel.not_hitsAll_append hnL hnX)))) h
+    (Rel.not_hitsAll_append hnE (Rel.not_hitsAll_append hnL (Rel.not_hitsAll_append hnZ hnX))))) h
 
 /-- **The decision is sound, with more issue options unreached**: where every
 option `r` reads that `u` moves off the reference has a basis or is one of
@@ -1276,9 +1292,9 @@ def Absorbers.readBasis (a : Absorbers) (u : ProfileTable) (g o : String) : Opti
   let t : ProfileTable := { Profile.reference.table with choices :=
     (some "rel.keys", "zero_sign", .oneOf ["IEEE"]) :: Profile.reference.table.choices }
   t.unmodelled.contains ("rel.keys", "zero_sign") &&
-    (({ issues := true, noDouble := true, nonEmpty := true, noList := true } : Absorbers).readBasis t
+    (({ issues := true, noDouble := true, nonEmpty := true, noList := true, nonzeroDiv := true } : Absorbers).readBasis t
       "rel.keys" "zero_sign").isNone &&
-    (({ issues := true, noDouble := true, nonEmpty := true, noList := true } : Absorbers).readBasis t
+    (({ issues := true, noDouble := true, nonEmpty := true, noList := true, nonzeroDiv := true } : Absorbers).readBasis t
       "cmp" "zero_sign") == some "no double"
 
 end Substrait
