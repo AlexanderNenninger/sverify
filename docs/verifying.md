@@ -1,6 +1,6 @@
 # Verifying: the two paths
 
-Sverify proves a plan in one of two ways. Under the reference, the
+Sverify proves a plan in one of two ways. Under the portable semantics, the
 default, it proves the plan once and carries the proof to each engine
 through a translation
 ([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)). Under an
@@ -8,27 +8,27 @@ engine's own profile, it proves what that one engine computes. The
 `semantics` argument of `verify` picks the path, and the report says which
 one a run took.
 
-## Under the reference
+## Under the portable semantics
 
-By default, sverify proves the plan under the reference profile
+By default, sverify proves the plan under the portable profile
 ([The core and the profiles](core-and-profiles.md)). That is what
 `sv.verify(plan)` and `@sv.transform(...)` do, and what
 `semantics="portable"` asks for:
 
 - The proof is strict. Where engines disagree on an edge case (overflow,
-  division by zero, a NaN or `±∞` an operation creates), the reference
+  division by zero, a NaN or `±∞` an operation creates), the portable semantics
   raises, and the plan is proved only where its preconditions rule that
   case out ([the raise set](rejections.md)).
 - One proof carries to every engine. A run on DuckDB, Polars or Spark takes
   the route `translated`. Sverify writes the plan for the engine with every
   choice spelled out. It adds a shim wherever the engine's value differs
-  from the reference's (a truncating division, a NULL placement). Lean theorems
+  from the portable profile's (a truncating division, a NULL placement). Lean theorems
   prove each engine's expression lowering, shims included, against a model
   of the engine's functions. The writer that prints the lowered plan, with
   its joins, windows and row numbering, is tested
   ([the proofs](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md);
   [what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
-- The reference leaves some choices open, such as the order of tied rows
+- The portable semantics leaves some choices open, such as the order of tied rows
   or the order of a sum of doubles. Each engine's pick is one the proof
   covers, or within the plan's bound on doubles.
 
@@ -41,21 +41,19 @@ may move between engines later.
 `semantics="substrait"` under Substrait's:
 
 - The proof is about what that engine computes. A plan whose meaning
-  depends on the engine can be proved here and not under the reference.
+  depends on the engine can be proved here and not under the portable semantics.
   Under `semantics="polars"`, integer `%` floors, so `-7 % 2` is `1` and
-  `_.odd >= 0` holds. The reference does not prove it.
+  `_.odd >= 0` holds. The portable semantics does not prove it.
 - Under `semantics="duckdb"`, a run on DuckDB takes the route `native`: the engine runs its own operations, with
   no shim.
-- A run on an engine other than the one the proof is for takes one of two
-  routes:
-  - `transfer`, where the other engine's choices are within this profile's
-    at every option the plan reads. The checker decides this, and a Lean
-    theorem proves it sufficient.
-  - `recheck`, which proves the plan again under the other engine's profile.
-
-  Where neither applies, sverify refuses the run.
+- A run on an engine other than the one the proof is for takes the route
+  `transfer`, where the other engine's choices are within this profile's at
+  every option the plan reads. The checker decides this, and a Lean theorem
+  proves it sufficient. Where it doesn't apply, sverify refuses the run. The
+  route `recheck`, which would prove the plan again under the other engine's
+  profile, is off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py); a native Polars run under `semantics="polars"` is [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
 - `semantics="substrait"` proves a plan under Substrait's extension YAMLs,
-  open wherever they say nothing. Sverify proves it under the reference and
+  open wherever they say nothing. Sverify proves it under the portable semantics and
   checks that Substrait allows nothing more at the options the plan reads.
   Where Substrait allows more, the report names those options and the plan
   is unproved.
@@ -68,7 +66,7 @@ the report is the portable route's, and the route to those engines is
 
 `sv.sql` reads SQL in the dialect its `dialect=` argument names, DuckDB's by
 default; sverify-spark adds Spark SQL. Sverify verifies it under the
-reference like everything else. With `semantics="duckdb"`, sverify reads a `sv.sql`
+portable semantics like everything else. With `semantics="duckdb"`, sverify reads a `sv.sql`
 node as DuckDB computes it.
 
 ## Choosing a path
@@ -77,7 +75,7 @@ node as DuckDB computes it.
 |---|---|---|
 | One proof for every engine | `"portable"` (the default) | `translated` |
 | What DuckDB computes, on DuckDB | `"duckdb"` | `native` |
-| The same plan on a second engine | either | `transfer` or `recheck`, else refused |
+| The same plan on a second engine | either | `transfer`, else refused |
 | What any Substrait consumer may compute | `"substrait"` | no engine route: the plan is certified against the spec, exported like any plan |
 
 `report.run(con, engine)` and `node.refresh(engine=...)` choose the route
@@ -109,6 +107,6 @@ does.
 
 [Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)
 has the details and what to do about a refusal.
-[The reference semantics](reference-semantics.md) states what each option
-does under the reference.
+[The portable semantics](portable-semantics.md) states what each option
+does under the portable semantics.
 

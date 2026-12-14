@@ -15,7 +15,7 @@ A plugin is made of the parts the engine brings, each optional:
 
 - `profile`, a `Profile`: how the checker's profile of the engine is reached,
   with the versions and settings it assumes and its translation from the
-  reference. A profile from outside has a Lean package that requires
+  portable semantics. A profile from outside has a Lean package that requires
   substrait-lean, proves its `Engine` sound, states its `EngineEntry`, checks
   it with `#check_engine_profiles` and builds a checker over
   `builtinEntries ++ [its entry]`
@@ -36,7 +36,7 @@ One engine has one record. An installed package's record replaces a
 built-in one of the same engine whole (sverify's Snowflake writer). An
 engine two installed records claim, or whose record does not load, warns
 when sverify reads the plugins and raises wherever its name is used; the
-reference and the other engines work as before.
+portable semantics and the other engines work as before.
 
 `plugins` returns the installed engines by name; `Profile`, `Runtime` and
 `SQLFrontEnd` are the parts, `Lifted` what a front-end's lift returns, and
@@ -197,7 +197,7 @@ class Lifted:
     schema: ibis.Schema
     """The query's output schema."""
     differences: tuple[DialectDifference, ...] = ()
-    """Where the reference reads the text differently from DuckDB (`sverify._dialect`)."""
+    """Where the portable semantics reads the text differently from DuckDB (`sverify._dialect`)."""
     context: Mapping[str, Any] | None = None
     """The Ibis types of `sverify_context`'s columns where the plan reads it
     (D80): the caller supplies that input, one row, bound once per run."""
@@ -212,7 +212,7 @@ class Profile:
     """How the checker's profile of an engine is reached (Lean's
     `Profile.duckdb`, `Profile.polars`, …): one concept with Lean's `Profile`,
     here with the versions and settings it assumes, its translation from the
-    reference and the facts the Python side reads. The reference is no
+    portable semantics and the facts the Python side reads. The portable semantics is no
     plugin's."""
 
     checker: str | Path | None = None
@@ -224,9 +224,9 @@ class Profile:
     settings: tuple[Setting, ...] = ()
     """The engine settings the profile assumes, checked before a routed run."""
     translation: str = ""
-    """The translation from the reference to the engine, with what makes it
+    """The translation from the portable profile to the engine, with what makes it
     sound, as a route line names it. Empty: no translation of its own, so a
-    route takes the reference's."""
+    route takes the portable profile's."""
     guard_free_theorem: str = ""
     """The theorem that covers `Runtime.run_tables(..., guard_free=True)`, as
     the checker names it (`"guard_free_theorem"`); empty: no guard-free run."""
@@ -378,7 +378,7 @@ class Runtime[S](ABC):
 
     def read(self, scan: Any) -> pa.Table:
         """The rows of `scan` (`sverify._scan.Scan`, a table format's version
-        as its files) as an Arrow table in its schema: the reference reader,
+        as its files) as an Arrow table in its schema: the reader of the portable semantics,
         which an engine's own scan of the files must equal (`Scan.to_arrow`).
         Default: none."""
         raise NotImplementedError(f"{type(self).__name__} reads no table format's files")
@@ -651,7 +651,7 @@ class _Registry(dict[str, ProfilePlugin]):
     """The installed engines, by name, and the names no record may stand for
     (ruling 403, amendment B): an engine two installed records claim, or whose
     record did not load. Looking one up raises `PluginConflictError` with the
-    reason; every other engine, and the reference, work as before.
+    reason; every other engine, and the portable semantics, work as before.
 
     `fronts` are the SQL front-ends by the dialect they read, and
     `blocked_dialects` the dialects two engines claim, refused the same way.

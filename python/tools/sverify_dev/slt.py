@@ -670,7 +670,7 @@ class Replay:
                     self.con.put(alias, table)
                 self.synced[name] = self.version
             for alias in {name, name.lower()}:
-                rows[alias] = self.con.rows(name)
+                rows[alias] = _inline_rows(self.con._arrow[name])
         total = sum(len(rows[n]) for n in {lower[r.lower()] for r in tables if r.lower() in lower})
         if cap is not None and total > cap:
             raise OverflowError(f"the query reads {total} rows, more than {cap}")
@@ -740,7 +740,7 @@ class Replay:
             self.con.put(name, small)
             self.synced.pop(name, None)  # the next query mirrors the full table again
             con.register(name, small)
-        rows = {name: self.con.rows(name) for name in names}
+        rows = {name: _inline_rows(self.con._arrow[name]) for name in names}
         rows[ONE] = [(0,)]
         try:
             rel = con.sql(rec.sql)
@@ -1094,6 +1094,19 @@ def _lift_listed(sql: str, schemas: dict[str, Any]) -> list[str]:
     return [*_lift_issues(sql, schemas), *map(str, assumed)]
 
 
+def _inline_rows(table: pa.Table) -> list[tuple]:
+    """The rows of `table` to inline for Lean: a `TIMESTAMP_NS` column as its
+    counts of nanoseconds, which Python's `datetime` cannot hold (#4077), and
+    which `_lean_eval` writes at precision 9 (ruling 457)."""
+    cols = [
+        c.cast(pa.int64()) if pa.types.is_timestamp(c.type) and c.type.unit == "ns" else c
+        for c in table.columns
+    ]
+    from sverify.engine import arrow_rows
+
+    return arrow_rows(pa.table(cols, names=table.column_names))
+
+
 def _typed_inline(plan: dict, rows: dict[str, list[tuple]], con: Any) -> dict:
     """`inline_tables`, with each NULL typed as its column (not `i64`)."""
     from sverify._lean_eval import inline_tables
@@ -1141,7 +1154,10 @@ def _as_table(values: list[tuple], schema: pa.Schema) -> pa.Table:
         col = [r[i] for r in values]
         t = f.type
         try:
-            if pa.types.is_timestamp(t):
+            if pa.types.is_timestamp(t) and t.unit == "ns":
+                # Counts of nanoseconds, as the column's cells were inlined (#4077).
+                t = pa.timestamp("ns", t.tz)
+            elif pa.types.is_timestamp(t):
                 col = [None if v is None else EPOCH + dt.timedelta(microseconds=v) for v in col]
                 t = pa.timestamp("us", t.tz)
             elif pa.types.is_date(t):
@@ -1339,12 +1355,6 @@ KNOWN: tuple[Known, ...] = (
     ),
     # UNPIVOT names a row by the IN list's spelling, DuckDB by the column's declaration (#4076).
     Known("#4076", ("pivot/test_unpivot.test",), r"UNPIVOT"),
-    # The harness fetches TIMESTAMP_NS through Python's datetime, which drops the nanoseconds
-    # of the tables inlined for Lean (#4077).
-    Known(
-        "#4077",
-        ("storage/types/test_timestamp_storage.test", "types/timestamp/test_timestamp_types.test"),
-    ),
     # A double that overflows is ±inf in DuckDB; the reference raises.
     Known(
         "duckdb-double-overflow",

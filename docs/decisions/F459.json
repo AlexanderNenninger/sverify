@@ -1,0 +1,20 @@
+{
+  "id": "F459",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4125: the design of a delete that stays a part. With K the row values of every negative-weight row in the parts, the expanded table is the copies of the positive rows outside K together with the copies the merge plan gives for the rows in K, computed from the parts when the table is read. A past delete's leftover rows are never reused.",
+  "issues": [
+    4125,
+    3821
+  ],
+  "prs": [
+    4159
+  ],
+  "amends": [
+    "F453"
+  ],
+  "source": "fable-ruling-459-4125-tombstone-design.md",
+  "note": "On the incremental-store session's design note. The note reused the rows left at the delete, which is wrong once a later part touches a deleted row: with a row held three times, one copy deleted and the row inserted again, it gives two copies where the state holds three. Conditions: the merge plan stays the only place that adds weights, and a negative weight in K raises; the filters go through `Backend.filtered`; a persisted mark on a checked negative part answers `has_negative` without a scan and is trusted by nothing else; `expanded` returns parts where they alone answer and a lazy frame otherwise; at most one new `Backend` method; compaction is unchanged and bounds K. The delete row is measured on three samples a size, before and after, since one sample moved between 1.07 and 1.77 times. If the row still fails on Polars, the gate's question goes to the maintainer with those numbers. Building may start before the samples are in."
+}

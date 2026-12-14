@@ -4,21 +4,21 @@
      `substrait-check --realizability`; tests/test_realizability.py checks it. -->
 
 For each engine and each option of the catalogue, how a plan verified under the
-reference runs there: `obligations reference E` of
+portable semantics runs there: `obligations reference E` of
 [core-semantics.md](core-semantics.md#obligations-option-by-option), computed
-from the reference's choices and tools and the engine's choices and observation
+from the portable profile's choices and tools and the engine's choices and observation
 rows (`SubstraitLean/Obligations.lean`). A row is per option, or per function
 group where a profile chooses by group.
 
-- native: the engine's behaviour is one the reference allows.
+- native: the engine's behaviour is one the portable semantics allows.
 - shim: the translation writes the shim first, at its cost: a written argument,
   an expression per row or group, or a sort.
-- observed: the same as a result the reference allows up to an observation
+- observed: the same as a result the portable semantics allows up to an observation
   (D18), such as rows as a multiset; a postcondition that observes more needs
   the row's shim, or the plan is refused there.
 - observed (tolerance): within the plan's float bound (#85) of a result the
-  reference allows, a tolerance being an observation of doubles.
-- precondition: the engine differs only where the reference raises, so a plan
+  portable semantics allows, a tolerance being an observation of doubles.
+- precondition: the engine differs only where the portable semantics raises, so a plan
   verified never to raise never reaches the difference; where the precondition
   is checked on the data, its guard stays.
 - not characterized: outside the prototype slice; the engine's profile allows
@@ -100,7 +100,7 @@ Rows per evidence level:
 
 12 shims (1 argument, 10 expression, 1 sort). Its run is proved sound by `Engine.duckdb_sound`, under `Engine.NoRaiseSide`.
 
-| Group | Option | Reference's tool | Reference | DuckDB | Case | Level | Evidence |
+| Group | Option | Portable tool | Portable | DuckDB | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
 | every | `overflow` | raise | `ERROR` | `ERROR` | native | proof | proved `Lowering.duckdb_exact`; [duckdb-R1](../engines/duckdb/facts/duckdb-R1.json), [duckdb-R15-int-arith](../engines/duckdb/facts/duckdb-R15-int-arith.json), [duckdb-R1-min](../engines/duckdb/facts/duckdb-R1-min.json), [duckdb-R15-int-modulus](../engines/duckdb/facts/duckdb-R15-int-modulus.json) |
 | int.arith | `overflow` | raise | `ERROR` | `ERROR` | native; stated `SILENT`, `SATURATE`: not native | proof | proved `Lowering.duckdb_exact`; [duckdb-R1](../engines/duckdb/facts/duckdb-R1.json), [duckdb-R15-int-arith](../engines/duckdb/facts/duckdb-R15-int-arith.json), [duckdb-R1-min](../engines/duckdb/facts/duckdb-R1-min.json), [duckdb-R15-int-modulus](../engines/duckdb/facts/duckdb-R15-int-modulus.json) |
@@ -181,7 +181,7 @@ Rows per evidence level:
 
 16 shims (2 argument, 12 expression, 2 sort). Its run is proved sound by `Engine.polars_sound`, under `Engine.PolarsSide`.
 
-| Group | Option | Reference's tool | Reference | Polars | Case | Level | Evidence |
+| Group | Option | Portable tool | Portable | Polars | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
 | every | `overflow` | raise | `ERROR` | `SILENT` | precondition: every result fits its declared width: proved from the inferred bounds (#244), or a SUM's checked on the data (#316) | proof | proved `Rel.polars_sound`; [polars-int-arith](../engines/polars/facts/polars-int-arith.json), [polars-int-divide](../engines/polars/facts/polars-int-divide.json), [polars-int-abs](../engines/polars/facts/polars-int-abs.json), [polars-int-mod-overflow](../engines/polars/facts/polars-int-mod-overflow.json) |
 | int.arith | `overflow` | raise | `ERROR` | `SILENT` | precondition: every result fits its declared width: proved from the inferred bounds (#244), or a SUM's checked on the data (#316); stated `SATURATE`: not native | proof | proved `Rel.polars_sound`; [polars-int-arith](../engines/polars/facts/polars-int-arith.json), [polars-int-divide](../engines/polars/facts/polars-int-divide.json), [polars-int-abs](../engines/polars/facts/polars-int-abs.json), [polars-int-mod-overflow](../engines/polars/facts/polars-int-mod-overflow.json) |
@@ -194,7 +194,7 @@ Rows per evidence level:
 | every | `division_type` | choose | `TRUNCATE` | `FLOOR` | shim `int_mod_trunc` (expression) | proof | proved `Lowering.polars_exact`; [polars-int-modulus](../engines/polars/facts/polars-int-modulus.json) |
 | int.div | `division_type` | choose | `TRUNCATE` | `FLOOR` | shim `int_div_trunc` (expression) | proof | proved `Lowering.polars_exact`; [polars-int-divide](../engines/polars/facts/polars-int-divide.json) |
 | int.mod | `division_type` | choose | `TRUNCATE` | `FLOOR` | shim `int_mod_trunc` (expression) | proof | proved `Lowering.polars_exact`; [polars-int-modulus](../engines/polars/facts/polars-int-modulus.json) |
-| fp.mod | `division_type` | choose | `TRUNCATE` | `FLOOR` | refused | probe | tested: [polars-double-modulus](../engines/polars/facts/polars-double-modulus.json), [polars-scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json), [polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json) |
+| fp.mod | `division_type` | choose | `TRUNCATE` | `FLOOR` | refused | probe | tested: [polars-double-modulus](../engines/polars/facts/polars-double-modulus.json), [polars-scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json), [polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json), [polars-materialized-divisor](../engines/polars/facts/polars-materialized-divisor.json) |
 | dec.mod | `division_type` | choose | `TRUNCATE` | `FLOOR` | shim `int_mod_trunc` (expression) | proof | proved `Lowering.polars_exact`; [polars-decimal-modulus](../engines/polars/facts/polars-decimal-modulus.json) |
 | every | `min_mod_neg_one` | choose | `ZERO` | `ZERO` | native | proof | proved `Rel.polars_sound`; [polars-int-modulus](../engines/polars/facts/polars-int-modulus.json) |
 | every | `shift_range` | raise | `DROP_BITS` | `ERROR`, `ZERO`, `DROP_BITS` | not characterized | missing |  |
@@ -202,7 +202,7 @@ Rows per evidence level:
 | dec.div | `decimal_rescale` | choose | `TIE_AWAY_FROM_ZERO` | `TIE_TO_EVEN` | shim `decimal_div_half_away` (expression) | proof | proved `Polars.decimal_div_half_away`; [polars-decimal-arith](../engines/polars/facts/polars-decimal-arith.json) |
 | every | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | native | proof | proved `Lowering.polars_exact`; [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-ieee-arith-macos-arm64](../engines/polars/facts/polars-ieee-arith-macos-arm64.json), [polars-ieee-arith-linux-x86-64](../engines/polars/facts/polars-ieee-arith-linux-x86-64.json), [polars-elem-rounding](../engines/polars/facts/polars-elem-rounding.json), [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json), [polars-ulp-libm](../engines/polars/facts/polars-ulp-libm.json), [polars-var-std-streaming](../engines/polars/facts/polars-var-std-streaming.json) |
 | fp.round | `rounding` | choose | `TIE_AWAY_FROM_ZERO` | `TIE_TO_EVEN` | shim `round_half_away` (argument) | proof | proved `Polars.round_half_away`; [polars-round](../engines/polars/facts/polars-round.json), [polars-round-digits](../engines/polars/facts/polars-round-digits.json), [polars-ulp-round](../engines/polars/facts/polars-ulp-round.json) |
-| fp.div | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN`, `RECIPROCAL` | observed: within the plan's bound | probe | tested: [polars-scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json), [polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json), [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-ieee-arith-linux-x86-64](../engines/polars/facts/polars-ieee-arith-linux-x86-64.json), [polars-ieee-arith-macos-arm64](../engines/polars/facts/polars-ieee-arith-macos-arm64.json), [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json) |
+| fp.div | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN`, `RECIPROCAL` | observed: within the plan's bound | probe | tested: [polars-scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json), [polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json), [polars-materialized-divisor](../engines/polars/facts/polars-materialized-divisor.json), [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-ieee-arith-linux-x86-64](../engines/polars/facts/polars-ieee-arith-linux-x86-64.json), [polars-ieee-arith-macos-arm64](../engines/polars/facts/polars-ieee-arith-macos-arm64.json), [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json) |
 | agg.fsum | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.epsilon_sum_cr`; [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-sum-float-streaming](../engines/polars/facts/polars-sum-float-streaming.json), [polars-mean-float-streaming](../engines/polars/facts/polars-mean-float-streaming.json) |
 | fp.pow | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | observed: within the plan's bound | probe | tested: [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json), [polars-elem-rounding](../engines/polars/facts/polars-elem-rounding.json), [polars-ulp-libm](../engines/polars/facts/polars-ulp-libm.json) |
 | fp.log | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | observed: within the plan's bound | probe | tested: [polars-log-base](../engines/polars/facts/polars-log-base.json), [polars-ulp-libm](../engines/polars/facts/polars-ulp-libm.json) |
@@ -276,7 +276,7 @@ Refused on Polars, with no expression there:
 
 12 shims (1 argument, 8 expression, 3 sort). Its run is proved sound by `Engine.spark_sound`, under `Engine.SparkSide`.
 
-| Group | Option | Reference's tool | Reference | Spark | Case | Level | Evidence |
+| Group | Option | Portable tool | Portable | Spark | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
 | every | `overflow` | raise | `ERROR` | `ERROR` | native | proof | proved `Rel.spark_sound`; [spark-int-arith](../engines/spark/facts/spark-int-arith.json), [spark-int-abs](../engines/spark/facts/spark-int-abs.json), [spark-int-modulus](../engines/spark/facts/spark-int-modulus.json), [spark-int-pow](../engines/spark/facts/spark-int-pow.json) |
 | int.arith | `overflow` | raise | `ERROR` | `ERROR` | native; stated `SILENT`, `SATURATE`: not native | proof | proved `Rel.spark_sound`; [spark-int-arith](../engines/spark/facts/spark-int-arith.json), [spark-int-abs](../engines/spark/facts/spark-int-abs.json), [spark-int-modulus](../engines/spark/facts/spark-int-modulus.json), [spark-int-pow](../engines/spark/facts/spark-int-pow.json) |

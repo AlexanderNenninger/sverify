@@ -1,6 +1,5 @@
 import Sverify.Analysis.Weighted
 import Sverify.Core.Decomposable
-import Sverify.Analysis.Safety
 import Sverify.Analysis.Keys
 
 /-!
@@ -346,28 +345,6 @@ theorem combineMeasures_eval {k : Nat} {ms : List Measure} {i : Nat} (hi : i < m
     List.mergeSort_of_pairwise (List.pairwise_iff_forall_sublist.mpr fun _ => by simp [sortLe])
   unfold Measure.eval
   split <;> simp_all [combineMeasures, Measure.inputs, Measure.kept, Expr.eval]
-
-omit [Boxes.Ambient] in
-theorem filter_beq_nodup {α : Type} [BEq α] [LawfulBEq α] {l : List α} (h : l.Pairwise (· ≠ ·))
-    (k : α) : l.filter (· == k) = if k ∈ l then [k] else [] := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    rw [List.pairwise_cons] at h
-    rw [List.filter_cons, ih h.2]
-    by_cases hak : a = k
-    · subst hak
-      have : a ∉ l := fun hm => h.1 a hm rfl
-      simp [this]
-    · have : (a == k) = false := by simpa using hak
-      simp only [this, Bool.false_eq_true, ↓reduceIte, List.mem_cons, Ne.symm hak, false_or]
-
-omit [Boxes.Ambient] in
-theorem flatMap_ite_singleton {α β : Type} (l : List α) (p : α → Prop) [DecidablePred p] (f : α → β) :
-    l.flatMap (fun a => if p a then [f a] else []) = (l.filter fun a => decide (p a)).map f := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => by_cases h : p a <;> simp [h, ih]
 
 omit [Boxes.Ambient] in
 theorem flatten_map_filter {α β : Type} (l : List α) (p : α → Bool) (f : α → List β)

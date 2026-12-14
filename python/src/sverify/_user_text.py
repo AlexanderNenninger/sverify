@@ -629,7 +629,7 @@ def _minus_one(s: str) -> str | None:
 
 
 def floor_fold(s: str) -> str:
-    """`s` with the reference's form of a floor division or modulus
+    """`s` with the portable profile's form of a floor division or modulus
     (`Expr.floorDivOf`, `floorModOf` in `core/Sverify/Core/Expr.lean`) as the
     `a / b` or `a % b` the user wrote, wherever `s` is one of its branches:
     `(((a + 1) / b) - 1)`, `((a - 1) / b)`, `((b - 1) - ((-1 - a) % b))`,
@@ -660,7 +660,7 @@ def fold(exprs: Sequence[str], floor: bool) -> list[str]:
     reported under: the largest of `exprs` that contains it, after
     `floor_fold` where the plan divides with `division_type` FLOOR. The
     sub-expressions of one expression the user wrote, and the branches of
-    the reference's form of a floor division, become one."""
+    the portable profile's form of a floor division, become one."""
     shown = [floor_fold(e) if floor else e for e in exprs]
     out = []
     for e, f in zip(exprs, shown, strict=True):
@@ -837,7 +837,7 @@ def profile_options(engine: str, opened: Sequence[str], pinned: Sequence[str]) -
     """Why a condition the portable semantics proves is not proved under
     `engine`'s own profile (`Postcondition.why` for `profile_open`), from the
     options the plan reads with no basis: those `engine` pins to a value other
-    than the reference's, which the proof does not cover yet, and those it
+    than the portable profile's, which the proof does not cover yet, and those it
     leaves open (#3175)."""
     parts = []
     if pinned:

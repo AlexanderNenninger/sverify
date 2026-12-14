@@ -6,7 +6,7 @@
 
 Polars is an engine of [sverify](https://alexandernenninger.github.io/sverify/).
 A plan sverify proved runs as a Polars lazy frame on Polars's streaming
-engine, with a shim where Polars differs from the reference. Tests cover the
+engine, with a shim where Polars differs from the portable semantics. Tests cover the
 shims ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/main/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
 Install it with `pip install sverify[polars]`, which brings Polars and NumPy

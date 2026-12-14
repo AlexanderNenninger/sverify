@@ -17,7 +17,7 @@ A dialect plugin is a `ProfilePlugin` whose `sql` field is a `SQLFrontEnd` ([`sv
 - `assumes`: the engine version and settings the reading assumes, which every report names after the front-end;
 - `types`: Ibis's type mapper of the dialect, which reads the type names of a schema file (`sverify check FILE.sql --schema`). `None` reads them as `sverify.verify(tables=)` does.
 
-A front-end alone verifies under the reference profile, `semantics="portable"`. Verifying under the engine's own semantics also needs a `profile`, with a Lean package behind it ([Add a profile](how-to-engine-from-outside.md#add-a-profile)). Writing a verified plan back as the dialect's SQL needs a `dialect` ([Writing plans back as SQL](#writing-plans-back-as-sql)).
+A front-end alone verifies under the portable profile, `semantics="portable"`. Verifying under the engine's own semantics also needs a `profile`, with a Lean package behind it ([Add a profile](how-to-engine-from-outside.md#add-a-profile)). Writing a verified plan back as the dialect's SQL needs a `dialect` ([Writing plans back as SQL](#writing-plans-back-as-sql)).
 
 [`sverify-fabric`](../engines/fabric/README.md) is a front-end with no profile, writer or runtime. Its plugin is three lines of [`sverify_fabric/__init__.py`](../engines/fabric/src/sverify_fabric/__init__.py).
 
@@ -52,7 +52,7 @@ print(sqlglot.parse_one("SELECT id FROM orders", read="toysql").sql("toysql"))
 
 The in-tree front-ends build their lift on sverify's shared lift, `sverify.sql_lift.lift`, with a `Surface` that describes the dialect: [`sverify_duckdb.sql`](../engines/duckdb/src/sverify_duckdb/sql.py) and [`sverify_fabric.sql`](../engines/fabric/src/sverify_fabric/sql.py) do. The shared lift is a toolkit outside the 1.x promise and can change in any minor release, so a package that uses it pins the minor release.
 
-Toy SQL keeps to public names. It reads a short list of constructs, which mean in Toy SQL what they mean in DuckDB's SQL, and hands the text to DuckDB's front-end under the reference. Every construct off the list is refused. `/` is one of them, since its meaning in Toy SQL differs from DuckDB's:
+Toy SQL keeps to public names. It reads a short list of constructs, which mean in Toy SQL what they mean in DuckDB's SQL, and hands the text to DuckDB's front-end under the portable semantics. Every construct off the list is refused. `/` is one of them, since its meaning in Toy SQL differs from DuckDB's:
 
 ```python
 from collections.abc import Mapping
@@ -209,7 +209,7 @@ The front-end decides what the SQL means, so it is part of the [trusted base](tr
 
 Your lift keeps the rest:
 
-- for every query it lifts, the plan's value under the reference is what your engine computes for the text. Where the two differ, the lift translates the construct into one whose reference value is the engine's, or refuses it. [`sverify_fabric.sql`](../engines/fabric/src/sverify_fabric/sql.py) lists each construct it reads with the engine fact behind it;
+- for every query it lifts, the plan's value under the portable semantics is what your engine computes for the text. Where the two differ, the lift translates the construct into one whose reference value is the engine's, or refuses it. [`sverify_fabric.sql`](../engines/fabric/src/sverify_fabric/sql.py) lists each construct it reads with the engine fact behind it;
 - it refuses with `UnsupportedError`, naming the construct and what to write instead;
 - it reads the semantics sverify passes or refuses it with `ValueError`: a lift may refuse `portable`, or its own engine's. Toy SQL brings no profile, so it reads `portable` only;
 - `assumes` names every engine version and setting the reading depends on;

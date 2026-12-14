@@ -195,35 +195,123 @@ def _double_report(con: sv.Connection, semantics: str, divisor) -> sv.Report:
     )
 
 
-def test_double_modulus_floors() -> None:
-    """Under `semantics="polars"`, `%` of doubles by a column is refused: Polars's
-    `x - y * floor(x / y)` floors a quotient that may take the reciprocal, and the plan
-    does not show the divisor's length (#3690, ruling 432). Run as written, it gives the
-    rows of polars-double-modulus (`Profile.polars_fmod`), zeros +0.0."""
+def test_double_modulus_by_a_column_is_refused() -> None:
+    """Under `semantics="polars"`, `%` of doubles by a table's column is refused: a
+    caller's frame, a partition column or a missing column reaches Polars as one value,
+    which it divides by through the reciprocal, and the plan does not show which
+    (polars-materialized-divisor, ruling 441, M1). Run as written, a column held at the
+    frame's height gives the rows of polars-double-modulus (`Profile.polars_fmod`), zeros
+    +0.0."""
     con = sv.connect()
     con.put("t", _double_table())
     report = _double_report(con, "polars", None)
-    with pytest.raises(sv.errors.RouteError, match="rounds, casts or compares"):
+    with pytest.raises(sv.errors.RouteError, match="may hold as one value"):
         report.run(con, "polars")
     out = run_plan(con, written_plan(report.internal_plan or ""), "polars").column("m").to_pylist()
     assert out == [r[2] for r in DOUBLE_ROWS]
     assert all(str(v) == str(float(r[2])) for v, r in zip(out, DOUBLE_ROWS, strict=True))
 
 
-def test_double_modulus_by_a_projected_constant_is_refused() -> None:
-    """A projected constant reaches `%` as a column, and on a long frame Polars divides
-    by it as by a literal: `49.0 % 49.0` is `49.0` there, where `Profile.polars_fmod`
-    gives `0.0` (#3690, ruling 432)."""
+def _keyed_table() -> pa.Table:
+    """3,000 rows in three groups, keyed by the divisor `y`: `49.0 % 49.0` is `0.0` by
+    the exact kernel and `49.0` by the reciprocal's (polars-scalar-divisor)."""
+    y = [49.0, 7.0, 3.0]
+    return pa.table(
+        {"x": [49.0 * (i % 7 + 1) for i in range(3000)], "y": [y[i % 3] for i in range(3000)]}
+    )
+
+
+def _keyed_report(con: sv.Connection, value) -> sv.Report:
+    t = con.table("t")
+    agg = t.group_by("y").aggregate(sx=t.x.max())
+    return sv.verify(
+        agg.select("y", v=value(agg)),
+        requires={"t": [_.y > 1.0, _.y < 1e6, _.x > -1e6, _.x < 1e6]},
+        semantics="polars",
+    )
+
+
+def test_double_modulus_by_a_grouping_key() -> None:
+    """A grouped aggregate writes its keys one per group, whatever its input holds, so
+    `%` by a key divides exactly on Polars and verifies (ruling 441, M3)."""
+    con = sv.connect()
+    con.put("t", _keyed_table())
+    out = _keyed_report(con, lambda a: a.sx % a.y).run(con, "polars").to_pydict()
+    assert sorted(zip(out["y"], out["v"], strict=True)) == [(3.0, 1.0), (7.0, 0.0), (49.0, 0.0)]
+
+
+def test_double_floor_division_by_a_grouping_key() -> None:
+    """`//` of doubles by a key is `floor(x / y)` over Polars's exact division: `343.0 //
+    49.0` is `7.0` (ruling 441, M3)."""
+    con = sv.connect()
+    con.put("t", _keyed_table())
+    out = _keyed_report(con, lambda a: (a.sx / a.y).floor()).run(con, "polars").to_pydict()
+    assert sorted(zip(out["y"], out["v"], strict=True)) == [
+        (3.0, float(math.floor(343.0 / 3.0))),
+        (7.0, 49.0),
+        (49.0, 7.0),
+    ]
+
+
+def test_double_modulus_by_an_aggregate_output() -> None:
+    """Over a relation of one row every operand has one row, and Polars divides two of one
+    length exactly: `%` of two outputs of a global aggregate verifies (ruling 441, M4)."""
+    con = sv.connect()
+    con.put("t", _keyed_table())
+    t = con.table("t")
+    agg = t.aggregate(sx=t.x.max(), sy=t.y.max())
+    report = sv.verify(
+        agg.select(m=agg.sx % agg.sy),
+        requires={"t": [_.y > 1.0, _.y < 1e6, _.x > -1e6, _.x < 1e6]},
+        semantics="polars",
+    )
+    assert report.run(con, "polars").column("m").to_pylist() == [0.0]
+
+
+def _refused_on_polars(select) -> None:
     con = sv.connect()
     con.put("t", _double_table())
-    t = con.table("t").mutate(c=ibis.literal(49.0))
     report = sv.verify(
-        t.select(m=t.x % t.c),
+        select(con.table("t")),
         requires={"t": [_.x > -1e300, _.x < 1e300]},
         semantics="polars",
     )
-    with pytest.raises(sv.errors.RouteError, match="rounds, casts or compares"):
+    with pytest.raises(sv.errors.RouteError, match="may hold as one value"):
         report.run(con, "polars")
+
+
+def test_double_modulus_by_a_projected_constant_is_refused() -> None:
+    """A projected constant reaches `%` as a column Polars holds as one value, and on a
+    long frame Polars divides by it as by a literal: `49.0 % 49.0` is `49.0` there, where
+    `Profile.polars_fmod` gives `0.0` (#3690, ruling 432). The refusal names the cause
+    (ruling 441)."""
+
+    def select(t):
+        t = t.mutate(c=ibis.literal(49.0))
+        return t.select(m=t.x % t.c)
+
+    _refused_on_polars(select)
+
+
+def test_double_modulus_by_a_case_of_constants_is_refused() -> None:
+    """A `CASE` of constants is one value to Polars's simplifier where its branches agree,
+    and not held at the frame's height (ruling 441, M2)."""
+    _refused_on_polars(lambda t: t.select(m=t.x % ibis.ifelse(t.x > 0, 49.0, 7.0)))
+
+
+def test_double_modulus_by_a_context_value_is_refused() -> None:
+    """A context value (D80) is bound as a literal when the plan runs (ruling 441, M1)."""
+    con = sv.connect()
+    con.put("t", _double_table())
+    t = con.table("t")
+    p = ibis.param(ibis.dtype("float64"))
+    report = sv.verify(
+        t.select(m=t.x % p),
+        requires={"t": [_.x > -1e300, _.x < 1e300], p: [_ > 1.0, _ < 1e6]},
+        semantics="polars",
+    )
+    with pytest.raises(sv.errors.RouteError, match="may hold as one value"):
+        report.run(con, "polars", params={p: 49.0})
 
 
 def test_double_modulus_is_the_floor_formula_over_divide() -> None:
@@ -269,16 +357,7 @@ def test_double_modulus_by_a_literal_is_refused() -> None:
     `floor` of that quotient jumps where it lands an ulp below an integer: on a long
     frame `49.0 % 49.0` is `49.0` (the fact). Ruling 275 refuses a function that jumps
     on a value within a positive band, as #568 refuses a filter on one."""
-    con = sv.connect()
-    con.put("t", _double_table())
-    t = con.table("t")
-    report = sv.verify(
-        t.select(m=t.x % 3.0),
-        requires={"t": [_.x > -1e300, _.x < 1e300]},
-        semantics="polars",
-    )
-    with pytest.raises(sv.errors.RouteError, match="rounds, casts or compares"):
-        report.run(con, "polars")
+    _refused_on_polars(lambda t: t.select(m=t.x % 3.0))
 
 
 @pytest.mark.parametrize(
@@ -296,8 +375,12 @@ def test_double_modulus_error_rows_are_refused(x: float, y: float) -> None:
     con = sv.connect()
     con.put("t", pa.table({"x": pa.array([x]), "y": pa.array([y])}))
     t = con.table("t")
+    agg = t.group_by("y").aggregate(sx=t.x.max())
     report = sv.verify(
-        t.select(m=t.x % t.y), requires={"t": [_.y != 0]}, semantics="polars", on_inferred="warn"
+        agg.select(m=agg.sx % agg.y),
+        requires={"t": [_.y != 0]},
+        semantics="polars",
+        on_inferred="warn",
     )
     with pytest.raises(Exception, match="(?i)zero|infinite|overflow|subnormal|domain|precondition"):
         report.run(con, "polars")

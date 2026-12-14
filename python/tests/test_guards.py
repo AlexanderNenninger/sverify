@@ -134,12 +134,12 @@ def test_sum_keeps_its_check():
     assert "integer overflow in SUM" in to_sql(plan(GUARD_FREE[2]), DUCKDB, guards=False)
 
 
-def test_filtered_right_side_of_a_left_join_keeps_guards():
-    """`Rel.HasIssue` sees the rows of `Rel.loose`, which under a left join
-    whose right side has a filter are not all the rows (`Rel.looseSub`)."""
+def test_filtered_right_side_of_a_left_join_is_guard_free():
+    """A left join's loose form holds its pairs and its padded rows (D81), so
+    `Rel.looseSub` holds under a filtered right side and the plan is guard-free."""
     expr = T.left_join(U.filter(U.d > 0), "a").select(x=T.b + 1)
     report = sv.verify(expr, requires=BOUNDED)
-    assert not report.issues and not report._guard_free
+    assert not report.issues and report._guard_free
 
 
 @pytest.mark.parametrize("expr", GUARD_FREE)
@@ -162,8 +162,8 @@ def test_run_drops_the_discharged_checks(monkeypatch, engine):
     engine whose writer a theorem covers without them, as the checker names it
     (`"guard_free_theorem"`, #1166), once the preconditions are checked on the
     data: Polars (`Rel.polars_sound_divided`). DuckDB keeps every check until its
-    writer's theorem lands (#1169); so does a run without the precondition
-    check, and a plan that is not guard-free."""
+    writer's theorem lands (#1169), and so does a run without the precondition
+    check."""
     from sverify import report as report_module
 
     seen: list[str] = []
@@ -185,11 +185,6 @@ def test_run_drops_the_discharged_checks(monkeypatch, engine):
     assert seen[-1] == "run_plan"
     assert free.run(con, engine).to_pylist() == want
     assert seen[-1] == ("run_guard_free" if covered else "run_plan")
-    # Not guard-free (`Rel.looseSub`): every check stays.
-    loose = sv.verify(T.left_join(U.filter(U.d > 0), "a").select(x=T.b + 1), requires=BOUNDED)
-    assert loose.verdict == sv.Verdict.PROVED and not loose._guard_free
-    loose.run(con, engine)
-    assert seen[-1] == "run_plan"
 
 
 def test_no_writer_runs_without_guards_unless_a_theorem_covers_it():

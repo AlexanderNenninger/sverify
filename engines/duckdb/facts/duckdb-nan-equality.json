@@ -21,12 +21,18 @@
     "DISTINCT",
     "JOIN",
     "INTERSECT",
-    "list_contains"
+    "list_contains",
+    "IS NOT DISTINCT FROM",
+    "SEMI JOIN",
+    "ANTI JOIN",
+    "LIST",
+    "STRUCT"
   ],
   "settings": {},
   "description": [
     "`'nan' = 'nan'` is true, `<>` false, and `'nan' = -'nan'` true: DuckDB compares doubles with NaN as one value above `+inf`, so the sign of a NaN never splits it. `IN`, `IS DISTINCT FROM`, `list_contains` and `list_position` find NaN; `FLOAT` behaves the same.",
-    "`GROUP BY`, `count(DISTINCT …)`, equi-joins and `INTERSECT` put `nan` and `-nan` in one group and match them; `-0.0` and `0.0` group and join together too (R14)."
+    "`GROUP BY`, `count(DISTINCT …)`, equi-joins and `INTERSECT` put `nan` and `-nan` in one group and match them; `-0.0` and `0.0` group and join together too (R14).",
+    "At 2.0.1 the same holds for doubles inside lists and structs used as keys: in a one-element list, a list `[1.0, x]`, a list of lists `[[x]]`, a struct `{f: x}` and a struct holding a list `{f: [x]}`, NaN against `-NaN` and against a NaN with a payload, and `0.0` against `-0.0` (both ways), are one key at `IS NOT DISTINCT FROM`, a semi and an anti join on it, `GROUP BY` and `DISTINCT`. A control of `0.0` against NaN is two keys at every one of them. DuckDB's view of a stored input with deletes (ruling 459) matches and groups rows this way."
   ],
   "reference": "`NAN_IS_NAN` (#89, an override of IEEE equality) for `=`, grouping, `DISTINCT` and joins, with one NaN (`nan_kind: ONE_NAN`); docs/core-semantics.md lists DuckDB as `NAN_IS_NAN`. ST-4 records the gap in Substrait.",
   "status": "no-finding",
@@ -62,6 +68,18 @@
         }
       ],
       "notes": "`python -m sverify_dev.probe --observations` runs each query on a fresh connection under `TimeZone = 'UTC'` (or its own setup) and records the rows as they come; `tests/test_probe.py::test_observations_are_current` checks they are current."
+    },
+    {
+      "checked_at": "2026-12-14",
+      "method": "probe",
+      "checked_by": "sverify_dev.probe_float_keys --nested-keys (incremental-store session, #4191)",
+      "evidence": [
+        {
+          "file": "python/tools/sverify_dev/probe_float_keys.py",
+          "note": "python -m sverify_dev.probe_float_keys --nested-keys"
+        }
+      ],
+      "notes": "DuckDB 2.0.1 (Python) on macOS arm64, containers registered from Arrow with exact bits; no pair apart in any shape or boundary. Observed: {\"list\": {\"apart\": {}}, \"list2\": {\"apart\": {}}, \"nested\": {\"apart\": {}}, \"struct\": {\"apart\": {}}, \"struct_list\": {\"apart\": {}}}. The control pair 0.0 against NaN came out apart at all five boundaries in every shape."
     }
   ],
   "issues": [

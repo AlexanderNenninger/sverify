@@ -260,20 +260,79 @@ def AVal.has (a : AVal) (c : Int) : Bool := a.int.any fun b => b.lo.all (· ≤ 
 def AVal.negFinite (a : AVal) : Bool :=
   a.int.any fun b => b.lo.all (· < 0) && b.hi.all (FloatCode.negInf < ·)
 
+/-- Operations of doubles whose only domain error is a NaN case (`nanCase`). -/
+def BinFn.nanOnly : BinFn → Bool
+  | .fadd | .fsub | .fmul | .fdiv | .fdivIeee | .fmod => true
+  | _ => false
+
+/-- May the inputs be a `nanCase` of `f`, for the operations `BinFn.nanOnly` names,
+where `pa k` and `pb k` say whether each input may be the code `k`? Any other
+operation may be (`true`): callers ask only of the six. -/
+def BinFn.mayNanBy (f : BinFn) (pa pb : Int → Bool) : Bool :=
+  let inf (p : Int → Bool) := p FloatCode.posInf || p FloatCode.negInf
+  match f with
+  | .fadd => (pa FloatCode.posInf && pb FloatCode.negInf) ||
+      (pa FloatCode.negInf && pb FloatCode.posInf)
+  | .fsub => (pa FloatCode.posInf && pb FloatCode.posInf) ||
+      (pa FloatCode.negInf && pb FloatCode.negInf)
+  | .fmul => (pa 0 && inf pb) || (inf pa && pb 0)
+  | .fdiv | .fdivIeee => inf pa && inf pb
+  | .fmod => inf pa
+  | _ => true
+
+omit [Boxes.Ambient] in
+/-- The predicates read canonical codes, as the analysis does: `-0.0` is
+`0.0` there. -/
+theorem BinFn.mayNanBy_sound {f : BinFn} {pa pb : Int → Bool} {a b : Int}
+    (ha : pa (FloatCode.canon a) = true) (hb : pb (FloatCode.canon b) = true)
+    (h : nanCase f a b = true) : f.mayNanBy pa pb = true := by
+  have hAp : a = FloatCode.posInf → pa FloatCode.posInf = true := fun e => by
+    rwa [e, FloatCode.canon_posInf] at ha
+  have hAn : a = FloatCode.negInf → pa FloatCode.negInf = true := fun e => by
+    rwa [e, FloatCode.canon_negInf] at ha
+  have hBp : b = FloatCode.posInf → pb FloatCode.posInf = true := fun e => by
+    rwa [e, FloatCode.canon_posInf] at hb
+  have hBn : b = FloatCode.negInf → pb FloatCode.negInf = true := fun e => by
+    rwa [e, FloatCode.canon_negInf] at hb
+  have z0 : FloatCode.canon FloatCode.negZero = 0 := FloatFormat.canon_negZero fp64
+  have hA0 : a = 0 ∨ a = FloatCode.negZero → pa 0 = true := fun e => by
+    rcases e with e | e <;> rw [e] at ha
+    · rwa [FloatCode.canon_zero] at ha
+    · rwa [z0] at ha
+  have hB0 : b = 0 ∨ b = FloatCode.negZero → pb 0 = true := fun e => by
+    rcases e with e | e <;> rw [e] at hb
+    · rwa [FloatCode.canon_zero] at hb
+    · rwa [z0] at hb
+  cases f <;> simp only [nanCase, Bool.false_eq_true] at h <;>
+    simp only [BinFn.mayNanBy, isInfCode, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
+      bne_iff_ne, ne_eq] at h ⊢
+  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · exact .inl ⟨hAp h1, hBn h2⟩
+    · exact .inr ⟨hAn h1, hBp h2⟩
+  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · exact .inl ⟨hAp h1, hBp h2⟩
+    · exact .inr ⟨hAn h1, hBn h2⟩
+  · rcases h with ⟨h1, h2 | h2⟩ | ⟨h1 | h1, h2⟩
+    · exact .inl ⟨hA0 h1, .inl (hBp h2)⟩
+    · exact .inl ⟨hA0 h1, .inr (hBn h2)⟩
+    · exact .inr ⟨.inl (hAp h1), hB0 h2⟩
+    · exact .inr ⟨.inr (hAn h1), hB0 h2⟩
+  · obtain ⟨h1 | h1, h2 | h2⟩ := h
+    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
+      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
+  · obtain ⟨h1 | h1, h2 | h2⟩ := h
+    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
+      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
+  · obtain ⟨h1 | h1, _⟩ := h
+    · exact .inl (hAp h1)
+    · exact .inr (hAn h1)
+
 /-- May the inputs be a `nanCase` of `f`? -/
 def BinFn.mayNan (f : BinFn) (aa ab : AVal) : Bool :=
-  let inf (x : AVal) := x.has FloatCode.posInf || x.has FloatCode.negInf
   match f with
-  | .fadd => (aa.has FloatCode.posInf && ab.has FloatCode.negInf) ||
-      (aa.has FloatCode.negInf && ab.has FloatCode.posInf)
-  | .fsub => (aa.has FloatCode.posInf && ab.has FloatCode.posInf) ||
-      (aa.has FloatCode.negInf && ab.has FloatCode.negInf)
-  | .fmul => (aa.has 0 && inf ab) || (inf aa && ab.has 0)
-  | .fdiv | .fdivIeee => inf aa && inf ab
-  | .fmod => inf aa
   -- An integer exponent (`x ** 2`) is fine.
   | .fpow => aa.negFinite && !(ab.int.any fun b => b.point.any fun k => FloatCode.floor k == k)
-  | _ => false
+  | f => f.nanOnly && f.mayNanBy aa.has ab.has
 
 omit [Boxes.Ambient] in
 theorem AVal.has_of_mem {a : AVal} {k : NumKind} {i : Int} (h : a.MemNum k i) :
@@ -312,51 +371,11 @@ omit [Boxes.Ambient] in
 /-- An IEEE NaN case of the inputs is one `BinFn.mayNan` reports. -/
 theorem BinFn.mayNan_sound {f : BinFn} {aa ab : AVal} {a b : Int} (ha : aa.Mem (.float a))
     (hb : ab.Mem (.float b)) (h : nanCase f a b = true) : BinFn.mayNan f aa ab = true := by
-  -- The analysis bounds canonical codes: `-0.0` is `0.0` there.
-  have hA' := AVal.has_of_mem ha
-  have hB' := AVal.has_of_mem hb
-  rw [NumKind.norm_float] at hA' hB'
-  have hAp : a = FloatCode.posInf → aa.has FloatCode.posInf = true := fun e => by
-    rwa [e, FloatCode.canon_posInf] at hA'
-  have hAn : a = FloatCode.negInf → aa.has FloatCode.negInf = true := fun e => by
-    rwa [e, FloatCode.canon_negInf] at hA'
-  have hBp : b = FloatCode.posInf → ab.has FloatCode.posInf = true := fun e => by
-    rwa [e, FloatCode.canon_posInf] at hB'
-  have hBn : b = FloatCode.negInf → ab.has FloatCode.negInf = true := fun e => by
-    rwa [e, FloatCode.canon_negInf] at hB'
-  have z0 : FloatCode.canon FloatCode.negZero = 0 := FloatFormat.canon_negZero fp64
-  have hA0 : a = 0 ∨ a = FloatCode.negZero → aa.has 0 = true := fun e => by
-    rcases e with e | e <;> rw [e] at hA'
-    · rwa [FloatCode.canon_zero] at hA'
-    · rwa [z0] at hA'
-  have hB0 : b = 0 ∨ b = FloatCode.negZero → ab.has 0 = true := fun e => by
-    rcases e with e | e <;> rw [e] at hB'
-    · rwa [FloatCode.canon_zero] at hB'
-    · rwa [z0] at hB'
-  cases f <;> simp only [nanCase, Bool.false_eq_true] at h
-  all_goals simp only [BinFn.mayNan, isInfCode, Bool.or_eq_true, Bool.and_eq_true,
-    beq_iff_eq, bne_iff_ne, ne_eq] at h ⊢
-  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact .inl ⟨hAp h1, hBn h2⟩
-    · exact .inr ⟨hAn h1, hBp h2⟩
-  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact .inl ⟨hAp h1, hBp h2⟩
-    · exact .inr ⟨hAn h1, hBn h2⟩
-  · rcases h with ⟨h1, h2 | h2⟩ | ⟨h1 | h1, h2⟩
-    · exact .inl ⟨hA0 h1, .inl (hBp h2)⟩
-    · exact .inl ⟨hA0 h1, .inr (hBn h2)⟩
-    · exact .inr ⟨.inl (hAp h1), hB0 h2⟩
-    · exact .inr ⟨.inr (hAn h1), hB0 h2⟩
-  · obtain ⟨h1 | h1, h2 | h2⟩ := h
-    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
-      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
-  · obtain ⟨h1 | h1, h2 | h2⟩ := h
-    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
-      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
-  · obtain ⟨h1 | h1, _⟩ := h
-    · exact .inl (hAp h1)
-    · exact .inr (hAn h1)
-  · obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
+  cases f
+  case fpow =>
+    simp only [nanCase] at h
+    simp only [BinFn.mayNan, Bool.and_eq_true, bne_iff_ne, ne_eq] at h ⊢
+    obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
     simp only [decide_eq_true_eq] at h1 h2 h3 h4
     have hp0 : (0 : Int) < FloatCode.posInf := FloatFormat.zero_lt_posInf fp64
     have hca : FloatCode.canon a = a := FloatCode.canon_of_bounds ⟨h1, by omega⟩
@@ -373,6 +392,11 @@ theorem BinFn.mayNan_sound {f : BinFn} {aa ab : AVal} {a b : Int} (ha : aa.Mem (
       rw [NumKind.norm_float, hcb] at this
       subst this
       simpa using h5
+  -- The analysis bounds canonical codes: `-0.0` is `0.0` there.
+  all_goals first
+    | (simp only [nanCase, Bool.false_eq_true] at h; done)
+    | exact BinFn.mayNanBy_sound (pa := aa.has) (pb := ab.has) (AVal.has_of_memFloat ha)
+        (AVal.has_of_memFloat hb) h
 
 /-- May the inputs be a `negInfPow`? Where the base may be `-∞` and the
 exponent is not a constant integer. -/
@@ -400,11 +424,23 @@ theorem mayNegInfPow_sound {aa ab : AVal} {a b : Int} (ha : aa.Mem (.float a))
     subst this
     simpa using h4
 
+/-- Whether `a` may hold a timestamp: its numbers are of kind `.ts`, or of no kind known. -/
+def AVal.mayTs (a : AVal) : Bool := a.nk.all (· == .ts)
+
+/-- The bound `wrapNum` holds a sum or difference of `ar` to: a timestamp's,
+`tsCountMin … tsCountMax` (D82), where `ar` may hold one; 64 bits where it holds none. -/
+def AVal.wrapsFit (ar : AVal) : Bool :=
+  if ar.mayTs then ar.within tsCountMin tsCountMax else ar.within minI64 maxI64
+
 /-- `nz`: the divisor is never the integer 0; `sz`: the first argument's
 size, if it is a constant string. -/
 def BinFn.mayIssue : BinFn → AVal → AVal → AVal → Bool → Option Nat → List Issue
-  | .add, _, _, ar, _, _ | .sub, _, _, ar, _, _ | .mul, _, _, ar, _, _ =>
-    if ar.within minI64 maxI64 then [] else [.wraps]
+  | .add, _, _, ar, _, _ => if ar.wrapsFit then [] else [.wraps]
+  -- A timestamp less −2⁶³ raises (D82): the count subtracted is above it, or the
+  -- first operand is no timestamp.
+  | .sub, aa, ab, ar, _, _ =>
+    if ar.wrapsFit && (!aa.mayTs || ab.within (minI64 + 1) maxI64) then [] else [.wraps]
+  | .mul, _, _, ar, _, _ => if ar.within minI64 maxI64 then [] else [.wraps]
   | .dateAdd, aa, _, ar, _, _ => rangeMay Time.dayMin Time.dayMax aa ar
   | .idiv, _, _, ar, nz, _ =>
     (if nz then [] else [.divByZero]) ++ (if ar.within minI64 maxI64 then [] else [.overflow])
@@ -921,11 +957,6 @@ their abstract values and the assumptions `x ≠ k`. This is how the DuckDB
 lift's `+`, `-`, `*` and `/` of doubles, which give NaN as DuckDB does, are
 shown not to raise. -/
 
-/-- Operations of doubles whose only domain error is a NaN case (`nanCase`). -/
-def BinFn.nanOnly : BinFn → Bool
-  | .fadd | .fsub | .fmul | .fdiv | .fdivIeee | .fmod => true
-  | _ => false
-
 theorem BinFn.nanCase_of_issue {f : BinFn} (hf : f.nanOnly = true) {v w : Value}
     (h : f.issue v w = some .domain) : ∃ a b, v = .float a ∧ w = .float b ∧ nanCase f a b = true := by
   cases f <;> simp only [BinFn.nanOnly, Bool.false_eq_true] at hf <;>
@@ -934,67 +965,6 @@ theorem BinFn.nanCase_of_issue {f : BinFn} (hf : f.nanOnly = true) {v w : Value}
     (try (split at h <;> simp_all)) <;>
     -- IEEE division's NaN case is `/`'s (D76), within its own.
     simp_all [nanCase]
-
-/-- `BinFn.mayNan` of the operations `nanOnly` names, where `pa k` and `pb k`
-say whether each input may be the code `k`. -/
-def BinFn.mayNanBy (f : BinFn) (pa pb : Int → Bool) : Bool :=
-  let inf (p : Int → Bool) := p FloatCode.posInf || p FloatCode.negInf
-  match f with
-  | .fadd => (pa FloatCode.posInf && pb FloatCode.negInf) ||
-      (pa FloatCode.negInf && pb FloatCode.posInf)
-  | .fsub => (pa FloatCode.posInf && pb FloatCode.posInf) ||
-      (pa FloatCode.negInf && pb FloatCode.negInf)
-  | .fmul => (pa 0 && inf pb) || (inf pa && pb 0)
-  | .fdiv | .fdivIeee => inf pa && inf pb
-  | .fmod => inf pa
-  | _ => true
-
-omit [Boxes.Ambient] in
-/-- The predicates read canonical codes, as the analysis does: `-0.0` is
-`0.0` there. -/
-theorem BinFn.mayNanBy_sound {f : BinFn} {pa pb : Int → Bool} {a b : Int}
-    (ha : pa (FloatCode.canon a) = true) (hb : pb (FloatCode.canon b) = true)
-    (h : nanCase f a b = true) : f.mayNanBy pa pb = true := by
-  have hAp : a = FloatCode.posInf → pa FloatCode.posInf = true := fun e => by
-    rwa [e, FloatCode.canon_posInf] at ha
-  have hAn : a = FloatCode.negInf → pa FloatCode.negInf = true := fun e => by
-    rwa [e, FloatCode.canon_negInf] at ha
-  have hBp : b = FloatCode.posInf → pb FloatCode.posInf = true := fun e => by
-    rwa [e, FloatCode.canon_posInf] at hb
-  have hBn : b = FloatCode.negInf → pb FloatCode.negInf = true := fun e => by
-    rwa [e, FloatCode.canon_negInf] at hb
-  have z0 : FloatCode.canon FloatCode.negZero = 0 := FloatFormat.canon_negZero fp64
-  have hA0 : a = 0 ∨ a = FloatCode.negZero → pa 0 = true := fun e => by
-    rcases e with e | e <;> rw [e] at ha
-    · rwa [FloatCode.canon_zero] at ha
-    · rwa [z0] at ha
-  have hB0 : b = 0 ∨ b = FloatCode.negZero → pb 0 = true := fun e => by
-    rcases e with e | e <;> rw [e] at hb
-    · rwa [FloatCode.canon_zero] at hb
-    · rwa [z0] at hb
-  cases f <;> simp only [nanCase, Bool.false_eq_true] at h <;>
-    simp only [BinFn.mayNanBy, isInfCode, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
-      bne_iff_ne, ne_eq] at h ⊢
-  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact .inl ⟨hAp h1, hBn h2⟩
-    · exact .inr ⟨hAn h1, hBp h2⟩
-  · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact .inl ⟨hAp h1, hBp h2⟩
-    · exact .inr ⟨hAn h1, hBn h2⟩
-  · rcases h with ⟨h1, h2 | h2⟩ | ⟨h1 | h1, h2⟩
-    · exact .inl ⟨hA0 h1, .inl (hBp h2)⟩
-    · exact .inl ⟨hA0 h1, .inr (hBn h2)⟩
-    · exact .inr ⟨.inl (hAp h1), hB0 h2⟩
-    · exact .inr ⟨.inr (hAn h1), hB0 h2⟩
-  · obtain ⟨h1 | h1, h2 | h2⟩ := h
-    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
-      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
-  · obtain ⟨h1 | h1, h2 | h2⟩ := h
-    all_goals exact ⟨by first | exact .inl (hAp h1) | exact .inr (hAn h1),
-      by first | exact .inl (hBp h2) | exact .inr (hBn h2)⟩
-  · obtain ⟨h1 | h1, _⟩ := h
-    · exact .inl (hAp h1)
-    · exact .inr (hAn h1)
 
 /-- May `x` be the double with code `k`? Its abstract value may hold `k`,
 no assumption says `x ≠ k`, and for `0`, `Expr.nonZero` does not rule it out. -/
@@ -1505,6 +1475,109 @@ theorem substrSafe_sound {n : Option Nat} {ab : AVal} {a : Int} (hb : ab.Mem (.i
   simp only [Text.substrInRange, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨⟨h.1, by omega⟩, hs.1⟩
 
+omit [Boxes.Ambient] in
+theorem wrapNum_eq_some {u : Value} {k : Issue} (h : wrapNum u = some k) : k = .wraps := by
+  unfold wrapNum wrapIf at h
+  repeat' split at h
+  all_goals first | exact (Option.some.inj h).symm | simp at h
+
+omit [Boxes.Ambient] in
+theorem AVal.mayTs_of_memTs {a : AVal} {i : Int} (h : a.MemNum .ts i) : a.mayTs = true := by
+  obtain ⟨_, _, _, hk⟩ := h
+  exact hk
+
+omit [Boxes.Ambient] in
+/-- `wrapNum` raises nothing on a number of kind `k`, no timestamp, inside 64 bits. -/
+theorem wrapNum_val_eq_none {k : NumKind} {i : Int} (hk : k ≠ .ts)
+    (h : between minI64 maxI64 i = true) : wrapNum (k.val i) = none := by
+  cases k <;> first
+    | exact absurd rfl hk
+    | simp [wrapNum, NumKind.val, Value.numOf?, wrapIf, inI64, h]
+
+omit [Boxes.Ambient] in
+/-- A number of `ar` other than a double is inside 64 bits where `ar.wrapsFit`. -/
+theorem AVal.between_of_wrapsFit {ar : AVal} {k : NumKind} {i : Int} (hf : ar.wrapsFit = true)
+    (hm : ar.MemNum k i) (hk : k ≠ .float) : between minI64 maxI64 i = true := by
+  have hn : k.norm i = i := by cases k <;> first | rfl | exact absurd rfl hk
+  unfold AVal.wrapsFit at hf
+  split at hf
+  · have h := AVal.within_memNum hf hm
+    rw [hn] at h
+    -- `minI64` and `maxI64` stay folded: `omega` reads them as atoms, not powers.
+    unfold between at h ⊢
+    rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff] at h ⊢
+    unfold tsCountMin tsCountMax at h
+    omega
+  · simpa [hn] using AVal.within_memNum hf hm
+
+omit [Boxes.Ambient] in
+/-- `wrapNum` raises nothing on a value of `ar`, no double, where `ar.wrapsFit` (D82). -/
+theorem AVal.wrapNum_eq_none {ar : AVal} {u : Value} (hr : ar.Mem u) (hf : ar.wrapsFit = true)
+    (hu : ∀ i, u ≠ .float i) : wrapNum u = none := by
+  cases u
+  case ts i =>
+    have hm : ar.MemNum .ts i := hr
+    simp only [AVal.wrapsFit, AVal.mayTs_of_memTs hm, ↓reduceIte] at hf
+    have h := AVal.within_memNum hf hm
+    simp only [NumKind.norm] at h
+    simp [wrapNum, Value.numOf?, h]
+  case float i => exact absurd rfl (hu i)
+  case int i =>
+    exact wrapNum_val_eq_none (k := .int) (by decide)
+      (AVal.between_of_wrapsFit hf (hr : ar.MemNum .int i) (by decide))
+  case date i =>
+    exact wrapNum_val_eq_none (k := .date) (by decide)
+      (AVal.between_of_wrapsFit hf (hr : ar.MemNum .date i) (by decide))
+  case tod i =>
+    exact wrapNum_val_eq_none (k := .tod) (by decide)
+      (AVal.between_of_wrapsFit hf (hr : ar.MemNum .tod i) (by decide))
+  case dec s i =>
+    exact wrapNum_val_eq_none (k := .dec s) (by simp)
+      (AVal.between_of_wrapsFit hf (hr : ar.MemNum (.dec s) i) (by simp))
+  all_goals simp [wrapNum, Value.numOf?]
+
+omit [Boxes.Ambient] in
+/-- `wrapNum` raises nothing on a value of `ar` inside 64 bits that is no double or timestamp. -/
+theorem AVal.wrapNum_eq_none_of_within {ar : AVal} {u : Value} (hr : ar.Mem u)
+    (hf : ar.within minI64 maxI64 = true) (hu : ∀ i, u ≠ .float i ∧ u ≠ .ts i) :
+    wrapNum u = none := by
+  cases u
+  case ts i => exact absurd rfl (hu i).2
+  case float i => exact absurd rfl (hu i).1
+  case int i =>
+    exact wrapNum_val_eq_none (k := .int) (by decide)
+      (by simpa [NumKind.norm] using AVal.within_memNum hf (hr : ar.MemNum .int i))
+  case date i =>
+    exact wrapNum_val_eq_none (k := .date) (by decide)
+      (by simpa [NumKind.norm] using AVal.within_memNum hf (hr : ar.MemNum .date i))
+  case tod i =>
+    exact wrapNum_val_eq_none (k := .tod) (by decide)
+      (by simpa [NumKind.norm] using AVal.within_memNum hf (hr : ar.MemNum .tod i))
+  case dec s i =>
+    exact wrapNum_val_eq_none (k := .dec s) (by simp)
+      (by simpa [NumKind.norm] using AVal.within_memNum hf (hr : ar.MemNum (.dec s) i))
+  all_goals simp [wrapNum, Value.numOf?]
+
+/-- `BinFn.issue` of `sub`: the subtrahend −2⁶³ of a timestamp (D82), or `wrapNum` of the
+difference. -/
+theorem BinFn.sub_issue_cases {v w : Value} {k : Issue} (hk : BinFn.sub.issue v w = some k) :
+    (k = .wraps ∧ ∃ a b, v = .ts a ∧ w = .int b ∧ b = minI64) ∨
+      wrapNum (BinFn.sub.apply v w) = some k := by
+  simp only [BinFn.issue] at hk
+  split at hk
+  · rename_i a b
+    split at hk
+    · rename_i h
+      exact .inl ⟨(Option.some.inj hk).symm, a, b, rfl, rfl, by simpa using h⟩
+    · exact .inr hk
+  · exact .inr (by first | exact hk | (simp only [Bool.false_eq_true, ↓reduceIte] at hk; exact hk))
+
+/-- A sum, difference or product of the core is no double, and a product no timestamp. -/
+theorem BinFn.addSubMul_kinds (v w : Value) (i : Int) :
+    BinFn.add.apply v w ≠ .float i ∧ BinFn.sub.apply v w ≠ .float i ∧
+      BinFn.mul.apply v w ≠ .float i ∧ BinFn.mul.apply v w ≠ .ts i := by
+  cases v <;> cases w <;> simp [BinFn.apply]
+
 theorem BinFn.mayIssue_sound (f : BinFn) {aa ab ar : AVal} {v w : Value} {nz : Bool}
     {sz : Option Nat} {k : Issue}
     (ha : aa.Mem v) (hb : ab.Mem w) (hr : ar.Mem (f.apply v w))
@@ -1517,25 +1590,46 @@ theorem BinFn.mayIssue_sound (f : BinFn) {aa ab ar : AVal} {v w : Value} {nz : B
     split at hk <;> simp only [Option.some.injEq, reduceCtorEq] at hk
     subst hk; rename_i h
     simp [BinFn.mayIssue, BlackBox.mayRaise_of_raisesOn h]
-  case add | sub | mul =>
-    simp only [BinFn.issue, wrapNum] at hk
-    split at hk
-    · rename_i kk i hnum
-      simp only [wrapIf] at hk
-      split at hk <;> simp only [Option.some.injEq, reduceCtorEq] at hk
-      subst hk
-      simp only [BinFn.mayIssue]
-      split
-      · rename_i hn hfits
-        rw [Value.numOf?_some hnum, AVal.mem_val] at hr
-        have hkk : kk ≠ .float := by
-          rintro rfl
-          cases v <;> cases w <;> simp [BinFn.apply, Value.numOf?] at hnum
-        have := AVal.within_memNum hfits hr
-        rw [show kk.norm i = i by cases kk <;> first | rfl | exact absurd rfl hkk] at this
-        exact absurd this hn
+  case add =>
+    simp only [BinFn.issue] at hk
+    obtain rfl := wrapNum_eq_some hk
+    simp only [BinFn.mayIssue]
+    split
+    · rename_i hf
+      rw [AVal.wrapNum_eq_none hr hf fun i => (BinFn.addSubMul_kinds v w i).1] at hk
+      simp at hk
+    · simp
+  case sub =>
+    simp only [BinFn.mayIssue]
+    rcases BinFn.sub_issue_cases hk with ⟨rfl, a, b, rfl, rfl, rfl⟩ | hw
+    · split
+      · rename_i hfit
+        simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hfit
+        exfalso
+        rcases hfit.2 with hn | hw
+        · have := AVal.mayTs_of_memTs (ha : aa.MemNum .ts a)
+          simp [this] at hn
+        · have h := AVal.within_memNum hw (hb : ab.MemNum .int minI64)
+          revert h
+          simp [NumKind.norm, between, minI64, maxI64]
       · simp
-    · simp at hk
+    · obtain rfl := wrapNum_eq_some hw
+      split
+      · rename_i hfit
+        simp only [Bool.and_eq_true] at hfit
+        rw [AVal.wrapNum_eq_none hr hfit.1 fun i => (BinFn.addSubMul_kinds v w i).2.1] at hw
+        simp at hw
+      · simp
+  case mul =>
+    simp only [BinFn.issue] at hk
+    obtain rfl := wrapNum_eq_some hk
+    simp only [BinFn.mayIssue]
+    split
+    · rename_i hf
+      rw [AVal.wrapNum_eq_none_of_within hr hf
+        fun i => ⟨(BinFn.addSubMul_kinds v w i).2.2.1, (BinFn.addSubMul_kinds v w i).2.2.2⟩] at hk
+      simp at hk
+    · simp
   case dmod =>
     simp only [BinFn.issue] at hk
     split at hk <;> simp only [Option.some.injEq, reduceCtorEq] at hk
@@ -1890,10 +1984,12 @@ to their (left) input. Fetches, windows and aggregates
 stop it: filters do not move across them (a filter on grouping columns does,
 but only to rows with the same grouping values).
 
-A left join's right side loses its filters too, which may add rows where the
-plan's right side has none: its lower bound on rows (`Rel.minRows`) is no
-bound on the plan's. So the right side goes under a filter by `TRUE`: the same
-rows, and no lower bound, so `leftJoinRight` pads it as nullable (ruling 442). -/
+A left join's condition does not guard what runs above it (D81): an engine
+may evaluate a filter above the join on pairs the condition rejects. So the
+loose left join is every pair of loose rows, and every loose left row padded
+with NULLs (a left join on `FALSE`, whose right side `leftJoinRight` reads as
+nullable). It keeps no fact of the condition, and holds every row the join
+returns whatever its sides' filters (`Rel.mem_loose`). -/
 def Rel.loose : Rel → Rel
   | .read t => .read t
   | .values n rows => .values n rows
@@ -1902,7 +1998,8 @@ def Rel.loose : Rel → Rel
   | .emit r m => .emit r.loose m
   | .cross a b => .cross a.loose b.loose
   | .join a b .inner _ => .cross a.loose b.loose
-  | .join a b .left on => .join a.loose (.filter b.loose (.lit (.bool true))) .left on
+  | .join a b .left _ =>
+    .unionAll (.cross a.loose b.loose) (.join a.loose b.loose .left (.lit (.bool false)))
   | .fetch r off cnt => .fetch r off cnt
   | .unionAll a b => .unionAll a.loose b.loose
   | .window r part sort fns => .window r part sort fns
@@ -1912,19 +2009,6 @@ def Rel.loose : Rel → Rel
   -- A filter on the other columns may run below an `UNNEST`, on rows whose
   -- lists are empty (an optimizer may do that): the loose rows are both.
   | .unnest r c => .unionAll (.unnest r.loose c) r.loose
-
-/-- A filter by `TRUE` keeps every row. -/
-@[simp] theorem Rel.eval_filter_true (cat : Catalog) (r : Rel) (I : Impl) :
-    (Rel.filter r (.lit (.bool true))).eval cat I = r.eval cat I := by
-  simp [Rel.eval, Expr.eval, Value.isTrue]
-
-theorem Rel.OrderAllowed.filter_true {cat : Catalog} {r : Rel} {i : Relation}
-    (h : r.OrderAllowed cat i) : (Rel.filter r (.lit (.bool true))).OrderAllowed cat i :=
-  ⟨i, h, (List.filter_eq_self.mpr fun _ _ => by simp [Expr.eval, Value.isTrue]).symm⟩
-
-omit [Boxes.Ambient] in
-@[simp] theorem Rel.arity_filter (cat : Catalog) (r : Rel) (c : Expr) :
-    (Rel.filter r c).arity cat = r.arity cat := rfl
 
 omit [Boxes.Ambient] in
 theorem Rel.loose_arity (cat : Catalog) : ∀ r : Rel, r.loose.arity cat = r.arity cat
@@ -1949,8 +2033,9 @@ theorem Rel.loose_wf {cat : Catalog} : ∀ {r : Rel}, r.WF cat → r.loose.WF ca
   | .cross a b, h => ⟨loose_wf (r := a) h.1, loose_wf (r := b) h.2⟩
   | .join a b .inner _, h => ⟨loose_wf (r := a) h.1, loose_wf (r := b) h.2.1⟩
   | .join a b .left _, h =>
-    ⟨loose_wf (r := a) h.1, ⟨loose_wf (r := b) h.2.1, trivial⟩,
-      by rw [arity_filter, loose_arity, loose_arity]; exact h.2.2⟩
+    have ha := loose_wf (r := a) h.1
+    have hb := loose_wf (r := b) h.2.1
+    ⟨⟨ha, hb⟩, ⟨ha, hb, trivial⟩, rfl⟩
   | .unionAll a b, h =>
     ⟨loose_wf (r := a) h.1, loose_wf (r := b) h.2.1, by rw [loose_arity, loose_arity]; exact h.2.2⟩
   | .semi a _ _ _, h => loose_wf (r := a) h.1
@@ -1958,14 +2043,6 @@ theorem Rel.loose_wf {cat : Catalog} : ∀ {r : Rel}, r.WF cat → r.loose.WF ca
   | .distinct r, h => loose_wf (r := r) h
   | .unnest r _, h => ⟨⟨loose_wf (r := r) h.1, by rw [loose_arity]; exact h.2⟩, loose_wf (r := r) h.1,
       by simp [arity, loose_arity]⟩
-
-omit [Boxes.Ambient] in
-/-- A loose left join's right side states no lower bound on rows, so the
-analysis of the loose plan reads it as nullable whatever the condition
-(`leftJoinRight`, ruling 442). -/
-theorem Rel.loose_left_minRows (L : String → Nat) (a b : Rel) (on : Expr) :
-    ∃ b', (Rel.join a b .left on).loose = .join a.loose b' .left on ∧ b'.minRows L = 0 :=
-  ⟨_, rfl, rfl⟩
 
 /-- May `makesNan` hold of values that `a` describes? -/
 def AggFn.mayNan : AggFn → AVal → Bool
@@ -2601,8 +2678,10 @@ theorem Rel.Small.loose {cat : Catalog} : ∀ {r : Rel}, r.Small cat → r.loose
   | .filter r _, h | .orderBy r _, h | .distinct r, h => Rel.Small.loose (r := r) h
   | .project r _, h | .emit r _, h => Rel.Small.loose (r := r) h
   | .cross a b, h | .unionAll a b, h => ⟨Rel.Small.loose (r := a) h.1, Rel.Small.loose (r := b) h.2⟩
-  | .join a b ty _, h => by
-    cases ty <;> exact ⟨Rel.Small.loose (r := a) h.1, Rel.Small.loose (r := b) h.2⟩
+  | .join a b .inner _, h => ⟨Rel.Small.loose (r := a) h.1, Rel.Small.loose (r := b) h.2⟩
+  | .join a b .left _, h =>
+    have hab := And.intro (Rel.Small.loose (r := a) h.1) (Rel.Small.loose (r := b) h.2)
+    ⟨hab, hab⟩
   | .semi a _ _ _, h => Rel.Small.loose (r := a) h.1
   | .fetch _ _ _, h | .window _ _ _ _, h | .aggregate _ _ _, h => h
   | .unnest r _, h => ⟨Rel.Small.loose (r := r) h, Rel.Small.loose (r := r) h⟩
@@ -2853,8 +2932,10 @@ theorem Rel.SmallAll.loose {cat : Catalog} : ∀ {r : Rel}, r.SmallAll cat → r
   | .project r _, h | .emit r _, h => Rel.SmallAll.loose (r := r) h
   | .cross a b, h | .unionAll a b, h =>
     ⟨Rel.SmallAll.loose (r := a) h.1, Rel.SmallAll.loose (r := b) h.2⟩
-  | .join a b ty _, h => by
-    cases ty <;> exact ⟨Rel.SmallAll.loose (r := a) h.1, Rel.SmallAll.loose (r := b) h.2⟩
+  | .join a b .inner _, h => ⟨Rel.SmallAll.loose (r := a) h.1, Rel.SmallAll.loose (r := b) h.2⟩
+  | .join a b .left _, h =>
+    have hab := And.intro (Rel.SmallAll.loose (r := a) h.1) (Rel.SmallAll.loose (r := b) h.2)
+    ⟨hab, hab⟩
   | .semi a _ _ _, h => Rel.SmallAll.loose (r := a) h.1
   | .fetch _ _ _, h | .window _ _ _ _, h | .aggregate _ _ _, h => h
   | .unnest r _, h => ⟨Rel.SmallAll.loose (r := r) h, Rel.SmallAll.loose (r := r) h⟩

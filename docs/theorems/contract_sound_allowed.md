@@ -1,6 +1,6 @@
 # `contract_sound_allowed`
 
-A proved postcondition holds on every result the reference allows,
+A proved postcondition holds on every result the portable semantics allows,
 including doubles summed in any order.
 
 Lean: `Substrait.contract_sound_allowed`, in
@@ -12,7 +12,7 @@ Layer: `Allowed`, every result `Rel.Allowed` allows. Axioms: `propext`,
 
 Addition of doubles isn't associative, so two engines that add the same
 numbers in another order give sums that differ in the last digits. The
-reference allows each of those sums. A postcondition proved by this theorem
+portable semantics allows each of those sums. A postcondition proved by this theorem
 holds on all of them, as long as it doesn't depend on digits the observation
 ignores.
 
@@ -39,8 +39,8 @@ theorem contract_sound_allowed {cat : Catalog} (hcat : cat.WF)
 - `q`, `ctx`, `hq`: the observation the result is read under. Here the
   rows are a multiset, so their order doesn't matter.
 - `hsafe`: the plan is `FloatOpenSafe` under `q`: every choice the
-  reference leaves open, a double sum's order, gives a result equal to
-  one of the reference's up to the observation.
+  portable semantics leaves open, a double sum's order, gives a result equal to
+  one of the portable profile's up to the observation.
   [`contract_sound_allowed_closed`](contract_sound_allowed_closed.md)
   replaces it with a check.
 - `sh`, `hsh`: a shift per column, how far the observation lets its value
@@ -55,10 +55,10 @@ theorem contract_sound_allowed {cat : Catalog} (hcat : cat.WF)
 
 ## What it rules out
 
-- A sum of doubles that is `≥ 0` in the reference and `-1e-17` on an engine
+- A sum of doubles that is `≥ 0` in the portable semantics and `-1e-17` on an engine
   that adds in another order, for a postcondition that reads the sum with
   no margin.
-- A postcondition that holds on the reference's sum and fails on an
+- A postcondition that holds on the portable profile's sum and fails on an
   allowed one, because the checker narrowed it by how far the sum may move.
 
 ## What it does not cover
@@ -105,4 +105,4 @@ print(report.lenses.floats)
 
 The observation is the plan's own bound: `report.lenses` prints the
 tolerance (`≤ abs=1.1e-07, rel=2.2e-13`) within which every allowed sum
-lies of the reference's.
+lies of the portable profile's.

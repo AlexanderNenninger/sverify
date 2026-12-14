@@ -113,9 +113,7 @@ theorem Rel.hasIssue_of_hitsAll {os : List String} (hos : ∀ o ∈ os, o ∈ is
   | _, .join a b ty on, hwf, hd, hl, hab, h => by
     simp only [Rel.detPlan, Rel.issueAbsorbs, Bool.and_eq_true] at hd hab
     have hlab : a.looseSub = true ∧ b.looseSub = true := by
-      cases ty <;> simp only [Rel.looseSub, Bool.and_eq_true] at hl
-      · exact hl
-      · exact ⟨hl.1, Rel.looseExact_sub hl.2⟩
+      simp only [Rel.looseSub, Bool.and_eq_true] at hl; exact hl
     rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
     · obtain ⟨p, hp⟩ := hasIssue_of_hitsAll hos true (r := a) hwf.1 hd.1 hlab.1 hab.1 h
       exact ⟨p, .inl hp⟩

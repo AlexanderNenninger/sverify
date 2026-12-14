@@ -33,16 +33,19 @@
     "TIMESTAMP + INTERVAL",
     "TIMESTAMPTZ + INTERVAL",
     "date_diff",
-    "year"
+    "year",
+    "to_microseconds",
+    "CAST(TIMESTAMP AS DATE)"
   ],
   "settings": {},
   "description": [
     "Date arithmetic is not limited to 0001-01-01 … 9999-12-31: `DATE '9999-12-31' + 1` is `10000-01-01`, `DATE '0001-01-01' - 1` is `0001-12-31 (BC)` (year 0), and an interval of months or a second past a timestamp's last one carry on. `year(DATE '0001-01-01' - 1)` is 0.",
     "DuckDB's dates run from 5877642-06-25 BC to 5881580-07-10; a day past either raises `Out of Range Error: Date out of range`. `DATE + INTERVAL` gives a timestamp, whose range is narrower (to 294247-01-10): past it, `Conversion Error: Date and time not in timestamp range`.",
     "`TIMESTAMPTZ + INTERVAL` (and `-`) is the ICU extension's: it sets an ICU calendar (proleptic Gregorian, in the `TimeZone` setting) to the instant, adds months and days, then hours, minutes, seconds and milliseconds (lowest first when any part is negative), and reads the instant back. Nothing checks 0001-01-01 … 9999-12-31; it raises (`Conversion Error: ICU date overflows timestamp range`) only when the result leaves the 64-bit microsecond range, and an infinite timestamp passes through. Round 2 reading, not probed.",
-    "The docs are silent on the DATE range and the `Date out of range` error: a docs gap. No upstream test pins `DATE '9999-12-31' + 1`; it may change between versions."
+    "The docs are silent on the DATE range and the `Date out of range` error: a docs gap. No upstream test pins `DATE '9999-12-31' + 1`; it may change between versions.",
+    "A timestamp inside 0001-01-01 … 9999-12-31 moved by an interval or by a count of microseconds (`ts + to_microseconds(n)`, `ts - to_microseconds(n)`, `n` a literal or a column) is the sum of the microseconds, and `CAST(… AS DATE)` of it is that count divided by 86,400,000,000, rounding down, before 1970 with a time of day too. Probed at 2.0.1 on 94 sums that 64 bits hold, 85 as stated: one microsecond and one day past either end, the years 12736, -0044 and ±262,142 to ±262,145, 290309-12-22 BC (the first timestamp DuckDB's tests name) and one microsecond below it, and the counts 2⁶³ - 2, -2⁶³ + 2 and -2⁶³ (days 106,751,991 and -106,751,992). The other 9 raise where the sum fits: a sum of exactly 2⁶³ - 1 or -2⁶³ + 1, DuckDB's `infinity` and `-infinity`, raises `Conversion Error: Date and time not in timestamp range` in each of the four forms, and `ts - to_microseconds(n)` with `n` = -2⁶³ raises `Out of Range Error: Interval micros value out of range` (from 1969-12-31 23:59:59.999999, where the difference is 2⁶³ - 1). Counted up from 1970-01-01, the first and last sum the addition gives back are -2⁶³ + 2 and 2⁶³ - 2. A sum past 64 bits raises the conversion error, or the interval error for a subtracted -2⁶³ (21 of 21). The reference raises at these counts (D82), so DuckDB's nine are where the reference raises too. At a sum of -2⁶³ DuckDB gives the count, where the reference raises. Sverify's written SQL has no guard at these counts yet (`DuckDBDialect.time_add_micros`): the writer guards what the reference reports, and D82's build adds the issue (#4215). This paragraph is probed at 2.0.1; the fact's `engine_version` is 2.0.0."
   ],
-  "reference": "`date_range`: date arithmetic whose operand or result leaves 0001-01-01 … 9999-12-31 raises (#251), reported by `verify`. The written SQL checks the result against the reference's dates and raises \"outside the reference's dates\" (`sql/core/_base.py`), so DuckDB's wider range is never returned; with constant operands the check is made when the plan is written.",
+  "reference": "`date_range`: date arithmetic whose operand or result leaves 0001-01-01 … 9999-12-31 raises (#251), reported by `verify`. The written SQL checks the result against the reference's dates and raises \"outside the reference's dates\" (`sql/core/_base.py`), so DuckDB's wider range is never returned; with constant operands the check is made when the plan is written. By D82 the reference raises where a computed timestamp would be 2⁶³ - 1, -(2⁶³ - 1) or -2⁶³ microseconds, and where the count -2⁶³ is subtracted from a timestamp (its build is #4215). DuckDB raises at the first two and at the subtracted count, and gives the count at a sum of -2⁶³.",
   "status": "shimmed",
   "evidence": "probe",
   "provenance": [
@@ -154,9 +157,114 @@
         {"url": "https://duckdb.org/docs/2.0/sql/data_types/date", "note": "no DATE range stated (docs gap)"},
         {"url": "https://duckdb.org/docs/2.0/sql/functions/date#date-operators", "note": "no range or 'Date out of range' error stated"}
       ]
+    },
+    {
+      "checked_at": "2026-12-13",
+      "method": "probe",
+      "checked_by": "Claude session for the D32 engine check (ruling 448), on homelab: duckdb 2.0.1, Linux x86_64, run 1214-083200-83155a at commit 1011f6bc5",
+      "evidence": [
+        {
+          "file": "python/scripts/probes/timestamp_past_range.py",
+          "note": "each of 115 cases: a timestamp inside 0001 … 9999 plus or minus an interval literal or a count column, in the SQL or the expression sverify writes, and the date of the result; both read back through Arrow as counts and compared with the sum of the microseconds and its floor division by 86,400,000,000"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp 253402300799999999 plus the interval literal 1 (model: sum 253402300800000000, day 2932897)",
+          "observed": "sum 253402300800000000; day 2932897"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp 253402300799999999 plus the count column 86400000000 (model: sum 253402387199999999, day 2932897)",
+          "observed": "sum 253402387199999999; day 2932897"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp -62135596800000000 minus the interval literal 1 (model: sum -62135596800000001, day -719163)",
+          "observed": "sum -62135596800000001; day -719163"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp -62135596800000000 minus the count column 86400000000 (model: sum -62135683200000000, day -719163)",
+          "observed": "sum -62135683200000000; day -719163"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp 253402300799999999 plus the interval literal 86354166896789013 (model: sum 339756467696789012, day 3932366)",
+          "observed": "sum 339756467696789012; day 3932366"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp 253402300799999999 plus the count column 7956896112000000001 (model: sum 8210298412800000000, day 95026602)",
+          "observed": "sum 8210298412800000000; day 95026602"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp -62135596800000000 plus the interval literal -8272497254400000001 (model: sum -8334632851200000001, day -96465659)",
+          "observed": "sum -8334632851200000001; day -96465659"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp -62135596800000000 plus the count column -9161236425600000001 (model: sum -9223372022400000001, day -106751992)",
+          "observed": "sum -9223372022400000001; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp 253402300799999999 plus the interval literal 8969969736054775807 (model: sum 9223372036854775806, day 106751991)",
+          "observed": "sum 9223372036854775806; day 106751991"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp 253402300799999999 plus the count column 8969969736054775808 (model: sum 9223372036854775807, day 106751991)",
+          "observed": "sum raise: ConversionException: Conversion Error: Date and time not in timestamp range; day raise: ConversionException: Conversion Error: Date and time not in timestamp range"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp -62135596800000000 plus the interval literal -9161236440054775806 (model: sum -9223372036854775806, day -106751992)",
+          "observed": "sum -9223372036854775806; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp -62135596800000000 plus the count column -9161236440054775807 (model: sum -9223372036854775807, day -106751992)",
+          "observed": "sum raise: ConversionException: Conversion Error: Date and time not in timestamp range; day raise: ConversionException: Conversion Error: Date and time not in timestamp range"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp -62135596800000000 plus the interval literal -9161236440054775808 (model: sum -9223372036854775808, day -106751992)",
+          "observed": "sum -9223372036854775808; day -106751992"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp 253402300799999999 plus the interval literal 8969969736054775809 (model: sum raise, day raise)",
+          "observed": "sum raise: ConversionException: Conversion Error: Date and time not in timestamp range; day raise: ConversionException: Conversion Error: Date and time not in timestamp range"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp 253402300799999999 plus the count column 8969969736054775809 (model: sum raise, day raise)",
+          "observed": "sum raise: ConversionException: Conversion Error: Date and time not in timestamp range; day raise: ConversionException: Conversion Error: Date and time not in timestamp range"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp -62135596800000000 minus the count column 9161236440054775809 (model: sum raise, day raise)",
+          "observed": "sum raise: ConversionException: Conversion Error: Date and time not in timestamp range; day raise: ConversionException: Conversion Error: Date and time not in timestamp range"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp 253402300799999999 plus the count column -9223372036854775808 (model: sum -8969969736054775809, day -103819095)",
+          "observed": "sum -8969969736054775809; day -103819095"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp -1 minus the count column -9223372036854775808 (model: sum 9223372036854775807, day 106751991)",
+          "observed": "sum raise: OutOfRangeException: Out of Range Error: Interval micros value out of range; day raise: OutOfRangeException: Out of Range Error: Interval micros value out of range"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: timestamp 0 minus the count column -9223372036854775808 (model: sum raise, day raise)",
+          "observed": "sum raise: OutOfRangeException: Out of Range Error: Interval micros value out of range; day raise: OutOfRangeException: Out of Range Error: Interval micros value out of range"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: cases that differ from the model",
+          "observed": "2^63 - 1 (lit+); 2^63 - 1 (lit-); 2^63 - 1 (col+); 2^63 - 1 (col-); -2^63 + 1 (lit+); -2^63 + 1 (lit-); -2^63 + 1 (col+); -2^63 + 1 (col-); 1969-12-31 23:59:59.999999 minus the count -2^63 (2^63 - 1) (col-)"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: summary",
+          "observed": "115 cases. Where the model has a value (94): the sum as the model's on 85, the day on 85. Where the model raises (21): raised on 21"
+        },
+        {
+          "sql": "timestamp_past_range.py, duckdb: bisection from 1970-01-01",
+          "observed": "duckdb first finite timestamp: -9223372036854775806; one below is finite: False; duckdb last finite timestamp: 9223372036854775806; one above is finite: False"
+        },
+        {
+          "sql": "timestamp_past_range.py plan: one verified plan (ts ± 1 microsecond, 1 day and 1,000,000 days, and the date of each, over 8 rows with both ends of the range and a NULL), run through sverify",
+          "observed": "verified: 0 errors, 0 other issues; reference evaluator: 8 rows; as the model's: True; duckdb: rows as the reference's and the model's: True; polars: rows as the reference's and the model's: True; spark: rows as the reference's and the model's: True"
+        }
+      ],
+      "notes": "Not covered: a timestamp with a time zone, an interval from a column, and a timestamp that is itself outside 0001 … 9999 before it is moved."
     }
   ],
   "issues": [
-    251
+    251,
+    4215
   ]
 }

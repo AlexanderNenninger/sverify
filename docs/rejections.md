@@ -1,15 +1,15 @@
 # The raise set
 
-The reference raises on a short list of edge cases, its raise set: the
+The portable semantics raises on a short list of edge cases, its raise set: the
 cases where engines disagree on the answer. Each has a precondition that
 rules it out, and sverify works most of them out for you.
 
-## Where the reference raises
+## Where the portable semantics raises
 
 | Kind, as a report names it | When | What rules it out |
 |---|---|---|
 | `division by zero` | an integer or double `/`, `//` or `%` by zero | a precondition that the divisor is not zero (`_.n != 0`), a filter below the division, or a `CASE` that guards it |
-| `overflow` | an integer `+ - *` or negation whose result leaves its declared width | bounds on the inputs (`_.amount < 2**62`), which sverify infers |
+| `overflow` | an integer `+ - *` or negation whose result leaves its declared width; a timestamp plus or minus an interval or a count of microseconds whose result is more than 2⁶³ − 2 microseconds from 1970, or that subtracts −2⁶³ microseconds, where engines differ | bounds on the inputs (`_.amount < 2**62`), which sverify infers |
 | `overflow` | a result outside its type: `MIN / -1` or an integer `POWER` past 64 bits, a `repeat` past its byte limit, a decimal with more digits than its precision, a date or timestamp outside its range | bounds on the inputs |
 | `SUM overflow` | a group's integer `SUM` leaving 64 bits, or a decimal `SUM` leaving its precision | a row cap (`sv.max_rows(n)`) or a bound on the rows per key (`sv.rows_per(...)`) with bounded values; otherwise assumed and checked on the data |
 | `overflow to infinity` | an operation on finite doubles, or their `SUM` or `AVG`, giving `±∞` | bounds on the inputs where they prove it finite; otherwise assumed and checked on the data |
@@ -19,7 +19,7 @@ rules it out, and sverify works most of them out for you.
 | `negative exponent` | an integer power with a negative exponent | a precondition that the exponent is not negative |
 | `non-ASCII text` | `ilike`, `reverse`, `ascii`, `levenshtein`, or a regular expression class (`\d`, `\w`, `\s`, `\b`) on text that is not ASCII, where each engine maps the text its own way | a precondition that the column is ASCII, which sverify infers and checks on the data |
 | `text the engines' case mapping treats differently` | `upper` or `lower` of a character DuckDB, Polars and Spark map differently | a precondition that the column holds none of those characters, which sverify infers and checks on the data; ASCII text has none |
-| `raised by a guard` | a guard sverify writes into a lowered plan, where an engine would answer and the reference raises | nothing to state: a plan `verify` proves has none |
+| `raised by a guard` | a guard sverify writes into a lowered plan, where an engine would answer and the portable semantics raises | nothing to state: a plan `verify` proves has none |
 
 A constant that raises, such as `1 // 0` in a later `WHEN`, makes the whole
 plan raise on any data. Polars does the same: it evaluates a constant `when`
@@ -29,16 +29,21 @@ DuckDB 2.0.0 raised too ([DD-7](upstream/bugs/DD-7.json), fixed in
 2.0.1). No precondition rules the raise out, and the report says to fix the
 constant.
 
-[The reference semantics](reference-semantics.md#errors) states each case
-precisely. [Options](reference-semantics.md#options) gives the value each
+[The portable semantics](portable-semantics.md#errors) states each case
+precisely. [Options](portable-semantics.md#options) gives the value each
 option takes.
 
 ## Inferred preconditions
 
 You can state every precondition in `requires`, but most you don't have
-to. Sverify infers, from the operations the plan runs, the weakest
-preconditions that rule out each overflow and each division by zero it can.
-`on_inferred` says what happens to them:
+to. Sverify infers, from the operations the plan runs, preconditions that
+rule out each overflow and each division by zero it can. It rounds each
+bound inward to a round number, so a bound is a little stronger than the
+weakest one: for `-amount` it proposes `amount >= -9 * 10**18`, which also
+rejects values between that and the smallest BIGINT
+([test_infer_bounds.py](../python/tests/test_infer_bounds.py)). State the
+exact bound in `requires` where those values occur. `on_inferred` says what
+happens to inferred preconditions:
 
 - `on_inferred="error"`, the default: an inferred precondition makes the
   report not proved until you state it. `report.needs` lists each one, with
@@ -53,21 +58,29 @@ A `SUM` that may leave its type, and a double operation that may overflow to
 `±∞`, don't block a proof: the report lists them in `report.assumed`, and
 the run checks them on the data.
 
-A guard counts only where it holds on every engine. `AND` and `OR` evaluate
-both operands, as DuckDB and Polars do, so `(n != 0) & (x // n > 1)` still
-needs `n != 0` as a precondition. A `CASE` branch, `NULLIF` or a filter
-below the division guards it.
+A guard counts only where it holds on every engine: a `CASE` branch,
+`NULLIF`, a filter below the division, or the operand before it in the same
+`AND` or `OR`, so `(n != 0) & (x // n > 1)` needs no precondition
+([errors under `AND` and `OR`](portable-semantics.md#null)). A guard in an
+earlier filter doesn't count, since an optimizer may merge the two filters.
+
+A left join's condition doesn't guard an expression above the join. An
+engine may evaluate a filter above the join on pairs that the condition
+rejects, so `LEFT JOIN b ON a.k = b.k AND b.d != 0` under
+`WHERE 10 // b.d > 1` lists the division. Guard the expression itself
+(`CASE WHEN b.d != 0 THEN 10 // b.d END > 1`), or state `b.d != 0` as a
+precondition on `b`.
 
 ## Under an engine's profile
 
 Under `semantics="duckdb"`, `"polars"` or `"spark"`, sverify checks the plan
 against that engine's own profile ([Verifying: the two paths](verifying.md)).
-An engine may give a value where the reference raises, or raise where the
-reference gives a value. Where the engine's recorded facts show this, its
+An engine may give a value where the portable semantics raises, or raise where the
+portable semantics gives a value. Where the engine's recorded facts show this, its
 profile says so, and the matching precondition still rules the raise out.
 DuckDB's profile records its probed double and integer behaviour. Polars's
 profile floors integer `//` and `%`. An engine's raise set differs from the
-reference's only where its facts record a difference
+portable profile's only where its facts record a difference
 ([the ledgers](https://alexandernenninger.github.io/sverify/ledgers/)).
 
 ## Reading a refusal

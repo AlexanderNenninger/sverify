@@ -52,6 +52,49 @@ def test_a_max_without_lists_is_proved_under_the_engine_s_profile(engine: str) -
     assert r.meaning.proved and not r.meaning.open, r.meaning
 
 
+NONZERO = "nonzero divisor"
+_DIV = ibis.table(SCHEMA, name="t")
+
+
+@pytest.mark.parametrize(
+    ("engine", "expr", "bound"),
+    [
+        ("duckdb", _DIV.i / 100, 1),
+        ("polars", _DIV.i / 100, 1),
+        ("polars", _DIV.i % 7, 6),
+    ],
+    ids=["duckdb-div", "polars-div", "polars-mod"],
+)
+def test_a_nonzero_constant_divisor_is_the_basis(engine: str, expr, bound: int) -> None:
+    """Ruling 458: where every divisor is a nonzero constant, no division is by
+    zero, so `on_division_by_zero`, which the engine moves, is unreached (#4130,
+    jaffle_shop's `amount / 100`)."""
+    pytest.importorskip(f"sverify_{engine}")
+    r = _verify(_DIV.select(y=expr), engine, ensures=[_.y <= bound])
+    assert r.meaning is not None, str(r)
+    assert r.meaning.bases.get("on_division_by_zero") == NONZERO, r.meaning
+    assert "on_division_by_zero" not in r.meaning.open, r.meaning
+
+
+@pytest.mark.parametrize(
+    "cols",
+    [
+        {"y": _DIV.i / 0},
+        {"y": _DIV.x / 0.0},
+        {"y": _DIV.x / ibis.literal(-0.0)},
+        {"y": _DIV.i / _DIV.k},
+        {"y": _DIV.i / 100, "z": _DIV.i / _DIV.k},
+    ],
+    ids=["int-zero", "double-zero", "negative-zero", "column", "constant-and-column"],
+)
+def test_a_zero_or_column_divisor_is_no_basis(cols: dict) -> None:
+    """A zero divisor (`0`, `0.0`, `-0.0`) or a column gives no basis, nor does a
+    plan with one constant and one column divisor (ruling 458, B7)."""
+    pytest.importorskip("sverify_polars")
+    r = _verify(_DIV.select(**cols), "polars", ensures=[_.y.notnull()])
+    assert r.meaning is None or r.meaning.bases.get("on_division_by_zero") != NONZERO, r.meaning
+
+
 ASSUMED = "unreached: issue (assumed, checked on the data)"
 
 

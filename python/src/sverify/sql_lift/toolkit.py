@@ -139,7 +139,7 @@ def _table_semantics(lf: _Lift) -> str:
 def _generated(lf: _Lift, construct: str, args: Sequence[E]) -> E:
     """`construct` of `args` as the generated table lifts it under the lift's
     semantics (the arguments brought to its types first). Each entry is proved
-    to mean the function under that semantics; under the reference's it also
+    to mean the function under that semantics; under the portable profile it also
     gives the dialect's value wherever it gives a value (D54,
     `liftReference_refines_duckdb`, #2008; `liftSparkReference_refines_spark`,
     #3120). Raises `Unsupported` where the table refuses it, and where the
@@ -256,7 +256,7 @@ def _generated_agg(lf: _Lift, name: str, a: E) -> Measures | None:
     """DuckDB's `avg` of an integer (the exact sum and the count, divided as
     doubles), and its `sum` and `avg` of a double (a sum with no domain error
     and the extremes, #341), as the generated table lifts them, or None with
-    the reference's semantics, whose rules are written by hand."""
+    the portable semantics, whose rules are written by hand."""
     if lf.profile is not lf.surface.native:
         if lf.surface.generated and lf.profile.name not in lf.surface.generated:
             # The dialect's table states its own semantics only (Spark's): refused.
@@ -529,7 +529,7 @@ def _partial_sums(lf: _Lift, a: E, acc: Any, invocation: str) -> list[Json]:
     forms, in any order and over any partitioning, is the sum of a sublist, so
     it lies between the two, and the order that adds the positive values first
     reaches each: no order's partial sum leaves `acc` exactly where both fit
-    it. Each raises past `acc` as the reference's `SUM` does, where some order
+    it. Each raises past `acc` as the portable profile's `SUM` does, where some order
     of the engine's raises, and adds nothing to the aggregate's value."""
     zero = literal(Decimal(0) if a.type.is_decimal() else 0, a.type)
     value = cast_json(a.json, acc)
