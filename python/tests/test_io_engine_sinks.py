@@ -9,6 +9,7 @@ also compare the statistics both writers record."""
 
 import json
 import warnings
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -247,7 +248,10 @@ def test_delta_statistics_as_delta_rs_writes_them(tmp_path):
     node.refresh(engine="duckdb")
     [rs] = file_stats(DeltaTable(str(tmp_path / "rs"))).values()
     [duck] = file_stats(DeltaTable(str(tmp_path / "duck"))).values()
-    assert duck == rs
+    # The bounds are the footer's, and DuckDB's writer records none for a
+    # double column that holds a NaN (`duckdb-parquet-writer`, ruling 449).
+    assert duck["x"] == replace(rs["x"], lo=None, hi=None)
+    assert {c: s for c, s in duck.items() if c != "x"} == {c: s for c, s in rs.items() if c != "x"}
 
 
 def test_delta_decimals_and_empty_writes(tmp_path):
@@ -317,7 +321,11 @@ def test_iceberg_statistics_as_pyiceberg_writes_them(tmp_path, catalog):
         [entry] = _live_files(t, t.current_snapshot())
         return _stats(entry, SCHEMA.names)
 
-    assert stats("db.duck") == stats("db.rs")
+    duck, rs = stats("db.duck"), stats("db.rs")
+    # DuckDB's footer has no bounds for a double column with a NaN, and a
+    # sink takes no others (`duckdb-parquet-writer`, ruling 449).
+    assert duck["x"] == replace(rs["x"], lo=None, hi=None)
+    assert {c: s for c, s in duck.items() if c != "x"} == {c: s for c, s in rs.items() if c != "x"}
 
 
 def test_a_node_reads_a_duckdb_written_iceberg_sink(tmp_path, catalog):

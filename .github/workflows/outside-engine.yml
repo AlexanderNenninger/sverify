@@ -3,13 +3,14 @@ name: Outside engine
 # An engine from outside (docs/engine-profiles.md, "Engine profiles from
 # outside"; #2978): the engine template built as a Lake package of its own,
 # outside this workspace. The package is `docs/templates/engine/outside/`
-# (its lakefile and `Main.lean`) with the template's module
-# (`SubstraitCheckExamples/DummyEngine.lean`) copied in as `DummyEngine.lean`.
-# Its lakefile requires substrait-lean by git, set here to the commit under
-# test, and builds `dummy-check`, `checkerMain` over `builtinEntries ++
-# [dummy]`. Inside the root package every module resolves; outside it only
-# what substrait-lean's packages export does, so this job is the guard that an
-# outside engine still builds.
+# (its lakefile and `Main.lean`) with the template's modules
+# (`SubstraitCheckExamples/*.lean`: `DummyEngine.lean`, `ToyEngine.lean`)
+# copied in. Its lakefile requires substrait-lean by git, set here to the
+# commit under test, and builds `dummy-check`, `checkerMain` over
+# `builtinEntries ++ [dummy, toysql]`; the toysql example's Python package
+# then runs its tests against that checker. Inside the root package every
+# module resolves; outside it only what substrait-lean's packages export
+# does, so this job is the guard that an outside engine still builds.
 #
 # It runs on pushes to main that change a Lean input, the template or this
 # workflow, once a week, and by hand (`gh workflow run outside-engine.yml
@@ -59,7 +60,7 @@ jobs:
           pkg="$RUNNER_TEMP/outside"
           mkdir -p "$pkg"
           cp docs/templates/engine/outside/lakefile.lean docs/templates/engine/outside/Main.lean lean-toolchain "$pkg/"
-          cp docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean "$pkg/"
+          cp docs/templates/engine/SubstraitCheckExamples/*.lean "$pkg/"
           # The commit under test, from this repository (a fork's run reads its own).
           sed -i -e "s|@ \"main\"|@ \"$SHA\"|" \
             -e "s|\"https://github.com/AlexanderNenninger/sverify\"|\"$REPO\"|" "$pkg/lakefile.lean"
@@ -79,10 +80,26 @@ jobs:
           done
       - run: lake build --wfail
         working-directory: ${{ env.PKG }}
-      # The checker lists `dummy` beside the built-in engines and checks a plan.
+      # The checker lists `dummy` and `toysql` beside the built-in engines and
+      # checks a plan.
       - name: Run the outside checker
         run: |
           bin="$PKG/.lake/build/bin/dummy-check"
           "$bin" --options | jq -e '.profiles.dummy and .choices.dummy' > /dev/null
           "$bin" --realizability | jq -e '.dummy.theorem == "DummyEngine.Engine.dummy_sound"' > /dev/null
+          "$bin" --options | jq -e '.profiles.toysql and .choices.toysql' > /dev/null
           "$bin" --rows tests/fixtures/filter_project.json
+      # The toysql example's Python half (`docs/templates/engine/toysql/`):
+      # its package, with the checker its profile names copied beside it,
+      # installed beside this commit's sverify, which links that checker
+      # instead of building one.
+      - uses: ./.github/actions/setup-uv
+      - name: Run the toysql example
+        env:
+          SVERIFY_PREBUILT_CHECKER: ${{ env.PKG }}/.lake/build/bin/dummy-check
+        run: |
+          cp "$SVERIFY_PREBUILT_CHECKER" docs/templates/engine/toysql/src/sverify_toysql/toysql-check
+          uv sync --locked --project python --extra duckdb
+          # Without its dependencies: they are this commit's, not PyPI's.
+          uv pip install --no-deps -e docs/templates/engine/toysql
+          .venv/bin/pytest docs/templates/engine/toysql/tests -p no:cacheprovider

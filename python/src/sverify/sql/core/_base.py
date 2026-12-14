@@ -1286,9 +1286,10 @@ class Dialect:
         return f"{left} CROSS JOIN {right}"
 
     native_asof: ClassVar[bool] = False
-    """The dialect writes an as-of join as its engine's own (`asof_join`), on
-    a fact that probes it (ruling 424). A dialect without one refuses the
-    plan: sverify runs no as-of join it built as a pairwise join."""
+    """The dialect writes an as-of join as one sorted pass of its engine
+    (`asof_join`): the engine's own as-of join, or a form of its own
+    operators that a fact probes (rulings 424 and 440). A dialect without one
+    refuses the plan: sverify runs no as-of join it built as a pairwise join."""
 
     asof_range: ClassVar[bool] = False
     """The engine runs an as-of join's range join without comparing most of
@@ -1303,11 +1304,21 @@ class Dialect:
         eqs: Sequence[tuple[str, str]],
         on: tuple[str, str],
         outer: bool,
+        *,
+        aliases: tuple[str, str],
+        kinds: Sequence[Kind],
     ) -> str:
-        """The engine's own as-of join of `left` and `right` (DuckDB's
+        """The as-of join of `left` and `right` as a FROM clause (DuckDB's
         `left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`): per
         left row the right row of its equality group with the greatest `r.on`
-        at or before `l.on` (#1447, #3824; rulings 162 and 424)."""
+        at or before `l.on` (#1447, #3824; rulings 162, 424 and 440).
+
+        Above it the writer reads a left column as `<left alias>.<column>`
+        and a matched right column as `<right alias>.<column>`, NULL for a
+        left row without a match. `aliases` are those two names, and `kinds`
+        the kinds of the keys and then of `on`, the same on both sides: what a
+        dialect needs to write the join as a relation of its own over both
+        sides, and an engine's own join does not read."""
         raise self.not_written("an ASOF JOIN")
 
     def union_all(self, *branches: str) -> str:
@@ -5103,7 +5114,7 @@ class _Writer:
     # Relations: each returns a SELECT with columns c0… (and `o` when ordered).
 
     def asof(self, site: NativeAsof, ordered: bool) -> str:
-        """A site as the dialect's own as-of join over its sides.
+        """A site as the dialect's as-of join over its sides (`Dialect.asof_join`).
 
         Ordered, the rows come in the reference's order (`windowEval` sorts by
         its keys, stably): by the ranking's key, the matched right `on`, then
@@ -5126,7 +5137,12 @@ class _Writer:
         ]
         eqs = [(self.ref(la, self.c(a)), self.ref(ra, self.c(b))) for a, b in site.keys]
         on = (self.ref(la, self.c(site.lon)), self.ref(ra, self.c(site.ron)))
-        join = d.asof_join(lsub, rsub, eqs, on, site.outer)
+        lks, rks = kinds(site.left), kinds(site.right)
+        compared = [k for k in (lks[c] for c in (*(a for a, _ in site.keys), site.lon)) if k]
+        # `native_asof` refused a column of no kind, and sides of two kinds.
+        assert len(compared) == len(site.keys) + 1
+        assert compared == [rks[c] for c in (*(b for _, b in site.keys), site.ron)]
+        join = d.asof_join(lsub, rsub, eqs, on, site.outer, aliases=(la, ra), kinds=compared)
         within = None
         if site.bound is not None:
             nl = arity(site.left)

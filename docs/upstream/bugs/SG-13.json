@@ -3,19 +3,19 @@
   "project": "sqlglot",
   "version": "30.22.0",
   "status": "fixed upstream",
-  "status_note": "Fixed in 30.23.0 by [tobymao/sqlglot#8592](https://github.com/tobymao/sqlglot/pull/8592) (qualify bare USING columns after SEMI/ANTI JOIN, closing #8590): on 30.35.0 and main, `qualify` resolves `SELECT k FROM a LEFT SEMI JOIN b USING (k)` to `a.k`. sverify's runtime range (`<30.18`) and the development pin (30.22.0) predate it.",
+  "status_note": "Fixed in 30.23.0 by [tobymao/sqlglot#8592](https://github.com/tobymao/sqlglot/pull/8592) (qualify bare USING columns after SEMI/ANTI JOIN, closing #8590): on 30.35.0 and main, `qualify` resolves `SELECT k FROM a LEFT SEMI JOIN b USING (k)` to `a.k`. sverify requires `sqlglot>=30.35.0` (#3578), past the fix.",
   "summary": "SQLGlot's `qualify` raises a ValueError on a semi or anti join with USING whose key the query names unqualified: `SELECT k FROM a LEFT SEMI JOIN b USING (k)` fails building `coalesce()` of no arguments, since a semi join leaves no right-side column to coalesce with.",
   "repro": [
     "```python\nimport sqlglot\nfrom sqlglot.optimizer.qualify import qualify\nt = sqlglot.parse_one(\"SELECT k FROM a LEFT SEMI JOIN b USING (k)\", read=\"spark\")\nqualify(t, schema={\"a\": {\"k\": \"string\"}, \"b\": {\"k\": \"string\"}}, dialect=\"spark\")\n```",
     "observed: ValueError: Required keyword: 'this' missing for Coalesce. Spark 4.3.0 runs the query (`using-join.sql.out` L135)."
   ],
-  "handling": "The SQL lift turns `qualify`'s ValueError on a semi or anti join with USING into a refusal naming the ON form (`parse`). `SELECT *`, a qualified `a.k` and the other columns resolve and lift.",
+  "handling": "No workaround since #3578: the floor, 30.35.0, is past the fix, so `qualify` resolves the unqualified key and the refusal is gone. `test_a_semi_join_with_using_lifts` lifts it.",
   "found_by": "the replay of Spark's golden files through the Spark SQL lift (`results/using-join.sql.out` L135 and L162, #2615)",
   "issues": [
     2615
   ],
   "files": [
-    "python/src/sverify/sql_lift/_base.py",
+    "python/src/sverify/sql_lift/parse.py",
     "python/tests/test_sql_lift_relations.py"
   ],
   "checked": [

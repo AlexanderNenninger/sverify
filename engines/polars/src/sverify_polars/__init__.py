@@ -25,7 +25,7 @@ from typing import Any, Literal
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 14:
+if getattr(_profiles, "PLUGIN_API", None) != 18:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -209,10 +209,10 @@ class PolarsRuntime(PolarsStore):
 
 
 def _fired_check(error: BaseException) -> str | None:
-    # Only `sverify_polars.engine` raises a `RuntimeIssue`: where it is not
-    # loaded, nothing raised one, and Polars is not imported to say so.
-    engine = sys.modules.get("sverify_polars.engine")
-    return None if engine is None else engine.fired_check(error)
+    # `RuntimeIssue` is `sverify_polars.expr`'s: where it is not loaded,
+    # nothing raised one, and Polars is not imported to say so.
+    expr = sys.modules.get("sverify_polars.expr")
+    return None if expr is None else expr.fired_check(error)
 
 
 #: Polars's plugin, registered under the entry-point group `sverify.profiles`.

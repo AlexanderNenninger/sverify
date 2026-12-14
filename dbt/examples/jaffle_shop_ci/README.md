@@ -12,7 +12,7 @@ pins. Its tests come from
 [`jaffle_shop_no_range.yml`](../../scripts/measure_overlays/jaffle_shop_no_range.yml),
 the source assumptions of the
 [measurement](../../../docs/dbt-measurements.md#jaffle_shop-with-source-assumptions)
-without the range stopgap. Sverify-dbt proves 16 of its 36 tests, 14 of jaffle_shop's own 20, and dbt runs the other 20.
+without the range stopgap. Sverify-dbt proves 15 of its 36 tests, 14 of jaffle_shop's own 20, and dbt runs the other 21.
 
 The directory holds what the demo's repository adds to jaffle_shop:
 

@@ -96,7 +96,7 @@ from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import SverifyWarning as _SverifyWarning
 from sverify._unsupported import Unsupported as _Unsupported
 from sverify._user_text import did_you_mean
-from sverify._verdict import apply_open_measures, split_assumed, verdict
+from sverify._verdict import apply_open_measures, contract_request, split_assumed, verdict
 from sverify.conditions import (
     ON_DATA,
     Inferred,
@@ -1747,7 +1747,6 @@ def _prove_once(
         raise _ConditionError(unreadable)
     transform_plan = plan(transform)
     out_cols: list[str] = transform_plan["relations"][0]["root"]["names"]
-    out_types = _output_types(transform, schemas) if counterexamples else None
 
     def names(t: str) -> Sequence[str]:
         return column_names(schemas[t])
@@ -1771,20 +1770,22 @@ def _prove_once(
     # The context has its one row (D80): verify adds it, and a run binds it
     # (ruling 391, M5). No other input states a lower bound.
     min_rows = {_context.CONTEXT: 1} if _context.CONTEXT in schemas else {}
-    contract = {
-        "requires": req_plans,
-        "ensures": ens_plans,
-        "transform": transform_plan,
-        "keys": keys,
-        "ensures_keys": ensures_keys,
-        "references": foreign_keys,
-        "max_rows": caps,
-        "min_rows": min_rows,
-        "rows_per": per_key,
-        "ranges": ranges,
-        "columns": {t: list(column_names(s)) for t, s in schemas.items()},
-        "text": {t: _declared_text(names(t), cs) for t, cs in requires.items()},
-    }
+    contract = contract_request(
+        req_plans,
+        ens_plans,
+        transform_plan,
+        {
+            "keys": keys,
+            "ensures_keys": ensures_keys,
+            "references": foreign_keys,
+            "max_rows": caps,
+            "min_rows": min_rows,
+            "rows_per": per_key,
+            "ranges": ranges,
+            "columns": {t: list(column_names(s)) for t, s in schemas.items()},
+            "text": {t: _declared_text(names(t), cs) for t, cs in requires.items()},
+        },
+    )
 
     # What the checker needs to report each postcondition's ignored components
     # itself (#1071, `Report.ignores` and `Report.tableIgnores` in
@@ -1898,9 +1899,13 @@ def _prove_once(
     # what is searched: for `later`, where this proof searches none.
     missed: list[tuple[int, dict | Sequence[int]]] = []
 
-    def find(
-        target: dict | Sequence[int], budget: int = counterexamples, out_types: Any = out_types
-    ) -> Counterexample | None:
+    @functools.cache
+    def output_types() -> list[Any] | None:
+        # Read on the first search only: a proof that searches none never
+        # pays for them (for SQL, DuckDB's `DESCRIBE`, #3588).
+        return _output_types(transform, schemas)
+
+    def find(target: dict | Sequence[int], budget: int = counterexamples) -> Counterexample | None:
         if not budget:
             missed.append((len(checked), target))
             return None
@@ -1916,7 +1921,7 @@ def _prove_once(
                         "ensures": target,
                         "budget": budget,
                         "references": foreign_keys,
-                        "output_types": out_types,
+                        "output_types": output_types(),
                         "rows": min_rows,
                         "shown": _context.column_types(schemas),
                     },
@@ -2072,10 +2077,9 @@ def _prove_once(
         kept = mentioned()
 
         def fill(budget: int) -> None:
-            types = _output_types(transform, schemas)
             with mentioning(kept or ()):
                 for k, target in missed:
-                    cex = find(target, budget, types)
+                    cex = find(target, budget)
                     report.ensures[k] = replace(report.ensures[k], counterexample=cex)
 
         later.append(fill)

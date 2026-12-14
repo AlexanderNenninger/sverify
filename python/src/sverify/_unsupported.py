@@ -18,13 +18,13 @@ COVERAGE_ISSUES = (
 )
 #: Where a refusal points when an engine's writer does not run something yet.
 OPEN_COVERAGE = f"see the open coverage issues, {COVERAGE_ISSUES}"
-#: Snowflake's, for the same: its profile is out of tree, with no public issue.
-SNOWFLAKE_OUT_OF_TREE = "Snowflake is out of tree (private profile)"
 
 
 def not_yet(engine: str) -> str:
-    """What a refusal of a function `engine` does not run yet names."""
-    return SNOWFLAKE_OUT_OF_TREE if engine.lower() == "snowflake" else OPEN_COVERAGE
+    """What a refusal of a function `engine` does not run yet names: the open
+    coverage issues, for every engine."""
+    del engine
+    return OPEN_COVERAGE
 
 
 #: Where #1725 is: an engine that has no map for a UTC-zoned timestamp (an instant) yet.

@@ -21,6 +21,7 @@ check of DuckDB's source.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Sequence
 
 # An engine built from main beside PyPI's sverify of the same version number
@@ -34,7 +35,7 @@ from ibis.backends.sql.datatypes import DuckDBType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 14:
+if getattr(_profiles, "PLUGIN_API", None) != 18:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -58,6 +59,7 @@ from sverify.profiles import (
     Runtime,
     Setting,
     SQLFrontEnd,
+    probed_footer_type,
 )
 from sverify_duckdb.declared import refuse_base_table
 from sverify_duckdb.scan import _q, duckdb_types, reaches, read_scan
@@ -285,6 +287,11 @@ class DuckDBStore(WeightedSQL, Runtime[Any]):
 
     keep = True
 
+    def footer_bounds(self, t: pa.DataType) -> bool:
+        # `duckdb-parquet-writer`: every probed type but doubles. DuckDB takes
+        # -0.0 and 0.0 as one value, so over both its maximum may be -0.0.
+        return probed_footer_type(t) and not pa.types.is_floating(t)
+
     def reads(self, scan: Scan, engine: object) -> bool:
         return reaches(scan)
 
@@ -295,6 +302,25 @@ class DuckDBStore(WeightedSQL, Runtime[Any]):
         import sverify_duckdb.sink
 
         return sverify_duckdb.sink
+
+    def write_files(
+        self, rows: Resident | pa.Table, schema: pa.Schema, directory: str
+    ) -> list[str] | None:
+        if not isinstance(rows, Resident):
+            return None
+        from sverify_duckdb import sink
+
+        ids = {
+            f.name: int(f.metadata[b"PARQUET:field_id"])
+            for f in schema
+            if f.metadata and b"PARQUET:field_id" in f.metadata
+        }
+        os.makedirs(directory)
+        file = os.path.join(directory, "part-0.parquet")
+        expanded = self.expanded(rows)
+        assert isinstance(expanded, Resident)
+        sink.copy(sink.rows_sql(expanded, schema), file, schema, ids or None)
+        return [file]
 
     def ibis(self) -> Any:
         from sverify_duckdb.engine import ibis_tables

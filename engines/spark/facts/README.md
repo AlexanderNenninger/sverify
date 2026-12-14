@@ -253,11 +253,13 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 126 facts, 87 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 link cases of Spark's tests.
+Of the 129 facts, 90 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
 | [asof-join](spark-asof-join.json) | no-finding | probe | 2 cases | — |
+| [asof-join-scan](spark-asof-join-scan.json) | decided | probe | none | — |
+| [asof-union-window](spark-asof-union-window.json) | no-finding | probe | none | — |
 | [avg-double](spark-avg-double.json) | open | fuzz | 4 cases | 2880 of 2880 |
 | [avg-int](spark-avg-int.json) | shimmed | fuzz | 6 cases | 164 of 164 |
 | [bigint-to-double](spark-bigint-to-double.json) | no-finding | probe | none | — |
@@ -342,6 +344,7 @@ Of the 126 facts, 87 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 lin
 | [opaque-carry](spark-opaque-carry.json) | decided | probe | none | — |
 | [parquet-field-ids](spark-parquet-field-ids.json) | workaround | probe | none | — |
 | [parquet-read-widths](spark-parquet-read-widths.json) | workaround | probe | none | — |
+| [parquet-writer](spark-parquet-writer.json) | workaround | probe | none | — |
 | [quantile](spark-quantile.json) | shimmed | fuzz | 5 cases | 2244 of 2244 |
 | [raise-set](spark-raise-set.json) | open | fuzz | 13 cases | 25384 of 25384 |
 | [rank](spark-rank.json) | no-finding | probe | 7 cases | — |

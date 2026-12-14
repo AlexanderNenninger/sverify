@@ -1,8 +1,7 @@
-"""sverify's Snowflake engine: Snowflake's profile, its checker and the runner
-on a Snowflake connection (`sverify_snowflake.engine`), registered as the
-`ProfilePlugin` `PROFILE` under the entry-point group `sverify.profiles`. The
-record replaces sverify's writer-only one (`sverify._builtin.snowflake`) and
-takes its writer from it.
+"""sverify's Snowflake engine: Snowflake's profile, its checker, its SQL writer
+(`sverify_snowflake.dialect`) and the runner on a Snowflake connection
+(`sverify_snowflake.engine`), registered as the `ProfilePlugin` `PROFILE`
+under the entry-point group `sverify.profiles`.
 
 The checker is `substrait-check-snowflake`, sverify's checker over the built-in
 profiles and `Engine.snowflake`, built into the wheel by `hatch_build.py`.
@@ -21,16 +20,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
-from sverify._builtin.snowflake import PLUGIN as _WRITER
 from sverify.profiles import PLUGIN_API as _CORE_API
-from sverify.profiles import Profile, ProfilePlugin, Runtime, Setting
+from sverify.profiles import RANGE_GUARD, Profile, ProfilePlugin, Runtime, Setting
 
 # An engine built from main beside PyPI's sverify of the same version number
 # fails deep inside sverify (#1585): check the interface first.
-PLUGIN_API = 14
+PLUGIN_API = 18
 
 if _CORE_API != PLUGIN_API:
     from importlib.metadata import version
@@ -163,15 +162,39 @@ class SnowflakeRuntime(Runtime[Any]):
     read_settings = staticmethod(_read_settings)
 
 
-#: Snowflake's plugin. It replaces sverify's writer-only record whole
-#: (`sverify._builtin.snowflake`), so the writer's parts are that record's:
-#: its dialect, title, refusals, guards and fired check. `to_sql` reads
-#: `context_native` from the dialect, which leaves it empty: a plan that reads
-#: the context is refused there (ruling 395), as Snowflake's functions are not
-#: stated never to be NULL (ruling 391, M5).
+def _dialect() -> Any:
+    from sverify_snowflake.dialect import SNOWFLAKE
+
+    return SNOWFLAKE
+
+
+#: Snowflake's error for `raise_`'s guard, a failed cast that quotes the
+#: string (`sverify_snowflake.dialect`), within the first line of its text:
+#: the guard writes `sverify: <message>: <value>`. The value is data, so only
+#: the message is kept.
+_FIRED = re.compile(r"\A[^\n]{0,120}?\bvalue 'sverify: (?P<message>[^:\n']+): ")
+
+
+def _fired_check(error: BaseException) -> str | None:
+    m = _FIRED.match(str(error))
+    return m["message"] if m else None
+
+
+#: Where a refusal points that no issue of its own tracks.
+COVERAGE = (
+    "see the open coverage issues, "
+    "https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage"
+)
+
+
+#: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`)
+#: and its runtime. `to_sql` reads `context_native` from the dialect, which
+#: leaves it empty: a plan that reads the context is refused there (ruling
+#: 395), as Snowflake's functions are not stated never to be NULL (ruling 391,
+#: M5).
 PROFILE = ProfilePlugin(
     "snowflake",
-    title=_WRITER.title,
+    title="Snowflake",
     profile=Profile(
         checker=checker(),
         versions=VERSIONS,
@@ -182,11 +205,15 @@ PROFILE = ProfilePlugin(
         # context source (D80).
         context_fact="sf-ev-009",
     ),
-    dialect=_WRITER.dialect,
+    dialect=_dialect,
     runtime=SnowflakeRuntime,
-    functions=_WRITER.functions,
-    window_functions=_WRITER.window_functions,
-    refuses=_WRITER.refuses,
-    guards=_WRITER.guards,
-    fired_check=_WRITER.fired_check,
+    refuses={
+        "sverify_raise": (
+            "Snowflake's SQL of the date guards grows past what it runs: a date from "
+            "columns writes 208 MB of nested CASEs",
+            COVERAGE,
+        )
+    },
+    guards=(RANGE_GUARD,),
+    fired_check=_fired_check,
 )

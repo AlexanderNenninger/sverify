@@ -42,7 +42,6 @@ import pyarrow.parquet as pq
 
 try:
     from pyiceberg.catalog import Catalog
-    from pyiceberg.conversions import to_bytes
     from pyiceberg.exceptions import CommitFailedException, TableAlreadyExistsError
     from pyiceberg.expressions import AlwaysTrue
     from pyiceberg.io import FileIO
@@ -118,6 +117,26 @@ KEY = "sverify.contract"
 PLAN = "sverify.plan"
 EPOCH = "sverify.epoch"
 APP = "sverify.app"
+
+
+def _data_file(io: Any, metadata: Any, uri: str, change: SinkChange) -> DataFile:
+    """The data file at `uri`, its metrics read from its footer by
+    pyiceberg; its bounds only where the engine's writer fact says the
+    footer's bound the values (`Runtime.footer_bounds`, ruling 449)."""
+    f = parquet_file_to_data_file(io, metadata, uri)
+    types = {field.name: field.type for field in change.schema}
+    bounded = change._view.store.footer_bounds
+    for field in metadata.schema().fields:
+        t = types.get(field.name)
+        if t is None or not bounded(t):
+            f.lower_bounds.pop(field.field_id, None)
+            f.upper_bounds.pop(field.field_id, None)
+    return f
+
+
+class _NoFiles(Exception):
+    """The engine writes no sink files (`Runtime.write_files`): the Arrow
+    path writes, and the transaction is not committed."""
 
 
 def _arrow_schema(t: Table) -> pa.Schema:
@@ -1684,15 +1703,15 @@ class IcebergSink(_TableSink[Table]):
         return {PLAN: contract.plan, EPOCH: str(contract.epoch), APP: self.app_id}
 
     def _write_native(self, table: Table, created: bool, change: SinkChange) -> SinkWrite | None:
-        """Have DuckDB write the data file of the state (`created`) or of the
-        rows the change inserts, find the positions of the rows it deletes,
-        and commit them as one snapshot with the contract. None where only
+        """Have DuckDB write the data file of the rows the change inserts,
+        find the positions of the rows it deletes, and commit them as one
+        snapshot with the contract. None where only
         the Arrow path writes: partitioned tables, nested columns, object
         stores, or a table that does not hold the rows the change deletes."""
         t = table
         assert change._native is not None
         contract, props = change.contract, self._props(change.contract)
-        rows, delta = change._native
+        _, delta = change._native
         writer = change._writer
         assert writer is not None
         schema = change.schema
@@ -1709,26 +1728,10 @@ class IcebergSink(_TableSink[Table]):
             if not writer.copy(sql, local, schema, ids):
                 os.remove(local)
                 return []
-            f = parquet_file_to_data_file(t.io, t.metadata, uri)
-            types = {fld.name: fld.field_type for fld in fields}
-            for c, (lo, hi) in writer.float_bounds(local, schema).items():
-                f.lower_bounds[ids[c]] = to_bytes(types[c], lo)
-                f.upper_bounds[ids[c]] = to_bytes(types[c], hi)
-            return [f]
+            return [_data_file(t.io, t.metadata, uri, change)]
 
         if local_path(t.location()) is None:
             return None
-        if created:
-            with self._transaction(t) as tx:
-                tx.set_properties({KEY: contract.to_json()})
-                _commit_rows(tx, t, data_file(writer.rows_sql(rows, schema)), [], props)
-            return SinkWrite(
-                mode="created",
-                version=None,
-                contract=contract,
-                inserts=writer.rows_count(rows),
-                deletes=0,
-            )
         inserted, deleted = writer.counts(delta)
         deletes: list[DataFile] = []
         if deleted:
@@ -1753,6 +1756,84 @@ class IcebergSink(_TableSink[Table]):
             inserts=inserted,
             deletes=deleted,
         )
+
+    def _replace_native(self, table: Table, created: bool, change: SinkChange) -> SinkWrite | None:
+        """Have the view's engine write the state's data files, with the
+        table's field ids, in a directory of their own under the table's
+        data, and commit them in place of its rows as one snapshot with the
+        contract, as `_write_arrow` does (#3746, ruling 449). The rows never
+        pass through the process: the NOT NULL columns are checked from the
+        footers, and the metrics come from them. None where only the Arrow
+        path writes: partitioned tables, nested columns, object stores, or
+        an engine that writes no files."""
+        t = table
+        contract, schema = change.contract, change.schema
+        if (
+            not t.spec().is_unpartitioned()
+            or any(pa.types.is_nested(f.type) for f in schema)
+            or local_path(t.location()) is None
+        ):
+            return None
+        uri = t.location_provider().new_data_location(f"sverify-{uuid.uuid4()}")
+        directory = local_path(uri)
+        if directory is None:
+            return None
+        try:
+            metas = self._commit_files(t, created, change, uri, directory)
+        except _NoFiles:
+            return None
+        return SinkWrite(
+            mode="created" if created else "overwrite",
+            version=None,
+            contract=contract,
+            inserts=sum(m.num_rows for m in metas),
+            deletes=0,
+        )
+
+    def _commit_files(
+        self, t: Table, created: bool, change: SinkChange, uri: str, directory: str
+    ) -> list[pq.FileMetaData]:
+        """`_replace_native`'s snapshot: the schema replaced, the files
+        written with its field ids, the table's rows deleted and the files
+        appended. Raises `_NoFiles`, committing nothing, where the engine
+        writes none."""
+        from sverify.report import PostconditionError
+
+        contract, schema, props = change.contract, change.schema, self._props(change.contract)
+        with self._transaction(t) as tx:
+            tx.set_properties({KEY: contract.to_json()})
+            if not created:
+                _replace_schema(tx, _arrow_schema(t), schema)
+            ids = {f.name: f.field_id for f in tx.table_metadata.schema().fields}
+            target = pa.schema(
+                [f.with_metadata({b"PARQUET:field_id": str(ids[f.name]).encode()}) for f in schema]
+            )
+            try:
+                files = change._write_files(directory, target)
+                if files is None:
+                    raise _NoFiles
+                metas = [pq.ParquetFile(f).metadata for f in files]
+                broken = change._nulls_broken(metas, self.location)
+                if broken:
+                    raise PostconditionError(
+                        f"{self.location}: "
+                        + "; ".join(f"{n} row(s) break {k}" for k, n in broken.items())
+                        + ", which the table would promise of every row; nothing was committed"
+                    )
+                added = []
+                for f in files:
+                    added.append(
+                        _data_file(t.io, tx.table_metadata, f"{uri}/{os.path.basename(f)}", change)
+                    )
+                if t.current_snapshot() is not None and not created:
+                    tx.delete(AlwaysTrue(), snapshot_properties=props)
+                _commit_rows(tx, t, added, [], props)
+            except BaseException:
+                import shutil
+
+                shutil.rmtree(directory, ignore_errors=True)
+                raise
+        return metas
 
     def _write_arrow(self, table: Table, created: bool, change: SinkChange) -> SinkWrite:
         """Create or overwrite the table, or write the change as position
