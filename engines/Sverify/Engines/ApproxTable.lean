@@ -1,4 +1,5 @@
-import Sverify.Engines.ApproxBasis
+import Sverify.Engines.ProfileReport
+import Sverify.Analysis.ApproxGuards
 
 /-!
 # An engine's approximate table (#2539 C2b)

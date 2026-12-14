@@ -84,7 +84,7 @@ batch and a recompute agree:
   identical in every column count once: a redelivered duplicate of a kept
   row is set aside beside it, and the kept row stays. The rule needs no
   order between rows, so it gives the same answer under every profile
-  ([tie order](reference-semantics.md#tie-order-and-determinism)).
+  ([tie order](portable-semantics.md#tie-order-and-determinism)).
 - `max_rows`, `arrives_within` and the other conditions on a table as a whole
   have no rule for which rows break them. A batch that breaks one holds the
   node, as `"hold"` does, and the report says why.

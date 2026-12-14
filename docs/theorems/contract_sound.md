@@ -4,7 +4,7 @@ A postcondition Sverify proves is TRUE on every row the plan outputs.
 
 Lean: `Substrait.contract_sound`, in
 [`analysis/Sverify/Analysis/Contracts/Sound.lean`](../../analysis/Sverify/Analysis/Contracts/Sound.lean).
-Layer: `eval`, the reference's result for the plan. Axioms: `propext`,
+Layer: `eval`, the portable profile's result for the plan. Axioms: `propext`,
 `Classical.choice`, `Quot.sound`
 ([the trusted base](../trusted-base.md)).
 
@@ -58,7 +58,7 @@ theorem contract_sound {cat : Catalog} (hcat : cat.WF)
 
 - Data that breaks a precondition. The theorem assumes them; the run
   checks them before it starts.
-- What an engine computes. This theorem is about the reference.
+- What an engine computes. This theorem is about the portable semantics.
   [`check_proved_on`](../proofs.md) and the engine theorems carry it to each
   engine.
 - A plan whose ties stay open, or whose doubles an engine adds in another

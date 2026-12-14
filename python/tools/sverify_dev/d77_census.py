@@ -2,6 +2,9 @@
 the checker puts on branch (i) (the run over the engine's approximate table) and on
 branch (ii) (the earlier statement), and why plans stay on (ii) (the report's
 `d77_branch`, which the checker writes only where the request asks for it).
+`kept_out_by_table_free_check` counts, per engine, the plans the table-free
+`Rel.anyValueFree` keeps without a no-list basis that the table-dependent
+`Rel.anyValueIn` would give one (ruling 364).
 
     python -m sverify_dev.d77_census          # the counts, as JSON
 """
@@ -10,9 +13,14 @@ from __future__ import annotations
 
 import json
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 
 import sverify
 from sverify_dev.catalogue import build, contract, load_queries, load_schemas, tables
+
+#: The reason `Engine.branchReasons` gives where only the table-free any-value check
+#: (`Rel.anyValueFree`) leaves a list option without a basis (ruling 364).
+TABLE_FREE = "table-free any-value check:"
 
 
 def branches(report: sverify.Report) -> dict[str, dict]:
@@ -37,8 +45,18 @@ def branches(report: sverify.Report) -> dict[str, dict]:
     return got or {}
 
 
-def census() -> dict:
-    schemas = load_schemas()
+def _listed(reasons: list[str], prefix: str) -> list[str]:
+    """The options the reasons starting with `prefix` name."""
+    return [
+        o.strip()
+        for r in reasons
+        if r.startswith(prefix)
+        for o in r.removeprefix(prefix).split(",")
+    ]
+
+
+def tally(plans: Iterable[dict[str, dict]]) -> dict:
+    """The counts over each plan's `branches`."""
     # The engines are the report's own (`d77_branch`'s keys), not a list kept here.
     taken: defaultdict[str, Counter] = defaultdict(Counter)
     reasons: defaultdict[str, Counter] = defaultdict(Counter)
@@ -47,6 +65,39 @@ def census() -> dict:
     unbased: defaultdict[str, Counter] = defaultdict(Counter)
     alone: defaultdict[str, Counter] = defaultdict(Counter)
     entries_alone = Counter()
+    #: Per engine, the plans ruling 364's table-free check keeps out.
+    table_free = Counter()
+    for got in plans:
+        for e, b in got.items():
+            taken[e][b["branch"]] += 1
+            for r in b["reasons"]:
+                reasons[e][r.split(":")[0]] += 1
+            # The table-free reason names options "no basis" names too: it holds no plan
+            # alone.
+            own = [r for r in b["reasons"] if not r.startswith(TABLE_FREE)]
+            options = _listed(own, "no basis:")
+            free = _listed(b["reasons"], TABLE_FREE)
+            assert set(free) <= set(options), (e, b["reasons"])
+            table_free[e] += bool(free)
+            for o in options:
+                unbased[e][o] += 1
+            if len(own) == 1 and len(options) == 1:
+                alone[e][options[0]] += 1
+            if len(own) == 1 and own[0].startswith("correcting entries"):
+                entries_alone[e] += 1
+    return {
+        "branches": {e: dict(c) for e, c in taken.items()},
+        "reasons": {e: dict(c.most_common()) for e, c in reasons.items()},
+        "unbased": {e: dict(c.most_common()) for e, c in unbased.items()},
+        "held_alone_by_option": {e: dict(c.most_common()) for e, c in alone.items()},
+        "held_by_entries_alone": dict(entries_alone),
+        "kept_out_by_table_free_check": {e: table_free[e] for e in taken},
+    }
+
+
+def census() -> dict:
+    schemas = load_schemas()
+    plans: list[dict[str, dict]] = []
     skipped = Counter()
     for q in load_queries():
         if q.not_expressible is not None:
@@ -63,34 +114,10 @@ def census() -> dict:
             skipped[type(e).__name__] += 1
             continue
         try:
-            got = branches(report)
+            plans.append(branches(report))
         except (ValueError, RuntimeError) as e:  # a report without a contract, a failed check
             skipped[type(e).__name__] += 1
-            continue
-        for e, b in got.items():
-            taken[e][b["branch"]] += 1
-            for r in b["reasons"]:
-                reasons[e][r.split(":")[0]] += 1
-            options = [
-                o.strip()
-                for r in b["reasons"]
-                if r.startswith("no basis:")
-                for o in r.removeprefix("no basis:").split(",")
-            ]
-            for o in options:
-                unbased[e][o] += 1
-            if len(b["reasons"]) == 1 and len(options) == 1:
-                alone[e][options[0]] += 1
-            if len(b["reasons"]) == 1 and b["reasons"][0].startswith("correcting entries"):
-                entries_alone[e] += 1
-    return {
-        "branches": {e: dict(c) for e, c in taken.items()},
-        "reasons": {e: dict(c.most_common()) for e, c in reasons.items()},
-        "unbased": {e: dict(c.most_common()) for e, c in unbased.items()},
-        "held_alone_by_option": {e: dict(c.most_common()) for e, c in alone.items()},
-        "held_by_entries_alone": dict(entries_alone),
-        "skipped": dict(skipped),
-    }
+    return {**tally(plans), "skipped": dict(skipped)}
 
 
 def main() -> None:

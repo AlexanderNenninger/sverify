@@ -1,0 +1,444 @@
+"""Windows, aggregates and grouping sets for the lift (`sverify.sql_lift`):
+named windows, frames and their bounds, the ranking functions, the aggregates
+and `GROUPING` calls of a select, and the grouping sets of `ROLLUP`, `CUBE` and
+`GROUPING SETS`."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any, cast
+
+import ibis.expr.datatypes as dt
+import sqlglot.expressions as sge
+
+from sverify.plan_json import (
+    Json,
+    SqlUnsupported,
+    Unsupported,
+    anchor,
+    field_ref,
+    if_then,
+    literal,
+    type_json,
+)
+from sverify.sql_lift.surface import _function, _normalized, _shown
+from sverify.sql_lift.toolkit import _AGGREGATES, PARSE_REWRITES, Bound, E, _option, fn
+
+if TYPE_CHECKING:
+    from sverify.sql_lift._base import _Lift
+
+
+def _any_value(tree: sge.Expr) -> sge.Expr:
+    """SQLGlot reads DuckDB's `any_value(x)` as `IgnoreNulls(AnyValue(x))`; it
+    skips NULLs, so it is the `AnyValue` node (#319)."""
+
+    def unwrap(n: sge.Expr) -> sge.Expr:
+        if isinstance(n, sge.IgnoreNulls) and isinstance(n.this, sge.AnyValue):
+            return n.this
+        return n
+
+    return tree.transform(unwrap, copy=False)
+
+
+_WINDOW_PARTS = {"partition_by": "a PARTITION BY", "order": "an ORDER BY", "spec": "a frame"}
+
+
+def _named_windows(tree: sge.Expr) -> sge.Expr:
+    """`WINDOW w AS (…)`: each `OVER w` or `OVER (w ORDER BY …)` of the same
+    SELECT written out (#319). A window that adds a PARTITION BY, a second
+    ORDER BY or a second frame to the named one is refused, as SQL does."""
+    for sel in list(tree.find_all(sge.Select)):
+        defs = sel.args.get("windows")
+        if not defs:
+            continue
+        named = {}
+        for d in defs:
+            if d.args.get("alias") is not None:
+                raise SqlUnsupported(
+                    f"WINDOW {d.this.name} is defined from another named window; write it out",
+                    construct="WINDOW",
+                )
+            named[_normalized(d.this)] = d
+        sel.set("windows", None)
+        for w in list(sel.find_all(sge.Window)):
+            if w.find_ancestor(sge.Select) is not sel or w.args.get("alias") is None:
+                continue
+            base = named.get(_normalized(w.args["alias"]))
+            if base is None:
+                raise SqlUnsupported(
+                    f"the window {w.args['alias'].name} is not defined in this SELECT",
+                    hint="write the window in its OVER (…), or name one this SELECT defines",
+                    construct="WINDOW",
+                )
+            for key in ("partition_by", "order", "spec"):
+                mine, theirs = w.args.get(key), base.args.get(key)
+                if mine and theirs:
+                    raise SqlUnsupported(
+                        f"OVER ({w.args['alias'].name} …) adds {_WINDOW_PARTS[key]} to the "
+                        "named window, which SQL refuses",
+                        hint="write the whole window in its OVER (…)",
+                        construct="WINDOW",
+                    )
+                if theirs:
+                    w.set(key, theirs.copy())
+            w.set("alias", None)
+    return tree
+
+
+PARSE_REWRITES.extend([(_any_value, (sge.IgnoreNulls,)), (_named_windows, (sge.Window,))])
+
+
+def _nan_corr(
+    args: list[E], out: Any, invocation: str, where: Json | None
+) -> tuple[list[tuple[Json, Any]], Callable[[list[Json]], E]]:
+    """DuckDB's `CORR` (`duckdb-corr`): the portable profile's, but NaN where that
+    is NULL and some pair has no NULL (one pair, or a side whose values are
+    all equal). Two measures: the correlation, and a count of those pairs."""
+    pair = fn(
+        "and",
+        [fn("not", [fn("is_null", [a.json], dt.boolean)], dt.boolean) for a in args],
+        dt.boolean,
+    )
+    corr = {
+        "functionReference": anchor("corr"),
+        "arguments": [{"value": a.json} for a in args],
+        "outputType": type_json(out),
+        "invocation": invocation,
+    }
+    pairs = {
+        "functionReference": anchor("count"),
+        "arguments": [],
+        "outputType": type_json(dt.int64),
+        "invocation": "AGGREGATION_INVOCATION_ALL",
+    }
+    both = pair if where is None else fn("and", [where, pair], dt.boolean)
+    measures = [
+        ({"measure": corr, **({"filter": where} if where is not None else {})}, out),
+        ({"measure": pairs, "filter": both}, dt.int64),
+    ]
+
+    def finish(refs: list[Json]) -> E:
+        r, n = refs
+        degenerate = fn(
+            "and",
+            [
+                fn("is_null", [r], dt.boolean),
+                fn("gt", [n, literal(0, dt.int64)], dt.boolean),
+            ],
+            dt.boolean,
+        )
+        return E(if_then([(degenerate, literal(float("nan"), dt.float64))], r), out)
+
+    return measures, finish
+
+
+def _distribution(population: bool) -> Json:
+    """The variance family's `distribution`: a sample's or a population's."""
+    return _option("distribution", "POPULATION" if population else "SAMPLE")
+
+
+def _bool_json(lf: _Lift, e: E) -> Json:
+    if not (e.type.is_boolean() or e.type.is_null()):
+        raise SqlUnsupported(f"NOT of a {e.type} is not supported", construct="NOT")
+    return lf.to(e, dt.boolean).json
+
+
+def _explodes(parts: list[sge.Expression | None]) -> list[sge.Explode]:
+    """The `UNNEST`s of the select list (SQLGlot's `Explode`)."""
+    return [x for p in parts if p is not None for x in p.find_all(sge.Explode)]
+
+
+def _numbered(rel: Json, n: int) -> Json:
+    """`rel` (of `n` columns) with a column numbering its equal rows 1, 2, …:
+    `ROW_NUMBER() OVER (PARTITION BY` every column`)`. Equal rows are the
+    same, so which gets which number does not matter."""
+    fn = {
+        "functionReference": anchor("row_number"),
+        "partitions": [field_ref(i) for i in range(n)],
+        "sorts": [],
+        "arguments": [],
+        "lowerBound": {"unbounded": {}},
+        "upperBound": {"unbounded": {}},
+        "boundsType": "BOUNDS_TYPE_ROWS",
+    }
+    return {"project": {"input": rel, "expressions": [{"windowFunction": fn}]}}
+
+
+#: Ranking window functions: the Substrait name and the type (DuckDB's).
+_RANKING: dict[type, tuple[str, Any]] = {
+    sge.RowNumber: ("row_number", dt.int64),
+    sge.Rank: ("rank", dt.int64),
+    sge.DenseRank: ("dense_rank", dt.int64),
+    sge.PercentRank: ("percent_rank", dt.float64),
+    sge.CumeDist: ("cume_dist", dt.float64),
+    sge.Ntile: ("ntile", dt.int64),
+}
+
+
+def _frame(w: sge.Window, ordered: bool, lf: _Lift | None = None, key: Any = None) -> Json:
+    """The frame: the one written, else DuckDB's default, from the start of
+    the partition to the current row and its peers with an ORDER BY (RANGE),
+    the whole partition without. A RANGE offset over a timestamp or a date
+    may be a constant `INTERVAL` of days or less (#811): the model counts it
+    in microseconds (days for a date), the unit of its one sort key."""
+    spec = w.args.get("spec")
+    if spec is None:
+        upper = {"currentRow": {}} if ordered else {"unbounded": {}}
+        return {
+            "lowerBound": {"unbounded": {}},
+            "upperBound": upper,
+            "boundsType": "BOUNDS_TYPE_RANGE",
+        }
+    if spec.args.get("exclude"):
+        raise SqlUnsupported(
+            "a window frame with EXCLUDE is not supported", construct="WINDOW FRAME"
+        )
+    kind = (spec.args.get("kind") or "").upper()
+    if kind not in ("ROWS", "RANGE"):
+        raise SqlUnsupported(f"{kind} frames are not supported", construct="WINDOW FRAME")
+
+    def bound(value: Any, side: str | None) -> Json:
+        if isinstance(value, str) and value.upper() == "UNBOUNDED":
+            return {"unbounded": {}}
+        if value is None or (isinstance(value, str) and value.upper() == "CURRENT ROW"):
+            return {"currentRow": {}}
+        if isinstance(value, sge.Interval) and lf is not None:
+            n = _interval_offset(lf, value, kind, key)
+        elif not (isinstance(value, sge.Literal) and not value.is_string and value.this.isdigit()):
+            raise Unsupported(
+                f"frame offset {value} is not supported; use an integer constant",
+                construct="WINDOW FRAME",
+            )
+        else:
+            n = int(value.this)
+        if n == 0:
+            return {"currentRow": {}}
+        return {(side or "preceding").lower(): {"offset": str(n)}}
+
+    return {
+        "lowerBound": bound(spec.args.get("start"), spec.args.get("start_side")),
+        "upperBound": bound(spec.args.get("end"), spec.args.get("end_side")),
+        "boundsType": f"BOUNDS_TYPE_{kind}",
+    }
+
+
+def _interval_offset(lf: _Lift, value: sge.Interval, kind: str, key: Any) -> int:
+    """A RANGE frame's `INTERVAL` offset in the unit of its sort key (#811):
+    microseconds for a timestamp, days for a date."""
+    if kind != "RANGE" or key is None or not (key.is_timestamp() or key.is_date()):
+        raise SqlUnsupported(
+            f"frame offset {_shown(value)} needs a RANGE frame over one timestamp or date",
+            construct="WINDOW FRAME",
+        )
+    months, micros = lf.expr(value, [], Bound()).value
+    day = 86_400_000_000
+    if months or micros < 0:
+        raise Unsupported(
+            f"frame offset {_shown(value)}: months and years have no fixed length; "
+            "use days or less",
+            construct="WINDOW FRAME",
+        )
+    if key.is_date():
+        if micros % day:
+            raise SqlUnsupported(
+                f"frame offset {_shown(value)} over a DATE must be whole days",
+                construct="WINDOW FRAME",
+            )
+        return micros // day
+    return micros
+
+
+def _bound_guard(fr: Json, key: Json, t: Any) -> Json | None:
+    """Where DuckDB raises computing a RANGE frame's bounds: it adds an
+    offset to (subtracts it from) an integer key in the key's type, and a
+    bound that leaves the type is an overflow (`sql_export/range_frames.test`).
+    The condition on the key (a column) that a row's bound overflows, or None
+    for a frame without integer offsets."""
+    if fr.get("boundsType") != "BOUNDS_TYPE_RANGE" or not t.is_integer():
+        return None
+    bits = t.nbytes * 8
+    lo, hi = -(2 ** (bits - 1)), 2 ** (bits - 1) - 1
+    desc = "DESC" in key["direction"]
+    k = key["expr"]
+    conds = []
+    for b in (fr["lowerBound"], fr["upperBound"]):
+        side = "preceding" if "preceding" in b else "following" if "following" in b else None
+        if side is None:
+            continue
+        n = int(b[side]["offset"])
+        # ASC: `PRECEDING` subtracts, `FOLLOWING` adds; DESC the other way.
+        if (side == "preceding") != desc:
+            edge, op = lo + n, "lt"
+        else:
+            edge, op = hi - n, "gt"
+        if lo <= edge <= hi:
+            conds.append(fn(op, [k, literal(edge, t)], dt.boolean))
+        else:
+            conds.append(fn("is_not_null", [k], dt.boolean))
+    if not conds:
+        return None
+    out = conds[0]
+    for c in conds[1:]:
+        out = fn("or", [out, c], dt.boolean)
+    return out
+
+
+def _windows(nodes: list[sge.Expression | None]) -> list[sge.Window]:
+    """The window functions in `nodes`, each once, in order; not those of
+    subqueries."""
+    found: list[sge.Window] = []
+    for n in nodes:
+        if n is None:
+            continue
+        for w in n.find_all(sge.Window):
+            nested = any(isinstance(p, sge.Subquery | sge.Select) for p in _parents(w, n))
+            if not nested and w not in found:
+                found.append(w)
+    return found
+
+
+def _parents(node: Any, top: Any) -> list[Any]:
+    out: list[Any] = []
+    p = node.parent
+    while p is not None and p is not top:
+        out.append(p)
+        p = p.parent
+    return out
+
+
+def _aggregates(nodes: list[sge.Expression | None]) -> list[sge.Expression]:
+    """The aggregate calls in `nodes`, each once, in order; not those of
+    subqueries."""
+    found: list[sge.Expression] = []
+
+    def walk(n: sge.Expression) -> None:
+        if isinstance(n, sge.Window):
+            # The window's own function is not an aggregate of the query; an
+            # aggregate in its arguments, partitions or order is.
+            f = n.this.this if isinstance(n.this, sge.IgnoreNulls | sge.RespectNulls) else n.this
+            for child in [*f.iter_expressions(), *n.iter_expressions()]:
+                if child is not n.this:
+                    walk(child)
+            return
+        if isinstance(n, sge.Subquery | sge.Select):
+            return
+        if isinstance(n, sge.Filter) and type(n.this) in _AGGREGATES:
+            if n not in found:
+                found.append(n)
+            return
+        if type(n) in _AGGREGATES:
+            if any(type(a) in _AGGREGATES for a in n.find_all(*_AGGREGATES) if a is not n):
+                raise SqlUnsupported(
+                    f"nested aggregates ({_shown(n)}) are not allowed",
+                    hint="compute the inner aggregate in a subquery",
+                    construct=_function(n),
+                )
+            if n not in found:
+                found.append(n)
+            return
+        if isinstance(n, sge.Grouping):
+            return  # a column of the grouping sets, not a measure
+        if isinstance(n, sge.AggFunc):
+            raise SqlUnsupported(
+                f"aggregate {n.sql_name()}() is not supported yet",
+                construct=_function(n),
+            )
+        for child in n.iter_expressions():
+            walk(child)
+
+    for n in nodes:
+        if n is not None:
+            walk(n)
+    return found
+
+
+def _groupings(select: sge.Select, nodes: list[sge.Expression | None]) -> list[sge.Grouping]:
+    """The `GROUPING(…)` calls of `select` in `nodes`, each once, in order;
+    not those of subqueries."""
+    found: list[sge.Grouping] = []
+    for n in nodes:
+        for g in n.find_all(sge.Grouping) if n is not None else ():
+            if g.find_ancestor(sge.Select) in (select, None) and g not in found:
+                found.append(g)
+    return found
+
+
+def _grouping_sets(
+    group: sge.Group | None, outputs: Sequence[sge.Expression] = ()
+) -> tuple[list[sge.Expression], list[list[int]]]:
+    """GROUP BY's keys, each once, and its grouping sets, as indices into
+    them: one set for a plain GROUP BY; ROLLUP, CUBE and GROUPING SETS give
+    several, and several of those listed give their cross product. A key
+    that is an integer constant is a position in the select list `outputs`,
+    as DuckDB reads it; `qualify` writes the alias of a constant so
+    (`GROUPING SETS ((k), ())` with `7 AS k` is `GROUPING SETS ((1), ())`)."""
+    keys: list[sge.Expression] = []
+
+    def index(e: sge.Expression) -> int:
+        if (
+            isinstance(e, sge.Literal)
+            and not e.is_string
+            and e.this.isdigit()
+            and 1 <= int(e.this) <= len(outputs)
+        ):
+            e = cast(sge.Expression, outputs[int(e.this) - 1].unalias())
+        for i, k in enumerate(keys):
+            if k == e:
+                return i
+        keys.append(e)
+        return len(keys) - 1
+
+    def element(e: sge.Expression) -> list[int]:
+        # An element of ROLLUP or CUBE: a key, or a tuple of keys.
+        return [index(x) for x in e.expressions] if isinstance(e, sge.Tuple) else [index(e)]
+
+    def sets_of(item: sge.Expression) -> list[list[int]]:
+        if isinstance(item, sge.Rollup):
+            es = [element(e) for e in item.expressions]
+            return [[k for e in es[:n] for k in e] for n in range(len(es), -1, -1)]
+        if isinstance(item, sge.Cube):
+            es = [element(e) for e in item.expressions]
+            n = len(es)
+            return [
+                [k for j, e in enumerate(es) if not mask >> (n - 1 - j) & 1 for k in e]
+                for mask in range(2**n)
+            ]
+        if isinstance(item, sge.GroupingSets):
+            return [s for x in item.expressions for s in sets_of(x)]
+        if isinstance(item, sge.Tuple):
+            return [[index(e) for e in item.expressions]]
+        if isinstance(item, sge.Paren):
+            return [[index(item.this)]]
+        return [[index(item)]]
+
+    # SQLGlot lists ROLLUP, CUBE and GROUPING SETS with the keys.
+    items = [] if group is None else group.expressions
+    sets: list[list[int]] = [[]]
+    for item in items:
+        sets = [a + [k for k in b if k not in a] for a in sets for b in sets_of(item)]
+    return keys, sets
+
+
+def _grouping_value(node: sge.Grouping, keys: list[sge.Expression], s: list[int]) -> int:
+    """`GROUPING(a, b, …)` in the grouping set `s`: a bit per argument, the
+    first the highest, set where the set leaves the key out."""
+    value = 0
+    for a in node.expressions:
+        i = next((i for i, k in enumerate(keys) if k == a), None)
+        if i is None:
+            raise SqlUnsupported(
+                f"{_shown(node)}: GROUPING of {_shown(a)}, which is not a key", construct="GROUPING"
+            )
+        value = value * 2 + (i not in s)
+    return value
+
+
+def _count_star() -> Json:
+    return {
+        "measure": {
+            "functionReference": anchor("count"),
+            "arguments": [],
+            "outputType": type_json(dt.int64),
+            "invocation": "AGGREGATION_INVOCATION_ALL",
+        }
+    }

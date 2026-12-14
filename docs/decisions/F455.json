@@ -1,0 +1,17 @@
+{
+  "id": "F455",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#4147's follow-up: under `semantics=\"duckdb\"` a lifted `AVG` of a BIGINT keeps its 64-bit check on the inner sum, where DuckDB sums in 128 bits and answers. It is sound and the same reading the lift gives DuckDB's integer `SUM`, so it is not 1.0 work. It moves with #350, a 128-bit integer in the core.",
+  "issues": [
+    4147,
+    350
+  ],
+  "prs": [
+    4165
+  ],
+  "source": "fable-ruling-455-4147-duckdb-avg-bigint-sum-width.md",
+  "note": "The plan raises where the dialect has a value, which D54 allows a lift to do; the report lists the assumption and the run checks it. F400 does not carry over: it put Spark's parts at the accumulator's width because Spark raises where the model would not. The core has no 128-bit integer, and a decimal sum at 38 digits would mean a cast of every value and a new generated entry. A user can verify under the default semantics, state the column's range or cast to a double. `docs/engine-duckdb.md` gains a clause beside the sentence on integer `SUM`."
+}

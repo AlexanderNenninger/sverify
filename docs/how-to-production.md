@@ -46,7 +46,7 @@ a double sum on Polars states two tolerances:
   the rerun.
 
 The transform's tolerance must be at least the plan's bound, each run's
-distance to the reference. Two runs may differ by twice that bound. So the
+distance to the portable profile's value. Two runs may differ by twice that bound. So the
 sink's absolute tolerance must be at least twice the plan's absolute bound,
 or its relative tolerance at least the plan's relative bound. With `x`
 within ±1000 and `max_rows(1000)` that bound is about `2.2e-7`, so
@@ -57,7 +57,7 @@ sverify refuses `sv.equivalent()` over a double `SUM` or `AVG`. The default
 (`floats="plan"`) or a tolerance with a row cap is met.
 
 `sv.equivalent()` also reads the sign of each zero (`zeros="exact"`). Where
-the reference leaves the class open
+the portable semantics leaves the class open
 ([D47](decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine
 may give either zero. Where the engine's zero can change from run to run,
 sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`,

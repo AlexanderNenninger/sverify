@@ -145,7 +145,7 @@ def _find_in_set(x: Exprs, op: Any) -> Json:
 
 def _translate(x: Exprs, op: Any) -> Json:
     raise Unsupported(
-        "translate is not modelled yet (#60): the reference semantics has no character "
+        "translate is not modelled yet (#60): the portable semantics has no character "
         "mapping; chain .replace() for each character",
         construct="function translate",
     )

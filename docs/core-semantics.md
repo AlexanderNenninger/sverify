@@ -24,7 +24,7 @@ the function tables in this shape. Each engine's profile and shims are in
 The design's review decided the choices it left open
 ([Decisions](decisions.md#decisions)). Everything else follows decisions
 already made on #185, #202, #209, #257, #336, #427 and #444, which
-[Reference semantics](reference-semantics.md) records.
+[Reference semantics](portable-semantics.md) records.
 
 ## Terminology
 
@@ -86,7 +86,7 @@ Snowflake support is out of tree ([the engines](stability.md#engines)).
 
   Where the reference picks a value, it picks one that every 1.0 engine has
   natively or reaches with a cheap shim in the writers, such as a stated
-  `NULLS LAST` ([principle 3](reference-semantics.md#principles)). The
+  `NULLS LAST` ([principle 3](portable-semantics.md#principles)). The
   reference may choose a behaviour that some engine needs a shim for, where
   that keeps the profile practical for users (the NULL order, rounding
   ties). Each such choice costs a shim on every engine that differs, so
@@ -99,7 +99,7 @@ Snowflake support is out of tree ([the engines](stability.md#engines)).
   `Profile.substrait` is a sibling of the same kind. It states the YAMLs'
   own looseness over IEEE values and comparisons: two zeros, signed NaNs,
   and NaN unequal to itself. The reference overrides Substrait in places
-  ([Overrides](reference-semantics.md#overrides)), so neither of the two
+  ([Overrides](portable-semantics.md#overrides)), so neither of the two
   refines the other.
 - An engine runs its profile. A plan proved under the reference reaches
   the engine through the engine's translation, which is shimmed only on the
@@ -111,6 +111,12 @@ Snowflake support is out of tree ([the engines](stability.md#engines)).
   - `Engine.Refines` names the observation rows the run relies on.
   - `Engine.Sound` proves that the rows the engine's model computes are a
     result the reference allows.
+
+  Where an engine gives a value and its profile raises, the profile keeps
+  the raise. The engine's functions (`Engine.impl`) record the engine's own
+  value there, citing the engine fact that records it. `Polars.impl` does
+  this for a wrapped integer ([ruling 255](ledger.md#f255),
+  [`engines/polars/Sverify/Polars/Engine.lean`](../engines/polars/Sverify/Polars/Engine.lean)).
 
   Some engines choose an option differently from the reference
   (`sum_order`, `stat_algo`). There, the engine's result is within the
@@ -340,8 +346,8 @@ extra behaviour is tagged with its fact. Decided
 
 ### The option catalogue
 
-The user-facing [Options](reference-semantics.md#options) table of
-reference-semantics.md is the catalogue of options. It gives each option's
+The user-facing [Options](portable-semantics.md#options) table of
+portable-semantics.md is the catalogue of options. It gives each option's
 behaviours in the core, in Substrait, in the reference and in DuckDB. The
 tables below use its ids as names.
 
@@ -363,7 +369,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | core | `int.bit` | `bitwise_and`, `bitwise_or`, `bitwise_xor` | none |
 | core | `int.shift` | `bitwise_shift_left`, `bitwise_shift_right` | `shift_range` |
 | core | `dec.arith` | `add`, `subtract`, `multiply`, `negate`, `abs` on decimals | `overflow` (`ERROR` only), `decimal_rescale` |
-| core | `dec.div` | `divide` on decimals, `sverify_decimal_div` | `divide` refused in every profile until [#27](https://github.com/AlexanderNenninger/sverify/issues/27); `sverify_decimal_div`, a decimal by an integer (how a windowed `AVG` is written), is read ([Reference semantics, Decimals](reference-semantics.md#decimals)) |
+| core | `dec.div` | `divide` on decimals, `sverify_decimal_div` | `divide` refused in every profile until [#27](https://github.com/AlexanderNenninger/sverify/issues/27); `sverify_decimal_div`, a decimal by an integer (how a windowed `AVG` is written), is read ([Reference semantics, Decimals](portable-semantics.md#decimals)) |
 | core | `dec.mod` | `modulus` on decimals | `division_type` (`FLOOR` on Polars), `on_division_by_zero` ([D62](decisions.md#d62--of-decimals-is-the-truncated-remainder-at-the-common-scale)) |
 | core | `fp.arith` | `add`, `subtract`, `multiply` on doubles | `rounding`, `nan_creation`, `zero_sign`, `float_overflow` |
 | core | `fp.neg` | `negate` on doubles (exact) | `zero_sign` |
@@ -963,7 +969,7 @@ A plan means something only under a profile. So the unit sverify reasons
 about is the pair of a plan `r` and a profile `P`. Under `P`, the plan
 allows the results `Allowed_P(r)` and may raise on the rows of its raise
 set `Raises_P(r)`. Everything that moves a plan is one relation on these
-pairs: from a source language to a profile, from the reference to an
+pairs: from a source language to a profile, from the portable profile to an
 engine, or within one profile.
 
 ### Soundness
@@ -1016,7 +1022,7 @@ So the identity is a sound translation, and sound translations compose, as
 CompCert's passes do ([Prior work](prior-work.md#refinement-of-programs)).
 If `T : P → Q` and `U : Q → R` are sound, so is `U ∘ T : P → R`.
 
-Sverify uses composition along one path, from the reference to an engine:
+Sverify uses composition along one path, from the portable profile to an engine:
 a lift, the checked plan, then the engine's translation. Each step is sound
 on its own. The translation switch of #444 (step 5) then needs nothing new
 per query. The query's proof is about `(reference, r)`, and each engine's
@@ -1229,10 +1235,10 @@ Beyond `E`, the proof has five goals:
 
    The reference raises in two places. One is where an operation would
    create a NaN, on a zero divisor
-   ([No operation creates a NaN](reference-semantics.md#floating-point)).
+   ([No operation creates a NaN](portable-semantics.md#floating-point)).
    The other is where an operation on finite doubles overflows to `±∞`:
    `exp(1000)`, `1e308 * 10`, a `SUM` of large values
-   ([No operation creates `±∞`](reference-semantics.md#floating-point),
+   ([No operation creates `±∞`](portable-semantics.md#floating-point),
    [#575](https://github.com/AlexanderNenninger/sverify/issues/575)).
 
    Verification rules the overflow out by an inferred precondition, as it

@@ -95,8 +95,8 @@ V, R, X = "verified", "rejected", "upstream"
 #: design (ruling 373); a constant string folds and runs everywhere.
 STRING_CASTS = {
     "polars": "which Polars does not share; it runs on DuckDB",
-    "snowflake": "Snowflake is out of tree",
+    "snowflake": "which Snowflake does not share; it runs on DuckDB",
     "spark": "which Spark does not share; it runs on DuckDB",
 }
 #: Snowflake has no lists yet; DuckDB, Polars and Spark have (#94).
-NO_LISTS_SNOWFLAKE = {"snowflake": "Snowflake is out of tree"}
+NO_LISTS_SNOWFLAKE = {"snowflake": "see the open coverage issues"}

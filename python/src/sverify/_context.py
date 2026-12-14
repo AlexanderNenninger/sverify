@@ -2,7 +2,7 @@
 columns `now` and `today` of a one-row input, `sverify_context`, and each
 `ibis.param` that `verify` leaves unbound as a column of its own (ruling 434).
 
-The reference has no clock. A query that reads one of these functions reads
+The portable semantics has no clock. A query that reads one of these functions reads
 the context instead, an input like any other, so every theorem holds for
 every binding. `verify` supplies the input with the empty key `unique()`, at
 most one row, and with at least one row (`min_rows`, ruling 391), so exactly
@@ -32,7 +32,7 @@ from sverify.ibis_substrait._base import _REFUSED
 from sverify.ibis_substrait._constructs import op_construct, op_label
 from sverify.plan_json import ProducerUnsupported, Unsupported
 from sverify.profiles import SQL_DIALECT, lift_sql, sql_front_end
-from sverify.sql_lift._base import CONTEXT, CONTEXT_WORDS, context_column, context_schema
+from sverify.sql_lift.surface import CONTEXT, CONTEXT_WORDS, context_column, context_schema
 
 __all__ = [
     "CLOCK_RANGE",
@@ -468,7 +468,7 @@ def of_ibis(
 def _read(ctx: ir.Table, column: str) -> Any:
     """The one value of the context's `column`: `max` of the column, an
     aggregate without groups, which the checker knows has one row, as the
-    SQL lift reads it (`sql_lift._base._from_context`). Over the one row it
+    SQL lift reads it (`sql_lift.surface._from_context`). Over the one row it
     is the row's value, NULL included."""
     return ctx.aggregate([ctx[column].max().name(column)])[column].as_scalar().op()
 

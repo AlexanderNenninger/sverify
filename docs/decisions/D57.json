@@ -8,5 +8,5 @@
   "prs": [
     1796
   ],
-  "note": "Signed in ruling 133; its section is not yet in decisions.md."
+  "note": "Signed in ruling 133; implemented in #3774 (`Expr.absOf`)."
 }

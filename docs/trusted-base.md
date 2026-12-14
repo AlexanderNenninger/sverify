@@ -40,7 +40,7 @@ proofs checked. CI's `lean` job fails when the column drifts.
    Their `_assumed` variants cover a decision that checks assumed issues on
    the data. Their `_reset` variants cover one that resets options without a
    basis. Under `semantics="duckdb"`, `contracts._own_verdict` puts this
-   verdict in place of the reference's.
+   verdict in place of the portable profile's.
 5. `Report.run` writes the plan for an engine (`python/src/sverify/sql/`,
    the Polars translator) and checks the preconditions on the data.
 
@@ -49,8 +49,8 @@ proofs checked. CI's `lean` job fails when the column drifts.
 A proved run covers the expression lowering. The engine theorems are
 `Rel.duckdb_sound`, `Rel.polars_sound` and `Rel.spark_sound`. Each
 expression of the lowered plan is a template. On the model of the engine's
-functions, the template's value is the reference's value. Lean's evaluator
-over the lowered plan gives the reference's rows. A route's `evidence` of
+functions, the template's value is the portable profile's value. Lean's evaluator
+over the lowered plan gives the portable profile's rows. A route's `evidence` of
 `proved` means that every option the plan reads on that engine rests on
 such a theorem.
 
@@ -73,29 +73,29 @@ project's one axiom is `FloatCode.exp_fin` (the trusted table below).
 | Theorem | Says | Module | Axioms |
 |---|---|---|---|
 | `contract_sound` | A proved postcondition is TRUE on every output row | `Contracts/Sound.lean` | propext, Classical.choice, Quot.sound |
-| `contract_sound_all` | … in every row order the reference allows | `Contracts/Sound.lean` | propext, Classical.choice, Quot.sound |
-| `contract_sound_allowed` | … on every result the reference allows, for a plan whose open measures choose no rows | `AllowedAnalysis.lean` | propext, Classical.choice, Quot.sound |
+| `contract_sound_all` | … in every row order the portable semantics allows | `Contracts/Sound.lean` | propext, Classical.choice, Quot.sound |
+| `contract_sound_allowed` | … on every result the portable semantics allows, for a plan whose open measures choose no rows | `AllowedAnalysis.lean` | propext, Classical.choice, Quot.sound |
 | `ContractCheck.check_proved_sound` | What `substrait-check --contract` reports proved holds on the data's every allowed order | `ContractCheck.lean` | propext, Classical.choice, Quot.sound |
 | `ContractCheck.check_proved_on` | … on the rows an engine's model computes for the translated plan, for a plan without open measures (`closed`), under the engine's side condition | `ProvedOn.lean` | propext, Classical.choice, Quot.sound |
-| `ContractCheck.check_proved_on_duckdb` | … on DuckDB's model (default route: verified under the reference, lowered by `Lowering.duckdb`), its side condition from a guard-free report without issues under the reference, on data with the rows per key the request states (`RowsPer`) | `ProvedOn.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `ContractCheck.check_proved_on_duckdb` | … on DuckDB's model (default route: verified under the portable semantics, lowered by `Lowering.duckdb`), its side condition from a guard-free report without issues under the portable semantics, on data with the rows per key the request states (`RowsPer`) | `ProvedOn.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `ContractCheck.check_proved_on_polars` | … on Polars's model, its side condition from a guard-free report whose plan Polars's table lowers exactly (`exact_lowering`) | `ProvedOn.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `ContractCheck.check_proved_on_spark` | … on Spark's model, for a catalog whose double values are doubles' codes (`Catalog.Dbl`), a plan whose constants are doubles and that Spark's table lowers exactly (no IEEE division), its side condition from a guard-free report | `ProvedOn.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Rel.mayIssues_sound` | A plan with no reported issue raises no runtime error | `Safety.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
-| `Rel.mayIssues_sound_all` | … on every order of the ties the reference allows | `Safety.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `Rel.mayIssues_sound_all` | … on every order of the ties the portable semantics allows | `Safety.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Rel.guardFree_sound` | Dropping the guards of a plan whose only issues are assumed changes no result | `Guards.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
-| `Rel.duckdb_refines` | The generated DuckDB lowering computes the reference, and a raise of the lowered plan is a raise of the reference: the second part is no part of `Engine.duckdb_sound`, and it discharges DuckDB's side condition with an empty `Rel.mayIssues` | `Obligations.lean` | propext, Classical.choice, Quot.sound |
+| `Rel.duckdb_refines` | The generated DuckDB lowering computes the portable semantics, and a raise of the lowered plan is a raise of the portable semantics: the second part is no part of `Engine.duckdb_sound`, and it discharges DuckDB's side condition with an empty `Rel.mayIssues` | `Obligations.lean` | propext, Classical.choice, Quot.sound |
 | `Lowering.duckdb_exact` | Each generated lowering entry is exact | `DuckDB/Lowering.lean` | propext, Classical.choice, Quot.sound |
 | `liftDuckDB.total` | The lift of DuckDB's SQL covers every generated entry | `DuckDB/Lift/Duckdb/Table.lean` | propext, Classical.choice, Quot.sound |
-| `Engine.duckdb_sound` | A proved contract holds on the model of DuckDB (default settings), given `NoRaiseSide`, which an empty `Rel.mayIssues` discharges (`Engine.duckdb_noRaise_of_mayIssues`). The model differs from the reference only in its scalar functions: its relational behaviour is the reference's, and that the engine runs it is the assumption `Engine.Runs` ([below](#the-trusted-parts-in-detail)) | `DuckDB/Engine.lean` | propext, Classical.choice, Quot.sound |
-| `Engine.polars_sound` | … on the model of Polars, given `PolarsSide`: the plan, its decimal `AVG`s divided first (`Polars.divideFirst`), lowered by exact entries (`Rel.ExactOnB`) or by entries exact where the inputs' descriptions bound their operands (`Rel.ExactOnDiv`), both decided by the checker, and `GuardFreeSide`, or the lowered plan not raising (`NoRaiseSide`); `GuardFreeSide`'s plan part the checker decides (`Engine.GuardFreePlan`) and whose data part is assumed of the data (`Engine.GuardFreeData`) (scalar functions; the model's relational behaviour is the reference's, and that the engine runs it is `Engine.Runs`) | `Polars/Engine.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
-| `Engine.spark_sound` | … on the model of Spark, given `SparkSide`: a catalog whose double values are doubles' codes (`Catalog.Dbl`), a plan whose constants are doubles (the checker's check), and either `GuardFreeSide` for a plan without IEEE division, whose plan part the checker decides (`Engine.GuardFreePlan`) and whose data part is assumed of the data (`Engine.GuardFreeData`), or `NoRaiseSide`, every guard kept (scalar functions; the model's relational behaviour is the reference's, and that the engine runs it is `Engine.Runs`) | `Spark/Engine.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
-| `Engine.contract_sound_runs` | … on an engine's run, given the engine runs its model (`Engine.Runs`) and that the engine's choices are the reference's at every option the plan reads (`transferB`, which fails for a double `SUM`) | `Sound.lean` | propext, Classical.choice, Quot.sound |
+| `Engine.duckdb_sound` | A proved contract holds on the model of DuckDB (default settings), given `NoRaiseSide`, which an empty `Rel.mayIssues` discharges (`Engine.duckdb_noRaise_of_mayIssues`). The model differs from the portable semantics only in its scalar functions: its relational behaviour is the portable profile's, and that the engine runs it is the assumption `Engine.Runs` ([below](#the-trusted-parts-in-detail)) | `DuckDB/Engine.lean` | propext, Classical.choice, Quot.sound |
+| `Engine.polars_sound` | … on the model of Polars, given `PolarsSide`: the plan, its decimal `AVG`s divided first (`Polars.divideFirst`), lowered by exact entries (`Rel.ExactOnB`) or by entries exact where the inputs' descriptions bound their operands (`Rel.ExactOnDiv`), both decided by the checker, and `GuardFreeSide`, or the lowered plan not raising (`NoRaiseSide`); `GuardFreeSide`'s plan part the checker decides (`Engine.GuardFreePlan`) and whose data part is assumed of the data (`Engine.GuardFreeData`) (scalar functions; the model's relational behaviour is the portable profile's, and that the engine runs it is `Engine.Runs`) | `Polars/Engine.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `Engine.spark_sound` | … on the model of Spark, given `SparkSide`: a catalog whose double values are doubles' codes (`Catalog.Dbl`), a plan whose constants are doubles (the checker's check), and either `GuardFreeSide` for a plan without IEEE division, whose plan part the checker decides (`Engine.GuardFreePlan`) and whose data part is assumed of the data (`Engine.GuardFreeData`), or `NoRaiseSide`, every guard kept (scalar functions; the model's relational behaviour is the portable profile's, and that the engine runs it is `Engine.Runs`) | `Spark/Engine.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `Engine.contract_sound_runs` | … on an engine's run, given the engine runs its model (`Engine.Runs`) and that the engine's choices are the portable profile's at every option the plan reads (`transferB`, which fails for a double `SUM`) | `Sound.lean` | propext, Classical.choice, Quot.sound |
 | `Engine.contract_sound_runs_near` | … on an engine's run with open float rows, given `Rel.FloatOpenSafeP` over its table, which `Rel.floatOpenSafeP_aggregate` discharges for a root aggregate's double `SUM` and `AVG`, and `Rel.floatOpenSafeP_of_noDouble` for a closed plan without doubles; other shapes are #929's | `Sound.lean` | propext, Classical.choice, Quot.sound |
 | `Engine.polars_soundRuns` | D77's branch (i) for Polars: a result Polars runs for the plan the checker writes, lowered (`Engine.RunsWritten`), is one its approximate table allows (`ProfileTable.approx`), where the plan clause the checker decides holds (`Engine.loweredPlanB`) and the lowered expressions reach only entries exact under Lean's functions (`Rel.leanB`); joined with `Engine.polars_sound` by `Engine.polars_sound_join`; the checker decides a plan's branch on request (`Engine.branchB`, `d77_branch`, ruling 366), and a default verdict rests on branch (ii) | `Polars/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.spark_soundRuns` | … for Spark, joined with `Engine.spark_sound` by `Engine.spark_sound_join`; its ordered `first`, `last` and `array_agg` rest on the writer's sort ([trusted](#trusted)) | `Spark/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.duckdb_soundRuns` | … for DuckDB (default settings), joined with `Engine.duckdb_sound` by `Engine.duckdb_sound_join`; its branch, too, is decided on request | `DuckDB/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.contract_sound_runsWritten` | A proved contract holds on an engine's run on branch (i), given `Engine.RunsWritten`, with no transfer check and the float side condition over the approximate table; the census (`sverify_dev.d77_census`) reports which catalogue plans branch (i) covers | `LoweredRuns.lean` | propext, Classical.choice, Quot.sound |
-| `Rel.transfer_of_noDouble` | A result a table allows for a plan without doubles, the reference allows, where the table with the reference's choices at the options only doubles read (`floatOnlyOptions`) transfers (`transferB`) | `NoDouble.lean` | propext, Classical.choice, Quot.sound |
+| `Rel.transfer_of_noDouble` | A result a table allows for a plan without doubles, the portable semantics allows, where the table with the portable profile's choices at the options only doubles read (`floatOnlyOptions`) transfers (`transferB`) | `NoDouble.lean` | propext, Classical.choice, Quot.sound |
 | `Rel.floatOpenSafeP_of_noDouble` | … and such a plan without open measures is `Rel.FloatOpenSafeP` over the table | `NoDouble.lean` | propext, Classical.choice, Quot.sound |
 | `Rel.eval_sharded` | A linear plan runs shard by shard | `Partition.lean` | propext, Classical.choice, Quot.sound |
 | `Rel.incremental_sound` | A delta plan computes the change of the view | `Incremental.lean` | propext, Classical.choice, Quot.sound |
@@ -128,7 +128,7 @@ A rendering is a lowering entry that composes several of the engine's
 functions for one model function. The entry is native, and the writer (or
 Polars's translation) does the composing. Each rendering reads only the
 call's own arguments. A differential test runs it on the engine against the
-reference over the function's edge classes.
+portable semantics over the function's edge classes.
 
 The lowering coverage labels these entries `rendered`. The lists are
 `Lowering.duckdbRenderings`, `Lowering.polarsRenderings` and
@@ -185,6 +185,7 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | Spark | `BinFn.substr` | `substring` | [spark-substring](../engines/spark/facts/spark-substring.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.bucket` | `date_bin` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.strftime` | `strftime` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | `engines/spark/tests/test_spark_renderings.py` |
+| Spark | `UnFn.ftod` | `decimal_cast` | [spark-double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json) | `engines/spark/tests/test_spark_decimal.py` |
 
 ### Named renderings with no lowering row
 
@@ -215,10 +216,10 @@ with sums past 2⁶³.
 ### Aggregates whose NULLs the writer drops
 
 Some engine aggregates keep a NULL among a group's values, where the
-reference skips it ([D78](decisions.md#d78-a-null-among-an-aggregates-values-agg_nulls)).
+portable semantics skips it ([D78](decisions.md#d78-a-null-among-an-aggregates-values-agg_nulls)).
 On DuckDB these are `first`, `last` and `list`; on Spark, `first` and `last`.
 The writers take the checker's engine plan. Its `nulls` shim
-(`AggShimKind.nulls`) writes the reference's value into the plan as a
+(`AggShimKind.nulls`) writes the portable profile's value into the plan as a
 measure filter.
 
 A grouped measure renders that filter as `FILTER (WHERE …)` (ruling 347).
@@ -257,34 +258,34 @@ place, and what retires it.
 | opaque, `implemented_by`, unsafe def | `evalEngines`, `evalEnginesUnsafe` | `SubstraitLean/Obligations.lean` | The engine profiles' evaluation while the obligations elaborate | |
 | sorry | `checkGenerated` | `engines/Sverify/Engines/Generated.lean` | With `check_generated` off (a plain `lake build`, every editable install), the generated entries' proofs are `sorryAx`; CI, the wheels and `poe check-proofs` check them. `substrait-check --build` says which build it is (`generated proofs checked` or `unchecked`); the report records it as `checker.generated_proofs`, and `str(report)` says "proved by a checker whose generated proofs are unchecked" for the second | |
 | compiled checker | `partial def` on the evaluation path, IO, `Lean.Json` | `SubstraitLean/`, `SubstraitCheck.lean`, `Main.lean` | The compiled code runs what the definitions state; a `partial def` is opaque to proofs | |
-| CLI glue | `parse`, `schemaEnv`, `Report.json`, `runOn`, `serve`, `underProfile` | `SubstraitLean/ContractCheck.lean`, `SubstraitCheck.lean` | Reading the request and writing the answer; `underProfile` keeps the reference's report, labelled `reference`, and adds `meaning`, the verdict under the engine's own profile (`profileMeaning`) | |
+| CLI glue | `parse`, `schemaEnv`, `Report.json`, `runOn`, `serve`, `underProfile` | `SubstraitLean/ContractCheck.lean`, `SubstraitCheck.lean` | Reading the request and writing the answer; `underProfile` keeps the portable profile's report, labelled `reference`, and adds `meaning`, the verdict under the engine's own profile (`profileMeaning`) | |
 | CLI glue | `"class_basis": "computed"`, `"sorted_basis": "computed"` | `SubstraitLean/Realize.lean` | The class and the sort per engine are computed from the rows; no theorem connects them to the engine's refinement | A theorem that does |
-| ε path | `sameLibm`, `opExtra` | `engines/Sverify/Engines/Tables.lean`, `SubstraitLean/Epsilon.lean` | An elementary function without an `elemUlps` entry on an engine with `sameLibm` (DuckDB and Polars) gets no error beyond the reference's, whose value is the checker's host libm. That holds when the engine calls the same libm on the host that checked the plan. A verdict checked on one host says nothing about this for a run on a host with another libm: CI on Linux and production on macOS, a report read back with `Report.from_json`, or a proof from the cache ([#3718](https://github.com/AlexanderNenninger/sverify/issues/3718)). The report records that host as `checker.platform` and `checker.libm` ([#3794](https://github.com/AlexanderNenninger/sverify/issues/3794)) | No zero bound on another host ([#3654](https://github.com/AlexanderNenninger/sverify/issues/3654)) |
+| ε path | `sameLibm`, `opExtra` | `engines/Sverify/Engines/Tables.lean`, `SubstraitLean/Epsilon.lean` | An elementary function without an `elemUlps` entry on an engine with `sameLibm` (DuckDB and Polars) gets no error beyond the portable profile's, whose value is the checker's host libm. That holds when the engine calls the same libm on the host that checked the plan. A verdict checked on one host says nothing about this for a run on a host with another libm: CI on Linux and production on macOS, a report read back with `Report.from_json`, or a proof from the cache ([#3718](https://github.com/AlexanderNenninger/sverify/issues/3718)). The report records that host as `checker.platform` and `checker.libm` ([#3794](https://github.com/AlexanderNenninger/sverify/issues/3794)) | No zero bound on another host ([#3654](https://github.com/AlexanderNenninger/sverify/issues/3654)) |
 | ε path | `"epsilon"`, `"rows_exact"`, `"margin_checks"` | `SubstraitLean/Epsilon.lean`, `core/Sverify/Core/MarginCheck.lean` | The [float bounds](float-bounds.md) and the threshold rule feed the per-engine verdict and the run-time checks; `check_proved_sound` covers the analysis without them | A second lemma that covers them |
 | dependency report | `"depends"`, `liveReads`, `dependsReads` | `SubstraitLean/Epsilon.lean` | The options that can reach the output or decide the rows kept. The transfer to an engine (`--transfer`) and the rerun check (`Realize.lean`) read only these, so a read it leaves out is trusted not to change the output up to its observation: a column nothing reads, and a class pick's `zero_sign` (`agg.order`) above a tie-down (ruling 301) | A lemma that a read outside `liveReads` can't change the output up to its observation |
 | Python glue | `verdict`, `_proof_cache`, `SVERIFY_CHECKER`, `Report.from_json` | `python/src/sverify/` | The one report of an answer; a cached answer for the same request and checker binary, read only from files the user alone can write, so the cache's writers are trusted as the checker is ([how-to-command-line.md](how-to-command-line.md)); a checker named by the environment or a plugin; a report read back from a file | |
 | Python glue | `Report.verdict`, `Report._proved`, `Report._verified`, `Report._unproved_reasons` | `python/src/sverify/report.py` | The one place that decides proved from the report's fields: every postcondition `portable` (or `checked`, for `_verified`), and no `errors`, `_transfer`, `needs` or `floats_unmet`. `python/tests/test_trusted_base.py` fails where another module reads `portable` | |
-| Python glue | `routes.verified`, `routes.not_verified`, `cli/_discover.py`, `substrait_export._refuse_unverified`; sverify-dbt's per-test status (`dbt/src/sverify_dbt/check.py`) | `python/src/sverify/`, `dbt/src/sverify_dbt/` | The reads after the decision: a run, a discovered transform's status and an export call `Report`'s functions. A dbt test is proved when its own condition is `portable` and it needs no source test, whether or not the model may raise, since dbt runs the model. The `sverify_proved` selector assumes a build of the same compile that runs the upstream tests first, in which a relation's rows change only when dbt builds it ([skip the proved tests](how-to-dbt.md#skip-the-proved-tests)). A `ref`'s or `source`'s date and timestamp columns are assumed inside the reference's dates, 0001-01-01 to 9999-12-31, which sverify checks when it reads a table (`Connection.put`) and nothing checks under dbt, where dbt reads them ([temporal](reference-semantics.md#temporal)) | |
+| Python glue | `routes.verified`, `routes.not_verified`, `cli/_discover.py`, `substrait_export._refuse_unverified`; sverify-dbt's per-test status (`dbt/src/sverify_dbt/check.py`) | `python/src/sverify/`, `dbt/src/sverify_dbt/` | The reads after the decision: a run, a discovered transform's status and an export call `Report`'s functions. A dbt test is proved when its own condition is `portable` and it needs no source test, whether or not the model may raise, since dbt runs the model. The `sverify_proved` selector assumes a build of the same compile that runs the upstream tests first, in which a relation's rows change only when dbt builds it ([skip the proved tests](how-to-dbt.md#skip-the-proved-tests)). A `ref`'s or `source`'s date and timestamp columns are assumed inside the portable profile's dates, 0001-01-01 to 9999-12-31, which sverify checks when it reads a table (`Connection.put`) and nothing checks under dbt, where dbt reads them ([temporal](portable-semantics.md#temporal)) | |
 | Python glue | `Lenses.reads_members`, `routes.reproducibility` | `python/src/sverify/observation.py`, `python/src/sverify/routes.py` | The step from an observation to a level of determinism (D48): an observation that reads one zero and one NaN (`zeros="canon"`, `floats="plan"` or a tolerance) is met by `Report.deterministic`, the class level (`check_class_determined_sound`, and `check_class_determined_determined` for `Rel.DeterminedUpTo` at `Obs.classes`); one that reads the members asks for the exact level (`check_deterministic_sound`, `check_deterministic_determined`). The bridge from `Row.canon` to `Relation.Equiv` is proved (`Relation.Equiv_classes_of_canon_perm`); what stays trusted is that the kinds the Python side passes read every column that may hold a double as a double (`Relation.DoublesKinded`) | `Rel.kinds_sound` (`core/Sverify/Core/Kinds.lean`) gives a result's kinds; the lemma that they meet `DoublesKinded`, and `data.HasKinds` beside `DataMeets`, are not yet proved |
-| Python glue | Polars's window translation (`Windows.frame`, `Windows.fold`, `Windows.framewise`) | `engines/polars/src/sverify_polars/engine.py` | The frames of every Polars window aggregate. The writer forms each row's frame (`Windows.frame`) and aggregates its values, by block folds (`SUM`, `AVG`, `MIN`, `MAX`, `COUNT`; `MIN` and `MAX` of doubles through `shims.min_ignore_nan` and `shims.max_nan_greatest`) or by regrouping each frame's values (`framewise`: `VAR`, `STDDEV` and `STRING_AGG`). What is proved is the aggregate of a frame's values (`FloatBounds.StdModel.core_var_polars` for the variances over every partition into blocks and every order, `Polars.min_ignore_nan` and `Polars.max_nan_greatest` for the extremes). That the writer's frames are the reference's frames is trusted, and so is a double `AVG` of a frame without values or of NULLs only being NULL: the plan writes no empty guard around it (ruling 414, part 6), and `test_a_windowed_avg_of_no_values_is_null` tests both. Polars's own rolling and `over` aggregates are other algorithms (polars-window-agg, polars-rolling-var, polars-var-over, polars-rolling-sum-float) and are not used. Run in Polars's CI job (`engines/polars/tests/test_polars_windows.py`, `test_polars_window_framewise.py`) | A proof of the frames ([#2544](https://github.com/AlexanderNenninger/sverify/issues/2544)) |
+| Python glue | Polars's window translation (`Windows.frame`, `Windows.fold`, `Windows.framewise`) | `engines/polars/src/sverify_polars/engine.py` | The frames of every Polars window aggregate. The writer forms each row's frame (`Windows.frame`) and aggregates its values, by block folds (`SUM`, `AVG`, `MIN`, `MAX`, `COUNT`; `MIN` and `MAX` of doubles through `shims.min_ignore_nan` and `shims.max_nan_greatest`) or by regrouping each frame's values (`framewise`: `VAR`, `STDDEV` and `STRING_AGG`). What is proved is the aggregate of a frame's values (`FloatBounds.StdModel.core_var_polars` for the variances over every partition into blocks and every order, `Polars.min_ignore_nan` and `Polars.max_nan_greatest` for the extremes). That the writer's frames are the portable profile's frames is trusted, and so is a double `AVG` of a frame without values or of NULLs only being NULL: the plan writes no empty guard around it (ruling 414, part 6), and `test_a_windowed_avg_of_no_values_is_null` tests both. Polars's own rolling and `over` aggregates are other algorithms (polars-window-agg, polars-rolling-var, polars-var-over, polars-rolling-sum-float) and are not used. Run in Polars's CI job (`engines/polars/tests/test_polars_windows.py`, `test_polars_window_framewise.py`) | A proof of the frames ([#2544](https://github.com/AlexanderNenninger/sverify/issues/2544)) |
 | Python glue | `Report.check_inputs`, `Report._unchecked_requires` | `python/src/sverify/report.py` | On Polars (and Spark) a guard-free plan runs without its per-row guards, and on DuckDB the expressions the checker marked run without theirs, the check against `±∞` included (`Rel.duckdb_marks`, ruling 223); both rest on `check_inputs` deciding the theorem's `hpre` on the data the run reads: each `requires` is checked on the run's engine, a report read back with `Report.from_substrait` carries its preconditions as plans (`PlannedCondition`), and a run refuses a report with a precondition it holds no check for | A theorem that ties the checks to `hpre` |
-| Python glue | `SparkDialect.quantile` and Polars's `qcont` (`Measure.neighbours`, `Measure.result`) | `engines/spark/src/sverify_spark/dialect.py`, `engines/polars/src/sverify_polars/engine.py` | The `quantile_guard` shim of `quantile_interp` on Spark and Polars, an aggregate compensation written in Python, for continuous quantiles. Per group of `n` non-NULL values, the writers take as neighbours the values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the reference's order (`Value.le`: `-0.0` and `0.0` tie, NaN sorts greatest), and write `quantDiffCorrect` of `lo + (hi − lo)·w`. Proved: given those neighbours, the corrected value lies between them (`Shim.quant_diff_guard`, `contAllowedOf`). That the writers compute these neighbours and this correction is trusted, and the rows are tested, not proved | A named exception; `python/tests/test_aggregate.py` runs both engines over the edge classes |
-| Python glue | `SparkDialect.pick` and `SparkDialect.collect` (`_sorted`) | `engines/spark/src/sverify_spark/dialect.py` | The `writer_sort` shim of `tie_pick` and `tie_order` on Spark: an ordered `first`, `last` and `array_agg`, which no lowering entry covers. Per group, Spark's `array_sort` with the written comparator returns the group's `(v, k…)` structs as a permutation sorted by the plan's keys in the reference's order, for keys without lists (the writers refuse list-typed keys, [#3004](https://github.com/AlexanderNenninger/sverify/issues/3004)): each key's direction and NULL placement, NaN where the reference places it, `-0.0` and `0.0` tied, strings in the reference's order. `try_element_at(…, 1)` and `(…, -1)` take its ends, and `transform(…, s -> s.v)` keeps its order. Stability is not trusted: ties are open, so any sorted permutation is allowed. Given such a permutation, the result is one the table allows (`Measure.AllowedP`'s pick and ordered collect). Probed ([spark-sorted-pick-rendering](../engines/spark/facts/spark-sorted-pick-rendering.json)) and run in Spark's CI job (`engines/spark/tests/test_spark_ordered_picks.py`) | A sort in the core's ordered collect, with its own lowering entry |
-| Python glue | `QUANTILE_DISC` on Polars (`Measure.result`, `qdisc`) and Spark (`SparkDialect.quantile`) | `engines/polars/src/sverify_polars/engine.py`, `engines/spark/src/sverify_spark/dialect.py` | A named exception (ruling 369, R2; `quantile_disc` in `Lowering.polarsRenderings` and `Lowering.sparkRenderings`), which a report on a plan that calls it names. Per group of `n` non-NULL values, the writer sorts them in the reference's order (`Value.le`: NaN greatest, `-0.0` and `0.0` tied, either kept where the reference allows) and takes the value at the 1-based rank `max(⌈n·q⌉, 1)`, with `q` the plan's decimal read exactly; NULL for no values. What is trusted is this composition: nothing beyond the reference's own definition is proved, and no fact records it as written (unprobed; [polars-quantile](../engines/polars/facts/polars-quantile.json), [polars-nan-order](../engines/polars/facts/polars-nan-order.json), [spark-quantile](../engines/spark/facts/spark-quantile.json) and [spark-nan-order](../engines/spark/facts/spark-nan-order.json) record the engines' own). Tested in each engine's job by `python/tests/test_quantile_mode.py` | A core rank term (after 1.0, and only if wanted) |
-| Python glue | `MODE` on Polars (`Measure.result`, `mode`) | `engines/polars/src/sverify_polars/engine.py` | A named exception (ruling 369, R2; `mode` in `Lowering.polarsRenderings`). Per group, the writer counts the values with one zero and one NaN (`_float_key`) and takes the least, in the reference's order, of the most frequent classes; NULL for no values. Its `min` skips NaN unless every mode is NaN ([polars-min-max-nan](../engines/polars/facts/polars-min-max-nan.json)). What is trusted is this composition over Polars's list `mode` ([polars-mode](../engines/polars/facts/polars-mode.json), which records the engine's own, not the composition: unprobed); nothing beyond the reference's own definition is proved. Spark's `MODE` is its own `mode(v, true)` and no exception. Tested by `python/tests/test_quantile_mode.py` | A core rank term (after 1.0, and only if wanted) |
+| Python glue | `SparkDialect.quantile` and Polars's `qcont` (`Measure.neighbours`, `Measure.result`) | `engines/spark/src/sverify_spark/dialect.py`, `engines/polars/src/sverify_polars/engine.py` | The `quantile_guard` shim of `quantile_interp` on Spark and Polars, an aggregate compensation written in Python, for continuous quantiles. Per group of `n` non-NULL values, the writers take as neighbours the values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the portable profile's order (`Value.le`: `-0.0` and `0.0` tie, NaN sorts greatest), and write `quantDiffCorrect` of `lo + (hi − lo)·w`. Proved: given those neighbours, the corrected value lies between them (`Shim.quant_diff_guard`, `contAllowedOf`). That the writers compute these neighbours and this correction is trusted, and the rows are tested, not proved | A named exception; `python/tests/test_aggregate.py` runs both engines over the edge classes |
+| Python glue | `SparkDialect.pick` and `SparkDialect.collect` (`_sorted`) | `engines/spark/src/sverify_spark/dialect.py` | The `writer_sort` shim of `tie_pick` and `tie_order` on Spark: an ordered `first`, `last` and `array_agg`, which no lowering entry covers. Per group, Spark's `array_sort` with the written comparator returns the group's `(v, k…)` structs as a permutation sorted by the plan's keys in the portable profile's order, for keys without lists (the writers refuse list-typed keys, [#3004](https://github.com/AlexanderNenninger/sverify/issues/3004)): each key's direction and NULL placement, NaN where the portable semantics places it, `-0.0` and `0.0` tied, strings in the portable profile's order. `try_element_at(…, 1)` and `(…, -1)` take its ends, and `transform(…, s -> s.v)` keeps its order. Stability is not trusted: ties are open, so any sorted permutation is allowed. Given such a permutation, the result is one the table allows (`Measure.AllowedP`'s pick and ordered collect). Probed ([spark-sorted-pick-rendering](../engines/spark/facts/spark-sorted-pick-rendering.json)) and run in Spark's CI job (`engines/spark/tests/test_spark_ordered_picks.py`) | A sort in the core's ordered collect, with its own lowering entry |
+| Python glue | `QUANTILE_DISC` on Polars (`Measure.result`, `qdisc`) and Spark (`SparkDialect.quantile`) | `engines/polars/src/sverify_polars/engine.py`, `engines/spark/src/sverify_spark/dialect.py` | A named exception (ruling 369, R2; `quantile_disc` in `Lowering.polarsRenderings` and `Lowering.sparkRenderings`), which a report on a plan that calls it names. Per group of `n` non-NULL values, the writer sorts them in the portable profile's order (`Value.le`: NaN greatest, `-0.0` and `0.0` tied, either kept where the portable semantics allows) and takes the value at the 1-based rank `max(⌈n·q⌉, 1)`, with `q` the plan's decimal read exactly; NULL for no values. What is trusted is this composition: nothing beyond the portable profile's own definition is proved, and no fact records it as written (unprobed; [polars-quantile](../engines/polars/facts/polars-quantile.json), [polars-nan-order](../engines/polars/facts/polars-nan-order.json), [spark-quantile](../engines/spark/facts/spark-quantile.json) and [spark-nan-order](../engines/spark/facts/spark-nan-order.json) record the engines' own). Tested in each engine's job by `python/tests/test_quantile_mode.py` | A core rank term (after 1.0, and only if wanted) |
+| Python glue | `MODE` on Polars (`Measure.result`, `mode`) | `engines/polars/src/sverify_polars/engine.py` | A named exception (ruling 369, R2; `mode` in `Lowering.polarsRenderings`). Per group, the writer counts the values with one zero and one NaN (`_float_key`) and takes the least, in the portable profile's order, of the most frequent classes; NULL for no values. Its `min` skips NaN unless every mode is NaN ([polars-min-max-nan](../engines/polars/facts/polars-min-max-nan.json)). What is trusted is this composition over Polars's list `mode` ([polars-mode](../engines/polars/facts/polars-mode.json), which records the engine's own, not the composition: unprobed); nothing beyond the portable profile's own definition is proved. Spark's `MODE` is its own `mode(v, true)` and no exception. Tested by `python/tests/test_quantile_mode.py` | A core rank term (after 1.0, and only if wanted) |
 | Python glue | Which joins run in an engine's sorted as-of form (`_Parser.asof_shape`, `_asof_layers`, `_asof_numbered`; `asof_joins` for Polars) | `python/src/sverify/sql/core/_base.py` | The checker lists the as-of sites a builder writes (`AsofSite.written`), and the writers on DuckDB, Polars and Spark write a site in the engine's sorted as-of form, which finds each left row's latest match without pairing every row (the engine's own as-of join, or the form its writer states for it), only where this check reads its layers as keeping each left row's latest match: a `ROW_NUMBER` ranking sorted by the right `on` column, latest first, partitioned by the left row's number and every column that number is partitioned by, over left columns only, then the filter that keeps the first row. That makes each partition one left row in both shapes it accepts: `sverify.asof_join`'s, numbered over the whole input, and the lift of `ASOF JOIN`, numbered within the partition of every left column. What is proved is that the builder's number is a key of the left rows (`Rel.numberedAt_key`), and for a tolerance the whole step (`AsofSite.ranked`, `Rel.tolerateSites_refines`, #3833). What is trusted is this check for plain sites, and that the lift's number is a key: it is sound, unproved, and not recognised by `AsofSite.ranked` (ruling 424 amendment H and its correction) | A key lemma for the lift's numbering, so that `AsofSite.ranked` admits its shape and the checker reports the gate for every plain site |
-| Python glue | Polars's as-of join (`Translator.asof_join`) | `engines/polars/src/sverify_polars/engine.py` | An as-of join runs as Polars's `join_asof` over both sides sorted by the `on` column in the reference's order (`ordered`: one zero, one NaN), right rows with a NULL `on` filtered first. With `by` columns Polars checks no sortedness ([polars-join-asof](../engines/polars/facts/polars-join-asof.json)), so the result rests on this sort (ruling 424 G8). The tests run the join against `Rel.eval` on unsorted rows with NULL and repeated `on` values, under streaming (`python/tests/test_asof.py`) | |
+| Python glue | Polars's as-of join (`Translator.asof_join`) | `engines/polars/src/sverify_polars/engine.py` | An as-of join runs as Polars's `join_asof` over both sides sorted by the `on` column in the portable profile's order (`ordered`: one zero, one NaN), right rows with a NULL `on` filtered first. With `by` columns Polars checks no sortedness ([polars-join-asof](../engines/polars/facts/polars-join-asof.json)), so the result rests on this sort (ruling 424 G8). The tests run the join against `Rel.eval` on unsorted rows with NULL and repeated `on` values, under streaming (`python/tests/test_asof.py`) | |
 | Python glue | Spark's as-of join (`SparkDialect.asof_join`) | `engines/spark/src/sverify_spark/dialect.py` | An as-of join runs on Spark as a union of both sides and one window, since Spark 4.3's own `ASOF JOIN` scans a key group once per left row ([spark-asof-join-scan](../engines/spark/facts/spark-asof-join-scan.json); ruling 440). The translation is trusted on four points. Keys: a right row with a NULL key is left out, and the window's partition holds the rows of equal keys. Time: a right row sorts before a left row of its `on` value, a left row with a NULL `on` sorts first, and a right row with a NULL `on` is left out. Latest: the frame up to a left row holds the right rows of its keys at or before its `on`, and `last_value` takes the last, one of the tied rows at a tie. Unmatched: a left row without a match reads NULL right columns, and an inner join keeps the rows with a match. The union coerces no column: keys and `on` are cast on both sides to the kind they are compared at, and each side's row travels in a struct of its own. The probe compares the form with `ASOF JOIN` on its grid ([spark-asof-union-window](../engines/spark/facts/spark-asof-union-window.json)), and the tests compare it with `Rel.eval`: every kind of `on` column, unsorted sides, ties, NULLs, doubles with NaN and both zeros, each carried column's type, opaque columns, a chain of joins, with a tolerance and without (`engines/spark/tests/test_spark_asof.py`). The form is written for the sites the writer admits (`_Parser.native_asof`: a builder's or the lift's site with one output row per left row). It was not held against Spark's own golden results for `ASOF JOIN`, which the replay cannot run through sverify's SQL | A proof in Lean, once the core states a union, a last non-NULL value and a struct |
 | parser | `parse`, `write` | `frontend/Sverify/Frontend/Parse.lean`, `frontend/Sverify/Frontend/Write.lean` | That `parse` gives the input JSON the meaning Substrait gives it; only the round trip `parse (write r) = r` is checked, at run time ([the parser](#the-parser)) | [#2528](https://github.com/AlexanderNenninger/sverify/issues/2528) |
-| Python glue | `contracts._own_verdict` | `python/src/sverify/contracts.py` | Under `semantics="duckdb"`, puts the verdict under DuckDB's profile (`meaning`, covered by `contract_sound_profile` and `keys_sound_profile` and their `_assumed` and `_reset` variants) in place of the reference's | |
-| Python glue | `_context.of_sql`, `of_ibis`, `bind` | `python/src/sverify/_context.py`, `python/src/sverify/sql_lift/_base.py` | The context source ([D80](decisions.md#d80-environment-values-are-inputs-the-context-source)): the frontends read `CURRENT_TIMESTAMP` and `CURRENT_DATE` as the columns of `sverify_context`, a one-row input, and a run binds it once as literals. Every theorem holds for every binding in the clock's range, 1900-01-01 to before 3000-01-01, which each run checks (ruling 448); what is trusted is the rewrite, and that the engine gives one value per statement ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json)) | |
+| Python glue | `contracts._own_verdict` | `python/src/sverify/contracts.py` | Under `semantics="duckdb"`, puts the verdict under DuckDB's profile (`meaning`, covered by `contract_sound_profile` and `keys_sound_profile` and their `_assumed` and `_reset` variants) in place of the portable profile's | |
+| Python glue | `_context.of_sql`, `of_ibis`, `bind` | `python/src/sverify/_context.py`, `python/src/sverify/sql_lift/surface.py` | The context source ([D80](decisions.md#d80-environment-values-are-inputs-the-context-source)): the frontends read `CURRENT_TIMESTAMP` and `CURRENT_DATE` as the columns of `sverify_context`, a one-row input, and a run binds it once as literals. Every theorem holds for every binding in the clock's range, 1900-01-01 to before 3000-01-01, which each run checks (ruling 448); what is trusted is the rewrite, and that the engine gives one value per statement ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json)) | |
 | Python glue | `Report._bind_context`, `Dialect.context_native` | `python/src/sverify/report.py`, `python/src/sverify/sql/core/_base.py` | The context source in written SQL (ruling 395): `Report.to_sql` adds a first CTE, `sverify_context`, that binds `now` and `today` to the engine's own `CURRENT_TIMESTAMP` and `CURRENT_DATE` at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json), [spark-current-timestamp-per-query](../engines/spark/facts/spark-current-timestamp-per-query.json)), that the engine's clock reads a time in the clock's range, which nothing checks in written SQL (ruling 448), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn't the function's and SQL of more than one statement are refused. Tested by `python/tests/test_context.py` and `engines/spark/tests/test_spark_context.py` | |
-| Python glue | `lean_rows`, `lean_values` | `python/src/sverify/_lean_eval.py` | The oracle of the differential tests and the counterexamples: prints `Rel.eval`'s rows and parses them back. `--raises` reports the reference's raises, except a raise inside a window, and one on a join pair that the key index skips | |
+| Python glue | `lean_rows`, `lean_values` | `python/src/sverify/_lean_eval.py` | The oracle of the differential tests and the counterexamples: prints `Rel.eval`'s rows and parses them back. `--raises` reports the portable profile's raises, except a raise inside a window, and one on a join pair that the key index skips | |
 | plugins | `ProfilePlugin` (`Profile.checker`, `Runtime.run`, `dialect`, `Profile.settings`, `sql`) | `python/src/sverify/profiles.py` | An engine package's checker, runner, dialect and settings, trusted as sverify's own are; each plugin checks `PLUGIN_API` against the version it was built for | |
 | engines | DuckDB 2.0, Polars 2.2, Spark 4.3 | | That the engine returns a result its table allows for the plan it is given (`Engine.Runs`, [D77](decisions.md#d77-what-an-engine-runs-and-what-its-soundness-states)) | Each engine's facts and replays test it |
 | frontends | The Ibis producer, the SQLGlot lift, the request builder | `python/src/sverify/ibis_substrait/`, `python/src/sverify/sql_lift/`, `python/src/sverify/contracts.py` | That the plan is the one the user meant | |
 | engine facts | `docs`, `source`, `probe`, `fuzz`, `proof` | `engines/<engine>/facts/` | What an engine computes, by provenance: its documentation, its source, a probe, a fuzzer, a proof (`engine-fact` skill) | Each fact's evidence |
-| size hypothesis | `Rel.Small`, `Text.sizeCap` | `analysis/Sverify/Analysis/Contracts/Sound.lean`, `core/Sverify/Core/Text.lean` | Fewer than 2⁶² rows a window reads, strings under 2³² characters ([the size hypothesis](reference-semantics.md#overrides)) | |
+| size hypothesis | `Rel.Small`, `Text.sizeCap` | `analysis/Sverify/Analysis/Contracts/Sound.lean`, `core/Sverify/Core/Text.lean` | Fewer than 2⁶² rows a window reads, strings under 2³² characters ([the size hypothesis](portable-semantics.md#overrides)) | |
 | toolchain | Lean `v4.35.0` | `lean-toolchain` | The kernel and the compiler | |
 
 ## Stated limits
@@ -293,7 +294,7 @@ Each limit below names the theorem that is missing and where it is tracked.
 Sverify's words claim no more than these theorems give
 ([#1484](https://github.com/AlexanderNenninger/sverify/issues/1484)).
 
-- The engine models are the reference's relational evaluator with each
+- The engine models are the portable profile's relational evaluator with each
   engine's scalar functions. A proof on an engine is a proof on that model.
   DuckDB's, Polars's and Spark's lowerings are generated and proved against
   the model: `Lowering.duckdb_exact`, `Lowering.polars_exact`, and for Spark
@@ -309,7 +310,7 @@ Sverify's words claim no more than these theorems give
 
   On Polars, `round(x, d)` is refused for `d < 0`, which Polars's API
   rejects, and for `d > 22`. Up to 22, `10^d` is exact. So Polars's
-  multiplier `10.0.powi(d)` and the reference's `pow(10, d)` are the same
+  multiplier `10.0.powi(d)` and the portable profile's `pow(10, d)` are the same
   double. Past 22 the two can differ and move the rounding, and how depends
   on the platform. They agree up to 32 on macOS arm64, and at 23 already
   differ on Linux x86-64
@@ -329,7 +330,7 @@ Sverify's words claim no more than these theorems give
   aggregates beyond a root `SUM` or `AVG`.
 - Under `semantics="portable"`, the default for SQL, the lift from SQL is
   tested Python. `DuckFn.reference_refines_duckdb` proves that where the
-  reference gives a value, the value is DuckDB's. `liftReference_refines_duckdb`
+  portable semantics gives a value, the value is DuckDB's. `liftReference_refines_duckdb`
   proves the same of each generated entry. The Python lift is not tied to
   those entries.
 - Under `floats="plan"`, dropping the `floats` component (`floatsOk`) rests
@@ -347,20 +348,27 @@ Sverify's words claim no more than these theorems give
   arithmetic. Nothing in Lean ties the split an engine computes to
   `exactOf` (`limbSplit_sound`). A run-time check tests each limb's normal form.
 - `Rel.evalChoices` has no theorem for ordering measures.
-- The check of the assumed issues (`assumedCheck`) has no theorem that it
-  passes only where no assumed issue occurs
-  ([#2018](https://github.com/AlexanderNenninger/sverify/issues/2018)). Its
-  `SUM` sites sum in 38 digits at the argument's scale (`Measure.wide`).
-  - For integers, 38 digits hold every partial sum within the size
-    hypothesis's 2⁶³ rows.
-  - A `DECIMAL(p, s)` widens only for p ≤ 27. There 38 digits hold the
-    partial sums of fewer than 10^(38 − p) values, at least 10¹¹.
-
-  Past that count each engine's decimal `SUM` raises
-  ([DuckDB](../engines/duckdb/facts/duckdb-decimal-arith.json),
-  [Polars](../engines/polars/facts/polars-decimal-arith.json),
-  [Spark](../engines/spark/facts/spark-decimal-arith.json) under ANSI). So
-  the check stops the run.
+- The check of the assumed issues (`assumedCheck`, #2018) is proved at
+  expression sites. Where the check passes, no overflow to ±∞ occurs at a
+  filter, a projection, a join condition, or an aggregate's grouping
+  expression, argument or filter (`assumedCheck_sound`,
+  [#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)).
+  - An aggregate's or a window's own ±∞ (`Measure.infCheck`, the frames) has
+    no theorem. For `SUM(x * y)`, the issue at `x * y` is both the row's
+    overflow and the sum's. The theorem covers the row's, and the bridge to
+    `Rel.HasIssue` (`assumedCheck_sound_hasIssue`) says nothing there, as
+    `x * y` is a measure's argument. For a window, the check covers the frames of one tie order,
+    and the run's `sumWraps` guard (on Spark, ANSI) stops an overflow under
+    another.
+  - The `SUM` sites sum in 38 digits at the argument's scale
+    (`Measure.wide`). For integers, 38 digits hold every partial sum within
+    the size hypothesis's 2⁶³ rows. A `DECIMAL(p, s)` widens only for
+    p ≤ 27. There 38 digits hold the partial sums of fewer than 10^(38 − p)
+    values, at least 10¹¹. Past that count each engine's decimal `SUM`
+    raises ([DuckDB](../engines/duckdb/facts/duckdb-decimal-arith.json),
+    [Polars](../engines/polars/facts/polars-decimal-arith.json),
+    [Spark](../engines/spark/facts/spark-decimal-arith.json) under ANSI), so
+    the check stops the run.
 - `UnFn.dkind` is a decimal kind without the overflow check. A parsed plan
   builds it only where its precision holds the value (`Parse.Rel.settleDivs`).
   It also builds it where nothing reads the precision: a comparison's side
@@ -386,7 +394,7 @@ Sverify's words claim no more than these theorems give
   to the engine. A check that every entry has a probe for each branch of its
   template is [#2527](https://github.com/AlexanderNenninger/sverify/issues/2527).
 - A function without a row of its own in an engine's profile (`duckBin`,
-  Polars's `Profile.polars`, `sparkBin` and `sparkUn`) takes the reference's
+  Polars's `Profile.polars`, `sparkBin` and `sparkUn`) takes the portable profile's
   value there, and `Profile.duckdb_un_same` and its siblings prove its identity
   lowering for every such function
   ([#2529](https://github.com/AlexanderNenninger/sverify/issues/2529)). No row
@@ -438,9 +446,9 @@ Sverify's words claim no more than these theorems give
 ## The trusted parts in detail
 
 - The `evalChoices` oracle. `Rel.evalChoices` (`lean_choices`) checks
-  engine results against the rows the reference allows, with the Python
+  engine results against the rows the portable semantics allows, with the Python
   matching of rows to its choices (`allows_rows`). `Rel.evalChoices_allowed`
-  proves that what the oracle accepts, the reference allows. It holds for
+  proves that what the oracle accepts, the portable semantics allows. It holds for
   the plans `Rel.ChoicesSupported` holds of. Those are the plans without an
   `aggregate` with a measure that sorts its rows (`FIRST`, `LAST`,
   `STRING_AGG`, `collect`, `MODE`). For the others the oracle rests on tests.
@@ -453,12 +461,12 @@ Sverify's words claim no more than these theorems give
   with `Value.le`, which is theirs for sort keys without lists. Both engines
   order a NULL element of a list lowest
   ([Polars](../engines/polars/facts/polars-list-order-2.json),
-  [Spark](../engines/spark/facts/spark-list-order.json)); the reference
+  [Spark](../engines/spark/facts/spark-list-order.json)); the portable semantics
   orders it greatest. So their writers refuse a sort key that holds a list:
   in an `ORDER BY`, a window's order or an ordered aggregate
   ([#3004](https://github.com/AlexanderNenninger/sverify/issues/3004)).
   Under `semantics="polars"`, `"spark"` or `"substrait"`, the order of lists
-  is not the reference's. There the checker proves nothing of such a plan
+  is not the portable profile's. There the checker proves nothing of such a plan
   (`Epsilon.listSortKey`).
 
 - The size hypothesis. It bounds three sizes:
@@ -469,7 +477,7 @@ Sverify's words claim no more than these theorems give
     is a 64-bit integer (`Rel.sumRows`).
 
   No machine's memory holds more. `Rel.SmallAll` asks the same of every
-  order of the ties the reference allows, for `Rel.mayIssues_sound_all` and
+  order of the ties the portable semantics allows, for `Rel.mayIssues_sound_all` and
   `check_issues_sound_all`. The engine's input is one of those orders.
   `DataAssumed` in `Statements.lean` takes `Rel.SmallAll`, which gives
   `Rel.Small` (`DataAssumed.small`).
@@ -482,7 +490,7 @@ Sverify's words claim no more than these theorems give
   `ROW_NUMBER() - 1` and Ibis's `find` (`strpos - 1`) are proved not to
   overflow without a precondition. `amount * 2` needs one, which sverify
   infers. The hypothesis overrides Substrait
-  ([the size hypothesis](reference-semantics.md#overrides)).
+  ([the size hypothesis](portable-semantics.md#overrides)).
 - The frontends produce the plan the user meant. They are the Ibis producer
   (`python/src/sverify/ibis_substrait/`) and the SQLGlot lift for DuckDB's
   SQL (`python/src/sverify/sql_lift/`). The lift writes each function's
@@ -517,7 +525,7 @@ Sverify's words claim no more than these theorems give
   (#271).
 
   Polars's writes rest on two claims about Int128, where `Profile.polars`
-  takes the reference's exact integers. `dadd` and `dsub` are exact on 64-bit
+  takes the portable profile's exact integers. `dadd` and `dsub` are exact on 64-bit
   operands, and `dmul` is exact below `2¹²⁷`
   ([polars-int-arith](../engines/polars/facts/polars-int-arith.json)). Every
   template calls `dmul` within a proved bound (`Polars.dmul_bound`; ruling
@@ -535,9 +543,9 @@ Sverify's words claim no more than these theorems give
     and Polars's guard-free decimal products rest on it (`Polars.dmulSafe`).
   - `Report.json`, and the `--serve` loop and `runOn`, which call `check`
     and print its report.
-  - `underProfile`, which keeps the reference's report and adds `meaning`,
+  - `underProfile`, which keeps the portable profile's report and adds `meaning`,
     the verdict under the engine's own profile (`profileMeaning`). Under
-    `semantics="duckdb"` that verdict replaces the reference's
+    `semantics="duckdb"` that verdict replaces the portable profile's
     (`contracts._own_verdict`).
 
   A guard-free run takes the column ranges of `requires` on the tables it
@@ -621,7 +629,7 @@ Sverify's words claim no more than these theorems give
     every build. Each engine's fact states that its own are IEEE 754's.
   - A `SUM` or `AVG` of doubles: `floatSumCR`'s bounds are theorems
     (`FloatExact.lean`).
-  - `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR`: the reference's values are
+  - `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR`: the portable profile's values are
     the exact moments rounded once (`FloatMoments.lean`). The properties an
     engine's algorithm keeps (`StatProps.lean`) are definitions.
 
@@ -643,28 +651,28 @@ Sverify's words claim no more than these theorems give
 
   DuckDB's own tests are replayed and fuzzed against the model. The profiles
   are tested on the engines and trusted.
-- Where a profile keeps the reference's value though the engine computes
+- Where a profile keeps the portable profile's value though the engine computes
   another ("true where reached", ruling 290). A lemma proves that the
   lowering never reaches those inputs. A `#guard` fails if an entry calls
   the engine's function without it:
 
   | Function | Inputs | The engine's behaviour | Fact | Unreached by | Option |
   |---|---|---|---|---|---|
-  | Polars's `str.split(t).list.first()` (`sverify_split_first`) | a string and an empty `t` (`Lowering.splitExcepted`) | the first code point, NULL for `''`, where the reference gives `s` | polars-split-first | `Lowering.split_native_not_excepted` | — |
-  | DuckDB's `split_part(s, t, 1)` (`sverify_split_first`) | a string and an empty `t` (`Lowering.splitExcepted`) | the first code point, where the reference gives `s` | duckdb-split-part | `Lowering.split_native_not_excepted` | — |
+  | Polars's `str.split(t).list.first()` (`sverify_split_first`) | a string and an empty `t` (`Lowering.splitExcepted`) | the first code point, NULL for `''`, where the portable semantics gives `s` | polars-split-first | `Lowering.split_native_not_excepted` | — |
+  | DuckDB's `split_part(s, t, 1)` (`sverify_split_first`) | a string and an empty `t` (`Lowering.splitExcepted`) | the first code point, where the portable semantics gives `s` | duckdb-split-part | `Lowering.split_native_not_excepted` | — |
   | Polars's `str.find` (`strpos`) | every input | a 0-based character offset, NULL when absent | polars-strpos-2 | `Lowering.polars_no_strpos` (no entry calls it) | — |
-  | Polars's `str.slice` (`substring`) | a string and an offset outside `Text.substrInRange` (`Polars.sliceExcepted`) | clips the window, where the reference raises | polars-substring-range | `Polars.substr_native_not_excepted` | — |
-  | Polars's `%` of doubles (`fmod`) | doubles where Polars's `x - y * floor(x / y)` differs from `fmod` (`Polars.fmodExcepted`) | floors, rounds each operation, and gives `0.0` for a zero remainder, where the reference's `fmod` truncates exactly and keeps the dividend's sign | polars-double-modulus | `Lowering.polars_no_fmod` (no entry calls it) | none: no `fp.mod` option covers the rounding; one is after 1.0 (ruling 259, B) |
-  | Polars's `Int128` `*` of decimals' unscaled values (`dmul`) | a product at or past `2¹²⁷` in size (`Polars.dmulExcepted`) | wraps around, where the reference's product is exact | polars-int-arith | `Polars.dmul_native_not_excepted` (the template raises first) | none: `dec.arith`'s `overflow` is the result's 38 digits, not the 128 bits |
-  | Spark's `CAST(x AS BIGINT)` (`ftoi`) | the double 2⁶³ (`Spark.ftoiExcepted`) | 2⁶³ − 1, where the reference raises | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
-  | Spark's `TRY_CAST(x AS BIGINT)` (`ftoiOrNull`) | the double 2⁶³ | 2⁶³ − 1, where the reference gives NULL | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
-  | Spark's `<<` and `>>` of a `BIGINT` | a count outside `0`–`63` (`Spark.shiftExcepted`) | takes the count modulo 64 (`Spark.shiftOwn`), where the reference raises | spark-int-shift | `Spark.shift_native_not_excepted` (the template raises first) | none: `shift_range` has no masking behaviour (ruling 414) |
-  | DuckDB's `CAST` of a decimal to an integer (`dtrunc k`) | a decimal that is not an integer at scale `k` (`DuckDB.dtruncExcepted`) | rounds half away from zero, where the reference truncates | duckdb-R9, duckdb-decimal-trunc | `Lowering.dtrunc_native_not_excepted` | covered by `cast.num`'s `float_to_int`; the profile statement deferred for proof cost |
+  | Polars's `str.slice` (`substring`) | a string and an offset outside `Text.substrInRange` (`Polars.sliceExcepted`) | clips the window, where the portable semantics raises | polars-substring-range | `Polars.substr_native_not_excepted` | — |
+  | Polars's `%` of doubles (`fmod`) | doubles where Polars's `x - y * floor(x / y)` differs from `fmod` (`Polars.fmodExcepted`) | floors, rounds each operation, and gives `0.0` for a zero remainder, where the portable profile's `fmod` truncates exactly and keeps the dividend's sign | polars-double-modulus | `Lowering.polars_no_fmod` (no entry calls it) | none: no `fp.mod` option covers the rounding; one is after 1.0 (ruling 259, B) |
+  | Polars's `Int128` `*` of decimals' unscaled values (`dmul`) | a product at or past `2¹²⁷` in size (`Polars.dmulExcepted`) | wraps around, where the portable profile's product is exact | polars-int-arith | `Polars.dmul_native_not_excepted` (the template raises first) | none: `dec.arith`'s `overflow` is the result's 38 digits, not the 128 bits |
+  | Spark's `CAST(x AS BIGINT)` (`ftoi`) | the double 2⁶³ (`Spark.ftoiExcepted`) | 2⁶³ − 1, where the portable semantics raises | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
+  | Spark's `TRY_CAST(x AS BIGINT)` (`ftoiOrNull`) | the double 2⁶³ | 2⁶³ − 1, where the portable semantics gives NULL | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
+  | Spark's `<<` and `>>` of a `BIGINT` | a count outside `0`–`63` (`Spark.shiftExcepted`) | takes the count modulo 64 (`Spark.shiftOwn`), where the portable semantics raises | spark-int-shift | `Spark.shift_native_not_excepted` (the template raises first) | none: `shift_range` has no masking behaviour (ruling 414) |
+  | DuckDB's `CAST` of a decimal to an integer (`dtrunc k`) | a decimal that is not an integer at scale `k` (`DuckDB.dtruncExcepted`) | rounds half away from zero, where the portable semantics truncates | duckdb-R9, duckdb-decimal-trunc | `Lowering.dtrunc_native_not_excepted` | covered by `cast.num`'s `float_to_int`; the profile statement deferred for proof cost |
 
   The `dtrunc` entry's `x − x % 10ᵏ` is written `trunc(x)`. duckdb-decimal-trunc
   shows that this is the same value at every one of the 779 decimal types.
 
-- Where a profile keeps the reference's member of a class the reference leaves open,
+- Where a profile keeps the portable profile's member of a class the portable semantics leaves open,
   though the engine gives another member ("within an open class", ruling 298). The
   engine's own function is written as data beside the profile. It is proved equal to
   the profile's after `canon` on every input. The class applies only to an option
@@ -672,19 +680,19 @@ Sverify's words claim no more than these theorems give
   inputs. A `#guard` checks both (`Spark/Engine.lean`).
 
   What is trusted: `Engine.Sound` for Spark speaks of the model, whose member is the
-  reference's. Real Spark gives the other member of the class at these calls, within
+  portable profile's. Real Spark gives the other member of the class at these calls, within
   the class (D47 rule 1, as amended). A later call that reads the member gives the
   result for the member picked, and such a plan is not class-determined (D48). The
   calls that read it are IEEE division's divisor and `atan2`'s first argument. They
-  are the reference's readers, which a `#guard` computes over the function table,
-  modulo the reference's issues, and pins:
+  are the portable profile's readers, which a `#guard` computes over the function table,
+  modulo the portable profile's issues, and pins:
 
   | Function | Inputs | The engine's value | Fact | Lemma | Option |
   |---|---|---|---|---|---|
-  | Spark's `ROUND`, `BROUND`, `CEIL` and `ROUND(x, d)` (`fround`, `froundEven`, `fceil`, `froundTo d`) | where the reference gives `-0.0`: the input `-0.0` and a negative value that rounds to zero ([D75](decisions.md#d75-the-reference-keeps-ieees-zero-under-rounding)), for `d ≥ -308` (`Spark.roundOwnExcepted`) | `+0.0`, the class's other member (`Spark.roundOwn`) | spark-round, spark-floor-ceil-bigint | `Spark.roundOwn_canon` | `round_zero_sign` |
+  | Spark's `ROUND`, `BROUND`, `CEIL` and `ROUND(x, d)` (`fround`, `froundEven`, `fceil`, `froundTo d`) | where the portable semantics gives `-0.0`: the input `-0.0` and a negative value that rounds to zero ([D75](decisions.md#d75-the-reference-keeps-ieees-zero-under-rounding)), for `d ≥ -308` (`Spark.roundOwnExcepted`) | `+0.0`, the class's other member (`Spark.roundOwn`) | spark-round, spark-floor-ceil-bigint | `Spark.roundOwn_canon` | `round_zero_sign` |
 
   Where the engine's member is no function of the inputs, the row is a relation (ruling
-  300): the engine's result is in the class of its profile's. The reference's zero is that
+  300): the engine's result is in the class of its profile's. The portable profile's zero is that
   class. So the profile's rows for the option are native, with no shim, which a `#guard`
   checks (`Polars/Engine.lean`). The member may change from run to run for `+` and `-`,
   whose literal kernels depend on the morsel. There the row is rerun up to `canon` too,
@@ -738,7 +746,7 @@ Sverify's words claim no more than these theorems give
   contract on the rows the engine's model computes for the translated plan
   (`r'.eval cat E.impl`). It holds under the engine's side condition:
   `Engine.NoRaiseSide` for DuckDB, `Engine.PolarsSide` for Polars,
-  `Engine.SparkSide` for Spark, and none for the reference. The chain from
+  `Engine.SparkSide` for Spark, and none for the portable semantics. The chain from
   there to the engine's actual result has four links, in order:
   1. The Lean theorem: `Engine.contract_sound` with the engine's
      `Engine.Sound` (`Sound.lean`). On their guard-free branch,
@@ -778,7 +786,7 @@ Sverify's words claim no more than these theorems give
 
      There `Engine.contract_sound_runs_near` takes `Rel.FloatOpenSafeP` over
      the engine's table. `Rel.FloatOpenSafeP` says that every result the
-     table allows is, up to the plan's observation, one of the reference's
+     table allows is, up to the plan's observation, one of the portable profile's
      orders. Three cases discharge it or leave it open:
      - For an aggregate at the root, `Rel.floatOpenSafeP_aggregate`
        discharges it from `Rel.SumsNear`. `Rel.SumsNear` says each double
@@ -795,7 +803,7 @@ Sverify's words claim no more than these theorems give
      - Take a plan in which no double occurs (`Rel.mayDouble`) and no
        measure is open (`Rel.closedB`). `Rel.floatOpenSafeP_of_noDouble`
        discharges it where the table transfers (`transferB`) with the
-       reference's choices at the options only doubles read
+       portable profile's choices at the options only doubles read
        (`floatOnlyOptions`). The run plan's `near` gate checks both at each
        built-in engine (ruling 154). The rows are taken to have the
        request's kinds (`Catalog.HasKinds`). The gate reads them as
@@ -803,7 +811,7 @@ Sverify's words claim no more than these theorems give
 
      `Rel.FloatOpenSafeP` stays open for a plugin's table. It stays open
      for plans with a double too. It also stays open for plans without one
-     that read an option where the table leaves the reference outside that
+     that read an option where the table leaves the portable semantics outside that
      list. An integer `MIN`, `MAX` or `AVG` does so at every built-in
      engine, through `list_null_order` and `avg_int_result`.
 
@@ -812,7 +820,7 @@ Sverify's words claim no more than these theorems give
   sinks, on an engine error and on a check that fires
   (`python/tests/test_raise_commits_nothing.py`). The Spark session sverify
   starts is read back against `SPARK_CONF` before it runs anything
-  (`sverify_spark.engine.check_pinned`). Raising only where the reference
+  (`sverify_spark.engine.check_pinned`). Raising only where the portable semantics
   may is a separate claim (`Rel.duckdb_refines`' second part), outside this
   chain.
 

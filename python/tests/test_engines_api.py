@@ -8,6 +8,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
+from _snowflake import needs_snowflake
 from sverify.engines.plan import substrait_json, to_sql, written_plan
 from sverify.errors import RouteError, UnverifiedRunError
 from sverify.io import StaticSource
@@ -52,6 +53,7 @@ def test_report_to_sql_refuses_an_unknown_dialect():
         _report().to_sql("oracle")
 
 
+@needs_snowflake
 def test_report_to_sql_refuses_what_is_not_proved():
     report = _report(ensures=[_.amount > 50])
     assert report.verdict == sv.Verdict.UNPROVED
@@ -60,11 +62,12 @@ def test_report_to_sql_refuses_what_is_not_proved():
     assert "unverified=True" not in str(e.value)
 
 
+@needs_snowflake
 def test_report_to_sql_writes_engine_semantics_only_for_its_engine():
     report = _report(semantics="duckdb")
     assert report.verdict == sv.Verdict.PROVED
     assert "SELECT" in report.to_sql("duckdb")
-    with pytest.raises(RouteError, match="only for plans verified under portable semantics"):
+    with pytest.raises(RouteError, match="proof does not carry over to snowflake"):
         report.to_sql("snowflake")
 
 

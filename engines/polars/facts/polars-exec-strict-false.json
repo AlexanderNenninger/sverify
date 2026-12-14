@@ -26,7 +26,7 @@
     "Round 2 (source): a strict cast is the non-strict cast followed by a check (`handle_casting_failures`) that raises when the output has more NULLs than the input; for nested targets the strictness is passed down to the children. So `strict=False` returns whatever the non-strict kernel produced: NULL for every value it cannot represent, with no classification of error kinds. Errors raised before the kernel (an unsupported pair of types, raised when the plan is typed) are not affected. `CastOptions` has three modes: `Strict` (the default), `NonStrict` and `Overflowing` (`wrap_numerical=True`).",
     "The docs are silent on nested targets, where the field becomes NULL: a docs gap."
   ],
-  "reference": "Substrait's cast has `failure_behavior: RETURN_NULL`; the reference honours it on DuckDB only, and other engines refuse it until #271 (`docs/reference-semantics.md`).",
+  "reference": "Substrait's cast has `failure_behavior: RETURN_NULL`; the reference honours it on DuckDB only, and other engines refuse it until #271 (`docs/portable-semantics.md`).",
   "status": "open",
   "evidence": "probe",
   "provenance": [

@@ -36,7 +36,7 @@ inductive Value where
   lists (`Value.le_trans`, `Value.le_total`, `Value.le_antisymm`).
 - The comparison operators `<` and `<=` on lists are three-valued. `MIN` and
   `MAX` of lists order them as `ORDER BY` does
-  ([Nested lists and structs](reference-semantics.md#nested-lists-and-structs)).
+  ([Nested lists and structs](portable-semantics.md#nested-lists-and-structs)).
   DuckDB says `[1, NULL] < [1, 2]` and `[NULL] < [1]` are FALSE.
 
 ## Abstract values
@@ -99,8 +99,8 @@ rows. Substrait orders them with `AggregateFunction.sorts`, and Ibis with
 collected.
 
 Without a sort, `Rel.eval` collects in list order, which is the
-deterministic profile's order. The reference allows every order
-([tie order](reference-semantics.md#tie-order-and-determinism)). Such a plan
+deterministic profile's order. The portable semantics allows every order
+([tie order](portable-semantics.md#tie-order-and-determinism)). Such a plan
 still checks, and its postconditions are proved for every order. The
 abstract value of the result says nothing about its elements, so no fact
 about element order is proved.
@@ -112,7 +112,7 @@ marks the result as not `deterministic` and names the aggregate in
 Ibis writes `array_agg` with the filter `x IS NOT NULL`. The model's measure
 skips NULLs, as every other measure does. DuckDB's `list(x)` keeps NULLs,
 and the SQL lift reads it as `flatten(array_agg([x]))`
-([NULLs and order](reference-semantics.md#nulls-and-order)). `collect` is
+([NULLs and order](portable-semantics.md#nulls-and-order)). `collect` is
 not decomposable, so it is neither sharded nor maintained incrementally.
 
 ## Unnest
@@ -216,7 +216,7 @@ predicate's results in Kleene logic, and give `FALSE` and `TRUE` for `[]`.
 `NULL` for a NULL list (`HoFn.apply`).
 
 Lambdas have lexical scope
-([lexical scope](reference-semantics.md#nested-lists-and-structs)). The body
+([lexical scope](portable-semantics.md#nested-lists-and-structs)). The body
 is evaluated on `x :: row`. It reads its parameter as field 0 and the row's
 column `i` as field `i + 1`. A nested lambda reads its own parameter as 0
 and the outer one as 1.

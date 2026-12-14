@@ -416,7 +416,7 @@ def _(mo):
     with finance notices first. Sverify's translations write out what the
     plan means (integer division truncates on every engine). So the checked
     plan gives the same rows on each engine, whichever `engine=` the node is
-    refreshed with. Lean's model is the reference, and
+    refreshed with. Lean's model is the portable semantics, and
     [the engines](https://github.com/AlexanderNenninger/sverify/blob/main/docs/stability.md#engines) lists what each engine runs:
     """)
     return
@@ -430,11 +430,16 @@ def _(ENGINES, daily_city_revenue, history, mart, orders):
         _node.refresh(engine=_engine)
         _results[_engine] = sorted(map(repr, _node.to_arrow().to_pylist()))
     assert len({repr(r) for r in _results.values()}) == 1
-    {
+    import importlib.util
+
+    _summary = {
         "engines that agree": list(_results),
-        "Snowflake SQL": f"{len(mart.to_sql('snowflake'))} characters",
         "Spark SQL": f"{len(mart.to_sql('spark'))} characters",
     }
+    # Snowflake's writer comes with `sverify[snowflake]`.
+    if importlib.util.find_spec("sverify_snowflake"):
+        _summary["Snowflake SQL"] = f"{len(mart.to_sql('snowflake'))} characters"
+    _summary
     return
 
 

@@ -1,7 +1,7 @@
 """The generated lowerings, as SQL (#241).
 
-For each function an engine does not compute as the reference does, the Lean
-build generates a template and proves it gives the reference's outcome under
+For each function an engine does not compute as the portable semantics does, the Lean
+build generates a template and proves it gives the portable profile's outcome under
 the engine's profile (DuckDB's in `engines/duckdb/Sverify/DuckDB/Lowering.lean`,
 `Lowering.duckdb_exact`). `substrait-check --lowering-table` exports those
 templates by engine, and this module writes one as SQL: its fields are the
@@ -174,11 +174,11 @@ def render(
     date_lit: Callable[[int], str] | None = None,
 ) -> str | None:
     """`fn` of the arguments' SQL as its template writes it, or None where
-    the engine's own function is the reference's (no template). `raise_` writes
+    the engine's own function is the portable profile's (no template). `raise_` writes
     an error with its message and the value it depends on. Without `guards`
     (`to_sql(..., guards=False)`, for plans proved not to raise) the arms of
     a `CASE` that raise are left out: they would never be taken. That the
-    templates without them still give the reference's rows is
+    templates without them still give the portable profile's rows is
     proved per engine (DuckDB's `Rel.duckdb_guardFree_sound`).
     `consts` gives the value of each argument that is a literal, else None: an
     arm of a `CASE` whose condition is false for those values is left out, and

@@ -15,11 +15,11 @@ import duckdb
 import ibis
 import pytest
 
+from _snowflake import SNOWFLAKE, needs_snowflake
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait
 from sverify.sql.core._base import to_sql
-from sverify.sql.snowflake import SNOWFLAKE
 from sverify_duckdb.dialect import DUCKDB
 from sverify_spark.dialect import SPARK
 
@@ -63,6 +63,7 @@ def test_duckdb_sorts_doubles_as_the_model(name):
         assert keys(got) == keys(want)
 
 
+@needs_snowflake
 def test_only_snowflake_ranks_nan_apart():
     plan = json.loads(written_plan(json.dumps(to_substrait(QUERIES["sort"]))))
     for dialect in (DUCKDB, SPARK):

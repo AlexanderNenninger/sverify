@@ -17,20 +17,11 @@ from sverify.plan_json import (
     literal,
     type_json,
 )
-from sverify.sql_lift._base import (
-    Column,
-    E,
-    Sub,
-    _fits,
-    _generated,
-    _Lift,
-    _numeric,
-    _same,
-    _sql,
-    fn,
-    register,
-)
+from sverify.plan_json import same_type as _same
+from sverify.sql_lift._base import _Lift
+from sverify.sql_lift.surface import _sql
 from sverify.sql_lift.temporal import _temporal
+from sverify.sql_lift.toolkit import Column, E, Sub, _fits, _generated, _numeric, fn, register
 
 #: The black box of a cast from VARCHAR to each target (#806), by the
 #: target's type: `varchar_<name>`, `try_varchar_<name>` for `TRY_CAST`.
@@ -172,7 +163,7 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
         wide = f"DECIMAL({p + 1}, {s})" if p < 38 else f"DECIMAL(38, {s - 1})"
         raise SqlUnsupported(
             f"{_sql(node)} is a DECIMAL({p}, {s}) as text: DuckDB prints it without its "
-            f"integer part (.500) and the reference with it (0.500)",
+            f"integer part (.500) and the portable semantics with it (0.500)",
             hint=f"cast it to {wide} first",
             construct="CAST",
         )

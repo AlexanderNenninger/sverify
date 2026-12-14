@@ -4,7 +4,7 @@ computes it (`sverify_fabric.sql`), registered as the `ProfilePlugin`
 `tsql`.
 
 The Warehouse has no Lean profile, runner or writer: sverify reads its SQL
-and verifies the plan under the reference (ruling F370, C4).
+and verifies the plan under the portable semantics (ruling F370, C4).
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from sverify import profiles as _profiles
 
 # An engine built from main beside PyPI's sverify of the same version number
 # fails deep inside sverify with a TypeError (#1585): check the interface first.
-if getattr(_profiles, "PLUGIN_API", None) != 16:
+if getattr(_profiles, "PLUGIN_API", None) != 18:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "

@@ -206,19 +206,12 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
     if not scan.files:
         empty = ", ".join(f"`{n}` {types[n]}" for n in names)
         return spark.createDataFrame([], empty)
-    deleted: dict[str, list[int]] = {}
-    if scan.deleted is not None:
-        for f, p in zip(
-            scan.deleted.column("file").to_pylist(),
-            scan.deleted.column("pos").to_pylist(),
-            strict=True,
-        ):
-            deleted.setdefault(f, []).append(p)
-    constant = _constant(scan)
-    values = _partition_values(scan, constant)
+    deleted = scan.deleted_by_file()
+    constant = scan.partition_columns()
+    values = scan.partition_values()
     schema, physical = _read_schema(scan, constant)
     pieces = []
-    for files in _runs(scan, deleted, values):
+    for files in scan.runs():
         # The file is tagged with the descriptor's own string: no match between
         # it and the URI the session reports (`s3a://`, percent-encoding, `file:`
         # with one or three slashes) can fail silently. A file an equality
@@ -326,48 +319,6 @@ def _read_type(t: pa.DataType) -> DataType:
     if types.is_map(t):
         return T.MapType(_read_type(t.key_type), _read_type(t.item_type))
     return from_arrow_type(arrow_type(t))
-
-
-def _constant(scan: Scan) -> list[str]:
-    """The partition columns: their values are the log's, one set per file."""
-    return (
-        [] if scan.partitions is None else [c for c in scan.partitions.column_names if c != "file"]
-    )
-
-
-def _partition_values(scan: Scan, constant: list[str]) -> dict[str, tuple[Any, ...]]:
-    """Each file's partition values, in the order of `constant`."""
-    if scan.partitions is None:
-        return {}
-    cols = [scan.partitions.column(c).to_pylist() for c in constant]
-    out = dict(
-        zip(scan.partitions.column("file").to_pylist(), zip(*cols, strict=True), strict=True)
-    )
-    # A file without values would read its partition columns as NULL.
-    if missing := [f for f in scan.files if f not in out]:
-        raise ValueError(f"{scan.origin}: no partition values for {missing[0]}")
-    return out
-
-
-def _runs(
-    scan: Scan, deleted: dict[str, list[int]], values: dict[str, tuple[Any, ...]]
-) -> list[list[str]]:
-    """The files in the descriptor's order, in runs that one read covers:
-    files partitioned alike, none with deleted positions or under an equality
-    delete, which are read alone."""
-    alone = set(deleted).union(*(e.applies_to for e in scan.equality))
-    out: list[list[str]] = []
-    for f in scan.files:
-        if (
-            out
-            and f not in alone
-            and out[-1][0] not in alone
-            and values.get(f) == values.get(out[-1][0])
-        ):
-            out[-1].append(f)
-        else:
-            out.append([f])
-    return out
 
 
 def _equality(

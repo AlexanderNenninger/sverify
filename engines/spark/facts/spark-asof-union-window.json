@@ -27,7 +27,7 @@
     "Spark plans it as `Union`, one `Exchange` by the keys, one `Sort` by keys, `t` and side, one `Window`, a `Filter` and a `Project`: no join. Without keys the window has no partition, and Spark moves every row into one task for the sort.",
     "At 1,000,000 rows a side on a laptop (local[2]) the form took about a second with 100 key groups, with half the rows in one group, and with no key at all.",
     "Through sverify over two Parquet files of 1,000,000 rows a side, which Spark's tasks read, on its session's default 1 GB heap (homelab), the form took 9.6 s to 10.4 s with 100 key groups, with half the rows in one group and with no key, each with a tolerance and without. `ASOF JOIN` took 117 s with 100 key groups (115 s with a tolerance) and gave no result in 300 s for the other two without a tolerance.",
-    "Where the union's rows are computed depends on the table. Over a table Spark's tasks read, the form's first projection (the side, the casts, the struct of the row) is an operator of the plan. Over a table the driver holds, as an Arrow table passed to `createDataFrame` is, Spark's optimizer evaluates that projection on the driver (`ConvertToLocalRelation`): the scan below the union already has the form's columns. Sverify hands Spark an Arrow table that way, so through sverify over two Arrow tables of 1,000,000 rows a side, on its session's default 1 GB heap, the run ends in `OutOfMemoryError: Java heap space` (homelab: 100 key groups, half the rows in one group, and no key, each with a tolerance and without), where `ASOF JOIN` finished the first of those in 134 s and none of the others in 300 s. At 200,000 rows a side the form took 9.9 s where `ASOF JOIN` took 14.1 s. `SVERIFY_MEMORY_LIMIT` raises the heap, and #4117 removes the cause at the hand-off (ruling 450).",
+    "Where the union's rows are computed depends on the table. Over a table Spark's tasks read, the form's first projection (the side, the casts, the struct of the row) is an operator of the plan. Over a table the driver holds, as an Arrow table passed to `createDataFrame` is, Spark's optimizer evaluates that projection on the driver (`ConvertToLocalRelation`): the scan below the union already has the form's columns. Sverify hands Spark an Arrow table of more than 1 MiB as rows Spark's tasks build (`arrow_frame`, #4117, ruling 450), so the projection is an operator of the plan: through sverify over two Arrow tables of 1,000,000 rows a side, on its session's default 1 GB heap, the form takes 9.5 to 10.2 s (homelab: 100 key groups, with a tolerance and without, half the rows in one group, and no key). Before #4117 sverify handed every Arrow table to the driver, and each of those runs ended in `OutOfMemoryError: Java heap space`, where `ASOF JOIN` finished the first in 134 s and none of the others in 300 s.",
     "Not covered: the strict and mirrored comparisons (`>`, `<=`, `<`), which the writer does not emit, and a time-of-day or list `t`, which the writer refuses. The form was not held against Spark's own golden results for `ASOF JOIN`: sverify's Spark lift does not read `ASOF JOIN`, so the replay runs no SQL sverify wrote for the `join-asof-*` files (ruling 440, S3 withdrawn)."
   ],
   "reference": [
@@ -256,6 +256,22 @@
         {
           "sql": "ASOF JOIN over 200,000 rows a side with half the rows in one key group, and with no key",
           "observed": "196.24 s (JVM peak RSS 842 MB); no result in 300 s"
+        }
+      ],
+      "notes": "The benchmark is the session's own script, not a file of the repository."
+    },
+    {
+      "checked_at": "2026-12-14",
+      "method": "manual-repro",
+      "checked_by": "Claude session for #4117, on homelab (Spark 4.3.0, Linux x86_64, sverify's session, default heap): runs 1213-215231-bb5894 on main at 94716d445 and 1213-215302-c797cf on the branch at 52468adad (limit 300 s a case)",
+      "evidence": [
+        {
+          "sql": "report.run(con, 'spark') of sv.asof_join over two Arrow tables, 1,000,000 rows a side: 100 key groups without and with a tolerance, half the rows in one key group, no key; main, then the branch",
+          "observed": "main: java.lang.OutOfMemoryError: Java heap space in each; branch: 9.54 s (JVM peak RSS 1,332 MB), 10.17 s (1,259 MB), 9.99 s (1,288 MB), 9.72 s (1,432 MB), the same matched rows as over files (998,867; 592,991)"
+        },
+        {
+          "sql": "the same over 200,000 rows a side in 100 key groups; main, then the branch",
+          "observed": "8.45 s (JVM peak RSS 976 MB), then 7.27 s (651 MB)"
         }
       ],
       "notes": "The benchmark is the session's own script, not a file of the repository."

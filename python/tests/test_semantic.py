@@ -12,10 +12,10 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from _snowflake import SNOWFLAKE
 from sverify.engine import connect, plan_json, run_checker
 from sverify.report import violations
 from sverify.sql import to_sql
-from sverify.sql.snowflake import SNOWFLAKE
 from sverify.testing import canonical
 from sverify_dev.examples import orders
 from sverify_duckdb import engine as duckdb_engine
@@ -273,7 +273,7 @@ def test_join_that_only_checks_a_key_goes(expr, requires):
     report = sv.verify(expr, requires=requires)
     assert any(r.endswith("_unused") for r in report._optimized_rules)
     assert report._optimized is not None
-    for dialect in (DUCKDB, SNOWFLAKE):
+    for dialect in (d for d in (DUCKDB, SNOWFLAKE) if d is not None):
         assert "JOIN" not in to_sql(report._optimized, dialect).upper()
 
 

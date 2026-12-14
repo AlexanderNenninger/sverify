@@ -50,7 +50,7 @@ from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
 from sverify.profiles import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
-from sverify.sql_lift._base import CONTEXT
+from sverify.sql_lift.surface import CONTEXT
 
 Engine = str
 """An engine's name, as its plugin registers it (`sverify.profiles`):
@@ -371,7 +371,7 @@ def plan_json_over(
 def plan_and_differences(
     schemas: Mapping[str, ibis.Schema], query: ir.Table | str, semantics: str = "portable"
 ) -> tuple[str, tuple[DialectDifference, ...]]:
-    """`plan_json_over`, and for SQL where the reference reads the text
+    """`plan_json_over`, and for SQL where the portable semantics reads the text
     differently from DuckDB (`Report.dialect_differences`)."""
     with _stages.stage("lift"):
         if isinstance(query, str):
@@ -581,7 +581,7 @@ def stated_plan(plan_json: str) -> str:
     """`plan_json` with every sort key's NULL placement stated (ruling 289
     O1, O2): as it is where every key states one (`sorts_stated`), with no
     checker call; otherwise as the checker writes it with `--write-sorts`
-    (`Rel.writeSorts`: an open key's placement as the reference reads it,
+    (`Rel.writeSorts`: an open key's placement as the portable semantics reads it,
     `NULLS_LAST`, D8, and a clustered key sorted in its direction), which
     rewrites nothing else and has none of `--write`'s gates, so a plan a writer
     ran before is not refused. The front ends state every placement, and the
@@ -624,7 +624,7 @@ def options_table() -> dict:
 
 @functools.cache
 def _shims_open(engine: str) -> bool:
-    """Does `engine`'s table leave the reference's choice at an option the
+    """Does `engine`'s table leave the portable profile's choice at an option the
     aggregate shims decide, so that `Rel.aggShims` may write something into its
     plans? The options are those a profile's row proves by `Rel.AllowedI.aggShims`
     in the checker's choices tables (`--options`), so this reads the tables, not
@@ -656,9 +656,9 @@ def engine_plan(plan_json: str, engine: str) -> str:
     of `engine`'s profile written into it and every sort key's NULL placement
     stated (`substrait-check --write-engine`: `Rel.aggShims`, proved by
     `Rel.AllowedI.aggShims`, then `Rel.writeSorts`). Where the engine's table
-    allows an aggregate a behaviour the reference does not, at an option the
+    allows an aggregate a behaviour the portable semantics does not, at an option the
     shims decide (`aggShimOptions`: a `SUM` or `AVG` of no values), the plan
-    computes the reference's value itself, so the writer renders the native
+    computes the portable profile's value itself, so the writer renders the native
     aggregate. A plan without an aggregate or a window function, or on an
     engine whose table opens none of those options (`_shims_open`), takes no
     checker call (`stated_plan`). Polars's translation reads every plan through
@@ -797,7 +797,7 @@ def run_plan(
         keep: On DuckDB, leave the result in DuckDB, as a `Resident` table.
             Other engines ignore it. Default: False.
         finite: On DuckDB, Polars and Spark, check that no operation on finite
-            doubles gives `±∞` (`Issue.infinite`), the reference's
+            doubles gives `±∞` (`Issue.infinite`), the portable profile's
             precondition. Default: True; `Report.run` passes `"aggregates"` for
             a plan verified with `semantics="duckdb"`, which allows an
             operation's `±∞` but not an aggregate's (ruling 200 A4(2)); False
@@ -1054,7 +1054,7 @@ _PER_UNIT = {"s": 1_000_000, "ms": 1000, "us": 1}
 
 def _calendar_range(t: pa.DataType) -> tuple[pa.DataType, int, int, str] | None:
     """For a DATE or TIMESTAMP column: its physical integer type and the
-    reference's range in its unit (D32), and what its values are called.
+    portable profile's range in its unit (D32), and what its values are called.
     None for other types, and for nanosecond timestamps, which reach only
     1677 to 2262."""
     if pa.types.is_date32(t):
@@ -1072,8 +1072,8 @@ def _calendar_error(column: str, what: str, count: int, example: str) -> Excepti
     from sverify.plan_json import Unsupported
 
     return Unsupported(
-        f"{column} holds {what} outside 0001–9999 ({count}, e.g. {example}); the reference's "
-        "calendar covers 0001–9999. Filter them, or read the column as text."
+        f"{column} holds {what} outside 0001–9999 ({count}, e.g. {example}); the "
+        "portable profile's calendar covers 0001–9999. Filter them, or read the column as text."
     )
 
 
@@ -1108,7 +1108,7 @@ def _widen_timestamps(table: pa.Table) -> pa.Table:
 
 
 def _check_calendar(table: pa.Table) -> None:
-    """Refuse a DATE or TIMESTAMP column with a value outside the reference's
+    """Refuse a DATE or TIMESTAMP column with a value outside the portable profile's
     0001-01-01 to 9999-12-31 (D32): the checker takes a column read to lie in
     it by its type (`ContractCheck.typeEnv`), so the read checks it, once per
     column, naming the column, the count and one value."""
@@ -1131,7 +1131,7 @@ def _check_calendar(table: pa.Table) -> None:
 
 def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
     """Whether the Parquet files' min/max statistics put every value of
-    `columns` in the reference's calendar. Python's dates and datetimes span
+    `columns` in the portable profile's calendar. Python's dates and datetimes span
     exactly 0001 to 9999, so a statistic that reads as one is in range; one
     that is missing, or does not read as one, sends the read to the rows."""
     import datetime as dt
@@ -1163,7 +1163,7 @@ def _calendar_columns(
     """`_check_calendar` for a table an engine reads where it is: its date and
     timestamp columns, with what their values are called (`"dates"`,
     `"timestamps"`), that the files' Parquet statistics do not show to lie in
-    the reference's calendar (Delta and Iceberg write them). The engine that
+    the portable profile's calendar (Delta and Iceberg write them). The engine that
     holds the table checks those columns' rows (`Runtime.ibis`); where none
     does (`rows_checked` false), such a column refuses the table. An Arrow
     table has none: `_check_calendar` read its rows."""

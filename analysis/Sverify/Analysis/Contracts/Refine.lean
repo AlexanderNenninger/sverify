@@ -244,12 +244,14 @@ def Expr.refineL (env : List AVal) : Expr → List AVal
       let a := env.getD i AVal.top
       refineCol env i fun _ => a.listIn (some ((b.refineL (a.elemsOf :: env)).getD 0 AVal.top)) a.card
   -- `abs(x) < c` and `abs(x) <= c` of a double, as the parser writes `abs`
-  -- (`CASE WHEN x < 0.0 THEN -x ELSE x END`): `x` within `-c` and `c`.
-  | .bin .lt (.ifThen (.bin .lt (.field i) (.lit (.float 0))) (.un .fneg (.field j)) (.field k))
-      (.lit w) => if i = j ∧ i = k then refineAbs env i w true else env
+  -- (`Expr.absOf`): `x` within `-c` and `c`.
+  | .bin .lt (.ifThen (.bin .lt (.field i) (.lit (.float 0))) (.un .fneg (.field j))
+      (.ifThen (.bin .eq (.field k) (.lit (.float 0))) (.lit (.float 0)) (.field l)))
+      (.lit w) => if i = j ∧ i = k ∧ i = l then refineAbs env i w true else env
   | .un .not (.bin .lt (.lit w)
-      (.ifThen (.bin .lt (.field i) (.lit (.float 0))) (.un .fneg (.field j)) (.field k))) =>
-      if i = j ∧ i = k then refineAbs env i w false else env
+      (.ifThen (.bin .lt (.field i) (.lit (.float 0))) (.un .fneg (.field j))
+        (.ifThen (.bin .eq (.field k) (.lit (.float 0))) (.lit (.float 0)) (.field l)))) =>
+      if i = j ∧ i = k ∧ i = l then refineAbs env i w false else env
   | _ => env
 termination_by e => sizeOf e
 
@@ -591,47 +593,59 @@ theorem canon_negI_of_neg {a : Int} (ha : FloatCode.canon a < 0) :
   show -FloatCode.canon a ≠ FloatCode.negZero ∧ -FloatCode.canon a ≠ FloatCode.negNan
   constructor <;> omega
 
+/-- `abs(v)` as `Expr.absOf` evaluates it: a zero of either sign is `0.0`. -/
+abbrev absV (v : Value) : Value :=
+  if (BinFn.apply .lt v (.float 0)).isTrue then UnFn.apply .fneg v
+  else if (BinFn.apply .eq v (.float 0)).isTrue then .float 0 else v
+
+/-- `absV` of a double: a code whose canonical code is the magnitude's. -/
+theorem absV_float (a : Int) : ∃ b, absV (.float a) = .float b ∧
+    FloatCode.canon b = if FloatCode.canon a < 0 then -FloatCode.canon a else FloatCode.canon a := by
+  have e := BinFn.lt_vals .float .float a 0
+  have z := BinFn.eq_vals .float .float a 0
+  simp only [NumKind.val] at e z
+  rw [NumKind.norm_float, NumKind.norm_float, FloatCode.canon_zero] at e z
+  by_cases ha : FloatCode.canon a < 0
+  · exact ⟨FloatCode.negI a, by simp [absV, e, ha, UnFn.apply], by rw [canon_negI_of_neg ha]; simp [ha]⟩
+  · by_cases hz : FloatCode.canon a = 0
+    · exact ⟨0, by simp [absV, e, z, hz, Value.isTrue], by simp [hz, FloatCode.canon_zero]⟩
+    · exact ⟨a, by simp [absV, e, z, ha, hz, Value.isTrue], by simp [ha]⟩
+
 theorem absF_lt {v : Value} {c : Int}
-    (h : (BinFn.apply .lt (if (BinFn.apply .lt v (.float 0)).isTrue then UnFn.apply .fneg v else v)
-      (.float c)).isTrue = true) :
+    (h : (BinFn.apply .lt (absV v) (.float c)).isTrue = true) :
     ∃ a, v = .float a ∧ -FloatCode.canon c < FloatCode.canon a ∧ FloatCode.canon a < FloatCode.canon c := by
   cases v
   case float a =>
     refine ⟨a, rfl, ?_⟩
-    have e := BinFn.lt_vals .float .float a 0
-    simp only [NumKind.val] at e
-    rw [NumKind.norm_float, NumKind.norm_float, FloatCode.canon_zero] at e
+    obtain ⟨b, hb, hcb⟩ := absV_float a
+    have e2 := BinFn.lt_vals .float .float b c
+    simp only [NumKind.val] at e2
+    rw [NumKind.norm_float, NumKind.norm_float] at e2
+    rw [hb, e2] at h
+    have hlt : FloatCode.canon b < FloatCode.canon c := by
+      exact Decidable.byContradiction fun hn => by simp [Value.isTrue, hn] at h
     by_cases ha : FloatCode.canon a < 0
-    · have e2 := BinFn.lt_vals .float .float (FloatCode.negI a) c
-      simp only [NumKind.val] at e2
-      rw [NumKind.norm_float, NumKind.norm_float, canon_negI_of_neg ha] at e2
-      simp [e, ha, UnFn.apply, e2] at h; omega
-    · have e2 := BinFn.lt_vals .float .float a c
-      simp only [NumKind.val] at e2
-      rw [NumKind.norm_float, NumKind.norm_float] at e2
-      simp [e, ha, e2] at h; omega
-  all_goals simp [BinFn.apply, Value.numPair, Value.isTrue] at h
+    · simp only [ha, ↓reduceIte] at hcb; omega
+    · simp only [ha, ↓reduceIte] at hcb; omega
+  all_goals simp [absV, BinFn.apply, Value.numPair, Value.isTrue] at h
 
 theorem absF_le {v : Value} {c : Int}
-    (h : (UnFn.apply .not (BinFn.apply .lt (.float c)
-      (if (BinFn.apply .lt v (.float 0)).isTrue then UnFn.apply .fneg v else v))).isTrue = true) :
+    (h : (UnFn.apply .not (BinFn.apply .lt (.float c) (absV v))).isTrue = true) :
     ∃ a, v = .float a ∧ -FloatCode.canon c ≤ FloatCode.canon a ∧ FloatCode.canon a ≤ FloatCode.canon c := by
   cases v
   case float a =>
     refine ⟨a, rfl, ?_⟩
-    have e := BinFn.lt_vals .float .float a 0
-    simp only [NumKind.val] at e
-    rw [NumKind.norm_float, NumKind.norm_float, FloatCode.canon_zero] at e
+    obtain ⟨b, hb, hcb⟩ := absV_float a
+    have e2 := BinFn.lt_vals .float .float c b
+    simp only [NumKind.val] at e2
+    rw [NumKind.norm_float, NumKind.norm_float] at e2
+    rw [hb, e2] at h
+    have hle : ¬ FloatCode.canon c < FloatCode.canon b := by
+      intro hn; simp [Value.isTrue, UnFn.apply, hn] at h
     by_cases ha : FloatCode.canon a < 0
-    · have e2 := BinFn.lt_vals .float .float c (FloatCode.negI a)
-      simp only [NumKind.val] at e2
-      rw [NumKind.norm_float, NumKind.norm_float, canon_negI_of_neg ha] at e2
-      simp [e, ha, UnFn.apply, e2] at h; omega
-    · have e2 := BinFn.lt_vals .float .float c a
-      simp only [NumKind.val] at e2
-      rw [NumKind.norm_float, NumKind.norm_float] at e2
-      simp [e, ha, e2, UnFn.apply] at h; omega
-  all_goals simp [BinFn.apply, Value.numPair, Value.isTrue, UnFn.apply] at h
+    · simp only [ha, ↓reduceIte] at hcb; omega
+    · simp only [ha, ↓reduceIte] at hcb; omega
+  all_goals simp [absV, BinFn.apply, Value.numPair, Value.isTrue, UnFn.apply] at h
 
 omit [Boxes.Ambient] in
 theorem refineAbs_sound {env : List AVal} {row : Row} {i : Nat} {w : Value} {strict : Bool}
@@ -801,18 +815,18 @@ theorem Expr.refineL_sound (env : List AVal) (e : Expr) : ∀ {row : Row}, EnvMe
     refine ⟨hl, hc, ?_⟩
     simp only [AVal.listIn, AVal.memAll_iff]
     exact fun x hx => ih (h.cons (he x hx)) (hall x hx) 0
-  case case25 env i j k w hij =>
-    obtain ⟨rfl, rfl⟩ := hij
+  case case25 env i j k l w hij =>
+    obtain ⟨rfl, rfl, rfl⟩ := hij
     refine refineAbs_sound h fun c hw => ?_
     subst hw
-    obtain ⟨a, ha, hb⟩ := absF_lt (by simpa [eval, List.getD_eq_getElem?_getD] using ht)
+    obtain ⟨a, ha, hb⟩ := absF_lt (by simpa [eval, absV, List.getD_eq_getElem?_getD] using ht)
     exact ⟨a, by simpa [List.getD_eq_getElem?_getD] using ha, by simpa using hb⟩
   case case26 => exact h
-  case case27 env w i j k hij =>
-    obtain ⟨rfl, rfl⟩ := hij
+  case case27 env w i j k l hij =>
+    obtain ⟨rfl, rfl, rfl⟩ := hij
     refine refineAbs_sound h fun c hw => ?_
     subst hw
-    obtain ⟨a, ha, hb⟩ := absF_le (by simpa [eval, List.getD_eq_getElem?_getD] using ht)
+    obtain ⟨a, ha, hb⟩ := absF_le (by simpa [eval, absV, List.getD_eq_getElem?_getD] using ht)
     exact ⟨a, by simpa [List.getD_eq_getElem?_getD] using ha, by simpa using hb⟩
   case case28 => exact h
   case case29 => exact h

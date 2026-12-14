@@ -57,7 +57,7 @@ UnFn.decimal	native
 UnFn.dkind	native
 UnFn.dround	native
 UnFn.dtrunc	native
-UnFn.ftod	refused
+UnFn.ftod	rendered: decimal_cast (spark-double-to-decimal)
 UnFn.dtof	native
 UnFn.structField	native
 UnFn.listElement	rendered: list_element (spark-list-index)

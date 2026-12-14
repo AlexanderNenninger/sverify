@@ -164,9 +164,9 @@ a contract that was proved. Each such fix comes with:
   or an upstream record under [`docs/upstream/bugs/`](upstream/), with the
   evidence.
 
-Tightening the reference semantics waits for 2.0. A tightening is a change
-to [the reference](reference-semantics.md) that refuses a proof the current
-reference allows, such as making it raise where it returns a value. Engine
+Tightening the portable semantics waits for 2.0. A tightening is a change
+to [the portable semantics](portable-semantics.md) that refuses a proof the current
+portable semantics allows, such as making it raise where it returns a value. Engine
 profiles follow their engine's facts, and a fact that changes a profile is a
 soundness fix.
 
@@ -175,10 +175,10 @@ results pin what is proved, so a change to a proof shows in a pull
 request's diff. The expected results are in `catalogue/status.json`, which
 `tests/test_catalogue.py` checks.
 
-Sverify made these reference changes before 1.0, so that 1.0 starts from
-the tighter reference:
+Sverify made these changes to the portable semantics before 1.0, so that
+1.0 starts from the tighter semantics:
 
-- [Correctly rounded float aggregates](reference-semantics.md#aggregates-of-doubles):
+- [Correctly rounded float aggregates](portable-semantics.md#aggregates-of-doubles):
   a `SUM`, `AVG` or statistical aggregate of doubles is the correctly rounded
   value of the exact sum or moments. A postcondition at a rounding boundary
   can move by one ulp, which `sv.approx` absorbs.
@@ -201,7 +201,7 @@ It also holds the members without a leading underscore of the classes among
 them. Every type a public name returns, holds or takes is public too, so
 `sverify.types` names the types a report and a refresh hold. The
 [API reference](https://alexandernenninger.github.io/sverify/) documents each
-public name. `tests/test_public_api.py` holds the reference, the `__all__`s
+public name. `tests/test_public_api.py` holds the portable semantics, the `__all__`s
 and that closure equal. `sv.connect()` returns a
 `sverify.engines.Connection`, public there.
 
@@ -344,8 +344,8 @@ fix, as [Proofs](#proofs) describes, and a security fix.
 ## Engines
 
 Sverify states here, and only here, which engines it supports. The
-reference is the reference profile, written in Lean
-([reference semantics](reference-semantics.md)). It is one of the profiles
+portable semantics is the portable profile, written in Lean
+([portable semantics](portable-semantics.md)). It is one of the profiles
 that narrow the core ([core, profiles and engines](core-and-profiles.md)).
 An engine runs a plan by a route that the checker justifies against that
 engine
@@ -356,9 +356,9 @@ engine
 | DuckDB 2.0 | `engine="duckdb"`, the default | `dialect="duckdb"` | `"duckdb"` | for plans proved never to raise | yes | `sverify[duckdb]`; its SQL, `sverify` |
 | Polars 2.2, streaming | `engine="polars"` | | `"polars"` | for plans without guards | yes | `sverify[polars]` |
 | Spark 4.3 | `engine="spark"`, or a Spark session | `dialect="spark"` | `"spark"` | for plans without guards | yes | `sverify[spark]` |
-| Snowflake | in your account, from the written SQL | `dialect="snowflake"` | none: a plugin out of tree, after 1.0 | | the written SQL | `sverify` |
+| Snowflake | in your account, from the written SQL | `dialect="snowflake"` | `"snowflake"`, with the package's checker | | the written SQL | `sverify[snowflake]` |
 
-`semantics="portable"`, the default, verifies under the reference profile.
+`semantics="portable"`, the default, verifies under the portable profile.
 Each engine is fixed to the one minor version its facts probe
 ([D70](decisions.md#d70-engine-versions-probed-in-range-out-of-range)), and the [realizability table](realizability.md) names
 the patch release.
@@ -381,14 +381,15 @@ The refusal names the reason or points to
 [the open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
 
 DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL
-sverify writes. Its profile and its SQL as input come after 1.0, in a plugin
-out of tree ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)).
+sverify writes; its package (`engines/snowflake/`) brings the writer, the
+profile and the runner. Its SQL as input comes after 1.0
+([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)).
 The Fabric Warehouse (`engines/fabric/`,
 [#3016](https://github.com/AlexanderNenninger/sverify/issues/3016)) is outside
 the 1.x promise: its T-SQL input is unreleased and it has no profile. The
 `all` extra installs every engine in the promise. Where tests compare
 against an engine, DuckDB is the default oracle, and Lean's model stays the
-reference.
+portable semantics.
 
 ### What inputs and runs rest on
 

@@ -14,7 +14,7 @@ from sverify import _functions as fns
 from sverify import _lean_tables
 from sverify._engines import DIALECTS as SQL_DIALECTS
 from sverify.engine import checker_path
-from sverify.sql_lift import _base as lift_base
+from sverify.sql_lift import surface as lift_surface
 from sverify_duckdb.sql import DUCKDB_SQL
 
 
@@ -149,10 +149,10 @@ def test_rows_unique() -> None:
 
 @needs_repo
 def test_the_options_table_names_leans_options() -> None:
-    """The Options table of `docs/reference-semantics.md` has a row for each of
+    """The Options table of `docs/portable-semantics.md` has a row for each of
     Lean's options and none other. Its cells are prose, so it is written by hand
     (#3381): an option split by scope has a row per scope."""
-    doc = (ROOT / "docs" / "reference-semantics.md").read_text(encoding="utf-8")
+    doc = (ROOT / "docs" / "portable-semantics.md").read_text(encoding="utf-8")
     table = doc.split("\n## Options\n", 1)[1].split("\n## ", 1)[0]
     rows = set(re.findall(r"^\| `([a-z0-9_]+)`", table, re.M))
     assert rows == {o["id"] for o in lean_options()["options"]}
@@ -165,7 +165,7 @@ def test_the_rejection_set_names_leans_issues() -> None:
     the name "overflow", so it names that twice. The other columns are prose,
     written by hand (#3381)."""
     doc = (ROOT / "docs" / "rejections.md").read_text(encoding="utf-8")
-    table = doc.split("\n## Where the reference raises\n\n", 1)[1].split("\n\n", 1)[0]
+    table = doc.split("\n## Where the portable semantics raises\n\n", 1)[1].split("\n\n", 1)[0]
     kinds = re.findall(r"^\| `([^`]+)` \|", table, re.M)
     assert sorted(kinds) == sorted(i["name"] for i in _lean_tables.export("issues"))
 
@@ -214,12 +214,12 @@ def test_the_duckdb_lift_is_one_of_duckdbs_choices() -> None:
     """The DuckDB lift's behaviour at each option is one DuckDB's table allows:
     its own where the table leaves several (`log_zero`, `corr_degenerate`, both
     engine extras; `test_duckdbs_log_of_zero_is_its_fact` pins the first). The
-    portable lift is the reference's choices (`sql_lift._base.PORTABLE`). The
+    portable lift is the reference's choices (`sql_lift.surface.PORTABLE`). The
     DuckDB lift is a verification semantics, where D76 asks for a nonzero
     divisor, so Lean's `IEEE` row for `fp.div` is DuckDB's engine fact, not the
     lift's."""
     duckdb = DUCKDB_SQL.profiles["duckdb"]
-    for field, (group, option) in lift_base._OPTIONS.items():
+    for field, (group, option) in lift_surface._OPTIONS.items():
         if field == "float_division_by_zero":
             continue
         c = fns.choice("duckdb", group, option)

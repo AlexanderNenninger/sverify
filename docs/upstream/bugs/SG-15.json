@@ -17,7 +17,7 @@
     2615
   ],
   "files": [
-    "python/src/sverify/sql_lift/_base.py",
+    "python/src/sverify/sql_lift/parse.py",
     "python/tests/test_sql_lift_relations.py"
   ],
   "checked": [
