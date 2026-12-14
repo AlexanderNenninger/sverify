@@ -34,6 +34,29 @@ def test_no_table_cites_a_superseded_fact():
     assert facts.superseded_citations(facts.load()) == []
 
 
+def test_every_decision_is_acted_on():
+    """A fact whose status claims a decision is cited by a row, a source or an upstream
+    report, not only by the facts and the docs (#3610)."""
+    assert facts.uncited_decisions(facts.load()) == []
+
+
+def test_uncited_decisions_finds_an_uncited_claim():
+    """A decided fact no source names is reported; the same fact `open`, or superseded,
+    is not."""
+    docs = facts.load()
+    path, old = next((p, f) for p, f in docs.items() if f["id"] == "duckdb-R1")
+    uncited = "duckdb-" + "uncited"  # spelled apart, or this test would cite it
+    new = {**old, "id": uncited, "status": "decided"}
+    found = facts.uncited_decisions({path: new})
+    assert found == [
+        f"{path.relative_to(facts.REPO).as_posix()}: {uncited} is decided, "
+        "but no row or source cites it"
+    ]
+    assert facts.uncited_decisions({path: {**new, "status": "open"}}) == []
+    assert facts.uncited_decisions({path: {**new, "superseded_by": "duckdb-y"}}) == []
+    assert facts.uncited_decisions({path: old}) == []
+
+
 def test_superseded_citations_finds_a_stale_one():
     """A cited fact superseded at a version the profile was probed at is stale; one
     superseded at a version the profile was not probed at is not."""

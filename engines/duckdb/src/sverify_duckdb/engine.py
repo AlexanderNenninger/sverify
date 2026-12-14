@@ -196,8 +196,9 @@ def _drop(db: duckdb.DuckDBPyConnection, name: str) -> None:
 
 def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> None:
     """Refuse a view whose `columns` hold a date or timestamp outside the
-    portable profile's calendar, 0001-01-01 to 9999-12-31 (D32): one range predicate
-    per column."""
+    portable profile's calendar, 0001-01-01 to 9999-12-31 (D32), where DuckDB
+    computes and the portable profile raises (duckdb-calendar-range): one range
+    predicate per column."""
     from sverify.errors import UnsupportedError
 
     for column, what in columns:
