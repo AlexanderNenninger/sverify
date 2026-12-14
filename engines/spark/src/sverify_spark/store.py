@@ -29,7 +29,6 @@ from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
 from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
-from sverify_spark.engine import setting
 
 #: The bytes of state one shuffle partition of a consolidation holds.
 PARTITION_BYTES = 128 * 2**20
@@ -90,6 +89,8 @@ class SparkBackend(Backend):
         if n is None:
             yield
             return
+        from sverify_spark.engine import setting
+
         with setting(self.spark, "spark.sql.shuffle.partitions", str(n)):
             yield
 
@@ -133,6 +134,8 @@ class SparkBackend(Backend):
         out = out.coalesce(self.spark.sparkContext.defaultParallelism)
         # Microsecond timestamps: Spark's default writes an instant as INT96,
         # which no Delta or Iceberg reader takes for it (`spark-parquet-writer`).
+        from sverify_spark.engine import setting
+
         with setting(self.spark, "spark.sql.parquet.outputTimestampType", "TIMESTAMP_MICROS"):
             # The default mode refuses a directory that exists: never
             # `overwrite`, which would clear it.
