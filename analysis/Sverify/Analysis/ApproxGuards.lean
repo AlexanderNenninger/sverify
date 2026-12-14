@@ -317,11 +317,11 @@ theorem Rel.AllowedI.mapExprs {t : ProfileTable} {J : Impl} {f : Expr → Expr}
     exact hp
   | _, .join a b .left on, hs, h, hx, _, ⟨x, y, hx', hy, hp⟩ => by
     simp only [looseSubI, Bool.and_eq_true] at hs
-    have hxa := AllowedI.mapExprs hq (u := true) hs.1.1 (fun p hp => h p (.inl hp))
+    have hxa := AllowedI.mapExprs hq (u := true) hs.1 (fun p hp => h p (.inl hp))
       (hx.sub fun e he => List.mem_cons_of_mem _ (List.mem_append_left _ he)) hx'
     have hyb := AllowedI.mapExprs hq (u := true) hs.2 (fun p hp => h p (.inr (.inl hp)))
       (hx.sub fun e he => List.mem_cons_of_mem _ (List.mem_append_right _ he)) hy
-    obtain ⟨x', hlx, hsx⟩ := sub_looseI hs.1.1 hxa
+    obtain ⟨x', hlx, hsx⟩ := sub_looseI hs.1 hxa
     obtain ⟨y', hly, hsy⟩ := sub_looseI hs.2 hyb
     refine ⟨x, y, hxa, hyb, ?_⟩
     have heq : (x.flatMap fun row => leftJoinRow (f on) ((b.mapExprs f).arity cat) y row J) =
@@ -380,13 +380,7 @@ theorem Rel.SmallAllI.mapExprs {t : ProfileTable} {f : Expr → Expr} (hq : Meas
         (hx.sub fun e he => List.mem_append_left _ he) hm.1,
       SmallAllI.mapExprs hq (u := u) hs.2 (fun p hp => h p (.inr hp))
         (hx.sub fun e he => List.mem_append_right _ he) hm.2⟩
-  | _, .join a b ty _, hs, h, hx, hm => by
-    have hs' : a.looseSubI = true ∧ b.looseSubI = true := by
-      cases ty <;> simp_all [looseSubI]
-    exact ⟨SmallAllI.mapExprs hq (u := true) hs'.1 (fun p hp => h p (.inl hp))
-        (hx.sub fun e he => List.mem_cons_of_mem _ (List.mem_append_left _ he)) hm.1,
-      SmallAllI.mapExprs hq (u := true) hs'.2 (fun p hp => h p (.inr (.inl hp)))
-        (hx.sub fun e he => List.mem_cons_of_mem _ (List.mem_append_right _ he)) hm.2⟩
+  | _, .join a b _ _, hs, h, hx, hm
   | _, .semi a b _ _, hs, h, hx, hm => by
     simp only [looseSubI, Bool.and_eq_true] at hs
     exact ⟨SmallAllI.mapExprs hq (u := true) hs.1 (fun p hp => h p (.inl hp))

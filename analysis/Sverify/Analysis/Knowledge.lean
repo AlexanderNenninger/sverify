@@ -64,7 +64,7 @@ theorem Knowledge.Mem.sublist {k : Knowledge} {rows rows' : Relation} (h : k.Mem
     (hs : rows'.Sublist rows) : { k with minRows := 0 }.Mem rows' :=
   ⟨fun row hr => h.1 row (hs.subset hr), fun row hr => h.2.1 row (hs.subset hr),
     fun key hk => List.Pairwise.sublist hs (h.2.2.1 key hk),
-    fun n hn => hs.length_le.trans (h.2.2.2.1 n hn),
+    fun n hn => Nat.le_trans hs.length_le (h.2.2.2.1 n hn),
     fun c hc => (h.2.2.2.2.1 c hc).sublist hs, Nat.zero_le _⟩
 
 /-- The columns and facts hold of any rows drawn from the rows, in any order
