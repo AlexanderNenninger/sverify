@@ -211,7 +211,7 @@ class Dialect:
     writes only for such a plan (`_Parser.native_asof`)."""
     finite: Finite = True
     """Write the check that an operation on finite doubles does not give
-    `±∞` (`Issue.infinite`, #575), with or without `guards`: the reference's
+    `±∞` (`Issue.infinite`, #575), with or without `guards`: the portable profile's
     precondition. An expression the checker marked (`to_sql`'s `unchecked`)
     goes without it, since it meets no issue (ruling 223). `"aggregates"`
     (`to_sql(..., finite="aggregates")`) for a plan verified under an
@@ -510,7 +510,7 @@ class Dialect:
         )
 
     def float_neg(self, a: str) -> str:
-        """IEEE negation; NaN stays NaN, and `-0.0` is the reference's too (D31)."""
+        """IEEE negation; NaN stays NaN, and `-0.0` is the portable profile's too (D31)."""
         return f"(- {a})"
 
     def int_to_float(self, a: str) -> str:
@@ -660,13 +660,13 @@ class Dialect:
     def date_part(self, part: str, ts: str) -> str:
         """`Time.datePart` of a timestamp: the proleptic Gregorian calendar,
         `week` the ISO week, `dow` from Sunday = 0, `millisecond` and
-        `microsecond` within the minute. Outside the reference's timestamps
+        `microsecond` within the minute. Outside the portable profile's timestamps
         the writer raises first (D32), so any value does there."""
         raise self.not_written("date_part")
 
     def day_part(self, part: str, d: str) -> str:
         """`UnFn.dayPart`: the part of a DATE's midnight, for a date in the
-        reference's dates (the caller checks)."""
+        portable profile's dates (the caller checks)."""
         return self.date_part(part, self.date_to_time(d))
 
     def date_trunc(self, unit: str, ts: str) -> str:
@@ -732,7 +732,7 @@ class Dialect:
         return f"({d} - DATE '1970-01-01')"
 
     def date_to_time(self, d: str) -> str:
-        """The midnight of a DATE, for one in the reference's dates."""
+        """The midnight of a DATE, for one in the portable profile's dates."""
         return self.cast(d, "time")
 
     def date_add_days(self, d: str, n: str) -> str:
@@ -882,11 +882,11 @@ class Dialect:
     orders_text: bool = False
     """Whether the dialect writes ordering comparisons of strings and booleans
     (`<`, `BETWEEN`, `GREATEST`, `LEAST`): it has a fact that the engine
-    orders them as the reference does, by code point and `false < true`
+    orders them as the portable semantics does, by code point and `false < true`
     (#1492). A dialect without it refuses them."""
 
     decimals: bool = False
-    """Whether the engine computes decimals exactly, as the reference does
+    """Whether the engine computes decimals exactly, as the portable semantics does
     (#27). A dialect without it refuses plans with decimal arithmetic."""
 
     def require_ordered(self, kind: Any) -> None:
@@ -898,7 +898,7 @@ class Dialect:
     def decimal_type(self, k: Dec) -> str:
         if not self.decimals:
             raise Unsupported(
-                f"{self.name} does not compute decimals as the reference does yet (#27)"
+                f"{self.name} does not compute decimals as the portable semantics does yet (#27)"
             )
         return f"DECIMAL({k.p}, {k.s})"
 
@@ -914,7 +914,7 @@ class Dialect:
         """`a op b` of decimals or integers (of kinds `kinds`), exactly, as a
         `DECIMAL(p, s)`. A product widens `a` (of scale `sa`) to 38 digits
         first, so that the engine's own result type cannot overflow before the
-        reference's."""
+        portable profile's."""
         if op == "*":
             a = self.cast(a, Dec(38, sa))
         return self.cast(f"({a} {op} {b})", k)
@@ -922,7 +922,7 @@ class Dialect:
     def decimal_mod(self, a: str, b: str, k: Dec) -> str:
         """`a % b` of decimals or integers, the remainder with the dividend's sign
         (D62), as a `DECIMAL(p, s)`. The engine's own result type may be wider: the
-        cast never raises, as the remainder fits the reference's type."""
+        cast never raises, as the remainder fits the portable profile's type."""
         return self.cast(f"({a} % {b})", k)
 
     def decimal_neg(self, a: str, k: Dec | None = None) -> str:
@@ -1028,7 +1028,7 @@ class Dialect:
     def stat_input(self, x: str, partition: Sequence[str]) -> str | None:
         """The values a `VAR_*` or `STDDEV_*` reads in place of `x`, the
         measure's argument over the group `partition`, or None for `x`
-        itself. A shift by a constant per group keeps the reference's value
+        itself. A shift by a constant per group keeps the portable profile's value
         (`momentNum_shift`)."""
         return None
 
@@ -1263,7 +1263,8 @@ class Dialect:
         return Unsupported(
             f'{engine} tables have no row order, so rows="sequence" cannot follow the Lean '
             "model's list order for FETCH and windows over a named table; write "
-            'rows="multiset" (ties and the rows of a LIMIT are open, as the reference allows), '
+            'rows="multiset" (ties and the rows of a LIMIT are open, as the portable semantics '
+            "allows), "
             "or order by a key that is unique too and verify again: once `report.deterministic` "
             "is True, `report.to_sql(dialect)` writes the windows with the sort keys alone"
         )
@@ -1487,7 +1488,7 @@ class DecOp:
     remainder with the dividend's sign, D62) of two decimals or integers, `neg`
     and `abs` of one, are exact; `cast` of a decimal, an
     integer or a double rounds half away from zero to a smaller scale. The
-    result has `p` digits, else the reference raises (`UnFn.decimal`)."""
+    result has `p` digits, else the portable semantics raises (`UnFn.decimal`)."""
 
     op: Literal["lit", "add", "sub", "mul", "mod", "neg", "abs", "cast", "div"]
     args: tuple[Expr, ...]
@@ -2668,7 +2669,7 @@ Q4). A key may be a boolean too."""
 def _asof_kind(k: Kind | None, dialect: Dialect, key: bool) -> bool:
     """Does `dialect` compare an as-of join's column of kind `k` with its bare
     operator, on a kind its fact probed (ruling 424 T2)? A double does only
-    where NaN orders as the reference's (`Dialect.nan_orders`)."""
+    where NaN orders as the portable profile's (`Dialect.nan_orders`)."""
     if isinstance(k, Dec):
         return True
     if k == "bool":
@@ -4519,8 +4520,9 @@ def _float_call(name: str, args: list[Expr]) -> Expr:
             return Bin("fmod", a, b)
         case (("subtract" | "negate"), [a]):
             return Un("fneg", a)
-        case "abs", [a]:
-            return If(Bin("lt", a, Lit(0.0, "float")), Un("fneg", a), a)
+        case "abs", [a]:  # `Expr.absOf` (D57): a zero of either sign is `0.0`.
+            z = Lit(0.0, "float")
+            return If(Bin("lt", a, z), Un("fneg", a), If(Bin("eq", a, z), z, a))
         case "power", [a, b]:
             return Bin("fpow", a, b)
         case "floor", [a]:
@@ -4556,7 +4558,7 @@ class _AsofShape:
     out: tuple[tuple[bool, int], ...]
     bound: Expr | None
     order: tuple[SortKey, ...]
-    """The order the reference gives the site's rows (`windowEval` sorts by its
+    """The order the portable semantics gives the site's rows (`windowEval` sorts by its
     keys, stably): the ranking's key on the right `on` column first, then the
     numbering's keys on columns of the left side."""
 
@@ -5115,7 +5117,7 @@ class _Writer:
     def asof(self, site: NativeAsof, ordered: bool) -> str:
         """A site as the dialect's as-of join over its sides (`Dialect.asof_join`).
 
-        Ordered, the rows come in the reference's order (`windowEval` sorts by
+        Ordered, the rows come in the portable profile's order (`windowEval` sorts by
         its keys, stably): by the ranking's key, the matched right `on`, then
         by the numbering's keys, then as the left rows come.
 
@@ -5159,7 +5161,7 @@ class _Writer:
         )
 
         def ordinal() -> str:
-            """The rows' place in the reference's order. A row whose match is out
+            """The rows' place in the portable profile's order. A row whose match is out
             of the tolerance sorts as the unmatched row it is."""
             matched_on = on[1] if ok is None else f"CASE WHEN {ok} THEN {on[1]} END"
             lks, rks = kinds(site.left), kinds(site.right)
@@ -6611,10 +6613,10 @@ class _Writer:
         )
 
     def date_trunc(self, unit: str, ts: str) -> str:
-        """`Time.trunc`. To a week or longer it raises outside the reference's
+        """`Time.trunc`. To a week or longer it raises outside the portable profile's
         timestamps (`Issue.overflow`, D32). To a day or less it wraps below
         -2⁶³ µs, which no engine's timestamps reach. Truncation keeps the order
-        and leaves the reference's first instant, a Monday's midnight that
+        and leaves the portable profile's first instant, a Monday's midnight that
         starts its month, quarter and year, as it is: the result is below it
         just where `ts` is, so the check reads `ts` alone (#1608 item 10). This
         holds for the units the model has, which stop at a year; a decade or a
@@ -6628,7 +6630,7 @@ class _Writer:
         return d.case_when(f"({ts} > {hi} OR {ts} < {lo})", fail, t)
 
     def ts_only(self, ts: str, r: str, what: str, kind: Kind) -> str:
-        """`r`, raising where the timestamp `ts` is outside the reference's
+        """`r`, raising where the timestamp `ts` is outside the portable profile's
         timestamps (D32)."""
         d = self.d
         if not d.guards:
@@ -6639,7 +6641,7 @@ class _Writer:
 
     def strftime(self, ts: str, fmt: str) -> str:
         """`Time.strftime`, from `date_part`s: `%Y` padded to four digits (the
-        reference's years are 0001 to 9999, D32)."""
+        portable profile's years are 0001 to 9999, D32)."""
         d = self.d
 
         def part(p: str, width: int) -> str:
@@ -6851,7 +6853,7 @@ class _Writer:
         (None where the caller has ruled infinite inputs out), and `nan_free`
         that none is NaN (None: NaN is not checked). So a finite partial sum
         that overflows raises, whatever infinity the inputs hold beside it;
-        an engine that adds the infinity first gives the reference's value
+        an engine that adds the infinity first gives the portable profile's value
         (one-sided, as F249)."""
         d = self.d
         if not d.finite:
@@ -6874,7 +6876,7 @@ class _Writer:
     def finite(self, sql: str, args: list[str]) -> str:
         """`sql`, raising where its finite arguments `args` (those that are not
         finite constants) give `±∞`
-        (`Issue.infinite`, #575): the reference's check on the data of the
+        (`Issue.infinite`, #575): the portable profile's check on the data of the
         assumption that a double operation does not overflow. Kept without
         guards, as a `SUM`'s check is (`Rel.guardFree_sound`)."""
         d = self.d
@@ -7083,7 +7085,7 @@ def to_sql(
             report's `unchecked` (`sverify.Report._unchecked`) for this plan.
             Default: None (all of them keep their checks).
         finite: Write the check that finite doubles do not overflow to
-            `±∞` (`Dialect.finite`), the reference's precondition (#575).
+            `±∞` (`Dialect.finite`), the portable profile's precondition (#575).
             Default: True; False for a plan verified with
             `semantics="duckdb"`.
 

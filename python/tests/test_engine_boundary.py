@@ -199,7 +199,7 @@ def test_the_engines_use_no_more_of_the_toolkits():
 #: The messages an engine keeps a copy of rather than import from the core's
 #: private modules (Amendment J): each copy, by module, and the core's original.
 _COPIES = {
-    "DUCKDB_ONLY": (("sverify_polars.engine", "sverify_spark.dialect"), "sverify._unsupported"),
+    "DUCKDB_ONLY": (("sverify_polars.expr", "sverify_spark.dialect"), "sverify._unsupported"),
     "ISSUE_2849": (("sverify_polars", "sverify_spark"), None),
     "ISSUE_3833": (("sverify_polars.engine",), "sverify._unsupported"),
 }

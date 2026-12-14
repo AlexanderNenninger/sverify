@@ -23,7 +23,7 @@
     "`==` on lists and on structs treats a NULL element or field as equal to NULL: `[1, NULL] == [1, NULL]` and `{a: 1, b: NULL} == {a: 1, b: NULL}` are true; a NULL list or struct gives NULL (`eq_missing` makes it equal). Grouping puts equal structs together.",
     "Structs sort field by field, a NULL field first."
   ],
-  "reference": "Equality is structural, and list equality treats NULLs as equal, as grouping does (reference-semantics.md, \"Equality for grouping\" and Nested).",
+  "reference": "Equality is structural, and list equality treats NULLs as equal, as grouping does (portable-semantics.md, \"Equality for grouping\" and Nested).",
   "status": "no-finding",
   "evidence": "probe",
   "provenance": [

@@ -16,13 +16,14 @@ sort orders its result.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import os
 import re
 import sys
 import weakref
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -215,6 +216,31 @@ def put_tables(tables: Mapping[str, Any], spark: SparkSession | None = None) -> 
             held[name] = table
 
 
+#: Arrow tables of more bytes than this reach Spark as rows its executors build,
+#: not as a relation the driver holds (#4117, ruling 450). The optimizer
+#: evaluates a projection over a driver-held relation on the driver
+#: (`ConvertToLocalRelation`), where two tables of a million rows exhaust its
+#: default heap. Smaller tables stay driver-held, Spark's folded path in
+#: `facts/README.md`; Spark's own threshold is 48 MB.
+LOCAL_RELATION_BYTES = 1 << 20
+
+
+@contextlib.contextmanager
+def setting(spark: SparkSession, key: str, value: str) -> Iterator[None]:
+    """The session's setting `key` at `value` for the block, then as it was, also
+    when the block raises. The session is shared: a query that runs at the same
+    time sees the setting too."""
+    before = spark.conf.get(key, None)
+    spark.conf.set(key, value)
+    try:
+        yield
+    finally:
+        if before is None:
+            spark.conf.unset(key)
+        else:
+            spark.conf.set(key, before)
+
+
 def arrow_frame(table: pa.Table, spark: SparkSession) -> Any:
     """An Arrow table as a `DataFrame` of `spark_type` columns. The frame
     holds the rows only as long as something refers to it: no view names it."""
@@ -222,7 +248,10 @@ def arrow_frame(table: pa.Table, spark: SparkSession) -> Any:
     target = pa.schema([pa.field(f.name, arrow_type(f.type)) for f in table.schema])
     # One chunk: `createDataFrame` of a table with an empty chunk loses the
     # rows after it (SP-8).
-    return spark.createDataFrame(table.cast(target).combine_chunks(), schema)
+    data = table.cast(target).combine_chunks()
+    key = "spark.sql.execution.arrow.localRelationThreshold"
+    with setting(spark, key, str(LOCAL_RELATION_BYTES)):
+        return spark.createDataFrame(data, schema)
 
 
 def run(
@@ -252,7 +281,7 @@ def run(
             `deterministic` says), so windows run without a row-order
             tiebreak (see `sverify.engines.plan.to_sql`). Default False.
         finite: Check that no operation on finite doubles gives `±∞`, the
-            reference's precondition (#575); False for a plan verified
+            portable profile's precondition (#575); False for a plan verified
             under a profile that allows `±∞`, as Spark's does. Default True.
         issue_free: The plan's report found no runtime error in it, and
             its preconditions were checked on these tables: an as-of

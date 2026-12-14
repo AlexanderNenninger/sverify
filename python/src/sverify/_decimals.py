@@ -1,4 +1,4 @@
-"""The reference's decimal types (#27, #731): the `(precision, scale)` of a
+"""The portable profile's decimal types (#27, #731): the `(precision, scale)` of a
 decimal operation's result, as `Parse.decimalCall` and `Measure.kind` type it.
 
 `+` and `-` are exact at the larger scale with one more integer digit, `×` at
@@ -56,7 +56,7 @@ def mul(a: Digits, b: Digits) -> Digits:
 def mod_digits(a: Digits, b: Digits) -> Digits | None:
     """The type of `a % b` (D62): the larger scale and the fewer integer digits, as the
     remainder is smaller than either operand. None where an operand at the larger scale
-    needs more than 38 digits, which the reference refuses."""
+    needs more than 38 digits, which the portable semantics refuses."""
     (p1, s1), (p2, s2) = a, b
     s = max(s1, s2)
     if max(p1 - s1, p2 - s2) + s > MAX_DIGITS:

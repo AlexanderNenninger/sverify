@@ -56,7 +56,7 @@ some constructs the same way. Each such reading has one home
 
 | Construct | Home | Read by |
 |---|---|---|
-| Decimal types of `+`, `-`, `×`, `SUM`, `AVG` (`Parse.decimalCall`) | `_decimals` | `ibis_substrait/_base.py`, `sql/core/_base.py`, `sverify_polars/engine.py`, `_linear.py`, `report.py` |
+| Decimal types of `+`, `-`, `×`, `SUM`, `AVG` (`Parse.decimalCall`) | `_decimals` | `ibis_substrait/_base.py`, `sql/core/_base.py`, `sverify_polars/expr.py`, `_linear.py`, `report.py` |
 | The common type of decimals (`CASE`, `COALESCE`, `IN`) | `_decimals.common` | `ibis_substrait/_base.py`, `sql_lift/_base.py` |
 | `BETWEEN`, as `x >= lo AND x <= hi` | `plan_json.between` | `ibis_substrait/core.py`, `ibis_substrait/temporal.py`, `sql_lift/core.py` |
 | `IN` lists, and an integer range as `BETWEEN` ([#691](https://github.com/AlexanderNenninger/sverify/issues/691)) | `plan_json.in_values`, `plan_json.int_range` | `ibis_substrait/core.py`, `sql_lift/core.py` |

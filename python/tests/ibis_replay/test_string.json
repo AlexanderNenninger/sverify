@@ -256,7 +256,7 @@
     "test_string[duckdb-re_extract_posix]": {
       "outcome": "refused",
       "construct": "UnsupportedError: substrait-check --contract refuses the plan: the regular expression … is outside the supported subset. Lean's model does not cover it yet: rew",
-      "design": "the regular expressions all engines agree on are a documented subset (docs/reference-semantics.md)"
+      "design": "the regular expressions all engines agree on are a documented subset (docs/portable-semantics.md)"
     },
     "test_string[duckdb-re_extract_whole_group]": {
       "outcome": "unproved",
@@ -268,7 +268,7 @@
     "test_string[duckdb-re_replace_posix]": {
       "outcome": "refused",
       "construct": "UnsupportedError: substrait-check --contract refuses the plan: the regular expression … is outside the supported subset. Lean's model does not cover it yet: rew",
-      "design": "the regular expressions all engines agree on are a documented subset (docs/reference-semantics.md)"
+      "design": "the regular expressions all engines agree on are a documented subset (docs/portable-semantics.md)"
     },
     "test_string[duckdb-re_search]": {
       "outcome": "agree"
@@ -324,7 +324,7 @@
     },
     "test_string[duckdb-translate]": {
       "outcome": "refused",
-      "construct": "Unsupported: translate is not modelled yet (#60): the reference semantics has no character mapping; chain .replace() for each character",
+      "construct": "Unsupported: translate is not modelled yet (#60): the portable semantics has no character mapping; chain .replace() for each character",
       "issue": 60
     },
     "test_string[duckdb-upper]": {

@@ -29,7 +29,7 @@ from sverify.profiles import RANGE_GUARD, Profile, ProfilePlugin, Runtime, Setti
 
 # An engine built from main beside PyPI's sverify of the same version number
 # fails deep inside sverify (#1585): check the interface first.
-PLUGIN_API = 17
+PLUGIN_API = 18
 
 if _CORE_API != PLUGIN_API:
     from importlib.metadata import version
@@ -144,7 +144,7 @@ def _restore(setting: Setting) -> str:
 #: What a route through this profile rests on, as its line names it.
 TRANSLATION = (
     "sverify's Snowflake SQL writer, with shims where Snowflake differs from the "
-    "reference; Engine.snowflake_sound proves the generated lowering, and until the "
+    "portable semantics; Engine.snowflake_sound proves the generated lowering, and until the "
     "writer reads it (#2979) the written SQL is not proved"
 )
 

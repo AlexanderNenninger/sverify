@@ -15,7 +15,7 @@ except PackageNotFoundError:  # a source tree without an install
 #: The checker protocol this sverify speaks: `protocol` in `SubstraitCheck.lean`,
 #: bumped with it whenever a mode's output changes shape, sverify starts reading
 #: a new key or row of it, or the plans the checker writes change (#3843).
-PROTOCOL = 5
+PROTOCOL = 6
 
 #: The plugin interface revision: what `ProfilePlugin` takes and what an engine
 #: package imports from sverify. Each engine package checks it at import, since
@@ -25,7 +25,7 @@ PROTOCOL = 5
 #: without it behaves as before, nothing is claimed for it, and its default is
 #: the conservative reading. A member whose absence would weaken a check, or a
 #: change to what an existing member means, bumps it.
-PLUGIN_API = 17
+PLUGIN_API = 18
 
 #: The column of a weighted table that holds each row's copies (int64),
 #: negative for a change that deletes them (`sverify._weighted`): part of the

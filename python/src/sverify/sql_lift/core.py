@@ -244,7 +244,7 @@ def _int_div(lf: _Lift, node: sge.IntDiv, sub: Sub, scope: list[Column]) -> E:
 
 
 def _decimal_mod(lf: _Lift, a: E, b: E) -> E:
-    """`a % b` with a decimal operand (D62): the reference's remainder, with
+    """`a % b` with a decimal operand (D62): the portable profile's remainder, with
     the dividend's sign, widened to DuckDB's type, its operands' common decimal
     (duckdb-decimal-modulus, ruling 188 X3), by an exact cast at the same scale.
     An integer operand is the decimal DuckDB widens it to. Past 38 digits
@@ -268,7 +268,7 @@ def modulus(
     lf: _Lift, node: sge.Mod, sub: Sub, scope: list[Column], *, min_raises: bool | None = None
 ) -> E:
     """`a % b`. `min_raises`: whether the engine raises at `MIN % -1`, where the
-    reference's remainder, 0, fits; None reads the profile's
+    portable profile's remainder, 0, fits; None reads the profile's
     `min_mod_neg_one`. DuckDB 2.0.0 raises there (`duckdb-R15-int-modulus`,
     DD-18, until the 2.0.1 floor, D70); T-SQL's `%` keeps the raise in
     the plan too (F371 M1 and M2). The raise is in the plan, so a bound
@@ -548,7 +548,7 @@ def _coalesce(lf: _Lift, node: sge.Coalesce, sub: Sub, scope: list[Column]) -> E
 
 def _prefer(name: str, value: str) -> Json:
     """An option preferring `value`, then ERROR: DuckDB's behaviour first,
-    which the model may not support, and the reference's, which it does. A
+    which the model may not support, and the portable profile's, which it does. A
     plan whose rows may meet the difference "may raise" (#185); where
     `verify` rules that out, the two agree."""
     prefs = [value] if value == "ERROR" else [value, "ERROR"]

@@ -560,8 +560,9 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     if ea == 0 then return (elemErr extra (← resultMag env e), false)
     none
   | .ifThen c@(.bin .lt a (.lit (.float 0))) t@(.un .fneg a₁) f, held => do
-    -- `abs` as the parser writes it: `rule_abs`, whatever the sign of `a`.
-    if a₁ == a && f == a then
+    -- `abs` as the parser writes it (`Expr.absOf`), or a bound's `|x|`:
+    -- `rule_abs`, whatever the sign of `a`.
+    if a₁ == a && (f == a || f == .ifThen (.bin .eq a (.lit (.float 0))) (.lit (.float 0)) a) then
       let (ea, pa) ← exprEps es engine env cols a held
       return (ea, pa)
     let ec := exprEps es engine env cols c held

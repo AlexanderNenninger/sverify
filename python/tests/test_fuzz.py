@@ -1,16 +1,17 @@
 """Random queries with Lean as the oracle (`sverify_dev.fuzz`), on a small budget.
 
 Every random query and input either falls outside the model or gives no
-finding that an open issue (`sverify_dev.fuzz.KNOWN`) does not explain. The
-examples are fixed (`derandomize`); `poe fuzz-queries`
+finding. The examples are fixed (`derandomize`); `poe fuzz-queries`
 runs a long, random budget and prints the shrunk findings.
 """
 
+import dataclasses
 import datetime as dt
 import json
 import math
 from types import SimpleNamespace
 
+import ibis
 import pytest
 from hypothesis import HealthCheck, given, settings
 
@@ -199,9 +200,26 @@ def test_a_tagged_raise_of_a_reported_assumption_is_not_a_finding():
     q = Query("SELECT SUM(i) AS c0 FROM t AS q", {"c0": fuzz.INT})
     big = 2**62
     row = (big, None, None, None, None, None)
-    engines = ("rows", "engines")
+    engines = ("rows", "engines", "runtime")
     assert check(q, {"t": [row, row, row], "u": []}, engines) == []
     assert check(q, {"t": [(1, None, None, None, None, None)], "u": []}, engines) == []
+
+
+def test_duckdbs_raise_on_a_broken_assumption_is_not_a_finding():
+    # DuckDB's own SQL sums BIGINT as HUGEINT and raises casting the result
+    # back: the report assumes the SUM fits 64 bits and the data breaks that,
+    # so the raise is DuckDB's own, as a value there would be (#2162).
+    q = Query("SELECT SUM(k) AS c0 FROM u AS q", {"c0": fuzz.INT})
+    assert check(q, {"u": [(2**63 - 1, "a"), (3, "")]}, ("runtime",)) == []
+
+
+def test_a_step_the_writer_refuses_is_not_a_finding():
+    # The writer refuses a decimal rescale and names its issue (#27): outside
+    # the model, as for the producer; the other oracles still run.
+    cast = "CAST(1.25 AS DECIMAL(10, 2))"
+    sql = f"SELECT COUNT(b) AS c0 FROM t AS q WHERE ({cast} IS DISTINCT FROM {cast})"
+    q = Query(sql, {"c0": fuzz.INT})
+    assert check(q, {"t": [(1, 2, 0.5, "a", True, None)], "u": []}) == []
 
 
 def test_a_checked_sum_under_an_integer_avg_is_not_a_finding():
@@ -276,6 +294,43 @@ def test_written_projected_literal(value):
     model has `0.0` as code 0, a timestamp as microseconds and a typed NULL
     as NULL; the engines check the values and the column types."""
     assert not finding(f"SELECT {value} AS c0 FROM t AS q", "engines", {"t": [T_ROW]})
+
+
+_REFERENCE_TYPES = [
+    # #4149: an integer literal, INTEGER in DuckDB's SQL and the lift alike.
+    ("SELECT 0 AS c0 FROM u AS q", {"u": [(1, "a")]}),
+    ("SELECT DISTINCT 0 AS c0 FROM u AS q", {"u": [(1, "a")]}),
+    # #4148: a decimal SUM, DECIMAL(38, 2) in DuckDB's SQL and the reference's
+    # DECIMAL(20, 2) in `Report.output`.
+    ("SELECT SUM(CAST(i AS DECIMAL(10, 2))) AS c0 FROM t AS q", {"t": [T_ROW]}),
+]
+
+
+@pytest.mark.parametrize(("sql", "tables"), _REFERENCE_TYPES)
+def test_a_run_has_the_types_its_report_declares(sql, tables):
+    """#4148, #4149: the written plan's result has `Report.output`'s types, the
+    reference's (ruling 452), and the lift declares DuckDB's SQL's own."""
+    assert not check(Query(sql, {}), tables, oracles=("rows", "engines"), refusals=True)
+
+
+def test_the_types_oracle_finds_a_run_without_the_declared_widths(monkeypatch):
+    """A run that keeps the written plan's 64-bit integer, which `Report.run`
+    narrows to the declared INTEGER, is a `types` finding."""
+    monkeypatch.setattr(fuzz.Report, "_declared_widths", lambda _self, out: out)
+    found = finding("SELECT 0 AS c0 FROM u AS q", "engines", {"u": [(1, "a")]})
+    assert {f.oracle for f in found} == {f"types:{e}" for e in fuzz.ENGINES}
+
+
+def test_the_lift_types_oracle_finds_a_lift_off_duckdbs_types(monkeypatch):
+    """A lift that declared another type than DuckDB's SQL gives is a
+    `types:lift` finding."""
+    real = fuzz.lifted
+    wrong = ibis.schema({"c0": "int64"})
+    monkeypatch.setattr(
+        fuzz, "lifted", lambda sql, schemas: dataclasses.replace(real(sql, schemas), schema=wrong)
+    )
+    found = finding("SELECT 0 AS c0 FROM u AS q", "rows", {"u": [(1, "a")]})
+    assert [f.oracle for f in found] == ["types:lift"]
 
 
 def test_written_projected_literal_read_by_a_filter():

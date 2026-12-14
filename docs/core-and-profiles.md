@@ -2,9 +2,9 @@
 
 Sverify proves things about an idealised machine, the core. Every real
 system sverify knows is that machine with its options narrowed, and such a
-narrowed machine is a profile. The reference, each engine and Substrait
-each have one. [The reference semantics](reference-semantics.md) states
-what each option does under the reference.
+narrowed machine is a profile. The portable semantics, each engine and Substrait
+each have one. [The portable semantics](portable-semantics.md) states
+what each option does under the portable semantics.
 [Terminology](core-semantics.md#terminology) states each term of the design
 in full.
 
@@ -29,15 +29,15 @@ A profile picks, for each option, the behaviours it allows, such as whether
 theorem proves it ([the proofs](proofs.md)), so a fact proved under the
 core holds under every profile.
 
-Some options stay open in a profile too. The reference fixes no order
+Some options stay open in a profile too. The portable semantics fixes no order
 among tied rows (`tie_order`, `tie_pick`) and no order of a sum of doubles
-(`sum_order`). A result under the reference is any one the open options
+(`sum_order`). A result under the portable semantics is any one the open options
 allow. Sverify proves that a result is among the allowed ones, and a
 contract over a plan with open options holds for every one of them.
 
-## Reference profile
+## Portable profile
 
-The reference is the profile plans are verified under by default. It
+The portable semantics is the profile plans are verified under by default. It
 belongs to no engine.
 
 - It is strict where engines disagree, and raises in each of these cases
@@ -51,11 +51,11 @@ belongs to no engine.
   every number; NULLs last in both directions, where a sort key states no
   NULL order; and truncating integer division.
 
-Because the reference is strict, one proof carries to every engine. Sverify
+Because the portable semantics is strict, one proof carries to every engine. Sverify
 writes the plan for each engine with a shim wherever the engine's value
-differs from the reference's, and the shims are proved
+differs from the portable profile's, and the shims are proved
 ([Verifying: the two paths](verifying.md)). For Polars and Spark, sverify
-proves that the plan as written computes the reference's result on data that
+proves that the plan as written computes the portable profile's result on data that
 meets the contract's preconditions. What the engine does on that data comes
 from its facts and tests.
 
@@ -65,16 +65,18 @@ Each engine has a profile of its own. The profile states what that engine
 computes, and is built from the engine's facts
 ([the ledgers](https://alexandernenninger.github.io/sverify/ledgers/)).
 The engine profiles are siblings, and no engine profile refines another
-or the reference.
+or the portable semantics.
 
 | Profile | What it computes | Facts |
 |---|---|---|
-| DuckDB's | The reference's functions, except where DuckDB 2.0 was probed to differ on doubles and integers, under DuckDB's settings | [`engines/duckdb/facts/`](../engines/duckdb/facts/) |
-| Polars's | The reference's functions, except integer `//` and `%`, which floor; `round` and `ceil`, which give `-0.0` for a negative value that rounds to zero; and a decimal cast to a smaller scale and a double cast to a decimal, which round half to even ([the profile's list](../engines/polars/Sverify/Polars/Profile.lean)) | [`engines/polars/facts/`](../engines/polars/facts/) |
-| Spark's | The reference's functions, except where Spark's facts differ: `∞ - ∞`, `0 · ∞` and `∞ / ∞` are NaN; `<<` and `>>` take the count modulo 64; the elementary functions give NaN or NULL outside their domains; `power(±1, ±∞)` is NaN; and a double cast to a decimal rounds half up ([the profile's list](../engines/spark/Sverify/Spark/Profile.lean)) | [`engines/spark/facts/`](../engines/spark/facts/) |
+| DuckDB's | The portable profile's functions, except where DuckDB 2.0 was probed to differ on doubles and integers, under DuckDB's settings | [`engines/duckdb/facts/`](../engines/duckdb/facts/) |
+| Polars's | The portable profile's functions, except integer `//` and `%`, which floor; `round` and `ceil`, which give `-0.0` for a negative value that rounds to zero; and a decimal cast to a smaller scale and a double cast to a decimal, which round half to even ([the profile's list](../engines/polars/Sverify/Polars/Profile.lean)) | [`engines/polars/facts/`](../engines/polars/facts/) |
+| Spark's | The portable profile's functions, except where Spark's facts differ: `∞ - ∞`, `0 · ∞` and `∞ / ∞` are NaN; `<<` and `>>` take the count modulo 64; the elementary functions give NaN or NULL outside their domains; `power(±1, ±∞)` is NaN; and a double cast to a decimal rounds half up ([the profile's list](../engines/spark/Sverify/Spark/Profile.lean)) | [`engines/spark/facts/`](../engines/spark/facts/) |
 
-Snowflake has no profile in sverify: it runs the SQL sverify writes
-([the engines](stability.md#engines)).
+Snowflake's profile comes with the `sverify-snowflake` package (the
+`snowflake` extra), which registers it with its settings, translation,
+dialect and runtime ([`sverify_snowflake`](../engines/snowflake/src/sverify_snowflake/__init__.py)).
+With the package installed, `semantics="snowflake"` verifies under it.
 
 `semantics="duckdb"`, `"polars"` or `"spark"` verifies a plan under that
 engine's profile. Under `"polars"` and `"spark"`, the report gives the
@@ -96,8 +98,8 @@ the plan's choice among them, or any of them where the plan states none. It
 has IEEE's two zeros and signed NaNs, and the core's looseness wherever the
 YAMLs say nothing.
 
-The profile is a sibling of the reference. The reference overrides
-Substrait in places ([Overrides](reference-semantics.md#overrides)), so
+The profile is a sibling of the portable semantics. The portable semantics overrides
+Substrait in places ([Overrides](portable-semantics.md#overrides)), so
 neither refines the other. A Lean theorem proves that Substrait's profile
 refines the core ([the proofs](proofs.md)). `semantics="substrait"`
 verifies a plan under this profile. The
@@ -107,7 +109,7 @@ lists the options Substrait leaves open.
 ## Where engine behaviour lives
 
 An engine's behaviour is stated once, in its profile and its facts. The
-translation from the reference to an engine lives in that engine's
+translation from the portable profile to an engine lives in that engine's
 lowering, and a compensation lives in its shims. The core never mentions an
 engine, so adding one adds a profile and its facts and changes no proof
 about the core.

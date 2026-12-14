@@ -41,7 +41,7 @@ _OPTIONS = {
 
 
 def _reference(field: str) -> str:
-    """The reference's behaviour at `field`'s option: its default where a plan
+    """The portable profile's behaviour at `field`'s option: its default where a plan
     may ask for another (`substrait-check --options`, through the snapshot)."""
     c = _functions.choice("reference", *_OPTIONS[field])
     (behaviour,) = c.default or c.behaviours
@@ -60,7 +60,7 @@ class Profile:
         overflow: Integer `+ - *`, negation, `//` and `sum` that leave the
             declared width: `"ERROR"` (DuckDB, and #185's reference default).
         on_division_by_zero: `//` and `%` by zero: `"ERROR"` (DuckDB with
-            `error_on_division_by_zero`, its default, and the reference).
+            `error_on_division_by_zero`, its default, and the portable semantics).
         min_mod_neg_one: `MIN % -1` of integers: `"ERROR"` (DuckDB raises,
             `duckdb-R15-int-modulus`) or `"ZERO"` (reference: the remainder,
             0, fits).
@@ -102,7 +102,7 @@ _DUCKDB_OPEN = {
 def _duckdb(field: str) -> str:
     """DuckDB's behaviour at `field`'s option: its table's one value
     (`Profile.duckdb`, through the snapshot), or its fact where the table
-    leaves several. Its `/` by zero keeps the reference's: D76 asks for a
+    leaves several. Its `/` by zero keeps the portable profile's: D76 asks for a
     nonzero divisor."""
     if field == "float_division_by_zero":
         return _reference(field)
@@ -137,7 +137,7 @@ class Surface:
             qualifies the text and writes it back in messages.
         title: The dialect's name in messages: `"DuckDB"`.
         native: The profile of the dialect's own semantics, what its engine
-            computes; the other is `PORTABLE`, the reference.
+            computes; the other is `PORTABLE`, the portable semantics.
         null_ordering: Where NULLs sort when a key doesn't say, as SQLGlot's
             `NULL_ORDERING` names it (DuckDB: `"nulls_are_last"`, in both
             directions, F2), checked against SQLGlot's dialect on every lift.
@@ -184,7 +184,7 @@ class Surface:
         decimal_measure: The type of `sum` or `avg` (the first argument) of a
             `DECIMAL(p, s)`, as `(precision, scale)` of `(p, s)`, or None for a
             `DOUBLE`. DuckDB's `sum` is `(38, s)` and its `avg` a `DOUBLE`;
-            Spark's are the reference's, `(min(38, p + 10), s)` and
+            Spark's are the portable profile's, `(min(38, p + 10), s)` and
             `(min(38, p + 4), s + 4)` (`_decimals.sum_digits`, `Measure.sumDigits`;
             `_decimals.avg_digits`). Either way the plan's `sum` raises past
             `min(38, p + 10)` digits.
@@ -243,7 +243,7 @@ class Surface:
 
     @property
     def profiles(self) -> dict[str, Profile]:
-        """The profiles by `semantics` name: the dialect's own and the reference."""
+        """The profiles by `semantics` name: the dialect's own and the portable semantics."""
         return {self.native.name: self.native, PORTABLE.name: PORTABLE}
 
     def profile(self, semantics: str) -> Profile:

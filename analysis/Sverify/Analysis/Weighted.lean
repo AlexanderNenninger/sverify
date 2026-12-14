@@ -95,48 +95,6 @@ theorem Expr.eval_shift {e : Expr} (xa xb rest : Row) (w : Value)
   rw [List.append_assoc, List.singleton_append, Expr.eval_shift_insert, ← List.append_assoc,
     Expr.eval_append rest he (by simp)]
 
-/-! ## Arity of Z-set results -/
-
-theorem Rel.zeval_arity {cat : Catalog} {Z : ZCatalog}
-    (hZ : ∀ t, ∀ x ∈ Z t, x.1.length = (cat t).arity) :
-    ∀ {r : Rel}, r.WF cat → r.Incremental → ∀ x ∈ r.zeval Z, x.1.length = r.arity cat
-  | .read t, _, _, x, h => hZ t x h
-  | .values _ _, hwf, _, x, h => by
-      simp only [zeval, evalK, WSet.lift, List.mem_map] at h
-      obtain ⟨row, hr, rfl⟩ := h
-      exact hwf row hr
-  | .filter r _, hwf, hi, x, h => by
-      simp only [zeval, evalK, WSet.filter, List.mem_filter] at h
-      exact zeval_arity hZ hwf.1 hi x h.1
-  | .project r es, hwf, hi, x, h => by
-      simp only [zeval, evalK, WSet.map, List.mem_map] at h
-      obtain ⟨y, hy, rfl⟩ := h
-      simp [arity, zeval_arity hZ hwf.1 hi y hy]
-  | .emit _ _, _, _, x, h => by
-      simp only [zeval, evalK, WSet.map, List.mem_map] at h
-      obtain ⟨y, _, rfl⟩ := h
-      simp [arity]
-  | .cross a b, hwf, hi, x, h => by
-      simp only [zeval, evalK, WSet.cross, List.mem_flatMap, List.mem_map] at h
-      obtain ⟨y, hy, z, hz, rfl⟩ := h
-      simp [arity, zeval_arity hZ hwf.1 hi.1 y hy, zeval_arity hZ hwf.2 hi.2 z hz]
-  | .join a b .inner _, hwf, hi, x, h => by
-      simp only [zeval, evalK, WSet.filter, WSet.cross, List.mem_filter, List.mem_flatMap,
-        List.mem_map] at h
-      obtain ⟨⟨y, hy, z, hz, rfl⟩, _⟩ := h
-      simp [arity, zeval_arity hZ hwf.1 hi.1 y hy, zeval_arity hZ hwf.2.1 hi.2 z hz]
-  | .unionAll a b, hwf, hi, x, h => by
-      simp only [zeval, evalK, List.mem_append] at h
-      rcases h with h | h
-      · exact zeval_arity hZ hwf.1 hi.1 x h
-      · simp only [arity, hwf.2.2]; exact zeval_arity hZ hwf.2.1 hi.2 x h
-  | .orderBy r _, hwf, hi, x, h => by
-      simp only [zeval, evalK, List.mem_mergeSort] at h
-      exact zeval_arity hZ (r := r) hwf.1 hi x h
-  | .join _ _ .left _, _, hi, _, _ => hi.elim
-  | .fetch _ _ _, _, hi, _, _ | .window _ _ _ _, _, hi, _, _ | .semi _ _ _ _, _, hi, _, _
-  | .distinct _, _, hi, _, _ | .aggregate _ _ _, _, hi, _, _ | .unnest _ _, _, hi, _, _ => hi.elim
-
 omit [Boxes.Ambient] in
 /-- Sort keys only look at their own columns. -/
 theorem sortLe_append {x y e e' : Row} :

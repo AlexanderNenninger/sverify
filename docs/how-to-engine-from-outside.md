@@ -13,7 +13,7 @@ A `ProfilePlugin` is made of parts. Each is optional, and a plugin brings only t
 - `dialect`: the SQL that `Node.to_sql` and `Report.to_sql` write;
 - `sql`, a `SQLFrontEnd`: the SQL that `sverify.sql(dialect=...)` and `sverify check --dialect` read.
 
-An engine with a dialect and no profile gets the reference's translation, with no class claimed. [`sverify-fabric`](../engines/fabric/README.md) is that case: a T-SQL front-end, with no profile and no runtime.
+An engine with a dialect and no profile gets the portable profile's translation, with no class claimed. [`sverify-fabric`](../engines/fabric/README.md) is that case: a T-SQL front-end, with no profile and no runtime.
 
 ## Register the plugin
 

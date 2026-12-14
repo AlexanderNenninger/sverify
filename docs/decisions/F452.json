@@ -1,0 +1,17 @@
+{
+  "id": "F452",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4148 and #4149: a plan's result has the reference's types, which `Report.output` states, on every engine and whatever dialect its SQL came from. `SELECT 0` is a 64-bit integer and a `SUM` of `DECIMAL(10, 2)` a `DECIMAL(20, 2)` from the written plan, where DuckDB's own SQL gives 32 bits and 38 digits. Both issues are by design.",
+  "issues": [
+    4148,
+    4149
+  ],
+  "prs": [
+    4150
+  ],
+  "source": "fable-ruling-452-4148-4149-written-plan-types.md",
+  "note": "Asked by the session on the test and fuzz oracles. Casting the root back to the lift's declared types is declined: a plan's schema would follow the dialect and disagree with `Report.output`. A decimal `SUM` at DuckDB's 38 digits under the DuckDB lens is declined: the gap is a sum past p + 10 digits, and an option for it is surface without a user. The advisor reads U-2026-11-02-sql-text-reads-as-duckdb as being about how the text is read, which the lift does, and as no promise about a result column's physical type; the maintainer's word replaces that reading if they read it otherwise. The types oracle compares the written plan's result with `Report.output` and DuckDB's own SQL with the lift's declared schema, and keeps no table of widenings."
+}
