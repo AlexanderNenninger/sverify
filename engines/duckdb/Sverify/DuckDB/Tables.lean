@@ -208,7 +208,7 @@ def Profile.duckdb.obs : ObsTable := [
   -- does not vary.
   (none, "sum_order", ObsRow.fsumOrder ["duckdb-sum-double", "duckdb-avg-double", "duckdb-R7", "duckdb-float-sum-order", "duckdb-window-sum-order"]
     ["duckdb-sum-double", "duckdb-avg-double", "duckdb-exec-row-order"]
-    "Sequential only at one thread; partials merged in finishing order at more threads or when spilled (ANY); a constant vector, or a constant-compressed segment, is added as one fl(k · x), which is not known to be a tree sum (#633). Every one of them is within the plan's bound of the reference's correctly rounded sum (StdModel.epsilon_sum_cr, D25)."),
+    "Sequential only at one thread; partials merged in finishing order at more threads or when spilled (ANY); a constant vector, or a constant-compressed segment, is added as one fl(k · x), which is not known to be a tree sum (#633). Every one of them is within the plan's bound of the portable profile's correctly rounded sum (StdModel.epsilon_sum_cr, D25)."),
   (some "agg.fsum", "rounding", ObsRow.fsumRounding
     ["duckdb-float-ieee", "duckdb-sum-double", "duckdb-avg-double", "duckdb-float-sum-order", "duckdb-window-sum-order"]
     "Each addition rounds to nearest, ties to even (duckdb-float-ieee); the sum is sequential runs merged in any tree, with a constant run as one fl(k · x) (duckdb-sum-double), and AVG divides it once by the count (duckdb-avg-double): StdModel.TreeSum (its const case) and fl(s / n), which epsilon_sum_cr and epsilon_avg_cr bound for any rounding to nearest."),
@@ -222,7 +222,7 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "empty_group_aggregates", (ObsRow.native ["duckdb-sum-double", "duckdb-avg-int"]).tracking 1985),
   -- The printer writes every key's placement (`NULLS FIRST`/`LAST`).
   (none, "null_order", (ObsRow.shimmed "null_order"
-      "NULLs sorted as the reference sorts them" ["duckdb-F2", "duckdb-window-frame"]).proved "Shim.null_order"),
+      "NULLs sorted as the portable semantics sorts them" ["duckdb-F2", "duckdb-window-frame"]).proved "Shim.null_order"),
   -- The written `ORDER BY` is the model's sort, which `SortAllowed` allows for
   -- a clustered key (`Rel.duckdb_refines`; `test_realizability.py` runs it).
   (none, "clustered", (ObsRow.shimmed "ORDER BY the keys"
@@ -265,7 +265,7 @@ def Profile.duckdb.obs : ObsTable := [
   -- `Lowering.duckdbRenderings`), and `semantics="duckdb"` refuses those digits.
   (some "fp.round", "rounding", ({ ObsRow.native ["duckdb-R15-round", "duckdb-round-digits-3", "duckdb-float-math-double", "duckdb-ulp-round",
       "duckdb-round-even"] with
-    note := "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the reference (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825)." }).proved "Lowering.duckdb_exact"),
+    note := "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the portable semantics (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825)." }).proved "Lowering.duckdb_exact"),
   -- A double or decimal to integer cast: DuckDB's `CAST` rounds, so the
   -- lowering writes `trunc` first (duckdb-R9, ruling 273).
   (some "cast.num", "float_to_int", (ObsRow.shimmed "trunc before the cast"

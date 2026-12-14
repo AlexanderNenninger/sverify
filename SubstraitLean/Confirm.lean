@@ -81,7 +81,7 @@ def confirmRewrite (K : KnowledgeEnv) (T : Plan) (sc : List ScriptStep) : Except
   let replay := fun (sc : List ScriptStep) =>
     T.root.replay R.cat K.cols K.facts K.keys R.foreignKeysOf sc
   if !R.underReference then
-    .error "a rewrite is confirmed under the reference only"
+    .error "a rewrite is confirmed under the portable semantics only"
   else if !R.rowsMultiset then
     .error "a script refines the plan up to the order of rows, and the observation keeps it"
   else if sc.length > maxScript then

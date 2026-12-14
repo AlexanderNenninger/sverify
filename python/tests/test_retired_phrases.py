@@ -6,7 +6,9 @@ stands.
 
 User-facing text also drops names the user retired from it
 (`USER_RETIRED`): the site's pages, the READMEs, the notebooks, the shipped
-skills, and the strings and docstrings of the packages' sources. Lean, the
+skills, and the strings and docstrings of the packages' sources. The
+checker's messages, the string literals of the Lean sources, don't call the
+semantics "the reference" either (#4227). Lean's names and comments, the
 contributor docs and the ledger keep them.
 """
 
@@ -32,6 +34,28 @@ USER_RETIRED = {
 }
 
 
+#: The semantics called "the reference" (or "the reference's"), not a
+#: reference to something.
+_THE_REFERENCE = re.compile(r"\bthe\s+reference\b(?!\s+(?:to|for)\b)", re.IGNORECASE)
+
+#: Lean strings no user reads: a build-time check's error, the header of
+#: the generated lowering tables, and Spark's `date_add` schema label, which
+#: changes with the next lowering regeneration (#4227).
+_LEAN_BUILD_TIME = (
+    "a row differs from the reference with no shim",
+    "the functions the engine computes as the reference does",
+    "date_add: error past the reference's dates",
+)
+
+
+#: What starts a comment, a string or the character '"' in Lean.
+_LEAN_TOKEN = re.compile(r"--|/-|'\\?\"'|\"")
+#: The marks that open and close a nested block comment.
+_LEAN_BLOCK = re.compile("/-|-/")
+#: The rest of a string literal after its opening quote.
+_LEAN_STRING_REST = re.compile(r'(?:[^"\\]|\\.)*"', re.DOTALL)
+
+
 def _site_pages() -> list[Path]:
     """The files of `docs/` the site renders (`docs_pages.site_names`)."""
     script = ROOT / "python" / "scripts" / "ci" / "docs_pages.py"
@@ -48,6 +72,30 @@ def _strings(path: Path) -> str:
     tokens = tokenize.generate_tokens(io.StringIO(path.read_text(encoding="utf-8")).readline)
     kinds = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", tokenize.STRING)}
     return "\n".join(t.string for t in tokens if t.type in kinds)
+
+
+def _lean_strings(src: str) -> list[str]:
+    """The string literals of a Lean source, outside its comments (`--` and
+    nested `/- -/`); a literal may span lines."""
+    found, i = [], 0
+    while start := _LEAN_TOKEN.search(src, i):
+        token, i = start.group(), start.end()
+        if token == "--":
+            end = src.find("\n", i)
+            i = len(src) if end < 0 else end
+        elif token == "/-":
+            depth = 1
+            while depth and (mark := _LEAN_BLOCK.search(src, i)):
+                depth += 1 if mark.group() == "/-" else -1
+                i = mark.end()
+            if depth:
+                break
+        elif token == '"':
+            end = _LEAN_STRING_REST.match(src, i)
+            assert end, src[start.start() : start.start() + 80]
+            found.append(src[start.start() : end.end()])
+            i = end.end()
+    return found
 
 
 def _user_facing() -> dict[Path, str]:
@@ -89,5 +137,25 @@ def test_no_retired_name_in_user_facing_text() -> None:
         for path, text in texts.items()
         for phrase, why in USER_RETIRED.items()
         if re.search(re.escape(phrase).replace(r"\ ", r"\s+"), text, re.IGNORECASE)
+    ]
+    assert not found, "\n".join(found)
+
+
+@needs_repo
+def test_the_checkers_messages_say_portable() -> None:
+    files = [f for f in ROOT.rglob("*.lean") if ".lake" not in f.parts]
+    assert len(files) > 100
+    # Most files never say "reference": only those that do are tokenized.
+    sources = {f: f.read_text(encoding="utf-8") for f in files}
+    found = [
+        f"{path.relative_to(ROOT)}: {text}"
+        for path, src in sources.items()
+        if re.search("reference", src, re.IGNORECASE)
+        for text in _lean_strings(src)
+        if (
+            _THE_REFERENCE.search(text)
+            or any(re.search(p.replace(" ", r"\s+"), text, re.I) for p in USER_RETIRED)
+        )
+        and not any(b in text for b in _LEAN_BUILD_TIME)
     ]
     assert not found, "\n".join(found)

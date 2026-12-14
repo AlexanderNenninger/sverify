@@ -94,7 +94,7 @@ def ObsRow.quantGuard (engine fact : String) : ObsRow :=
       "a continuous quantile written from its exact neighbours" [fact,
       "tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references"]).tracking
       2544 with
-    note := s!"The writer takes the exact neighbours of `(n − 1)·q` from the sorted values (the decimal `q` read exactly, `contNeighbours`) and writes `lo + (hi − lo) · w` as {engine} own `LINEAR_DIFF` ({fact}), kept between the neighbours, which its rounding may leave by an ulp; a `-∞` lower neighbour below an upper one that is not NaN is written as `-∞` (the engine's value is NaN there) and a `+∞` below a finite upper neighbour (the difference overflowed) as the lower neighbour, all between the neighbours whatever the engine computes (`Shim.quant_diff_guard`; `quant_diff_nan_of` and `quant_diff_posInf_of` show these are the only sources of the two values); `-∞` beside `+∞` raises, as the reference does (#561). That the neighbours are the group's non-NULL values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the reference's order is trusted, as is the code that forms the value: the verdict rests on the writer's quantile translation, which no proof covers (#2824, `Shim.quant_diff_guard` covers the correction alone)." }
+    note := s!"The writer takes the exact neighbours of `(n − 1)·q` from the sorted values (the decimal `q` read exactly, `contNeighbours`) and writes `lo + (hi − lo) · w` as {engine} own `LINEAR_DIFF` ({fact}), kept between the neighbours, which its rounding may leave by an ulp; a `-∞` lower neighbour below an upper one that is not NaN is written as `-∞` (the engine's value is NaN there) and a `+∞` below a finite upper neighbour (the difference overflowed) as the lower neighbour, all between the neighbours whatever the engine computes (`Shim.quant_diff_guard`; `quant_diff_nan_of` and `quant_diff_posInf_of` show these are the only sources of the two values); `-∞` beside `+∞` raises, as the portable semantics does (#561). That the neighbours are the group's non-NULL values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the portable profile's order is trusted, as is the code that forms the value: the verdict rests on the writer's quantile translation, which no proof covers (#2824, `Shim.quant_diff_guard` covers the correction alone)." }
 
 /-- A double `SUM` or `AVG`'s `sum_order` row: within the plan's bound of the
 reference's correctly rounded sum, in each run (`StdModel.epsilon_sum_cr`, D25);
@@ -312,7 +312,7 @@ theorem optionScope_everyCall [Boxes.Ambient] {o : String} (h : o ∈ everyCallO
 
 /-- Ruling 315 P2: the label of a row whose option the model leaves open at every call. -/
 def openScopeLabel : String :=
-  "proved for the lowered run (the reference's translation); under the engine's own profile \
+  "proved for the lowered run (the portable profile's translation); under the engine's own profile \
   this call is any value (ruling 295 W)"
 
 /-- **Where an engine's model allows any value at every call of a group** (ruling 295

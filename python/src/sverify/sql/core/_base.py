@@ -6983,9 +6983,9 @@ class _Writer:
 DAY_MIN, DAY_MAX = _plan_read.DAY_MIN, _plan_read.DAY_MAX
 TS_MIN, TS_MAX = _plan_read.TS_MIN, _plan_read.TS_MAX
 TS_COUNT_MIN, TS_COUNT_MAX = _plan_read.TS_COUNT_MIN, _plan_read.TS_COUNT_MAX
-#: What leaving the reference's dates or timestamps is called in an error.
-OUTSIDE_DATES = "outside the reference's dates (0001-01-01 to 9999-12-31)"
-OUTSIDE_TS = "outside the reference's timestamps (0001-01-01 to 9999-12-31)"
+#: What leaving the portable profile's dates or timestamps is called in an error.
+OUTSIDE_DATES = "outside the portable profile's dates (0001-01-01 to 9999-12-31)"
+OUTSIDE_TS = "outside the portable profile's timestamps (0001-01-01 to 9999-12-31)"
 
 
 #: `LIKE` pattern of a string with a vertical tab in it.
