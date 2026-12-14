@@ -613,6 +613,7 @@ def print_static(
     for path in [
         ROOT / "engines/duckdb/src/sverify_duckdb/dialect.py",
         ROOT / "engines/polars/src/sverify_polars/engine.py",
+        ROOT / "engines/polars/src/sverify_polars/expr.py",
         ROOT / "engines/polars/src/sverify_polars/shims.py",
         py / "sql/core/_base.py",
     ]:

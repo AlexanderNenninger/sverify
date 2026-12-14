@@ -65,7 +65,7 @@ PUBLIC = (
 #: its `__all__` is the ceiling, this is the use.
 TOOLKIT_USE = {
     "sverify.sql_lift": 14,
-    "sverify.sql.core": 14,
+    "sverify.sql.core": 16,
     # One of them since #3824: `asof_joins`, a public name an engine that
     # translates a plan itself needs to run an as-of join as its own, as an
     # outside engine of that kind would (ruling 403 G-2(3); ruling 424).
@@ -84,7 +84,6 @@ PRIVATE = frozenset(
         ("sverify", "_plan_read"),
         ("sverify", "_support"),
         ("sverify", "black_box"),
-        ("sverify._builtin.snowflake", "PLUGIN"),  # #3872 moves the writer to sverify_snowflake
         ("sverify._checker", "decode_double"),
         ("sverify._lean_tables", "export"),
         ("sverify._lean_tables", "issue_name"),
@@ -102,16 +101,15 @@ PRIVATE = frozenset(
         ("sverify.sql.core", "_timestamp_text"),
         ("sverify.sql.lowering", "round_digits"),
         ("sverify.sql.lowering", "rendered"),
-        ("sverify.sql.snowflake", "SNOWFLAKE"),  # #3872 moves the writer to sverify_snowflake
         ("sverify.sql_lift", "_number"),
         ("sverify.sql_lift", "_option"),
         ("sverify.sql_lift", "_overflow"),
         ("sverify.sql_lift", "generated_elementary"),
         ("sverify.sql_lift", "modulus"),
-        ("sverify.sql_lift._base", "CONTEXT_WORDS"),
-        ("sverify.sql_lift._base", "_KNOWN"),
-        ("sverify.sql_lift._base", "context_column"),
-        ("sverify.sql_lift._base", "full_name"),
+        ("sverify.sql_lift.surface", "CONTEXT_WORDS"),
+        ("sverify.sql_lift.surface", "_KNOWN"),
+        ("sverify.sql_lift.surface", "context_column"),
+        ("sverify.sql_lift.surface", "full_name"),
     }
 )
 
@@ -201,7 +199,7 @@ def test_the_engines_use_no_more_of_the_toolkits():
 #: The messages an engine keeps a copy of rather than import from the core's
 #: private modules (Amendment J): each copy, by module, and the core's original.
 _COPIES = {
-    "DUCKDB_ONLY": (("sverify_polars.engine", "sverify_spark.dialect"), "sverify._unsupported"),
+    "DUCKDB_ONLY": (("sverify_polars.expr", "sverify_spark.dialect"), "sverify._unsupported"),
     "ISSUE_2849": (("sverify_polars", "sverify_spark"), None),
     "ISSUE_3833": (("sverify_polars.engine",), "sverify._unsupported"),
 }

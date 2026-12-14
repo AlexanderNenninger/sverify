@@ -223,7 +223,7 @@ def scan_sql(
             cols += f", CAST(NULL AS VARCHAR) AS {FILE}, CAST(NULL AS BIGINT) AS {POS}"
         return f"SELECT {cols} WHERE FALSE"
     files = "[" + ", ".join(map(lit, scan.files)) + "]"
-    constant = set() if scan.partitions is None else set(scan.partitions.column_names) - {"file"}
+    constant = set(scan.partition_columns())
     if scan.field_ids is None:
         options = "union_by_name = true"
     else:

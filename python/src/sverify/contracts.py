@@ -1747,7 +1747,6 @@ def _prove_once(
         raise _ConditionError(unreadable)
     transform_plan = plan(transform)
     out_cols: list[str] = transform_plan["relations"][0]["root"]["names"]
-    out_types = _output_types(transform, schemas) if counterexamples else None
 
     def names(t: str) -> Sequence[str]:
         return column_names(schemas[t])
@@ -1900,9 +1899,13 @@ def _prove_once(
     # what is searched: for `later`, where this proof searches none.
     missed: list[tuple[int, dict | Sequence[int]]] = []
 
-    def find(
-        target: dict | Sequence[int], budget: int = counterexamples, out_types: Any = out_types
-    ) -> Counterexample | None:
+    @functools.cache
+    def output_types() -> list[Any] | None:
+        # Read on the first search only: a proof that searches none never
+        # pays for them (for SQL, DuckDB's `DESCRIBE`, #3588).
+        return _output_types(transform, schemas)
+
+    def find(target: dict | Sequence[int], budget: int = counterexamples) -> Counterexample | None:
         if not budget:
             missed.append((len(checked), target))
             return None
@@ -1918,7 +1921,7 @@ def _prove_once(
                         "ensures": target,
                         "budget": budget,
                         "references": foreign_keys,
-                        "output_types": out_types,
+                        "output_types": output_types(),
                         "rows": min_rows,
                         "shown": _context.column_types(schemas),
                     },
@@ -2074,10 +2077,9 @@ def _prove_once(
         kept = mentioned()
 
         def fill(budget: int) -> None:
-            types = _output_types(transform, schemas)
             with mentioning(kept or ()):
                 for k, target in missed:
-                    cex = find(target, budget, types)
+                    cex = find(target, budget)
                     report.ensures[k] = replace(report.ensures[k], counterexample=cex)
 
         later.append(fill)

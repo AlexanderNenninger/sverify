@@ -1269,16 +1269,6 @@ where
 
 end Request
 
-/-- The arguments of the plan's aggregate and window measures: where an
-overflow to `±∞` is an issue under every profile (`Request.underReference`). -/
-def _root_.Substrait.Rel.aggArgs : Rel → List Expr
-  | .read _ | .values _ _ => []
-  | .fetch r _ _ | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .distinct r
-  | .unnest r _ => r.aggArgs
-  | .window r _ _ fns => r.aggArgs ++ (WinFn.aggs fns).map (·.arg)
-  | .aggregate r _ ms => r.aggArgs ++ ms.map (·.arg)
-  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.aggArgs ++ b.aggArgs
-
 namespace Request
 
 variable (R : Request)
@@ -1291,16 +1281,26 @@ def wantedKeys : List (List Nat) :=
 def perKeyOf : String → List (List Nat × Nat) :=
   rowsPer ((R.input.getObjVal? "rows_per").toOption.getD (.obj {}))
 
-/-- Is the report the reference's? It is under the reference, and under an
-engine's profile with no report of its own yet, whose request gets the
-reference's report (`underProfile`'s `pending`, ruling 152 F1). Only DuckDB's
-lift (#575) and Substrait's profile have reports of their own, where an
-overflow to `±∞` of a scalar operation is the value and no issue. An aggregate
-measure over doubles keeps it (`Rel.aggArgs`, ruling 200 A4(2)): the engine's
-running sum overflows where the exact sum, which the model gives, does not. -/
+/-- The semantics a request may name whose verdict a native run realizes: SQL lifted
+with the engine's own meaning (D54) and checked under its own profile (ruling 375 S1).
+The one statement of the fact: Python's `NATIVE_VERDICT` is pinned to it
+(`test_duckdb_own_verdict.py`, ruling 451). -/
+def _root_.Substrait.ContractCheck.liftedSemantics : List String := ["duckdb"]
+
+/-- Is the request's plan read under the reference, with its run the portable route? It
+is under the reference, and under an engine whose run is the portable route (Polars,
+Spark, one from outside: ruling 152 F1, ruling 308 V1), though its table may choose
+`INFINITY` at `float_overflow` as well. It is not under a lifted semantics
+(`liftedSemantics`), whose plan means the engine's own values and whose run is native
+(DuckDB's lift, #575, ruling 375), nor for Substrait's own report: there an overflow to
+`±∞` of a scalar operation is the value and no issue, and the rewrite gates
+(`Confirm`, `RunPlan`) stay shut (ruling 152 R1). An aggregate measure over doubles keeps
+the issue (`Rel.aggArgs`, ruling 200 A4(2)): the engine's running sum overflows where the
+exact sum, which the model gives, does not. No engine field states it: an engine from
+outside has no verdict of its own that a native run realizes (ruling 451). -/
 def underReference : Bool :=
-  !["duckdb", "substrait"].contains
-    ((R.input.getObjValAs? String "profile").toOption.getD "reference")
+  let name := (R.input.getObjValAs? String "profile").toOption.getD "reference"
+  name != "substrait" && !liftedSemantics.contains name
 
 /-- Each requested output key, and whether it contains a key the analysis
 derives under `K` (`check_keys_sound`). -/

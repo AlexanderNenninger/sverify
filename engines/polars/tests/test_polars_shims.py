@@ -31,6 +31,7 @@ from sverify.engine import (
 )
 from sverify.ibis_substrait import to_substrait_json
 from sverify_polars import engine as polars_engine
+from sverify_polars import expr as polars_expr
 from sverify_polars import lowering, shims
 
 MIN, MAX = -(2**63), 2**63 - 1
@@ -90,9 +91,9 @@ def test_polars_floors_and_the_lowering_truncates():
     a, b = pl.col("a"), pl.col("b")
     want = [_tdiv(a, b) for a, b in DIVISIONS]
     assert native(df, a // b, a % b) != want
-    div, mod = polars_engine.lowered("idiv", a, b), polars_engine.lowered("imod", a, b)
+    div, mod = polars_expr.lowered("idiv", a, b), polars_expr.lowered("imod", a, b)
     assert native(df, div.cast(pl.Int64), mod.cast(pl.Int64)) == want
-    assert native(df, polars_engine.lowered("imod", pl.lit(MIN), pl.lit(-1))) == [(0,)]
+    assert native(df, polars_expr.lowered("imod", pl.lit(MIN), pl.lit(-1))) == [(0,)]
 
 
 def _tdiv(a: int, b: int) -> tuple[int, int]:
@@ -816,7 +817,7 @@ def _pow(a: int, b: int) -> int | None:
 
 def test_integer_powers_are_native_and_exact():
     df = pl.DataFrame({"a": [a for a, _ in POWERS], "b": [b for _, b in POWERS]})
-    got = df.select(polars_engine._ipow(pl.col("a"), pl.col("b")).alias("p"))["p"].to_list()
+    got = df.select(polars_expr._ipow(pl.col("a"), pl.col("b")).alias("p"))["p"].to_list()
     assert got == [_pow(a, b) for a, b in POWERS]
 
 
@@ -835,7 +836,7 @@ def test_integer_powers_match_lean():
 
 
 #: Days from 0001-01-01 to 9999-12-31 at month ends and leap days.
-DAYS = sorted({polars_engine.DAY_MIN, polars_engine.DAY_MAX, -1, 0, 59, 60, 11016, 11017, 18321,
+DAYS = sorted({polars_expr.DAY_MIN, polars_expr.DAY_MAX, -1, 0, 59, 60, 11016, 11017, 18321,
                -719162 + 30, 2932896 - 30, *range(10950, 11400, 7)})  # fmt: skip
 
 
@@ -846,10 +847,10 @@ def test_month_arithmetic_is_native_and_the_calendars(months):
     df = pl.DataFrame({"d": DAYS + [None]})
     d = pl.col("d")
     out = df.select(
-        a=polars_engine.add_months_days(months, d),
-        m=polars_engine.trunc_days("month", d),
-        q=polars_engine.trunc_days("quarter", d),
-        y=polars_engine.trunc_days("year", d),
+        a=polars_expr.add_months_days(months, d),
+        m=polars_expr.trunc_days("month", d),
+        q=polars_expr.trunc_days("quarter", d),
+        y=polars_expr.trunc_days("year", d),
     )
     dates = df.select(d.cast(pl.Date))["d"]
     want_m = dates.dt.truncate("1mo").cast(pl.Int64).to_list()
@@ -859,7 +860,7 @@ def test_month_arithmetic_is_native_and_the_calendars(months):
     assert out["q"].to_list() == want_q
     assert out["y"].to_list() == want_y
     shifted = df.select(d.cast(pl.Date).dt.offset_by(f"{months}mo").cast(pl.Int64))["d"]
-    inside = [polars_engine.DAY_MIN <= x <= polars_engine.DAY_MAX if x is not None else True
+    inside = [polars_expr.DAY_MIN <= x <= polars_expr.DAY_MAX if x is not None else True
               for x in shifted.to_list()]  # fmt: skip
     for got, want, ok in zip(out["a"].to_list(), shifted.to_list(), inside, strict=True):
         if ok:
@@ -881,7 +882,7 @@ def test_double_division_is_within_two_ulps(n):
     lf = pl.LazyFrame({"x": xs * n})
     out = polars_engine.collect(
         lf.select(
-            q=polars_engine.fdiv(pl.col("x"), pl.lit(49.0)),
+            q=polars_expr.fdiv(pl.col("x"), pl.lit(49.0)),
         )
     )
     for x, (q,) in zip(xs, out.rows()[: len(xs)], strict=True):
@@ -900,9 +901,7 @@ def test_a_constant_expression_divisor_is_the_reciprocal_too():
     since a frame shorter than the thread count divides exactly."""
     rng = random.Random(7)
     xs = [rng.uniform(-1e6, 1e6) for _ in range(20_000)]
-    lf = pl.LazyFrame({"x": xs}).select(
-        q=polars_engine.fdiv(pl.col("x"), pl.lit(7.0) * pl.lit(7.0))
-    )
+    lf = pl.LazyFrame({"x": xs}).select(q=polars_expr.fdiv(pl.col("x"), pl.lit(7.0) * pl.lit(7.0)))
     qs = polars_engine.collect(lf)["q"].to_list()
     assert sum(q != x / 49.0 for q, x in zip(qs, xs, strict=True)) > 0
     assert all(

@@ -366,15 +366,15 @@ def _(ENGINES, alerts, alerts_node, naive, readings):
         _rows[_engine] = sorted(map(repr, _node.to_arrow().to_pylist()))
     assert len({repr(r) for r in _rows.values()}) == 1
 
-    assert naive.to_sql("snowflake").startswith("SELECT")
-    assert alerts_node.to_sql("snowflake").startswith("SELECT")
+    assert naive.to_sql("duckdb").startswith("SELECT")
+    assert alerts_node.to_sql("duckdb").startswith("SELECT")
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The key proved `deterministic`, so `alerts_node.to_sql("snowflake")` gives
+    The key proved `deterministic`, so `alerts_node.to_sql("duckdb")` gives
     the same rows on every run. The plain function has no such proof: its
     node writes the SQL too, with ties open.
 

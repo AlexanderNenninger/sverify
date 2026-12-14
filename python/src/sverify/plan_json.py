@@ -453,7 +453,9 @@ def semantics() -> str:
 #: run realizes only what the engine does, so under these the plan keeps the
 #: core's eager AND and OR (D50): sound for any engine, as it allows more
 #: raises, and exact for DuckDB's projections
-#: (`engines/duckdb/facts/duckdb-exec-short-circuit.json`). Ruling 407.
+#: (`engines/duckdb/facts/duckdb-exec-short-circuit.json`). Ruling 407. The
+#: checker states the list once, as `ContractCheck.liftedSemantics`, and a test
+#: pins this tuple to it (ruling 451).
 NATIVE_VERDICT: tuple[str, ...] = ("duckdb",)
 
 
