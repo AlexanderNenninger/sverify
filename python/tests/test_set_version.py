@@ -25,7 +25,7 @@ def _script():
 
 def _copy(mod, root: Path) -> None:
     """The files `set_version` writes, copied under `root`."""
-    for name in (*mod.PINS, *mod.ACTION):
+    for name in (*mod.PINS, *mod.MINOR, *mod.ACTION):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO / name, root / name)
 
@@ -54,6 +54,7 @@ def test_set_version_moves_every_place_at_once(tmp_path, version):
     _copy(mod, tmp_path)
     mod.set_version(version, tmp_path)
     assert _versions(tmp_path) == {version}
+    assert mod.minor_pins(tmp_path) == dict.fromkeys(mod.MINOR, {mod.minor_range(version)})
 
 
 @needs_repo
@@ -160,3 +161,73 @@ def test_every_file_that_names_the_action_at_a_tag_is_listed():
         check=True,
     ).stdout.split()
     assert set(out) == set(_script().ACTION)
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("0.12.0.dev0", "0.12.0.dev0,<0.13"),
+        ("0.12.0.dev4321+gabc1234", "0.12.0.dev0,<0.13"),
+        ("1.0.0rc1", "1.0.0.dev0,<1.1"),
+        ("1.9.3", "1.9.0.dev0,<1.10"),
+    ],
+)
+def test_the_minor_pin_admits_the_versions_minor_release(version, expected):
+    """A plugin pins the minor release its `PLUGIN_API` comes from, dev
+    releases included, so a copy of the template installs beside main."""
+    assert _script().minor_range(version) == expected
+
+
+@needs_repo
+def test_check_names_a_minor_pin_left_behind(tmp_path):
+    mod = _script()
+    _copy(mod, tmp_path)
+    mod.set_version("1.1.0.dev0", tmp_path)
+    (name,) = mod.MINOR
+    path = tmp_path / name
+    path.write_text(path.read_text().replace("1.1.0.dev0,<1.2", "1.0.0.dev0,<1.1"))
+    assert mod.check(root=tmp_path) == [
+        f"{name}: 1.0.0.dev0,<1.1 where 1.1.0.dev0,<1.2 was expected"
+    ]
+
+
+@needs_repo
+def test_every_versioned_file_is_listed():
+    """Every workspace member's version and every tracked pin of a sverify
+    package is in `PINS` or `MINOR`, so `set_version` moves it with the
+    release."""
+    import subprocess
+    import tomllib
+
+    mod = _script()
+    members = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"]["uv"]["workspace"]
+    assert {f"{m}/pyproject.toml" for m in members["members"]} == set(mod.PINS)
+    pinned = subprocess.run(
+        [
+            "git",
+            "grep",
+            "-l",
+            "-E",
+            r'"sverify(-[a-z]+)?(\[[a-z,]+\])?(==|>=|~=)',
+            "--",
+            "*pyproject.toml",
+        ],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    assert set(pinned) == set(mod.PINS) | set(mod.MINOR)
+
+
+@needs_repo
+def test_the_template_is_built_for_this_plugin_api():
+    """The toysql template's `BUILT_FOR` is the `PLUGIN_API` it imports
+    under: a bump of the API moves the template too, or its import raises
+    for everyone who copies it."""
+    from sverify.profiles import PLUGIN_API
+
+    init = REPO / "docs/templates/engine/toysql/src/sverify_toysql/__init__.py"
+    built_for = re.search(r"(?m)^BUILT_FOR = ([0-9]+)$", init.read_text())
+    assert built_for is not None
+    assert int(built_for[1]) == PLUGIN_API
