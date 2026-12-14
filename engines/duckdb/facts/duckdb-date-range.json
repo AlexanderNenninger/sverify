@@ -161,7 +161,7 @@
     {
       "checked_at": "2026-12-13",
       "method": "probe",
-      "checked_by": "Claude session for the D32 engine check (ruling 448), on homelab: duckdb 2.0.1, Linux x86_64, run 1213-194330-32a198 at commit 3a50e6fbd",
+      "checked_by": "Claude session for the D32 engine check (ruling 448), on homelab: duckdb 2.0.1, Linux x86_64, run 1214-083200-83155a at commit 1011f6bc5",
       "evidence": [
         {
           "file": "python/scripts/probes/timestamp_past_range.py",
@@ -249,7 +249,7 @@
         },
         {
           "sql": "timestamp_past_range.py, duckdb: summary",
-          "observed": "115 cases; the sum as the model's on 106, the day as the model's on 106"
+          "observed": "115 cases. Where the model has a value (94): the sum as the model's on 85, the day on 85. Where the model raises (21): raised on 21"
         },
         {
           "sql": "timestamp_past_range.py, duckdb: bisection from 1970-01-01",
@@ -260,7 +260,7 @@
           "observed": "verified: 0 errors, 0 other issues; reference evaluator: 8 rows; as the model's: True; duckdb: rows as the reference's and the model's: True; polars: rows as the reference's and the model's: True; spark: rows as the reference's and the model's: True"
         }
       ],
-      "notes": "Not covered: a timestamp with a time zone, an interval from a column, and a timestamp that is itself outside 0001 … 9999 before it is moved. The run is of the probe at 3a50e6fbd, before one raise case was relabelled and the summary split into value and raise cases (bf3ee0cc4): of the 115 cases the model has a value on 94 and raises on 21."
+      "notes": "Not covered: a timestamp with a time zone, an interval from a column, and a timestamp that is itself outside 0001 … 9999 before it is moved."
     }
   ],
   "issues": [

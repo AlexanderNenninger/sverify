@@ -179,7 +179,7 @@
     {
       "checked_at": "2026-12-13",
       "method": "probe",
-      "checked_by": "Claude session for the D32 engine check (ruling 448), on homelab: polars 2.2.0, Linux x86_64, run 1213-194330-32a198 at commit 3a50e6fbd",
+      "checked_by": "Claude session for the D32 engine check (ruling 448), on homelab: polars 2.2.0, Linux x86_64, run 1214-083200-83155a at commit 1011f6bc5",
       "evidence": [
         {
           "file": "python/scripts/probes/timestamp_past_range.py",
@@ -267,7 +267,7 @@
         },
         {
           "sql": "timestamp_past_range.py, polars streaming: summary",
-          "observed": "115 cases; the sum as the model's on 115, the day as the model's on 115"
+          "observed": "115 cases. Where the model has a value (94): the sum as the model's on 94, the day on 94. Where the model raises (21): raised on 21"
         },
         {
           "sql": "timestamp_past_range.py, polars in-memory: timestamp 253402300799999999 plus the interval literal 1 (model: sum 253402300800000000, day 2932897)",
@@ -351,14 +351,14 @@
         },
         {
           "sql": "timestamp_past_range.py, polars in-memory: summary",
-          "observed": "115 cases; the sum as the model's on 115, the day as the model's on 115"
+          "observed": "115 cases. Where the model has a value (94): the sum as the model's on 94, the day on 94. Where the model raises (21): raised on 21"
         },
         {
           "sql": "timestamp_past_range.py plan: one verified plan (ts ± 1 microsecond, 1 day and 1,000,000 days, and the date of each, over 8 rows with both ends of the range and a NULL), run through sverify",
           "observed": "verified: 0 errors, 0 other issues; reference evaluator: 8 rows; as the model's: True; duckdb: rows as the reference's and the model's: True; polars: rows as the reference's and the model's: True; spark: rows as the reference's and the model's: True"
         }
       ],
-      "notes": "Not covered: a timestamp with a time zone, an interval from a column, and a timestamp that is itself outside 0001 … 9999 before it is moved. The run is of the probe at 3a50e6fbd, before one raise case was relabelled and the summary split into value and raise cases (bf3ee0cc4): of the 115 cases the model has a value on 94 and raises on 21."
+      "notes": "Not covered: a timestamp with a time zone, an interval from a column, and a timestamp that is itself outside 0001 … 9999 before it is moved."
     }
   ],
   "issues": [
