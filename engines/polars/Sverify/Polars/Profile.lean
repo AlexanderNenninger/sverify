@@ -34,7 +34,7 @@ A plan states the choice it makes: integer `divide` and `modulus` with
 64-bit operands `Expr.floorDivOf` overflows only at `MIN // -1`, where the
 reference raises, and `Expr.floorModOf` cannot overflow (`Polars.floorDiv`).
 `Write` writes them back as the calls, so the translation runs Polars's own
-`//` and `%` (`floor_divide` in `sverify_polars/engine.py`, with guards for a
+`//` and `%` (`floor_divide` in `sverify_polars/expr.py`, with guards for a
 zero divisor and `MIN // -1`), and DuckDB, which has no `FLOOR`, refuses
 them.
 

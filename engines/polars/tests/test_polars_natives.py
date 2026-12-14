@@ -14,6 +14,7 @@ from sverify._lean_eval import inline_tables, lean_rows
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify_polars import engine as E
+from sverify_polars import expr
 
 I64_MIN, I64_MAX = -(2**63), 2**63 - 1
 
@@ -90,8 +91,8 @@ def test_reverse_and_ascii_are_by_code_point():
     """`Text.reverse` and `Text.ascii` (polars-string-natives)."""
     s = _strings()
     df = _frame(s=s)
-    assert _run(df, E.reverse_chars(pl.col("s"))) == [None if v is None else v[::-1] for v in s]
-    assert _run(df, E.first_code_point(pl.col("s"))) == [
+    assert _run(df, expr.reverse_chars(pl.col("s"))) == [None if v is None else v[::-1] for v in s]
+    assert _run(df, expr.first_code_point(pl.col("s"))) == [
         None if v is None else (ord(v[0]) if v else 0) for v in s
     ]
 
@@ -131,7 +132,7 @@ def test_like_of_a_literal_pattern_is_text_like(pattern):
     """`LIKE` with a literal pattern, as one regular expression Polars matches
     (`like_regex`), against `Text.like`'s Python transcription (`_like`)."""
     s = _strings()
-    got = _run(_frame(s=s), pl.col("s").str.contains(E.like_regex(pattern)))
+    got = _run(_frame(s=s), pl.col("s").str.contains(expr.like_regex(pattern)))
     assert got == [None if v is None else _like(v, pattern) for v in s]
 
 
