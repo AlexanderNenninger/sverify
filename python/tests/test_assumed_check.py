@@ -5,7 +5,8 @@ that gives `±∞`) raises in the reference wherever the plan as written
 evaluates it, whatever sits above it (`Rel.HasIssue`). An engine evaluates
 lazily: it prunes a column nothing reads, pushes a filter or a limit below a
 projection, skips one side of a join whose other side is empty and counts
-rows without computing them. A guard inside the plan is then never evaluated.
+rows without computing them. A guard inside the plan is then never evaluated
+(duckdb-unread-raise-skipped, spark-unread-raise-skipped).
 The run checks each assumed issue first, by a statement whose result is the
 verdict (`Report._check_assumed`), on the run's own engine.
 

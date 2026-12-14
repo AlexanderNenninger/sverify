@@ -156,6 +156,11 @@ A report and its routes use these terms:
   raise set is `verify`'s error issues (`Rel.mayIssues`). It is a short list
   of cases, and a precondition or a change to the plan rules out each one.
   [The raise set](rejections.md) lists each case and what rules it out.
+  The reference doesn't fix where a filter runs, so the raise set reads each
+  condition on every row an engine may evaluate it on (`Rel.loose`). A filter
+  or a join's condition doesn't guard what runs above it. For a left join
+  those rows are every pair of rows of its two sides, and every left row
+  padded with NULLs.
 - A refusal is sverify declining an input or a step it cannot vouch for,
   before the plan meets any data. Sverify refuses in three situations:
 

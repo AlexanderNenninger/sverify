@@ -41,7 +41,12 @@ def test_a_jump_of_a_reciprocal_quotient_is_refused_on_polars(name):
     make, _want = JUMPS[name]
     con = connection()
     report = sv.verify(con.table("t").select(q=make(con.table("t"))), requires=REQUIRES)
-    with pytest.raises(sv.errors.RouteError, match="rounds, casts or compares"):
+    # A floor of a quotient names its cause, the divisor Polars may hold as one value
+    # (ruling 441); a cast or a comparison has the generic threshold text.
+    cause = (
+        "may hold as one value" if name == "floor of a quotient" else "rounds, casts or compares"
+    )
+    with pytest.raises(sv.errors.RouteError, match=cause):
         report.run(con, "polars")
 
 

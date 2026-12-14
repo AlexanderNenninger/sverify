@@ -226,7 +226,7 @@ reference:
       - engines.Sharded
 
   - title: ASOF joins
-    desc: Align two time series, each row with the latest earlier row of the other.
+    desc: Align two time series, each left row with the latest right row at or before it.
     contents:
       - asof_join
 

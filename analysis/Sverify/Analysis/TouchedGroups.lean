@@ -1,3 +1,4 @@
+import Sverify.Analysis.Partition
 import Sverify.Analysis.Retention
 
 /-!

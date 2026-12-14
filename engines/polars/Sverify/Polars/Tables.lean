@@ -277,9 +277,9 @@ def Profile.polars.obs : ObsTable := [
   -- (polars-cast-double-to-int, ruling 273).
   (some "cast.num", "float_to_int", (ObsRow.native ["polars-cast-double-to-int"]).proved
     "Rel.polars_sound"),
-  (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
-    precondition := "every divisor of a double division is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
-    note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. The plan does not show a divisor's length (#3690), so the plan's bound is the reciprocal's, `rule_div_recip`, for every double division, IEEE division included (#3691); it is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
+  (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
+    precondition := "every divisor of a double division Polars may hold as one value is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
+    note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
   -- `x ** n` with a literal `n` from 2 to 9 is `n - 1` chained products (polars-ulp-arith,
   -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
   -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).
@@ -298,9 +298,9 @@ def Profile.polars.obs : ObsTable := [
   -- `semantics="polars"`, runs Polars's own `%` on the translated route
   -- (`Profile.polars_fmod`), the divisions by a scalar taking `/`'s class
   -- (polars-scalar-divisor).
-  (some "fp.mod", "division_type", ({ ObsRow.native ["polars-double-modulus", "polars-scalar-divisor", "polars-double-scalar-divisor"] with
+  (some "fp.mod", "division_type", ({ ObsRow.native ["polars-double-modulus", "polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor"] with
     cls := .refused
-    note := "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), and its `/` may take the reciprocal, which the plan does not show (#3690): refused there too (ruling 432)." }).tracking 2544),
+    note := "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), exactly where the divisor is one Polars holds at the frame's height (`Rel.polarsHeld`, polars-materialized-divisor, ruling 441); by any other divisor its `/` takes the reciprocal and the floor may differ by one: refused there, naming the cause." }).tracking 2544),
   -- `x + 0.0`, `x - 0.0` and `0.0 - x` take the literal kernel's shortcut in a morsel of two
   -- rows or more (polars-zero-sign-streaming, polars-zero-add): a zero result is a member of
   -- the class of IEEE's, which morsels pick, so not a function of the inputs (ruling 300),

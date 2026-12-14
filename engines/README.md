@@ -50,7 +50,10 @@ are the record: each row the observation table holds cites every fact at its tab
 and a fact that names rows is `open` exactly when none of its rows cites it
 (`no-finding` and `fixed` facts may go either way). `engine_version` is one of the
 versions the profile was probed at, spelled as the profile spells it (`2.2.0`).
-`python -m sverify_dev.facts` checks all three.
+A fact whose status claims a decision (`decided`, `shimmed`, `workaround`,
+`deviation`) is cited where it is acted on: by a row, or by name in the Lean or
+Python source that acts on it, or in the upstream bug that reports it. A mention in
+the docs alone doesn't count. `python -m sverify_dev.facts` checks all four.
 
 Facts are written by hand from the evidence. A fact's `provenance` lists each
 check: when, by which method and tool, and its evidence (a test at the

@@ -5,10 +5,12 @@ by the source object, by the connection (as an Arrow table) and by the store
 (the sealed copy's Arrow size), and the driver's peak resident memory after
 the first load and after a small change (`ru_maxrss`).
 
-    python -m sverify_dev.input_held ENGINE KIND ROWS [delete] [profile]
+    python -m sverify_dev.input_held ENGINE KIND ROWS [delete] [profile] [read]
 
 The change inserts `CHANGE` rows, or with `delete` deletes `CHANGE` rows the
-input holds (every kind but `append`, whose source only appends).
+input holds (every kind but `append`, whose source only appends). With
+`read`, on Polars, an aggregate over the input's table as the pipeline binds
+it after the change, with its time and the peak it adds (ruling 459, T8).
 
 `KIND` is `delta` (files the engine reads itself), `direct` (a source that
 makes its rows per call and holds no table), `append` (`sverify.io.Source`
@@ -214,7 +216,25 @@ def profile_calls(engine: str, out: list, sampler: Sampler) -> None:
             profiled(store, m, f"{store.__name__}.{m}", sampler, out)
 
 
-def main(engine: str, kind: str, n: int, profile: bool = False, delete: bool = False) -> dict:
+def read_bound(held: object) -> tuple[float, float]:
+    """The seconds and the peak an aggregate over the bound table `held`
+    (a store's state, read through its frame) adds, on Polars."""
+    import polars as pl
+
+    before, started = peak_mb(), time.perf_counter()
+    frame = held.view()  # type: ignore[attr-defined]
+    frame.select(pl.len(), pl.col("qty").sum()).collect(engine="streaming")
+    return time.perf_counter() - started, peak_mb() - before
+
+
+def main(
+    engine: str,
+    kind: str,
+    n: int,
+    profile: bool = False,
+    delete: bool = False,
+    read: bool = False,
+) -> dict:
     if delete and kind == "append":
         raise ValueError("an append source only appends: no delete")
     path = ""
@@ -269,6 +289,9 @@ def main(engine: str, kind: str, n: int, profile: bool = False, delete: bool = F
                 last = rss
     pipe = node._stage.pipe
     held = pipe.con.get("t")
+    read_s = read_mb = None
+    if read and engine == "polars" and hasattr(held, "view"):
+        read_s, read_mb = read_bound(held)
     out = {
         "protocol": "B",
         "engine": engine,
@@ -283,6 +306,8 @@ def main(engine: str, kind: str, n: int, profile: bool = False, delete: bool = F
         "peak_after_change_mb": peak,
         "added_by_change_mb": peak - first,
         "change_refresh_s": seconds,
+        "read_s": read_s,
+        "read_added_mb": read_mb,
     }
     print(json.dumps(out))
     return out
@@ -295,4 +320,5 @@ if __name__ == "__main__":
         int(sys.argv[3]),
         profile="profile" in sys.argv[4:],
         delete="delete" in sys.argv[4:],
+        read="read" in sys.argv[4:],
     )

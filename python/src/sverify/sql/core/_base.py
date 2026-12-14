@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 from sverify import _case_tables, _decimals, _functions, _plan_read, _support, black_box
 from sverify._functions import FixedKind
-from sverify._plan_read import OUTSIDE_DATES, OUTSIDE_TS, TS_MAX, TS_MIN
 from sverify._support import OPEN_COVERAGE
 from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, ISSUE_3833, unstated_sort
 from sverify._unsupported import Unsupported as _Unsupported
@@ -915,7 +914,7 @@ class Dialect:
         """`a op b` of decimals or integers (of kinds `kinds`), exactly, as a
         `DECIMAL(p, s)`. A product widens `a` (of scale `sa`) to 38 digits
         first, so that the engine's own result type cannot overflow before the
-        portable profile's."""
+        portable profile's (duckdb-decimal-int-literal-digits)."""
         if op == "*":
             a = self.cast(a, Dec(38, sa))
         return self.cast(f"({a} {op} {b})", k)
@@ -6630,6 +6629,36 @@ class _Writer:
         fail = d.raise_(f"date_trunc to a {unit} {OUTSIDE_TS}", ts, "time", "overflow")
         return d.case_when(f"({ts} > {hi} OR {ts} < {lo})", fail, t)
 
+    def ts_sum(self, ts: str, us: str, sub: bool, r: str) -> str:
+        """`r`, the timestamp `ts ± us` (`us` a count of microseconds), raising
+        where the sum leaves ±(2⁶³ − 2) µs or the count subtracted is −2⁶³ (D82).
+        DuckDB raises at two of those counts and Spark holds them as values, so
+        the check is written for both."""
+        d = self.d
+        if not d.guards:
+            return r
+        # In 20 digits, so that the sum itself never overflows before the check.
+        # A dialect without decimals keeps the BIGINT sum, which its engine may
+        # overflow before the check: DuckDB and Spark have decimals, and a new
+        # dialect without them needs a wide sum of its own here.
+        wide = (lambda x: d.cast(x, Dec(20, 0))) if d.decimals else (lambda x: x)
+        total = f"({wide(d.time_micros(ts))} {'-' if sub else '+'} {wide(us)})"
+        lo, hi = d.int_lit(TS_COUNT_MIN), d.int_lit(TS_COUNT_MAX)
+        cond = f"{total} NOT BETWEEN {lo} AND {hi}"
+        if sub:
+            cond = f"({us}) = {d.int_lit(TS_COUNT_MIN - 2)} OR {cond}"
+        fail = d.raise_("a timestamp past ±(2⁶³ − 2) microseconds", ts, "time", "wraps")
+        return d.case_when(f"({cond})", fail, r)
+
+    def ts_interval(self, ts: str, iv: str, sub: bool, r: str) -> str:
+        """`ts_sum` of a timestamp and an interval, where the dialect counts an
+        interval's microseconds; a dialect that cannot is written as before."""
+        try:
+            us = self.d.interval_micros(iv)
+        except Unsupported:
+            return r
+        return self.ts_sum(ts, us, sub, r)
+
     def ts_only(self, ts: str, r: str, what: str, kind: Kind) -> str:
         """`r`, raising where the timestamp `ts` is outside the portable profile's
         timestamps (D32)."""
@@ -6932,15 +6961,16 @@ class _Writer:
             # interval is written (`Time`: intervals are integers).
             t, n = (a, b) if ka == "time" else (b, a)
             us = self.int_operand(n, ref, cols, "adding to a timestamp")
-            return d.time_add_micros(self.expr(t, ref, cols, "time"), us, op == "sub")
+            ts = self.expr(t, ref, cols, "time")
+            return self.ts_sum(ts, us, op == "sub", d.time_add_micros(ts, us, op == "sub"))
         sa, sb = self.expr(a, ref, cols, ka or kb), self.expr(b, ref, cols, kb or ka)
         match op, ka or kb, kb or ka:
             case "add", "time", "interval":
-                return d.time_add_interval(sa, sb)
+                return self.ts_interval(sa, sb, False, d.time_add_interval(sa, sb))
             case "add", "interval", "time":
-                return d.time_add_interval(sb, sa)
+                return self.ts_interval(sb, sa, False, d.time_add_interval(sb, sa))
             case "sub", "time", "interval":
-                return d.time_sub_interval(sa, sb)
+                return self.ts_interval(sa, sb, True, d.time_sub_interval(sa, sb))
             case "sub", "time", "time":
                 return d.time_diff(sa, sb)
             case "add", "interval", "interval":
@@ -6948,6 +6978,14 @@ class _Writer:
             case "sub", "interval", "interval":
                 return d.interval_sub(sa, sb)
         raise WriterUnsupported(f"{ka} {sym} {kb} is not supported")
+
+
+DAY_MIN, DAY_MAX = _plan_read.DAY_MIN, _plan_read.DAY_MAX
+TS_MIN, TS_MAX = _plan_read.TS_MIN, _plan_read.TS_MAX
+TS_COUNT_MIN, TS_COUNT_MAX = _plan_read.TS_COUNT_MIN, _plan_read.TS_COUNT_MAX
+#: What leaving the portable profile's dates or timestamps is called in an error.
+OUTSIDE_DATES = "outside the portable profile's dates (0001-01-01 to 9999-12-31)"
+OUTSIDE_TS = "outside the portable profile's timestamps (0001-01-01 to 9999-12-31)"
 
 
 #: `LIKE` pattern of a string with a vertical tab in it.

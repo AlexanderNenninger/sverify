@@ -29,7 +29,7 @@ import pyarrow.compute as pc
 import sqlglot as sg
 import sqlglot.expressions as sge
 
-from sverify import _context, _engines, _stages
+from sverify import _context, _engines, _plan_read, _stages
 from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.checker_path` and others)
     _CHECKER,
     _REBUILD,
@@ -44,7 +44,7 @@ from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.chec
 )
 from sverify._dialect import DialectDifference
 from sverify._keys import canonical_key
-from sverify._plan_read import DAY_MAX, DAY_MIN, TS_MAX, TS_MIN, objects
+from sverify._plan_read import objects
 from sverify._scan import Native, Resident, Scan
 from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
@@ -1045,6 +1045,8 @@ def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
     con.put(name, table)
 
 
+_DAY_MIN, _DAY_MAX = _plan_read.DAY_MIN, _plan_read.DAY_MAX
+_TS_MIN, _TS_MAX = _plan_read.TS_MIN, _plan_read.TS_MAX
 _PER_UNIT = {"s": 1_000_000, "ms": 1000, "us": 1}
 
 
@@ -1054,13 +1056,13 @@ def _calendar_range(t: pa.DataType) -> tuple[pa.DataType, int, int, str] | None:
     None for other types, and for nanosecond timestamps, which reach only
     1677 to 2262."""
     if pa.types.is_date32(t):
-        return pa.int32(), DAY_MIN, DAY_MAX, "dates"
+        return pa.int32(), _DAY_MIN, _DAY_MAX, "dates"
     if pa.types.is_date64(t):
         ms = 86_400_000
-        return pa.int64(), DAY_MIN * ms, (DAY_MAX + 1) * ms - 1, "dates"
+        return pa.int64(), _DAY_MIN * ms, (_DAY_MAX + 1) * ms - 1, "dates"
     if pa.types.is_timestamp(t) and t.unit in _PER_UNIT:
         k = _PER_UNIT[t.unit]
-        return pa.int64(), -(-TS_MIN // k), TS_MAX // k, "timestamps"
+        return pa.int64(), -(-_TS_MIN // k), _TS_MAX // k, "timestamps"
     return None
 
 

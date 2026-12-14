@@ -234,56 +234,14 @@ theorem mem_leftJoinRow {on : Expr} {n : Nat} {ys : Relation} {x row : Row} :
         obtain ⟨y, hy, rfl⟩ := List.mem_map.mp ha
         simp [hn y hy]
 
-mutual
-/-- `loose` keeps all the rows: no left join's right side loses a filter. -/
+/-- `loose` keeps all the rows. -/
 def Rel.looseSub : Rel → Bool
   | .read _ | .values _ _ => true
   | .fetch r _ _ | .window r _ _ _ | .aggregate r _ _ | .filter r _ | .project r _ | .emit r _
   | .orderBy r _ | .distinct r => r.looseSub
-  | .cross a b | .unionAll a b | .join a b .inner _ | .semi a b _ _ => a.looseSub && b.looseSub
-  | .join a b .left _ => a.looseSub && b.looseExact
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.looseSub && b.looseSub
   -- Guards are not eliminated through an `UNNEST`.
   | .unnest _ _ => false
-
-/-- `loose` gives the same rows (as a set), and keeps all the rows below. -/
-def Rel.looseExact : Rel → Bool
-  | .read _ | .values _ _ => true
-  -- `loose` leaves these alone; their inputs must allow guard elimination too.
-  | .fetch r _ _ | .window r _ _ _ | .aggregate r _ _ => r.looseSub
-  | .project r _ | .emit r _ | .orderBy r _ => r.looseExact
-  | .cross a b | .unionAll a b | .join a b .left _ => a.looseExact && b.looseExact
-  -- `DISTINCT` keeps one member of each class of rows up to canonical codes
-  -- (D31), so as a set its rows can be fewer than its input's.
-  | .filter _ _ | .join _ _ .inner _ | .semi _ _ _ _ | .unnest _ _ | .distinct _ => false
-end
-
-theorem Rel.looseExact_mem {cat : Catalog} :
-    ∀ {r : Rel}, r.looseExact = true → ∀ row, row ∈ r.loose.eval cat ↔ row ∈ r.eval cat
-  | .read _, _, _ | .values _ _, _, _ | .fetch _ _ _, _, _ | .window _ _ _ _, _, _
-  | .aggregate _ _ _, _, _ => .rfl
-  | .filter _ _, h, _ | .join _ _ .inner _, h, _ | .semi _ _ _ _, h, _ | .unnest _ _, h, _
-  | .distinct _, h, _ => by
-    simp [looseExact] at h
-  | .project r es, h, row => by
-    simp only [loose, eval, List.mem_map]
-    exact ⟨fun ⟨x, hx, e⟩ => ⟨x, (looseExact_mem (r := r) h x).mp hx, e⟩,
-      fun ⟨x, hx, e⟩ => ⟨x, (looseExact_mem (r := r) h x).mpr hx, e⟩⟩
-  | .emit r m, h, row => by
-    simp only [loose, eval, List.mem_map]
-    exact ⟨fun ⟨x, hx, e⟩ => ⟨x, (looseExact_mem (r := r) h x).mp hx, e⟩,
-      fun ⟨x, hx, e⟩ => ⟨x, (looseExact_mem (r := r) h x).mpr hx, e⟩⟩
-  | .orderBy r _, h, row => by
-    simp only [loose, eval, List.mem_mergeSort]; exact looseExact_mem (r := r) h row
-  | .cross a b, h, row => by
-    simp only [looseExact, Bool.and_eq_true] at h
-    simp only [loose, eval, mem_crossRows, looseExact_mem h.1, looseExact_mem h.2]
-  | .unionAll a b, h, row => by
-    simp only [looseExact, Bool.and_eq_true] at h
-    simp only [loose, eval, List.mem_append, looseExact_mem h.1, looseExact_mem h.2]
-  | .join a b .left on, h, row => by
-    simp only [looseExact, Bool.and_eq_true] at h
-    simp only [loose, ↓eval_filter_true, ↓arity_filter, eval, List.mem_flatMap, mem_leftJoinRow,
-      loose_arity, looseExact_mem h.1, looseExact_mem h.2]
 
 theorem Rel.mem_loose {cat : Catalog} :
     ∀ {r : Rel}, r.looseSub = true → ∀ row ∈ r.eval cat, row ∈ r.loose.eval cat
@@ -329,23 +287,12 @@ theorem Rel.mem_loose {cat : Catalog} :
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [eval, List.mem_flatMap] at h
     obtain ⟨x, hx, h⟩ := h
-    simp only [loose, ↓eval_filter_true, ↓arity_filter, eval, List.mem_flatMap, loose_arity,
-      mem_leftJoinRow, looseExact_mem hs.2]
-    exact ⟨x, mem_loose hs.1 x hx, mem_leftJoinRow.mp h⟩
-
-omit [Boxes.Ambient] in
-theorem Rel.looseExact_sub : ∀ {r : Rel}, r.looseExact = true → r.looseSub = true
-  | .read _, _ | .values _ _, _ => rfl
-  | .fetch _ _ _, h | .window _ _ _ _, h | .aggregate _ _ _, h => h
-  | .filter _ _, h | .join _ _ .inner _, h | .semi _ _ _ _, h => by simp [looseExact] at h
-  | .project r _, h | .emit r _, h | .orderBy r _, h => looseExact_sub (r := r) h
-  | .distinct _, h => by simp [looseExact] at h
-  | .cross a b, h | .unionAll a b, h => by
-    simp only [looseExact, Bool.and_eq_true] at h
-    simp only [looseSub, looseExact_sub h.1, looseExact_sub h.2, Bool.and_self]
-  | .join a b .left _, h => by
-    simp only [looseExact, Bool.and_eq_true] at h
-    simp only [looseSub, looseExact_sub h.1, h.2, Bool.and_self]
+    simp only [loose, eval, List.mem_append, mem_crossRows, List.mem_flatMap, loose_arity]
+    rcases mem_leftJoinRow.mp h with ⟨y, hy, -, rfl⟩ | ⟨-, rfl⟩
+    · exact .inl ⟨x, mem_loose hs.1 x hx, y, mem_loose hs.2 y hy, rfl⟩
+    · -- An unmatched row is the loose left row padded by the join on `FALSE`.
+      refine .inr ⟨x, mem_loose hs.1 x hx, mem_leftJoinRow.mpr (.inr ⟨fun y _ => ?_, rfl⟩)⟩
+      simp [Expr.eval, Value.isTrue]
 
 theorem Rel.mem_loose_if {cat : Catalog} {r : Rel} (hs : r.looseSub = true) (u : Bool) {row : Row}
     (h : row ∈ r.eval cat) : row ∈ (if u then r.loose else r).eval cat := by
@@ -405,13 +352,12 @@ theorem Rel.evalI_eq {I : Impl} (hI : I.Faithful) {cat : Catalog} :
   | _, .join a b .left on, hs, h => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [eval, evalI_eq hI (u := true) (r := a) hs.1 fun p hp => h p (.inl hp)]
-    have hbi : b.eval cat I = b.eval cat := by
-      refine evalI_eq hI (u := true) (r := b) ?_ fun p hp => h p (.inr (.inl hp))
-      exact looseExact_sub hs.2
+    have hbi : b.eval cat I = b.eval cat :=
+      evalI_eq hI (u := true) (r := b) hs.2 fun p hp => h p (.inr (.inl hp))
     rw [hbi]
     exact flatMap_congr fun x hx => leftJoinRowI_eq fun y hy =>
       Expr.evalI_eq_of hI fun p hp => h p (.inr (.inr ⟨x, mem_loose hs.1 x hx, y,
-        (looseExact_mem hs.2 y).mpr hy, hp⟩))
+        mem_loose hs.2 y hy, hp⟩))
   | _, .semi a b _ on, hs, h => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [eval, evalI_eq hI (u := true) (r := a) hs.1 fun p hp => h p (.inl hp),
@@ -723,16 +669,14 @@ theorem Rel.evalG_marks :
       hsm.2 (contains_zero_ite hc) (mem_loose hs.1 x hx) (mem_loose hs.2 y hy)]
   | _, .join a b .left on, hwf, hsm, hs => by
     simp only [looseSub, Bool.and_eq_true] at hs
-    have hbs := looseExact_sub hs.2
     simp only [evalG, marks, Marks.input, Marks.slots, List.getD_cons_zero, List.getD_cons_succ,
       eval, evalG_marks (u := true) (r := a) hwf.1 hsm.1 hs.1,
-      evalG_marks (u := true) (r := b) hwf.2.1 hsm.2 hbs]
+      evalG_marks (u := true) (r := b) hwf.2.1 hsm.2 hs.2]
     refine flatMap_congr fun x hx => ?_
     split
     · rename_i hc
       exact leftJoinRowI_eq fun y hy => Expr.evalI_of_safe_cond hcat hA hF hT hI hwf.1 hwf.2.1
-        hsm.1 hsm.2 hc (mem_loose hs.1 x hx)
-        ((looseExact_mem hs.2 y).mpr hy)
+        hsm.1 hsm.2 hc (mem_loose hs.1 x hx) (mem_loose hs.2 y hy)
     · rfl
   | _, .semi a b _ on, hwf, hsm, hs => by
     simp only [looseSub, Bool.and_eq_true] at hs

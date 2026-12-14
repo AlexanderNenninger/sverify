@@ -1,4 +1,3 @@
-import Sverify.Engines.ApproxBasis
 import Sverify.Engines.ProfileReportCases
 import Sverify.Engines.ApproxTable
 
@@ -55,26 +54,16 @@ theorem Rel.hasIssueAllI_of_hitsAllI {vt : ProfileTable} {cat : Catalog} {os : L
       exact ⟨p, .inl hp⟩
     · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos u (r := b) hl.2 hab.2 h
       exact ⟨p, .inr hp⟩
-  | _, .join a b ty on, hl, hab, h => by
-    simp only [Rel.issueAbsorbs, Bool.and_eq_true] at hab
-    -- The right side's loose rows: all of them (inner), or the same set (left).
-    have hb : b.looseSubI = true ∧ ∀ {y : Relation}, b.AllowedI vt Impl.lean cat y →
-        ∃ y', b.loose.AllowedI vt Impl.lean cat y' ∧ ∀ row ∈ y, row ∈ y' := by
-      cases ty
-      · simp only [Rel.looseSubI, Bool.and_eq_true] at hl
-        exact ⟨hl.2, fun hy => Rel.sub_looseI hl.2 hy⟩
-      · simp only [Rel.looseSubI, Bool.and_eq_true] at hl
-        exact ⟨hl.2, fun hy => by
-          obtain ⟨y', hy', hiff⟩ := Rel.looseExact_memI hl.1.2 hy
-          exact ⟨y', hy', fun row h => (hiff row).mpr h⟩⟩
-    have ha : a.looseSubI = true := by cases ty <;> simp_all [Rel.looseSubI]
+  | _, .join a b _ on, hl, hab, h => by
+    simp only [Rel.looseSubI, Rel.issueAbsorbs, Bool.and_eq_true] at hl hab
+    obtain ⟨ha, hb⟩ := hl
     rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
     · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos true (r := a) ha hab.1 h
       exact ⟨p, .inl hp⟩
-    · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos true (r := b) hb.1 hab.2 h
+    · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos true (r := b) hb hab.2 h
       exact ⟨p, .inr (.inl hp)⟩
     · obtain ⟨x', hx', hxs⟩ := Rel.sub_looseI ha hx
-      obtain ⟨y', hy', hys⟩ := hb.2 hy
+      obtain ⟨y', hy', hys⟩ := Rel.sub_looseI hb hy
       obtain ⟨p, hp⟩ := Expr.issues_of_hits hos hh
       exact ⟨p, .inr (.inr (.inl ⟨x', hx', y', hy', xr, hxs xr hxr, yr, hys yr hyr, hp⟩))⟩
   | _, .semi a b _ on, hl, hab, h => by
@@ -531,86 +520,6 @@ theorem ProfileTable.approx_nearRef {u : ProfileTable} {cat : Catalog} {tk : Str
     rw [ProfileTable.approx_allows_of_not_mem ho] at hb
     exact ⟨b, hb, by simp [behaviourLe]⟩
 
-/-! ## No hits, together -/
-
-theorem Rel.not_hitsAllI_append {vt : ProfileTable} {cat : Catalog} {os os' : List String} :
-    ∀ {r : Rel}, ¬r.HitsAllI vt cat os → ¬r.HitsAllI vt cat os' →
-      ¬r.HitsAllI vt cat (os ++ os')
-  | .read _, _, _, h | .values _ _, _, _, h => h.elim
-  | .filter r _, h1, h2, h | .project r _, h1, h2, h => by
-    rcases h with h | ⟨i, hi, rest⟩
-    · exact not_hitsAllI_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · first
-      | (obtain ⟨row, hrow, hh⟩ := rest
-         rcases Expr.hits_append hh with hh | hh
-         · exact h1 (.inr ⟨i, hi, row, hrow, hh⟩)
-         · exact h2 (.inr ⟨i, hi, row, hrow, hh⟩))
-      | (obtain ⟨row, hrow, e, he, hh⟩ := rest
-         rcases Expr.hits_append hh with hh | hh
-         · exact h1 (.inr ⟨i, hi, row, hrow, e, he, hh⟩)
-         · exact h2 (.inr ⟨i, hi, row, hrow, e, he, hh⟩))
-  | .emit r _, h1, h2, h | .fetch r _ _, h1, h2, h | .orderBy r _, h1, h2, h
-  | .distinct r, h1, h2, h | .unnest r _, h1, h2, h => not_hitsAllI_append (r := r) h1 h2 h
-  | .cross a b, h1, h2, h | .unionAll a b, h1, h2, h => by
-    rcases h with h | h
-    · exact not_hitsAllI_append (r := a) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · exact not_hitsAllI_append (r := b) (fun h' => h1 (.inr h')) (fun h' => h2 (.inr h')) h
-  | .join a b _ _, h1, h2, h | .semi a b _ _, h1, h2, h => by
-    rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
-    · exact not_hitsAllI_append (r := a) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · exact not_hitsAllI_append (r := b) (fun h' => h1 (.inr (.inl h'))) (fun h' => h2 (.inr (.inl h'))) h
-    · rcases Expr.hits_append hh with hh | hh
-      · exact h1 (.inr (.inr ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩))
-      · exact h2 (.inr (.inr ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩))
-  | .window r _ _ _, h1, h2, h => by
-    rcases h with h | ⟨i, hi, m, hm, s, hs, hh⟩
-    · exact not_hitsAllI_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · rcases InScope.append hh with hh | hh
-      · exact h1 (.inr ⟨i, hi, m, hm, s, hs, hh⟩)
-      · exact h2 (.inr ⟨i, hi, m, hm, s, hs, hh⟩)
-  | .aggregate r _ _, h1, h2, h => by
-    rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, hg, hh⟩⟩
-    · exact not_hitsAllI_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · rcases Expr.hits_append hh with hh | hh
-      · exact h1 (.inr ⟨i, hi, .inl ⟨row, hrow, e, he, hh⟩⟩)
-      · exact h2 (.inr ⟨i, hi, .inl ⟨row, hrow, e, he, hh⟩⟩)
-    · rcases InScope.append hh with hh | hh
-      · exact h1 (.inr ⟨i, hi, .inr ⟨m, hm, s, hg, hh⟩⟩)
-      · exact h2 (.inr ⟨i, hi, .inr ⟨m, hm, s, hg, hh⟩⟩)
-
-theorem Rel.not_hitsAllI_nil {vt : ProfileTable} {cat : Catalog} : ∀ {r : Rel}, ¬r.HitsAllI vt cat []
-  | .read _, h | .values _ _, h => h.elim
-  | .filter r _, h => by
-    rcases h with h | ⟨_, -, _, -, hh⟩
-    · exact not_hitsAllI_nil (r := r) h
-    · exact Expr.not_hits_nil hh
-  | .project r _, h => by
-    rcases h with h | ⟨_, -, _, -, _, -, hh⟩
-    · exact not_hitsAllI_nil (r := r) h
-    · exact Expr.not_hits_nil hh
-  | .emit r _, h | .fetch r _ _, h | .orderBy r _, h | .distinct r, h | .unnest r _, h =>
-    not_hitsAllI_nil (r := r) h
-  | .cross a b, h | .unionAll a b, h => by
-    rcases h with h | h
-    · exact not_hitsAllI_nil (r := a) h
-    · exact not_hitsAllI_nil (r := b) h
-  | .join a b _ _, h | .semi a b _ _, h => by
-    rcases h with h | h | ⟨_, _, -, -, _, -, _, -, hh⟩
-    · exact not_hitsAllI_nil (r := a) h
-    · exact not_hitsAllI_nil (r := b) h
-    · exact Expr.not_hits_nil hh
-  | .window r _ _ _, h => by
-    rcases h with h | ⟨_, -, _, -, _, -, ⟨_, -, _, -, _, -, ho, -⟩⟩
-    · exact not_hitsAllI_nil (r := r) h
-    · exact List.not_mem_nil ho
-  | .aggregate r _ _, h => by
-    rcases h with h | ⟨_, -, ⟨_, -, _, -, hh⟩ | ⟨_, -, _, -, ⟨_, -, _, -, _, -, ho, -⟩⟩⟩
-    · exact not_hitsAllI_nil (r := r) h
-    · exact Expr.not_hits_nil hh
-    · exact List.not_mem_nil ho
-
-
-
 /-! ## The decision, toward the approximate table -/
 
 /-- The options `r` reads at which `u` allows a behaviour `approx u` does not. -/
@@ -619,8 +528,9 @@ def Rel.untransferredA (u : ProfileTable) (r : Rel) : List String :=
 
 /-- `Rel.absorbers`, with the analysis over the approximate results: the issue analysis
 with `approx := true` and C2's loose rows (`Rel.looseSubI`), and the non-empty
-absorber's (`Rel.nonEmptyAbsorbsA`), and the no-list basis for a plan none of whose measures
-may take any value (`Rel.anyValueFree`, ruling 361). -/
+absorber's (`Rel.nonEmptyAbsorbsA`), the no-list basis for a plan none of whose measures
+may take any value (`Rel.anyValueFree`, ruling 361), and the nonzero-divisor basis, which
+reads no result (ruling 458). -/
 def Rel.absorbersA (r : Rel) (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) (tk : String → List Kind) (os : List String) : Absorbers where
   issues := r.mayIssuesA cat A F T true false == [] && r.looseSubI &&
@@ -628,6 +538,7 @@ def Rel.absorbersA (r : Rel) (cat : Catalog) (A : String → List AVal) (F : Str
   noDouble := !r.mayDouble cat tk
   nonEmpty := r.nonEmptyAbsorbsA cat A F T
   noList := !r.mayList cat tk && r.anyValueFree
+  nonzeroDiv := os.contains "on_division_by_zero" && r.divisorsNonzero
 
 /-- **The decision is sound, toward the approximate table**: where every option `r` reads
 that `u` moves off `approx u` has a basis read on `approx u`'s results, a result `u` allows
@@ -650,7 +561,8 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
   let osD := a.byNoDouble os
   let osE := a.byNonEmpty os
   let osL := a.byNoList os
-  have hsub : ∀ o ∈ os, o ∈ osI ++ (osD ++ (osE ++ osL)) := fun o ho => by
+  let osZ := a.byNonzeroDiv os
+  have hsub : ∀ o ∈ os, o ∈ osI ++ (osD ++ (osE ++ (osL ++ osZ))) := fun o ho => by
     have hs := List.all_eq_true.mp hb o ho
     unfold Absorbers.basis at hs
     by_cases h1 : a.issues = true ∧ o ∈ issueOptions
@@ -675,23 +587,32 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
       cases h : a.nonEmpty <;> simp_all
     rw [e3] at hs; simp only [Bool.false_eq_true, ↓reduceIte] at hs
     by_cases h4 : a.noList = true ∧ o ∈ listOptions
-    · refine List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _ ?_))
+    · refine List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _
+        (List.mem_append_left _ ?_)))
       simp only [osL, Absorbers.byNoList, h4.1, ↓reduceIte]
       exact List.mem_filter.mpr ⟨ho, by simpa using h4.2⟩
     have e4 : (a.noList && decide (o ∈ listOptions)) = false := by
       cases h : a.noList <;> simp_all
-    rw [e4] at hs; simp at hs
-  have hos : ScopedOnly (osI ++ (osD ++ (osE ++ osL))) := fun o ho => by
-    simp only [osI, osD, osE, osL, Absorbers.byIssues, Absorbers.byNoDouble, Absorbers.byNonEmpty,
-      Absorbers.byNoList, List.mem_append] at ho
+    rw [e4] at hs; simp only [Bool.false_eq_true, ↓reduceIte] at hs
+    by_cases h5 : a.nonzeroDiv = true ∧ o = "on_division_by_zero"
+    · refine List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _
+        (List.mem_append_right _ ?_)))
+      simp only [osZ, Absorbers.byNonzeroDiv, h5.1, ↓reduceIte]
+      exact List.mem_filter.mpr ⟨ho, by simp [h5.2]⟩
+    have e5 : (a.nonzeroDiv && o == "on_division_by_zero") = false := by
+      cases h : a.nonzeroDiv <;> simp_all
+    rw [e5] at hs; simp at hs
+  have hos : ScopedOnly (osI ++ (osD ++ (osE ++ (osL ++ osZ)))) := fun o ho => by
+    simp only [osI, osD, osE, osL, osZ, Absorbers.byIssues, Absorbers.byNoDouble,
+      Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzeroDiv, List.mem_append] at ho
     have key : o ∈ issueOptions ∨ o ∈ doubleOptions ∨ o = "empty_group_aggregates" ∨
-        o ∈ listOptions := by
-      rcases ho with ho | ho | ho | ho <;> split at ho <;> simp_all
-    rcases key with h | h | rfl | h <;>
+        o ∈ listOptions ∨ o = "on_division_by_zero" := by
+      rcases ho with ho | ho | ho | ho | ho <;> split at ho <;> simp_all
+    rcases key with h | h | rfl | h | rfl <;>
       (try simp only [issueOptions, doubleOptions, listOptions, List.mem_cons, List.not_mem_nil,
         or_false] at h) <;>
       (try rcases h with rfl | rfl | rfl | rfl | rfl | rfl) <;> (try subst h) <;> decide
-  have hl : ∀ p ∈ r.reads, p.2.1 ∉ osI ++ (osD ++ (osE ++ osL)) → u.LeAt u.approx p :=
+  have hl : ∀ p ∈ r.reads, p.2.1 ∉ osI ++ (osD ++ (osE ++ (osL ++ osZ))) → u.LeAt u.approx p :=
     fun p hp hn => by
       by_cases hle : u.leAtB u.approx p = true
       · exact ProfileTable.leAt_of_leAtB hle
@@ -738,8 +659,15 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
         (Rel.anyValueIn_of_free _ hlst.2)
     · have : osL = [] := by simp [osL, Absorbers.byNoList, hlst]
       rw [this]; exact Rel.not_hitsAllI_nil
+  have hnZ : ¬r.HitsAllI u.approx cat osZ := by
+    by_cases hz : a.nonzeroDiv = true
+    · simp only [a, Rel.absorbersA, Bool.and_eq_true] at hz
+      exact Rel.not_hitsAllI_of_divisorsNonzero
+        (fun o ho => by simp [osZ, Absorbers.byNonzeroDiv, a, Rel.absorbersA, hz] at ho; exact ho.2.2) hz.2
+    · have : osZ = [] := by simp [osZ, Absorbers.byNonzeroDiv, hz]
+      rw [this]; exact Rel.not_hitsAllI_nil
   exact Rel.allowedI_target_of_unreached (ProfileTable.approx_unreached hos) hl
     (Rel.not_hitsAllI_append hnI (Rel.not_hitsAllI_append hnD
-      (Rel.not_hitsAllI_append hnE hnL))) h
+      (Rel.not_hitsAllI_append hnE (Rel.not_hitsAllI_append hnL hnZ)))) h
 
 end Substrait

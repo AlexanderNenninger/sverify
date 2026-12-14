@@ -48,7 +48,8 @@ if TYPE_CHECKING:
 #: `to_sql` writes for date arithmetic (one 51 kB query of
 #: `tests/test_backends.py`) left about 740 MB of a 1 GB driver heap in it,
 #: and later queries failed with `AGGREGATE_OUT_OF_MEMORY` or could not
-#: broadcast. Flushing it at 10 % of the heap keeps it near 100 MB.
+#: broadcast. Flushing it at 10 % of the heap keeps it near 100 MB
+#: (spark-exec-parser-cache).
 LOCAL_CONF: dict[str, str] = {
     "spark.ui.enabled": "false",
     "spark.sql.shuffle.partitions": "2",
