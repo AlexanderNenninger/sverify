@@ -4519,8 +4519,9 @@ def _float_call(name: str, args: list[Expr]) -> Expr:
             return Bin("fmod", a, b)
         case (("subtract" | "negate"), [a]):
             return Un("fneg", a)
-        case "abs", [a]:
-            return If(Bin("lt", a, Lit(0.0, "float")), Un("fneg", a), a)
+        case "abs", [a]:  # `Expr.absOf` (D57): a zero of either sign is `0.0`.
+            z = Lit(0.0, "float")
+            return If(Bin("lt", a, z), Un("fneg", a), If(Bin("eq", a, z), z, a))
         case "power", [a, b]:
             return Bin("fpow", a, b)
         case "floor", [a]:
