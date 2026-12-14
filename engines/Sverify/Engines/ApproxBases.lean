@@ -54,26 +54,16 @@ theorem Rel.hasIssueAllI_of_hitsAllI {vt : ProfileTable} {cat : Catalog} {os : L
       exact ⟨p, .inl hp⟩
     · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos u (r := b) hl.2 hab.2 h
       exact ⟨p, .inr hp⟩
-  | _, .join a b ty on, hl, hab, h => by
-    simp only [Rel.issueAbsorbs, Bool.and_eq_true] at hab
-    -- The right side's loose rows: all of them (inner), or the same set (left).
-    have hb : b.looseSubI = true ∧ ∀ {y : Relation}, b.AllowedI vt Impl.lean cat y →
-        ∃ y', b.loose.AllowedI vt Impl.lean cat y' ∧ ∀ row ∈ y, row ∈ y' := by
-      cases ty
-      · simp only [Rel.looseSubI, Bool.and_eq_true] at hl
-        exact ⟨hl.2, fun hy => Rel.sub_looseI hl.2 hy⟩
-      · simp only [Rel.looseSubI, Bool.and_eq_true] at hl
-        exact ⟨hl.2, fun hy => by
-          obtain ⟨y', hy', hiff⟩ := Rel.looseExact_memI hl.1.2 hy
-          exact ⟨y', hy', fun row h => (hiff row).mpr h⟩⟩
-    have ha : a.looseSubI = true := by cases ty <;> simp_all [Rel.looseSubI]
+  | _, .join a b _ on, hl, hab, h => by
+    simp only [Rel.looseSubI, Rel.issueAbsorbs, Bool.and_eq_true] at hl hab
+    obtain ⟨ha, hb⟩ := hl
     rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
     · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos true (r := a) ha hab.1 h
       exact ⟨p, .inl hp⟩
-    · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos true (r := b) hb.1 hab.2 h
+    · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos true (r := b) hb hab.2 h
       exact ⟨p, .inr (.inl hp)⟩
     · obtain ⟨x', hx', hxs⟩ := Rel.sub_looseI ha hx
-      obtain ⟨y', hy', hys⟩ := hb.2 hy
+      obtain ⟨y', hy', hys⟩ := Rel.sub_looseI hb hy
       obtain ⟨p, hp⟩ := Expr.issues_of_hits hos hh
       exact ⟨p, .inr (.inr (.inl ⟨x', hx', y', hy', xr, hxs xr hxr, yr, hys yr hyr, hp⟩))⟩
   | _, .semi a b _ on, hl, hab, h => by

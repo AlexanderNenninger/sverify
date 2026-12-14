@@ -2026,10 +2026,12 @@ to their (left) input. Fetches, windows and aggregates
 stop it: filters do not move across them (a filter on grouping columns does,
 but only to rows with the same grouping values).
 
-A left join's right side loses its filters too, which may add rows where the
-plan's right side has none: its lower bound on rows (`Rel.minRows`) is no
-bound on the plan's. So the right side goes under a filter by `TRUE`: the same
-rows, and no lower bound, so `leftJoinRight` pads it as nullable (ruling 442). -/
+A left join's condition does not guard what runs above it (D81): an engine
+may evaluate a filter above the join on pairs the condition rejects. So the
+loose left join is every pair of loose rows, and every loose left row padded
+with NULLs (a left join on `FALSE`, whose right side `leftJoinRight` reads as
+nullable). It keeps no fact of the condition, and holds every row the join
+returns whatever its sides' filters (`Rel.mem_loose`). -/
 def Rel.loose : Rel → Rel
   | .read t => .read t
   | .values n rows => .values n rows
@@ -2038,7 +2040,8 @@ def Rel.loose : Rel → Rel
   | .emit r m => .emit r.loose m
   | .cross a b => .cross a.loose b.loose
   | .join a b .inner _ => .cross a.loose b.loose
-  | .join a b .left on => .join a.loose (.filter b.loose (.lit (.bool true))) .left on
+  | .join a b .left _ =>
+    .unionAll (.cross a.loose b.loose) (.join a.loose b.loose .left (.lit (.bool false)))
   | .fetch r off cnt => .fetch r off cnt
   | .unionAll a b => .unionAll a.loose b.loose
   | .window r part sort fns => .window r part sort fns
@@ -2048,19 +2051,6 @@ def Rel.loose : Rel → Rel
   -- A filter on the other columns may run below an `UNNEST`, on rows whose
   -- lists are empty (an optimizer may do that): the loose rows are both.
   | .unnest r c => .unionAll (.unnest r.loose c) r.loose
-
-/-- A filter by `TRUE` keeps every row. -/
-@[simp] theorem Rel.eval_filter_true (cat : Catalog) (r : Rel) (I : Impl) :
-    (Rel.filter r (.lit (.bool true))).eval cat I = r.eval cat I := by
-  simp [Rel.eval, Expr.eval, Value.isTrue]
-
-theorem Rel.OrderAllowed.filter_true {cat : Catalog} {r : Rel} {i : Relation}
-    (h : r.OrderAllowed cat i) : (Rel.filter r (.lit (.bool true))).OrderAllowed cat i :=
-  ⟨i, h, (List.filter_eq_self.mpr fun _ _ => by simp [Expr.eval, Value.isTrue]).symm⟩
-
-omit [Boxes.Ambient] in
-@[simp] theorem Rel.arity_filter (cat : Catalog) (r : Rel) (c : Expr) :
-    (Rel.filter r c).arity cat = r.arity cat := rfl
 
 omit [Boxes.Ambient] in
 theorem Rel.loose_arity (cat : Catalog) : ∀ r : Rel, r.loose.arity cat = r.arity cat
@@ -2085,8 +2075,9 @@ theorem Rel.loose_wf {cat : Catalog} : ∀ {r : Rel}, r.WF cat → r.loose.WF ca
   | .cross a b, h => ⟨loose_wf (r := a) h.1, loose_wf (r := b) h.2⟩
   | .join a b .inner _, h => ⟨loose_wf (r := a) h.1, loose_wf (r := b) h.2.1⟩
   | .join a b .left _, h =>
-    ⟨loose_wf (r := a) h.1, ⟨loose_wf (r := b) h.2.1, trivial⟩,
-      by rw [arity_filter, loose_arity, loose_arity]; exact h.2.2⟩
+    have ha := loose_wf (r := a) h.1
+    have hb := loose_wf (r := b) h.2.1
+    ⟨⟨ha, hb⟩, ⟨ha, hb, trivial⟩, rfl⟩
   | .unionAll a b, h =>
     ⟨loose_wf (r := a) h.1, loose_wf (r := b) h.2.1, by rw [loose_arity, loose_arity]; exact h.2.2⟩
   | .semi a _ _ _, h => loose_wf (r := a) h.1
@@ -2094,14 +2085,6 @@ theorem Rel.loose_wf {cat : Catalog} : ∀ {r : Rel}, r.WF cat → r.loose.WF ca
   | .distinct r, h => loose_wf (r := r) h
   | .unnest r _, h => ⟨⟨loose_wf (r := r) h.1, by rw [loose_arity]; exact h.2⟩, loose_wf (r := r) h.1,
       by simp [arity, loose_arity]⟩
-
-omit [Boxes.Ambient] in
-/-- A loose left join's right side states no lower bound on rows, so the
-analysis of the loose plan reads it as nullable whatever the condition
-(`leftJoinRight`, ruling 442). -/
-theorem Rel.loose_left_minRows (L : String → Nat) (a b : Rel) (on : Expr) :
-    ∃ b', (Rel.join a b .left on).loose = .join a.loose b' .left on ∧ b'.minRows L = 0 :=
-  ⟨_, rfl, rfl⟩
 
 /-- May `makesNan` hold of values that `a` describes? -/
 def AggFn.mayNan : AggFn → AVal → Bool
@@ -2737,8 +2720,10 @@ theorem Rel.Small.loose {cat : Catalog} : ∀ {r : Rel}, r.Small cat → r.loose
   | .filter r _, h | .orderBy r _, h | .distinct r, h => Rel.Small.loose (r := r) h
   | .project r _, h | .emit r _, h => Rel.Small.loose (r := r) h
   | .cross a b, h | .unionAll a b, h => ⟨Rel.Small.loose (r := a) h.1, Rel.Small.loose (r := b) h.2⟩
-  | .join a b ty _, h => by
-    cases ty <;> exact ⟨Rel.Small.loose (r := a) h.1, Rel.Small.loose (r := b) h.2⟩
+  | .join a b .inner _, h => ⟨Rel.Small.loose (r := a) h.1, Rel.Small.loose (r := b) h.2⟩
+  | .join a b .left _, h =>
+    have hab := And.intro (Rel.Small.loose (r := a) h.1) (Rel.Small.loose (r := b) h.2)
+    ⟨hab, hab⟩
   | .semi a _ _ _, h => Rel.Small.loose (r := a) h.1
   | .fetch _ _ _, h | .window _ _ _ _, h | .aggregate _ _ _, h => h
   | .unnest r _, h => ⟨Rel.Small.loose (r := r) h, Rel.Small.loose (r := r) h⟩
@@ -2989,8 +2974,10 @@ theorem Rel.SmallAll.loose {cat : Catalog} : ∀ {r : Rel}, r.SmallAll cat → r
   | .project r _, h | .emit r _, h => Rel.SmallAll.loose (r := r) h
   | .cross a b, h | .unionAll a b, h =>
     ⟨Rel.SmallAll.loose (r := a) h.1, Rel.SmallAll.loose (r := b) h.2⟩
-  | .join a b ty _, h => by
-    cases ty <;> exact ⟨Rel.SmallAll.loose (r := a) h.1, Rel.SmallAll.loose (r := b) h.2⟩
+  | .join a b .inner _, h => ⟨Rel.SmallAll.loose (r := a) h.1, Rel.SmallAll.loose (r := b) h.2⟩
+  | .join a b .left _, h =>
+    have hab := And.intro (Rel.SmallAll.loose (r := a) h.1) (Rel.SmallAll.loose (r := b) h.2)
+    ⟨hab, hab⟩
   | .semi a _ _ _, h => Rel.SmallAll.loose (r := a) h.1
   | .fetch _ _ _, h | .window _ _ _ _, h | .aggregate _ _ _, h => h
   | .unnest r _, h => ⟨Rel.SmallAll.loose (r := r) h, Rel.SmallAll.loose (r := r) h⟩

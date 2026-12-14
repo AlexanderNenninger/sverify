@@ -45,7 +45,8 @@ structure Knowledge where
   /-- At least this many rows (ruling 391). The checker sets it only for the
   context source (D80, K5), whose one row verify adds; every other table
   keeps `0`. A path that gives a table a subset of its rows (`--shard`, the
-  store, `--delta`) must leave it `0`. -/
+  store, `--delta`) must leave it `0`: it is the one component that fewer rows
+  do not keep (`Knowledge.Mem.sublist`). -/
   minRows : Nat := 0
 
 variable [Boxes.Ambient]
@@ -54,6 +55,24 @@ def Knowledge.Mem (k : Knowledge) (rows : Relation) : Prop :=
   (∀ row ∈ rows, EnvMem k.cols row) ∧ (∀ row ∈ rows, FactsHold k.facts row) ∧
     (∀ key ∈ k.keys, KeyOn key rows) ∧ (∀ n, k.rows = some n → rows.length ≤ n) ∧
     (∀ c ∈ k.ranges, RangeOn c rows) ∧ k.minRows ≤ rows.length
+
+/-- **Knowledge of fewer rows** (P3): every component but `minRows` holds of a
+sublist of the rows. `minRows` is the one that holds of more rows instead, so a
+reading with rows the plan may not have, such as the loose plan's, states none
+(ruling 442). -/
+theorem Knowledge.Mem.sublist {k : Knowledge} {rows rows' : Relation} (h : k.Mem rows)
+    (hs : rows'.Sublist rows) : { k with minRows := 0 }.Mem rows' :=
+  ⟨fun row hr => h.1 row (hs.subset hr), fun row hr => h.2.1 row (hs.subset hr),
+    fun key hk => List.Pairwise.sublist hs (h.2.2.1 key hk),
+    fun n hn => Nat.le_trans hs.length_le (h.2.2.2.1 n hn),
+    fun c hc => (h.2.2.2.2.1 c hc).sublist hs, Nat.zero_le _⟩
+
+/-- The columns and facts hold of any rows drawn from the rows, in any order
+and number: what holds row by row. -/
+theorem Knowledge.Mem.subset {k : Knowledge} {rows rows' : Relation} (h : k.Mem rows)
+    (hs : ∀ row ∈ rows', row ∈ rows) :
+    (∀ row ∈ rows', EnvMem k.cols row) ∧ ∀ row ∈ rows', FactsHold k.facts row :=
+  ⟨fun row hr => h.1 row (hs row hr), fun row hr => h.2.1 row (hs row hr)⟩
 
 /-- The input tables' knowledge, as the checker receives it. -/
 abbrev KnowledgeEnv := String → Knowledge
