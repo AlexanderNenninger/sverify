@@ -8,21 +8,12 @@ from typing import Any
 import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 
+from sverify._dialect import difference
 from sverify.plan_json import SqlUnsupported, Unsupported, literal
 from sverify.plan_json import same_type as _same
-from sverify.sql_lift._base import (
-    _KNOWN,
-    PARSE_REWRITES,
-    Column,
-    E,
-    Sub,
-    _category,
-    _Lift,
-    _shown,
-    difference,
-    fn,
-    register,
-)
+from sverify.sql_lift._base import _Lift
+from sverify.sql_lift.surface import _KNOWN, _category, _shown
+from sverify.sql_lift.toolkit import PARSE_REWRITES, Column, E, Sub, fn, register
 
 
 def _array(lf: _Lift, node: sge.Array, sub: Sub, scope: list[Column]) -> E:

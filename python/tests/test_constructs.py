@@ -114,7 +114,7 @@ def test_a_node_that_is_no_function_is_named_in_sql_keywords():
     """Ruling 126: SQL keywords, not sqlglot's joined class name."""
     import sqlglot.expressions as sge
 
-    from sverify.sql_lift._base import _keywords
+    from sverify.sql_lift.surface import _keywords
 
     assert _keywords(sge.GroupingSets()) == "GROUPING SETS"
     assert _keywords(sge.NullSafeNEQ()) == "IS DISTINCT FROM"

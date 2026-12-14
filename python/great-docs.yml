@@ -52,6 +52,14 @@ pre_render:
 seo:
   title_template: "{page_title}"
 
+# The image link previews show (`og:image`, and a large Twitter/X card), on every
+# page: the mark, the name and the package's description, 1200 × 630, drawn with
+# the brand's colours and fonts. A URL, since Great Docs copies a local path to
+# the build directory's root, which Quarto doesn't publish; the site serves
+# `assets/` (the latest release's, at the root).
+social_cards:
+  image: https://alexandernenninger.github.io/sverify/assets/social-card.png
+
 parser: google
 
 # Static analysis (griffe reads the source). Runtime introspection resolves

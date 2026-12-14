@@ -118,6 +118,25 @@ def test_optimized_sql_names_the_preconditions_its_rewrite_reads(rules):
     assert not sv.verify(T.distinct(), requires=KEY).to_sql(optimize=True).startswith("--")
 
 
+def test_the_preconditions_a_rewrite_reads_cost_one_checker_call(rules, monkeypatch):
+    """#3603: the checker drops the entries in turn on the request parsed once, so
+    naming what the rewrite reads costs one call, not one per precondition."""
+    from sverify import report as report_module
+
+    rules(DISTINCT)
+    report = sv.verify(T.distinct(), requires=KEY)
+    real = report_module.run_checker
+    calls: list[tuple[str, ...]] = []
+
+    def counted(args: tuple[str, ...], stdin: str) -> tuple[int, str, str]:
+        calls.append(args)
+        return real(args, stdin)
+
+    monkeypatch.setattr(report_module, "run_checker", counted)
+    assert report.to_sql(optimize=True).splitlines()[1] == "--   t: unique(id)"
+    assert calls == [("--contract",)]
+
+
 def test_optimize_false_runs_the_plan_as_written(rules):
     rules(DISTINCT)
     report = sv.verify(T.distinct(), requires=KEY)

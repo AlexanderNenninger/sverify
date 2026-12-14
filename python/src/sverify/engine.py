@@ -50,7 +50,7 @@ from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
 from sverify.profiles import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
-from sverify.sql_lift._base import CONTEXT
+from sverify.sql_lift.surface import CONTEXT
 
 Engine = str
 """An engine's name, as its plugin registers it (`sverify.profiles`):

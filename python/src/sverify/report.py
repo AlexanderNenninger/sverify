@@ -1281,10 +1281,10 @@ class Report:
 
     def _rewrite_reads(self) -> list[str]:
         """The preconditions the checker's rewrite (`_run_plan`) reads, as
-        `table: label`. Each entry of the request is dropped in turn, and one
-        the checker gives the same plan to run without stays dropped, so the
-        rest suffice for the rewrite (ruling 322). One checker call per entry,
-        each memoized."""
+        `table: label`. The checker drops each labelled entry of the request in
+        turn, and one without which it gives the same plan to run stays
+        dropped, so the rest suffice for the rewrite (ruling 322). One checker
+        call (`"rewrite_reads"`, #3603)."""
         req = self._contract or {}
         labels = req.get("labels")
         if self._run_plan is None or not labels:
@@ -1301,35 +1301,11 @@ class Report:
             for t, v in (base.get(kind) or {}).items():
                 if v and labels[kind].get(t):
                     entries.append(((kind, t), labels[kind][t]))
-
-        def without(dropped: set[tuple]) -> dict:
-            r = dict(base)
-            r["requires"] = [
-                p for i, p in enumerate(base["requires"]) if ("requires", i) not in dropped
-            ]
-            for kind in ("keys", "references", "rows_per", "ranges"):
-                r[kind] = {
-                    t: [e for j, e in enumerate(es) if (kind, t, j) not in dropped]
-                    for t, es in (base.get(kind) or {}).items()
-                }
-            for kind in ("max_rows", "text"):
-                r[kind] = {
-                    t: v for t, v in (base.get(kind) or {}).items() if (kind, t) not in dropped
-                }
-            return r
-
-        def plan_without(dropped: set[tuple]) -> Any:
-            code, out, _ = run_checker(("--contract",), json.dumps(without(dropped)))
-            return json.loads(out).get("run_plan") if code in (0, 4) else None
-
-        dropped: set[tuple] = set()
-        reads: list[str] = []
-        for key, labs in entries:
-            if plan_without(dropped | {key}) == self._run_plan:
-                dropped.add(key)
-            else:
-                reads += labs
-        return list(dict.fromkeys(reads))
+        request = {**base, "rewrite_reads": [list(key) for key, _ in entries]}
+        code, out, _ = run_checker(("--contract",), json.dumps(request))
+        # A checker that fails reads every entry: none is known to be spare.
+        kept = json.loads(out)["run_plan_reads"] if code in (0, 4) else range(len(entries))
+        return list(dict.fromkeys(lab for i in kept for lab in entries[i][1]))
 
     @property
     def rewrites(self) -> Rewrites:
