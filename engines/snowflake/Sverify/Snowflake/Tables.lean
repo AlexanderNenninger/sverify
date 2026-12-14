@@ -110,7 +110,7 @@ def Profile.snowflake.obs : ObsTable := [
     note := "A moving frame's SUM or AVG of doubles is written as ARRAY_AGG and REDUCE over the frame's own values (#1078): Snowflake differs here." }).tracking 3855),
   (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["sf-ev-044", "sf-ev-008", "sf-ev-007"] with
     rerun := some { floats := .within "plan" },
-    note := "The writer shifts each value by its group's mean (#1023), which keeps the reference's value (momentNum_shift)." }).tracking 3855),
+    note := "The writer shifts each value by its group's mean (#1023), which keeps the portable profile's value (momentNum_shift)." }).tracking 3855),
   (none, "quantile_interp", ({ ObsRow.native ["sf-ev-034"] with
     cls := .refused,
     note := "PERCENTILE_CONT's interpolation is not stated, so it is refused." } : ObsRow).tracking 3854),
