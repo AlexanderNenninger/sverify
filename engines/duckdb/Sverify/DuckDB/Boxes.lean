@@ -207,7 +207,8 @@ def scalarRows : List Scalar := [
   -- takes a BLOB). Not NULL for a string.
   { name := "base64", sql := "base64(encode({0}))",
     args := [.str], result := .str, laws := [.nonNull], sample := .str "" },
-  -- `printf(fmt, x)` and `format(fmt, x)` of one value (#328): C's and
+  -- `printf(fmt, x)` and `format(fmt, x)` of one value (#328,
+  -- duckdb-printf): C's and
   -- Python's format strings. Strict, and raise on a format that does not fit
   -- the value (`printf('%d', 'x')`, `format('{} {}', 1)`). DuckDB formats a
   -- signed integer as a BIGINT whatever its width, so `x` is an `atom`.
@@ -275,7 +276,7 @@ def scalarRows : List Scalar := [
   { name := "bit_count", sql := "bit_count({0})", args := [.int], result := .int,
     laws := [.nonNull, .atLeast 0, .atMost 64], sample := .int 0 },
   -- `list_sum(l)` of integers: the sum of the values, NULLs skipped, NULL
-  -- without any (#327). DuckDB's is a HUGEINT; the model's a BIGINT, which
+  -- without any (#327, duckdb-list-sum). DuckDB's is a HUGEINT; the model's a BIGINT, which
   -- raises past its range, as `SUM`: the SQL's raise is sverify's tagged
   -- check, as a written cast's (`narrow`), on the sum bound once per row.
   -- Lean evaluates it.
@@ -332,8 +333,8 @@ def aggregateRows : List Aggregate := [
   -- distinct values; `0.0` without values. A double at least `+0.0`.
   { name := "entropy", sql := "entropy({0})", arg := .any, result := .double, empty := .float 0,
     laws := [.nonNull, .atLeast 0], sample := .float 0 },
-  -- The statistical aggregates of doubles (#326); the parser converts
-  -- integers to doubles, as DuckDB does. NULL without values.
+  -- The statistical aggregates of doubles (#326, duckdb-statistical-aggregates);
+  -- the parser converts integers to doubles, as DuckDB does. NULL without values.
   -- `product(x)`: the product, in DuckDB's order.
   { name := "product", sql := "product({0})",
     arg := .double, result := .double, laws := [.nonNull], sample := .float 0 },

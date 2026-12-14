@@ -866,7 +866,8 @@ def regex_groups(p: str) -> int | None:
 # --- Times (`core/Sverify/Core/Time.lean`) ---------------------------------------
 
 #: The reference's timestamps, 0001-01-01 00:00:00 to 9999-12-31
-#: 23:59:59.999999 (`Time.tsMin`, `Time.tsMax`, D32), in microseconds.
+#: 23:59:59.999999 (`Time.tsMin`, `Time.tsMax`, D32, polars-calendar-range), in
+#: microseconds.
 TS_MIN, TS_MAX = -62135596800000000, 253402300799999999
 OUTSIDE_TS = "outside the reference's timestamps (0001-01-01 to 9999-12-31)"
 #: Sub-day parts as `(modulus, divisor)` of the microseconds (`Time.partOf`).

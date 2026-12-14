@@ -452,7 +452,7 @@ def tsql() -> Surface:
         "tsql",
         "Fabric Warehouse",
         PORTABLE,
-        null_ordering="nulls_are_small",
+        null_ordering="nulls_are_small",  # fabric-null-order
         types=MSSQLType,
         catalog="warehouse",
         db="dbo",
