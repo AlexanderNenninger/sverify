@@ -69,41 +69,41 @@ generated SQL assumes the following about the warehouse:
   timestamps, case-sensitive names), and strings use the default
   `UTF8_BINARY` collation.
 * Both have no row order. `to_sql` writes sorts, `LIMIT` and windows with
-  ties and a `LIMIT`'s rows open, as the reference allows (`rows="multiset"`,
+  ties and a `LIMIT`'s rows open, as the portable semantics allows (`rows="multiset"`,
   the default for these engines). It refuses `rows="sequence"`, the
-  reference's list order, unless the report is `deterministic`: the
+  portable profile's list order, unless the report is `deterministic`: the
   contract has a key on the order columns, which `to_sql` reads from the
   report.
 * On both, a `SUM` or `AVG` of doubles runs natively, within the plan's
-  bound of the reference's correctly rounded sum.
+  bound of the portable profile's correctly rounded sum.
 
-[Engine profiles](engine-profiles.md) says how the engine translations relate to the reference semantics.
+[Engine profiles](engine-profiles.md) says how the engine translations relate to the portable semantics.
 
 ## Integer division in Ibis and SQL
 
 Ibis's `//` is `FloorDivide` and rounds toward minus infinity. Ibis's `%`
 and SQL's `//` and `%` truncate toward zero. So the pair `x // d` and
 `x % d` splits a negative `x` into a quotient and remainder that do not add
-back up under the reference. Sverify follows each operator as its front end
+back up under the portable semantics. Sverify follows each operator as its front end
 defines it. On `x = -7`, with `d = 2`:
 
 | Input | `x // 2` | `x % 2` | `q * 2 + r == x` |
 |---|---|---|---|
 | Ibis, `semantics="portable"` or `"duckdb"` | -4 (floor) | -1 (truncated) | no |
-| SQL through `sv.sql` or `sv.verify`, reference | -3 (truncated) | -1 | yes |
+| SQL through `sv.sql` or `sv.verify`, portable | -3 (truncated) | -1 | yes |
 
 A plan that splits milliseconds into seconds and a remainder with `t.ms // 1000`
 and `t.ms % 1000` gets the identity only for non-negative `ms`. State
 `_.ms >= 0` in `requires`, or write the plan in SQL, where both operators
 truncate. When one plan uses Ibis `//` and `%` on the same operands under the
-reference or DuckDB's semantics, its report carries a hint that names the pair.
+portable semantics or DuckDB's semantics, its report carries a hint that names the pair.
 [`t7b_div_mod.py`](https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/tasks/t7b_div_mod.py)
 reproduces the table.
 
 ## Routes, classes and profiles
 
 A proof is about the plan under one semantics, called a profile. The
-profile is sverify's reference by default. `semantics="duckdb"` is what
+profile is the portable profile by default. `semantics="duckdb"` is what
 DuckDB does, and `semantics="substrait"` is Substrait's extension YAMLs,
 open wherever they say nothing. Each profile narrows one core, which leaves
 open every point where engines or Substrait differ
@@ -118,7 +118,7 @@ the plan only if one applies:
 | Route | When |
 |---|---|
 | `native` | the plan was proved under the engine's own profile (`semantics="duckdb"` on DuckDB; under `"polars"` and `"spark"` the verdict on the profile is `Report.meaning`, and runs take the portable route) |
-| `translated` | the plan was proved under the reference, and sverify's translation to the engine writes the reference's choices (the expression lowering and its shims proved against each engine's model, the writer tested: [what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)). Before 0.6 this route was `reference`; that spelling raises `ValueError` |
+| `translated` | the plan was proved under the portable semantics, and sverify's translation to the engine writes the portable profile's choices (the expression lowering and its shims proved against each engine's model, the writer tested: [what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)). Before 0.6 this route was `reference`; that spelling raises `ValueError` |
 | `transfer` | the plan was proved under another profile, and at every option the plan reads, the engine's choices are within that profile's (the checker's transfer check) |
 | `recheck` | the checker proves the plan again under the engine's profile |
 
@@ -157,14 +157,14 @@ A refusal names its reason: the options where the engine's choices differ,
 with the facts that record them (the [ledgers](https://alexandernenninger.github.io/sverify/ledgers/)
 list every fact). To get past a refusal, do one of these:
 
-- Verify under the reference (the default, `semantics="portable"`) in
+- Verify under the portable semantics (the default, `semantics="portable"`) in
   place of an engine's profile. Its translation shims most differences.
 - State the lenses that hide the difference: `rows="multiset"` for row
   order, `zeros="canon"` for the sign of a zero.
 - [Fix the member](#fixing-a-zeros-or-a-nans-member) of a zero or a NaN in
   the plan. A sum in another order is
   within the plan's bound, which a run accepts by default.
-- Add the precondition the reference raises on, such as a bound on a
+- Add the precondition the portable semantics raises on, such as a bound on a
   column, so the plan never meets the difference.
 - Run on the other engine, or pass `route="translated"` (or another) to see
   why that one fails.
@@ -172,7 +172,7 @@ list every fact). To get past a refusal, do one of these:
 `report.run(..., reproducible=sv.equivalent())`, like a sink's
 `reproducible=`, asks for a determined result, which fixes the order of
 ties
-([tie order](reference-semantics.md#tie-order-and-determinism)).
+([tie order](portable-semantics.md#tie-order-and-determinism)).
 It refuses a plan whose result is not determined up to row order. The
 reason names each window, ordered aggregate or `LIMIT` where ties stay open
 (`str(report)`), with the `sv.unique(...)` that would close them
@@ -201,7 +201,7 @@ means.lenses.equal(duckdb_result, polars_result)  # True
 ```
 
 Polars sums doubles in its own order, so its mean is within the plan's
-bound of the reference's. Here the bound is about `2.2e-4`, from the bounds
+bound of the portable profile's. Here the bound is about `2.2e-4`, from the bounds
 on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The
 values may cancel, so only an absolute bound holds, and the tolerance is
 absolute.
@@ -246,11 +246,11 @@ ignore holds on every result equal to a proved one up to the lenses. A
 comparison with a constant narrowed by the tolerance, `x ≤ c - ε` for
 `x ≤ c`, keeps the original on every such result.
 
-A postcondition is proved on every result the reference allows, and
+A postcondition is proved on every result the portable semantics allows, and
 `Postcondition.allowed` says so. A double `SUM` or `AVG` is one value, the
 exact sum rounded once, so this covers postconditions that read it. A
 postcondition that reads a statistical aggregate, whose value is still a
-choice of the reference, is proved of the plan's own value, and
+choice of the portable semantics, is proved of the plan's own value, and
 `sv.approx` allows for the bound.
 
 The bound grows with the row cap and the values. For a `SUM` of `n` values
@@ -261,7 +261,7 @@ of at most `M` in absolute value it is about `2.2e-16 · n² · M`, and for an
 ## Fixing a zero's or a NaN's member
 
 An engine may return `-0.0` or `0.0` for a zero, and any NaN for a NaN
-([equivalence classes](reference-semantics.md#equivalence-classes)). The
+([equivalence classes](portable-semantics.md#equivalence-classes)). The
 default lenses read one zero and one NaN, so the member matters only where
 a consumer asks for the bits: `zeros="exact"` in `sv.equivalent`, as
 `reproducible=` of `run` or of a sink. There a plan whose result is one of
@@ -289,7 +289,7 @@ except RouteError as err:
 Write that projection over the picked column, and the plan gives one value
 for each class. Every zero becomes `0.0` and every NaN the one NaN literal,
 which keeps its bits on each engine
-([equivalence classes](reference-semantics.md#equivalence-classes)).
+([equivalence classes](portable-semantics.md#equivalence-classes)).
 
 ```python
 tie = "CASE WHEN m = 0.0 THEN 0.0 WHEN isnan(m) THEN CAST('NaN' AS DOUBLE) ELSE m END"
@@ -339,9 +339,9 @@ assert sorted(totals.to_arrow().to_pylist(), key=str) == [
 Pass inputs by their SQL names in one mapping, for example
 `sv.sql(query, tables={"orders": orders, "customers": customers})`. The SQL
 is DuckDB's. Sverify plans it itself, through SQLGlot, with sverify's
-reference semantics (`semantics="portable"`, the default) or DuckDB's
+portable semantics (`semantics="portable"`, the default) or DuckDB's
 (`semantics="duckdb"`). It reads a subset of SQL so far
-([what the SQL lift reads](reference-semantics.md#what-the-sql-lift-reads)).
+([what the SQL lift reads](portable-semantics.md#what-the-sql-lift-reads)).
 
 `sverify check` reads a Python file, or a `.sql` file of one query with
 `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)).

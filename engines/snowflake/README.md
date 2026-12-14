@@ -7,7 +7,7 @@ results.
 Snowflake is an engine of [sverify](https://alexandernenninger.github.io/sverify/).
 Sverify proves a plan under Snowflake's profile (`semantics="snowflake"`),
 writes it as Snowflake SQL, with a shim where Snowflake differs from the
-reference, and runs it on a Snowflake connection.
+portable semantics, and runs it on a Snowflake connection.
 
 `pip install sverify-snowflake[run]` installs the package with the Snowflake
 connector. `sverify-snowflake` alone verifies under Snowflake's profile and

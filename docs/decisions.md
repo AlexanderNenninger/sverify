@@ -3,7 +3,7 @@
 The decision log of sverify's semantics, for contributors: each choice the
 reference, the core and the profiles make, with when and why it was made.
 [core-semantics.md](core-semantics.md) is the design they apply to, and
-[reference-semantics.md](reference-semantics.md) states the resulting
+[portable-semantics.md](portable-semantics.md) states the resulting
 behaviour for users, without the history.
 
 A decision that a later one corrects or replaces, in whole or in part, carries
@@ -605,7 +605,7 @@ keeps the two apart.
 characters, every relation a window reads fewer than 2⁶² rows, and every
 relation an aggregate reads fewer than 2⁶³. It is a hypothesis of every
 soundness theorem over windows and aggregates, never an axiom, and no other
-size bound is assumed anywhere. [reference-semantics.md](reference-semantics.md)'s
+size bound is assumed anywhere. [portable-semantics.md](portable-semantics.md)'s
 "Overrides" table states it. A new theorem that needs another bound adds it
 to `Rel.Small`, beside the others.
 
@@ -1131,7 +1131,7 @@ the signed NaNs ([The value domain](core-semantics.md#the-value-domain)); the
 reference applies `FloatFormat.canon` at the identity boundaries only.
 Substrait's YAMLs leave the grouping and
 order of `-0.0` unspecified and compare NaN by IEEE's rules, so this is an
-override ([Overrides](reference-semantics.md#overrides)).
+override ([Overrides](portable-semantics.md#overrides)).
 
 Why: SQL users expect `-0.0 >= 0` and a NaN equal to itself, and DuckDB,
 Polars and Spark compare NaN so (`nan_equality` `NAN_IS_NAN` in their
@@ -1491,7 +1491,7 @@ A value of an `i8`, `i16`, `i32` or `i64` column of the reference lies in its
 type's range, -2^(w-1) to 2^(w-1)-1, by its type, as a DATE lies in 0001-9999
 (D32). A source value outside it fails the read, named. A computed value
 outside it is an overflow, as before (the Widths row of
-[the reference semantics](reference-semantics.md)). The checker takes the
+[the reference semantics](portable-semantics.md)). The checker takes the
 range as known (`ContractCheck.typeEnv`): a column read needs no inferred
 precondition to fit its own width, and only a computed value can leave it.
 
@@ -1626,7 +1626,7 @@ tell the results apart. The step from an observation to a level is
 Decided 2026-11-18 (theory advisor).
 
 A function whose reference value is stated from DuckDB's facts alone is
-marked "DuckDB-defined" in [the reference semantics](reference-semantics.md).
+marked "DuckDB-defined" in [the reference semantics](portable-semantics.md).
 It runs on DuckDB only: the other engines' writers refuse it and name
 [#271](https://github.com/AlexanderNenninger/sverify/issues/271).
 When a second tier-1 engine's facts arrive, D47 decides the value under a

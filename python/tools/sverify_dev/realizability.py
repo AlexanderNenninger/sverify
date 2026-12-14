@@ -5,7 +5,7 @@ Maintainer tooling (`sverify_dev`): not in the wheel, and not part of sverify's
 API.
 
 `substrait-check --realizability` computes, for each engine profile and each
-group and option, how the translation from the reference discharges the
+group and option, how the translation from the portable semantics discharges the
 option (`SubstraitLean/Obligations.lean`). This module renders it as
 `docs/realizability.md`:
 
@@ -178,11 +178,11 @@ SHIM_NOTES = {
     "null_order": "writes the NULL placement of every sort key",
     "ORDER BY the keys": "sorts on the keys where the plan needs rows clustered",
     "sort on the keys": "sorts on the keys where the plan needs rows clustered",
-    "writer_sort": "sorts on the keys, so that ties are picked by the reference's order",
+    "writer_sort": "sorts on the keys, so that ties are picked by the portable profile's order",
     "quantile_guard": "guards a quantile's interpolation",
-    "agg_nulls": "writes `FIRST` over NULLs as the reference states it",
-    "collect_nulls_empty": "writes list aggregates over NULLs and empty groups as the reference "
-    "states them",
+    "agg_nulls": "writes `FIRST` over NULLs as the portable semantics states it",
+    "collect_nulls_empty": "writes list aggregates over NULLs and empty groups as the portable "
+    "semantics states them",
     "trunc before the cast": "truncates a double before a cast to an integer",
     "int_avg": "computes an integer `AVG` as the exact `HUGEINT` sum divided by the count, "
     "truncated toward zero",
@@ -194,10 +194,12 @@ SHIM_NOTES = {
     "MIN % -1 written out": "writes the remainder of the smallest integer by -1 as the "
     "reference states it",
     "log(b, x) domain guard": "guards a logarithm's domain",
-    "shift count range check": "raises on a shift count outside 0 to 63, as the reference does",
-    "list_lt": "writes list comparison as the reference states it",
-    "nan_through": "writes variances of doubles with NaN as the reference states them",
-    "decimal_cast": "writes a double-to-decimal cast as the reference rounds it",
+    "shift count range check": (
+        "raises on a shift count outside 0 to 63, as the portable semantics does"
+    ),
+    "list_lt": "writes list comparison as the portable semantics states it",
+    "nan_through": "writes variances of doubles with NaN as the portable semantics states them",
+    "decimal_cast": "writes a double-to-decimal cast as the portable semantics rounds it",
     "decimal_negate_sub": "negates a decimal as `0 - x`, since Spark's `-x` rounds past 34 digits "
     "([SP-1](upstream/bugs/SP-1.json))",
     "int_mod_trunc": "writes integer remainder as a truncating operation",
@@ -206,13 +208,13 @@ SHIM_NOTES = {
     "decimal_round_half_away": "rounds a decimal rescale half away from zero",
     "decimal_div_half_away": "rounds a decimal division half away from zero",
     "max_nan_greatest": "makes NaN the greatest value of an ordered aggregate",
-    "corr_degenerate_null": "writes degenerate correlations as the reference states them",
-    "avg_int_declared": "writes an integer mean as the reference states it",
-    "sum_empty_null": "writes a sum of no values as the reference states it",
-    "substring from the slice": "turns Polars's 0-based string positions into the reference's "
-    "1-based ones",
-    "strpos from the split": "turns Polars's 0-based string positions into the reference's "
-    "1-based ones",
+    "corr_degenerate_null": "writes degenerate correlations as the portable semantics states them",
+    "avg_int_declared": "writes an integer mean as the portable semantics states it",
+    "sum_empty_null": "writes a sum of no values as the portable semantics states it",
+    "substring from the slice": "turns Polars's 0-based string positions into the portable "
+    "profile's 1-based ones",
+    "strpos from the split": "turns Polars's 0-based string positions into the portable "
+    "profile's 1-based ones",
 }
 
 
@@ -222,7 +224,7 @@ def shims_block(name: str, e: dict[str, Any]) -> str:
     title = _engines.title(name)
     native = counts(e["rows"])["native"]
     out = [
-        f"{title} gives the reference's value natively for {native} options. For the rest, "
+        f"{title} gives the portable profile's value natively for {native} options. For the rest, "
         f"the translation applies {len(e['shims'])} shims, each proved to give the "
         "reference's value:",
         "",
@@ -249,19 +251,19 @@ def render(t: dict[str, Any]) -> str:
         "For each engine and each option of the catalogue, how a plan verified under the",
         "reference runs there: `obligations reference E` of",
         "[core-semantics.md](core-semantics.md#obligations-option-by-option), computed",
-        "from the reference's choices and tools and the engine's choices and observation",
+        "from the portable profile's choices and tools and the engine's choices and observation",
         "rows (`SubstraitLean/Obligations.lean`). A row is per option, or per function",
         "group where a profile chooses by group.",
         "",
-        "- native: the engine's behaviour is one the reference allows.",
+        "- native: the engine's behaviour is one the portable semantics allows.",
         "- shim: the translation writes the shim first, at its cost: a written argument,",
         "  an expression per row or group, or a sort.",
-        "- observed: the same as a result the reference allows up to an observation",
+        "- observed: the same as a result the portable semantics allows up to an observation",
         "  (D18), such as rows as a multiset; a postcondition that observes more needs",
         "  the row's shim, or the plan is refused there.",
         "- observed (tolerance): within the plan's float bound (#85) of a result the",
         "  reference allows, a tolerance being an observation of doubles.",
-        "- precondition: the engine differs only where the reference raises, so a plan",
+        "- precondition: the engine differs only where the portable semantics raises, so a plan",
         "  verified never to raise never reaches the difference; where the precondition",
         "  is checked on the data, its guard stays.",
         "- not characterized: outside the prototype slice; the engine's profile allows",

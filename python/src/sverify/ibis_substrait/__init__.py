@@ -13,7 +13,7 @@ field offsets threaded through join chains, follow upstream's
   `frontend/Sverify/Frontend/Parse.lean` reads, instead of resolving signatures from
   Substrait's extension YAMLs;
 * every operation means what Ibis's DuckDB backend computes for it, at the
-  Ibis and DuckDB versions `uv.lock` pins, wherever the reference gives
+  Ibis and DuckDB versions `uv.lock` pins, wherever the portable semantics gives
   a value (D74, `docs/decisions.md`), with Ibis's type promotions written as
   explicit casts. D74 lists two exceptions: a cast of a double or decimal to
   an integer truncates (R9, D54), and integer `//` is the exact floor where an

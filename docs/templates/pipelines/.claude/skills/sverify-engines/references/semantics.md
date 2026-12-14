@@ -14,15 +14,15 @@ the model on random tables.
 * Doubles have one zero (−0.0 is 0.0) and one NaN, equal to itself and
   above every number, in comparisons, joins, grouping and sorts. `SUM` and
   `AVG` of doubles run natively on every engine, each within the plan's
-  bound of the reference's correctly rounded sum; the default observation
+  bound of the portable profile's correctly rounded sum; the default observation
   compares them within that bound (`floats="plan"`).
-* Order: ties and the rows of a `LIMIT` are open, as the reference leaves
+* Order: ties and the rows of a `LIMIT` are open, as the portable semantics leaves
   them (`rows="multiset"`): the sort's keys order the rows, and a plan's last
   sort orders its result. Lenses with `rows="sequence"` carry the
   model's row order in an ordinal column on DuckDB and refuses on Snowflake
   and Spark.
 * Strings count characters, Unicode code points whatever their bytes
-  ([reference semantics](https://github.com/AlexanderNenninger/sverify/blob/main/docs/reference-semantics.md#strings)),
+  ([portable semantics](https://github.com/AlexanderNenninger/sverify/blob/main/docs/portable-semantics.md#strings)),
   in lengths, positions and `substring`; `LIKE` names its escape character.
 * Time: timestamps are microseconds without a time zone (`TIMESTAMP_NTZ`
   on Snowflake and Spark); `date_part` and `date_trunc` follow the model's

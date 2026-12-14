@@ -10,7 +10,7 @@ files"):
 - `examples/`: `docs/getting-started.md`, as `examples/00-examples.md`, then the how-to
   pages (`how_to_pages`);
 - `ci/`, `engines/`, `semantics/`, `design/` and `dbt/`: the action and image pages, the
-  engine pages, and the reference and design pages of `docs/` (`DOC_SECTIONS`;
+  engine pages, and the portable semantics and design pages of `docs/` (`DOC_SECTIONS`;
   `python/engines/` is a generated folder, apart from the repository's top-level
   `engines/`), with GitHub's heading anchors. Links between pages the site has stay on
   the site; links to other files of the repository point at GitHub.
@@ -253,19 +253,20 @@ def rewrite_links(
         if target.startswith(SITE) and not path.startswith("schemas/"):
             return f"{m.group(1)}{up}{path or 'index.md'}{m.group(3)}"
         if main := _MAIN.match(target):
-            resolved, anchor = ROOT / main.group(1), main.group(2)
+            resolved, anchor = os.path.join(ROOT, main.group(1)), main.group(2)
         elif re.match(r"^[a-z]+:|^#|^<", target):
             return m.group(0)
         else:
             path, _, anchor = target.partition("#")
-            resolved = (source.parent / path).resolve()
-        try:
-            rel = resolved.relative_to(ROOT).as_posix().removesuffix("/.")
-        except ValueError:
+            resolved = os.path.join(source.parent, path)
+        # String arithmetic, not `Path.resolve`: the repository has no symlinks, and
+        # a realpath per link was most of the pages' build time.
+        rel = os.path.relpath(resolved, ROOT)
+        if rel == os.pardir or rel.startswith(os.pardir + os.sep):
             return m.group(0)
         if rel in local:
             new = local[rel]
-        elif resolved.is_dir():
+        elif os.path.isdir(resolved):
             new = f"{TREE}/{rel}"
         else:
             new = f"{BLOB}/{rel}"
@@ -298,15 +299,25 @@ main section.level2 {
 """
 
 
-def front(title: str, description: str, gfm_ids: bool = False, full: bool = False) -> str:
+def front(
+    title: str,
+    description: str,
+    gfm_ids: bool = False,
+    full: bool = False,
+    aliases: Iterable[str] = (),
+) -> str:
     """The page's front matter and style. `gfm_ids` makes Pandoc give
     headings GitHub's anchors (`#d13-choosing-the-route`), so a page copied
     from `docs/` keeps the anchors its links use. `full` gives a ledger page
-    the window's width, with no table of contents."""
+    the window's width, with no table of contents. `aliases` are the page's
+    old URLs, relative to its section: Quarto writes a redirect page at each."""
     reader = "from: markdown+gfm_auto_identifiers\n" if gfm_ids else ""
     layout = "page-layout: full\ntoc: false\nsidebar: false\n" if full else ""
+    moved = "".join(f"  - {a}\n" for a in aliases)
+    moved = f"aliases:\n{moved}" if moved else ""
     return (
-        f'---\ntitle: "{title}"\ndescription: "{description}"\n{reader}{layout}---\n\n' + PAGE_STYLE
+        f'---\ntitle: "{title}"\ndescription: "{description}"\n{reader}{layout}{moved}---\n\n'
+        + PAGE_STYLE
     )
 
 
@@ -602,7 +613,7 @@ def facts_page(
     tables = "\n".join(_overview(name(e, a), anchor(e, a), fs) for e, a, fs in groups)
     out = [
         ledger_front(title, f"{len(facts)} facts: what the engine does, with provenance", current),
-        "Each fact records what the engine does at a pinned version, what the reference "
+        "Each fact records what the engine does at a pinned version, what the portable semantics "
         "semantics does, and the checks behind it, from "
         f"[`engines/<engine>/facts/`]({TREE}/engines) "
         f"([the format]({BLOB}/engines/fact.schema.json)). "
@@ -779,12 +790,12 @@ def index_page(bugs: Mapping[str, dict], facts: Mapping[str, dict]) -> str:
         f"- [DuckDB facts](duckdb-facts.md) ({counts['duckdb']}), "
         f"[Polars facts](polars-facts.md) ({counts['polars']}) and "
         f"[Spark facts](spark-facts.md) ({counts['spark']}): each engine's "
-        "characterization, a diff against the reference semantics, one fact per finding; "
+        "characterization, a diff against the portable semantics, one fact per finding; "
         f"[other engines](other-facts.md) ({other}).",
         "- [Coverage](coverage.md): the characterization checklist per engine, with the "
         "strongest evidence for each item.",
-        "- [Realizability](realizability.md): how a plan verified under the reference runs "
-        "on DuckDB, Polars and Spark, option by option.",
+        "- [Realizability](realizability.md): how a plan verified under the portable semantics "
+        "runs on DuckDB, Polars and Spark, option by option.",
         "",
         "## All entries",
         "",
@@ -1012,9 +1023,9 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
     ],
     "semantics": [
         (
-            "docs/reference-semantics.md",
-            "Reference semantics",
-            "What a Substrait plan computes under sverify's reference semantics, row by row",
+            "docs/portable-semantics.md",
+            "Portable semantics",
+            "What a Substrait plan computes under sverify's portable semantics, row by row",
         ),
         ("docs/stability.md", "Stability in 1.x", "The formats, proofs, API and engines 1.x keeps"),
         ("docs/upgrading.md", "Upgrading", "A migration note for each breaking change"),
@@ -1023,7 +1034,7 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
         (
             "docs/what-sverify-proves.md",
             "What sverify proves",
-            "The checker, the reference semantics and the engines, in a page",
+            "The checker, the portable semantics and the engines, in a page",
         ),
         (
             "docs/core-and-profiles.md",
@@ -1033,7 +1044,7 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
         (
             "docs/verifying.md",
             "Verifying: the two paths",
-            "Under the reference or under an engine's profile",
+            "Under the portable semantics or under an engine's profile",
         ),
         (
             "docs/report.md",
@@ -1043,7 +1054,7 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
         (
             "docs/rejections.md",
             "The raise set",
-            "Where the reference raises, and the precondition that lifts each",
+            "Where the portable semantics raises, and the precondition that lifts each",
         ),
         (
             "docs/engines.md",
@@ -1141,6 +1152,13 @@ def how_to_pages(root: Path = ROOT) -> list[tuple[str, str, str]]:
 
 
 DOC_SECTIONS = {"examples": how_to_pages(), **DOC_SECTIONS}
+
+#: The old URLs of pages that moved, relative to their section, so that links to
+#: them keep working: GitHub Pages has no server redirects, so Quarto writes a
+#: page at each that redirects to the new one (`aliases:` in its front matter).
+MOVED: dict[str, list[str]] = {
+    "docs/portable-semantics.md": ["reference-semantics.html"],
+}
 
 
 def site_names() -> dict[str, tuple[str, str]]:
@@ -1331,7 +1349,7 @@ def write(out: Path, root: Path = ROOT) -> None:
     (ledgers / f"{n + 2:02d}-realizability.md").write_text(
         ledger_front(
             "Realizability",
-            "How a plan verified under the reference runs on each engine",
+            "How a plan verified under the portable semantics runs on each engine",
             "realizability",
             full=False,
         )
@@ -1359,7 +1377,7 @@ def write(out: Path, root: Path = ROOT) -> None:
             text = rewrite_links(text, source, section)
             name = Path(path).stem
             (out / section / f"{n:02d}-{name}.md").write_text(
-                front(title, description, True) + text
+                front(title, description, True, aliases=MOVED.get(path, ())) + text
             )
 
 

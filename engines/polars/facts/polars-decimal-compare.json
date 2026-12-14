@@ -25,7 +25,7 @@
     "`==` and `<` compare decimals of different scales, and a decimal with an integer, by value: 12.35 at scale 2 equals 12.350 at scale 3, and -0.05 < -0.051 is false. A rescale that would overflow decides by the sign instead.",
     "`sum` of no decimals, or only NULLs, is 0 at the column's scale (as for integers, polars-sum-int); `min` of only NULLs is NULL."
   ],
-  "reference": "Comparisons at the larger scale, exactly (`docs/reference-semantics.md`, Decimals); `SUM` of no values is NULL (`empty_group_aggregates`), which `sum_empty_null` gives.",
+  "reference": "Comparisons at the larger scale, exactly (`docs/portable-semantics.md`, Decimals); `SUM` of no values is NULL (`empty_group_aggregates`), which `sum_empty_null` gives.",
   "status": "no-finding",
   "evidence": "probe",
   "provenance": [

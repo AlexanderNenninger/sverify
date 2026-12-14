@@ -83,7 +83,7 @@ def test_no_page_names_the_old_place_of_the_engine_facts():
 #: (`docs/README.md`). `nested-values.md` describes the model's Lean constructors; whether it is a
 #: reference page is the maintainer's call.
 _KEEP_LEAN_NAMES = {
-    "trusted-base", "reference-semantics", "engine-profiles", "float-bounds", "optimizations",
+    "trusted-base", "portable-semantics", "engine-profiles", "float-bounds", "optimizations",
     "proved-theorems", "nested-values", "core-semantics", "decisions", "ledger", "proofs",
     "realizability", "coverage-targets", "layers", "teaching", "build-performance",
     "how-this-is-built", "development", "review-guide",

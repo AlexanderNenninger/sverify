@@ -11,7 +11,7 @@ component of a result: `rows` decides whether the order of the rows counts,
 and `floats` how much rounding passes.
 
 An engine's result is correct when it equals, up to the lenses, a result the
-reference allows
+portable semantics allows
 ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)),
 so the lenses decide which engine results sverify accepts.
 
@@ -150,7 +150,7 @@ print(in_order.lenses.equal(a, b))
 ## Choosing a lens
 
 Pick the coarsest lens the result's consumer allows. Where an engine
-differs from the reference only in what the lens ignores, the engine runs
+differs from the portable semantics only in what the lens ignores, the engine runs
 the plan. Under a finer lens the same engine needs a shim or is refused
 ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)).
 

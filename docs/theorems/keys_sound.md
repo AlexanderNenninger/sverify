@@ -5,8 +5,8 @@ agree on those columns.
 
 Lean: `Substrait.Rel.keys_sound`, in
 [`analysis/Sverify/Analysis/Keys.lean`](../../analysis/Sverify/Analysis/Keys.lean).
-Layer: `eval`, the reference's result for the plan; `Rel.keys_sound_all` is
-the same statement for every row order the reference allows. Axioms:
+Layer: `eval`, the portable profile's result for the plan; `Rel.keys_sound_all` is
+the same statement for every row order the portable semantics allows. Axioms:
 `propext`, `Classical.choice`, `Quot.sound`
 ([the trusted base](../trusted-base.md)).
 
