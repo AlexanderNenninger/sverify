@@ -181,7 +181,8 @@ class Meaning:
     it does not change the verdict: `"unreached: issue"` (the plan raises
     nowhere there), `"no double"` (only doubles read the option),
     `"non-empty"` (no group of the aggregate is empty), `"no list"` (only
-    lists and structs read the option) or `"unreached: issue (assumed,
+    lists and structs read the option), `"nonzero divisor"` (every divisor is
+    a nonzero constant, so no division is by zero) or `"unreached: issue (assumed,
     checked on the data)"` (the plan raises nowhere there on data that passes
     the assumed checks, `with_checks`)."""
     open: tuple[str, ...]
