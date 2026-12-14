@@ -988,6 +988,13 @@ def negateExpr (a : Expr) : Expr :=
 `0.0` swap, and a NaN of either sign stays as it is (#2799). -/
 def fneg (c : Int) : Int := if FloatCode.canon c == FloatCode.nan then c else FloatCode.negI c
 
+-- `ABS` of a double clears the sign (D57, #3774): `abs(-0.0)` is `+0.0`.
+#guard letI := Boxes.Ambient.none
+  [FloatCode.negZero, 0, FloatCode.ofFloat (-1.5), FloatCode.negInf, FloatCode.nan].map
+    (fun c => (Expr.absOf (.lit (.float c))).eval []) ==
+  [.float 0, .float 0, .float (FloatCode.ofFloat 1.5), .float FloatCode.posInf, .float FloatCode.nan]
+#guard letI := Boxes.Ambient.none; (Expr.absOf (.lit .null)).eval [] == .null
+
 /-- Fold a core function (casts and numbers) applied to constants: the fold
 of the function of this name, if the parser folds it. -/
 def foldCoreFn? : String → Option (List Const → Option Const)
@@ -1709,8 +1716,8 @@ def mkFloatCall : String → List Expr → J Expr
   | "modulus", [a, b] => pure (.bin .fmod a b)
   -- Code negation would make NaN the smallest code; SQL's one NaN stays NaN.
   | "subtract", [a] | "negate", [a] => pure (negateExpr a)
-  -- `ABS` negates the codes below zero (negatives and `-∞`).
-  | "abs", [a] => pure (.ifThen (.bin .lt a (.lit (.float 0))) (.un .fneg a) a)
+  -- `ABS` clears the sign (D57, `Expr.absOf`).
+  | "abs", [a] => pure a.absOf
   | "round", [a, .lit (.int 0)] => pure (.un .fround a)
   | "round", [a, .lit (.int d)] => pure (.un (.froundTo d) a)
   -- D52: a source mark, the identity; `k` a literal natural number.

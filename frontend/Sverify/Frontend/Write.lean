@@ -803,9 +803,9 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
         | none => dflt ()
       | _ => dflt ()
     | _ => call (BinFn.anchor f) [writeExpr cols ka a, writeExpr cols kb b]
-  -- A double's negation and `ABS`, as the parser reads `negate` and `abs` of a
-  -- double (`Parse.mkFloatCall`): written as those calls, so that they read
-  -- back as they were.
+  -- A double's negation and `ABS` (`Expr.absOf`), as the parser reads `negate`
+  -- and `abs` of a double (`Parse.mkFloatCall`): written as those calls, so
+  -- that they read back as they were.
   | .ifThen (.bin .eq a (.lit (.float k))) t (.un .fneg e) =>
     if k == FloatCode.nan && t == a && e == a then call (fn "negate") [writeExpr cols .float a]
     else obj [("ifThen", obj [
@@ -813,7 +813,9 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
         ("then", writeExpr cols ctx t)]]),
       ("else", writeExpr cols ctx (.un .fneg e))])]
   | .ifThen (.bin .lt a (.lit (.float 0))) (.un .fneg t) e =>
-    if t == a && e == a && wkind cols a == .float then call (fn "abs") [writeExpr cols .float a]
+    -- `Expr.absOf`, and the `|x|` of a bound (`Partition.fabsExpr`), which differs on `-0.0` only.
+    if t == a && (e == a || e == .ifThen (.bin .eq a (.lit (.float 0))) (.lit (.float 0)) a) &&
+        wkind cols a == .float then call (fn "abs") [writeExpr cols .float a]
     else obj [("ifThen", obj [
       ("ifs", Json.arr #[obj [("if", writeExpr cols .bool (.bin .lt a (.lit (.float 0)))),
         ("then", writeExpr cols ctx (.un .fneg t))]]),

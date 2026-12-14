@@ -980,7 +980,12 @@ def entries_table(bugs: Mapping[str, dict], facts: Mapping[str, dict], counts: s
 #: every page to its kind.
 DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
     "ci": [
-        ("docs/action-check.md", "Check action", "sverify check on a pull request, as SARIF"),
+        (
+            "docs/action-check.md",
+            "Check action",
+            "sverify check in GitHub Actions, its findings on the pull request's lines"
+            " through SARIF",
+        ),
         (
             "docs/image.md",
             "Container image",
@@ -989,16 +994,28 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
         (
             "docs/action-pipelines.md",
             "Template actions",
-            "setup and store, from the pipelines template",
+            "The setup and store GitHub Actions of the sverify pipelines template",
         ),
     ],
     "engines": [
         ("docs/engine-duckdb.md", "DuckDB", "sverify-duckdb: the default engine and table store"),
-        ("docs/engine-polars.md", "Polars", "sverify-polars: plans as lazy frames, streaming"),
-        ("docs/engine-spark.md", "Spark", "sverify-spark: Spark 4 and its SQL"),
+        (
+            "docs/engine-polars.md",
+            "Polars",
+            "sverify-polars: Polars as an engine, its lazy frames on the streaming engine",
+        ),
+        (
+            "docs/engine-spark.md",
+            "Spark",
+            "sverify-spark: Apache Spark 4 as an engine, and its SQL",
+        ),
     ],
     "semantics": [
-        ("docs/reference-semantics.md", "Reference semantics", "What a plan means, row by row"),
+        (
+            "docs/reference-semantics.md",
+            "Reference semantics",
+            "What a Substrait plan computes under sverify's reference semantics, row by row",
+        ),
         ("docs/stability.md", "Stability in 1.x", "The formats, proofs, API and engines 1.x keeps"),
         ("docs/upgrading.md", "Upgrading", "A migration note for each breaking change"),
     ],
@@ -1044,13 +1061,23 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
             "Engine profiles",
             "Each engine's profile, shims and translation",
         ),
-        ("docs/float-bounds.md", "Float error bounds", "Proved error bounds for doubles"),
+        (
+            "docs/float-bounds.md",
+            "Float error bounds",
+            "How sverify models doubles, and the error bounds it proves for the aggregates"
+            " that add them up",
+        ),
         (
             "docs/optimizations.md",
             "Proved optimizations",
-            "Guards, sharding, rewrites, pruning, IVM",
+            "The optimizations sverify proves: guards, sharding, rewrites, pruning and"
+            " incremental maintenance",
         ),
-        ("docs/nested-values.md", "Nested values", "Lists, structs and lambdas in the model"),
+        (
+            "docs/nested-values.md",
+            "Nested values",
+            "Lists, structs and lambdas in sverify's Lean model",
+        ),
         (
             "docs/trusted-base.md",
             "The trusted base",
@@ -1073,7 +1100,11 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
             "Add an engine from outside",
             "Register a profile, runner or dialect from your own package",
         ),
-        ("docs/how-to-sql-dialect-plugin.md", "Add a SQL dialect", "Read its SQL from a package"),
+        (
+            "docs/how-to-sql-dialect-plugin.md",
+            "Add a SQL dialect",
+            "A profile plugin that reads another SQL dialect into plans sverify checks",
+        ),
     ],
     "dbt": [
         (

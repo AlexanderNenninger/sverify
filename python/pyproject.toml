@@ -3,6 +3,19 @@ name = "sverify"
 version = "0.12.0.dev0"
 description = "Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark"
 readme = "README.md"
+keywords = [
+    "substrait",
+    "lean",
+    "formal-verification",
+    "data-contracts",
+    "incremental-view-maintenance",
+    "sql",
+    "duckdb",
+    "polars",
+    "spark",
+    "dbt",
+    "data-engineering",
+]
 # MPL-2.0 for sverify; the vendored `ibis_substrait` keeps its Apache-2.0.
 # `LICENSE` is a copy of the repository's, since license files must sit under
 # this directory; `tests/test_license.py` keeps the two equal.
@@ -112,6 +125,7 @@ Homepage = "https://github.com/AlexanderNenninger/sverify"
 Documentation = "https://alexandernenninger.github.io/sverify/"
 Source = "https://github.com/AlexanderNenninger/sverify"
 Issues = "https://github.com/AlexanderNenninger/sverify/issues"
+Changelog = "https://github.com/AlexanderNenninger/sverify/blob/main/docs/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling>=1.27"]
