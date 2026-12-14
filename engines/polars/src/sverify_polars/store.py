@@ -177,6 +177,11 @@ class PolarsBackend(Backend):
 
         return frame.with_columns(-pl.col(WEIGHT))
 
+    def union(self, a: pl.LazyFrame, b: pl.LazyFrame) -> pl.LazyFrame:
+        import polars as pl
+
+        return pl.concat([a, b], how="vertical")
+
     def copies(self, frame: pl.LazyFrame, names: Sequence[str]) -> pl.LazyFrame:
         import polars as pl
 
