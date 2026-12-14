@@ -13,6 +13,7 @@ import Sverify.Engines.LiftLemmas
 import Sverify.Engines.LiftProof
 import Sverify.Engines.LiftSearch
 import Sverify.Engines.NoDouble
+import Sverify.Engines.NonzeroDivisor
 import Sverify.Engines.OpenSums
 import Sverify.Engines.ProfileReport
 import Sverify.Engines.ProfileReportCases

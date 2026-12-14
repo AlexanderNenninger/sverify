@@ -442,7 +442,7 @@ print(parity.semantics)
 print(parity.verdict)
 # proved
 print(parity.meaning.proved, parity.meaning.open)
-# False ('on_division_by_zero', 'division_type')
+# False ('division_type',)
 print(parity.run(con, "polars", route="auto").column("odd").to_pylist())
 # [1, 0, 1, 0]
 print(parity.routes["polars"].taken)
@@ -451,10 +451,10 @@ print(parity.routes["polars"].taken)
 
 The floored remainder holds on the run. The verdict under Polars's own
 profile, `Report.meaning`, stays unproved. The report's details say
-`under polars's own profile: not proved: on_division_by_zero, division_type
-allow more`. The check can't yet see two things. The floored remainder
-reaches its inner `%` only where `FLOOR` and `TRUNCATE` agree, and the
-divisor 2 is never zero. A zero divisor and integer overflow raise under the
+`under polars's own profile: not proved: division_type allow more`. The
+check can't yet see that the floored remainder reaches its inner `%` only
+where `FLOOR` and `TRUNCATE` agree. The divisor 2 is a nonzero constant, so
+`on_division_by_zero` is unreached and not in the list. A zero divisor and integer overflow raise under the
 reference, so `verify` infers the same preconditions.
 [engine-profiles.md](engine-profiles.md#polars-as-a-profile) says which choices
 the profile takes from Polars.

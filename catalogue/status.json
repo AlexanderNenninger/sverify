@@ -2509,7 +2509,6 @@
     "open": [
      "float_overflow",
      "nan_creation",
-     "on_division_by_zero",
      "on_domain_error",
      "sum_order"
     ],
@@ -2712,7 +2711,6 @@
     "open": [
      "float_overflow",
      "nan_creation",
-     "on_division_by_zero",
      "on_domain_error",
      "sum_order"
     ],
