@@ -2980,23 +2980,8 @@ def timestampPrecision? (j : Json) : Option Nat :=
   | some t => (t.getObjValAs? Nat "precision").toOption
   | none => if (field? j "timestamp").isSome || (field? j "timestampTz").isSome then some 6 else none
 
-/-- A timestamp cell `lit` (a literal's body) of a virtual table's column `i` of type `ty`
-(ruling 457). The cell's precision is its column's, and its value the count in that unit: a
-nanosecond column takes precision 9 only, read here as a count of nanoseconds, and a
-microsecond column takes precision 6 or coarser, which `parseExpr` scales as it scales an
-expression's literal (`none`). A cell of another precision is refused: read in its column's
-unit, its count would be off by a power of ten. A list cell's elements follow the same rule
-with the column's element type; its other elements (a NULL) are read as `parseExpr` reads a
-list literal's. `none` too for a cell or column that holds no timestamp. -/
-partial def timestampCell (ty lit : Json) (i : Nat) : J (Option Value) := do
-  if let some et := (ty.getObjVal? "list").toOption.bind (·.getObjVal? "type" |>.toOption) then
-    let some l := field? lit "list" | return none
-    let vs ← arrD l "values"
-    let cs ← vs.mapM (timestampCell et · i)
-    if cs.all (·.isNone) then return none
-    return some (.list (← (vs.zip cs).mapM fun
-      | (_, some c) => pure c
-      | (e, none) => return (← parseExpr [] [] [] (Json.mkObj [("literal", e)])).eval []))
+/-- `timestampCell` of a cell, or of a list cell's element, that is no list. -/
+def timestampScalar (ty lit : Json) (i : Nat) : J (Option Value) := do
   let (some cp, some p) := (timestampPrecision? ty, timestampPrecision? lit) | return none
   let mismatch := s!"VALUES column {i} cannot hold {lit.compress}: its type is {ty.compress}"
   if cp == 9 then
@@ -3006,6 +2991,25 @@ partial def timestampCell (ty lit : Json) (i : Nat) : J (Option Value) := do
     return some (.ts (← getInt (← field t "value")))
   if p > 6 then throw mismatch
   return none
+
+/-- A timestamp cell `lit` (a literal's body) of a virtual table's column `i` of type `ty`
+(ruling 457). The cell's precision is its column's, and its value the count in that unit: a
+nanosecond column takes precision 9 only, read here as a count of nanoseconds, and a
+microsecond column takes precision 6 or coarser, which `parseExpr` scales as it scales an
+expression's literal (`none`). A cell of another precision is refused: read in its column's
+unit, its count would be off by a power of ten. A list cell's elements follow the same rule
+with the column's element type; its other elements (a NULL) are read as `parseExpr` reads a
+list literal's. `none` too for a cell or column that holds no timestamp. -/
+def timestampCell (ty lit : Json) (i : Nat) : J (Option Value) := do
+  if let some et := (ty.getObjVal? "list").toOption.bind (·.getObjVal? "type" |>.toOption) then
+    let some l := field? lit "list" | return none
+    let vs ← arrD l "values"
+    let cs ← vs.mapM (timestampScalar et · i)
+    if cs.all (·.isNone) then return none
+    return some (.list (← (vs.zip cs).mapM fun
+      | (_, some c) => pure c
+      | (e, none) => return (← parseExpr [] [] [] (Json.mkObj [("literal", e)])).eval []))
+  timestampScalar ty lit i
 
 #guard (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
   (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9), ("value", "1199145601889268321")])])
