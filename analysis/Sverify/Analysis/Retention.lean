@@ -1,4 +1,4 @@
-import Sverify.Analysis.Partition
+import Sverify.Core.Aggregate
 import Sverify.Core.Time
 
 /-!
