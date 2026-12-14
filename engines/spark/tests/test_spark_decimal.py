@@ -172,19 +172,71 @@ def test_a_product_after_a_wide_integer_decimal_cast_is_exact_on_spark() -> None
 def test_a_double_to_decimal_cast_is_not_spark_native() -> None:
     """Ruling 278: Spark's own cast of a double to a decimal rounds the double's
     shortest text (1.005 → 1.01), the reference the product `1.005 · 100`, just
-    below 100.5 (→ 1.00). The generated lowering's `ftod` entry is native, so the
-    writer keeps the dialect's `decimal_cast` (`ROUND(x · 10ˢ)` in doubles) and
-    never Spark's cast of the double."""
-    from sverify_spark import engine as spark_engine
-
+    below 100.5 (→ 1.00). The generated lowering refuses `ftod`, and the writer
+    keeps the dialect's `decimal_cast` (`ROUND(x · 10ˢ)` in doubles), a named
+    rendering (`Lowering.sparkRenderings`, ruling 454), never Spark's cast of the
+    double. `test_the_double_to_decimal_rendering_is_the_references` runs it."""
     v = ibis.table({"x": "float64"}, name="v")
-    plan = to_substrait_json(v.select(r=v.x.cast("decimal(3, 2)")))
-    sql = to_sql(plan, "spark")
+    sql = to_sql(to_substrait_json(v.select(r=v.x.cast("decimal(3, 2)"))), "spark")
     assert "ROUND(" in sql, sql
     assert "CAST(`x` AS DECIMAL(3,2))" not in sql.replace(" ", ""), sql
-    tables = {"v": pa.table({"x": pa.array([1.005, -1.005, 2.675], pa.float64())})}
-    out = spark_engine.run(written_plan(plan), tables, session())
-    assert [str(r["r"]) for r in out.to_pylist()] == ["1.00", "-1.00", "2.68"]
+
+
+def _double_cast(xs: list[float | None], target: str) -> tuple[str, pa.Table]:
+    """The written plan of `CAST(x AS target)` over a column of doubles, and its table."""
+    data = pa.table({"x": pa.array(xs, pa.float64())})
+    con = connect()
+    put_table(con, "r", data)
+    sql = f"SELECT CAST(x AS {target}) AS o FROM r"
+    return written_plan(substrait_json(con, sql, "portable")), data
+
+
+#: Ruling 454's edge classes of `decimal_cast`: exact ties, doubles whose shortest
+#: text rounds the other way (9.995 at DECIMAL(3, 2) is ruling 414's case, past the
+#: precision on Spark's own cast), both zeros and NULL.
+FTOD_EDGES = [
+    ("DECIMAL(3, 2)", [0.125, -0.125, 1.005, -1.005, 2.675, 0.145, 9.995, 0.0, -0.0, None]),
+    ("DECIMAL(2, 0)", [2.5, -2.5, 3.5, -0.0, None]),
+    ("DECIMAL(18, 4)", [12345678901234.5, -0.00005, 0.00015]),
+]
+
+
+@pytest.mark.parametrize(("target", "xs"), FTOD_EDGES, ids=[t for t, _ in FTOD_EDGES])
+def test_the_double_to_decimal_rendering_is_the_references(target, xs) -> None:
+    """`UnFn.ftod` is a named rendering on Spark (`decimal_cast`,
+    docs/trusted-base.md): the run gives the reference's value on each edge class."""
+    from sverify_spark import engine as spark_engine
+
+    plan, data = _double_cast(xs, target)
+    want = lean_values(json.dumps(inline_tables(json.loads(plan), {"r": [(x,) for x in xs]})))
+    out = spark_engine.run(plan, {"r": data}, session())
+    assert out.column("o").to_pylist() == [r[0] for r in want]
+
+
+@pytest.mark.parametrize(
+    ("x", "target"),
+    [
+        (float("nan"), "DECIMAL(10, 2)"),
+        (float("inf"), "DECIMAL(10, 2)"),
+        (float("-inf"), "DECIMAL(10, 2)"),
+        (123.4, "DECIMAL(3, 2)"),  # past the target's precision
+    ],
+)
+def test_the_double_to_decimal_rendering_raises_where_the_reference_does(x, target) -> None:
+    from sverify_spark import engine as spark_engine
+
+    plan, data = _double_cast([x], target)
+    with pytest.raises(Exception):  # noqa: B017, PT011
+        lean_values(json.dumps(inline_tables(json.loads(plan), {"r": [(x,)]})))
+    with pytest.raises(Exception):  # noqa: B017, PT011
+        spark_engine.run(plan, {"r": data}, session())
+
+
+def test_the_double_to_decimal_rendering_refuses_past_18_digits() -> None:
+    """Past 18 digits Spark reads the double as its shortest text."""
+    plan, _ = _double_cast([0.125], "DECIMAL(19, 2)")
+    with pytest.raises(Unsupported, match=r"DECIMAL\(19, 2\) on Spark"):
+        to_sql(plan, SPARK)
 
 
 def _by_decimal(p: int) -> str:

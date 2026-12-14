@@ -1051,6 +1051,14 @@ reference's double operations. A zero divisor raises, and so does a finite
 def Expr.floorFmodOf (a b : Expr) : Expr :=
   .bin .fsub a (.bin .fmul b (.un .ffloor (.bin .fdiv a b)))
 
+/-- `abs(a)` of a double, IEEE's (D57): it clears the sign, so `-0.0` gives
+`+0.0`. The codes below zero (negatives and `-∞`) are negated, a zero of
+either sign is `0.0`, and a NaN or `NULL` stays as it is. `Write`
+recognizes the shape and writes the call back. -/
+def Expr.absOf (a : Expr) : Expr :=
+  .ifThen (.bin .lt a (.lit (.float 0))) (.un .fneg a)
+    (.ifThen (.bin .eq a (.lit (.float 0))) (.lit (.float 0)) a)
+
 omit [Boxes.Ambient] in
 /-- A shifted field on a row with a column inserted at its position. -/
 theorem getD_shift_insert (w : Value) (i : Nat) (xa rest : Row) :

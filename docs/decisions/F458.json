@@ -1,0 +1,17 @@
+{
+  "id": "F458",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4130: a new absorber, nonzero divisor, gives `on_division_by_zero` a basis where every call that reads the option divides by a nonzero constant. F309 had put the option under the issue analysis; main never got it, because the option's scope reads neither the function nor the kinds. The scope also lacks a decimal zero divisor, which #4187 adds.",
+  "issues": [
+    4130,
+    4187
+  ],
+  "amends": [
+    "F309"
+  ],
+  "source": "fable-ruling-458-4130-nonzero-divisor-absorber.md",
+  "note": "Asked by review lane L12: under `semantics=\"duckdb\"` jaffle_shop's `amount / 100` left the option open and the dbt demo proved 15 tests where it had proved 16. The check is decided on the plan the profile report reads, from `Functions.groups`, with no hypothesis on the data or the kinds, and it gives no basis for a decimal divisor until the scope has its decimal case. `divisorZero` covers an integer and a double zero while `dec.mod` lists the option; no engine in the tree differs there at the settings sverify runs, and the fourth engine's default row is the reference's raise by its session's account. #4187 adds the case and a guard that ties the scope to the reference's issue. The issue analysis's lemma for the option stays owed, with #4029. Amends F309's S2."
+}

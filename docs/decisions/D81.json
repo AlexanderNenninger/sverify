@@ -1,0 +1,15 @@
+{
+  "id": "D81",
+  "date": "2026-12-14",
+  "decided_by": "user",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "The loose reading of a left join keeps no fact from its condition. An expression above a left join is analysed on every pair of rows of the two sides and on every left row padded with NULLs, so a plan whose proof that it cannot raise used a fact from the condition is reported as may raise. A postcondition proved from the condition's facts stands.",
+  "issues": [
+    3993,
+    4019,
+    3775
+  ],
+  "source": "docs/decisions.md",
+  "note": "The maintainer's pick of 2026-12-14, 'Accept now (Recommended)', given in the coordinator's session and relayed by the coordinator, after their 'Census first' of 2026-12-13 and the census of F446. The theory advisor did not see the answer itself. The summary the maintainer saw said four as-of join tests lose their proofs. They lost them under the census build, which also removed the facts from the strict side; under the change itself they are expected to keep them, which its own CI shows. Ruling 462 is the build brief: `Rel.loose`'s left-join case becomes the cross product of the two loose sides and the left side padded with NULLs; `Rel.facts`'s left-join case and the strict knowledge stay; the census runs again on the real build with the Polars and Spark replays added. `Rel.eval` and `Rel.Allowed` do not change. The d50e session builds it."
+}

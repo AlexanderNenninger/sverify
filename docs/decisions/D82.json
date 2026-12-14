@@ -1,0 +1,17 @@
+{
+  "id": "D82",
+  "date": "2026-12-14",
+  "decided_by": "user",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "A timestamp that a plan computes has a magnitude of at most 2^63 − 2 microseconds: a sum or difference at 2^63 − 1, −(2^63 − 1) or −2^63 raises, and subtracting the count −2^63 from a timestamp raises. D32's sentence is corrected: a DATE or TIMESTAMP that a plan reads lies in 0001 to 9999 by its type, and a computed timestamp may leave those years.",
+  "issues": [
+    4109,
+    251
+  ],
+  "amends": [
+    "D32"
+  ],
+  "source": "docs/decisions.md",
+  "note": "Two answers of the maintainer, both given in the coordinator's session and relayed by the coordinator: 'Keep the model if the engines are ok with that.' (2026-12-13), on whether D32's sentence or the model gives way, and 'Reference raises (Recommended)' (2026-12-14), after the probe. The theory advisor did not see the answer itself. The question came from ruling 448 on #4109: D32 said a computed date outside 0001 to 9999 raises, while the core lets a timestamp moved by an interval, and its cast to a date, leave the range (`add` and `sub` raise only past 64 bits; `toDate` has no issue case). The probe (homelab run 1213-194330-32a198; DuckDB 2.0.1, Polars 2.2.0, Spark 4.3.0; 115 cases a path, by the simplification-audit session): outside 0001 to 9999 every engine gives the model's sum and its day; DuckDB raises at results of 2^63 − 1 and −(2^63 − 1), which are its infinities; DuckDB and Spark raise at a subtracted count of −2^63; Polars gives the value. Not covered: a timestamp with a time zone, an interval from a column, Spark with ANSI off. Ruling 460 is the build brief; lane L13 builds it, with a census of changed verdicts. `BinFn.apply` and `Rel.eval`'s values do not change, only where the reference raises."
+}

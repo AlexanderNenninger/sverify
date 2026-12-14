@@ -1,0 +1,17 @@
+{
+  "id": "F456",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4153: a route to an engine without a profile in the checker that judges the plan claimed exact doubles (`Realize.unprofiledJson` is a constant). It is a gap of the fail-open class of F291 and F409: such an engine is judged with no bound on its doubles and no exactness of its rows. A route whose plan the engine's writer refuses is refused. #4153 lands with the gap named.",
+  "issues": [
+    3872,
+    4171
+  ],
+  "prs": [
+    4153
+  ],
+  "source": "fable-ruling-456-4153-unprofiled-route-doubles.md",
+  "note": "In the contract census 13 entries were reported tested on the route without a profile where DuckDB, Polars and Spark, each with a bound row, refuse. Nothing a translation writes fixes the order of a double sum. #4171 fixes it in the core's routes: a postcondition that holds a computed double to the reference's value, or rows that depend on a computed double, give a problem naming the engine and the missing profile. A package installed with its own checker is judged by that checker with its tables, and by its session's account refuses all 13 there. Where the writer refuses a plan the route still reported tested; the fix is in the engine's own declarations of what it does not write, with one test in the core over every engine with a writer."
+}

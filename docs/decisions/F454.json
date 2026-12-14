@@ -1,0 +1,19 @@
+{
+  "id": "F454",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4122: five points #4161 left open. `Profile.polars` raising where Polars wraps, gives NULL or gives NaN keeps the rule that an engine profile is an engine fact: the fact is `Polars.impl` with the table, and the profile gives the engine's value wherever it gives one. `Profile.duckdb` on decimals stays under F185. Spark's double-to-decimal cast stays written and becomes a named rendering. Two stale Lean docstrings are corrected. The `Reference` lift modules keep their name.",
+  "issues": [
+    4122,
+    1985,
+    4168,
+    4169
+  ],
+  "prs": [
+    4161
+  ],
+  "source": "fable-ruling-454-4122-engine-profile-points.md",
+  "note": "`Engine.Sound` evaluates the lowered plan with `Engine.impl`, and `Polars.impl` is `Profile.polars`'s value where it gives one and Polars's own result where it raises (F255), proved inside the table. Spark's cast has a tested observation row and no theorem is claimed for it; Polars's same case is a named rendering since F369, and #4168 adds Spark's to `Lowering.sparkRenderings`. #4169 corrects 'a diff against the reference' and 'never overflow' and two lines of Polars's header that F282 marked. 'Reference' names the profile and 'portable' the value of `semantics` that verifies under it. A sentence for CLAUDE.md, that the lowered plan is evaluated with the engine's functions, was proposed to the maintainer and edited by no one. Stating the error side in the profile itself goes to #4029, after 1.0."
+}

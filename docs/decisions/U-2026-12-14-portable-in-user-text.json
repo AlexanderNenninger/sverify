@@ -1,0 +1,19 @@
+{
+  "id": "U-2026-12-14-portable-in-user-text",
+  "date": "2026-12-14",
+  "decided_by": "user",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "All user-facing text (the docs site, the READMEs, docstrings, the shipped skills and the messages users read) calls the verification semantics \"portable\" and never \"reference\"; Lean names, CLAUDE.md, the contributor docs and past ledger entries keep \"reference\".",
+  "issues": [
+    1288
+  ],
+  "prs": [
+    4225
+  ],
+  "amends": [
+    "U-2026-11-09-portable-semantics-name"
+  ],
+  "source": "The maintainer's ruling of 2026-12-14, relayed by the docs SEO session to the coordinator (its pending-for-user.md, 06:32Z).",
+  "note": "Extends the 2026-11-09 ruling, which named the API value, to all user-facing prose. The old ruling stays in force as amended, so the link is amends/amended_by rather than supersedes."
+}
