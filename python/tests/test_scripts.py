@@ -49,3 +49,44 @@ def test_bench_io_runs(fmt, tmp_path, monkeypatch):
         bench.measure(fmt, view, root, 1000, out)
         phases = [name for name, _, _ in out.get()]
         assert phases == ["start", "read", "full", "sink", "incremental", "merge"]
+
+
+def test_store_gate_measures_row_d(monkeypatch):
+    """`store_gate.py` measures row D as ruling 461 restates it: a protocol A
+    case and a fixed change at a tiny size, each in a spawned process, give
+    the rows S, D and T (#3821)."""
+    pytest.importorskip("deltalake")
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    gate = load("store_gate", monkeypatch)
+    base = {"pipeline": "aggregate", "engine": "duckdb"}
+    recs = [
+        gate.run(base | {"protocol": p, "source": s, "rows": n, "batch": n // 4})
+        for p, s in (("A", "static"), ("change", "delta"))
+        for n in (4_000, 16_000)
+    ]
+    assert not [r["failed"] for r in recs if "failed" in r]
+    for r in recs:
+        assert r["sverify"] > 0 and r["py_heap_peak"] > 0
+        assert len(r["seconds"]) == (4 if r["protocol"] == "A" else 1)
+    assert recs[0]["state_rows"] == gate.bar.GROUPS
+    lines, _ = gate.table(recs)
+    rows = [line.split(" | ")[0].removeprefix("| ") for line in lines[2:]]
+    assert rows.count("D") == 2 and rows.count("S") == 1 and rows.count("T") == 2
+
+
+@pytest.mark.parametrize(
+    ("small", "big", "result", "near"),
+    [
+        (10, 30, "pass (under 32 MB)", False),
+        (100, 110, "pass", False),
+        (100, 122, "pass", True),
+        (100, 127, "FAIL", True),
+        (100, 200, "FAIL", False),
+    ],
+)
+def test_store_gate_row_d_bar(small, big, result, near, monkeypatch):
+    """Row D's bar (ruling 461): 1.25×, flat under 32 MB at both sizes, and a
+    row within 5 % of the bar is run once more."""
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    gate = load("store_gate", monkeypatch)
+    assert gate.d_verdict(small * 2**20, big * 2**20) == (result, near)
