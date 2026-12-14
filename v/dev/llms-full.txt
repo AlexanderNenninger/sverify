@@ -4315,6 +4315,9 @@ Attributes:
     rows: How many rows it holds.
     low: The least weight in it, None if it has no weight column.
     high: The greatest weight in it, None if it has none.
+    checked: A part with a negative weight that was checked against
+        every part before it: added to them, no weight is negative
+        (a delete, ruling 459). It answers `has_negative` only.
 
 Lazy(frame: 'Any', schema: 'pa.Schema', backend: 'Backend')
 

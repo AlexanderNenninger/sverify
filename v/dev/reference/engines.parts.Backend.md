@@ -31,6 +31,7 @@ schema is the Arrow schema of a weighted table, with [WEIGHT](profiles.WEIGHT.md
 | [run()](#run) | The merge plan over the frames `a` and `b`, with the names of |
 | [sized()](#sized) | What the engine sets for the run that adds `parts` up, such as the |
 | [split()](#split) | How many distinct values of [column](types.Issue.md#sverify.types.Issue.column) are at most `cutoff` in |
+| [union()](#union) | The rows of the frames `a` and `b` (the same columns) as they lie. |
 | [with_weight()](#with_weight) | [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) with a [WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT) column of `weight` appended. |
 | [write()](#write) | [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) (the columns of [schema](Node.schema.md#sverify.Node.schema), by position, in its types) |
 | [write_files()](#write_files) | [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) (the columns of [schema](Node.schema.md#sverify.Node.schema), by position) written as Parquet |
@@ -268,6 +269,22 @@ split(frame, column, cutoff)
 
 
 [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame), and the rows above it.
+
+
+------------------------------------------------------------------------
+
+
+#### union()
+
+
+The rows of the frames `a` and `b` (the same columns) as they lie.
+
+
+Usage
+
+``` python
+union(a, b)
+```
 
 
 ------------------------------------------------------------------------

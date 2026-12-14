@@ -407,7 +407,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>overflow</code></td>
-<td>an integer <code>+ - *</code> or negation whose result leaves its declared width</td>
+<td>an integer <code>+ - *</code> or negation whose result leaves its declared width; a timestamp plus or minus an interval or a count of microseconds whose result is more than 2⁶³ − 2 microseconds from 1970, or that subtracts −2⁶³ microseconds, where engines differ</td>
 <td>bounds on the inputs (<code>_.amount &lt; 2**62</code>), which sverify infers</td>
 </tr>
 <tr class="odd">
@@ -475,6 +475,7 @@ main section.level2 {
 </ul>
 <p>A <code>SUM</code> that may leave its type, and a double operation that may overflow to <code>±∞</code>, don’t block a proof: the report lists them in <code>report.assumed</code>, and the run checks them on the data.</p>
 <p>A guard counts only where it holds on every engine: a <code>CASE</code> branch, <code>NULLIF</code>, a filter below the division, or the operand before it in the same <code>AND</code> or <code>OR</code>, so <code>(n != 0) &amp; (x // n &gt; 1)</code> needs no precondition (<a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>). A guard in an earlier filter doesn’t count, since an optimizer may merge the two filters.</p>
+<p>A left join’s condition doesn’t guard an expression above the join. An engine may evaluate a filter above the join on pairs that the condition rejects, so <code>LEFT JOIN b ON a.k = b.k AND b.d != 0</code> under <code>WHERE 10 // b.d &gt; 1</code> lists the division. Guard the expression itself (<code>CASE WHEN b.d != 0 THEN 10 // b.d END &gt; 1</code>), or state <code>b.d != 0</code> as a precondition on <code>b</code>.</p>
 </section>
 <section id="under-an-engines-profile" class="level1">
 <h1>Under an engine’s profile</h1>

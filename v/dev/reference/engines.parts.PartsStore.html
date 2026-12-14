@@ -1876,7 +1876,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L518-L654" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L633-L766" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">engines</span><span class="op">.</span><span class="va">parts</span><span class="op">.</span><span class="va">PartsStore</span>()</span></code></pre></div>
@@ -1911,7 +1911,7 @@ The engine’s own backend, for a table that holds none.
 <a href="#expanded" class="doc-function doc-label doc-label-method">expanded()</a>
 </td>
 <td>
-Each row as many times as its weight, as parts of its own (without
+Each row as many times as its weight (without <a href="profiles.WEIGHT.html#sverify.profiles.WEIGHT" class="gdls-link gdls-code">WEIGHT</a>). Where
 </td>
 </tr>
 <tr>
@@ -1932,7 +1932,7 @@ Each row as many times as its weight, as parts of its own (without
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L526-L528" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L641-L643" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>default_backend()</span></code></pre></div>
@@ -1942,17 +1942,17 @@ Each row as many times as its weight, as parts of its own (without
 <section id="expanded" class="level3">
 <h4 class="anchored" data-anchor-id="expanded"><span class="doc-object-name doc-function doc-label doc-label-method">expanded()</span></h4>
 <div class="doc-subject">
-<p>Each row as many times as its weight, as parts of its own (without</p>
+<p>Each row as many times as its weight (without <a href="profiles.WEIGHT.html#sverify.profiles.WEIGHT" class="gdls-link gdls-code">WEIGHT</a>). Where</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L580-L597" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L695-L710" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>expanded(z)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p><a href="profiles.WEIGHT.html#sverify.profiles.WEIGHT" class="gdls-link gdls-code">WEIGHT</a>). Where every weight is positive the parts alone give the copies; otherwise the parts are added up first, and a negative weight left is an error.</p>
+<p>every weight is positive the parts alone give the copies, as parts of their own; otherwise the rows are computed when read (<code>Expanded</code>), and a negative weight is an error then.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1963,7 +1963,7 @@ Each row as many times as its weight, as parts of its own (without
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L560-L565" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L675-L680" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>kept(table)</span></code></pre></div>

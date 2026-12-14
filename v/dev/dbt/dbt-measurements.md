@@ -122,17 +122,17 @@ dbt still runs these 18 tests, and all of them pass, so each assumption holds on
 |  | As published | With source assumptions | Without the ranges |
 |----|----|----|----|
 | Declared tests | 20 | 38 | 36 |
-| Proved | 5 | 22 | 15 |
+| Proved | 5 | 22 | 16 |
 | The project's own 20 tests, proved | 5 (25%) | 19 (95%) | 14 (70%) |
-| All declared tests, proved | 5 of 20 (25%) | 22 of 38 (58%) | 15 of 36 (42%) |
-| Test queries skipped | 5 of 20 | 22 of 38 | 15 of 36 |
+| All declared tests, proved | 5 of 20 (25%) | 22 of 38 (58%) | 16 of 36 (44%) |
+| Test queries skipped | 5 of 20 | 22 of 38 | 16 of 36 |
 | Test time skipped on DuckDB | 0.29 of 1.45 s | 0.40 of 0.77 s | 0.96 of 2.33 s, with 16 proved |
 
 The 8 staging tests ([unique](../reference/unique.md#sverify.unique) and `not_null` on each key, `accepted_values` on [status](../reference/Node.status.md#sverify.Node.status) and `payment_method`) turn proved: each is a rename of the seed column that carries the same test. So does `orders.not_null(customer_id)`, through the test on `stg_orders`. The 13 tests on seeds are dbt's to run, and `sverify_proved` never skips them.
 
 The `orders` amounts (`not_null(amount)` and the four `*_amount` columns) turn proved through the left join. With the relationship declared, every row of `stg_orders` has a match in the per-order payment sums. The proof then reads the join as an inner join (`contract_sound_all_fk`), and the sums are as non-NULL as their terms. Without the `relationships` test these amounts stay open, and the report proposes that test (`sv.references`).
 
-The five amount tests need the relationship and the ranges together. [`jaffle_shop_no_range.yml`](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/scripts/measure_overlays/jaffle_shop_no_range.yml) is the overlay without the two `accepted_range` tests and the dbt_utils package. Measured on 2026-11-29 (dbt 1.12.6, `6c974e67`), it leaves the five amounts open. Since 2026-12-10 it also leaves `stg_payments.not_null(amount)` open: the model divides by 100, and under DuckDB's profile the proof does not cover its `on_division_by_zero` setting yet ([\#4130](https://github.com/AlexanderNenninger/sverify/issues/4130)). That leaves 15 of the 36 declared tests proved (re-measured on 2026-12-13 at `b6157e2c5`, the head of the 0.11.0 release's pull request), and 14 of the project's own 20. The gate reads these relationship-only numbers, and the [launch demo](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/jaffle_shop_ci/README.md) runs this overlay.
+The five amount tests need the relationship and the ranges together. [`jaffle_shop_no_range.yml`](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/scripts/measure_overlays/jaffle_shop_no_range.yml) is the overlay without the two `accepted_range` tests and the dbt_utils package. Measured on 2026-11-29 (dbt 1.12.6, `6c974e67`), it leaves the five amounts open. From 2026-12-10 it also left `stg_payments.not_null(amount)` open: the model divides by 100, and under DuckDB's profile the proof did not cover its `on_division_by_zero` setting (15 of the 36 proved, measured on 2026-12-13 at `b6157e2c5`). A divisor that is a nonzero constant now leaves that option unreached ([\#4130](https://github.com/AlexanderNenninger/sverify/issues/4130)), so 16 of the 36 declared tests are proved, and 14 of the project's own 20. The gate reads these relationship-only numbers, and the [launch demo](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/jaffle_shop_ci/README.md) runs this overlay.
 
 The 2 tests that stay open are not checked: `orders.relationships(customer_id)` and `stg_orders.relationships(order_id)`. Sverify-dbt proves no foreign key of a model's result, and dbt runs them.
 

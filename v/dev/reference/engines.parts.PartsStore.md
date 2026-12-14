@@ -19,7 +19,7 @@ engines.parts.PartsStore()
 | Name | Description |
 |----|----|
 | [default_backend()](#default_backend) | The engine's own backend, for a table that holds none. |
-| [expanded()](#expanded) | Each row as many times as its weight, as parts of its own (without |
+| [expanded()](#expanded) | Each row as many times as its weight (without [WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT)). Where |
 | [kept()](#kept) | [table](Node.table.md#sverify.Node.table) as one part, taken as added up already; a table that may |
 
 ------------------------------------------------------------------------
@@ -44,7 +44,7 @@ default_backend()
 #### expanded()
 
 
-Each row as many times as its weight, as parts of its own (without
+Each row as many times as its weight (without [WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT)). Where
 
 
 Usage
@@ -54,7 +54,7 @@ expanded(z)
 ```
 
 
-[WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT)). Where every weight is positive the parts alone give the copies; otherwise the parts are added up first, and a negative weight left is an error.
+every weight is positive the parts alone give the copies, as parts of their own; otherwise the rows are computed when read (`Expanded`), and a negative weight is an error then.
 
 
 ------------------------------------------------------------------------

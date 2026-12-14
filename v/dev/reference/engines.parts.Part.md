@@ -29,3 +29,6 @@ The least weight in it, None if it has no weight column.
 
 `high`  
 The greatest weight in it, None if it has none.
+
+`checked`  
+A part with a negative weight that was checked against every part before it: added to them, no weight is negative (a delete, ruling 459). It answers [has_negative](profiles.Runtime.md#sverify.profiles.Runtime.has_negative) only.

@@ -3838,6 +3838,7 @@ Provenance
 <p>Verdict: <code>nan_equality: NAN_IS_NAN</code> natively</p>
 <p><code>'nan' = 'nan'</code> is true, <code>&lt;&gt;</code> false, and <code>'nan' = -'nan'</code> true: DuckDB compares doubles with NaN as one value above <code>+inf</code>, so the sign of a NaN never splits it. <code>IN</code>, <code>IS DISTINCT FROM</code>, <code>list_contains</code> and <code>list_position</code> find NaN; <code>FLOAT</code> behaves the same.</p>
 <p><code>GROUP BY</code>, <code>count(DISTINCT …)</code>, equi-joins and <code>INTERSECT</code> put <code>nan</code> and <code>-nan</code> in one group and match them; <code>-0.0</code> and <code>0.0</code> group and join together too (R14).</p>
+<p>At 2.0.1 the same holds for doubles inside lists and structs used as keys: in a one-element list, a list <code>[1.0, x]</code>, a list of lists <code>[[x]]</code>, a struct <code>{f: x}</code> and a struct holding a list <code>{f: [x]}</code>, NaN against <code>-NaN</code> and against a NaN with a payload, and <code>0.0</code> against <code>-0.0</code> (both ways), are one key at <code>IS NOT DISTINCT FROM</code>, a semi and an anti join on it, <code>GROUP BY</code> and <code>DISTINCT</code>. A control of <code>0.0</code> against NaN is two keys at every one of them. DuckDB’s view of a stored input with deletes (ruling 459) matches and groups rows this way.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -3854,7 +3855,7 @@ Provenance
 </dd>
 <dt>Constructs</dt>
 <dd>
-<code>=</code>, <code>&lt;&gt;</code>, <code>IN</code>, <code>IS DISTINCT FROM</code>, <code>GROUP BY</code>, <code>DISTINCT</code>, <code>JOIN</code>, <code>INTERSECT</code>, <code>list_contains</code>
+<code>=</code>, <code>&lt;&gt;</code>, <code>IN</code>, <code>IS DISTINCT FROM</code>, <code>GROUP BY</code>, <code>DISTINCT</code>, <code>JOIN</code>, <code>INTERSECT</code>, <code>list_contains</code>, <code>IS NOT DISTINCT FROM</code>, <code>SEMI JOIN</code>, <code>ANTI JOIN</code>, <code>LIST</code>, <code>STRUCT</code>
 </dd>
 <dt>See</dt>
 <dd>
@@ -3875,6 +3876,10 @@ Provenance
 <li>probe <code>nan-join</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/replay/probes.json"><code>engines/duckdb/replay/probes.json</code></a></li>
 <li>probe <code>set-operations</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/replay/probes.json"><code>engines/duckdb/replay/probes.json</code></a></li>
 <li><a href="https://github.com/duckdb/duckdb/blob/d54cbbe3df17e8e5ce68312f483b4155836112aa/test/sql/types/float/nan_join.test" class="uri">https://github.com/duckdb/duckdb/blob/d54cbbe3df17e8e5ce68312f483b4155836112aa/test/sql/types/float/nan_join.test</a></li>
+</ul></li>
+<li>2026-12-14, probe, by sverify_dev.probe_float_keys –nested-keys (incremental-store session, #4191): DuckDB 2.0.1 (Python) on macOS arm64, containers registered from Arrow with exact bits; no pair apart in any shape or boundary. Observed: {“list”: {“apart”: {}}, “list2”: {“apart”: {}}, “nested”: {“apart”: {}}, “struct”: {“apart”: {}}, “struct_list”: {“apart”: {}}}. The control pair 0.0 against NaN came out apart at all five boundaries in every shape.
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tools/sverify_dev/probe_float_keys.py"><code>python/tools/sverify_dev/probe_float_keys.py</code></a> python -m sverify_dev.probe_float_keys –nested-keys</li>
 </ul></li>
 </ul>
 </details>

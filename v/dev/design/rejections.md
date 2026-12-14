@@ -23,7 +23,7 @@ The portable semantics raises on a short list of edge cases, its raise set: the 
 | Kind, as a report names it | When | What rules it out |
 |----|----|----|
 | `division by zero` | an integer or double `/`, `//` or `%` by zero | a precondition that the divisor is not zero (`_.n != 0`), a filter below the division, or a `CASE` that guards it |
-| `overflow` | an integer `+ - *` or negation whose result leaves its declared width | bounds on the inputs (`_.amount < 2**62`), which sverify infers |
+| `overflow` | an integer `+ - *` or negation whose result leaves its declared width; a timestamp plus or minus an interval or a count of microseconds whose result is more than 2⁶³ − 2 microseconds from 1970, or that subtracts −2⁶³ microseconds, where engines differ | bounds on the inputs (`_.amount < 2**62`), which sverify infers |
 | `overflow` | a result outside its type: `MIN / -1` or an integer `POWER` past 64 bits, a [repeat](../reference/sql.Dialect.md#sverify.sql.Dialect.repeat) past its byte limit, a decimal with more digits than its precision, a date or timestamp outside its range | bounds on the inputs |
 | `SUM overflow` | a group's integer `SUM` leaving 64 bits, or a decimal `SUM` leaving its precision | a row cap (`sv.max_rows(n)`) or a bound on the rows per key (`sv.rows_per(...)`) with bounded values; otherwise assumed and checked on the data |
 | `overflow to infinity` | an operation on finite doubles, or their `SUM` or `AVG`, giving `±∞` | bounds on the inputs where they prove it finite; otherwise assumed and checked on the data |
@@ -51,6 +51,8 @@ You can state every precondition in [requires](../reference/ContractedTransform.
 A `SUM` that may leave its type, and a double operation that may overflow to `±∞`, don't block a proof: the report lists them in `report.assumed`, and the run checks them on the data.
 
 A guard counts only where it holds on every engine: a `CASE` branch, `NULLIF`, a filter below the division, or the operand before it in the same `AND` or `OR`, so `(n != 0) & (x // n > 1)` needs no precondition ([errors under `AND` and `OR`](../semantics/portable-semantics.md#null)). A guard in an earlier filter doesn't count, since an optimizer may merge the two filters.
+
+A left join's condition doesn't guard an expression above the join. An engine may evaluate a filter above the join on pairs that the condition rejects, so `LEFT JOIN b ON a.k = b.k AND b.d != 0` under `WHERE 10 // b.d > 1` lists the division. Guard the expression itself (`CASE WHEN b.d != 0 THEN 10 // b.d END > 1`), or state `b.d != 0` as a precondition on `b`.
 
 
 # Under an engine's profile

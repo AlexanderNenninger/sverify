@@ -804,7 +804,7 @@ decimal_arith(op, a, b, sa, k, kinds=None)
 ```
 
 
-`DECIMAL(p, s)`. A product widens `a` (of scale `sa`) to 38 digits first, so that the engine's own result type cannot overflow before the portable profile's.
+`DECIMAL(p, s)`. A product widens `a` (of scale `sa`) to 38 digits first, so that the engine's own result type cannot overflow before the portable profile's (duckdb-decimal-int-literal-digits).
 
 
 ------------------------------------------------------------------------

@@ -1845,6 +1845,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#consolidate" id="toc-consolidate" class="nav-link" data-scroll-target="#consolidate"><span class="doc-object-name doc-function doc-label doc-label-method">consolidate()</span></a></li>
   <li><a href="#needs_compaction" id="toc-needs_compaction" class="nav-link" data-scroll-target="#needs_compaction"><span class="doc-object-name doc-function doc-label doc-label-method">needs_compaction()</span></a></li>
+  <li><a href="#negative_parts" id="toc-negative_parts" class="nav-link" data-scroll-target="#negative_parts"><span class="doc-object-name doc-function doc-label doc-label-method">negative_parts()</span></a></li>
   <li><a href="#positive" id="toc-positive" class="nav-link" data-scroll-target="#positive"><span class="doc-object-name doc-function doc-label doc-label-method">positive()</span></a></li>
   <li><a href="#range" id="toc-range" class="nav-link" data-scroll-target="#range"><span class="doc-object-name doc-function doc-label doc-label-method">range()</span></a></li>
   <li><a href="#raw" id="toc-raw" class="nav-link" data-scroll-target="#raw"><span class="doc-object-name doc-function doc-label doc-label-method">raw()</span></a></li>
@@ -1880,7 +1881,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L319-L425" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L331-L438" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">engines</span><span class="op">.</span><span class="va">parts</span><span class="op">.</span><span class="va">PartsState</span>(</span>
@@ -1950,6 +1951,14 @@ The parts are added up when they are many, or when the rows added
 </tr>
 <tr>
 <td>
+<a href="#negative_parts" class="doc-function doc-label doc-label-method">negative_parts()</a>
+</td>
+<td>
+The parts that hold a negative weight.
+</td>
+</tr>
+<tr>
+<td>
 <a href="#positive" class="doc-function doc-label doc-label-method">positive()</a>
 </td>
 <td>
@@ -1990,7 +1999,7 @@ The table as a frame over its files (added up first).
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L365-L379" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L377-L391" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>consolidate()</span></code></pre></div>
@@ -2004,13 +2013,27 @@ The table as a frame over its files (added up first).
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L354-L363" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L366-L375" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>needs_compaction()</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>since the base are as many as the base holds.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="negative_parts" class="level3">
+<h4 class="anchored" data-anchor-id="negative_parts"><span class="doc-object-name doc-function doc-label doc-label-method">negative_parts()</span></h4>
+<div class="doc-subject">
+<p>The parts that hold a negative weight.</p>
+</div>
+<div class="doc-usage-source">
+<p>Usage</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L405-L407" target="_blank" rel="noopener">Source</a></p>
+</div>
+<div class="doc-signature doc-Kind.FUNCTION">
+<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>negative_parts()</span></code></pre></div>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2021,10 +2044,10 @@ The table as a frame over its files (added up first).
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L387-L391" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L399-L403" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>positive()</span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>positive()</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>rows add up to a positive weight.</p>
@@ -2038,10 +2061,10 @@ The table as a frame over its files (added up first).
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L381-L385" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L393-L397" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="bu">range</span>()</span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">range</span>()</span></code></pre></div>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2052,10 +2075,10 @@ The table as a frame over its files (added up first).
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L348-L352" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L360-L364" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>raw()</span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>raw()</span></code></pre></div>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2066,10 +2089,10 @@ The table as a frame over its files (added up first).
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L393-L395" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_parts.py#L409-L411" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>view(<span class="op">*</span>_)</span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>view(<span class="op">*</span>_)</span></code></pre></div>
 </div>
 
 
