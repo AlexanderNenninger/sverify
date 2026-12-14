@@ -505,13 +505,13 @@ theorem Rel.evalI_mapExprs_of {p : Profile} {f : Expr → Expr} {P : Issue → P
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [mapExprs, Raises, not_or, not_exists, not_and] at h
     have iha := evalI_mapExprs_of hx hf (u := true) (r := a) hs.1 (fun q hq => hP q (.inl hq)) h.1
-    have ihb := evalI_mapExprs_of hx hf (u := true) (r := b) (looseExact_sub hs.2)
+    have ihb := evalI_mapExprs_of hx hf (u := true) (r := b) hs.2
       (fun q hq => hP q (.inr (.inl hq))) h.2.1
     have h2 := h.2.2; rw [iha, ihb] at h2
     simp only [mapExprs, eval, iha, ihb, arity_mapExprs]
     exact flatMap_congr fun x hx' => leftJoinRowI_map fun y hy =>
       (hx on (x ++ y) fun q hq => hP q (.inr (.inr
-        ⟨x, mem_loose hs.1 x hx', y, (looseExact_mem hs.2 y).mpr hy, hq⟩))).eq (h2 x hx' y hy)
+        ⟨x, mem_loose hs.1 x hx', y, mem_loose hs.2 y hy, hq⟩))).eq (h2 x hx' y hy)
   | _, .semi a b _ on, hs, hP, h => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [mapExprs, Raises, not_or, not_exists, not_and] at h

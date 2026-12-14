@@ -312,8 +312,10 @@ theorem Rel.SmallAllI.loose {cat : Catalog} : ∀ {r : Rel}, r.SmallAllI t cat �
   | .project r _, h | .emit r _, h => Rel.SmallAllI.loose (r := r) h
   | .cross a b, h | .unionAll a b, h =>
     ⟨Rel.SmallAllI.loose (r := a) h.1, Rel.SmallAllI.loose (r := b) h.2⟩
-  | .join a b ty _, h => by
-    cases ty <;> exact ⟨Rel.SmallAllI.loose (r := a) h.1, Rel.SmallAllI.loose (r := b) h.2⟩
+  | .join a b .inner _, h => ⟨Rel.SmallAllI.loose (r := a) h.1, Rel.SmallAllI.loose (r := b) h.2⟩
+  | .join a b .left _, h =>
+    have hab := And.intro (Rel.SmallAllI.loose (r := a) h.1) (Rel.SmallAllI.loose (r := b) h.2)
+    ⟨hab, hab⟩
   | .semi a _ _ _, h => Rel.SmallAllI.loose (r := a) h.1
   | .fetch _ _ _, h | .window _ _ _ _, h | .aggregate _ _ _, h => h
   | .unnest r _, h => ⟨Rel.SmallAllI.loose (r := r) h, Rel.SmallAllI.loose (r := r) h⟩

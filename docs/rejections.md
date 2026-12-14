@@ -64,6 +64,13 @@ A guard counts only where it holds on every engine: a `CASE` branch,
 ([errors under `AND` and `OR`](portable-semantics.md#null)). A guard in an
 earlier filter doesn't count, since an optimizer may merge the two filters.
 
+A left join's condition doesn't guard an expression above the join. An
+engine may evaluate a filter above the join on pairs that the condition
+rejects, so `LEFT JOIN b ON a.k = b.k AND b.d != 0` under
+`WHERE 10 // b.d > 1` lists the division. Guard the expression itself
+(`CASE WHEN b.d != 0 THEN 10 // b.d END > 1`), or state `b.d != 0` as a
+precondition on `b`.
+
 ## Under an engine's profile
 
 Under `semantics="duckdb"`, `"polars"` or `"spark"`, sverify checks the plan
