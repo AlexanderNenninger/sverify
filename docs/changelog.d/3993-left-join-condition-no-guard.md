@@ -8,3 +8,7 @@ above the join ([#3993](https://github.com/AlexanderNenninger/sverify/issues/399
 expression itself with a `CASE`, or state a precondition on the column
 ([The raise set](rejections.md)). A postcondition the condition proves stays
 proved: the rows the join returns still meet it.
+
+A plan with a left join over a filtered right side can now be guard-free, so
+`Report.run` may drop its per-row checks where a theorem covers the engine's
+writer.
