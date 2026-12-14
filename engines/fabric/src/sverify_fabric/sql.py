@@ -7,14 +7,14 @@ The lift is a translation (D54): the plan's reference value is the value the
 Warehouse computes, or the construct is refused, naming #3016. For each
 construct in `RULES`, one of these holds, with the fact it names behind it:
 
-* the reference already agrees, and the lift reads the construct as it is:
+* the portable semantics already agrees, and the lift reads the construct as it is:
   `AND`, `OR`, `NOT`, `IS NULL`, `WHERE` and integer comparisons
   (fabric-kleene), `int` and `bigint` `+`, `-`, `*` and negation
   (fabric-int-arith), `/` (fabric-int-divide), `[INNER] JOIN` and
   `LEFT [OUTER] JOIN` with an `ON` (fabric-joins), `MIN` and `MAX` of
   integers (fabric-min-max), `COALESCE` of integers (fabric-coalesce-type),
   scalar subqueries (fabric-scalar-subquery), a searched `CASE`, whose
-  branch not taken is not evaluated, as in the reference's `ifThen`
+  branch not taken is not evaluated, as in the portable profile's `ifThen`
   (fabric-case), a CTE that doesn't read itself (fabric-cte) and
   `UNION ALL` (fabric-union-all);
 * a translation (`TRANSLATIONS`, `_searched`) writes the core expression a
@@ -24,7 +24,7 @@ construct in `RULES`, one of these holds, with the fact it names behind it:
   `MIN % -1` kept in the plan (fabric-int-modulus, F371 M1 and M2), and a
   simple `CASE x WHEN v` as the searched `CASE WHEN x = v` (fabric-case).
 
-It reads under the reference only (`semantics="portable"`): the Warehouse has
+It reads under the portable semantics only (`semantics="portable"`): the Warehouse has
 no Lean profile, so `semantics="fabric"` is refused (F370 C4). A string
 comparison reads the collation `Latin1_General_100_BIN2_UTF8`
 (fabric-collation-default), which `ASSUMES` names in every report; a
@@ -170,14 +170,14 @@ def _equality(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
 
 
 def _modulus(lf: Any, node: sge.Mod, sub: Any, scope: Any) -> E:
-    """Integer `%`: the reference's truncating remainder, with a raise at
-    `MIN % -1` in the plan, where the reference gives 0
+    """Integer `%`: the portable profile's truncating remainder, with a raise at
+    `MIN % -1` in the plan, where the portable semantics gives 0
     (fabric-int-modulus, F371 M1 and M2)."""
     return modulus(lf, node, sub, scope, min_raises=True)
 
 
 def _divide(lf: Any, node: sge.Div, sub: Any, scope: Any) -> E:
-    """`/` of `int` and `bigint`: the reference's `divide`, which truncates toward zero and
+    """`/` of `int` and `bigint`: the portable profile's `divide`, which truncates toward zero and
     raises by zero and at `MIN / -1`, as the Warehouse does
     (fabric-int-divide). SQLGlot marks T-SQL's `/` typed, its operands'
     type, which the shared `/` refuses as another dialect's."""
@@ -447,7 +447,7 @@ def orders(t: Any) -> bool:
 
 @functools.cache
 def tsql() -> Surface:
-    """T-SQL as the lift reads it, under the reference only (F370 C4)."""
+    """T-SQL as the lift reads it, under the portable semantics only (F370 C4)."""
     return Surface(
         "tsql",
         "Fabric Warehouse",

@@ -152,7 +152,7 @@ class BadRegex(RuntimeIssue):
 class NonAscii(RuntimeIssue):
     """A function the engines compute alike on ASCII text only, of text that is
     not (`Issue.nonAscii`, #70): `ascii`, `reverse`, a regular expression with
-    a class, `ILIKE`. Polars gives a value where the reference raises."""
+    a class, `ILIKE`. Polars gives a value where the portable semantics raises."""
 
     issue = "non-ASCII text"
 
@@ -179,7 +179,7 @@ RAISED: dict[str, type[RuntimeIssue]] = {
 
 class InfiniteResult(RuntimeIssue):
     """An operation on finite doubles whose result is `±∞` (`Issue.infinite`,
-    #575): an error of the reference, which verification rules out by an
+    #575): an error of the portable semantics, which verification rules out by an
     inferred precondition (`Report.assumed`) that the job checks on the data.
     Checked with or without guards, as a `SUM`'s overflow is."""
 
@@ -207,7 +207,7 @@ class SubnormalDivisor(RuntimeIssue):
 class VarianceNaN(RuntimeIssue):
     """A variance or deviation of finite values that Polars computes as NaN:
     its algorithm overflows on the way (`[1e308] * 100000` ungrouped, streaming).
-    The reference gives a value (D30) and no NaN without a NaN or an infinity
+    The portable semantics gives a value (D30) and no NaN without a NaN or an infinity
     in the inputs, so this is the engine's limit (D16: sound, incomplete),
     as `SubnormalDivisor` is for division. Checked with or without guards."""
 
@@ -639,7 +639,7 @@ def decimal_mod(a: Val, b: Val, p: int, s: int, floor: bool = False) -> Val:
     generated table's template (`Polars.dmodTemplate`), or Polars's own with `floor`
     (`division_type` FLOOR, `Profile.polars`). The types bound both operands to 38 digits at scale
     `s` (`mod_digits`), so they fit 128 bits. Polars raises for a zero
-    divisor, which the issue raises as the reference does, for a dividend
+    divisor, which the issue raises as the portable semantics does, for a dividend
     that is not NULL (`shims.zero_divisor`): `NULL % 0` is NULL."""
     (_, s1), (_, s2) = decimal_of(a.dtype, "modulus"), decimal_of(b.dtype, "modulus")
     x, y = unscaled(a) * i128(10 ** (s - s1)), unscaled(b) * i128(10 ** (s - s2))
@@ -659,7 +659,7 @@ def fdiv(x: pl.Expr, y: pl.Expr) -> pl.Expr:
     """Division of doubles, Polars's own. Where the divisor is a constant
     (a literal, or a column made from one), Polars multiplies by its
     reciprocal (PL-3, polars-double-scalar-divisor): `49.0 / 49.0` is
-    `0.9999999999999999`. The reference's division is `approx` there, within
+    `0.9999999999999999`. The portable profile's division is `approx` there, within
     2 ulps per division, given a divisor that is not subnormal
     (`subnormal_divisor`, checked on the data)."""
     return x / y
@@ -857,7 +857,7 @@ def first_code_point(s: pl.Expr) -> pl.Expr:
 
 
 def rust_replacement(r: str) -> str:
-    """The reference's replacement `r` (`Text.rewriteOk`: `\\0` … `\\9` name
+    """The portable profile's replacement `r` (`Text.rewriteOk`: `\\0` … `\\9` name
     groups and `\\\\` is a backslash) as the `regex` crate's, which names
     groups `${0}` … `${9}` and writes a literal `$` as `$$` (polars-regex)."""
     out, k = [], 0
@@ -908,7 +908,7 @@ CALENDAR_UNITS = {"month": "1mo", "quarter": "1q", "year": "1y"}
 
 
 def date_part(part: str, v: Val) -> Val:
-    """`Time.datePart`, an error (`Overflow`) outside the reference's
+    """`Time.datePart`, an error (`Overflow`) outside the portable profile's
     timestamps (`UnFn.issue`). A time of day is a timestamp on 1970-01-01, for
     its clock parts."""
     if v.dtype == pl.Time:
@@ -936,7 +936,7 @@ def date_part(part: str, v: Val) -> Val:
 
 def date_trunc(unit: str, v: Val) -> Val:
     """`Time.trunc` with the `Issue`s of `UnFn.issue`: to a week or longer,
-    outside the reference's timestamps an error (`Overflow`); to a day or less,
+    outside the portable profile's timestamps an error (`Overflow`); to a day or less,
     a result below 64 bits an error (`IntegerOverflow`)."""
     us = wide(v)
     if unit in CLOCK_UNITS:
@@ -1014,7 +1014,7 @@ def date_range(v: Val, days: pl.Expr, lo: int, hi: int, what: str, *vals: Val) -
 
 def day_part(part: str, v: Val) -> Val:
     """`UnFn.dayPart`: the part of the date's midnight, an error (`Overflow`)
-    outside the reference's dates."""
+    outside the portable profile's dates."""
     x = _days(v)
     bad = (x < DAY_MIN) | (x > DAY_MAX)
     ts = (pl.when(bad).then(None).otherwise(x) * US_PER_DAY).cast(US)
@@ -1056,7 +1056,7 @@ def time_trunc(unit: str, v: Val) -> Val:
 
 def ts_only(v: Val, value: pl.Expr, dtype: DType, what: str) -> Val:
     """`value`, an error (`Overflow`) where the timestamp `v` is outside the
-    reference's timestamps (D32)."""
+    portable profile's timestamps (D32)."""
     us = wide(v)
     bad = (us < TS_MIN) | (us > TS_MAX)
     message = f"{what} {OUTSIDE_TS}"
@@ -1463,8 +1463,8 @@ class Exprs:
         """`regexp_extract(s, p, g)` and `regexp_replace(s, p, r[, 'g'])` of a
         constant pattern (`UnFn.regexExtract`, `UnFn.regexReplace`, #50), with
         the `regex` crate (polars-regex). Polars's `extract` is NULL where the
-        reference's is `''`: no match, a group that took no part, or no such
-        group. Its replacement names groups `${1}` where the reference's names
+        portable profile's is `''`: no match, a group that took no part, or no such
+        group. Its replacement names groups `${1}` where the portable profile's names
         them `\\1`."""
         s, p, _, bad = self.regex_args(name, arg_js, pl.String)
         if bad is not None:
@@ -1898,7 +1898,7 @@ class Exprs:
                 # (#1270).
                 raise Unsupported(
                     "% of doubles on Polars: Polars's % floors (polars-double-modulus), "
-                    "where the reference's truncates as C's fmod; run it on DuckDB or Spark"
+                    "where the portable profile's truncates as C's fmod; run it on DuckDB or Spark"
                 )
             # Polars rewrites `0.0 - x` as `-x` and `x + 0.0` as `x` on a morsel of
             # two rows or more (polars-zero-sign-streaming), and `x ** 0.5` as
@@ -2133,7 +2133,7 @@ class Exprs:
         """`ROUND(x, d)`, `FloatCode.roundTo` (DuckDB 2.0's, #335), as the
         generated lowering's partial entry writes it (`Polars.froundToEntry`,
         `lowering.round_to`): Polars's own `round(d, mode=…)`, which
-        `Profile.polars` states is the reference's for `0 ≤ d ≤ 22`
+        `Profile.polars` states is the portable profile's for `0 ≤ d ≤ 22`
         (polars-round). Any other `d` is refused (polars-round-digits)."""
         if "literal" not in digits or literal(digits["literal"])[1] != pl.Int64:
             raise Unsupported("ROUND digits must be an integer literal")

@@ -47,7 +47,7 @@ Runtime errors are what an engine fails on:
 - bad `POWER`s
 - out-of-range casts
 - regular expressions that may not compile
-- `+`, `-`, `*` leaving their declared width, where the reference raises
+- `+`, `-`, `*` leaving their declared width, where the portable semantics raises
   and Polars's own arithmetic wraps around
   ([Polars's integer-arithmetic fact](../engines/polars/facts/polars-int-arith.json))
 
@@ -59,7 +59,7 @@ is ruled out under two conditions. The plan bounds a group's rows, and
 fits, and the job checks it at run time, on the data before the run
 (`Report.assumed`). With `on_inferred="off"`, such a sum is an error. The
 same holds for an operation on finite doubles that may overflow to `±∞`,
-which the reference raises on.
+which the portable semantics raises on.
 
 ## Guards
 
@@ -79,7 +79,7 @@ print(per_line.run(gcon).to_pylist())
 
 A guard inside an `AND` or `OR` protects nothing, since DuckDB and Polars
 evaluate both operands
-([`AND` and `OR` raise eagerly](reference-semantics.md#null)). Nor does a
+([`AND` and `OR` raise eagerly](portable-semantics.md#null)). Nor does a
 guard in one column of a `SELECT` protect a division in another. The report
 then needs the precondition `n != 0`, and says where the error sits:
 

@@ -25,25 +25,25 @@ The engine is fixed to Polars 2.2, the minor its facts probe ([D70](decisions.md
 
 ## What sverify proves on Polars
 
-Sverify verifies a plan under the reference profile, writes it back from the checker as a small canonical form and translates that form to a `LazyFrame` (`sverify_polars.engine`). A form the translator does not know raises `UnsupportedError`. The proof states the result: for a plan without guards, Polars returns the rows the reference computes. Where a plan keeps guards, each runs as a per-row flag that raises the reference's error. The translator is tested against the reference, row for row, and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
+Sverify verifies a plan under the portable profile, writes it back from the checker as a small canonical form and translates that form to a `LazyFrame` (`sverify_polars.engine`). A form the translator does not know raises `UnsupportedError`. The proof states the result: for a plan without guards, Polars returns the rows the portable semantics computes. Where a plan keeps guards, each runs as a per-row flag that raises the portable profile's error. The translator is tested against the portable semantics, row for row, and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
 ## The profile in plain words
 
 Polars's profile states what Polars 2.2 computes, from its [facts](../engines/polars/facts):
 
 - Integer `//` and `%` floor, and a zero divisor gives NULL ([int-divide](../engines/polars/facts/polars-int-divide.json), [int-modulus](../engines/polars/facts/polars-int-modulus.json)). An integer plan that states `FLOOR` runs on Polars without a shim.
-- Integer arithmetic wraps at the column's width ([int-arith](../engines/polars/facts/polars-int-arith.json)). The profile states this wrap (`SILENT`), and the reference's error is met by a precondition that every result fits its width.
+- Integer arithmetic wraps at the column's width ([int-arith](../engines/polars/facts/polars-int-arith.json)). The profile states this wrap (`SILENT`), and the portable profile's error is met by a precondition that every result fits its width.
 - Doubles follow IEEE 754. NaN sorts above +inf and equals NaN in comparisons, grouping and joins ([nan-order](../engines/polars/facts/polars-nan-order.json), [nan-equality](../engines/polars/facts/polars-nan-equality.json)).
 - NULLs sort first in both directions ([null-order](../engines/polars/facts/polars-null-order.json)).
 - Decimals have 38 digits and round half to even ([decimal-arith](../engines/polars/facts/polars-decimal-arith.json), [decimal-casts](../engines/polars/facts/polars-decimal-casts.json)).
 - Regular expressions are Rust's `regex` crate, without backreferences or lookaround ([regex](../engines/polars/facts/polars-regex.json)).
 
-The profile stands beside the others; it refines neither DuckDB's nor the reference ([Engine profiles](engine-profiles.md#polars-as-a-profile)).
+The profile stands beside the others; it refines neither DuckDB's nor the portable semantics ([Engine profiles](engine-profiles.md#polars-as-a-profile)).
 
 ## Shims
 
 <!-- shims:start -->
-Polars gives the reference's value natively for 21 options. For the rest, the translation applies 16 shims, each proved to give the reference's value:
+Polars gives the portable profile's value natively for 21 options. For the rest, the translation applies 16 shims, each proved to give the portable profile's value:
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -53,16 +53,16 @@ Polars gives the reference's value natively for 21 options. For the rest, the tr
 | `decimal_div_half_away` | rounds a decimal division half away from zero | expression | dec.div: `decimal_rescale` |
 | `round_half_away` | rounds half away from zero | argument | fp.round: `rounding` |
 | `max_nan_greatest` | makes NaN the greatest value of an ordered aggregate | expression | agg.order: `nan_order` |
-| `corr_degenerate_null` | writes degenerate correlations as the reference states them | expression | `stat_algo` |
-| `avg_int_declared` | writes an integer mean as the reference states it | expression | `avg_int_result` |
+| `corr_degenerate_null` | writes degenerate correlations as the portable semantics states them | expression | `stat_algo` |
+| `avg_int_declared` | writes an integer mean as the portable semantics states it | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | sort | `quantile_interp` |
 | `null_order` | writes the NULL placement of every sort key | argument | `null_order` |
 | `sort on the keys` | sorts on the keys where the plan needs rows clustered | sort | `clustered` |
-| `sum_empty_null` | writes a sum of no values as the reference states it | expression | `empty_group_aggregates` |
-| `collect_nulls_empty` | writes list aggregates over NULLs and empty groups as the reference states them | expression | agg.list: `agg_nulls`, agg.list: `empty_group_aggregates` |
-| `agg_nulls` | writes `FIRST` over NULLs as the reference states it | expression | agg.first: `agg_nulls` |
-| `substring from the slice` | turns Polars's 0-based string positions into the reference's 1-based ones | expression | str.sub: `string_positions` |
-| `strpos from the split` | turns Polars's 0-based string positions into the reference's 1-based ones | expression | str.match: `string_positions` |
+| `sum_empty_null` | writes a sum of no values as the portable semantics states it | expression | `empty_group_aggregates` |
+| `collect_nulls_empty` | writes list aggregates over NULLs and empty groups as the portable semantics states them | expression | agg.list: `agg_nulls`, agg.list: `empty_group_aggregates` |
+| `agg_nulls` | writes `FIRST` over NULLs as the portable semantics states it | expression | agg.first: `agg_nulls` |
+| `substring from the slice` | turns Polars's 0-based string positions into the portable profile's 1-based ones | expression | str.sub: `string_positions` |
+| `strpos from the split` | turns Polars's 0-based string positions into the portable profile's 1-based ones | expression | str.match: `string_positions` |
 <!-- shims:end -->
 
 The counts and each option's class are in the [realizability table](realizability.md#polars-220).
@@ -71,10 +71,10 @@ The counts and each option's class are in the [realizability table](realizabilit
 
 - A float `SUM` on the streaming engine adds in the order the scheduler delivers, so a grouped result can vary between runs ([sum-float-streaming](../engines/polars/facts/polars-sum-float-streaming.json)). Sums, means and variances of doubles are checked within the plan's float bound ([float bounds](float-bounds.md)).
 - Dividing a double column by a one-row divisor multiplies by the divisor's reciprocal, which rounds differently ([scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json)). The plan doesn't show a divisor's length, so every double division on Polars carries the reciprocal's bound, and sverify refuses `%` of doubles there ([float bounds](float-bounds.md)).
-- `x ** n` with a literal integer `n` from 2 to 9 multiplies `x` by itself `n − 1` times, up to `n − 1` ulp from the reference's `pow` ([ulp-arith](../engines/polars/facts/polars-ulp-arith.json)). Every `pow` on Polars carries that bound, and sverify refuses a filter, key or comparison on a power that lies within it of its threshold.
-- Streaming `sort` is unstable above the partition threshold without `maintain_order` ([sort-stability-streaming](../engines/polars/facts/polars-sort-stability-streaming.json)); the translation orders ties as the reference allows.
+- `x ** n` with a literal integer `n` from 2 to 9 multiplies `x` by itself `n − 1` times, up to `n − 1` ulp from the portable profile's `pow` ([ulp-arith](../engines/polars/facts/polars-ulp-arith.json)). Every `pow` on Polars carries that bound, and sverify refuses a filter, key or comparison on a power that lies within it of its threshold.
+- Streaming `sort` is unstable above the partition threshold without `maintain_order` ([sort-stability-streaming](../engines/polars/facts/polars-sort-stability-streaming.json)); the translation orders ties as the portable semantics allows.
 - Streaming hands some operations to the in-memory engine ([exec-streaming-fallback](../engines/polars/facts/polars-exec-streaming-fallback.json)), and a strict cast raises on the rows left after predicate pushdown ([exec-predicate-pushdown](../engines/polars/facts/polars-exec-predicate-pushdown.json)).
-- A decimal has at most 38 digits, and Polars raises `ComputeError` on overflow, as the reference raises ([exec-size-limits](../engines/polars/facts/polars-exec-size-limits.json)).
+- A decimal has at most 38 digits, and Polars raises `ComputeError` on overflow, as the portable semantics raises ([exec-size-limits](../engines/polars/facts/polars-exec-size-limits.json)).
 - A string longer than `u32::MAX` bytes panics (`PanicException`) where other engines raise an error ([exec-size-limits](../engines/polars/facts/polars-exec-size-limits.json)).
 - Past 2^32 - 1 rows the default runtime reports its maximum length, as an error at most sites and a panic at some; `polars[rt64]` lifts the limit ([exec-size-limits](../engines/polars/facts/polars-exec-size-limits.json)).
 

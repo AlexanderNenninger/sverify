@@ -4,8 +4,8 @@ and engine versions, as `docs/core-semantics.md` states them.
 A plan runs on the engine `E` by one of four routes, tried in this order:
 
 1. `"native"`: it was verified under `Profile.E` (`verify(semantics=E)`).
-2. `"translated"`: it was verified under the reference, and runs through
-   the translation from the reference to `E` (`_engines.translations()`).
+2. `"translated"`: it was verified under the portable semantics, and runs through
+   the translation from the portable profile to `E` (`_engines.translations()`).
 3. `"transfer"`: it was verified under another profile `P`, and at every
    option the plan reads, `E`'s choices are within `P`'s: the proof holds
    under `Profile.E` as it is. The checker decides it (`transferB`, proved
@@ -20,7 +20,7 @@ and records the route in `Report.routes`. An explicit route
 (`route="transfer"`) is taken or refused, never replaced by another.
 
 Each route carries the plan's class on `E`: `exact` (every result
-`E`'s model gives is one the reference allows), `observed` (equal to one up to an
+`E`'s model gives is one the portable semantics allows), `observed` (equal to one up to an
 observation, `Route.lenses`: rows as a multiset, a tolerance on
 doubles, …), `shim` or `refused`, the worst over the options the proof
 depends on. The checker gives it, with its evidence, in its verdict on `E`
@@ -47,7 +47,7 @@ it with `unverified=True`.
 
 A plan whose result is not determined up to row order
 (`Report.deterministic`) runs natively, with the engine's own order of the
-ties: the reference allows every order, and the proofs hold for each.
+ties: the portable semantics allows every order, and the proofs hold for each.
 Where a rerun must give the same result (`choose(..., reproducible=...)`,
 an incremental refresh or a sink's `reproducible=`), determinism is a
 certificate (D24, D48): such a plan is refused, and the refusal names each
@@ -145,7 +145,7 @@ def _short(x: float) -> str:
 
 
 def observed_text(obs: Lenses) -> str:
-    """What an observed route's results agree with the reference up to, in
+    """What an observed route's results agree with the portable semantics up to, in
     words: "doubles within abs=2e-07, rows in any order"."""
     parts = []
     # Rows are compared as a multiset unless the plan sorts them, for every
@@ -244,7 +244,7 @@ class Route:
     cls: Class | None = None
     """The plan's class on the engine ("Classes of an engine's functions" in
     `docs/core-semantics.md`): `"exact"`, `"observed"` (equal
-    to a result the reference allows up to `observation`), `"shim"`, or
+    to a result the portable semantics allows up to `observation`), `"shim"`, or
     `"refused"` for a refusal; the worst over the options the proof depends
     on; `"exact"` where the tables give no class for those options (the
     translation's tests stand for them). None only for a run with
@@ -281,7 +281,7 @@ class Route:
     `Report.run`: the in-memory engine's facts hold for those."""
     lenses: Lenses | None = None
     """For an `"observed"` route: the observation up to which the engine's
-    result equals one the reference allows, the coarsest over the options
+    result equals one the portable semantics allows, the coarsest over the options
     the proof depends on (rows as a multiset, a tolerance on doubles from
     the plan's bound, …). None for the other classes."""
     bound_proved: bool | None = None
@@ -684,7 +684,7 @@ def _smallest(bounds: Mapping[str, tuple[float, bool]]) -> str:
 _THRESHOLD = (
     "a filter, grouping key or sort on a double, or a projection that rounds, casts or "
     "compares one, may keep other rows or give other values on {engine} than the "
-    "reference: its threshold lies within the doubles' bound of their range; "
+    "portable semantics: its threshold lies within the doubles' bound of their range; "
     "for a constant threshold, state a precondition that keeps the values away from it; "
     "for a threshold computed from the data (a mean, a sum), compare exact columns: "
     "for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact "
@@ -776,7 +776,8 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     if code == "observation_missed":
         missed = ", ".join(p["components"])
         return (
-            f"{where}: {engine} agrees with the reference only up to {from_json(p['observed'])}, "
+            f"{where}: {engine} agrees with the portable semantics only up to "
+            f"{from_json(p['observed'])}, "
             f"and the postcondition observes its {missed} ({stated}); state "
             f"{missed} in sv.equivalent(...) or shim it{cited}"
         )
@@ -785,7 +786,7 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
         why = f" ({p['why']})" if p.get("why") else ""
         asks = stated.floats if isinstance(stated.floats, Within) else "exact doubles"
         text = (
-            f"{col} has no bound on its distance to the reference{why}, and the "
+            f"{col} has no bound on its distance to the portable profile's value{why}, and the "
             f'postcondition asks {asks}: state sv.equivalent(floats="plan"), bound the '
             "column with sv.max_rows(n) in requires, or run with unverified=True"
         )
@@ -795,9 +796,9 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
         why = f" ({p['why']})" if p.get("why") else ""
         text = (
             f"the postcondition {label} reads {col}, which has no bound on its distance to "
-            f"the reference{why}: write it as sv.approx({label}), or bound the column with "
-            "sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in "
-            "ensures"
+            f"the portable profile's value{why}: write it as sv.approx({label}), or bound the "
+            "column with sv.max_rows(n) in requires and state "
+            "sv.equivalent(floats=sv.within(...)) in ensures"
         )
         return f"{where}: {text}{cited}"
     bounds = {b["kind"]: (_up(b["value"]), bool(b["proved"])) for b in p["bounds"]}
@@ -806,14 +807,15 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
         shown = ", ".join(f"{k}={v:g}" for k, (v, _) in bounds.items())
         text = (
             f"the postcondition {label} reads {col}, which is within {shown} of the "
-            f"reference: write it as sv.approx({label}), or state "
+            f"portable profile's value: write it as sv.approx({label}), or state "
             f"sv.equivalent(floats={_smallest(bounds)}) in ensures"
         )
         return f"{where}: {text}{cited}"
     shown = ", ".join(f"{k}={v:g}" + ("" if ok else " (tested)") for k, (v, ok) in bounds.items())
     want = str(stated.floats) if isinstance(stated.floats, Within) else "exact doubles"
     text = (
-        f"{col} is within {shown} of the reference, and the postcondition asks {want}: "
+        f"{col} is within {shown} of the portable profile's value, and the postcondition "
+        f"asks {want}: "
         f"state sv.equivalent(floats={_smallest(bounds)}) or looser in ensures, "
         'or sv.equivalent(floats="plan") for the plan\'s own bound'
     )
@@ -865,7 +867,7 @@ def floats_on(report: Report) -> dict[str, list[str]]:
     (`checker_engines`), the problems that observation meets on the
     engine's doubles and the plan's bound (`epsilon`) does not: empty where
     the engine meets it (the checker's `"floats_added"`). Empty under any
-    profile but the reference's (a native route is exact), and for a plan
+    profile but the portable profile's (a native route is exact), and for a plan
     without doubles.
 
     The engines are the checker's, never the installed ones: a portable
@@ -892,7 +894,7 @@ def floats_on(report: Report) -> dict[str, list[str]]:
 
 
 def evidence_on(report: Report) -> dict[str, Realized]:
-    """Per engine the reference translates to and has a choices table for,
+    """Per engine the portable semantics translates to and has a choices table for,
     how it realizes a verified plan (`realization`), with the evidence a
     translated route would carry (`translated_evidence`): what a run
     rests on, known before it. Empty for a plan that is not verified, or
@@ -912,7 +914,7 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
     """The evidence of a translated route: `got`'s, and tested where the
     checker says a translated run rests on a test (`"tested_because"`: a
     postcondition that holds on the engine's doubles by its facts, or on the
-    reference's orders only)."""
+    portable profile's orders only)."""
     return "tested" if got.evidence == "proved" and v.get("tested_because") else got.evidence
 
 
@@ -923,7 +925,7 @@ def seen_by(report: Report) -> Lenses:
     exact, `PLAN_BOUND`), without the
     bound the report prints. Under the plan's bound (`floats="plan"`), the
     checker holds the double columns a postcondition reads to their exact
-    value (`"held"`): a condition proved of the reference's value need not
+    value (`"held"`): a condition proved of the portable profile's value need not
     hold of a value near it."""
     return replace(report.lenses, bound=None)
 
@@ -936,8 +938,8 @@ def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
     engine (ruling 418).
 
     The checker labels a contract checked under an engine's profile with the
-    reference's verdict (ruling 308, V1). The verdict under the profile
-    licenses no run either: the profile keeps the reference's raises where
+    portable profile's verdict (ruling 308, V1). The verdict under the profile
+    licenses no run either: the profile keeps the portable profile's raises where
     an unguarded run returns a value. For Polars the route returns with
     native runs (#3811, ruling 419, which amends 418), reading the checker's
     `meaning`.
@@ -948,7 +950,7 @@ def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
     if report._contract is None:
         return None, "the report keeps no contract to check again"
     return None, (
-        f'a contract checked under semantics="{profile}" carries the reference\'s verdict, '
+        f'a contract checked under semantics="{profile}" carries the portable profile\'s verdict, '
         f"which licenses no run on {profile} (ruling 418; native Polars runs: #3811); "
         "verify with semantics='portable' to reach every engine"
     )
@@ -967,7 +969,7 @@ def max_rows_fix(
     Empty where there is no stated tolerance, no single capped input, or
     the bound already meets it; `sv.max_rows(0)` where no cap does. With
     `between_runs`, for a rerun, the absolute bound counts twice: two runs
-    are within twice each run's distance to the reference
+    are within twice each run's distance to the portable profile's value
     (`Realize.rerunBound`)."""
     from sverify.conditions import MaxRows
 
@@ -1148,7 +1150,7 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
         return (
             f"{required} reads the members of a class of doubles, and the plan picks one at "
             + ("; ".join(map(str, picks)) or "a place the report does not name")
-            + f", which the reference leaves open: {CLASS_PICKS}"
+            + f", which the portable semantics leaves open: {CLASS_PICKS}"
         )
     if code == "rerun_unknown" and p.get("profile") is False:
         return (
@@ -1182,7 +1184,8 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
             else f"{want} needs a bound on the column"
         )
         return (
-            f"{where}: {p['column']} has no bound on its distance to the reference{why}, and "
+            f"{where}: {p['column']} has no bound on its distance to the portable profile's "
+            f"value{why}, and "
             f"a rerun must reproduce {want}: {need}; pass "
             'reproducible=sv.equivalent(floats="plan") (the sinks\' default), or bound the '
             "column with sv.max_rows(n) in requires and state a tolerance, "
@@ -1236,7 +1239,7 @@ def not_verified(report: Report) -> str:
         see.append("report.needs")
     if report._transfer:
         parts.append(
-            "the reference's proof does not carry over to Substrait's semantics on "
+            "the portable profile's proof does not carry over to Substrait's semantics on "
             + ", ".join(_where(f.get("group"), f["option"]) for f in report._transfer)
         )
         if "report.details()" not in see:
@@ -1263,7 +1266,7 @@ def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:
 def _cited_profile(kind: RouteKind, engine: str, source: str) -> str | None:
     """The profile whose verdict a run on `engine` by route `kind` cites: the
     one the route realizes (ruling 375 S3), as the checker labels it
-    (`Report._profile`). `translated` realizes the reference, with the
+    (`Report._profile`). `translated` realizes the portable semantics, with the
     engine's realization; `native` the engine's own profile; `transfer` its
     source's, `source`. None for `recheck`, which cites its own answer, whose
     label `recheck` checks."""

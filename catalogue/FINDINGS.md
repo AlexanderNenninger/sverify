@@ -13,7 +13,7 @@ The tables below are generated from the TOML and `status.json` by
 merge; [INDEX.md](INDEX.md) lists every query with its status. As of
 2026-11-07 the earlier prose of this file, written when DataFusion was the
 reference, is retired: what the reference computes is in
-[docs/reference-semantics.md](../docs/reference-semantics.md) and
+[docs/portable-semantics.md](../docs/portable-semantics.md) and
 [docs/core-semantics.md](../docs/core-semantics.md), what each engine does
 is in its facts under `engines/<engine>/facts/`
 ([how facts are judged](../engines/README.md)), and the cross-engine pitfalls are in [pitfalls.toml](pitfalls.toml) and
@@ -160,7 +160,7 @@ Over the 137 queries that verify (some only as DOUBLE):
 
 | engine: reason | queries |
 |---|---|
-| snowflake: refused: snowflake does not compute decimals as the reference does yet (#27) | 31 |
+| snowflake: refused: snowflake does not compute decimals as the portable semantics does yet (#27) | 31 |
 | snowflake: refused: first() (SQL first) runs on duckdb, polars and spark only: run it with engine='duckdb' (snowflake doe | 3 |
 | snowflake: refused: std() over a window (SQL stddev_samp, stddev_pop OVER) runs on duckdb, polars and spark only: run it  | 2 |
 | snowflake: refused: MAX of doubles is not yet supported on snowflake: run it with engine='duckdb' (see the open coverage  | 2 |

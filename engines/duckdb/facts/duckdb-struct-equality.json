@@ -24,7 +24,7 @@
     "The docs are silent on a NULL struct compared with anything giving NULL: a docs gap."
   ],
   "reference": [
-    "Equality is structural, and NULLs inside lists and structs are equal, as in grouping (reference-semantics.md, NULL and Nested). Lists order element by element, three-valued in `<` (a NULL element that decides gives NULL) and NULL greatest in `ORDER BY` (#207); DuckDB's lists are two-valued in `<` (R11, shimmed with `list_lt`). Structs are the lists of their fields, so the same split would hold.",
+    "Equality is structural, and NULLs inside lists and structs are equal, as in grouping (portable-semantics.md, NULL and Nested). Lists order element by element, three-valued in `<` (a NULL element that decides gives NULL) and NULL greatest in `ORDER BY` (#207); DuckDB's lists are two-valued in `<` (R11, shimmed with `list_lt`). Structs are the lists of their fields, so the same split would hold.",
     "DuckDB's SQL refuses struct columns and fields for now (docs/nested-values.md), so no written plan compares structs."
   ],
   "status": "open",

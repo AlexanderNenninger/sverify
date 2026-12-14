@@ -17,7 +17,7 @@ engine's profile, proof and extra.
   in the dialect you name. The dialect comes from an installed engine.
   Sverify refuses what a dialect cannot write (`UnsupportedError`).
 - `semantics=` on `verify` picks the profile the proof is under. That is
-  the reference by default, or an engine's own
+  the portable semantics by default, or an engine's own
   ([The core and the profiles](core-and-profiles.md)).
 
 DuckDB, Polars and Spark are in the 1.x promise, and so is the SQL

@@ -36,7 +36,7 @@
     "The writer's rendering of a decimal product (`Dialect.decimal_arith`) casts the left operand to `DECIMAL(38, s)` first and the product to the plan's type, so that DuckDB's own result type cannot overflow before the reference's."
   ],
   "reference": [
-    "The reference's types are the YAML's: `+`, `-` as DuckDB's; `×` is `DECIMAL(p₁ + p₂ + 1, s₁ + s₂)` up to 38 digits, exact; `/` refused; `SUM` is `DECIMAL(min(38, p + 10), s)`, `AVG` a `DECIMAL(min(38, p + 4), s + 4)` rounded half away from zero (reference-semantics.md, Decimals). A result past its precision raises in both.",
+    "The reference's types are the YAML's: `+`, `-` as DuckDB's; `×` is `DECIMAL(p₁ + p₂ + 1, s₁ + s₂)` up to 38 digits, exact; `/` refused; `SUM` is `DECIMAL(min(38, p + 10), s)`, `AVG` a `DECIMAL(min(38, p + 4), s + 4)` rounded half away from zero (portable-semantics.md, Decimals). A result past its precision raises in both.",
     "`decimal_rescale` is `TIE_AWAY_FROM_ZERO`, DuckDB's own. Decimal to integer truncates in the reference. The translation compensates for the rest (engine-profiles.md, Decimals (#27)): a cast to the plan's type around each operation, the left operand of `×` cast to `DECIMAL(38, s)`, `TRUNC` before a cast to an integer, `SUM` cast to `p + 10` digits, `AVG` as `SUM` and `COUNT` in `HUGEINT`. Double to decimal is `round(x · 10ˢ)` in doubles, half away from zero, as DuckDB's (2.675 → 2.68).",
     "ST-8 records that Substrait leaves this rounding open."
   ],

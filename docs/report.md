@@ -33,7 +33,7 @@ is applied. The error is a `VerificationError`, with the report as
   - no needed precondition is missing;
   - the chosen tolerance is one some engine's doubles meet;
   - under `semantics="substrait"`, Substrait allows nothing more than the
-    reference at any option the plan reads, so the proof holds under
+    portable semantics at any option the plan reads, so the proof holds under
     Substrait's profile;
   - the report assumes nothing that a run checks on the data.
 
@@ -70,7 +70,7 @@ is applied. The error is a `VerificationError`, with the report as
   Every component's default is in [the default observation](core-semantics.md#the-default-observation).
 - Determinism. `report.deterministic` is false in two cases. Rows may tie
   in the order of a window, an ordered aggregate or a `LIMIT`. Or the
-  reference leaves a value open: the median of doubles, or which member of
+  portable semantics leaves a value open: the median of doubles, or which member of
   a class of doubles a `DISTINCT`, a group key, `MIN`, `MAX` or
   `QUANTILE_DISC` keeps. The proof then holds for every choice.
   `report.notes` names where the choices stay open and the key that would

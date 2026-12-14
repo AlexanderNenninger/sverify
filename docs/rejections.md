@@ -1,10 +1,10 @@
 # The raise set
 
-The reference raises on a short list of edge cases, its raise set: the
+The portable semantics raises on a short list of edge cases, its raise set: the
 cases where engines disagree on the answer. Each has a precondition that
 rules it out, and sverify works most of them out for you.
 
-## Where the reference raises
+## Where the portable semantics raises
 
 | Kind, as a report names it | When | What rules it out |
 |---|---|---|
@@ -20,7 +20,7 @@ rules it out, and sverify works most of them out for you.
 | `negative exponent` | an integer power with a negative exponent | a precondition that the exponent is not negative |
 | `non-ASCII text` | `ilike`, `reverse`, `ascii`, `levenshtein`, or a regular expression class (`\d`, `\w`, `\s`, `\b`) on text that is not ASCII, where each engine maps the text its own way | a precondition that the column is ASCII, which sverify infers and checks on the data |
 | `text the engines' case mapping treats differently` | `upper` or `lower` of a character DuckDB, Polars and Spark map differently | a precondition that the column holds none of those characters, which sverify infers and checks on the data; ASCII text has none |
-| `raised by a guard` | a guard sverify writes into a lowered plan, where an engine would answer and the reference raises | nothing to state: a plan `verify` proves has none |
+| `raised by a guard` | a guard sverify writes into a lowered plan, where an engine would answer and the portable semantics raises | nothing to state: a plan `verify` proves has none |
 
 A constant that raises, such as `1 // 0` in a later `WHEN`, makes the whole
 plan raise on any data. Polars does the same: it evaluates a constant `when`
@@ -30,8 +30,8 @@ DuckDB 2.0.0 raised too ([DD-7](upstream/bugs/DD-7.json), fixed in
 2.0.1). No precondition rules the raise out, and the report says to fix the
 constant.
 
-[The reference semantics](reference-semantics.md#errors) states each case
-precisely. [Options](reference-semantics.md#options) gives the value each
+[The portable semantics](portable-semantics.md#errors) states each case
+precisely. [Options](portable-semantics.md#options) gives the value each
 option takes.
 
 ## Inferred preconditions
@@ -63,12 +63,12 @@ below the division guards it.
 
 Under `semantics="duckdb"`, `"polars"` or `"spark"`, sverify checks the plan
 against that engine's own profile ([Verifying: the two paths](verifying.md)).
-An engine may give a value where the reference raises, or raise where the
-reference gives a value. Where the engine's recorded facts show this, its
+An engine may give a value where the portable semantics raises, or raise where the
+portable semantics gives a value. Where the engine's recorded facts show this, its
 profile says so, and the matching precondition still rules the raise out.
 DuckDB's profile records its probed double and integer behaviour. Polars's
 profile floors integer `//` and `%`. An engine's raise set differs from the
-reference's only where its facts record a difference
+portable profile's only where its facts record a difference
 ([the ledgers](https://alexandernenninger.github.io/sverify/ledgers/)).
 
 ## Reading a refusal
