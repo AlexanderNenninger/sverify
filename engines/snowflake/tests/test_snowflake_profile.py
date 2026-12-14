@@ -169,9 +169,24 @@ def test_every_grouping_is_open_at_its_keys() -> None:
     assert not m.proved and m.open == ("zero_sign",), m
 
 
-def test_a_snowflake_verdict_runs_through_the_portable_route(report: sv.Report) -> None:
-    route = routes.choose(report, "snowflake")
+def test_a_snowflake_verdict_runs_through_the_portable_route() -> None:
+    """Without the fixture's MAX of doubles, which Snowflake's writer refuses,
+    so its route is refused too (ruling 456, W1)."""
+    t = _table()
+    r = sv.verify(
+        t.group_by("k").aggregate(s=t.i.sum(), n=t.i.count()),
+        requires={"t": [_.i.between(-(10**15), 10**15), sv.max_rows(1_000)]},
+        ensures=[_.n >= 0],
+        semantics="snowflake",
+    )
+    route = routes.choose(r, "snowflake")
     assert route.taken == "translated" and route.semantics == "portable", route
+
+
+def test_a_plan_the_writer_refuses_has_its_route_refused(report: sv.Report) -> None:
+    """The fixture's MAX of doubles: the writer's reason is the route's."""
+    route = routes.choose(report, "snowflake")
+    assert route.refused and "MAX of doubles" in (route.why or ""), route
 
 
 def test_the_reference_reaches_snowflake_with_its_shims() -> None:

@@ -245,9 +245,10 @@ def testedBecause (E : EngineProfile) (input : Json) (rep : ContractCheck.Report
       !(((r.getObjValAs? (Array String) "proved_on").toOption.getD #[]).contains E.name)
   if byFacts then ["robust_by_facts"] else []
 
-/-- The verdict on an engine without a profile in this checker (an optional
-one, DataFusion): no option has a row, so the translation's tests stand for
-the plan. -/
+/-- The verdict on an engine without a profile in this checker: no option has
+a row, so the translation's tests stand for the plan, where its doubles are
+not in play. `enginesJson` adds the problems where they are
+(`unprofiledProblems`, #4171). -/
 def unprofiledJson : Json := Json.mkObj [
   ("class", toJson "exact"), ("class_basis", toJson "computed"),
   ("evidence", toJson "tested"), ("translated_evidence", toJson "tested"),
@@ -823,6 +824,22 @@ private def rerunCodes (j : Json) : List String × String :=
   (["rerun_unknown"], "tested")
 end rerunExamples
 
+/-- The problems of an engine without a profile (ruling 456, #4171), with one
+code, `no_profile_doubles`: each double the postcondition holds to the
+reference's value (`held`) that the plan computes (a bound above zero, or
+none), and rows that depend on a computed double (`rowsExact` false: a
+filter, key, sort or rounding near its threshold). -/
+def unprofiledProblems (engine : String) (held : List (String × Nat))
+    (eps : List (String × EpsCol)) (rowsExact : Bool) : List Json :=
+  let computed (c : String) : Bool := match eps.lookup c with
+    | some e => e.unbounded || e.positive
+    | none => false
+  let base := [("code", toJson "no_profile_doubles"), ("profile", toJson false),
+    ("engine", toJson engine)]
+  (held.filter fun h => computed h.1).map (fun (c, i) => Json.mkObj (base ++
+    [("reason", toJson "held"), ("column", toJson c), ("condition", toJson i)])) ++
+  (if rowsExact then [] else [Json.mkObj (base ++ [("reason", toJson "threshold")])])
+
 variable [Boxes.Ambient]
 /-- `"engines"` and `"sorted"` of a `--contract` request, given its
 `"rows_exact"` (`Epsilon.rowsExactByEngine`), its report and `"robust"`
@@ -890,8 +907,21 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     (E.name, v)
   let named : List String :=
     ((input.getObjValAs? (Array String) "engines").toOption.getD #[]).toList
+  -- An engine without a profile has no bound on its doubles and no exactness of its rows
+  -- (ruling 456): a held double the plan computes, or rows that depend on one, refuse it.
+  let heldNone : List (String × Nat) := match stated? with
+    | some st => if st.floats == .plan then
+        heldCols doubles plan.names conds (rep.ensures.flatten.map (·.2.1))
+          (robustFlags.map fun _ => false) (rep.keys.map (·.2))
+      else []
+    | none => []
   let others := named.eraseDups.filter (fun n => !es.any (·.name == n)) |>.map fun n =>
-    (n, unprofiledJson.setObjVal! "epsilon" (epsilonBounds (some n) eps)
+    let epsN := epsilonBounds (some n) eps
+    -- Its integers are not this rule's (#4171): only rows that depend on a double.
+    let rows := Epsilon.rowsExactOn es P n || !Epsilon.planRowDoubles P
+    let probs := unprofiledProblems n heldNone (epsCols epsN) rows
+    (n, unprofiledJson.setObjVal! "epsilon" epsN
+      |>.setObjVal! "problems" (Json.arr probs.toArray)
       |>.setObjVal! "rerun" (rerunOf none))
   return [("engines", Json.mkObj (profiled ++ others)),
     ("seen", Json.mkObj [("held", Json.mkObj (held.map fun (c, i) => (c, toJson i)))]),
