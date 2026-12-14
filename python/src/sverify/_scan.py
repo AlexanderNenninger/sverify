@@ -34,7 +34,7 @@ import uuid
 import weakref
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlparse
 
 import pyarrow as pa
@@ -262,6 +262,61 @@ class Scan(Native):
         greater precision at the same scale, a list whose element widens, or
         one string, binary or list type to another of its family."""
         return widens(actual, expected)
+
+    def partition_columns(self) -> list[str]:
+        """The partition columns, in `partitions`' order: their values are the
+        log's, one set per file, and are not read from the files."""
+        if self.partitions is None:
+            return []
+        return [c for c in self.partitions.column_names if c != "file"]
+
+    def partition_values(self) -> dict[str, tuple[Any, ...]]:
+        """Each file's partition values, in the order of `partition_columns`,
+        keyed by the descriptor's own file string.
+
+        Raises:
+            ValueError: A file has no values: its partition columns would read
+                as NULL.
+        """
+        if self.partitions is None:
+            return {}
+        cols = [self.partitions.column(c).to_pylist() for c in self.partition_columns()]
+        files = self.partitions.column("file").to_pylist()
+        out = dict(zip(files, zip(*cols, strict=True), strict=True))
+        if missing := [f for f in self.files if f not in out]:
+            raise ValueError(f"{self.origin}: no partition values for {missing[0]}")
+        return out
+
+    def deleted_by_file(self) -> dict[str, list[int]]:
+        """The deleted positions of each file that lost rows, grouped in Arrow."""
+        if self.deleted is None or not self.deleted.num_rows:
+            return {}
+        grouped = self.deleted.group_by("file", use_threads=False).aggregate([("pos", "list")])
+        return dict(
+            zip(
+                grouped.column("file").to_pylist(),
+                grouped.column("pos_list").to_pylist(),
+                strict=True,
+            )
+        )
+
+    def runs(self, key: Callable[[str], object] = lambda _: None) -> list[list[str]]:
+        """The files in the descriptor's order, in runs that one read covers:
+        consecutive files partitioned alike and with equal `key`s. A file with
+        deleted positions or under an equality delete is a run of its own, so
+        an engine can tag its rows with the descriptor's own file string."""
+        alone = set(self.deleted_by_file()).union(*(e.applies_to for e in self.equality))
+        values = self.partition_values()
+        out: list[list[str]] = []
+        last: tuple[object, object] = (None, None)
+        for f in self.files:
+            here = (key(f), values.get(f))
+            if out and here == last and f not in alone and out[-1][0] not in alone:
+                out[-1].append(f)
+            else:
+                out.append([f])
+            last = here
+        return out
 
     def to_arrow(self) -> pa.Table:
         """The rows as an Arrow table in the scan's schema: the reference reader,

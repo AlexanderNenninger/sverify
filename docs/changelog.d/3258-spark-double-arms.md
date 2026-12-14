@@ -1,1 +1,0 @@
-- Spark SQL reads `CASE`, `IF` and `COALESCE` with double arms, `-x` and `IS [NOT] NULL` of a double, under `semantics="spark"` and `"portable"`. `COALESCE` evaluates an argument only where the ones before it are NULL, as Spark does, so an argument that would raise on rows it never reaches raises nothing (#3258).

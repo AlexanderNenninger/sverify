@@ -125,12 +125,22 @@ def test_the_checker_says_which_issues_are_assumed(monkeypatch: pytest.MonkeyPat
 
 def test_an_overflow_to_infinity_is_the_reference_s_error(monkeypatch: pytest.MonkeyPatch) -> None:
     """Under DuckDB's semantics a double that overflows gives ±∞, as DuckDB
-    does: the checker reports no issue for it (#575)."""
+    does: the checker reports no issue for it (#575). Under Polars's, whose run
+    is the portable route though its table also chooses ±∞, the reference's
+    issue stays (`Request.underReference`, ruling 451)."""
     expr = T.select(y=T.x * T.x)
-    ref = _checker_out(monkeypatch, expr, on_inferred="ignore")
-    duck = _checker_out(monkeypatch, expr, semantics="duckdb", on_inferred="ignore")
-    assert "overflow to infinity" in {i["kind"] for i in ref["issues"]}
-    assert "overflow to infinity" not in {i["kind"] for i in duck["issues"]}
+    kinds = {
+        semantics: {
+            i["kind"]
+            for i in _checker_out(monkeypatch, expr, semantics=semantics, on_inferred="ignore")[
+                "issues"
+            ]
+        }
+        for semantics in ("portable", "duckdb", "polars")
+    }
+    assert "overflow to infinity" in kinds["portable"]
+    assert "overflow to infinity" not in kinds["duckdb"]
+    assert "overflow to infinity" in kinds["polars"]
 
 
 def test_an_engine_profile_keeps_the_reference_s_issues(monkeypatch: pytest.MonkeyPatch) -> None:

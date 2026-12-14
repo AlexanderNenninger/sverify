@@ -1,3 +1,0 @@
-### The repository is now AlexanderNenninger/sverify
-
-The GitHub repository moved from `AlexanderNenninger/substrait-lean` to [`AlexanderNenninger/sverify`](https://github.com/AlexanderNenninger/sverify), and the docs from `alexandernenninger.github.io/substrait-lean/` to [`alexandernenninger.github.io/sverify/`](https://alexandernenninger.github.io/sverify/) (#3321). Old GitHub links redirect. The GitHub Action is `AlexanderNenninger/sverify@v…`; workflows that name the old repository keep working. The JSON schema identifiers (`$id`, `_schemaURL`) keep their old URLs, so files written before stay valid.

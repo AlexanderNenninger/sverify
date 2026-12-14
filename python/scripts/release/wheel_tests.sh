@@ -31,22 +31,28 @@ uri() { local p; p=$(abs "$1"); echo "file:///${p#/}"; }
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
 #: The engine packages whose tests run here (`python/pyproject.toml`'s `testpaths`).
-engines=(polars spark duckdb)
-install=() python=() select=() wheel= engine_wheels=()
+engines=(polars spark duckdb snowflake)
+#: Snowflake's package installs from the source, editable, in both modes: its
+#: wheel needs a Lean build of its own checker, which the Wheels workflow does
+#: not make yet (#3872). Without a lake build there, it installs no checker, as
+#: in the development environment, and its profile tests skip.
+install=(--with-editable "$here/../engines/snowflake[run]") python=() select=() wheel= engine_wheels=() sources=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --wheel) install+=(--with "sverify[all] @ $(uri "$2")"); wheel=$(uri "$2"); shift 2 ;;
+    --wheel)
+      install+=(--with "sverify[all] @ $(uri "$2")"); wheel=$(uri "$2")
+      sources=(--no-sources-package=sverify); shift 2 ;;
     --engine-wheel) install+=(--with "$(abs "$2")"); engine_wheels+=(--with "$(abs "$2")"); shift 2 ;;
     --editable)
       install+=(--with-editable "$(cd "$2" && pwd)[all]")
-      for e in "${engines[@]}"; do install+=(--with-editable "$here/../engines/$e"); done
+      for e in polars spark duckdb; do install+=(--with-editable "$here/../engines/$e"); done
       shift 2 ;;
     --fast) export SVERIFY_PROFILE=dev; select=(-m "not slow"); shift ;;
     --python) python=(--python "$2"); shift 2 ;;
     *) break ;;
   esac
 done
-[ ${#install[@]} -gt 0 ] || { echo "wheel_tests.sh: --wheel or --editable is required" >&2; exit 2; }
+[ ${#install[@]} -gt 1 ] || { echo "wheel_tests.sh: --wheel or --editable is required" >&2; exit 2; }
 
 # A built wheel's checker checked the generated proofs (`substrait-check
 # --build`, #3550): a build hook or lakefile that dropped
@@ -106,7 +112,11 @@ pins+=(--with "hypothesis==$(locked hypothesis)")
 
 # The test dependencies the installed package doesn't bring. Add one here
 # when a test needs it, or skip the test with `pytest.importorskip`.
-uv run --isolated --no-project ${python[@]+"${python[@]}"} "${install[@]}" \
+# Snowflake's editable package is a workspace member, so its `sverify`
+# requirement would resolve to the workspace's `python/` (the root
+# `[tool.uv.sources]`) and clash with `--wheel`'s: `sources` drops sverify's
+# source there. `--editable` installs that same `python/` and keeps it.
+uv run --isolated --no-project ${sources[@]+"${sources[@]}"} ${python[@]+"${python[@]}"} "${install[@]}" \
   "${pins[@]}" --with pytest --with pytest-xdist --with pyyaml --with mpmath \
   --with "pyiceberg[sql-sqlite]" \
   pytest -p no:cacheprovider -W "ignore:The 'future.infer_string' option is deprecated" \

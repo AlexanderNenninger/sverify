@@ -135,7 +135,7 @@ def Lowering.polarsAsksJson : Lean.Json :=
       | .un f => LoweringExport.unName f | .bin f => LoweringExport.binName f | _ => "")),
     ("option", Lean.Json.str o), ("behaviour", Lean.Json.str b)])
 
-/-- Polars's named renderings (ruling 314): what `sverify_polars.engine` writes
+/-- Polars's named renderings (ruling 314): what `sverify_polars.expr` writes
 for these native entries as a composition of Polars's expressions over the
 call's own arguments, tested against the reference in
 `engines/polars/tests/test_polars_renderings.py` (#2824). -/

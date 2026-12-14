@@ -8,10 +8,12 @@ checks at run time occurs (a `SUM` leaving 64 bits, a cast to 32 bits that
 does not fit, an integer operation that wraps). That is the check doing its
 job, not a disagreement, when the report lists the issue (`Report.assumed`)
 and the Lean checker finds the same issue on the same data
-(`lean_may_raise`, `--may-raise`, or the reference's raise, `--raises`). The
-replay (`slt`) and the fuzz (`fuzz`) call `checked` for one class of this
-shape; a raise the report does not list, or the checker does not find, stays
-a disagreement, and is a soundness-relevant gap to report (ruling 230, C2).
+(`lean_may_raise`, `--may-raise`, or the reference's raise, `--raises`).
+An engine's typed raise (`RuntimeIssue`) stands for the tag of the kind of
+issue it names (`tag_of`). The replay (`slt`) and the fuzz (`fuzz`) call
+`checked` for one class of this shape; a raise the report does not list, or
+the checker does not find, stays a disagreement, and is a soundness-relevant
+gap to report (ruling 230, C2).
 """
 
 from __future__ import annotations
@@ -31,6 +33,14 @@ TAGS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
 
 def _kinds(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     return next(((ks, ls) for tag, ks, ls in TAGS if text.startswith(tag)), ((), ()))
+
+
+def tag_of(kind: str) -> str | None:
+    """The tag of a raise of the report's `kind` (an engine's typed raise,
+    `RuntimeIssue.issue`): the one of that kind alone, else the first that
+    lists it; None for a kind no tag stands for (#4147)."""
+    tags = [(tag, ks) for tag, ks, _ in TAGS if kind in ks]
+    return next((tag for tag, ks in tags if ks == (kind,)), tags[0][0] if tags else None)
 
 
 def _named(kinds: tuple[str, ...], listed: list[str]) -> list[str]:
@@ -70,12 +80,17 @@ def checked(message: str, listed: list[str], plan_with_data: str) -> str | None:
     named = _named(kinds, listed)
     if len(named) != 1:
         return None
+
     # The same kind of issue in the checker, on the same data (ruling 230, C1):
     # an assumption an engine may raise (`--may-raise`, which reports every one
     # `--assumed` does, and an overflow of some order of an aggregate's finite
-    # doubles, ruling 417), or one the reference raises (`--raises`).
-    code, out, _ = run_checker(("--raises",), plan_with_data)
-    for found in (lean_may_raise(plan_with_data), out.strip() if code == 0 else ""):
-        if found and found.rsplit(".", 1)[-1] in lean:
+    # doubles, ruling 417), or one the reference raises (`--raises`), asked
+    # only where the first finds none.
+    def raises() -> str:
+        code, out, _ = run_checker(("--raises",), plan_with_data)
+        return out.strip() if code == 0 else ""
+
+    for ask in (lambda: lean_may_raise(plan_with_data), raises):
+        if (found := ask()) and found.rsplit(".", 1)[-1] in lean:
             return f"checked: {named[0]} (Lean: {found})"
     return None

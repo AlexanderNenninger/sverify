@@ -277,7 +277,7 @@ place, and what retires it.
 | Python glue | Spark's as-of join (`SparkDialect.asof_join`) | `engines/spark/src/sverify_spark/dialect.py` | An as-of join runs on Spark as a union of both sides and one window, since Spark 4.3's own `ASOF JOIN` scans a key group once per left row ([spark-asof-join-scan](../engines/spark/facts/spark-asof-join-scan.json); ruling 440). The translation is trusted on four points. Keys: a right row with a NULL key is left out, and the window's partition holds the rows of equal keys. Time: a right row sorts before a left row of its `on` value, a left row with a NULL `on` sorts first, and a right row with a NULL `on` is left out. Latest: the frame up to a left row holds the right rows of its keys at or before its `on`, and `last_value` takes the last, one of the tied rows at a tie. Unmatched: a left row without a match reads NULL right columns, and an inner join keeps the rows with a match. The union coerces no column: keys and `on` are cast on both sides to the kind they are compared at, and each side's row travels in a struct of its own. The probe compares the form with `ASOF JOIN` on its grid ([spark-asof-union-window](../engines/spark/facts/spark-asof-union-window.json)), and the tests compare it with `Rel.eval`: every kind of `on` column, unsorted sides, ties, NULLs, doubles with NaN and both zeros, each carried column's type, opaque columns, a chain of joins, with a tolerance and without (`engines/spark/tests/test_spark_asof.py`). The form is written for the sites the writer admits (`_Parser.native_asof`: a builder's or the lift's site with one output row per left row). It was not held against Spark's own golden results for `ASOF JOIN`, which the replay cannot run through sverify's SQL | A proof in Lean, once the core states a union, a last non-NULL value and a struct |
 | parser | `parse`, `write` | `frontend/Sverify/Frontend/Parse.lean`, `frontend/Sverify/Frontend/Write.lean` | That `parse` gives the input JSON the meaning Substrait gives it; only the round trip `parse (write r) = r` is checked, at run time ([the parser](#the-parser)) | [#2528](https://github.com/AlexanderNenninger/sverify/issues/2528) |
 | Python glue | `contracts._own_verdict` | `python/src/sverify/contracts.py` | Under `semantics="duckdb"`, puts the verdict under DuckDB's profile (`meaning`, covered by `contract_sound_profile` and `keys_sound_profile` and their `_assumed` and `_reset` variants) in place of the reference's | |
-| Python glue | `_context.of_sql`, `of_ibis`, `bind` | `python/src/sverify/_context.py`, `python/src/sverify/sql_lift/_base.py` | The context source ([D80](decisions.md#d80-environment-values-are-inputs-the-context-source)): the frontends read `CURRENT_TIMESTAMP` and `CURRENT_DATE` as the columns of `sverify_context`, a one-row input, and a run binds it once as literals. Every theorem holds for every binding in the clock's range, 1900-01-01 to before 3000-01-01, which each run checks (ruling 448); what is trusted is the rewrite, and that the engine gives one value per statement ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json)) | |
+| Python glue | `_context.of_sql`, `of_ibis`, `bind` | `python/src/sverify/_context.py`, `python/src/sverify/sql_lift/surface.py` | The context source ([D80](decisions.md#d80-environment-values-are-inputs-the-context-source)): the frontends read `CURRENT_TIMESTAMP` and `CURRENT_DATE` as the columns of `sverify_context`, a one-row input, and a run binds it once as literals. Every theorem holds for every binding in the clock's range, 1900-01-01 to before 3000-01-01, which each run checks (ruling 448); what is trusted is the rewrite, and that the engine gives one value per statement ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json)) | |
 | Python glue | `Report._bind_context`, `Dialect.context_native` | `python/src/sverify/report.py`, `python/src/sverify/sql/core/_base.py` | The context source in written SQL (ruling 395): `Report.to_sql` adds a first CTE, `sverify_context`, that binds `now` and `today` to the engine's own `CURRENT_TIMESTAMP` and `CURRENT_DATE` at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json), [spark-current-timestamp-per-query](../engines/spark/facts/spark-current-timestamp-per-query.json)), that the engine's clock reads a time in the clock's range, which nothing checks in written SQL (ruling 448), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn't the function's and SQL of more than one statement are refused. Tested by `python/tests/test_context.py` and `engines/spark/tests/test_spark_context.py` | |
 | Python glue | `lean_rows`, `lean_values` | `python/src/sverify/_lean_eval.py` | The oracle of the differential tests and the counterexamples: prints `Rel.eval`'s rows and parses them back. `--raises` reports the reference's raises, except a raise inside a window, and one on a join pair that the key index skips | |
 | plugins | `ProfilePlugin` (`Profile.checker`, `Runtime.run`, `dialect`, `Profile.settings`, `sql`) | `python/src/sverify/profiles.py` | An engine package's checker, runner, dialect and settings, trusted as sverify's own are; each plugin checks `PLUGIN_API` against the version it was built for | |
@@ -347,20 +347,27 @@ Sverify's words claim no more than these theorems give
   arithmetic. Nothing in Lean ties the split an engine computes to
   `exactOf` (`limbSplit_sound`). A run-time check tests each limb's normal form.
 - `Rel.evalChoices` has no theorem for ordering measures.
-- The check of the assumed issues (`assumedCheck`) has no theorem that it
-  passes only where no assumed issue occurs
-  ([#2018](https://github.com/AlexanderNenninger/sverify/issues/2018)). Its
-  `SUM` sites sum in 38 digits at the argument's scale (`Measure.wide`).
-  - For integers, 38 digits hold every partial sum within the size
-    hypothesis's 2⁶³ rows.
-  - A `DECIMAL(p, s)` widens only for p ≤ 27. There 38 digits hold the
-    partial sums of fewer than 10^(38 − p) values, at least 10¹¹.
-
-  Past that count each engine's decimal `SUM` raises
-  ([DuckDB](../engines/duckdb/facts/duckdb-decimal-arith.json),
-  [Polars](../engines/polars/facts/polars-decimal-arith.json),
-  [Spark](../engines/spark/facts/spark-decimal-arith.json) under ANSI). So
-  the check stops the run.
+- The check of the assumed issues (`assumedCheck`, #2018) is proved at
+  expression sites. Where the check passes, no overflow to ±∞ occurs at a
+  filter, a projection, a join condition, or an aggregate's grouping
+  expression, argument or filter (`assumedCheck_sound`,
+  [#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)).
+  - An aggregate's or a window's own ±∞ (`Measure.infCheck`, the frames) has
+    no theorem. For `SUM(x * y)`, the issue at `x * y` is both the row's
+    overflow and the sum's. The theorem covers the row's, and the bridge to
+    `Rel.HasIssue` (`assumedCheck_sound_hasIssue`) says nothing there, as
+    `x * y` is a measure's argument. For a window, the check covers the frames of one tie order,
+    and the run's `sumWraps` guard (on Spark, ANSI) stops an overflow under
+    another.
+  - The `SUM` sites sum in 38 digits at the argument's scale
+    (`Measure.wide`). For integers, 38 digits hold every partial sum within
+    the size hypothesis's 2⁶³ rows. A `DECIMAL(p, s)` widens only for
+    p ≤ 27. There 38 digits hold the partial sums of fewer than 10^(38 − p)
+    values, at least 10¹¹. Past that count each engine's decimal `SUM`
+    raises ([DuckDB](../engines/duckdb/facts/duckdb-decimal-arith.json),
+    [Polars](../engines/polars/facts/polars-decimal-arith.json),
+    [Spark](../engines/spark/facts/spark-decimal-arith.json) under ANSI), so
+    the check stops the run.
 - `UnFn.dkind` is a decimal kind without the overflow check. A parsed plan
   builds it only where its precision holds the value (`Parse.Rel.settleDivs`).
   It also builds it where nothing reads the precision: a comparison's side
