@@ -2985,9 +2985,18 @@ def timestampPrecision? (j : Json) : Option Nat :=
 nanosecond column takes precision 9 only, read here as a count of nanoseconds, and a
 microsecond column takes precision 6 or coarser, which `parseExpr` scales as it scales an
 expression's literal (`none`). A cell of another precision is refused: read in its column's
-unit, its count would be off by a power of ten. `none` too for a cell or column that is no
-timestamp. -/
-def timestampCell (ty lit : Json) (i : Nat) : J (Option Value) := do
+unit, its count would be off by a power of ten. A list cell's elements follow the same rule
+with the column's element type; its other elements (a NULL) are read as `parseExpr` reads a
+list literal's. `none` too for a cell or column that holds no timestamp. -/
+partial def timestampCell (ty lit : Json) (i : Nat) : J (Option Value) := do
+  if let some et := (ty.getObjVal? "list").toOption.bind (·.getObjVal? "type" |>.toOption) then
+    let some l := field? lit "list" | return none
+    let vs ← arrD l "values"
+    let cs ← vs.mapM (timestampCell et · i)
+    if cs.all (·.isNone) then return none
+    return some (.list (← (vs.zip cs).mapM fun
+      | (_, some c) => pure c
+      | (e, none) => return (← parseExpr [] [] [] (Json.mkObj [("literal", e)])).eval []))
   let (some cp, some p) := (timestampPrecision? ty, timestampPrecision? lit) | return none
   let mismatch := s!"VALUES column {i} cannot hold {lit.compress}: its type is {ty.compress}"
   if cp == 9 then
@@ -3010,6 +3019,19 @@ def timestampCell (ty lit : Json) (i : Nat) : J (Option Value) := do
 #guard (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])
   (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 3), ("value", "1")])]) 0).toOption
   == some none
+-- A list cell of a `list<precision_timestamp(9)>` column, with a NULL element (#4182's
+-- Polars replay, `test_rolling_group_by_extrema[dtype8]`).
+#guard (timestampCell
+  (Json.mkObj [("list", Json.mkObj [("type", Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])])])
+  (Json.mkObj [("list", Json.mkObj [("values", Json.arr #[
+    Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9), ("value", "6")])],
+    Json.mkObj [("null", Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])]])])])
+  0).toOption == some (some (.list [.ts 6, .null]))
+#guard (timestampCell
+  (Json.mkObj [("list", Json.mkObj [("type", Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])])])
+  (Json.mkObj [("list", Json.mkObj [("values", Json.arr #[
+    Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6), ("value", "6")])]])])])
+  0).isOk == false
 
 def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
   let arity ← schemaArity r

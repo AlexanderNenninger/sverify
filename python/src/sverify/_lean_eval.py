@@ -177,8 +177,10 @@ def _typed(t: object, names: Iterator[str]) -> Callable[[object], dict]:
             # A value given by its code takes its column's kind (#923).
             return typed_code(t, v)["literal"]
         if nanos and isinstance(v, dt.datetime):
-            # A nanosecond column's cell is a count of nanoseconds (ruling 457).
-            return typed_code(t, _micros(v) * 1000)["literal"]
+            # A nanosecond column's cell is a count of nanoseconds (ruling 457); a
+            # pandas `Timestamp`, as Arrow gives a `timestamp[ns]` value, keeps its own.
+            ns = _micros(v) * 1000 + getattr(v, "nanosecond", 0)
+            return typed_code(t, ns)["literal"]
         return literal(v)["literal"]
 
     return scalar

@@ -104,6 +104,29 @@ def test_a_nanosecond_cell_is_read_and_written_with_its_nanoseconds():
     assert json.dumps(_cell(9, NANOS)).replace(" ", "") in out.replace(" ", ""), out
 
 
+def test_a_list_cell_of_nanoseconds_is_read_with_its_nanoseconds():
+    """A `list<timestamp(9)>` cell's elements have the column's precision, a NULL among them
+    (Polars's `test_rolling_group_by_extrema[dtype8]`)."""
+    from sverify._lean_eval import lean_values
+
+    plan = json.loads(to_substrait_json(ibis.table({"l": "array<timestamp(9)>"}, name="t")))
+    null = {"null": {"precisionTimestamp": {"precision": 9}}}
+    cell = {"list": {"values": [_cell(9, NANOS), null]}}
+    assert lean_values(_values(plan, [cell])) == [([NANOS, None],)]
+
+
+def test_a_pandas_timestamp_keeps_its_nanoseconds():
+    """Arrow gives a `timestamp[ns]` value as a pandas `Timestamp`: its sub-microsecond part
+    is part of the cell."""
+    pd = pytest.importorskip("pandas")
+    from sverify._lean_eval import lean_values, with_tables
+
+    plan = json.loads(to_substrait_json(NS))
+    t = pd.Timestamp(NANOS, unit="ns")
+    rows = {"t": [(t, t)]}
+    assert lean_values(json.dumps(with_tables(plan, rows))) == [(NANOS, NANOS)]
+
+
 def test_a_zoned_nanosecond_cell_is_written_with_its_zone():
     """A cell of a `precision_timestamp_tz(9)` column is written as one, as the parser checks
     a cell against its column."""
